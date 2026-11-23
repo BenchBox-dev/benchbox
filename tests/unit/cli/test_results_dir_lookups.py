@@ -94,3 +94,16 @@ def test_results_dir_precedence(tmp_path, monkeypatch):
     monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
     monkeypatch.delenv("BENCHBOX_OUTPUT_DIR", raising=False)
     assert resolve_results_dir_from_env() == resolve_results_dir(env={})
+
+
+def test_last_lookup_in_a_checkout_reads_where_run_writes(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    (checkout / ".git").mkdir(parents=True)
+    monkeypatch.chdir(checkout)
+    monkeypatch.delenv("BENCHBOX_OUTPUT_DIR", raising=False)
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
+    _write_result(checkout / "benchmark_runs" / "results", OLD_NAME, "2026-01-01T12:00:00", "old-run")
+    written = _write_result(tmp_path / "benchmark_runs" / "results", NEW_NAME, "2026-02-01T12:00:00", "new-run")
+
+    assert resolve_results_dir_from_env() == written.parent
+    assert _resolve_source(None, True, None, None) == written
