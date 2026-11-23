@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Benchmarks derived from TPC-H (tpchavoc, read_primitives, ai_primitives) now read the tpch_sf<N> data folder in both the default and --output paths instead of keeping a byte-identical copy, and write_primitives and transaction_primitives keep only their staging tables, auxiliary files and manifest in their own folder beside it"
+    }
+  ]
+}

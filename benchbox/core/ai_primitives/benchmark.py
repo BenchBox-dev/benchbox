@@ -68,6 +68,8 @@ class AIBenchmarkResult:
 
 
 class AIPrimitivesBenchmark(BaseBenchmark):
+    DATA_SOURCE_BENCHMARK = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 0.01,
@@ -95,9 +97,6 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         self.cost_tracker = CostTracker(budget_usd=max_cost_usd)
 
         self.tables: dict[str, Any] = {}
-
-    def get_data_source_benchmark(self) -> str | None:
-        return "tpch"
 
     def get_schema(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
