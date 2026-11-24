@@ -897,6 +897,11 @@ jobs:
         continue-on-error: true
         run: make compat-inventory-check
 
+      - name: Corpus rule reader guard
+        id: guard-corpus-rule-readers
+        continue-on-error: true
+        run: uv run -- python scripts/check_corpus_rule_readers.py
+
       - name: Platform manifest drift check
         id: guard-platform-manifest
         continue-on-error: true

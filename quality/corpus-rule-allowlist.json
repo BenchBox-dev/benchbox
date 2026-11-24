@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "path": "benchbox/core/results/schema.py",
+      "pattern": "compliance_class in UNOFFICIAL_COMPLIANCE_CLASSES",
+      "reason": "The result writer stamps the information-only unofficial marker from the class the rule has just derived for this run; it reads no stored file and decides no admission or ranking."
+    },
+    {
+      "path": "benchbox/core/tpcds/generator/filesystem.py",
+      "pattern": "else str(compliance_class)",
+      "reason": "The data generator writes the scale validation class of the generated data set into its manifest as text; no admission or ranking reads that manifest."
+    },
+    {
+      "path": "benchbox/utils/run_deadline.py",
+      "pattern": "getattr(result, \"compliance_class\", None) == OFFICIAL_COMPLIANCE_CLASS",
+      "reason": "Before the result file is written, a run stopped by its deadline loses the official stamp it was given at start; this is the writer's information-only vocabulary, not a reader decision."
+    },
+    {
+      "path": "benchbox/validation/bundle.py",
+      "pattern": "compliance in KNOWN_COMPLIANCE_CLASSES",
+      "reason": "The bundle validator only checks that a recorded value belongs to the known vocabulary; admission is then taken from the rule's derived outcome."
+    },
+    {
+      "path": "scripts/corpus_compliance_snapshot.py",
+      "pattern": "== \"undetermined\"",
+      "reason": "The rule's outcome snapshot tool counts undetermined rule outcomes in its difference report; it reports the rule's own output and decides nothing."
+    }
+  ]
+}
