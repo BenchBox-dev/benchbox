@@ -1,5 +1,60 @@
 # Corpus Generation Notes - 2026-04-03
 
+## DuckDB version-matrix medians kept (2026-11-24)
+
+The 28 median bundles under `bundles/duckdb-version-matrix/` stay in place. Each
+is the median of three power runs, and its `export.aggregation.source_run_ids`
+names them. All 84 source runs are still in the operator output
+(`duckdb-version-matrix-20260829-sf10-v2/results/`). The goal was to publish
+every run in place of its median. That is possible only when all three runs of
+a cell pass submission validation.
+
+The 21 ClickBench, SSB and TPC-DS medians are kept because none of their 63
+source runs validates. Each run stages cleanly with `make corpus-stage-local`,
+but `validate_submission.py --require-manifest --trust-internal-source` rejects
+every staged file. The run records `summary.validation: "passed"`, yet none of
+its measured queries carries `row_count_validation`. The validator now requires
+that evidence for a `passed` claim. Run files are never edited, so these cells
+can be replaced only by a rerun.
+
+The 7 TPC-H medians are kept because they carry the known SF10 data-generator
+defect and are excluded from rankings until their cells are rerun.
+
+| Median bundle | Source runs | Why kept |
+|---|---|---|
+| `clickbench_sf10_duckdb_v1_0_0_median` | `f4a70b11`, `fbf319e2`, `b101e5a1` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_1_3_median` | `860b91c7`, `868bcb53`, `f5531cbc` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_2_2_median` | `67c3f9bc`, `4d6a38d1`, `9963e519` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_3_2_median` | `8094ea46`, `238047bb`, `90e57977` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_4_4_median` | `49abac15`, `69d023e6`, `3c37f4c8` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_5_5_median` | `d378f29c`, `3c492347`, `674ec8bf` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_6_0_dev365_median` | `bc788256`, `bcfc79d9`, `e4ca6414` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_0_0_median` | `dfd05435`, `ead6de81`, `014aa6c8` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_1_3_median` | `17341542`, `dce53f0a`, `51df8198` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_2_2_median` | `d3a411f1`, `7b9c5ecd`, `30e04327` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_3_2_median` | `08a13179`, `38a12564`, `01847643` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_4_4_median` | `4ea17d23`, `d9c951e6`, `80af9bee` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_5_5_median` | `2558e31c`, `cd526554`, `e136d7e4` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_6_0_dev365_median` | `32931cc1`, `543cbc3e`, `915c97d2` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_0_0_median` | `50fd3e04`, `be96e43a`, `32519781` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_1_3_median` | `1e01cbb8`, `ea2e1be3`, `972db6b4` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_2_2_median` | `ee298e43`, `71c40113`, `f8126951` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_3_2_median` | `7d7fbc3b`, `ffe52b41`, `02fa3a2b` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_4_4_median` | `0c7e73ab`, `b11cc9a1`, `33903b25` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_5_5_median` | `b0aef1c8`, `5ed4ecae`, `c86e9360` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_6_0_dev365_median` | `0264e9ef`, `15d46b9d`, `95429cdd` | runs lack row-count evidence |
+| `tpch_sf10_duckdb_v1_0_0_median` | `ea61f40b`, `a0f71dcc`, `ab44f16b` | known data defect |
+| `tpch_sf10_duckdb_v1_1_3_median` | `5331151e`, `2cd92a32`, `0cc14311` | known data defect |
+| `tpch_sf10_duckdb_v1_2_2_median` | `d2466a58`, `4881741e`, `350896b9` | known data defect |
+| `tpch_sf10_duckdb_v1_3_2_median` | `52789601`, `49dbaee5`, `0a6a8361` | known data defect |
+| `tpch_sf10_duckdb_v1_4_4_median` | `4b6ce8df`, `045dba94`, `91cea91b` | known data defect |
+| `tpch_sf10_duckdb_v1_5_5_median` | `42f1e15f`, `17d1b193`, `304d741d` | known data defect |
+| `tpch_sf10_duckdb_v1_6_0_dev365_median` | `d5271697`, `adddff42`, `8771ce2d` | known data defect |
+
+No bundle path was deleted and no bundle file changed. The bundles do not yet
+carry a "median of 3 runs; individual runs not published" label, because the
+corpus rule has no input through which such a label can be supplied.
+
 ## TPC-DI bundles from earlier generators carry their own label (2026-11-20)
 
 Eighteen TPC-DI bundles were flagged `defective-variant-or-loader-wrong-result`
