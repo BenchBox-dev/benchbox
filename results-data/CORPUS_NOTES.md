@@ -51,9 +51,13 @@ defect and are excluded from rankings until their cells are rerun.
 | `tpch_sf10_duckdb_v1_5_5_median` | `42f1e15f`, `17d1b193`, `304d741d` | known data defect |
 | `tpch_sf10_duckdb_v1_6_0_dev365_median` | `d5271697`, `adddff42`, `8771ce2d` | known data defect |
 
-No bundle path was deleted and no bundle file changed. The bundles do not yet
-carry a "median of 3 runs; individual runs not published" label, because the
-corpus rule has no input through which such a label can be supplied.
+No bundle path was deleted and no bundle file changed. The corpus rule reads
+`export.aggregation` from each result file: a median of two or more distinct
+runs carries the label "Median of N runs; individual runs not published", so
+all 28 bundles are labelled "Median of 3 runs; individual runs not published".
+The label changes no class, lane, admission or rank. A median that stays in the
+corpus is one whose runs are not published, because publishing the runs
+replaces the median.
 
 ## TPC-DI bundles from earlier generators carry their own label (2026-11-20)
 

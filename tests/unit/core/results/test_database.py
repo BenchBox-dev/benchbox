@@ -888,6 +888,14 @@ def test_measured_iteration_count_survives_fact_persistence(tmp_path, stored, re
     assert (corpus_rule.SINGLE_ITERATION_LABEL in db.get_result("iterations").outcome.labels) is labelled
 
 
+def test_median_run_count_survives_fact_persistence_and_older_rows_carry_none() -> None:
+    facts = corpus_rule.Facts(benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}), median_of_runs=3)
+    assert facts_from_json(facts_to_json(facts)) == facts
+    legacy = json.loads(facts_to_json(facts))
+    legacy.pop("median_of_runs")
+    assert facts_from_json(json.dumps(legacy)).median_of_runs is None
+
+
 @pytest.mark.parametrize("recorded", [None, 7])
 def test_import_recomputes_and_backfills_power_score(tmp_path, recorded):
     db = ResultDatabase(tmp_path / "results.db")
