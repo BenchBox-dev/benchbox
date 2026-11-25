@@ -8,7 +8,7 @@ import duckdb
 import pytest
 
 from benchbox.core.equivalence.cross_surface import _TPCDS_LEGITIMATELY_EMPTY
-from benchbox.core.tpcds.qualification import classification, runner, summary
+from benchbox.core.tpcds.qualification import classification, library, runner, summary
 from benchbox.core.tpcds.qualification.classification import (
     CHAR_PADDING,
     DISPLAY_PRECISION,
@@ -94,16 +94,16 @@ def _answer(rows, null_order="unspecified", file="1.ans"):
 
 
 def _classify(entry, actual, answer, types, sql="SELECT 1"):
-    expected = runner.convert_rows(answer, types)
+    expected = library.convert_rows(answer, types)
     item = {
         "file": answer["file"],
         "null_order": answer["null_order"],
-        "sql_to_printed": runner.compare_rows(expected, actual, "1", sql),
+        "sql_to_printed": library.compare_rows(expected, actual, "1", sql),
     }
-    item["sql_to_printed_display"] = runner.compare_rows(
-        expected, runner.display_rounded(actual, answer, types), "1", sql
+    item["sql_to_printed_display"] = library.compare_rows(
+        expected, library.display_rounded(actual, answer, types), "1", sql
     )
-    return runner.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
+    return library.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
 
 
 def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
@@ -372,7 +372,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
     from benchbox.tpcds import TPCDS
 
-    values = runner.qualification_parameters()["values"]["1"]
+    values = library.qualification_parameters()["values"]["1"]
     benchmark = TPCDS(scale_factor=1.0)
     raw = DSQGenBinary().generate_with_parameters(1, values)
     sql = benchmark._impl.translate_query_text(raw, "netezza", "duckdb")
@@ -403,7 +403,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     job = tmp_path / "inputs.json"
     answer = {
         "file": "1.ans",
-        "sha256": runner.sha256(binary),
+        "sha256": library.sha256(binary),
         "null_order": "unspecified",
         "null_tokens": [],
         "columns": ["C_CUSTOMER_ID"],
@@ -412,7 +412,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     job.write_text(
         json.dumps(
             {
-                "binaries": {"dsqgen": {"path": str(binary), "sha256": runner.sha256(binary)}},
+                "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
                 "parameters": {"values": {"1": values}},
                 "sql": {"1": sql},
                 "answers": {"1": [answer]},
