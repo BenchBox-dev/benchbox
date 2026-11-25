@@ -127,10 +127,10 @@ REVIEWED_ALLOWLIST: dict[Key, Accepted] = {
     ("benchbox/core/tpcds/maintenance_test.py", "TPCDSMaintenanceTest._expected_removals", "re.sub"): Accepted(
         1, "inlines staging relation names into a count guard identically on every platform"
     ),
-    ("benchbox/core/tpcds/qualification/runner.py", "prepare", "re.sub"): Accepted(
+    ("benchbox/core/tpcds/qualification/library.py", "compare_rows", "re.sub"): Accepted(
         1, "re.sub strips non-digits from a query label, not SQL text"
     ),
-    ("benchbox/core/tpcds/qualification/runner.py", "worker", "re.sub"): Accepted(
+    ("benchbox/core/tpcds/qualification/library.py", "statement_number", "re.sub"): Accepted(
         1, "re.sub strips non-digits from a query label, not SQL text"
     ),
     ("benchbox/core/tpcds_obt/benchmark.py", "TPCDSOBTBenchmark.get_create_tables_sql", "re.sub"): Accepted(
