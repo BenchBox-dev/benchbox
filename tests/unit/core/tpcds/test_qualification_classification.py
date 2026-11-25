@@ -463,7 +463,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     assert result["gate"]["failures"] == ["unclassified_printed_mismatch"]
 
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", entry)
+    monkeypatch.setitem(classification.KNOWN, "1", entry)
     classified = tmp_path / "classified.jsonl"
     assert runner.worker(job, "polars", classified, data_dir) == 0
     result = _last_result(classified)
@@ -472,14 +472,14 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     assert result["official_files"][0]["sql_classification"] == {"class": RETURNS_DIFFERENCE}
 
     stale = dataclasses.replace(entry, result_digest=rows_digest([("C2",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", stale)
+    monkeypatch.setitem(classification.KNOWN, "1", stale)
     assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir) == 1
 
 
 def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path, monkeypatch):
     job, data_dir = _worker_job(tmp_path, monkeypatch, [["wrong-customer"]], _RETURNS)
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", entry)
+    monkeypatch.setitem(classification.KNOWN, "1", entry)
     events = tmp_path / "events.jsonl"
     runner.worker(job, "polars", events, data_dir)
     result = _last_result(events)
