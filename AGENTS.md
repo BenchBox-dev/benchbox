@@ -65,12 +65,12 @@ The primary clone `/Users/joe/Developer/BenchBox` is read-only for agents.
 Before any edit, branch, commit, push, or PR action:
 
 ```bash
-make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug
-cd <WORKTREE_PATH>
+make worktree-create BRANCH=fix/descriptive-slug
+cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 ```
 
-`worktree-create` pins identity via `git config --worktree`, so later writes cannot reauthor it. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`).
+`worktree-create` pins identity via `git config --worktree`, so later writes cannot reauthor it. It creates the worktree under `/Users/joe/Developer/worktrees/`, which backups exclude; keep every worktree there. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`).
 
 Stop if `git rev-parse --show-toplevel` is the primary clone; emergency writes there need explicit authorization plus `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1`. Preserve unrelated dirty work; never use destructive Git/filesystem commands without approval. Stage only authorized paths; never `git add -A`.
 

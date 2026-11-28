@@ -88,7 +88,7 @@ def test_start_refuses_fewer_than_two_members_and_points_to_serial_work(world: W
     with _raises("at least two members.*serial"):
         bi.start_batch(world.primary, BATCH, members, {m: SCOPE[m] for m in members}, project_id=PROJECT)
     assert not world.calls_matching("worktree-create")
-    assert not (world.primary.parent / f"{world.primary.name}.wt-{BATCH}").exists()
+    assert not (world.primary.parent / "worktrees" / f"{world.primary.name}.wt-{BATCH}").exists()
     assert git(world.primary, "branch", "--list", f"feat/{BATCH}") == ""
 
 

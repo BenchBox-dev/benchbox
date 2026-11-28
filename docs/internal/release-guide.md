@@ -18,8 +18,8 @@ site is built and deployed from `BenchBox-dev/benchbox-site` by its
 ## The flow
 
 ```bash
-make worktree-create BRANCH=chore/release-X.Y.Z WORKTREE_PATH=../BenchBox.wt-release-X.Y.Z
-cd ../BenchBox.wt-release-X.Y.Z
+make worktree-create BRANCH=chore/release-X.Y.Z
+cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
@@ -257,8 +257,8 @@ The procedure:
    `CREATION_LANDING_TESTS` tests from `develop`.
 4. Land the fix by pull request into `release/X.Y.x`; the pull request
    squash-merges like any other. Branch the worktree from the line
-   (`make worktree-create BRANCH=fix/<name> WORKTREE_PATH=../BenchBox.wt-<name>
-   BASE=origin/release/X.Y.x`) and name the line in every close-out command:
+   (`make worktree-create BRANCH=fix/<name> BASE=origin/release/X.Y.x`) and
+   name the line in every close-out command:
 
    ```bash
    make pr-preflight BASE=release/X.Y.x
