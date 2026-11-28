@@ -49,7 +49,7 @@ class QueryGeneration:
 UNESTABLISHED_DATA_STAMP = ""
 
 _generation: ContextVar[QueryGeneration | None] = ContextVar("query_generation", default=None)
-_run_data_stamp: str | None = None
+_run_data_stamp: str | Callable[[], str | None] | None = None
 
 
 def current_query_generation() -> QueryGeneration | None:
@@ -66,11 +66,12 @@ def query_generation_context(generation: QueryGeneration | None) -> Iterator[Non
 
 
 def current_run_data_stamp() -> str | None:
-    return _run_data_stamp
+    stamp = _run_data_stamp
+    return stamp() if callable(stamp) else stamp
 
 
 @contextmanager
-def run_data_stamp_context(stamp: str | None) -> Iterator[None]:
+def run_data_stamp_context(stamp: str | Callable[[], str | None] | None) -> Iterator[None]:
     global _run_data_stamp
     previous = _run_data_stamp
     _run_data_stamp = stamp

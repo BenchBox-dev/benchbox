@@ -1661,6 +1661,9 @@ def run_benchmark_lifecycle(
         )
     dataset_identity_established = bool(phases.load) and (freshly_generated or manifest_reused)
 
+    def identity_established() -> bool:
+        return dataset_identity_established and not _adapter_reused_database(adapter)
+
     if test_type == "data_only":
         return _build_data_only_result(
             benchmark=benchmark,
@@ -1736,7 +1739,7 @@ def run_benchmark_lifecycle(
             benchmark,
             config=benchmark_config,
             platform_config=platform_config,
-            dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+            dataset_identity_established=identity_established(),
         )
 
     if adapter is None or (not phases.execute and not phases.load):
@@ -1769,11 +1772,10 @@ def run_benchmark_lifecycle(
 
     from benchbox.core.validation.stream_checks import run_data_stamp_context
 
-    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established and not _adapter_reused_database(adapter))
     try:
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
-            run_data_stamp_context(data_stamp),
+            run_data_stamp_context(lambda: _pre_run_data_stamp(benchmark, identity_established())),
         ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,
@@ -1824,7 +1826,7 @@ def run_benchmark_lifecycle(
         benchmark,
         config=benchmark_config,
         platform_config=platform_config,
-        dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+        dataset_identity_established=identity_established(),
     )
 
 
