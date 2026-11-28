@@ -157,6 +157,7 @@ def run_throughput(
         num_streams=streams,
         verbose=verbose,
         refresh_first_set=config.refresh_first_set,
+        datagen_backend=options.get("datagen_backend"),
     )
     result = test.run(config=config)
     finalize_throughput_metrics(result, streams, config.query_subset)

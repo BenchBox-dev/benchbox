@@ -193,7 +193,7 @@ def test_overlapping_runs_keep_seed_and_scale_bindings_isolated() -> None:
     entered = Barrier(3)
     observed = Barrier(3)
 
-    def extracted(seed, scale_factor):
+    def extracted(seed, scale_factor, backend=None):
         return {3: {"segment": str(seed)}}
 
     def run(seed, scale_factor):

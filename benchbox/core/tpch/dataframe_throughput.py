@@ -58,6 +58,7 @@ class DataFrameTPCHThroughputTest(TPCHThroughputTest):
         num_streams: int,
         verbose: bool = False,
         refresh_first_set: int = 1,
+        datagen_backend: str | None = None,
     ) -> None:
         super().__init__(
             benchmark=None,
@@ -70,6 +71,7 @@ class DataFrameTPCHThroughputTest(TPCHThroughputTest):
             refresh_connection_factory=(lambda: DataFrameRefreshSession(refresher)) if refresher is not None else None,
         )
         self._ctx = ctx
+        self._datagen_backend = datagen_backend
         self._queries_by_stream: dict[int, dict[str, Any]] = {}
 
     def _get_stream_query(self, query_id: int, stream_seed: int, stream_id: int, scale_factor: float) -> Any:
@@ -80,7 +82,7 @@ class DataFrameTPCHThroughputTest(TPCHThroughputTest):
         query = queries.get(f"Q{query_id}")
         if query is None:
             raise ValueError(f"TPC-H query Q{query_id} has no DataFrame implementation")
-        parameters = get_tpch_query_extracted_parameters(query_id, stream_seed, scale_factor)
+        parameters = get_tpch_query_extracted_parameters(query_id, stream_seed, scale_factor, self._datagen_backend)
         return DataFrameStreamQuery(query_id, query, parameters, scale_factor)
 
     def _execute_refresh_function(

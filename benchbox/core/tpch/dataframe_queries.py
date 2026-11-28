@@ -95,7 +95,9 @@ def parameter_scope(overrides: dict[int, dict[str, Any]] | None, scale_factor: f
 
 
 @contextmanager
-def seeded_parameter_overrides(seed: int | None, scale_factor: float, stream_id: int) -> Iterator[None]:
+def seeded_parameter_overrides(
+    seed: int | None, scale_factor: float, stream_id: int, backend: str | None = None
+) -> Iterator[None]:
     scale_factor = float(scale_factor)
     overrides = None
     if seed is not None:
@@ -104,7 +106,7 @@ def seeded_parameter_overrides(seed: int | None, scale_factor: float, stream_id:
 
         stream_seed = power_stream_seed(seed, stream_id)
         assert stream_seed is not None
-        overrides = get_tpch_extracted_parameters(stream_seed, float(scale_factor))
+        overrides = get_tpch_extracted_parameters(stream_seed, float(scale_factor), backend=backend)
     with parameter_scope(overrides, scale_factor):
         yield
 

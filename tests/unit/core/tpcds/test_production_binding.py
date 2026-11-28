@@ -79,7 +79,7 @@ class _StubDSQGen:
             44: {"STORE.01": "4", "NULLCOLSS.01": "ss_hdemo_sk"},
             93: {"REASON.01": f"reason for seed {kwargs['seed']}"},
         }[query_id]
-        return SimpleNamespace(substitutions=values)
+        return SimpleNamespace(substitutions=values, wrapped=False)
 
 
 @pytest.fixture

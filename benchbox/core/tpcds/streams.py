@@ -17,7 +17,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-MULTI_PART_QUERY_IDS = frozenset({14, 23, 24, 39})
+from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS, TPCDSError
 
 
 class PermutationMode(Enum):
@@ -43,6 +43,7 @@ class StreamQuery:
     variant: Optional[str] = None
     parameters: Optional[dict[str, Any]] = None
     sql: Optional[str] = None
+    wrapped: bool = False
 
 
 class TPCDSPermutationGenerator:
@@ -309,9 +310,17 @@ def generate_dsqgen_streams(
     scale_factor: float = 1.0,
     seed: Optional[int] = None,
     dialect: str = "netezza",
+    *,
+    native_generator: Optional[Any] = None,
 ) -> dict[int, list[StreamQuery]]:
     if num_streams < 1:
         raise ValueError(f"num_streams must be >= 1, got {num_streams}")
+
+    if native_generator is not None:
+        try:
+            return native_generator.generate_streams(num_streams, scale_factor=scale_factor, seed=seed, dialect=dialect)
+        except TPCDSError as exc:
+            raise DSQGenStreamsError(str(exc)) from exc
 
     tools_dir, templates_dir = _resolve_dsqgen_binary_and_templates()
     dsqgen_path = tools_dir / ("dsqgen.exe" if sys.platform == "win32" else "dsqgen")

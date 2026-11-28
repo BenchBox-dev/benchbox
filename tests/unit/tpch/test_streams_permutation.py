@@ -94,14 +94,6 @@ class TestTPCHStreamsInitialization:
             assert streams.rng_seed == 42
             assert streams.verbose
 
-    def test_tools_path_detection(self):
-        streams = TPCHStreams()
-
-        assert hasattr(streams, "tpch_tools_path")
-        assert streams.tpch_tools_path is not None
-
-        assert isinstance(streams.tpch_tools_path, Path)
-
 
 class TestTPCHStreamGeneration:
     @pytest.fixture
@@ -267,53 +259,6 @@ class TestTPCHStreamPermutationCompliance:
             4,
         ]
         assert order_1 == expected_1
-
-
-class TestTPCHStreamQueryGeneration:
-    @pytest.fixture
-    def mock_qgen_compilation(self):
-        with patch("benchbox.core.tpch.streams.TPCHStreams._compile_qgen") as mock_compile:
-            with patch("benchbox.core.tpch.streams.TPCHStreams._generate_stream_queries_qgen") as mock_gen_qgen:
-                mock_qgen_path = Path("/mock/qgen")
-                mock_compile.return_value = mock_qgen_path
-
-                mock_stream_file = Path("/mock/stream_0.sql")
-                mock_gen_qgen.return_value = mock_stream_file
-
-                yield {
-                    "compile": mock_compile,
-                    "gen_qgen": mock_gen_qgen,
-                    "qgen_path": mock_qgen_path,
-                    "stream_file": mock_stream_file,
-                }
-
-    def test_generate_streams_with_qgen(self, mock_qgen_compilation):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            output_dir = Path(temp_dir)
-            streams = TPCHStreams(num_streams=2, output_dir=output_dir, verbose=False)
-
-            result = streams.generate_streams()
-
-            mock_qgen_compilation["compile"].assert_called_once()
-
-            assert mock_qgen_compilation["gen_qgen"].call_count == 2
-
-            assert len(result) == 2
-            assert all(isinstance(f, Path) for f in result)
-
-    def test_generate_streams_fails_without_qgen(self, mock_qgen_compilation):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            output_dir = Path(temp_dir)
-            streams = TPCHStreams(num_streams=1, output_dir=output_dir, verbose=False)
-
-            mock_qgen_compilation["compile"].side_effect = RuntimeError("qgen compilation failed")
-
-            with pytest.raises(RuntimeError, match="TPC-H streams generation requires qgen compilation"):
-                streams.generate_streams()
-
-            mock_qgen_compilation["compile"].assert_called_once()
-
-            assert mock_qgen_compilation["gen_qgen"].call_count == 0
 
 
 class TestTPCHStreamRunner:

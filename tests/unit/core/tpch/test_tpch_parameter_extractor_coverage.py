@@ -81,6 +81,7 @@ def test_extract_tpch_parameters_raises_on_any_failure(monkeypatch: pytest.Monke
     import benchbox.core.tpch.queries as queries
 
     monkeypatch.setattr(queries, "QGenBinary", FakeQGen)
+    monkeypatch.setattr(pe, "_query_qgen", None)
 
     with pytest.raises(pe.ParameterExtractionError, match="Q2"):
         pe.extract_tpch_parameters(seed=11, scale_factor=0.01)
@@ -89,7 +90,7 @@ def test_extract_tpch_parameters_raises_on_any_failure(monkeypatch: pytest.Monke
 def test_get_tpch_extracted_parameters_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[int, float]] = []
 
-    def fake_extract(seed: int, scale_factor: float) -> dict[int, dict[str, object]]:
+    def fake_extract(seed: int, scale_factor: float, backend: str | None = None) -> dict[int, dict[str, object]]:
         calls.append((seed, scale_factor))
         return {1: {"seed": seed, "sf": scale_factor}}
 

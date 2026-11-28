@@ -50,6 +50,7 @@ def bind_power_stream(
     stream_id: int,
     dsqgen_stream: int = SQL_POWER_DSQGEN_STREAM,
     dsqgen: Any | None = None,
+    backend: str | None = None,
 ) -> dict[int, ParameterBinding]:
     rngseed = power_parameter_seed(seed, stream_id)
     scale = float(scale_factor)
@@ -62,9 +63,7 @@ def bind_power_stream(
         missing = [number for number in wanted if key(number) not in _cache]
     if missing:
         if dsqgen is None:
-            from benchbox.core.tpcds.c_tools import DSQGenBinary
-
-            dsqgen = DSQGenBinary()
+            dsqgen = dsqgen_for_backend(backend)
 
         def bind(number: int) -> ParameterBinding:
             return bind_parameters(number, scale_factor=scale, seed=rngseed, stream_id=dsqgen_stream, dsqgen=dsqgen)
@@ -127,7 +126,21 @@ def run_seed(benchmark_config: Any) -> int | None:
     return None if seed is None else int(seed)
 
 
-def bind_power_stream_queries(queries: list[Any], benchmark_config: Any, stream_id: int) -> list[Any]:
+def dsqgen_for_backend(backend: str | None) -> Any:
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
+
+        return NativeDSQGen()
+    from benchbox.core.tpcds.c_tools import DSQGenBinary
+
+    return DSQGenBinary()
+
+
+def bind_power_stream_queries(
+    queries: list[Any], benchmark_config: Any, stream_id: int, *, dsqgen: Any | None = None
+) -> list[Any]:
     from benchbox.core.dataframe.query_resolution import build_dataframe_query_filter_from_config
 
     query_filter = build_dataframe_query_filter_from_config(benchmark_config)
@@ -143,6 +156,8 @@ def bind_power_stream_queries(queries: list[Any], benchmark_config: Any, stream_
         scale_factor=getattr(benchmark_config, "scale_factor", 1.0),
         seed=run_seed(benchmark_config),
         stream_id=stream_id,
+        dsqgen=dsqgen,
+        backend=(getattr(benchmark_config, "options", {}) or {}).get("datagen_backend"),
     )
     return bind_queries(queries, bindings)
 

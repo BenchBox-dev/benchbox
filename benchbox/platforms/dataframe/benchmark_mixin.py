@@ -65,6 +65,7 @@ from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
     current_run_deadline,
     enter_run_phase,
@@ -411,6 +412,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 execution_engine=self.requested_execution_engine,
             )
         )
+        builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -1240,9 +1242,12 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if normalize_benchmark_id(benchmark_config.name) not in TPCH_FAMILY_DATAFRAME_IDS:
             return nullcontext()
 
-        seed = (getattr(benchmark_config, "options", {}) or {}).get("seed")
+        options = getattr(benchmark_config, "options", {}) or {}
+        seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
-        return seeded_parameter_overrides(None if seed is None else int(seed), scale_factor, stream_id)
+        return seeded_parameter_overrides(
+            None if seed is None else int(seed), scale_factor, stream_id, options.get("datagen_backend")
+        )
 
     def _run_measurement_iterations(
         self,

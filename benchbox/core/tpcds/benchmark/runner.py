@@ -311,11 +311,8 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             date_columns=_DATE_COLUMNS if tgt == "sqlite" else None,
         )
 
-    def generate_table_data(self, table_name: str, output_dir: Optional[str] = None) -> Iterator[str]:
-        if output_dir:
-            return self.c_tools.generate_data_table(table_name, self.scale_factor, output_dir=output_dir)
-        else:
-            return self.generator.generate_table(table_name, self.scale_factor)
+    def generate_table_data(self, table_name: str) -> Iterator[str]:
+        return self.generator.generate_table(table_name, self.scale_factor)
 
     def get_available_tables(self) -> list[str]:
         from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES

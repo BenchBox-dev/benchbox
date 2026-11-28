@@ -121,9 +121,6 @@ class Accepted(NamedTuple):
 Key = tuple[str, str, str]
 
 REVIEWED_ALLOWLIST: dict[Key, Accepted] = {
-    ("benchbox/core/tpcds/c_tools.py", "DSQGenBinary._clean_sql", "re.sub"): Accepted(
-        27, "strips dsqgen tool markers from generated source SQL before any platform translation; no platform key"
-    ),
     ("benchbox/core/tpcds/maintenance_test.py", "TPCDSMaintenanceTest._expected_removals", "re.sub"): Accepted(
         1, "inlines staging relation names into a count guard identically on every platform"
     ),

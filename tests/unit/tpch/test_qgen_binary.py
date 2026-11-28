@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from benchbox.core.tpch.queries import QGenBinary
+from benchbox.core.tpch.queries import QGenBinary, clean_qgen_sql
 
 pytestmark = [
     pytest.mark.unit,
@@ -74,14 +74,12 @@ class TestQGenBinary:
         assert len(sql_sf01) > 0
 
     def test_sql_cleaning(self):
-        qgen = QGenBinary()
-
         test_sql = """-- TPC Query comment
         select * from test;
         go
         """
 
-        cleaned = qgen._clean_sql(test_sql)
+        cleaned = clean_qgen_sql(test_sql)
 
         assert "-- TPC Query comment" not in cleaned
         assert "go" not in cleaned.lower()

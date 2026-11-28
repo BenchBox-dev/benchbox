@@ -229,8 +229,12 @@ def get_tpcds_dataframe_queries(
     if not bind_parameters:
         return queries
     from benchbox.core.tpcds.dataframe_queries.production_binding import bind_power_stream_queries
+    from benchbox.utils.query_generation import resolve_query_manager
 
-    return bind_power_stream_queries(queries, benchmark_config, stream_id)
+    manager = None if benchmark_instance is None else resolve_query_manager(benchmark_instance)
+    return bind_power_stream_queries(
+        queries, benchmark_config, stream_id, dsqgen=None if manager is None else manager.dsqgen
+    )
 
 
 def _resolve_tpcds_dataframe_queries(

@@ -84,7 +84,7 @@ def read_parquet_writer(path: Path) -> str:
     return value.decode("utf-8")
 
 
-class NativeDatagenMixin:
+class DatagenBackendBinding:
     datagen_backend: str | None = None
     datagen_backend_version: str | None = None
 
@@ -92,6 +92,8 @@ class NativeDatagenMixin:
     def uses_native_datagen(self) -> bool:
         return manifest_backend_name(self.datagen_backend) == NATIVE_BACKEND_NAME
 
+
+class NativeDatagenMixin(DatagenBackendBinding):
     def require_native_compatible_options(self) -> None:
         if self.should_use_compression():
             raise DatagenBackendError(
@@ -112,13 +114,15 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
             continue
         target.datagen_backend = backend
         target.datagen_backend_version = version
-        generator = getattr(target, "data_generator", None)
-        if generator is not None:
-            generator.datagen_backend = backend
-            generator.datagen_backend_version = version
+        for component in ("data_generator", "query_manager"):
+            bound = getattr(target, component, None)
+            if bound is not None:
+                bound.datagen_backend = backend
+                bound.datagen_backend_version = version
 
 
 __all__ = [
+    "DatagenBackendBinding",
     "bind_datagen_backend",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",

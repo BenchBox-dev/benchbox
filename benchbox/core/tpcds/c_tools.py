@@ -8,13 +8,12 @@
 import re
 import subprocess
 import sys
-import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
 from benchbox.core.tpcds.parameter_log import TemplateParameters, parse_dsqgen_parameter_log
-from benchbox.utils.dialect_utils import split_sql_statements, translate_sql_query
+from benchbox.core.tpcds.query_templates import QueryTemplateCatalog, TPCDSError
 from benchbox.utils.run_deadline import current_run_deadline, run_child
 from benchbox.utils.tpc_compilation import (
     CompilationStatus,
@@ -108,10 +107,6 @@ def _substitute_parameters(template: str, parameters: dict[str, Any], query: str
     return template
 
 
-class TPCDSError(Exception):
-    pass
-
-
 SUBSCALE_TEMPLATE_OVERRIDES: dict[str, tuple[str, str]] = {
     "query93.tpl": (
         "define REASON= dist(return_reasons, 1, 1);",
@@ -120,22 +115,31 @@ SUBSCALE_TEMPLATE_OVERRIDES: dict[str, tuple[str, str]] = {
 }
 
 
+def subscale_template_text(template_name: str, text: str, scale_factor: float) -> str:
+    override = SUBSCALE_TEMPLATE_OVERRIDES.get(template_name)
+    if scale_factor >= 1 or override is None:
+        return text
+    official, replacement = override
+    if text.count(official) != 1:
+        raise TPCDSError(
+            f"{template_name} must contain the line its sub-SF1 override replaces exactly once: {official}"
+        )
+    return text.replace(official, replacement, 1)
+
+
 def apply_subscale_template_overrides(
     query_dir: Path, scale_factor: float, template_names: Optional[Iterable[str]] = None
 ) -> None:
     if scale_factor >= 1:
         return
     selected = SUBSCALE_TEMPLATE_OVERRIDES.keys() if template_names is None else set(template_names)
-    for template_name, (official, override) in SUBSCALE_TEMPLATE_OVERRIDES.items():
+    for template_name in SUBSCALE_TEMPLATE_OVERRIDES:
         if template_name not in selected:
             continue
         template = query_dir / template_name
-        text = template.read_text(encoding="utf-8")
-        if text.count(official) != 1:
-            raise TPCDSError(
-                f"{template_name} must contain the line its sub-SF1 override replaces exactly once: {official}"
-            )
-        template.write_text(text.replace(official, override, 1), encoding="utf-8")
+        template.write_text(
+            subscale_template_text(template_name, template.read_text(encoding="utf-8"), scale_factor), encoding="utf-8"
+        )
 
 
 class TPCDSCTools:
@@ -144,8 +148,13 @@ class TPCDSCTools:
 
         self.dsdgen_path = self.tools_path / "dsdgen"
         self.dsqgen_path = self.tools_path / "dsqgen"
+        self._query_generator: Optional[DSQGenBinary] = None
 
-        self.query_generator = DSQGenBinary()
+    @property
+    def query_generator(self) -> "DSQGenBinary":
+        if self._query_generator is None:
+            self._query_generator = DSQGenBinary()
+        return self._query_generator
 
     def is_available(self) -> bool:
         return self.tools_path.exists() and self.templates_path.exists() and self.dsqgen_path.exists()
@@ -194,15 +203,13 @@ class TPCDSCTools:
         return list(TPCDS_TABLE_NAMES)
 
 
-class DSQGenBinary:
+class DSQGenBinary(QueryTemplateCatalog):
     def __init__(self) -> None:
         tools_path, templates_path = _resolve_tpcds_tool_and_template_paths()
-        self.templates_dir = self._find_templates_or_fail(templates_path)
+        super().__init__(self._find_templates_or_fail(templates_path))
         self.tools_dir = tools_path
         self.dsqgen_path = self._find_dsqgen_or_fail()
-        self._parameter_cache = {}
         self._query_cache = {}
-        self._supported_dialects = self._detect_supported_dialects()
 
     def generate(
         self,
@@ -213,22 +220,13 @@ class DSQGenBinary:
         stream_id: Optional[int] = None,
         dialect: str = "netezza",
     ) -> str:
-        try:
-            base_query_id, variant = self._parse_query_id(query_id)
-        except (ValueError, TypeError) as e:
-            raise ValueError(f"Invalid query_id: {e}") from e
-
-        if not (1 <= base_query_id <= 99):
-            raise ValueError(f"Query ID must be 1-99, got {base_query_id}")
+        base_query_id, variant = self._checked_query_id(query_id)
 
         dialect = self._validate_dialect(dialect)
 
         cache_key = self._get_cache_key(base_query_id, variant, seed, scale_factor, stream_id, dialect)
         if cache_key in self._query_cache:
             return self._query_cache[cache_key]
-
-        param_variations = self._generate_parameter_variations(seed, stream_id, scale_factor)
-        self._parameter_cache[cache_key] = param_variations
 
         result = self._generate_with_binary(
             base_query_id,
@@ -251,15 +249,9 @@ class DSQGenBinary:
         stream_id: int = 0,
         dialect: str = "netezza",
     ) -> TemplateParameters:
-        try:
-            base_query_id, variant = self._parse_query_id(query_id)
-        except (ValueError, TypeError) as e:
-            raise ValueError(f"Invalid query_id: {e}") from e
-        if not (1 <= base_query_id <= 99):
-            raise ValueError(f"Query ID must be 1-99, got {base_query_id}")
+        base_query_id, variant = self._checked_query_id(query_id)
         if stream_id < 0:
             raise ValueError(f"Stream ID must be >= 0, got {stream_id}")
-
         dialect = self._validate_dialect(dialect)
         is_multi_part = base_query_id in (14, 23, 24, 39) and variant in ("a", "b")
         cmd, opt = self._build_dsqgen_cmd(
@@ -434,16 +426,6 @@ class DSQGenBinary:
             raise TPCDSError(f"No SQL query found in dsqgen output for query {query_id}{variant or ''}")
         return sql_query
 
-    def _select_multi_part(self, sql_query: str, query_id: int, variant: Optional[str]) -> str:
-        parts = [p.strip() for p in sql_query.split(";") if p.strip()]
-        if len(parts) < 2:
-            raise TPCDSError(f"Expected 2 queries for multi-part query {query_id}, but found {len(parts)}")
-
-        part_index = 0 if variant == "a" else 1
-        if part_index >= len(parts):
-            raise TPCDSError(f"Query {query_id}{variant} not found - only {len(parts)} parts available")
-        return parts[part_index]
-
     def _wrap_dsqgen_called_process_error(
         self, exc: subprocess.CalledProcessError, query_id: int, variant: Optional[str]
     ) -> TPCDSError:
@@ -488,19 +470,6 @@ class DSQGenBinary:
         except FileNotFoundError:
             raise TPCDSError(f"dsqgen binary not found at {self.dsqgen_path}") from None
 
-    def _detect_supported_dialects(self) -> set[str]:
-        known_dialects = {"ansi", "netezza", "oracle", "db2", "sqlserver"}
-        dialects = set()
-
-        for dialect_file in self.templates_dir.glob("*.tpl"):
-            dialect_name = dialect_file.stem
-            if dialect_name in known_dialects:
-                dialects.add(dialect_name)
-
-        dialects.add("ansi")
-
-        return dialects
-
     def _get_cache_key(
         self,
         query_id: int,
@@ -512,99 +481,8 @@ class DSQGenBinary:
     ) -> str:
         return f"{query_id}{variant or ''}_{seed}_{scale_factor}_{stream_id}_{dialect}"
 
-    def _validate_dialect(self, dialect: str) -> str:
-        dialect_lower = dialect.lower()
-
-        if dialect_lower not in self._supported_dialects:
-            warnings.warn(f"Dialect '{dialect}' not supported, falling back to 'netezza'", stacklevel=2)
-            return "netezza"
-
-        return dialect_lower
-
-    def _generate_parameter_variations(
-        self, base_seed: Optional[int], stream_id: Optional[int], scale_factor: float
-    ) -> dict[str, Union[int, str, float, tuple[float, float]]]:
-        if base_seed is None:
-            import random
-            import time
-
-            base_seed = int(time.time()) % 100000
-
-        effective_seed = base_seed
-        if stream_id is not None:
-            effective_seed = (base_seed * 7919 + stream_id * 3037) % 2147483647
-
-        import random
-
-        random.seed(effective_seed)
-
-        params = {
-            "year": random.choice(range(1998, 2003)),
-            "quarter": random.randint(1, 4),
-            "month": random.randint(1, 12),
-            "day": random.randint(1, 28),
-            "state_count": max(1, int(random.randint(1, 10) * (scale_factor**0.5))),
-            "brand_count": max(1, int(random.randint(5, 50) * (scale_factor**0.3))),
-            "category_count": max(1, int(random.randint(1, 20) * (scale_factor**0.2))),
-            "dms_base": random.randint(1176, 1224),
-            "price_range": (10.0 * scale_factor, 1000.0 * scale_factor),
-            "effective_seed": effective_seed,
-        }
-
-        return params
-
-    def _parse_query_id(self, query_id: Union[int, str]) -> tuple[int, Optional[str]]:
-        if isinstance(query_id, int):
-            return query_id, None
-
-        query_str = str(query_id).strip().lower()
-
-        if query_str[-1] in ("a", "b"):
-            try:
-                base_id = int(query_str[:-1])
-                variant = query_str[-1]
-                return base_id, variant
-            except ValueError:
-                pass
-
-        try:
-            return int(query_str), None
-        except ValueError:
-            raise ValueError(f"Invalid query ID format: {query_id}. Expected int or string like '14a'") from None
-
     def clear_cache(self) -> None:
-        self._parameter_cache.clear()
         self._query_cache.clear()
-
-    def get_parameter_variations(
-        self,
-        query_id: Union[int, str],
-        *,
-        seed: Optional[int] = None,
-        scale_factor: float = 1.0,
-        stream_id: Optional[int] = None,
-    ) -> dict[str, Union[int, str, float]]:
-        base_query_id, variant = self._parse_query_id(query_id)
-        cache_key = self._get_cache_key(base_query_id, variant, seed, scale_factor, stream_id, "netezza")
-
-        if cache_key not in self._parameter_cache:
-            param_variations = self._generate_parameter_variations(seed, stream_id, scale_factor)
-            self._parameter_cache[cache_key] = param_variations
-
-        return self._parameter_cache[cache_key].copy()
-
-    def get_supported_dialects(self) -> set[str]:
-        return self._supported_dialects.copy()
-
-    def get_available_queries(self) -> list[str]:
-        queries = []
-        for template_file in sorted(self.templates_dir.glob("query*.tpl")):
-            query_name = template_file.stem
-            if query_name.startswith("query"):
-                query_id = query_name[5:]
-                if query_id.isdigit() or (len(query_id) > 1 and query_id[:-1].isdigit() and query_id[-1] in "ab"):
-                    queries.append(query_id)
-        return queries
 
     def _find_templates_or_fail(self, templates_path: Optional[Path] = None) -> Path:
         if templates_path is None:
@@ -617,174 +495,6 @@ class DSQGenBinary:
                 "Please ensure the TPC-DS templates are properly installed."
             )
         return templates_path
-
-    def _clean_sql(self, sql: str) -> str:
-        lines = []
-        for line in sql.split("\n"):
-            line = line.strip()
-            if line and not line.startswith("--") and line.lower() not in ("go", ""):
-                if any(
-                    line.lower().startswith(cmd)
-                    for cmd in [
-                        "set rowcount",
-                        "set ansi_nulls",
-                        "set quoted_identifier",
-                        "set arithabort",
-                        "set concat_null_yields_null",
-                        "set numeric_roundabort",
-                        "set ansi_padding",
-                        "use ",
-                        "\\timing",
-                    ]
-                ):
-                    continue
-                lines.append(line)
-
-        cleaned_sql = "\n".join(lines)
-
-        cleaned_sql = re.sub(r"\[_LIMIT[ABC]\]", "", cleaned_sql, flags=re.IGNORECASE)
-
-        cleaned_sql = re.sub(r"\[\w+(?:\.\w+)?\]", "", cleaned_sql)
-
-        cleaned_sql = re.sub(r"\bselect\s+top\s+\d+\b", "select", cleaned_sql, flags=re.IGNORECASE)
-
-        cleaned_sql = re.sub(r"\bdate\s*'\s*([^']+)\s*'", r"date '\1'", cleaned_sql, flags=re.IGNORECASE)
-
-        cleaned_sql = re.sub(
-            r"\bdate\s*\(\s*([^)]+)\s*\)\s*\+\s*(\d+)\s+days?\b",
-            r"\1 + interval '\2' day",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\+\s*(\d+)\s+days?\b",
-            r"+ interval '\1' day",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-        cleaned_sql = re.sub(
-            r"\+\s*(\d+)\s+months?\b",
-            r"+ interval '\1' month",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-        cleaned_sql = re.sub(
-            r"\+\s*(\d+)\s+years?\b",
-            r"+ interval '\1' year",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"interval\s+'([^']+)'\s+(day|month|year)\s*\(\d+\)",
-            r"interval '\1' \2",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\bover\s*\(\s*partition\s+by\b",
-            "over (partition by",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-        cleaned_sql = re.sub(
-            r"\bover\s*\(\s*order\s+by\b",
-            "over (order by",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\brows?\s+between\s+unbounded\s+preceding\s+and\s+current\s+row\b",
-            "rows between unbounded preceding and current row",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\brank\s*\(\s*\)\s+over\s*\(",
-            "rank() over (",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-        cleaned_sql = re.sub(
-            r"\bdense_rank\s*\(\s*\)\s+over\s*\(",
-            "dense_rank() over (",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\bgroup\s+by\s+rollup\s*\(",
-            "group by rollup(",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-        cleaned_sql = re.sub(
-            r"\bgroup\s+by\s+cube\s*\(",
-            "group by cube(",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\bgroup\s+by\s+grouping\s+sets\s*\(",
-            "group by grouping sets(",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\bwith\s+(\w+)\s+as\s*\(",
-            r"with \1 as (",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(
-            r"\bcoalesce\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)",
-            r"coalesce(\1, \2)",
-            cleaned_sql,
-            flags=re.IGNORECASE,
-        )
-
-        cleaned_sql = re.sub(r"\bcase\s+when\b", "case when", cleaned_sql, flags=re.IGNORECASE)
-        cleaned_sql = re.sub(r"\belse\s+case\b", "else case", cleaned_sql, flags=re.IGNORECASE)
-        cleaned_sql = re.sub(r"\bend\s+case\b", "end case", cleaned_sql, flags=re.IGNORECASE)
-
-        cleaned_sql = re.sub(r'"([^"]*)"', r"'\1'", cleaned_sql)
-
-        cleaned_sql = re.sub(r"''([^']*?)''", r"'\1'", cleaned_sql)
-
-        cleaned_sql = cleaned_sql.rstrip(";")
-
-        cleaned_sql = re.sub(r"\n\s*\n", "\n", cleaned_sql)
-        cleaned_sql = re.sub(r"[ \t]+", " ", cleaned_sql)
-        cleaned_sql = re.sub(r"\n\s+", "\n", cleaned_sql)
-
-        for source_dialect in ["postgres", "mysql", "sqlite"]:
-            try:
-                transpiled = "; ".join(
-                    translate_sql_query(
-                        statement, "postgres", source_dialect=source_dialect, identify=False, strict=True
-                    )
-                    for statement in split_sql_statements(cleaned_sql, source_dialect)
-                )
-            except Exception:
-                continue
-            if transpiled.strip():
-                cleaned_sql = transpiled
-                break
-
-        cleaned_sql = cleaned_sql.strip()
-
-        if cleaned_sql and not cleaned_sql.endswith(";") and not cleaned_sql.endswith(")"):
-            if re.match(r"^\s*(with\s+|select\s+)", cleaned_sql, re.IGNORECASE):
-                cleaned_sql += ";"
-
-        return cleaned_sql
 
     def _find_dsqgen_or_fail(self) -> Path:
         import logging
@@ -820,38 +530,6 @@ class DSQGenBinary:
 
         raise RuntimeError(error_msg)
 
-    def get_query_variations(self, query_id: int) -> list[str]:
-        variations = [str(query_id)]
-
-        variants_dir = self.templates_dir.parent / "query_variants"
-        if variants_dir.exists():
-            for variant_suffix in ["a", "b", "c", "d"]:
-                variant_file = variants_dir / f"query{query_id}{variant_suffix}.tpl"
-                if variant_file.exists():
-                    variations.append(f"{query_id}{variant_suffix}")
-
-        return variations
-
-    def validate_query_id(self, query_id: Union[int, str]) -> bool:
-        try:
-            base_query_id, variant = self._parse_query_id(query_id)
-            if not (1 <= base_query_id <= 99):
-                return False
-
-            query_template = self.templates_dir / f"query{base_query_id}.tpl"
-            if not query_template.exists():
-                return False
-
-            if variant:
-                variants_dir = self.templates_dir.parent / "query_variants"
-                variant_template = variants_dir / f"query{base_query_id}{variant}.tpl"
-                if not variant_template.exists():
-                    return False
-
-            return True
-        except (ValueError, TypeError):
-            return False
-
     def generate_with_parameters(
         self,
         query_id: Union[int, str],
@@ -861,12 +539,7 @@ class DSQGenBinary:
         dialect: str = "netezza",
         seed: Optional[int] = 1,
     ) -> str:
-        try:
-            base_query_id, variant = self._parse_query_id(query_id)
-        except (ValueError, TypeError) as e:
-            raise ValueError(f"Invalid query_id: {e}") from e
-        if not (1 <= base_query_id <= 99):
-            raise ValueError(f"Query ID must be 1-99, got {base_query_id}")
+        base_query_id, variant = self._checked_query_id(query_id)
         for name in parameters:
             if not _PARAMETER_NAME_RE.match(name):
                 raise ValueError(f"Parameter name must look like 'YEAR.01' (as dsqgen -LOG writes it), got {name!r}")

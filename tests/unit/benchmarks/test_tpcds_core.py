@@ -273,8 +273,10 @@ class TestTPCDSErrorHandling:
         with patch("benchbox.core.tpcds.c_tools.DSQGenBinary._find_dsqgen_or_fail") as mock_find:
             mock_find.side_effect = RuntimeError("dsqgen binary not found")
 
-            with pytest.raises(RuntimeError):
-                TPCDSBenchmark()
+            benchmark = TPCDSBenchmark()
+
+            with pytest.raises(RuntimeError, match="dsqgen binary not found"):
+                benchmark.get_query(1)
 
     def test_query_error_handling(self) -> None:
 

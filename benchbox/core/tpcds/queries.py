@@ -6,33 +6,48 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import logging
-from typing import Optional, Union
+from typing import Any, Optional, Union
+
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.query_generation import QueryGeneratorHost
 
 from .c_tools import DSQGenBinary, TPCDSError
 
 _log = logging.getLogger(__name__)
 
 
-class TPCDSQueryManager:
-    def __init__(self) -> None:
-        self._initialization_error: Optional[Exception] = None
-        try:
-            self.dsqgen = DSQGenBinary()
-            self.available = True
-        except Exception as exc:
-            self.dsqgen = None
-            self.available = False
-            self._initialization_error = exc
+class TPCDSQueryManager(QueryGeneratorHost):
+    def _build_query_generator(self, native: bool) -> Any:
+        if native:
+            from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
 
-    def _ensure_available(self) -> None:
-        if not getattr(self, "available", False) or self.dsqgen is None:
+            return NativeDSQGen()
+        return DSQGenBinary()
+
+    @property
+    def dsqgen(self) -> Any:
+        try:
+            return self.selected_query_generator()
+        except DatagenBackendError:
+            raise
+        except Exception as exc:
             message = (
                 "TPC-DS query templates and dsqgen binary are not available. "
                 "Install the TPC-DS toolkit or point BenchBox at compiled binaries."
+                f" Details: {exc}"
             )
-            if self._initialization_error:
-                message += f" Details: {self._initialization_error}"
-            raise RuntimeError(message)
+            raise RuntimeError(message) from exc
+
+    @dsqgen.setter
+    def dsqgen(self, generator: Any) -> None:
+        self.__dict__["_query_generator_cache"] = (self.uses_native_datagen, generator)
+
+    @property
+    def available(self) -> bool:
+        try:
+            return self.dsqgen is not None
+        except RuntimeError:
+            return False
 
     def get_query(
         self,
@@ -44,8 +59,6 @@ class TPCDSQueryManager:
         dialect: str = "netezza",
         variant: Optional[str] = None,
     ) -> str:
-        self._ensure_available()
-
         if not isinstance(query_id, int):
             raise TypeError(f"query_id must be an integer, got {type(query_id).__name__}")
         if not (1 <= query_id <= 99):
@@ -78,8 +91,6 @@ class TPCDSQueryManager:
         )
 
     def get_all_queries(self, **kwargs: Union[int, float, str]) -> dict[int, str]:
-        self._ensure_available()
-
         queries = {}
         failed_ids: list[int] = []
 
@@ -101,13 +112,9 @@ class TPCDSQueryManager:
         return queries
 
     def get_query_variations(self, query_id: int) -> list[str]:
-        self._ensure_available()
-
         return self.dsqgen.get_query_variations(query_id)
 
     def validate_query_id(self, query_id: Union[int, str]) -> bool:
-        self._ensure_available()
-
         return self.dsqgen.validate_query_id(query_id)
 
     def generate_with_parameters(
@@ -118,6 +125,4 @@ class TPCDSQueryManager:
         scale_factor: float = 1.0,
         dialect: str = "netezza",
     ) -> str:
-        self._ensure_available()
-
         return self.dsqgen.generate_with_parameters(query_id, parameters, scale_factor=scale_factor, dialect=dialect)

@@ -18,12 +18,12 @@ pytestmark = [
 
 
 class TestTPCHQueries:
-    def test_initialization_requires_qgen(self):
+    def test_first_query_requires_qgen(self):
         with patch("benchbox.core.tpch.queries.QGenBinary") as mock_qgen:
             mock_qgen.side_effect = RuntimeError("qgen binary required but not found")
 
             with pytest.raises(RuntimeError) as exc_info:
-                TPCHQueries()
+                TPCHQueries().get_query(1)
 
             assert "qgen binary required but not found" in str(exc_info.value)
 
@@ -202,31 +202,25 @@ class TestTPCHQueries:
                 queries.get_query(1)
 
     def test_extract_rowcount_oracle_syntax(self):
-        from benchbox.core.tpch.queries import QGenBinary
+        from benchbox.core.tpch.queries import _extract_rowcount
 
-        qgen = QGenBinary()
+        assert _extract_rowcount("SELECT * FROM orders WHERE ROWNUM <= 20;") == 20
+        assert _extract_rowcount("SELECT * FROM orders WHERE ROWNUM <= 100;") == 100
+        assert _extract_rowcount("select * from orders where rownum <= 10;") == 10
 
-        assert qgen._extract_rowcount("SELECT * FROM orders WHERE ROWNUM <= 20;") == 20
-        assert qgen._extract_rowcount("SELECT * FROM orders WHERE ROWNUM <= 100;") == 100
-        assert qgen._extract_rowcount("select * from orders where rownum <= 10;") == 10
-
-        assert qgen._extract_rowcount("SELECT * FROM orders;") is None
+        assert _extract_rowcount("SELECT * FROM orders;") is None
 
     def test_extract_rowcount_sqlserver_syntax(self):
-        from benchbox.core.tpch.queries import QGenBinary
+        from benchbox.core.tpch.queries import _extract_rowcount
 
-        qgen = QGenBinary()
-
-        assert qgen._extract_rowcount("SET ROWCOUNT 100\nGO\nSELECT * FROM orders;") == 100
-        assert qgen._extract_rowcount("set rowcount 20\ngo\nselect * from orders;") == 20
+        assert _extract_rowcount("SET ROWCOUNT 100\nGO\nSELECT * FROM orders;") == 100
+        assert _extract_rowcount("set rowcount 20\ngo\nselect * from orders;") == 20
 
     def test_extract_rowcount_informix_syntax(self):
-        from benchbox.core.tpch.queries import QGenBinary
+        from benchbox.core.tpch.queries import _extract_rowcount
 
-        qgen = QGenBinary()
-
-        assert qgen._extract_rowcount("SELECT FIRST 100 * FROM orders;") == 100
-        assert qgen._extract_rowcount("select first 20 * from orders;") == 20
+        assert _extract_rowcount("SELECT FIRST 100 * FROM orders;") == 100
+        assert _extract_rowcount("select first 20 * from orders;") == 20
 
     def test_queries_with_limits_have_limit_clause(self):
         queries = TPCHQueries()

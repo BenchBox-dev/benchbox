@@ -19,12 +19,12 @@ pytestmark = [
 
 
 class TestTPCHQueryGeneration:
-    def test_initialization_requires_qgen(self):
+    def test_first_query_requires_qgen(self):
         with patch("benchbox.core.tpch.queries.QGenBinary") as mock_qgen:
             mock_qgen.side_effect = RuntimeError("qgen binary required but not found")
 
             with pytest.raises(RuntimeError) as exc_info:
-                TPCHQueries()
+                TPCHQueries().get_query(1)
 
             assert "qgen binary required but not found" in str(exc_info.value)
 

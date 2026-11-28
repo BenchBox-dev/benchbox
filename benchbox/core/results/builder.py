@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from benchbox.core.results.environment import (
     NormalizedExecutionEnvironment,
@@ -133,6 +133,7 @@ class RunConfigInput:
     table_format_compression: str | None = None
     table_format_partition_cols: list[str] | None = None
     query_parameters: str | None = None
+    query_generator: dict[str, Any] | None = None
     execution_engine: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -167,6 +168,8 @@ class RunConfigInput:
                 data["table_format_partition_cols"] = self.table_format_partition_cols
         if self.query_parameters:
             data["query_parameters"] = self.query_parameters
+        if self.query_generator:
+            data["query_generator"] = self.query_generator
         if self.execution_engine:
             data["execution_engine"] = self.execution_engine
         return data
@@ -195,6 +198,7 @@ class ResultBuilder:
         self._validation_details: dict[str, Any] | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
+        self._query_generator_source: Callable[[], dict[str, Any] | None] | None = None
         self._phase_status: dict[str, dict[str, Any]] = {}
         self._system_profile: dict[str, Any] | None = None
         self._execution_environment: NormalizedExecutionEnvironment | dict[str, Any] | None = None
@@ -289,6 +293,9 @@ class ResultBuilder:
 
     def set_run_config(self, config: RunConfigInput) -> None:
         self._run_config = config
+
+    def set_query_generator_source(self, source: Callable[[], dict[str, Any] | None]) -> None:
+        self._query_generator_source = source
 
     def set_phase_status(
         self,
@@ -909,6 +916,10 @@ class ResultBuilder:
             if isinstance(existing_run_config, dict):
                 run_config.update(existing_run_config)
             run_config.update(self._run_config.to_dict())
+            if self._query_generator_source is not None:
+                provenance = self._query_generator_source()
+                if provenance:
+                    run_config["query_generator"] = provenance
             metadata["run_config"] = run_config
         if self._phase_status:
             merged_phase_status: dict[str, dict[str, Any]] = {}
