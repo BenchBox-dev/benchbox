@@ -56334,9 +56334,9 @@
     },
     "tpcdi-incremental-dimensions-20261121": {
       "claim": {
-        "expires_at": "2026-11-29T23:52:51Z",
-        "generation": "48e94de1f7b54ccd916959f7c8af0c62",
-        "renewals": 1,
+        "expires_at": "2026-11-29T23:53:05Z",
+        "generation": "fad145485dd948f0bade4dcb560d3c8b",
+        "renewals": 2,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73"
       },
       "needs": [
