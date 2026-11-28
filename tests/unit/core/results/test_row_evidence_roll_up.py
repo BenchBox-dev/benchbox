@@ -50,6 +50,7 @@ def _write(mix: list[tuple[str, str]], scale_factor: float):
         benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=scale_factor),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
+    builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
     builder.add_query_results(
         [normalize_query_result(_query(index, kind, run_type)) for index, (kind, run_type) in enumerate(mix, 1)]
     )
