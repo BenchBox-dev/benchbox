@@ -1770,12 +1770,14 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
-    from benchbox.core.validation.stream_checks import run_data_stamp_context
+    from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, run_data_stamp_context
+
+    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established)
 
     try:
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
-            run_data_stamp_context(lambda: _pre_run_data_stamp(benchmark, identity_established())),
+            run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
         ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,
