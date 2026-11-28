@@ -477,6 +477,7 @@ CREATE TABLE IF NOT EXISTS identity_medians (
     lane                   VARCHAR  NOT NULL,
     platform_id            VARCHAR  NOT NULL,
     variant_id             VARCHAR  NOT NULL,
+    tuning_mode            VARCHAR  NOT NULL,
     comparison_version     VARCHAR  NOT NULL,
     version_is_release     BOOLEAN  NOT NULL,
     run_count              INTEGER  NOT NULL,
@@ -486,5 +487,5 @@ CREATE TABLE IF NOT EXISTS identity_medians (
     rank                   INTEGER,
     total_in_cohort        INTEGER  NOT NULL,
     ranking_exclusion_reason VARCHAR,
-    PRIMARY KEY (cohort_key, lane, variant_id, comparison_version)
+    PRIMARY KEY (cohort_key, lane, variant_id, tuning_mode, comparison_version)
 );
