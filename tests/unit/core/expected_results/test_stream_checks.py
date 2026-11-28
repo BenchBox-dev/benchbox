@@ -205,6 +205,20 @@ def test_a_scale_without_a_reference_is_unvalidated_but_structural_checks_run(re
     assert not failed.is_valid and failed.bound == "at most 10"
 
 
+@pytest.mark.parametrize("actual", [5, 6])
+def test_scale_independent_check_records_the_reference_actually_used(reference_dir, actual) -> None:
+    result = _decide("tpch", "1", actual, scale=10.0)
+    rows = [{"row_count_validation": row_count_validation_record(result, actual)}]
+
+    record = stream_checks.stream_checks_record("tpch", 10.0, rows)
+    reference = stream_checks.reference_for("tpch", 1.0)
+    assert result.check == "exact"
+    assert record["checks"] == {"exact": 1}
+    assert record["references"][0]["scale_factor"] == 1.0
+    assert record["references"][0]["sha256"] == reference.file_sha256
+    assert record["references"][0]["file"] == "tpch_row_counts_sf1.json"
+
+
 def test_the_enumerated_tpch_ranges_apply_at_scale_one_only(reference_dir) -> None:
     inside = _decide("tpch", "13", 42, generation=QueryGeneration(seed=3))
     outside = _decide("tpch", "13", 43, generation=QueryGeneration(seed=3))

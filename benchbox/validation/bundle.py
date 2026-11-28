@@ -2546,13 +2546,15 @@ def _schema_version_tuple(version: Any) -> tuple[int, ...] | None:
 
 
 def _validate_passed_evidence(
-    index: int, status: Any, check: Any, counts: dict[str, int | None], vr: ValidationResult
+    index: int, status: Any, check: Any, bound: Any, counts: dict[str, int | None], vr: ValidationResult
 ) -> None:
     if status != "PASSED":
         return
     if check in ("range", "never_empty"):
         if counts["expected"] is not None:
             vr.error(f"queries[{index}].row_count_validation PASSED {check} check must not carry an expected count")
+        if not _query_status.passed_stream_check_matches(check, bound, counts["actual"]):
+            vr.error(f"queries[{index}].row_count_validation PASSED {check} actual must satisfy the bound")
     elif check == "structural":
         vr.error(f"queries[{index}].row_count_validation a structural check alone cannot pass")
     elif counts["expected"] is None or counts["actual"] != counts["expected"]:
@@ -2674,7 +2676,7 @@ def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, 
     if normalized_counts["actual"] != rows:
         vr.error(f"queries[{index}].row_count_validation.actual must match queries[{index}].rows")
     _validate_stream_check_evidence(index, evidence, version, vr)
-    _validate_passed_evidence(index, status, evidence.get("check"), normalized_counts, vr)
+    _validate_passed_evidence(index, status, evidence.get("check"), evidence.get("bound"), normalized_counts, vr)
     if status == "UNVALIDATED" and normalized_counts["expected"] is not None:
         vr.error(f"queries[{index}].row_count_validation UNVALIDATED must not carry an expected count")
 

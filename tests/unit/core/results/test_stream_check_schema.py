@@ -132,6 +132,34 @@ def test_malformed_stream_check_evidence_is_refused_by_the_writer_and_the_valida
     assert result.errors
 
 
+@pytest.mark.parametrize(
+    ("check", "bound", "actual", "valid"),
+    [
+        ("never_empty", "at least 1 row", None, False),
+        ("never_empty", "at least 1 row", 0, False),
+        ("never_empty", "at least 1 row", 1, True),
+        ("range", "2 to 5", None, False),
+        ("range", "2 to 5", 1, False),
+        ("range", "2 to 5", 2, True),
+        ("range", "2 to 5", 5, True),
+        ("range", "2 to 5", 6, False),
+        ("range", "5 to 2", 3, False),
+        ("range", "2-5", 3, False),
+    ],
+)
+def test_passed_stream_check_evidence_must_match_its_bound(check, bound, actual, valid) -> None:
+    evidence = _evidence(check, bound=bound, actual=actual)
+    result = ValidationResult("test")
+    _validate_row_count_validation(0, {"rows": actual, "row_count_validation": evidence}, "2.7", result)
+    if valid:
+        assert not result.errors
+        assert normalize_row_count_validation(evidence, rows_returned=actual) == evidence
+    else:
+        assert result.errors
+        with pytest.raises(QueryExecutionContractError, match="must satisfy the bound"):
+            normalize_row_count_validation(evidence, rows_returned=actual)
+
+
 def test_a_structural_check_alone_cannot_pass_a_row() -> None:
     evidence = _evidence("structural", "PASSED", expected=None, bound="at most 100")
 

@@ -109,17 +109,19 @@ def generate(scale_factor: float, streams: list[int], work_dir: Path) -> Path:
             )
             for engine in gen.REFERENCE_ENGINES
         }
+        next_stream_id = max(stream_entries, default=-1) + 1
         for draw in seedless:
             agreed, found = gen.agree(
                 draw.label, query_ids, {engine: counts[draw.label] for engine, counts in engine_counts.items()}
             )
             disagreements += found
-            stream_entries[len(stream_entries)] = {
+            stream_entries[next_stream_id] = {
                 "query_parameters": f"dsqgen -STREAMS RNGSEED {draw.seed}, stream file query_{draw.stream}.sql",
                 "seed": draw.seed,
                 "streams_index": draw.stream,
                 "row_counts": agreed,
             }
+            next_stream_id += 1
     finally:
         close()
     if disagreements:
