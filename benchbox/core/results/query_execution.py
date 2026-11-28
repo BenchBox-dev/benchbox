@@ -6,7 +6,7 @@ from dataclasses import asdict, is_dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from benchbox.core.results.fetch_mode import parse_fetch_mode
-from benchbox.core.results.query_status import within_range_warning
+from benchbox.core.results.query_status import passed_stream_check_matches, within_range_warning
 from benchbox.core.results.timing_fields import platform_timing_problems
 
 if TYPE_CHECKING:
@@ -423,12 +423,16 @@ def _normalize_stream_check_fields(value: Mapping[str, Any]) -> dict[str, Any]:
     return fields
 
 
-def _normalize_passed_status(status: str, check: str | None, counts: dict[str, int | None]) -> tuple[str, bool]:
+def _normalize_passed_status(
+    status: str, check: str | None, bound: str | None, counts: dict[str, int | None]
+) -> tuple[str, bool]:
     if status != "PASSED":
         return status, False
     if check in ("range", "never_empty"):
         if counts["expected"] is not None:
             raise QueryExecutionContractError(f"PASSED {check} row_count_validation must not carry an expected count")
+        if not passed_stream_check_matches(check, bound, counts["actual"]):
+            raise QueryExecutionContractError(f"PASSED {check} row_count_validation actual must satisfy the bound")
         return status, False
     if check == "structural":
         raise QueryExecutionContractError("a structural check alone cannot pass row_count_validation")
@@ -473,7 +477,9 @@ def normalize_row_count_validation(value: Any, *, rows_returned: int | None) -> 
             f"row_count_validation.actual ({counts['actual']!r}) must match rows_returned ({rows_returned!r})"
         )
     stream_fields = _normalize_stream_check_fields(value)
-    status, range_checked = _normalize_passed_status(status, stream_fields.get("check"), counts)
+    status, range_checked = _normalize_passed_status(
+        status, stream_fields.get("check"), stream_fields.get("bound"), counts
+    )
 
     normalized: dict[str, Any] = {"status": status, **counts, **stream_fields}
     for field in ("error", "warning"):

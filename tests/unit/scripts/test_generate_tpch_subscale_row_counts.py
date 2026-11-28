@@ -4,6 +4,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -203,6 +204,38 @@ def test_tpcds_variant_ids_split_into_query_number_and_variant() -> None:
     assert tpcds_generator._split("14a") == (14, "a")
     assert tpcds_generator._split("39b") == (39, "b")
     assert tpcds_generator._split("7") == (7, None)
+
+
+def test_tpcds_sparse_streams_do_not_overwrite_power_streams(tmp_path, monkeypatch) -> None:
+    from benchbox.core.tpcds.benchmark import runner
+
+    module = tpcds_generator
+    generator = module.gen
+    sample = module.sample
+    draws = [SimpleNamespace(group="seedless", label=f"draw{i}", seed=42, stream=i) for i in range(5)]
+    monkeypatch.setattr(runner, "TPCDSBenchmark", lambda **kwargs: object())
+    monkeypatch.setattr(generator, "load_engine", lambda *args: tmp_path)
+    monkeypatch.setattr(generator, "datagen_directory", lambda root: root)
+    monkeypatch.setattr(generator, "data_checksum", lambda root: {"sha256": "a" * 64})
+    monkeypatch.setattr(generator, "open_counters", lambda roots: ({}, lambda: None))
+    monkeypatch.setattr(generator, "load_cache", lambda path: {})
+    monkeypatch.setattr(generator, "counts_for_stream", lambda *args, **kwargs: {})
+    monkeypatch.setattr(generator, "agree", lambda label, query_ids, by_engine: ({"1": 1}, []))
+    monkeypatch.setattr(generator, "generator_identity", lambda *args: {})
+    monkeypatch.setattr(generator, "engine_versions", dict)
+    monkeypatch.setattr(generator, "agreement_record", lambda *args: {})
+    monkeypatch.setattr(sample, "integrity_section", lambda *args, **kwargs: ({}, None, draws))
+    monkeypatch.setattr(sample, "sample_groups", lambda benchmark: [])
+    monkeypatch.setattr(sample, "sql_factory", lambda *args: None)
+    monkeypatch.setattr(sample, "counts_for_draws", lambda *args, **kwargs: {draw.label: {} for draw in draws})
+    monkeypatch.setattr(generator, "build_payload", lambda **kwargs: kwargs)
+    monkeypatch.setattr(generator, "write", lambda payload: payload)
+
+    result = module.generate(1.0, [0, 5], tmp_path)
+
+    assert set(result["streams"]) == {0, 5, 6, 7, 8, 9, 10}
+    assert result["streams"][5]["streams_index"] is None
+    assert [result["streams"][i]["streams_index"] for i in range(6, 11)] == list(range(5))
 
 
 def test_every_committed_tpch_reference_is_bound_to_the_current_query_templates() -> None:

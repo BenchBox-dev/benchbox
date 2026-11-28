@@ -523,6 +523,8 @@ def stream_checks_record(benchmark_id: str, scale_factor: float, query_rows: lis
     if not counts:
         return None
     reference = reference_for(benchmark, float(scale_factor))
+    if reference is None and benchmark == "tpch" and "exact" in counts:
+        reference = reference_for(benchmark, TPCH_RANGE_SCALE)
     references = []
     reference_applied = any(kind in counts for kind in REFERENCE_CHECK_KINDS)
     if reference_applied and reference is not None and reference.file_sha256 and reference.integrity is not None:

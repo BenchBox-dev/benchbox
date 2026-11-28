@@ -42,6 +42,20 @@ def within_range_warning(actual: int) -> str:
     )
 
 
+def passed_stream_check_matches(check: str, bound: Any, actual: int | None) -> bool:
+    if actual is None:
+        return False
+    if check == "never_empty":
+        return actual > 0
+    if not isinstance(bound, str):
+        return False
+    match = re.fullmatch(r"([0-9]+) to ([0-9]+)", bound)
+    if match is None:
+        return False
+    low, high = (int(part) for part in match.groups())
+    return low <= actual <= high
+
+
 def row_count_skip_is_documented(evidence: Any) -> bool:
     warning = evidence.get("warning") if isinstance(evidence, dict) else None
     return isinstance(warning, str) and warning.startswith(
