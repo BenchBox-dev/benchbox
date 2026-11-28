@@ -50,14 +50,16 @@ def test_base_constants_hash_fingerprints_spec_files() -> None:
     assert compute_base_constants_hash("tpch") != compute_base_constants_hash("tsbs_devops")
 
 
-def test_base_constants_hash_changes_with_spec_contents(tmp_path, monkeypatch) -> None:
+def test_base_constants_hash_tracks_spec_contents_but_not_checkout_line_endings(tmp_path, monkeypatch) -> None:
     import benchbox.utils.datagen_version as datagen_version
 
     specs = tmp_path / "generator_specs.yaml"
-    specs.write_text("base_row_counts:\n  lineitem: 1\n")
+    specs.write_bytes(b"base_row_counts:\n  lineitem: 1\n")
     monkeypatch.setitem(datagen_version._BENCHMARK_SPECS_FILES, "probe", (str(specs),))
     before = compute_base_constants_hash("probe")
-    specs.write_text("base_row_counts:\n  lineitem: 2\n")
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 1\r\n")
+    assert compute_base_constants_hash("probe") == before
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 2\r\n")
     assert compute_base_constants_hash("probe") != before
 
 
