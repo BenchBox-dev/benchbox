@@ -2,23 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome
+from benchbox.core.tpcdi.metric import INCREMENTAL_TARGET_SECONDS, reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.visibility import VisibilityEvidence
 from benchbox.utils.clock import elapsed_seconds
 
 INCREMENTAL_LIMIT_SECONDS = 3600.0
-INCREMENTAL_TARGET_SECONDS = 1800.0
 FIRST_INCREMENTAL_BATCH = 2
-
-
-def reported_seconds(elapsed: float) -> float:
-    tenths = (Decimal(str(elapsed)) * 10).to_integral_value(rounding=ROUND_CEILING)
-    return float(tenths / 10)
 
 
 @dataclass(frozen=True)
