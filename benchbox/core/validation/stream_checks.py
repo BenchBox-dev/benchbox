@@ -67,7 +67,9 @@ def query_generation_context(generation: QueryGeneration | None) -> Iterator[Non
 
 def current_run_data_stamp() -> str | None:
     stamp = _run_data_stamp
-    return stamp() if callable(stamp) else stamp
+    if stamp is None or isinstance(stamp, str):
+        return stamp
+    return stamp()
 
 
 @contextmanager
