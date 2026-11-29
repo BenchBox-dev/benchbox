@@ -139,30 +139,55 @@ No special Windows-specific licensing considerations. The same EULA governs all
 platforms. The cross-compilation toolchain constraint (no MinGW on the current host)
 is an engineering constraint, not a legal one.
 
-## The `benchbox-datagen` library (owner position, 2026-11-27)
+## The `benchbox-datagen` library (recorded distribution decision, 2026-11-29)
 
 `BenchBox-dev/benchbox-datagen` is MIT licensed and replaces the bundled TPC
-tools. This section records the working position the owner adopted; it is not
-legal advice, and whether a compatible reimplementation of TPC tool logic is a
-derivative work under clauses 4.a and 8 has not been reviewed by counsel.
+tools. This section records the distribution decision adopted by the project
+owner. It is a recorded distribution decision, not legal advice or a legal
+conclusion; counsel has not reviewed whether compatible reimplementations or
+derived tables constitute derivative works under clauses 4.a and 8. If counsel
+later restricts any part of this distribution model, publication of the
+affected distributions stops until the library is changed.
 
-- The library ships no TPC query templates and no `tpcds.idx` or `dists.dss`
-  text. BenchBox keeps them under the carve-out above and passes them to the
-  library at call time.
-- The library links the upstream Apache-2.0 `tpcdsgen` crate, which embeds
-  TPC-derived distribution data carrying the TPC Legal Notice. Every library
-  wheel and sdist ships that notice together with the licences and NOTICE
-  files of all linked crates (`THIRD_PARTY_LICENSES`).
-- Library code written from the behaviour of `qgen`, `dsqgen` and `dsdgen`
-  (query parameter generation, TPC-DS refresh sets, tables derived from the
-  `dsdgen` column list) is distributed under MIT with the TPC Legal Notice
-  shipped alongside. Each such file is listed in the library README with its
-  source.
-- If counsel later restricts any of this, publication of the affected wheels
-  stops until the library is changed.
+- **TPC-derived tables and port modules:** The MIT library may include
+  generated TPC-derived tables such as
+  `crates/benchbox-datagen-core/src/tpcds_update/columns.rs` (generated from
+  TPC-DS 4.0.0 `column_list.txt`) and TPC-derived port modules
+  (`tpcds_update/*.rs`, `dsqgen/*.rs`, `qgen.rs`). Each file's source and
+  derivation basis must be recorded in `benchbox-datagen/README.md`, with the
+  TPC legal notice carried in `THIRD_PARTY_LICENSES` (kept in sync with the
+  README table by `python tools/third_party_licenses.py --check`).
+- **Required notices on all distributions:** The library links the upstream
+  Apache-2.0 `tpcdsgen` crate, which embeds TPC-derived distribution data
+  carrying the TPC legal notice. All eight binary wheels (macOS arm64/x86_64,
+  Linux glibc/musl x86_64/aarch64, and Windows x86_64/arm64) and the source
+  distribution (sdist) must carry `THIRD_PARTY_LICENSES` containing the TPC
+  legal notice along with the licenses and `NOTICE` files of all linked crates.
+  Presence of `THIRD_PARTY_LICENSES` and the TPC legal notice is enforced in CI
+  and release validation.
+- **Templates and distribution indices stay in BenchBox:** Query templates and
+  `tpcds.idx` (as well as `dists.dss` text) remain in BenchBox under its TPC
+  carve-out above and are passed to the library at runtime. The library ships
+  no TPC query templates, `tpcds.idx`, or `dists.dss` files.
+- **CI verification fetch:** Library CI may fetch the pinned BenchBox
+  conformance corpus and query templates via sparse checkout for automated
+  verification without bundling those assets in the library repository or its
+  published distributions.
+- **Carried upstream patches:** Small, upstream-submitted, SHA-pinned patches
+  (`<= ~200` changed lines) listed in `benchbox-datagen/README.md` with their
+  upstream pull request are permitted on a dedicated branch containing only the
+  upstream release tag plus that patch. BenchBox maintains no divergent fork
+  and removes each patch pin once a verified upstream release supersedes it.
+- **TPC-derived execution classification:** Because native TPC query generation
+  replaces the TPC-supplied `qgen` and `dsqgen` executables (TPC-H clause
+  2.1.4.1; TPC-DS clauses 4.1.2 and 4.3.1), native TPC runs are TPC-derived
+  rather than specification-compliant official TPC executions. The frozen
+  conformance corpus provides the equivalence evidence against the official
+  tools (see `docs/internal/adr/adr-benchbox-datagen.md`).
 
 ## References
 
 - TPC End User License Agreement v2.2: `_sources/tpc-ds/EULA.txt`
 - BenchBox License: `LICENSE` (MIT)
+- Data generation ADR: `docs/internal/adr/adr-benchbox-datagen.md`
 - TPC website: https://www.tpc.org
