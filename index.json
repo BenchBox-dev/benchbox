@@ -20974,7 +20974,7 @@
         }
       },
       "integration_branch": "feat/validation-core",
-      "integration_head": "5b8903c16d3289f1e774d6c4b93bf6fea321b0fb",
+      "integration_head": "a791d194716310e1ac033a07c0b194ccb0465cce",
       "integration_log": [
         {
           "at": "2026-11-27T14:59:12Z",
@@ -21282,6 +21282,22 @@
             "crr-v2-measured-stream-integrity-checks"
           ],
           "seq": 10
+        },
+        {
+          "at": "2026-11-29T17:15:14Z",
+          "changed_files": [
+            "benchbox/core/results/query_status.py",
+            "tests/unit/core/results/test_row_evidence_roll_up.py"
+          ],
+          "head": "a791d194716310e1ac033a07c0b194ccb0465cce",
+          "kind": "fix",
+          "op_id": "42cb6eaf22f504d1b1411755e9b2e3fc",
+          "previous_head": "5b8903c16d3289f1e774d6c4b93bf6fea321b0fb",
+          "requires_acceptance": [
+            "crr-v1-row-evidence-roll-up",
+            "crr-v2-measured-stream-integrity-checks"
+          ],
+          "seq": 11
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-validation-core",
