@@ -529,10 +529,6 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
-        if str(manifest.get("benchmark", "")).lower() == "tpcdi":
-            seed = manifest.get("seed")
-            if isinstance(seed, int) and not isinstance(seed, bool):
-                result.data_generation_seed = seed
         if str(manifest.get("benchmark", "")).lower() == "flightdata":
             result.flightdata_source_provenance = manifest.get("source_provenance")
     except Exception as exc:

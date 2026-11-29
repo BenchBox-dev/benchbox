@@ -22,6 +22,7 @@ from benchbox.core.results.schema_policy import (
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
+    supports_tpcdi_block,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -308,6 +309,14 @@ def _version_gates() -> list[dict[str, Any]]:
                 "then": {"properties": {"execution": _forbid_keys(("timeout",))}},
             }
         )
+    without_tpcdi = _versions_where(lambda v: not supports_tpcdi_block(v))
+    if without_tpcdi:
+        gates.append(
+            {
+                "if": _version_in(without_tpcdi),
+                "then": {"properties": {"benchmark": _forbid_keys(("tpcdi",))}},
+            }
+        )
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -424,6 +433,124 @@ def _version_equality_gates() -> list[dict[str, Any]]:
     ]
 
 
+def _tpcdi_schema() -> dict[str, Any]:
+    def record(fields: dict[str, Any]) -> dict[str, Any]:
+        return _object(tuple(fields), fields, closed=True)
+
+    def items(schema: dict[str, Any]) -> dict[str, Any]:
+        return {"type": "array", "items": schema}
+
+    text = _NON_EMPTY_STRING
+    strings = items(text)
+    flag = {"type": "boolean"}
+    digest = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    integer = {"type": "integer"}
+    seconds = _NON_NEGATIVE_NUMBER
+    durations = record(dict.fromkeys(("eh", "ei1", "ei2"), seconds))
+    difference = {
+        "data_set": text,
+        "batch": _NON_NEGATIVE_INT,
+        "attribute": text,
+        "digen_value": integer,
+        "recount_value": integer,
+        "clause": text,
+    }
+    gaps = items(record({"from": text, "to": text, "seconds": seconds, "late": flag}))
+    return record(
+        {
+            "label": text,
+            "source": record(
+                {
+                    "provider": {"const": "digen"},
+                    "digen_version": text,
+                    "pdgf_version": text,
+                    "tools_sha256": digest,
+                    "report_sha256": digest,
+                    "java_major": {"type": ["integer", "null"]},
+                    "licence_notice_shown": flag,
+                    "staging_unchanged": flag,
+                }
+            ),
+            "row_counts": record(dict.fromkeys(("rh", "ri1", "ri2"), _NON_NEGATIVE_INT)),
+            "timing": record(
+                {
+                    "monotonic_seconds": durations,
+                    "reported_seconds": durations,
+                    "completion_records": record(dict.fromkeys(("ct0", "ct1", "ct2", "ct3"), text)),
+                    "below_1800_seconds": flag,
+                }
+            ),
+            "answer_key": record(
+                {"defects": items(record(difference)), "corrections": items(record({**difference, "applied": flag}))}
+            ),
+            "etl": record(
+                {
+                    "base": text,
+                    "canonical_dialect": text,
+                    "sql_sha256": digest,
+                    "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
+                    "departures_kept": strings,
+                }
+            ),
+            "audit": record(
+                {
+                    "engine": text,
+                    "sql_sha256": digest,
+                    "substitutions": items(
+                        record({"token": text, "replacement": text, "occurrences": _NON_NEGATIVE_INT})
+                    ),
+                    "approved_modifications": strings,
+                    "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+                    "tests_total": _NON_NEGATIVE_INT,
+                    "tests_ok": _NON_NEGATIVE_INT,
+                    "failed": strings,
+                    "excluded": strings,
+                }
+            ),
+            "visibility": record(
+                {
+                    "interval_seconds": seconds,
+                    "allowed_lateness_seconds": seconds,
+                    "executions": items(
+                        record(
+                            {
+                                "kind": text,
+                                "trigger": text,
+                                "started_at": text,
+                                "start_monotonic_seconds": seconds,
+                                "end_monotonic_seconds": seconds,
+                                "seconds": seconds,
+                                "error": {"type": ["string", "null"]},
+                                "retried": flag,
+                            }
+                        )
+                    ),
+                    "gaps": gaps,
+                    "late": gaps,
+                    "missing": strings,
+                }
+            ),
+            "validity": record(
+                {
+                    "valid": flag,
+                    "reasons": strings,
+                    "incremental_updates": items(
+                        record(
+                            {
+                                "batch_id": _NON_NEGATIVE_INT,
+                                "elapsed_seconds": seconds,
+                                "reported_seconds": seconds,
+                                "over_limit": flag,
+                                "below_1800_seconds": flag,
+                            }
+                        )
+                    ),
+                }
+            ),
+        }
+    )
+
+
 def build_result_bundle_schema() -> dict[str, Any]:
     validator = SchemaV2Validator
     required_top = tuple(key for key in validator.REQUIRED_KEYS if key != "result_schema_version")
@@ -440,9 +567,22 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {})
+    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema()})
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
-    properties["summary"] = _object(validator.SUMMARY_REQUIRED, {})
+    properties["summary"] = _object(
+        validator.SUMMARY_REQUIRED,
+        {
+            "tpc_metrics": _object(
+                (),
+                {
+                    "th": _NON_NEGATIVE_NUMBER,
+                    "ti1": _NON_NEGATIVE_NUMBER,
+                    "ti2": _NON_NEGATIVE_NUMBER,
+                    "tpc_di_rps": _NON_NEGATIVE_INT,
+                },
+            )
+        },
+    )
     properties["queries"] = {"type": "array", "items": _query_schema()}
     properties["environment"] = _environment_schema()
     properties["execution"] = _execution_schema()

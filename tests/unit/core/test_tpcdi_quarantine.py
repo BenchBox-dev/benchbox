@@ -18,7 +18,7 @@ from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_NOTE, TPCDI_AUDIT_BLOCK_KEY
+from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_NOTE
 from benchbox.core.run_service import (
     TPCDI_UNAVAILABLE_MESSAGE,
     BenchmarkUnavailableError,
@@ -311,10 +311,10 @@ class TestAuditRule:
         assert _tpcdi_result(validation_status="FAILED").validation_status == "FAILED"
         assert _tpcdi_result(validation_status="PARTIAL").validation_status == "PARTIAL"
 
-    def test_audit_block_keeps_the_recorded_status(self) -> None:
-        result = _tpcdi_result(validation_details={TPCDI_AUDIT_BLOCK_KEY: {"status": "recorded"}})
+    def test_a_claimed_audit_does_not_end_quarantine(self) -> None:
+        result = _tpcdi_result(tpcdi={"audit": {"status": "OK"}})
 
-        assert result.validation_status == "PASSED"
+        assert result.validation_status == "NOT_VALIDATED"
 
     def test_other_benchmarks_keep_passed(self) -> None:
         result = make_benchmark_results(benchmark_id="tpch", benchmark_name="TPC-H", validation_status="PASSED")
@@ -423,7 +423,7 @@ class TestLegacyBundles:
         for name in ("a.json", "b.json"):
             path = _legacy_bundle(tmp_path, name)
             payload = json.loads(path.read_text(encoding="utf-8"))
-            payload["tpcdi_audit"] = True
+            payload["tpcdi"] = True
             path.write_text(json.dumps(payload), encoding="utf-8")
             paths.append(path)
 

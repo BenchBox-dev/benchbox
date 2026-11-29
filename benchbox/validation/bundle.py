@@ -25,6 +25,7 @@ def _load_schema_policy_helpers():
             result_schema_version_value,
             supports_capture_and_vendor_fields,
             supports_run_timeout_marker,
+            supports_tpcdi_block,
         )
 
         return (
@@ -32,6 +33,7 @@ def _load_schema_policy_helpers():
             result_schema_version_value,
             supports_capture_and_vendor_fields,
             supports_run_timeout_marker,
+            supports_tpcdi_block,
         )
     except ImportError:
         pass
@@ -47,6 +49,7 @@ def _load_schema_policy_helpers():
         module.result_schema_version_value,
         module.supports_capture_and_vendor_fields,
         module.supports_run_timeout_marker,
+        module.supports_tpcdi_block,
     )
 
 
@@ -55,6 +58,7 @@ def _load_schema_policy_helpers():
     result_schema_version_value,
     supports_capture_and_vendor_fields,
     supports_run_timeout_marker,
+    supports_tpcdi_block,
 ) = _load_schema_policy_helpers()
 
 
@@ -1291,6 +1295,9 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    benchmark = data.get("benchmark")
+    if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
+        vr.error("benchmark.tpcdi requires schema version 2.7 or later")
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):

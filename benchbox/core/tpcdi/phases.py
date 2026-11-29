@@ -18,7 +18,7 @@ from benchbox.core.tpcdi.etl.staging import (
     load_batch,
 )
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from benchbox.core.tpcdi.sources.digen import verify_staging
+from benchbox.core.tpcdi.sources.digen import DigenError, verify_staging
 from benchbox.utils.clock import mono_time
 from benchbox.utils.run_deadline import enter_run_phase
 
@@ -93,12 +93,21 @@ def complete_phase(
     return PhaseRecord(name, batch_id, completed_at, completed_mono, steps)
 
 
-def check_staging(staging_dir: Path | str, *, scale_factor: float) -> None:
-    staged_scale = verify_staging(staging_dir)["scale_factor"]
+def check_staging(staging_dir: Path | str, *, scale_factor: float) -> dict[str, Any]:
+    manifest = verify_staging(staging_dir)
+    staged_scale = manifest["scale_factor"]
     if float(staged_scale) != float(scale_factor):
         raise StagingScaleError(
             f"The DIGen staging in {staging_dir} is scale factor {staged_scale}; this run is scale factor {scale_factor}"
         )
+    return manifest
+
+
+def staging_is_unchanged(staging_dir: Path, manifest: dict[str, Any]) -> bool:
+    try:
+        return verify_staging(staging_dir) == manifest
+    except (OSError, ValueError, KeyError, DigenError):
+        return False
 
 
 def run_initialization(connection: Any, *, platform: str = SOURCE_DIALECT) -> PhaseRecord:

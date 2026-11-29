@@ -67,6 +67,7 @@ BAND_NONSTANDARD = "nonstandard"
 
 KIND_TPC = "tpc"
 KIND_TPCDI = "tpcdi"
+TPCDI_RESULT_LABEL = "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
 KIND_OTHER = "other"
 
 MISSING_PHASES = "phases"
