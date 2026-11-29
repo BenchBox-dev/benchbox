@@ -142,6 +142,25 @@ class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
     def _check_existing_data(self) -> bool:
         if generation_in_progress(self.output_dir):
             return False
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+        manifest_path = self.output_dir / MANIFEST_FILENAME
+        if not manifest_path.exists():
+            return False
+        try:
+            manifest = load_manifest(manifest_path)
+        except Exception:
+            return False
+        if str(manifest.get("benchmark", "")).lower() != "tsbs_devops":
+            return False
+        try:
+            if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):
+                return False
+        except (TypeError, ValueError):
+            return False
+        if not manifest_datagen_is_current(manifest, benchmark="tsbs_devops"):
+            return False
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")
             if not (self.output_dir / filename).exists():

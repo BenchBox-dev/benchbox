@@ -17,13 +17,18 @@ CONTRACT_ID = "contract-id"
 
 
 def _vault(tmp_path: Path) -> DataVaultBenchmark:
+    from benchbox.utils.datagen_version import current_datagen_stamp
+
     names = [f"table_{index}" for index in range(21)]
     for name in names:
         (tmp_path / f"{name}.tbl").write_text("1|row\n", encoding="utf-8")
+    stamp = current_datagen_stamp("datavault")
+    stamp.setdefault("generator_binary_sha256", "a" * 64)
     manifest = {
         "benchmark": "datavault",
         "scale_factor": 0.01,
         "tables": {name: [{"path": f"{name}.tbl", "size_bytes": 6, "row_count": 1}] for name in names},
+        **stamp,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
@@ -35,8 +40,28 @@ def _vault_reuses(tmp_path: Path) -> bool:
 
 
 def _obt_reuses(tmp_path: Path) -> bool:
+    from benchbox.utils.datagen_version import current_datagen_stamp
+
     (tmp_path / "tpcds_sales_returns_obt.parquet").write_text("data", encoding="utf-8")
     (tmp_path / "tpcds_sales_returns_obt_manifest.json").write_text("{}", encoding="utf-8")
+    stamp = current_datagen_stamp("tpcds_obt")
+    stamp.setdefault("generator_binary_sha256", "a" * 64)
+    datagen_manifest = {
+        "version": 2,
+        "benchmark": "tpcds_obt",
+        "scale_factor": 1.0,
+        "formats": ["parquet"],
+        "format_preference": ["parquet"],
+        "parquet_writer": "duckdb-copy",
+        "parquet_row_group_size": 122880,
+        "tables": {
+            "tpcds_sales_returns_obt": {
+                "formats": {"parquet": [{"path": "tpcds_sales_returns_obt.parquet", "size_bytes": 4, "row_count": 1}]}
+            }
+        },
+        **stamp,
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest), encoding="utf-8")
     benchmark = TPCDSOBTBenchmark.__new__(TPCDSOBTBenchmark)
     benchmark.output_dir = tmp_path
     benchmark.tables = {}

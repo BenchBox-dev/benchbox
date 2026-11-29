@@ -156,6 +156,12 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 logger.debug("Manifest scale factor mismatch, regenerating")
                 return None
 
+            from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+            if not manifest_datagen_is_current(manifest, benchmark="datavault"):
+                logger.debug("Manifest datagen provenance is missing or stale, regenerating")
+                return None
+
             tables = manifest.get("tables", {})
             file_paths: dict[str, Path] = {}
 

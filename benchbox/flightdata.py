@@ -64,6 +64,9 @@ class FlightData(BaseBenchmark):
     def get_download_stats(self) -> dict[str, Any]:
         return self._impl.get_download_stats()
 
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        return self._impl.manifest_matches_datagen_identity(manifest)
+
     @property
     def tables(self) -> dict[str, Path]:
         return getattr(self._impl, "tables", {})

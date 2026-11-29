@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
@@ -354,35 +355,68 @@ def _resolve_strict_translation_mode(options: Mapping[str, Any]) -> bool:
     return False
 
 
-def _manifest_matches_result(manifest: Any, result: BenchmarkResults, benchmark: Any = None) -> bool:
+def _manifest_benchmark_slug(value: Any) -> str | None:
     import re as _re
 
-    if not isinstance(manifest, dict):
-        return False
+    if value is None:
+        return None
+    return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    def _slug(value: Any) -> str | None:
-        if value is None:
-            return None
-        return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    manifest_benchmark = _slug(manifest.get("benchmark"))
-    allowed = {_slug(getattr(result, "benchmark_name", None))}
-    if benchmark is not None:
-        getter = getattr(benchmark, "get_data_source_benchmark", None)
+def _collect_manifest_benchmark_slugs(
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> set[str]:
+    allowed: set[str] = set()
+
+    def _add(value: Any) -> None:
+        if not isinstance(value, str) or not value.strip():
+            return
+        for candidate in (value, normalize_benchmark_id(value)):
+            slug = _manifest_benchmark_slug(candidate)
+            if slug:
+                allowed.add(slug)
+
+    _add(getattr(result, "benchmark_id", None))
+    _add(getattr(result, "benchmark_name", None))
+    if config is not None:
+        _add(getattr(config, "name", None))
+    if benchmark is None:
+        return allowed
+
+    for attr, skip in (
+        ("_get_benchmark_name", False),
+        ("get_data_source_benchmark", getattr(benchmark, "GENERATES_OWN_OUTPUT", False) is True),
+    ):
+        if skip:
+            continue
+        getter = getattr(benchmark, attr, None)
         if callable(getter):
             try:
-                allowed.add(_slug(getter()))
+                _add(getter())
             except Exception as exc:
-                logger.debug("ignoring data-source alias lookup failure: %s", exc)
-    allowed.discard(None)
+                logger.debug("ignoring %s lookup failure: %s", attr, exc)
+    return allowed
+
+
+def _manifest_matches_result(
+    manifest: Any,
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    manifest_benchmark = _manifest_benchmark_slug(manifest.get("benchmark"))
+    allowed = _collect_manifest_benchmark_slugs(result, benchmark=benchmark, config=config)
     if manifest_benchmark and allowed and manifest_benchmark not in allowed:
         return False
     try:
         manifest_scale = manifest.get("scale_factor")
         result_scale = getattr(result, "scale_factor", None)
-        if manifest_scale is not None and result_scale is not None:
-            if float(manifest_scale) != float(result_scale):
-                return False
+        if manifest_scale is not None and result_scale is not None and float(manifest_scale) != float(result_scale):
+            return False
     except (TypeError, ValueError):
         return False
     return True
@@ -519,7 +553,7 @@ def _attach_datagen_version(
             expected_table_format=effective_table_format,
         ):
             return result
-        if not _manifest_matches_result(manifest, result, benchmark):
+        if not _manifest_matches_result(manifest, result, benchmark, config=config):
             return result
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
@@ -1330,12 +1364,14 @@ def _build_clickhouse_load_failure_result(
 
 def _build_setup_only_result(
     benchmark: Any,
+    benchmark_config: BenchmarkConfig,
     adapter: Any,
     database_config: DatabaseConfig | None,
     platform_config: Mapping[str, Any] | None,
     phases: LifecyclePhases,
     validation_records: list[tuple[str, ValidationResult]],
     execution_context: ExecutionContext | None,
+    dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     if phases.execute and adapter is None:
         raise RuntimeError(
@@ -1359,7 +1395,13 @@ def _build_setup_only_result(
     )
     if execution_context is not None:
         result_obj.execution_context = execution_context.model_dump()
-    return result_obj
+    return _attach_datagen_version(
+        result_obj,
+        benchmark,
+        config=benchmark_config,
+        platform_config=platform_config,
+        dataset_identity_established=dataset_identity_established,
+    )
 
 
 def _run_load_only_mode(
@@ -1734,12 +1776,14 @@ def run_benchmark_lifecycle(
     if adapter is None or (not phases.execute and not phases.load):
         return _build_setup_only_result(
             benchmark=benchmark,
+            benchmark_config=benchmark_config,
             adapter=adapter,
             database_config=database_config,
             platform_config=platform_config,
             phases=phases,
             validation_records=validation_records,
             execution_context=execution_context,
+            dataset_identity_established=freshly_generated or manifest_reused,
         )
 
     table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
@@ -1810,7 +1854,10 @@ def run_benchmark_lifecycle(
         benchmark,
         config=benchmark_config,
         platform_config=platform_config,
-        dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+        dataset_identity_established=(
+            (dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)))
+            and not _adapter_reused_database(adapter)
+        ),
     )
 
 
@@ -1912,6 +1959,47 @@ def _run_ensure_auxiliary_hook(benchmark: Any) -> None:
         )
 
 
+@contextlib.contextmanager
+def _temporary_force_regenerate(benchmark: Any, enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    targets: list[tuple[Any, Any]] = []
+    seen: set[int] = set()
+    candidates = [benchmark]
+    impl = getattr(benchmark, "_impl", None)
+    if impl is not None:
+        candidates.append(impl)
+    for obj in list(candidates):
+        obj_dict = getattr(obj, "__dict__", {})
+        for attr in ("data_generator", "_data_generator", "downloader"):
+            if attr in obj_dict:
+                child = obj_dict[attr]
+            elif hasattr(type(obj), attr):
+                child = getattr(obj, attr, None)
+            else:
+                continue
+            if child is not None:
+                candidates.append(child)
+    for target in candidates:
+        if id(target) in seen:
+            continue
+        seen.add(id(target))
+        if "force_regenerate" in getattr(target, "__dict__", {}) or hasattr(type(target), "force_regenerate"):
+            previous = target.force_regenerate
+            try:
+                target.force_regenerate = True
+            except (AttributeError, TypeError):
+                continue
+            targets.append((target, previous))
+    try:
+        yield
+    finally:
+        for target, previous in targets:
+            with contextlib.suppress(AttributeError, TypeError):
+                target.force_regenerate = previous
+
+
 def _ensure_data_generated(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -1974,7 +2062,9 @@ def _ensure_data_generated(
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
-    benchmark.generate_data()
+    should_force_regen = force_regenerate_flag or populated_tables_invalid or (manifest_found and not manifest_valid)
+    with _temporary_force_regenerate(benchmark, should_force_regen):
+        benchmark.generate_data()
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 
@@ -1991,9 +2081,6 @@ def _populated_tables_are_valid(
     if not tables or not _table_mapping_paths_exist(tables, allow_cloud_uris=table_mode == "external"):
         return False, False
 
-    if table_mode == "external":
-        return True, False
-
     output_dir = getattr(benchmark, "output_dir", None)
     if not output_dir:
         return True, False
@@ -2006,12 +2093,14 @@ def _populated_tables_are_valid(
         platform_config=platform_config,
     )
     if not manifest_valid or manifest_data is None:
-        return False, False
+        return (True, False) if table_mode == "external" else (False, False)
 
     manifest_benchmark = copy(benchmark)
     manifest_benchmark.tables = None
     _populate_tables_from_manifest(manifest_benchmark, manifest_data)
     reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(getattr(manifest_benchmark, "tables", None))
+    if table_mode == "external":
+        return True, reuse
     return reuse, reuse
 
 

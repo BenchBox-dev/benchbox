@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Ensure benchmark result bundles record `data_generation_version` and `data_generation_hash` across canonical benchmark IDs, v1-to-v2 format conversion, TPC-DS-OBT, JoinOrder, TPC-Havoc, DataFrame power-only, setup-only, and external-table runs, while forcing regeneration when cached manifests are missing or stale."
+    }
+  ]
+}

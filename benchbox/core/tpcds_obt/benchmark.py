@@ -156,8 +156,88 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         self.tables["tpcds_sales_returns_obt"] = Path(result["table"])
         self.manifest = Path(result["manifest"])
+        self._write_datagen_manifest(self.tables["tpcds_sales_returns_obt"], self.manifest, obt_output_format)
 
         return result
+
+    def _write_datagen_manifest(self, table_path: Path, obt_manifest_path: Path, output_format: str) -> None:
+        from benchbox.utils.datagen_manifest import DataGenerationManifest
+
+        rows_total = 0
+        try:
+            obt_manifest = json.loads(obt_manifest_path.read_text(encoding="utf-8"))
+            if isinstance(obt_manifest, dict):
+                rows_total = int(obt_manifest.get("rows_total", 0) or 0)
+        except (OSError, ValueError, TypeError):
+            rows_total = 0
+
+        source_backend: str | None = None
+        source_backend_version: str | None = None
+        source_manifest_path = self.tpcds_source_dir / "_datagen_manifest.json"
+        if source_manifest_path.exists():
+            try:
+                source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+                if isinstance(source_manifest, dict):
+                    raw_backend = source_manifest.get("generator_backend")
+                    if isinstance(raw_backend, str) and raw_backend.strip():
+                        source_backend = raw_backend.strip().lower()
+                    raw_version = source_manifest.get("generator_backend_version")
+                    if isinstance(raw_version, str) and raw_version.strip():
+                        source_backend_version = raw_version.strip()
+            except (OSError, ValueError):
+                pass
+
+        is_parquet = output_format.lower() == "parquet"
+        manifest = DataGenerationManifest(
+            output_dir=self.output_dir,
+            benchmark="tpcds_obt",
+            scale_factor=self.scale_factor,
+            parallel=self.parallel,
+            formats=[output_format],
+            generator_backend=source_backend,
+            generator_backend_version=source_backend_version,
+            parquet_writer="duckdb-copy" if is_parquet else None,
+            parquet_row_group_size=122880 if is_parquet else None,
+            extra_metadata={
+                "dimension_mode": self.dimension_mode,
+                "channels": list(self.channels),
+                "output_format": output_format,
+            },
+        )
+        manifest.add_entry(
+            OBT_TABLE_NAME,
+            table_path,
+            row_count=rows_total,
+            format=output_format,
+        )
+        manifest.write()
+
+    def _datagen_manifest_is_valid(self, output_format: str) -> bool:
+        datagen_manifest_path = self.output_dir / "_datagen_manifest.json"
+        if not datagen_manifest_path.exists():
+            return False
+        try:
+            manifest = json.loads(datagen_manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        if not isinstance(manifest, dict):
+            return False
+        if str(manifest.get("benchmark", "")).lower() != "tpcds_obt":
+            return False
+        scale_factor = getattr(self, "scale_factor", None)
+        if scale_factor is not None:
+            try:
+                if float(manifest.get("scale_factor", -1)) != float(scale_factor):
+                    return False
+            except (TypeError, ValueError):
+                return False
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+        return manifest_datagen_is_current(
+            manifest,
+            benchmark="tpcds_obt",
+            expected_table_format=output_format,
+        )
 
     def _manifest_matches_model(self, manifest_path: Path) -> bool:
         try:
@@ -183,6 +263,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 logger.info(
                     "Existing OBT output at %s does not match the current OBT model (columns, mode, channels or "
                     "coverage record). Regenerating.",
+                    existing_path,
+                )
+                return False
+            if not self._datagen_manifest_is_valid(output_format):
+                logger.info(
+                    "Existing OBT output at %s is missing a current _datagen_manifest.json. Regenerating.",
                     existing_path,
                 )
                 return False
