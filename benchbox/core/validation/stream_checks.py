@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache, partial
 
 from benchbox.core.expected_results.models import ValidationMode, ValidationResult
+from benchbox.core.expected_results.query_generation import current_query_generation_hash
 from benchbox.core.expected_results.row_count_references import (
     INTEGRITY_BENCHMARKS,
     QUERY_IDS,
@@ -308,7 +309,9 @@ def decide_row_count(
     if reference is None:
         if refreshed_skip is not None:
             return refreshed_skip()
-        fallback = _scale_independent_decision(benchmark, statement, actual_row_count, generation)
+        fallback = _scale_independent_decision(
+            benchmark, statement, actual_row_count, generation, bound, run_query_generation_hash
+        )
         if fallback is not None:
             return fallback
         result = _result(
@@ -325,8 +328,6 @@ def decide_row_count(
             ),
         )
         return result
-
-    from benchbox.core.expected_results.query_generation import current_query_generation_hash
 
     stamp = run_data_stamp if run_data_stamp is not None else current_run_data_stamp()
     generation_hash = run_query_generation_hash or current_query_generation_hash(benchmark)
@@ -362,13 +363,29 @@ def decide_row_count(
 
 
 def _scale_independent_decision(
-    benchmark: str, statement: str, actual: int, generation: QueryGeneration
+    benchmark: str,
+    statement: str,
+    actual: int,
+    generation: QueryGeneration,
+    bound: StructuralBound | None,
+    run_query_generation_hash: str | None,
 ) -> ValidationResult | None:
     if benchmark != "tpch" or statement not in TPCH_SCALE_INDEPENDENT_QUERY_IDS:
         return None
     recorded = reference_for(benchmark, TPCH_RANGE_SCALE)
     if recorded is None:
         return None
+    generation_hash = run_query_generation_hash or current_query_generation_hash(benchmark)
+    inapplicable = recorded.inapplicable_reason(None, generation_hash)
+    if inapplicable is not None:
+        return _skip(
+            statement,
+            actual,
+            generation,
+            bound,
+            REFERENCE_DATA_DIFFERS_REASON,
+            inapplicable.removeprefix(f"{REFERENCE_DATA_DIFFERS_REASON}: ") + ".",
+        )
     expected = recorded.streams[0].row_counts[statement]
     if actual != expected:
         return _failure(

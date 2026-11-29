@@ -219,6 +219,17 @@ def test_scale_independent_check_records_the_reference_actually_used(reference_d
     assert record["references"][0]["file"] == "tpch_row_counts_sf1.json"
 
 
+@pytest.mark.parametrize("actual", [5, 6])
+def test_scale_independent_reference_does_not_check_a_different_query_generation(reference_dir, actual) -> None:
+    result = _decide("tpch", "1", actual, scale=10.0, run_query_generation_hash="0" * 64)
+    evidence = row_count_validation_record(result, actual)
+    record = stream_checks.stream_checks_record("tpch", 10.0, [{"row_count_validation": evidence}])
+
+    assert evidence["status"] == "SKIPPED"
+    assert evidence["warning"].startswith("reference data differs:")
+    assert not record or ("exact" not in record["checks"] and not record["references"])
+
+
 def test_the_enumerated_tpch_ranges_apply_at_scale_one_only(reference_dir) -> None:
     inside = _decide("tpch", "13", 42, generation=QueryGeneration(seed=3))
     outside = _decide("tpch", "13", 43, generation=QueryGeneration(seed=3))
