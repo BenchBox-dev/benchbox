@@ -18247,7 +18247,7 @@
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen",
-      "lifecycle": "active",
+      "lifecycle": "aborted",
       "members": [
         "tpcdi-metric-and-result-block-20261121",
         "tpcdi-validator-admission-and-results-database-20261121",
