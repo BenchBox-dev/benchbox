@@ -4,6 +4,8 @@ import pytest
 
 from benchbox.core.tpcdi.metric import compute_metric
 
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
 
 @pytest.mark.parametrize(
     ("rows", "elapsed", "reported", "throughputs", "rps"),
