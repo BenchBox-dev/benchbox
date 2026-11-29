@@ -487,7 +487,11 @@ def get_tpch_extracted_parameters(
             _record_native_draw(qgen)
         return _cache[cache_key]
 
-    params = extract_tpch_parameters(seed, scale_factor, backend, qgen=qgen)
+    params = (
+        extract_tpch_parameters(seed, scale_factor, backend, qgen=qgen)
+        if qgen is not None
+        else extract_tpch_parameters(seed, scale_factor, backend)
+    )
     if use_cache:
         _cache[cache_key] = params
     return params
