@@ -5883,7 +5883,7 @@
         }
       },
       "integration_branch": "feat/explorer-data-r2",
-      "integration_head": "0a371962467b2b54db3125392df9e3f6c43edfbc",
+      "integration_head": "7024baa3c11a9eb936f2cd8aba1992cc052e46d8",
       "integration_log": [
         {
           "at": "2026-11-27T16:35:55Z",
@@ -6193,6 +6193,20 @@
             "crr-b3-pipeline-emits-rule-outcome-and-medians"
           ],
           "seq": 9
+        },
+        {
+          "at": "2026-11-29T12:45:44Z",
+          "changed_files": [
+            "tests/fixtures/explorer_read_model/next_read_model_contract.json"
+          ],
+          "head": "7024baa3c11a9eb936f2cd8aba1992cc052e46d8",
+          "kind": "fix",
+          "op_id": "f2e8358a1cda9142d8fe89b72e96de40",
+          "previous_head": "0a371962467b2b54db3125392df9e3f6c43edfbc",
+          "requires_acceptance": [
+            "crr-b3-pipeline-emits-rule-outcome-and-medians"
+          ],
+          "seq": 10
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-explorer-data-r2",
