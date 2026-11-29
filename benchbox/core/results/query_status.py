@@ -152,8 +152,6 @@ def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any]]]:
         if not isinstance(query, Mapping):
             continue
         run_type = str(query.get("run_type") or "measurement").strip().lower()
-        if run_type == "metadata":
-            continue
         evidence = query.get("row_count_validation")
         if isinstance(evidence, Mapping):
             rows.append((run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence))

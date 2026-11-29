@@ -7,7 +7,7 @@ import pytest
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_normalizer import normalize_query_result
-from benchbox.core.results.query_status import row_counts_checked, row_evidence_roll_up
+from benchbox.core.results.query_status import has_failed_query_validation, row_counts_checked, row_evidence_roll_up
 from benchbox.core.results.schema import build_result_payload
 from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
@@ -89,6 +89,14 @@ def test_a_warmup_without_evidence_does_not_invalidate_checked_measurements():
 
     assert payload["summary"]["validation"] == "passed"
     assert _accepts(payload, "passed")
+
+
+def test_failed_evidence_on_a_metadata_row_cannot_be_hidden_from_validation():
+    payload = build_result_payload(_write([("PASSED", "measurement"), ("FAILED", "metadata")], 1.0))
+
+    assert payload["summary"]["validation"] == "failed"
+    assert has_failed_query_validation(payload["queries"])
+    assert not _accepts(payload, "passed")
 
 
 @pytest.mark.parametrize("reference_exists", [False, True])
