@@ -20962,7 +20962,7 @@
         }
       },
       "integration_branch": "feat/validation-core",
-      "integration_head": "9b77607d6f6acd394584c195f25de30a2c48ce54",
+      "integration_head": "5b8903c16d3289f1e774d6c4b93bf6fea321b0fb",
       "integration_log": [
         {
           "at": "2026-11-27T14:59:12Z",
@@ -21245,6 +21245,31 @@
             "crr-v2-measured-stream-integrity-checks"
           ],
           "seq": 9
+        },
+        {
+          "at": "2026-11-29T15:42:54Z",
+          "changed_files": [
+            "benchbox/core/results/query_status.py",
+            "benchbox/core/validation/stream_checks.py",
+            "changelog.d/fix-row-evidence-roll-up-shared-rule.json",
+            "tests/integration/test_cross_branch_validator_contract.py",
+            "tests/uat/test_validate.py",
+            "tests/unit/cli/commands/test_submit.py",
+            "tests/unit/core/expected_results/test_stream_checks.py",
+            "tests/unit/core/results/test_row_evidence_roll_up.py",
+            "tests/unit/scripts/test_corpus_nonstandard_scale.py",
+            "tests/unit/scripts/test_validate_submission.py",
+            "tests/unit/test_results_exporter.py"
+          ],
+          "head": "5b8903c16d3289f1e774d6c4b93bf6fea321b0fb",
+          "kind": "fix",
+          "op_id": "8f1d4ac9c67ff13098473ca64df5b557",
+          "previous_head": "9b77607d6f6acd394584c195f25de30a2c48ce54",
+          "requires_acceptance": [
+            "crr-v1-row-evidence-roll-up",
+            "crr-v2-measured-stream-integrity-checks"
+          ],
+          "seq": 10
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-validation-core",
