@@ -45,7 +45,7 @@ def _minimal_result(platform: str) -> BenchmarkResults:
                 "execution_time_ms": 1,
                 "rows_returned": 1,
                 "status": "SUCCESS",
-                **({"row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1}} if i == 1 else {}),
+                "row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1},
             }
             for i in range(1, 23)
         ],

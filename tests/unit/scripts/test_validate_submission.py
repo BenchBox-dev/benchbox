@@ -33,7 +33,7 @@ pytestmark = [
 ATTESTATION = {"cpu_model": "Apple M4", "cpu_identity_provenance": "user_attested", "attested_by": "maintainer"}
 
 
-def _with_first_query_row_count_evidence(data: dict) -> dict:
+def _with_measurement_row_count_evidence(data: dict) -> dict:
     summary = data.get("summary")
     queries = data.get("queries")
     if not isinstance(summary, dict) or summary.get("validation") != "passed" or not isinstance(queries, list):
@@ -41,15 +41,14 @@ def _with_first_query_row_count_evidence(data: dict) -> dict:
     measurements = [q for q in queries if isinstance(q, dict) and q.get("run_type", "measurement") == "measurement"]
     if not measurements or any("row_count_validation" in q for q in measurements):
         return data
-    first = measurements[0]
-    rows = first["rows"] if isinstance(first.get("rows"), int) else 5
-    first["rows"] = rows
-    first["row_count_validation"] = {"status": "PASSED", "expected": rows, "actual": rows}
+    for query in measurements:
+        rows = query.get("rows")
+        query.update(_passed_row_count(rows) if isinstance(rows, int) else _passed_row_count())
     return data
 
 
 def _validate_bundle(data: dict, vr: ValidationResult, **flags) -> None:
-    evidenced = data if flags.get("allow_partial_validation") else _with_first_query_row_count_evidence(data)
+    evidenced = data if flags.get("allow_partial_validation") else _with_measurement_row_count_evidence(data)
     bundle_module._validate_bundle(evidenced, vr, **flags)
 
 
@@ -324,7 +323,8 @@ class TestManifestProvenance:
         assert not self._run(fields).ok
 
 
-_PASSED_ROW_COUNT = {"rows": 5, "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5}}
+def _passed_row_count(rows: int = 5) -> dict:
+    return {"rows": rows, "row_count_validation": {"status": "PASSED", "expected": rows, "actual": rows}}
 
 
 def _minimal_bundle() -> dict:
@@ -354,7 +354,7 @@ def _minimal_bundle() -> dict:
                 "id": f"Q{i}",
                 "ms": 100 + i * 10,
                 "status": "SUCCESS",
-                **(_PASSED_ROW_COUNT if i == 1 else {}),
+                **_passed_row_count(),
             }
             for i in range(1, 23)
         ],
@@ -1718,9 +1718,7 @@ def _timing_bundle(
     queries = []
     for qid, ms in per_query_ms.items():
         for sample in ms if isinstance(ms, list) else [ms]:
-            queries.append({"id": qid, "ms": sample, "status": "SUCCESS"})
-    if queries:
-        queries[0].update(_PASSED_ROW_COUNT)
+            queries.append({"id": qid, "ms": sample, "status": "SUCCESS", **_passed_row_count()})
     total = len(queries)
     timing = {"total_ms": sum(q["ms"] for q in queries)}
     if geomean_ms is not None:
@@ -2258,14 +2256,14 @@ class TestSubmissionDeterministicGates:
 
     def test_canonical_membership_allows_extra_ids(self):
         data = _minimal_bundle()
-        data["queries"] = data["queries"] + [{"id": "EXTRA", "ms": 100, "status": "SUCCESS"}]
+        data["queries"].append({"id": "EXTRA", "ms": 100, "status": "SUCCESS", **_passed_row_count()})
         vr = ValidationResult("test")
         _validate_bundle(data, vr)
         assert vr.ok, vr.errors
 
     class TestThroughputStreamCompleteness:
         def _bundle(self, stream_ids, queries_by_stream, benchmark="tpch", status="COMPLETED"):
-            return _with_first_query_row_count_evidence(
+            return _with_measurement_row_count_evidence(
                 {
                     "summary": {"validation": "passed"},
                     "benchmark": {"id": benchmark},
@@ -2372,7 +2370,17 @@ class TestSubmissionDeterministicGates:
 
         def test_power_stream_zero_queries_ignored(self):
             full = self._full_tpch()
-            power = [{"id": qid, "status": "SUCCESS", "run_type": "measurement", "ms": 50, "stream": 0} for qid in full]
+            power = [
+                {
+                    "id": qid,
+                    "status": "SUCCESS",
+                    "run_type": "measurement",
+                    "ms": 50,
+                    "stream": 0,
+                    **_passed_row_count(),
+                }
+                for qid in full
+            ]
             data = self._bundle([1, 2], {1: full, 2: full})
             data["queries"].extend(power)
             vr = ValidationResult("test")
@@ -3525,7 +3533,7 @@ class TestTPCHavocVariantRowCountConsistency:
         assert any("tpchavoc query 16 variants report inconsistent row counts" in err for err in vr.errors)
 
     def test_missing_or_invalid_rows_rejected_for_successful_variant(self):
-        data = self._tpchavoc_bundle(q16_v6_rows=296)
+        data = _with_measurement_row_count_evidence(self._tpchavoc_bundle(q16_v6_rows=296))
         for q in data["queries"]:
             if q.get("id") == "16_v6":
                 del q["rows"]

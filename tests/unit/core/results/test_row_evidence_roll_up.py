@@ -77,12 +77,18 @@ def test_validator_accepts_exactly_what_the_writer_records_as_passed_or_no_refer
     assert {"passed", "failed"} <= outcomes or {"no_reference", "failed"} <= outcomes
 
 
-@pytest.mark.parametrize("run_type", RUN_TYPES)
-def test_missing_evidence_prevents_a_pass_in_the_writer_and_validator(run_type):
-    payload = build_result_payload(_write([("PASSED", "measurement"), ("MISSING", run_type)], 1.0))
+def test_missing_measurement_evidence_prevents_a_pass_in_the_writer_and_validator():
+    payload = build_result_payload(_write([("PASSED", "measurement"), ("MISSING", "measurement")], 1.0))
 
     assert payload["summary"]["validation"] == "not_validated"
     assert not _accepts(payload, "passed")
+
+
+def test_a_warmup_without_evidence_does_not_invalidate_checked_measurements():
+    payload = build_result_payload(_write([("PASSED", "measurement"), ("MISSING", "warmup")], 1.0))
+
+    assert payload["summary"]["validation"] == "passed"
+    assert _accepts(payload, "passed")
 
 
 @pytest.mark.parametrize("reference_exists", [False, True])
