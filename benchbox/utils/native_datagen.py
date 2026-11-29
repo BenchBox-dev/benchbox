@@ -107,8 +107,20 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
+def _has_official_compliance(target: Any) -> bool:
+    compliance = getattr(target, "compliance_class", None)
+    return str(getattr(compliance, "value", compliance)) == "official"
+
+
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME and any(
+        target is not None and _has_official_compliance(target) for target in (benchmark, implementation)
+    ):
+        raise DatagenBackendError(
+            "--datagen-backend native cannot be used with official TPC runs because benchbox-datagen replaces the "
+            "TPC-supplied query generators; pass --datagen-backend legacy instead."
+        )
     for target in (benchmark, implementation):
         if target is None:
             continue

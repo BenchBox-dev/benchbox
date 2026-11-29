@@ -132,6 +132,8 @@ def run_throughput(
     benchmark_config: Any,
     plan: TpchRefreshPlan | None,
     verbose: bool,
+    *,
+    qgen: Any | None = None,
 ) -> tuple[ThroughputTestPhase, list[dict[str, Any]]]:
     options = getattr(benchmark_config, "options", None) or {}
     streams = resolve_stream_count(benchmark_config)
@@ -158,6 +160,7 @@ def run_throughput(
         verbose=verbose,
         refresh_first_set=config.refresh_first_set,
         datagen_backend=options.get("datagen_backend"),
+        qgen=qgen,
     )
     result = test.run(config=config)
     finalize_throughput_metrics(result, streams, config.query_subset)

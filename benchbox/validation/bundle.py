@@ -1773,6 +1773,7 @@ def _validate_compliance_section(
     vr: ValidationResult,
     *,
     platform: Any = None,
+    config: Any = None,
     allow_partial_validation: bool = False,
     internal_source: bool = False,
 ) -> None:
@@ -1785,7 +1786,15 @@ def _validate_compliance_section(
             f"expected one of {sorted(KNOWN_COMPLIANCE_CLASSES)}"
         )
         return
-    if _is_gateway_routed(platform):
+    query_generator = config.get("query_generator") if isinstance(config, dict) else None
+    native_query_gen = _SUBSCALE_POLICY.native_query_generator_used(query_generator)
+    if native_query_gen and compliance == "official":
+        vr.error(
+            "benchmark.compliance_class='official' is not valid with native query generation "
+            "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
+        )
+        return
+    if _is_gateway_routed(platform) or native_query_gen:
         compliance = NONSTANDARD_COMPLIANCE_CLASS
     elif _SUBSCALE_POLICY.is_nonstandard_scale(benchmark.get("id"), benchmark.get("scale_factor")):
         vr.warn(
@@ -3175,6 +3184,7 @@ def _validate_bundle(
         data.get("benchmark", {}),
         vr,
         platform=data.get("platform", {}),
+        config=data.get("config", {}),
         allow_partial_validation=allow_partial_validation,
         internal_source=internal_source,
     )

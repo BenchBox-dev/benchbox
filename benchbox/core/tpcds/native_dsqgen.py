@@ -101,6 +101,7 @@ class NativeDSQGen(QueryTemplateCatalog):
             )
         except ValueError as exc:
             raise TPCDSError(f"benchbox-datagen failed for query {label}: {exc}") from exc
+        self.provenance.record_draw()
         if wrapped:
             self.provenance.record_wrapped(label, scale_factor, seed, stream_id)
         sql = text.strip()
@@ -178,6 +179,7 @@ class NativeDSQGen(QueryTemplateCatalog):
         except ValueError as exc:
             raise TPCDSError(f"benchbox-datagen failed for {num_streams} streams: {exc}") from exc
 
+        self.provenance.record_draw()
         result: dict[int, list[StreamQuery]] = {}
         for stream_id, queries in streams:
             entries: list[StreamQuery] = []

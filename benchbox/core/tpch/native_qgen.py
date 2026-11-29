@@ -46,6 +46,7 @@ class NativeQGen:
             seed,
             default_params=seed is None,
         )
+        self.provenance.record_draw()
         return NativeQuery(text=clean_qgen_sql(text), parameters=tuple(parameters))
 
     def generate(self, query_id: int, *, seed: int | None = None, scale_factor: float = 1.0) -> str:

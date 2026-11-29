@@ -4,6 +4,8 @@ import gzip
 import hashlib
 import json
 import os
+from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -129,39 +131,209 @@ def test_tpch_seed_zero_that_never_terminates_is_refused(qgen: NativeQGen) -> No
             qgen.generate(query_id, seed=0)
 
 
+@dataclass(frozen=True)
+class ExpectedWrap:
+    list_prefix: str
+    held: int
+    affected_keys: frozenset[str]
+
+
+EXPECTED_TPCDS_WRAPS: dict[tuple[str, float], ExpectedWrap] = {
+    ("16", 10.0): ExpectedWrap(
+        "COUNTYNUMBER",
+        3,
+        frozenset({"COUNTYNUMBER.04", "COUNTYNUMBER.05", "COUNTY_D.01", "COUNTY_E.01"}),
+    ),
+    ("27", 10.0): ExpectedWrap(
+        "STATENUMBER",
+        3,
+        frozenset({"STATENUMBER.04", "STATENUMBER.05", "STATENUMBER.06", "STATE_D.01", "STATE_E.01", "STATE_F.01"}),
+    ),
+    ("27a", 10.0): ExpectedWrap(
+        "STATENUMBER",
+        3,
+        frozenset({"STATENUMBER.04", "STATENUMBER.05", "STATENUMBER.06", "STATE_D.01", "STATE_E.01", "STATE_F.01"}),
+    ),
+    ("34", 10.0): ExpectedWrap(
+        "COUNTYNUMBER",
+        3,
+        frozenset(
+            {
+                "COUNTYNUMBER.04",
+                "COUNTYNUMBER.05",
+                "COUNTYNUMBER.06",
+                "COUNTYNUMBER.07",
+                "COUNTYNUMBER.08",
+                "COUNTY_D.01",
+                "COUNTY_E.01",
+                "COUNTY_F.01",
+                "COUNTY_G.01",
+                "COUNTY_H.01",
+            }
+        ),
+    ),
+    ("36", 10.0): ExpectedWrap(
+        "STATENUMBER",
+        3,
+        frozenset(
+            {
+                "STATENUMBER.04",
+                "STATENUMBER.05",
+                "STATENUMBER.06",
+                "STATENUMBER.07",
+                "STATENUMBER.08",
+                "STATE_D.01",
+                "STATE_E.01",
+                "STATE_F.01",
+                "STATE_G.01",
+                "STATE_H.01",
+            }
+        ),
+    ),
+    ("46", 1.0): ExpectedWrap(
+        "CITYNUMBER",
+        2,
+        frozenset({"CITYNUMBER.03", "CITYNUMBER.04", "CITYNUMBER.05", "CITY_C.01", "CITY_D.01", "CITY_E.01"}),
+    ),
+    ("73", 10.0): ExpectedWrap(
+        "COUNTYNUMBER",
+        3,
+        frozenset(
+            {
+                "COUNTYNUMBER.04",
+                "COUNTYNUMBER.05",
+                "COUNTYNUMBER.06",
+                "COUNTYNUMBER.07",
+                "COUNTYNUMBER.08",
+                "COUNTY_D.01",
+            }
+        ),
+    ),
+}
+
+SINGLE_VALUE_ULIST_CELLS: frozenset[tuple[str, float]] = frozenset(
+    {
+        ("46", 0.01),
+        ("46", 0.5),
+        ("16", 1.0),
+        ("27", 1.0),
+        ("27a", 1.0),
+        ("34", 1.0),
+        ("36", 1.0),
+        ("73", 1.0),
+        ("68", 0.01),
+    }
+)
+
+
+def valid_wrapped_list(values: Mapping[str, str], spec: ExpectedWrap) -> bool:
+    prefix = f"{spec.list_prefix}."
+    listed = [value for key, value in sorted(values.items()) if key.startswith(prefix)]
+    return (
+        len(listed) > spec.held
+        and len(set(listed[: spec.held])) == spec.held
+        and all(value == listed[index % spec.held] for index, value in enumerate(listed))
+    )
+
+
+def unaffected_parameters(values: Mapping[str, str], spec: ExpectedWrap) -> dict[str, str]:
+    return {key: value for key, value in values.items() if key not in spec.affected_keys}
+
+
 def test_tpcds_single_template_records_match_the_corpus(dsqgen: NativeDSQGen) -> None:
     mismatches: list[str] = []
-    flagged: set[tuple[str, float]] = set()
-    matched = 0
+    wrapped_cells: set[tuple[str, float]] = set()
+    verified_nonwrapped_cells: set[tuple[str, float]] = set()
+    matched = wrapped_checked = nondeterministic = 0
     for record in read_records("tpcds_single"):
-        if record.get("s"):
-            continue
         name, seed, scale_factor = record["q"], record["seed"], record["sf"]
+        expected_wrap = EXPECTED_TPCDS_WRAPS.get((name, scale_factor))
         draw = dsqgen.draw(name, seed=seed, scale_factor=scale_factor)
         again = dsqgen.draw(name, seed=seed, scale_factor=scale_factor)
-        assert (draw.sql, draw.parameters.values) == (again.sql, again.parameters.values)
-        if draw.parameters.wrapped:
-            flagged.add((name, scale_factor))
+        assert (draw.sql, draw.parameters.values, draw.parameters.wrapped) == (
+            again.sql,
+            again.parameters.values,
+            again.parameters.wrapped,
+        )
+        if record.get("s"):
+            if record["s"] != "nondeterministic" or (name, scale_factor) != ("34", 10.0) or expected_wrap is None:
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: unexpected status {record['s']!r}")
+                continue
+            if not draw.parameters.wrapped or not valid_wrapped_list(draw.parameters.values, expected_wrap):
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: invalid wrap for nondeterministic record")
+                continue
+            if (
+                dsqgen.generate_with_parameters(name, dict(draw.parameters.values), scale_factor=scale_factor, seed=99)
+                != draw.sql
+            ):
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: SQL disagrees with logged parameters")
+                continue
+            nondeterministic += 1
             continue
-        if digest(draw.sql) != record["h"] or dict(draw.parameters.values) != record["p"]:
-            mismatches.append(f"q{name} seed {seed} sf {scale_factor}")
+        if expected_wrap is None:
+            if draw.parameters.wrapped:
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: unexpected wrapped=True")
+            elif digest(draw.sql) != record["h"] or dict(draw.parameters.values) != record["p"]:
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}")
+            else:
+                verified_nonwrapped_cells.add((name, scale_factor))
+                matched += 1
+            continue
+        if not draw.parameters.wrapped:
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: expected wrapped=True")
+        elif not valid_wrapped_list(draw.parameters.values, expected_wrap):
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: wrap invariant failed")
+        elif unaffected_parameters(draw.parameters.values, expected_wrap) != unaffected_parameters(
+            record["p"], expected_wrap
+        ):
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: unaffected parameters differ")
+        elif (
+            dsqgen.generate_with_parameters(name, dict(draw.parameters.values), scale_factor=scale_factor, seed=99)
+            != draw.sql
+        ):
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: wrapped SQL disagrees with parameters")
         else:
-            matched += 1
+            wrapped_cells.add((name, scale_factor))
+            wrapped_checked += 1
     assert not mismatches, mismatches[:10]
-    assert {("46", 1.0), ("16", 10.0), ("73", 10.0)} <= flagged
-    assert matched > 14_000
+    assert nondeterministic == 13
+    assert wrapped_cells == set(EXPECTED_TPCDS_WRAPS) - {("34", 10.0)}
+    assert wrapped_checked == 170
+    assert matched == 14_120
+    assert verified_nonwrapped_cells >= SINGLE_VALUE_ULIST_CELLS
 
 
 def test_tpcds_stream_template_records_match_the_corpus(dsqgen: NativeDSQGen) -> None:
     mismatches: list[str] = []
+    wrapped_cells: set[tuple[str, float]] = set()
+    matched = wrapped_checked = 0
     for record in read_records("tpcds_stream_template"):
         name, seed, stream = record["q"], record["seed"], record["stream"]
+        expected_wrap = EXPECTED_TPCDS_WRAPS.get((name, 1.0))
         draw = dsqgen.draw(name, seed=seed, scale_factor=1.0, stream_id=stream)
-        if draw.parameters.wrapped:
+        if expected_wrap is None:
+            if draw.parameters.wrapped:
+                mismatches.append(f"q{name} seed {seed} stream {stream}: unexpected wrapped=True")
+            elif digest(draw.sql) != record["h"] or dict(draw.parameters.values) != record["p"]:
+                mismatches.append(f"q{name} seed {seed} stream {stream}")
+            else:
+                matched += 1
             continue
-        if digest(draw.sql) != record["h"] or dict(draw.parameters.values) != record["p"]:
-            mismatches.append(f"q{name} seed {seed} stream {stream}")
+        if not draw.parameters.wrapped:
+            mismatches.append(f"q{name} seed {seed} stream {stream}: expected wrapped=True")
+        elif not valid_wrapped_list(draw.parameters.values, expected_wrap):
+            mismatches.append(f"q{name} seed {seed} stream {stream}: wrap invariant failed")
+        elif unaffected_parameters(draw.parameters.values, expected_wrap) != unaffected_parameters(
+            record["p"], expected_wrap
+        ):
+            mismatches.append(f"q{name} seed {seed} stream {stream}: unaffected parameters differ")
+        else:
+            wrapped_cells.add((name, 1.0))
+            wrapped_checked += 1
     assert not mismatches, mismatches[:10]
+    assert wrapped_cells == {("46", 1.0)}
+    assert wrapped_checked == 168
+    assert matched == 18_648
 
 
 def test_tpcds_stream_all_records_match_the_corpus(dsqgen: NativeDSQGen) -> None:
@@ -169,7 +341,8 @@ def test_tpcds_stream_all_records_match_the_corpus(dsqgen: NativeDSQGen) -> None
     for record in read_records("tpcds_stream_all"):
         groups.setdefault((record["seed"], record["sf"]), []).append(record)
     mismatches: list[str] = []
-    checked = 0
+    wrapped_cells: set[tuple[str, float]] = set()
+    checked = wrapped_checked = 0
     for (seed, scale_factor), records in groups.items():
         streams = dsqgen.generate_streams(21, scale_factor=scale_factor, seed=seed, dialect="netezza")
         for record in records:
@@ -185,19 +358,54 @@ def test_tpcds_stream_all_records_match_the_corpus(dsqgen: NativeDSQGen) -> None
                 template_index += 0 if continues_template else 1
                 previous = (entry.query_id, entry.variant)
                 expected_parameters = record["templates"][template_index][1]
-                if entry.wrapped:
+                label = f"{entry.query_id}{entry.variant or ''}"
+                expected_wrap = EXPECTED_TPCDS_WRAPS.get((label, scale_factor))
+                if want is None or not isinstance(expected_parameters, dict):
+                    mismatches.append(
+                        f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: missing oracle"
+                    )
                     continue
-                checked += 1
-                if want is not None and digest(entry.sql) != want:
-                    mismatches.append(f"seed {seed} sf {scale_factor} stream {record['stream']} q{order}: text")
-                if isinstance(expected_parameters, dict) and entry.parameters != expected_parameters:
-                    mismatches.append(f"seed {seed} sf {scale_factor} stream {record['stream']}: parameters")
+                if expected_wrap is None:
+                    if entry.wrapped:
+                        mismatches.append(
+                            f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: unexpected wrapped=True"
+                        )
+                    elif digest(entry.sql) != want:
+                        mismatches.append(f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: text")
+                    elif entry.parameters != expected_parameters:
+                        mismatches.append(
+                            f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: parameters"
+                        )
+                    else:
+                        checked += 1
+                    continue
+                if not entry.wrapped:
+                    mismatches.append(
+                        f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: expected wrapped=True"
+                    )
+                elif not valid_wrapped_list(entry.parameters, expected_wrap):
+                    mismatches.append(
+                        f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: wrap invariant failed"
+                    )
+                elif unaffected_parameters(entry.parameters, expected_wrap) != unaffected_parameters(
+                    expected_parameters, expected_wrap
+                ):
+                    mismatches.append(
+                        f"seed {seed} sf {scale_factor} stream {record['stream']} q{label}: unaffected parameters differ"
+                    )
+                else:
+                    wrapped_cells.add((label, scale_factor))
+                    wrapped_checked += 1
     assert not mismatches, mismatches[:10]
-    assert checked > 30_000
+    assert wrapped_cells == set(EXPECTED_TPCDS_WRAPS) - {("27a", 10.0)}
+    assert wrapped_checked == 252
+    assert checked == 34_356
 
 
 def test_tpcds_explicit_parameter_records_match_the_corpus(dsqgen: NativeDSQGen) -> None:
     mismatches: list[str] = []
+    wrapped_cells: set[tuple[str, float]] = set()
+    round_trip_matched = wrapped_round_trip_checked = 0
     for record in read_records("tpcds_explicit"):
         name, seed, scale_factor = record["q"], record["seed"], record["sf"]
         parameters = record["p"]
@@ -208,10 +416,38 @@ def test_tpcds_explicit_parameter_records_match_the_corpus(dsqgen: NativeDSQGen)
             alternate = dsqgen.generate_with_parameters(name, parameters, scale_factor=scale_factor, seed=99)
             if digest(alternate) != record["h_alt"]:
                 mismatches.append(f"q{name} seed {seed} sf {scale_factor}: alternate-seed text")
+        expected_wrap = EXPECTED_TPCDS_WRAPS.get((name, scale_factor))
         seeded = dsqgen.draw(name, seed=seed, scale_factor=scale_factor)
-        if record.get("r") is not None and not seeded.parameters.wrapped and digest(seeded.sql) != record["r"]:
-            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: seeded round trip")
+        if expected_wrap is None:
+            if seeded.parameters.wrapped:
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: unexpected wrapped=True")
+            elif record.get("r") is not None:
+                if digest(seeded.sql) != record["r"] or dict(seeded.parameters.values) != parameters:
+                    mismatches.append(f"q{name} seed {seed} sf {scale_factor}: seeded round trip")
+                else:
+                    round_trip_matched += 1
+            continue
+        if not seeded.parameters.wrapped:
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: expected wrapped=True")
+        elif not valid_wrapped_list(seeded.parameters.values, expected_wrap):
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: wrap invariant failed")
+        elif (
+            dsqgen.generate_with_parameters(name, dict(seeded.parameters.values), scale_factor=scale_factor, seed=99)
+            != seeded.sql
+        ):
+            mismatches.append(f"q{name} seed {seed} sf {scale_factor}: wrapped SQL disagrees with parameters")
+        elif record.get("r") is not None:
+            if unaffected_parameters(seeded.parameters.values, expected_wrap) != unaffected_parameters(
+                parameters, expected_wrap
+            ):
+                mismatches.append(f"q{name} seed {seed} sf {scale_factor}: unaffected parameters differ")
+            else:
+                wrapped_cells.add((name, scale_factor))
+                wrapped_round_trip_checked += 1
     assert not mismatches, mismatches[:10]
+    assert wrapped_cells == set(EXPECTED_TPCDS_WRAPS) - {("27a", 10.0)}
+    assert wrapped_round_trip_checked == 6
+    assert round_trip_matched == 715
 
 
 def test_a_ulist_longer_than_its_permutation_wraps_in_order(dsqgen: NativeDSQGen) -> None:

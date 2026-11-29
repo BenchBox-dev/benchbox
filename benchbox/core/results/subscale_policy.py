@@ -98,8 +98,23 @@ def gateway_routed(gateway: Any) -> bool:
     return isinstance(gateway, Mapping) and bool(gateway.get("name")) and gateway.get("routed") is True
 
 
-def routed_compliance_class(compliance_class: Any, gateway: Any) -> str | None:
-    if gateway_routed(gateway):
+def native_query_generator_used(query_generator: Any) -> bool:
+    if not isinstance(query_generator, Mapping):
+        return False
+    backend = str(query_generator.get("backend") or "").strip().lower()
+    name = str(query_generator.get("name") or "").strip().lower()
+    return backend == "native" or name == "benchbox-datagen"
+
+
+def execution_metadata_query_generator(execution_metadata: Any) -> Any:
+    if not isinstance(execution_metadata, Mapping):
+        return None
+    run_config = execution_metadata.get("run_config")
+    return run_config.get("query_generator") if isinstance(run_config, Mapping) else None
+
+
+def routed_compliance_class(compliance_class: Any, gateway: Any, *, query_generator: Any = None) -> str | None:
+    if gateway_routed(gateway) or native_query_generator_used(query_generator):
         return NONSTANDARD_COMPLIANCE_CLASS
     if compliance_class is None:
         return None
@@ -119,9 +134,14 @@ def result_gateway_routed(result: Any) -> bool:
     return gateway_routed(platform_info_gateway(getattr(result, "platform_info", None)))
 
 
+def result_native_query_generator(result: Any) -> bool:
+    return native_query_generator_used(execution_metadata_query_generator(getattr(result, "execution_metadata", None)))
+
+
 def result_compliance_class(result: Any) -> str | None:
     gateway = platform_info_gateway(getattr(result, "platform_info", None))
-    return routed_compliance_class(getattr(result, "compliance_class", None), gateway)
+    query_generator = execution_metadata_query_generator(getattr(result, "execution_metadata", None))
+    return routed_compliance_class(getattr(result, "compliance_class", None), gateway, query_generator=query_generator)
 
 
 def result_recorded_compliance_class(result: Any) -> str | None:
@@ -135,7 +155,9 @@ def bundle_compliance_class(data: Mapping[str, Any]) -> str | None:
     recorded = benchmark.get("compliance_class") if isinstance(benchmark, Mapping) else None
     platform = data.get("platform")
     gateway = platform.get("gateway") if isinstance(platform, Mapping) else None
-    return routed_compliance_class(recorded, gateway)
+    config = data.get("config")
+    query_generator = config.get("query_generator") if isinstance(config, Mapping) else None
+    return routed_compliance_class(recorded, gateway, query_generator=query_generator)
 
 
 def unofficial_metric_marker(compliance_class: str) -> dict[str, Any]:

@@ -47,6 +47,7 @@ from benchbox.core.results.query_status import (
 )
 from benchbox.core.results.subscale_policy import (
     NONSTANDARD_COMPLIANCE_CLASS,
+    execution_metadata_query_generator,
     platform_info_gateway,
     routed_compliance_class,
 )
@@ -411,8 +412,11 @@ class ResultBuilder:
         geometric_mean = timing_stats.get("geometric_mean_s", 0.0)
 
         platform_info = self._build_platform_info_dict()
+        execution_metadata = self._build_execution_metadata()
         compliance_class = routed_compliance_class(
-            self._benchmark.compliance_class, platform_info_gateway(platform_info)
+            self._benchmark.compliance_class,
+            platform_info_gateway(platform_info),
+            query_generator=execution_metadata_query_generator(execution_metadata),
         )
         metrics_suppressed = (
             bool(failed_queries)
@@ -518,7 +522,7 @@ class ResultBuilder:
                 else platform_environment.get("raw_metadata")
             ),
             platform_info=platform_info,
-            execution_metadata=self._build_execution_metadata(),
+            execution_metadata=execution_metadata,
             system_profile=self._system_profile,
             tunings_applied=self._tunings_applied,
             tuning_config_hash=self._tuning_config_hash,
@@ -910,16 +914,16 @@ class ResultBuilder:
             if self._platform.family:
                 metadata["dataframe_family"] = self._platform.family
 
-        if self._run_config:
+        provenance = self._query_generator_source() if self._query_generator_source is not None else None
+        if self._run_config or provenance:
             run_config = {}
             existing_run_config = metadata.get("run_config")
             if isinstance(existing_run_config, dict):
                 run_config.update(existing_run_config)
-            run_config.update(self._run_config.to_dict())
-            if self._query_generator_source is not None:
-                provenance = self._query_generator_source()
-                if provenance:
-                    run_config["query_generator"] = provenance
+            if self._run_config:
+                run_config.update(self._run_config.to_dict())
+            if provenance:
+                run_config["query_generator"] = provenance
             metadata["run_config"] = run_config
         if self._phase_status:
             merged_phase_status: dict[str, dict[str, Any]] = {}

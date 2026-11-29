@@ -57,15 +57,17 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
+from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.printing import quiet_console
-from benchbox.utils.query_generation import resolve_query_generator_provenance
+from benchbox.utils.query_generation import resolve_native_query_generator, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
     current_run_deadline,
     enter_run_phase,
@@ -161,6 +163,13 @@ def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
 
 
 def dataframe_compliance_class(benchmark_instance: object | None, benchmark_config: object) -> str | None:
+    options = getattr(benchmark_config, "options", None) or {}
+    if (
+        getattr(benchmark_instance, "uses_native_datagen", False)
+        or manifest_backend_name(options.get("datagen_backend")) == NATIVE_BACKEND_NAME
+    ):
+        return NONSTANDARD_COMPLIANCE_CLASS
+
     from_instance = getattr(benchmark_instance, "compliance_class", None)
     if from_instance is not None:
         return _compliance_value(from_instance)
@@ -412,7 +421,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 execution_engine=self.requested_execution_engine,
             )
         )
-        builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -498,6 +506,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
             if phases.execute:
                 enter_run_phase("execute")
+                builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
                 query_results = self._execute_query_phases(
                     ctx=ctx,
                     builder=builder,
@@ -958,6 +967,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     benchmark_config,
                     plan,
                     bool(run_options and (run_options.verbose or run_options.very_verbose)),
+                    qgen=None if benchmark_instance is None else resolve_native_query_generator(benchmark_instance),
                 )
                 builder.set_throughput_phase(phase)
                 query_results.extend(throughput_rows)
@@ -1206,7 +1216,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             )
 
             console.print(f"[dim]Warmup {warmup_iter + 1}/{warmup_iterations} (stream {warmup_stream_id})[/dim]")
-            with self._stream_parameter_scope(benchmark_config, warmup_stream_id):
+            with self._stream_parameter_scope(benchmark_config, warmup_stream_id, benchmark_instance):
                 for query in warmup_queries:
                     if stop_requested_before_query(query.query_id):
                         return
@@ -1236,7 +1246,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         return int(getattr(benchmark_config, "stream_id", 0) or 0)
 
     @staticmethod
-    def _stream_parameter_scope(benchmark_config: BenchmarkConfig, stream_id: int) -> AbstractContextManager[None]:
+    def _stream_parameter_scope(
+        benchmark_config: BenchmarkConfig,
+        stream_id: int,
+        benchmark_instance: Any | None = None,
+    ) -> AbstractContextManager[None]:
         from benchbox.core.tpch.dataframe_queries import TPCH_FAMILY_DATAFRAME_IDS, seeded_parameter_overrides
 
         if normalize_benchmark_id(benchmark_config.name) not in TPCH_FAMILY_DATAFRAME_IDS:
@@ -1245,8 +1259,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         options = getattr(benchmark_config, "options", {}) or {}
         seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
+        backend = options.get("datagen_backend")
+        qgen = (
+            resolve_native_query_generator(benchmark_instance)
+            if seed is not None and benchmark_instance is not None
+            else None
+        )
         return seeded_parameter_overrides(
-            None if seed is None else int(seed), scale_factor, stream_id, options.get("datagen_backend")
+            None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen
         )
 
     def _run_measurement_iterations(
@@ -1298,7 +1318,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             if refresh is not None and not refresh.start():
                 break
             try:
-                with self._stream_parameter_scope(benchmark_config, measurement_stream_id):
+                with self._stream_parameter_scope(benchmark_config, measurement_stream_id, benchmark_instance):
                     for i, query in enumerate(measurement_queries, 1):
                         if stop_requested_before_query(query.query_id):
                             break

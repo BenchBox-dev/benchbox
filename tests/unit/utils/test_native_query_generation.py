@@ -271,3 +271,264 @@ def test_tpch_native_dataframe_parameters_come_from_the_library(monkeypatch: pyt
         assert calls == [(1, 5, 1.0), (2, 5, 1.0)]
     finally:
         parameter_extractor.clear_cache()
+
+
+def test_bind_datagen_backend_refuses_native_on_official_tpc_benchmarks() -> None:
+    from benchbox.core.tpcds.compliance import TpcdsComplianceClass
+    from benchbox.core.tpch.compliance import TpchComplianceClass
+
+    official_tpch = SimpleNamespace(compliance_class=TpchComplianceClass.OFFICIAL, query_manager=TPCHQueries())
+    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
+        bind_datagen_backend(official_tpch, "native", "1.0.0")
+
+    official_tpcds = SimpleNamespace(
+        _impl=SimpleNamespace(compliance_class=TpcdsComplianceClass.OFFICIAL, query_manager=TPCDSQueryManager())
+    )
+    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
+        bind_datagen_backend(official_tpcds, "native", "1.0.0")
+
+    bind_datagen_backend(official_tpch, "legacy", None)
+    assert official_tpch.datagen_backend == "legacy"
+
+    unofficial_tpch = SimpleNamespace(
+        compliance_class=TpchComplianceClass.UNOFFICIAL_NONSTANDARD, query_manager=TPCHQueries()
+    )
+    bind_datagen_backend(unofficial_tpch, "native", "1.0.0")
+    assert unofficial_tpch.query_manager.uses_native_datagen is True
+
+
+def test_native_query_provenance_downgrades_result_compliance_and_refuses_submission() -> None:
+    from benchbox.core.publishing.admission import publish_admission
+    from benchbox.core.results.models import (
+        ExecutionPhases,
+        PowerTestPhase,
+        SetupPhase,
+        ThroughputTestPhase,
+    )
+    from benchbox.core.results.submit_classification import SubmitTerminalState, classify_loaded_result
+    from benchbox.core.results.subscale_policy import (
+        NONSTANDARD_COMPLIANCE_CLASS,
+        bundle_compliance_class,
+        result_compliance_class,
+    )
+    from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
+
+    provenance = NativeQueryProvenance("1.2.3")
+    provenance.record_draw()
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(
+            name="tpcds",
+            scale_factor=1.0,
+            test_type="combined",
+            benchmark_id="tpcds",
+            display_name="TPC-DS",
+            compliance_class="official",
+        ),
+        platform=PlatformInfoInput(
+            name="duckdb", platform_version="1", client_library_version="1", execution_mode="sql"
+        ),
+    )
+    builder.set_run_config(RunConfigInput(seed=42))
+    builder.set_query_generator_source(provenance.as_dict)
+    builder.set_execution_phases(
+        ExecutionPhases(
+            setup=SetupPhase(),
+            power_test=PowerTestPhase(
+                start_time="2026-01-01T00:00:00",
+                end_time="2026-01-01T00:00:01",
+                duration_ms=1000,
+                query_executions=[],
+                geometric_mean_time=1.0,
+                power_at_size=100.0,
+            ),
+            throughput_test=ThroughputTestPhase(
+                start_time="2026-01-01T00:00:01",
+                end_time="2026-01-01T00:00:02",
+                duration_ms=1000,
+                num_streams=4,
+                streams=[],
+                total_queries_executed=396,
+                throughput_at_size=200.0,
+                success=True,
+            ),
+        )
+    )
+    result = builder.build()
+
+    assert result.compliance_class == NONSTANDARD_COMPLIANCE_CLASS
+    assert result_compliance_class(result) == NONSTANDARD_COMPLIANCE_CLASS
+    assert result.qph_at_size is None
+    assert result.qphds_unavailable is not None
+    assert classify_loaded_result(result) is SubmitTerminalState.unofficial
+    assert publish_admission(result, "maintainer-run").allowed is False
+    assert publish_admission(result, "unofficial-research").allowed is True
+
+    native_cfg = {"query_generator": provenance.as_dict()}
+    assert (
+        bundle_compliance_class({"benchmark": {"compliance_class": "official"}, "config": native_cfg})
+        == NONSTANDARD_COMPLIANCE_CLASS
+    )
+
+    vr_official = ValidationResult(Path("bundle.json"))
+    _validate_compliance_section(
+        {"id": "tpcds", "scale_factor": 1.0, "compliance_class": "official"},
+        vr_official,
+        config=native_cfg,
+        allow_partial_validation=True,
+    )
+    assert any("benchbox-datagen" in err for err in vr_official.errors)
+
+    vr_public = ValidationResult(Path("bundle.json"))
+    _validate_compliance_section(
+        {"id": "tpcds", "scale_factor": 1.0, "compliance_class": "unofficial_nonstandard"},
+        vr_public,
+        config=native_cfg,
+    )
+    assert any("public submissions" in err for err in vr_public.errors)
+
+
+def test_dataframe_compliance_class_is_nonstandard_for_native_backend() -> None:
+    from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
+    from benchbox.platforms.dataframe.benchmark_mixin import dataframe_compliance_class
+
+    config = SimpleNamespace(name="tpch", scale_factor=1.0, official=True, options={"datagen_backend": "native"})
+    assert dataframe_compliance_class(None, config) == NONSTANDARD_COMPLIANCE_CLASS
+
+
+def test_provenance_read_is_non_initializing_when_no_query_was_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+    built: list[str] = []
+
+    tpch = TPCHQueries()
+    tpcds = TPCDSQueryManager()
+    monkeypatch.setattr(tpch, "_build_query_generator", lambda native: built.append(f"tpch:{native}"))
+    monkeypatch.setattr(tpcds, "_build_query_generator", lambda native: built.append(f"tpcds:{native}"))
+
+    tpch_benchmark = bound(tpch, "native")
+    tpcds_benchmark = bound(tpcds, "native")
+
+    assert tpch.query_generator_provenance() is None
+    assert tpcds.query_generator_provenance() is None
+    assert resolve_query_generator_provenance(tpch_benchmark) is None
+    assert resolve_query_generator_provenance(tpcds_benchmark) is None
+    assert built == []
+
+
+def test_provenance_is_none_when_generator_is_constructed_but_unused(library: FakeLibrary) -> None:
+    tpch = TPCHQueries()
+    tpcds = TPCDSQueryManager()
+    tpch_benchmark = bound(tpch, "native")
+    tpcds_benchmark = bound(tpcds, "native")
+
+    _ = tpch.qgen
+    _ = tpcds.dsqgen
+    assert resolve_query_generator_provenance(tpch_benchmark) is None
+    assert resolve_query_generator_provenance(tpcds_benchmark) is None
+
+    tpch.get_query(1, seed=1)
+    tpcds.get_query(1, seed=1)
+    assert resolve_query_generator_provenance(tpch_benchmark)["name"] == "benchbox-datagen"
+    assert resolve_query_generator_provenance(tpcds_benchmark)["name"] == "benchbox-datagen"
+
+
+def test_dataframe_load_only_and_failed_load_never_construct_native_query_generator(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from benchbox.platforms.dataframe.benchmark_mixin import (
+        BenchmarkExecutionMixin,
+        DataFramePhases,
+        DataFrameRunOptions,
+        DataLoadingError,
+    )
+
+    monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+    manager = TPCDSQueryManager()
+    constructed: list[bool] = []
+    monkeypatch.setattr(manager, "_build_query_generator", lambda native: constructed.append(native))
+    benchmark = bound(manager, "native")
+    benchmark.name = "tpcds"
+    benchmark.scale_factor = 1.0
+    benchmark.output_dir = tmp_path
+
+    class _DummyAdapter(BenchmarkExecutionMixin):
+        platform_name = "polars-df"
+        family = "expression"
+        timing_method = 1
+        requested_execution_engine = "polars"
+
+        def __init__(self, *, fail_load: bool = False) -> None:
+            self._fail_load = fail_load
+
+        def create_context(self) -> Any:
+            return SimpleNamespace()
+
+        def _load_data_phase(self, **kwargs: Any) -> Any:
+            if self._fail_load:
+                raise DataLoadingError("disk full", per_table_stats={})
+            return {"store": 1}, {
+                "store": SimpleNamespace(rows=1, load_time_ms=1.0, status="SUCCESS", error_message=None)
+            }
+
+    monkeypatch.setattr(
+        "benchbox.platforms.dataframe.benchmark_mixin.validate_dataframe_loaded_tables", lambda *a, **k: None
+    )
+
+    load_only_result = _DummyAdapter(fail_load=False).run_benchmark(
+        benchmark,
+        phases=DataFramePhases(load=True, execute=False),
+        options=DataFrameRunOptions(ignore_memory_warnings=True),
+        datagen_backend="native",
+        validation_mode="disabled",
+    )
+    assert load_only_result.total_queries == 0
+    assert "query_generator" not in (load_only_result.execution_metadata.get("run_config") or {})
+    assert constructed == []
+
+    failed_load_result = _DummyAdapter(fail_load=True).run_benchmark(
+        benchmark,
+        phases=DataFramePhases(load=True, execute=True),
+        options=DataFrameRunOptions(ignore_memory_warnings=True),
+        datagen_backend="native",
+        validation_mode="disabled",
+    )
+    assert failed_load_result.validation_status == "FAILED"
+    assert "query_generator" not in (failed_load_result.execution_metadata.get("run_config") or {})
+    assert constructed == []
+
+
+def test_tpch_native_dataframe_scope_records_provenance_including_cache_hits(
+    monkeypatch: pytest.MonkeyPatch, library: FakeLibrary
+) -> None:
+    from benchbox.core.tpch.dataframe_queries import seeded_parameter_overrides
+
+    sample_parameters = read_corpus_parameters("tpch_random", 1)[0]
+
+    def fake_generate_query(
+        benchmark: str,
+        query: str,
+        template: str,
+        distributions: Any,
+        scale_factor: float,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        library.calls.append((benchmark, query, template, scale_factor, args, kwargs))
+        return RAW_QGEN, list(sample_parameters[query])
+
+    monkeypatch.setattr(library, "generate_query", fake_generate_query)
+    parameter_extractor.clear_cache()
+    try:
+        manager_one = TPCHQueries()
+        benchmark_one = bound(manager_one, "native")
+        manager_two = TPCHQueries()
+        benchmark_two = bound(manager_two, "native")
+
+        with seeded_parameter_overrides(5, 1.0, 0, "native", qgen=resolve_native_query_generator(benchmark_one)):
+            pass
+        assert resolve_query_generator_provenance(benchmark_one)["name"] == "benchbox-datagen"
+
+        with seeded_parameter_overrides(5, 1.0, 0, "native", qgen=resolve_native_query_generator(benchmark_two)):
+            pass
+        assert resolve_query_generator_provenance(benchmark_two)["name"] == "benchbox-datagen"
+    finally:
+        parameter_extractor.clear_cache()

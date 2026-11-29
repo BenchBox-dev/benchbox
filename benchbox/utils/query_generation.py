@@ -12,11 +12,22 @@ QUERY_GENERATOR_KEY = "query_generator"
 class NativeQueryProvenance:
     def __init__(self, version: str) -> None:
         self.version = version
+        self._used = False
         self._wrapped: dict[tuple[str, float, int | None, int | None], None] = {}
         self._lock = threading.Lock()
 
+    @property
+    def used(self) -> bool:
+        with self._lock:
+            return self._used
+
+    def record_draw(self) -> None:
+        with self._lock:
+            self._used = True
+
     def record_wrapped(self, query: str, scale_factor: float, seed: int | None, stream: int | None) -> None:
         with self._lock:
+            self._used = True
             self._wrapped[(query, float(scale_factor), seed, stream)] = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -55,7 +66,13 @@ class QueryGeneratorHost(DatagenBackendBinding):
     def query_generator_provenance(self) -> dict[str, Any] | None:
         if not self.uses_native_datagen:
             return None
-        return self.selected_query_generator().provenance.as_dict()
+        cached = self.__dict__.get("_query_generator_cache")
+        if cached is None or not cached[0]:
+            return None
+        provenance = getattr(cached[1], "provenance", None)
+        if provenance is None or not getattr(provenance, "used", True):
+            return None
+        return provenance.as_dict()
 
 
 def resolve_query_manager(benchmark: Any) -> Any | None:
