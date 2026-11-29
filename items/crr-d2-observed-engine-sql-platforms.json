@@ -304,6 +304,15 @@
       "op": "prepare",
       "op_id": "a43e4ec5413536a08c9c4259fe166d99",
       "session_id": "51a05311b8f040aabf2f02456b50b932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf",
+      "at": "2026-11-29T16:34:06Z",
+      "client": "omp-coding-agent",
+      "generation": "070cc92e254b4a37b5e3636ebae7390a",
+      "op": "take",
+      "op_id": "2b30ebef56ca41bd8b676229c2b45bc4",
+      "session_id": "51a05311b8f040aabf2f02456b50b932"
     }
   ]
 }
