@@ -149,10 +149,16 @@ def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any]]]:
         return []
     rows: list[tuple[bool, str, Mapping[str, Any]]] = []
     for query in query_rows:
-        evidence = query.get("row_count_validation") if isinstance(query, Mapping) else None
-        if isinstance(evidence, Mapping):
-            measurement = str(query.get("run_type") or "measurement").strip().lower() == "measurement"
-            rows.append((measurement, str(evidence.get("status") or "").strip().upper(), evidence))
+        if not isinstance(query, Mapping):
+            continue
+        run_type = str(query.get("run_type") or "measurement").strip().lower()
+        if run_type == "metadata":
+            continue
+        evidence = query.get("row_count_validation")
+        if not isinstance(evidence, Mapping):
+            rows.append((run_type == "measurement", "UNVALIDATED", {}))
+        else:
+            rows.append((run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence))
     return rows
 
 
@@ -179,6 +185,8 @@ def row_evidence_roll_up(query_rows: Any, *, reference_exists: bool, failed_quer
             PARTIAL_VALIDATION_STATUS,
             f"{failed_queries} failed measurement {_noun(failed_queries, 'query', 'queries')}",
         )
+    if not rows:
+        return NOT_VALIDATED_VALIDATION_STATUS, "no query rows to check"
     unvalidated = sum(1 for _, status, _ in rows if status == "UNVALIDATED")
     undocumented = sum(
         1

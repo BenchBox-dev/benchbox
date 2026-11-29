@@ -13,7 +13,7 @@ from benchbox.validation.bundle import ValidationResult, _validate_execution_con
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-ROW_KINDS = ("PASSED", "SKIPPED_DOCUMENTED", "SKIPPED_UNDOCUMENTED", "UNVALIDATED", "FAILED")
+ROW_KINDS = ("PASSED", "SKIPPED_DOCUMENTED", "SKIPPED_UNDOCUMENTED", "UNVALIDATED", "FAILED", "MISSING")
 RUN_TYPES = ("measurement", "warmup")
 
 
@@ -27,7 +27,7 @@ def _query(index: int, kind: str, run_type: str) -> dict:
         evidence["status"] = "SKIPPED"
     elif kind == "UNVALIDATED":
         evidence["status"] = "UNVALIDATED"
-    else:
+    elif kind != "MISSING":
         evidence.update(status="FAILED", expected=7)
     return {
         "query_id": str(index),
@@ -36,7 +36,7 @@ def _query(index: int, kind: str, run_type: str) -> dict:
         "iteration": 0 if run_type == "warmup" else 1,
         "execution_time_seconds": 0.5,
         "rows_returned": 4,
-        "row_count_validation": evidence,
+        **({"row_count_validation": evidence} if kind != "MISSING" else {}),
     }
 
 
@@ -75,6 +75,19 @@ def test_validator_accepts_exactly_what_the_writer_records_as_passed_or_no_refer
         for claim in ("passed", "no_reference"):
             assert _accepts(payload, claim) is (recorded == claim), (mix, recorded, claim)
     assert {"passed", "failed"} <= outcomes or {"no_reference", "failed"} <= outcomes
+
+
+@pytest.mark.parametrize("run_type", RUN_TYPES)
+def test_missing_evidence_prevents_a_pass_in_the_writer_and_validator(run_type):
+    payload = build_result_payload(_write([("PASSED", "measurement"), ("MISSING", run_type)], 1.0))
+
+    assert payload["summary"]["validation"] == "not_validated"
+    assert not _accepts(payload, "passed")
+
+
+@pytest.mark.parametrize("reference_exists", [False, True])
+def test_an_empty_run_is_not_validated_at_any_scale(reference_exists):
+    assert row_evidence_roll_up([], reference_exists=reference_exists)[0] == "NOT_VALIDATED"
 
 
 @pytest.mark.parametrize("scale_factor", [1.0, 10.0])

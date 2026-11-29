@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "**One rule rolls up row-count evidence.** The result writer, the bundle validator, the DataFrame summary and the corpus rule now share one roll-up: failed evidence on any row gives `failed`, `passed` needs a passed measurement row with every other row passed or skipped with a documented reason, and a run with no reference records `no_reference`. A bundle the writer calls passed is no longer rejected by the validator."
+      "text": "**One rule rolls up row-count evidence.** The result writer, the bundle validator, the DataFrame summary and the corpus rule now share one roll-up: failed evidence on any row gives `failed`, `passed` needs a passed measurement row with every other executed row passed or skipped with a documented reason, and a run with query rows but no reference can report `no_reference`. An empty run reports `not_validated`."
     }
   ]
 }
