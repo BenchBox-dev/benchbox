@@ -532,3 +532,66 @@ def test_tpch_native_dataframe_scope_records_provenance_including_cache_hits(
         assert resolve_query_generator_provenance(benchmark_two)["name"] == "benchbox-datagen"
     finally:
         parameter_extractor.clear_cache()
+
+
+def test_tpcds_native_generate_forwards_stream_id_matching_parameter_log(library: FakeLibrary) -> None:
+    manager = TPCDSQueryManager()
+    bound(manager, "native")
+
+    sql = manager.get_query(1, seed=42, scale_factor=1.0, stream_id=3)
+    log = manager.dsqgen.generate_parameter_log(1, seed=42, scale_factor=1.0, stream_id=3)
+
+    assert sql == "SELECT 1"
+    assert log.stream == 3
+    assert len(library.calls) == 2
+    assert library.calls[0][5]["stream"] == 3
+    assert library.calls[1][5]["stream"] == 3
+
+
+def test_tpch_bound_native_qgen_is_used_without_duplicated_backend_option_and_when_unseeded(
+    monkeypatch: pytest.MonkeyPatch, library: FakeLibrary
+) -> None:
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.core.tpch.dataframe_queries import get_tpch_parameters
+    from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
+
+    sample_parameters = read_corpus_parameters("tpch_random", 1)[0]
+    recorded_seeds: list[tuple[str, int | None, bool]] = []
+
+    def fake_generate_query(
+        benchmark: str,
+        query: str,
+        template: str,
+        distributions: Any,
+        scale_factor: float,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        seed_arg = args[0] if args else kwargs.get("seed")
+        recorded_seeds.append((query, seed_arg, bool(kwargs.get("default_params", False))))
+        return RAW_QGEN, list(sample_parameters[query])
+
+    monkeypatch.setattr(library, "generate_query", fake_generate_query)
+    monkeypatch.setattr(parameter_extractor, "_shared_qgen", lambda: pytest.fail("the C qgen must not run"))
+    parameter_extractor.clear_cache()
+    try:
+        seeded_manager = TPCHQueries()
+        seeded_benchmark = bound(seeded_manager, "native")
+        seeded_config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={"seed": 7})
+        with BenchmarkExecutionMixin._stream_parameter_scope(seeded_config, 0, seeded_benchmark):
+            params = get_tpch_parameters(1)
+        assert params["delta"] == int(sample_parameters["1"][0])
+        assert resolve_query_generator_provenance(seeded_benchmark)["name"] == "benchbox-datagen"
+
+        unseeded_manager = TPCHQueries()
+        unseeded_benchmark = bound(unseeded_manager, "native")
+        unseeded_config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+        recorded_seeds.clear()
+        with BenchmarkExecutionMixin._stream_parameter_scope(unseeded_config, 0, unseeded_benchmark):
+            default_params = get_tpch_parameters(1)
+        assert default_params["delta"] == int(sample_parameters["1"][0])
+        assert len(recorded_seeds) == 22
+        assert all(seed is None and is_default for _, seed, is_default in recorded_seeds)
+        assert resolve_query_generator_provenance(unseeded_benchmark)["name"] == "benchbox-datagen"
+    finally:
+        parameter_extractor.clear_cache()

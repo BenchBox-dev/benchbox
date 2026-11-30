@@ -127,7 +127,7 @@ class NativeDSQGen(QueryTemplateCatalog):
         stream_id: Optional[int] = None,
         dialect: str = "netezza",
     ) -> str:
-        return self.draw(query_id, seed=seed, scale_factor=scale_factor, dialect=dialect).sql
+        return self.draw(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id, dialect=dialect).sql
 
     def generate_parameter_log(
         self,

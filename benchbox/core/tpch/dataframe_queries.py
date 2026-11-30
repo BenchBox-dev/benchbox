@@ -115,6 +115,14 @@ def seeded_parameter_overrides(
             overrides = get_tpch_extracted_parameters(stream_seed, float(scale_factor), backend=backend)
         else:
             overrides = get_tpch_extracted_parameters(stream_seed, float(scale_factor), backend=backend, qgen=qgen)
+    else:
+        from benchbox.core.tpch.parameter_extractor import _uses_native, get_tpch_extracted_parameters
+
+        if _uses_native(backend, qgen):
+            if qgen is None:
+                overrides = get_tpch_extracted_parameters(None, float(scale_factor), backend=backend)
+            else:
+                overrides = get_tpch_extracted_parameters(None, float(scale_factor), backend=backend, qgen=qgen)
     with parameter_scope(overrides, scale_factor):
         yield
 

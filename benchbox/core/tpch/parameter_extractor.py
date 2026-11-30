@@ -27,7 +27,9 @@ def _native_qgen() -> Any:
         return _native_generator
 
 
-def _uses_native(backend: str | None) -> bool:
+def _uses_native(backend: str | None, qgen: Any | None = None) -> bool:
+    if callable(getattr(qgen, "generate_with_parameters", None)):
+        return True
     from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 
     return manifest_backend_name(backend) == NATIVE_BACKEND_NAME
@@ -41,13 +43,13 @@ def _record_native_draw(qgen: Any) -> None:
 
 def _query_parameters(
     query_id: int,
-    seed: int,
+    seed: int | None,
     scale_factor: float,
     backend: str | None,
     *,
     qgen: Any | None = None,
 ) -> dict[str, Any]:
-    if _uses_native(backend):
+    if _uses_native(backend, qgen):
         generator = _native_qgen() if qgen is None else qgen
         values = generator.generate_with_parameters(query_id, seed=seed, scale_factor=scale_factor).parameters
         return _from_values(query_id, values)
@@ -56,7 +58,7 @@ def _query_parameters(
 
 
 def extract_tpch_parameters(
-    seed: int,
+    seed: int | None,
     scale_factor: float = 1.0,
     backend: str | None = None,
     *,
@@ -65,7 +67,7 @@ def extract_tpch_parameters(
     return {query_id: _query_parameters(query_id, seed, scale_factor, backend, qgen=qgen) for query_id in range(1, 23)}
 
 
-_query_cache: dict[tuple[int, int, float, bool], dict[str, Any]] = {}
+_query_cache: dict[tuple[int, int | None, float, bool], dict[str, Any]] = {}
 _query_qgen: Any = None
 _native_generator: Any = None
 _query_qgen_lock = threading.Lock()
@@ -83,13 +85,13 @@ def _shared_qgen() -> Any:
 
 def get_tpch_query_extracted_parameters(
     query_id: int,
-    seed: int,
+    seed: int | None,
     scale_factor: float = 1.0,
     backend: str | None = None,
     *,
     qgen: Any | None = None,
 ) -> dict[str, Any]:
-    native = _uses_native(backend)
+    native = _uses_native(backend, qgen)
     cache_key = (query_id, seed, scale_factor, native)
     if cache_key not in _query_cache:
         _query_cache[cache_key] = _query_parameters(query_id, seed, scale_factor, backend, qgen=qgen)
@@ -469,18 +471,18 @@ _EXTRACTORS: dict[int, Any] = {
 }
 
 
-_cache: dict[tuple[int, float, bool], dict[int, dict[str, Any]]] = {}
+_cache: dict[tuple[int | None, float, bool], dict[int, dict[str, Any]]] = {}
 
 
 def get_tpch_extracted_parameters(
-    seed: int,
+    seed: int | None,
     scale_factor: float = 1.0,
     *,
     use_cache: bool = True,
     backend: str | None = None,
     qgen: Any | None = None,
 ) -> dict[int, dict[str, Any]]:
-    native = _uses_native(backend)
+    native = _uses_native(backend, qgen)
     cache_key = (seed, scale_factor, native)
     if use_cache and cache_key in _cache:
         if native and qgen is not None:

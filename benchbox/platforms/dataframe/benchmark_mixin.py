@@ -1260,11 +1260,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
         backend = options.get("datagen_backend")
-        qgen = (
-            resolve_native_query_generator(benchmark_instance)
-            if seed is not None and benchmark_instance is not None
-            else None
-        )
+        if backend is None and benchmark_instance is not None:
+            backend = getattr(benchmark_instance, "datagen_backend", None)
+        qgen = resolve_native_query_generator(benchmark_instance) if benchmark_instance is not None else None
         return seeded_parameter_overrides(
             None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen
         )
