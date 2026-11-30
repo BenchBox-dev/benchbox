@@ -9372,20 +9372,61 @@
       "terminal_outcome": "deliver"
     },
     "official-qualification": {
-      "accepted_members": {},
+      "accepted_members": {
+        "crr-v3-qualification-library": "b68e17edf175cb6c0e94aeb228f91dcd97baadb4"
+      },
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr_history": [],
-      "integrated_members": {},
+      "integrated_members": {
+        "crr-v3-qualification-library": {
+          "accepted_head": "b68e17edf175cb6c0e94aeb228f91dcd97baadb4",
+          "changed_files": [
+            "benchbox/core/expected_results/loader.py",
+            "benchbox/core/qualification/__init__.py",
+            "benchbox/core/qualification/execution.py",
+            "benchbox/core/qualification/receipt.py",
+            "benchbox/core/tpcds/qualification/classification.py",
+            "benchbox/core/tpcds/qualification/library.py",
+            "benchbox/core/tpcds/qualification/runner.py",
+            "benchbox/core/tpch/qualification.py",
+            "benchbox/core/tpch/qualification_inputs.json",
+            "changelog.d/feat-tpc-qualification-library.json",
+            "docs/internal/result-validation-triage.md",
+            "pyproject.toml",
+            "tests/integration/test_qualification_library_sf1.py",
+            "tests/unit/core/qualification/test_qualification_receipt.py",
+            "tests/unit/core/tpcds/test_q44_q65_pandas_null_outputs.py",
+            "tests/unit/core/tpcds/test_qualification_classification.py",
+            "tests/unit/core/tpcds/test_qualification_library.py",
+            "tests/unit/core/tpcds/test_qualification_null_spellings.py",
+            "tests/unit/core/tpcds/test_qualification_numeric_ties.py",
+            "tests/unit/core/tpcds/test_qualification_runner.py",
+            "tests/unit/core/tpch/test_tpch_qualification.py",
+            "tests/unit/sql_compat/test_core_sql_text_rewrite.py"
+          ],
+          "integration_head": "3f5dfba82cd2323f78e708c24df7dc4ba72f844e",
+          "integration_seq": 1
+        }
+      },
       "integration_branch": "feat/official-qualification",
-      "integration_head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
+      "integration_head": "3f5dfba82cd2323f78e708c24df7dc4ba72f844e",
       "integration_log": [
         {
           "at": "2026-11-30T00:29:20Z",
           "head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
           "kind": "start",
           "seq": 0
+        },
+        {
+          "at": "2026-11-30T12:53:48Z",
+          "head": "3f5dfba82cd2323f78e708c24df7dc4ba72f844e",
+          "kind": "prepare",
+          "member": "crr-v3-qualification-library",
+          "op_id": "83ac4aa7335a3f1e98302013d41ca84b",
+          "previous_head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
+          "seq": 1
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-official-qualification",
@@ -29694,18 +29735,13 @@
       "title": "Check every measured TPC-H and TPC-DS row against an exact count, a recorded invariant, 'must return rows' or a LIMIT/one-row bound"
     },
     "crr-v3-qualification-library": {
-      "claim": {
-        "expires_at": "2026-12-01T12:53:44Z",
-        "generation": "6784c4bc20114a4dab6dfd49b94525a2",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-c1-validation-status-vocabulary",
         "crr-v2-measured-stream-integrity-checks"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Build the TPC qualification test as a library: TPC-DS Appendix B and TPC-H qgen defaults compared with the TPC answer sets"
     },
     "crr-v4-official-runs-qualify": {
