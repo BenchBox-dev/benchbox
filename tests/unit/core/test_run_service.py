@@ -308,6 +308,16 @@ class TestDataFrameThroughputIsRejected:
         with pytest.raises(ValueError, match="implemented for TPC-H only"):
             reject_unsupported_dataframe_benchmark("dataframe", ["throughput"], "tpcds")
 
+    def test_an_official_tpcds_run_is_refused_up_front_on_a_dataframe_platform(self):
+        from benchbox.core.run_service import reject_unqualifiable_dataframe_official_run
+
+        reject_unqualifiable_dataframe_official_run("dataframe", "tpch", True, ["power"])
+        reject_unqualifiable_dataframe_official_run("dataframe", "tpcds", False, ["power"])
+        reject_unqualifiable_dataframe_official_run("sql", "tpcds", True, ["power"])
+        reject_unqualifiable_dataframe_official_run("dataframe", "tpcds", True, ["load"])
+        with pytest.raises(ValueError, match="TPC-H only"):
+            reject_unqualifiable_dataframe_official_run("dataframe", "tpcds", True, ["power"])
+
     def test_adapter_without_support_is_named_in_the_refusal(self):
         from types import SimpleNamespace
 

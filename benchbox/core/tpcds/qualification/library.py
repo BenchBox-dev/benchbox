@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.expected_results.loader import TpcdsAnswerBlock, parse_tpcds_answer_values
-from benchbox.core.qualification.execution import Executor
+from benchbox.core.qualification.execution import Executor, infer_result_type
 from benchbox.core.qualification.receipt import (
     QualificationReceipt,
     StatementResult,
@@ -522,17 +522,6 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
     }
 
 
-_PYTHON_RESULT_TYPES = (
-    (bool, "BOOLEAN"),
-    (int, "BIGINT"),
-    (Decimal, "DECIMAL(38, 18)"),
-    (float, "DOUBLE"),
-    (datetime, "TIMESTAMP"),
-    (date, "DATE"),
-    (str, "VARCHAR"),
-)
-
-
 def _comparison_type(declared: str, values: list[tuple[Any, ...]], index: int, dialect: str) -> str:
     from benchbox._vendor.sqlglot import exp
     from benchbox._vendor.sqlglot.errors import ParseError
@@ -540,14 +529,7 @@ def _comparison_type(declared: str, values: list[tuple[Any, ...]], index: int, d
     try:
         return exp.DataType.build(declared, dialect=dialect).sql(dialect="duckdb")
     except ParseError:
-        for row in values:
-            if index >= len(row) or row[index] is None:
-                continue
-            for value_type, sql_type in _PYTHON_RESULT_TYPES:
-                if isinstance(row[index], value_type):
-                    return sql_type
-            raise ValueError(f"Unknown SQL result type: {declared!r} ({type(row[index]).__name__})") from None
-        return "VARCHAR"
+        return infer_result_type(row[index] for row in values if index < len(row))
 
 
 def evaluate_statement(

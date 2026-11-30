@@ -5,7 +5,11 @@ import pytest
 from benchbox.core.equivalence.builders.base import _load_duckdb_cell
 from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
 from benchbox.core.qualification.execution import cursor_executor
-from benchbox.core.qualification.receipt import ERROR, FAILED, PASSED
+from benchbox.core.results.query_status import (
+    QUALIFICATION_ERROR_STATUS as ERROR,
+    QUALIFICATION_FAILED_STATUS as FAILED,
+    QUALIFICATION_PASSED_STATUS as PASSED,
+)
 from benchbox.core.tpcds.qualification.library import qualify_tpcds
 from benchbox.core.tpch.qualification import qualify_tpch
 

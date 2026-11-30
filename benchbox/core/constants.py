@@ -24,6 +24,7 @@ RUN_MODES = ("sql", "dataframe")
 
 VALID_PHASES = (
     "generate",
+    "qualify",
     "load",
     "statistics",
     "warmup",

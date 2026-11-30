@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from benchbox.core.constants import QUERY_PHASES
+
 TPCH_MIN_STREAMS: Mapping[float, int] = {
     1.0: 2,
     10.0: 3,
@@ -122,3 +124,11 @@ def refresh_functions_enabled(config_options: Mapping[str, Any] | None, benchmar
         if key in benchmark_options:
             return benchmark_options[key] is True
     return getattr(benchmark_instance, "tpch_refresh_functions", False) is True
+
+
+def official_run_needs_qualification(benchmark: str | None, official: bool, phases: Iterable[str] | None) -> bool:
+    return (
+        bool(official)
+        and (benchmark or "").lower() in FULL_SPEC_BENCHMARKS
+        and (phases is None or bool(set(QUERY_PHASES).intersection(phases)))
+    )

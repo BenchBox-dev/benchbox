@@ -621,7 +621,7 @@ def _execute_mcp_run_via_core(
     def adapter_factory(*, execution_mode, output_root, phases):
         if database_config is None:
             return None
-        if not (phases.load or phases.execute):
+        if not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             registered = PlatformHookRegistry.list_option_specs(database_config.type)

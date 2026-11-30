@@ -361,7 +361,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     def loaded(*args, **kwargs):
         connection = duckdb.connect()
         for name, frame in tables.items():
-            connection.register(name, frame.to_arrow())
+            connection.from_arrow(frame.to_arrow()).create(name)
         return connection
 
     monkeypatch.setattr("benchbox.tpcds.TPCDS", FixtureBenchmark)
