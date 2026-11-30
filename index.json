@@ -30585,18 +30585,13 @@
       "title": "Verify benchbox-datagen wheels where CI only import-tests them, and the macOS release load failure"
     },
     "datagen-lib-pypi-publishing": {
-      "claim": {
-        "expires_at": "2026-12-01T16:53:02Z",
-        "generation": "7870aa54eac9452bb8b8e5dfec3d5ae7",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
-      },
+      "claim": null,
       "needs": [
         "datagen-lib-tpch",
         "datagen-lib-tpcds"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Publish benchbox-datagen to PyPI through Trusted Publishing"
     },
     "datagen-lib-query-integration": {
