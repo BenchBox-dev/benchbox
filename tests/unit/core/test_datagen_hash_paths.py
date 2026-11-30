@@ -128,7 +128,34 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
             "promotion_eligible": False,
         }
     elif benchmark_id == "joinorder":
+        import hashlib
+
+        stub_bytes = b"PAR1canonical"
+        stub_sha = hashlib.sha256(stub_bytes).hexdigest()
         manifest["manifest_hash"] = benchmark._data_manifest.manifest_hash
+        manifest["tables"] = {}
+        for table in benchmark._data_manifest.tables:
+            (tmp_path / table.file).write_bytes(stub_bytes)
+            object.__setattr__(table, "sha256", stub_sha)
+            manifest["tables"][table.name] = {"formats": {"parquet": [{"path": table.file}]}}
+    elif benchmark_id == "tpcds_obt":
+        from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+
+        manifest["dimension_mode"] = benchmark.dimension_mode
+        manifest["channels"] = list(benchmark.channels)
+        manifest["output_format"] = benchmark.output_format
+        (tmp_path / f"{OBT_TABLE_NAME}_manifest.json").write_text(
+            json.dumps(
+                {
+                    "table": OBT_TABLE_NAME,
+                    "mode": benchmark.dimension_mode,
+                    "channels": list(benchmark.channels),
+                    "column_count": len(get_obt_columns(benchmark.dimension_mode)),
+                    "coverage": {"enforced": False},
+                }
+            ),
+            encoding="utf-8",
+        )
 
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -305,11 +332,16 @@ def test_tpcds_obt_writes_stamped_datagen_manifest(
 
 
 def test_joinorder_writes_stamped_datagen_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
     from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
 
     bench = JoinOrderBenchmark(scale_factor=1.0, output_dir=tmp_path)
+    stub_bytes = b"PAR1stub"
+    stub_sha = hashlib.sha256(stub_bytes).hexdigest()
     for table in bench._data_manifest.tables:
-        (tmp_path / table.file).write_bytes(b"PAR1stub")
+        (tmp_path / table.file).write_bytes(stub_bytes)
+        object.__setattr__(table, "sha256", stub_sha)
 
     monkeypatch.setattr(bench, "_fetch_and_verify_data", lambda: tmp_path)
     bench.generate_data()
