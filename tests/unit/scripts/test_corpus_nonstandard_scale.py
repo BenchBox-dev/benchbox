@@ -104,9 +104,6 @@ def _write_cohort(directory: Path, benchmark: str, scale: float, *, compliance_c
     return paths
 
 
-_PASSED_ROW_COUNT = {"rows": 5, "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5}}
-
-
 def _submission_bundle(benchmark: str, scale: float, **benchmark_fields: object) -> dict:
     from benchbox.validation.bundle import CANONICAL_LOGICAL_QUERY_IDS
 
@@ -125,7 +122,13 @@ def _submission_bundle(benchmark: str, scale: float, **benchmark_fields: object)
         },
         "phases": {"validation": {"status": "PASSED"}, "power_test": {"status": "COMPLETED"}},
         "queries": [
-            {"id": qid, "ms": 100 + index * 10, "status": "SUCCESS", **(_PASSED_ROW_COUNT if index == 0 else {})}
+            {
+                "id": qid,
+                "ms": 100 + index * 10,
+                "status": "SUCCESS",
+                "rows": 5,
+                "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5},
+            }
             for index, qid in enumerate(canonical)
         ],
     }

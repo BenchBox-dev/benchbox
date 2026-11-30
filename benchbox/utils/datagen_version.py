@@ -153,7 +153,7 @@ def compute_base_constants_hash(benchmark: str | None = None) -> str:
         digest.update(f"benchmark-datagen-v{benchmark_version}".encode())
     for path in _spec_files_for(benchmark):
         try:
-            digest.update(path.read_bytes())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
         except OSError:
             continue
     return digest.hexdigest()
