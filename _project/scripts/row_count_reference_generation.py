@@ -142,7 +142,7 @@ def generator_stamp(datagen: Path) -> dict[str, Any]:
 
 def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQuery], Callable[[], None]]:
     import duckdb
-    from datafusion import SessionContext
+    from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext
 
     counters: dict[str, CountQuery] = {}
     closers: list[Callable[[], None]] = []
@@ -153,7 +153,8 @@ def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQu
         closers.append(connection.close)
     if "datafusion" in root_by_engine:
         directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
-        context = SessionContext()
+        runtime = RuntimeEnvBuilder().with_fair_spill_pool(4 * 1024**3).with_temp_file_path(directory.parent)
+        context = SessionContext(SessionConfig().with_target_partitions(2), runtime)
         for parquet_file in sorted(directory.glob("*.parquet")):
             context.register_parquet(parquet_file.stem, str(parquet_file))
         counters["datafusion"] = lambda sql: sum(batch.num_rows for batch in context.sql(sql).collect())
