@@ -226,7 +226,7 @@ def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pyte
         )
 
 
-def test_pinned_library_version_is_registered_as_verified_and_sourced_from_a_commit() -> None:
+def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi() -> None:
     import tomllib
 
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
@@ -240,8 +240,8 @@ def test_pinned_library_version_is_registered_as_verified_and_sourced_from_a_com
         "tpch",
         "tpcds",
     }
-    source = project["tool"]["uv"]["sources"]["benchbox-datagen"]
-    assert len(source["rev"]) == 40
+    sources = project.get("tool", {}).get("uv", {}).get("sources", {})
+    assert "benchbox-datagen" not in sources
 
 
 def test_native_parquet_runs_need_native_written_data_while_delimited_data_is_shared() -> None:
