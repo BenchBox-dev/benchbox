@@ -15,6 +15,7 @@ RETURNS_DIFFERENCE = "returns_difference"
 MALFORMED_OFFICIAL_ANSWER = "malformed_official_answer"
 NULL_ORDER_VARIANT = "null_order_variant"
 
+SIDES = ("sql", "dataframe")
 ROW_WIDTH_ERROR = "Official columns differ from SQL reference width"
 
 REQUIRED_NONEMPTY = frozenset(
@@ -62,7 +63,6 @@ class KnownDifference:
     answer_sha256: str | None = None
     official_columns: int | None = None
     sql_columns: int | None = None
-    permanent: bool = False
 
 
 _DISPLAY_EVIDENCE = (
@@ -113,13 +113,11 @@ def _entries() -> dict[str, KnownDifference]:
     known["17"] = KnownDifference(
         "17",
         (MALFORMED_OFFICIAL_ANSWER,),
-        "The pinned 17.ans has a merged header and separator field and a wrapped continuation row, so it parses "
-        "to 14 columns where the SQL returns 15. The file is not reconstructed and the parser has no special "
-        "case; DataFrame-to-SQL parity still checks Q17.",
+        "The pinned 17.ans has a merged header and separator field and a wrapped continuation row. "
+        "The matrix retains this classification only with DataFrame-to-SQL parity.",
         answer_sha256="6c2cef17ab183a4c833a4367269d0ca8c1016b6ed2ad81dd6677f7b94335f967",
         official_columns=14,
         sql_columns=15,
-        permanent=True,
     )
     for statement in ("39a", "39b"):
         known[statement] = KnownDifference(
@@ -212,36 +210,48 @@ def _malformed(entry: KnownDifference, files: list[dict[str, Any]]) -> bool:
     )
 
 
-def printed_classification(query: str, status: str, files: list[dict[str, Any]]) -> dict[str, Any]:
+def printed_classification(
+    query: str, status: str, files: list[dict[str, Any]], sides: tuple[str, ...] = SIDES
+) -> dict[str, Any]:
     if status == "match" or (
         not any(item.get("status") == "error" for item in files)
-        and any(
-            all(item.get(f"{side}_to_printed", {}).get("status") == "match" for side in ("sql", "dataframe"))
-            for item in files
-        )
+        and any(all(item.get(f"{side}_to_printed", {}).get("status") == "match" for side in sides) for item in files)
     ):
         return {"state": "strict"}
     entry = KNOWN.get(query)
     if entry is None:
         return {"state": "unclassified"}
     if MALFORMED_OFFICIAL_ANSWER in entry.classes:
-        if _malformed(entry, files):
-            return {"state": "classified", "classes": [entry.classes[0]], "permanent": entry.permanent}
+        if sides == SIDES and _malformed(entry, files):
+            return {"state": "classified", "classes": [MALFORMED_OFFICIAL_ANSWER], "permanent": True}
         return {"state": "unclassified"}
     allowed = frozenset(entry.classes)
     for item in sorted(files, key=lambda item: item.get("null_order") == "first"):
         if "sql_to_printed" not in item:
             continue
-        if all(_side_ok(item, side, allowed) for side in ("sql", "dataframe")):
+        if all(_side_ok(item, side, allowed) for side in sides):
             used = sorted(
                 {
                     item[f"{side}_classification"]["class"]
-                    for side in ("sql", "dataframe")
+                    for side in sides
                     if f"{side}_classification" in item and item[f"{side}_to_printed"]["status"] != "match"
                 }
             )
             return {"state": "classified", "classes": used, "file": item["file"], "permanent": False}
     return {"state": "unclassified"}
+
+
+def printed_verdict(query: str, status: str, classification: dict[str, Any], nonempty: bool) -> list[str]:
+    failures = []
+    if classification["state"] == "unclassified":
+        failures.append("unclassified_printed_error" if status == "error" else "unclassified_printed_mismatch")
+    if query in REQUIRED_NONEMPTY and not nonempty:
+        failures.append("empty_at_sf1")
+    return failures
+
+
+def parity_verdict(parity: dict[str, Any]) -> list[str]:
+    return [] if parity.get("status") == "match" else ["dataframe_to_sql_divergence"]
 
 
 def gate(
@@ -251,11 +261,5 @@ def gate(
     classification: dict[str, Any],
     nonempty: bool,
 ) -> dict[str, Any]:
-    failures = []
-    if parity.get("status") != "match":
-        failures.append("dataframe_to_sql_divergence")
-    if classification["state"] == "unclassified":
-        failures.append("unclassified_printed_error" if status == "error" else "unclassified_printed_mismatch")
-    if query in REQUIRED_NONEMPTY and not nonempty:
-        failures.append("empty_at_sf1")
+    failures = [*parity_verdict(parity), *printed_verdict(query, status, classification, nonempty)]
     return {"status": "fail" if failures else "pass", "failures": failures}

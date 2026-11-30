@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "**TPC specification qualification library.** Compare TPC-DS Appendix B and TPC-H qgen-default queries against the pinned SF 1 answer sets using the target SQL dialect. The library returns per-statement verdicts and input identities; TPC-DS printed-answer classification remains separate from DataFrame-to-SQL parity."
+    }
+  ]
+}

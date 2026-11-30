@@ -35,6 +35,28 @@ def parse_tpch_answer_file(answer_file_path: Path) -> int:
         raise
 
 
+@dataclass(frozen=True)
+class TpchAnswer:
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+
+
+def parse_tpch_answer_values(answer_file_path: Path) -> TpchAnswer:
+    if not answer_file_path.exists():
+        raise FileNotFoundError(f"TPC-H answer file not found: {answer_file_path}")
+    lines = [line for line in answer_file_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not lines:
+        raise ValueError(f"TPC-H answer file is empty: {answer_file_path}")
+    columns = tuple(cell.strip() for cell in lines[0].split("|"))
+    rows = tuple(tuple(cell.strip() for cell in line.split("|")) for line in lines[1:])
+    for number, row in enumerate(rows, start=1):
+        if len(row) != len(columns):
+            raise ValueError(
+                f"{answer_file_path.name}: row {number} has {len(row)} cells but the header has {len(columns)}"
+            )
+    return TpchAnswer(columns, rows)
+
+
 def parse_tpcds_answer_file(answer_file_path: Path) -> int:
     if not answer_file_path.exists():
         raise FileNotFoundError(f"TPC-DS answer file not found: {answer_file_path}")
