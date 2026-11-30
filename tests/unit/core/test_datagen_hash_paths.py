@@ -907,7 +907,7 @@ def test_ensure_data_generated_forces_regen_when_files_exist_without_manifest(tm
 
     benchmark = _StubBenchmark()
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
-    generated, reused = _ensure_data_generated(benchmark, config, emit=lambda _msg: None)
+    generated, reused = _ensure_data_generated(benchmark, config)
     assert (generated, reused) == (True, False)
     assert seen_force == [True]
     assert benchmark.force_regenerate is False
