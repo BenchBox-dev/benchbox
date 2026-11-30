@@ -30705,12 +30705,17 @@
       "title": "Generate tpch_skew in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-tsbs-devops": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-01T16:56:30Z",
+        "generation": "d3e9499eed9e4a0a915745e1c879cd50",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
+      },
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Generate tsbs_devops in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-vector-search": {
