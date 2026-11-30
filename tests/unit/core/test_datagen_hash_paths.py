@@ -822,6 +822,97 @@ def test_external_table_singleton_list_matches_manifest_probe(tmp_path: Path) ->
     assert (usable, reuse) == (True, True)
 
 
+def test_conversion_preserves_tpcds_obt_variant_identity(tmp_path: Path) -> None:
+    from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
+    from benchbox.core.runner.conversion import FormatConversionOrchestrator
+    from benchbox.utils.format_converters import ConversionOptions, ConversionResult
+
+    orchestrator = FormatConversionOrchestrator()
+    out_file = tmp_path / "tpcds_sales_returns_obt.parquet"
+    out_file.write_bytes(b"PAR1")
+
+    def _stamp(channels: list[str], mode: str) -> str:
+        manifest = ManifestV2(
+            benchmark="tpcds_obt",
+            scale_factor=0.01,
+            tables={
+                "tpcds_sales_returns_obt": TableFormats(
+                    formats={
+                        "dat": [ConvertedFileEntry(path="tpcds_sales_returns_obt.dat", size_bytes=10, row_count=1)]
+                    }
+                )
+            },
+            format_preference=["dat"],
+            extra_fields={
+                "dimension_mode": mode,
+                "channels": channels,
+                "source_identity": "b" * 64,
+                "generator_backend": "legacy",
+            },
+        )
+        result = ConversionResult(
+            output_files=[out_file],
+            row_count=1,
+            source_size_bytes=10,
+            output_size_bytes=4,
+            source_format="dat",
+            converted_at="2026-11-29T00:00:00Z",
+            conversion_options={"compression": "snappy", "row_group_size": 122880},
+            metadata={"row_groups": 1},
+        )
+        orchestrator._update_manifest_with_results(
+            manifest,
+            {"tpcds_sales_returns_obt": result},
+            target_format="parquet",
+            output_dir=tmp_path,
+            effective_options=ConversionOptions(row_group_size=122880),
+        )
+        return str(manifest.extra_fields["parquet_data_generation_identity_hash"])
+
+    store_full = _stamp(["store"], "full")
+    all_full = _stamp(["store", "web", "catalog"], "full")
+    store_minimal = _stamp(["store"], "minimal")
+    assert len({store_full, all_full, store_minimal}) == 3
+
+
+def test_get_table_schemas_from_benchmark_normalizes_obt_table(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
+    from benchbox.utils.format_converters.parquet_converter import ParquetConverter
+
+    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    schemas = get_table_schemas_from_benchmark(bench)
+    assert OBT_TABLE_NAME in schemas
+    table_schema = schemas[OBT_TABLE_NAME]
+    assert isinstance(table_schema, dict)
+    assert isinstance(table_schema["columns"], list) and len(table_schema["columns"]) > 0
+    ParquetConverter().validate_schema(table_schema)
+
+
+def test_ensure_data_generated_forces_regen_when_files_exist_without_manifest(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _ensure_data_generated
+
+    (tmp_path / "nation.tbl").write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    seen_force: list[bool] = []
+
+    class _StubBenchmark:
+        def __init__(self) -> None:
+            self.output_dir = tmp_path
+            self.tables: dict[str, Path] = {}
+            self.force_regenerate = False
+
+        def generate_data(self) -> None:
+            seen_force.append(bool(self.force_regenerate))
+
+    benchmark = _StubBenchmark()
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
+    generated, reused = _ensure_data_generated(benchmark, config, emit=lambda _msg: None)
+    assert (generated, reused) == (True, False)
+    assert seen_force == [True]
+    assert benchmark.force_regenerate is False
+
+
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
     from benchbox.core.runner.runner import _populated_tables_are_valid
     from benchbox.tpchavoc import TPCHavoc

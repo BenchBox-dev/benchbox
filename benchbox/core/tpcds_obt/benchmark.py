@@ -233,6 +233,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "dimension_mode": self.dimension_mode,
             "channels": list(self.channels),
             "output_format": output_format,
+            "source_identity": base_identity,
             "data_generation_identity_hash": obt_identity_hash,
         }
         if is_parquet:

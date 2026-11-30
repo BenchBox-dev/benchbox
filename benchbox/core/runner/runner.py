@@ -936,6 +936,31 @@ def _execute_load_only_mode(
             connection_lifecycle.close_connection(connection)
 
 
+def _normalize_table_schema(table_name: str, table_def: Any) -> dict[str, Any]:
+    if isinstance(table_def, dict):
+        return table_def
+    raw_columns = getattr(table_def, "columns", None)
+    if raw_columns is None:
+        raise RuntimeError(f"Unsupported schema entry for table '{table_name}': {type(table_def)}")
+    columns: list[dict[str, Any]] = []
+    for col in raw_columns:
+        if isinstance(col, dict):
+            columns.append(col)
+            continue
+        sql_type = col.sql_type() if callable(getattr(col, "sql_type", None)) else getattr(col, "type", None)
+        if sql_type is None:
+            data_type = getattr(col, "data_type", None)
+            sql_type = getattr(data_type, "value", data_type)
+        columns.append(
+            {
+                "name": col.name,
+                "type": str(sql_type),
+                "nullable": bool(getattr(col, "nullable", True)),
+            }
+        )
+    return {"name": getattr(table_def, "name", table_name), "columns": columns}
+
+
 def get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]]:
     if not hasattr(benchmark, "get_schema"):
         raise RuntimeError(f"Benchmark {type(benchmark).__name__} does not provide get_schema() method")
@@ -946,9 +971,9 @@ def get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]
         raise RuntimeError(f"Failed to get schema from benchmark: {e}") from e
 
     if isinstance(schema, dict):
-        return schema
+        return {name: _normalize_table_schema(name, table_def) for name, table_def in schema.items()}
     elif isinstance(schema, list):
-        return {table["name"].lower(): table for table in schema}
+        return {table["name"].lower(): _normalize_table_schema(table["name"].lower(), table) for table in schema}
     else:
         raise RuntimeError(f"Unexpected schema format: {type(schema)}")
 
@@ -2082,7 +2107,17 @@ def _ensure_data_generated(
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
-    should_force_regen = force_regenerate_flag or populated_tables_invalid or (manifest_found and not manifest_valid)
+    missing_manifest_with_files = False
+    if output_dir and not manifest_found:
+        output_path = Path(output_dir)
+        if output_path.is_dir():
+            missing_manifest_with_files = any(output_path.iterdir())
+    should_force_regen = (
+        force_regenerate_flag
+        or populated_tables_invalid
+        or (manifest_found and not manifest_valid)
+        or missing_manifest_with_files
+    )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
