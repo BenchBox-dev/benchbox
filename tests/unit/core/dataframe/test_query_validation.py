@@ -545,7 +545,7 @@ def test_seeded_subscale_run_fails_a_wrong_fixed_cardinality_count() -> None:
     assert measurement["row_count_validation"]["expected"] == 5
 
 
-@pytest.mark.parametrize(("benchmark_id", "scale_factor"), [("tpch", 10.0), ("tpcds", 10.0), ("ssb", 0.5)])
+@pytest.mark.parametrize(("benchmark_id", "scale_factor"), [("tpch", 100.0), ("tpcds", 100.0), ("ssb", 0.5)])
 def test_dataframe_scales_without_reference_counts_are_unvalidated(benchmark_id: str, scale_factor: float) -> None:
     measurement = _measurement(query_id="1", rows=1)
 
