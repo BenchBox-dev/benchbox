@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26. Extends
+Accepted (2026-11-24); revised 2026-11-26 and 2026-11-29. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -20,7 +20,10 @@ library's budgets. The same day the owner decided that the C compilation
 pipeline retires only if every TPC binary goes, so query generation moves to
 the library as well (decision 8). This supersedes the 2026-11-20 decision
 (`tpcds-q9-generation-above-sf5000-owner-decision-20261120`) that the official
-`dsqgen` is a hard external dependency.
+`dsqgen` is a hard external dependency. The 2026-11-29 revision reconciles the
+`tpch_skew` design and memory budget, bounded-writer rules, synthetic
+acceptance criteria, unsupported-option and `--official` rejection rules, and
+the cross-reference to the recorded TPC distribution decision.
 
 ## Context
 
@@ -204,6 +207,17 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - The query templates and `tpcds.idx` stay in `benchbox` under its TPC
      licence carve-out and are passed to the library at call time; the MIT
      library ships no TPC query text (decision 8).
+   - **TPC distribution decision:** See `docs/tpc-licensing-analysis.md` for
+     the owner's recorded distribution decision for
+     `BenchBox-dev/benchbox-datagen` (explicitly recorded as a distribution
+     decision rather than a legal conclusion). It covers shipping generated
+     and TPC-derived source files such as
+     `crates/benchbox-datagen-core/src/tpcds_update/columns.rs` and the
+     TPC-derived port modules (`tpcds_update/*.rs`, `dsqgen/*.rs`, `qgen.rs`)
+     with README attribution and `THIRD_PARTY_LICENSES`, library CI
+     sparse-checkout fetching of the pinned BenchBox conformance corpus and
+     templates, and enforcing the `THIRD_PARTY_LICENSES` TPC legal notice
+     across all eight wheels and the sdist.
 2. **Upgrade format conversion to streaming with an explicit row-group policy.**
    Replace full-table `pyarrow.csv.read_csv` + `pa.concat_tables`
    materialization in `benchbox/utils/format_converters/base.py` and
@@ -260,9 +274,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 3. **Python binding: PyO3 with abi3 wheels; Python owns the manifest.**
    - The library is a PyO3 extension module built as `cp311-abi3` wheels for
      macOS arm64 and x86_64, Linux glibc and musl (x86_64 and aarch64), and
-     Windows x86_64 and arm64. Wheels ship `THIRD_PARTY_LICENSES` (licences
-     and NOTICE files of every linked crate) and the TPC legal notice that
-     covers TPC-derived data and logic. It exposes:
+     Windows x86_64 and arm64. All eight wheels and the sdist ship
+     `THIRD_PARTY_LICENSES` (licenses and `NOTICE` files of every linked crate
+     plus the TPC legal notice covering TPC-derived data and logic), enforced
+     in CI and release validation (see `docs/tpc-licensing-analysis.md`). It
+     exposes:
 
      ```text
      (benchmark, scale_factor, seed, table, part, parts, options)
@@ -315,6 +331,18 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - The TPC-H and TPC-DS benchmark classes load their query managers lazily:
      data-only consumers (`benchbox datagen`, `ai_primitives`, derived data
      paths) never require a query generator.
+   - **Unsupported options on `native`:** Options not implemented by
+     `benchbox-datagen` — including TSBS configuration overrides, Vector Search
+     custom dimensions, and non-moderate or custom `tpch_skew` configurations —
+     are rejected on `native` with an actionable error and remain supported on
+     explicit `--datagen-backend legacy` with no automatic backend switch.
+   - **Official TPC runs (`--official`) and provenance guard:** Reject
+     `--official` TPC runs on `native`. While bundled C tools still ship, the
+     error directs the user to `--datagen-backend legacy`; after C toolchain
+     retirement (decision 7), the error explains that BenchBox TPC runs are
+     TPC-derived and points to the historical release that shipped the C tools.
+     Native query provenance must never enter official or submitted results
+     under `compliance_class='official'`.
    - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
      generators for at least one minor release after each cutover
      (decision 7).
@@ -350,6 +378,12 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      13 SSB queries at SF 0.01, 0.1, 1.0 and 10.0. Its table row counts
      follow the SSB specification (`part` is 200,000 x floor(1 + log2 SF),
      `date` has 2,556 rows), not the legacy generator.
+   - `tpch_skew` exposes an arbitrary scale-factor interface without an SF 100
+     cap, uses a constant-memory sampler, preserves the legacy floating-point
+     rank-to-key projection, applies only a narrow supplier-bridge repair, and
+     rejects linked-table requests that cannot produce four distinct suppliers.
+     Non-moderate or custom `tpch_skew` configurations are rejected on `native`
+     and preserved on explicit `--datagen-backend legacy` (decision 4).
 7. **Retire the whole C toolchain after validation.**
    Keep the bundled C binaries and legacy Python generators untouched during
    the library buildout and for at least one minor release after the last TPC
@@ -383,7 +417,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      (TPC-H clause 2.1.4.1, TPC-DS clauses 4.1.2 and 4.3.1), so its TPC runs
      are TPC-derived, not specification-compliant executions. The corpus
      proves equivalence with the official tools for every seed, stream and
-     scale it covers; documentation says so.
+     scale it covers; documentation says so. Consistent with decision 4,
+     `--official` TPC runs are rejected on `native` and native query provenance
+     never enters results recorded under `compliance_class='official'`.
    - The library pins upstream `tpcdsgen` to `CompatMode::C` distributions so
      data and query parameter domains come from the same lineage as
      `tpcds.idx`.
@@ -398,7 +434,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | `tpch` (`benchbox-datagen` delimited / Parquet) | <= 3 s / <= 4 s | <= 30 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
 | `tpcds` (`benchbox-datagen` delimited / Parquet) | <= 3 s / <= 4 s | <= 30 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). |
 | `ssb`, `h2odb`, `tsbs_devops`, `clickbench` (synthetic), `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
-| `tpch_skew`, `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 43.56 s / 451 MiB, 15.84 s / 1,423 MiB, 17.48 s / 3,133 MiB; skew and FK-graph passes need extra headroom. |
+| `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
+| `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
 
 ### Mandatory Validation Gates
 
@@ -438,12 +475,24 @@ every supported platform:
   ratio, mean and quantiles) passes when it lies inside the legacy
   generator's minimum-to-maximum range across 5 seeds or inside the 99.9%
   prediction interval built from those 5 seeds; a boundary quantile on a
-  low-cardinality column is compared by rank. A query must return rows on
-  every library seed where legacy does on every seed; where legacy is
-  sometimes empty, the library may be empty on no more seeds than legacy.
-  DuckDB and DataFusion must agree exactly. The acceptance report goes in the
-  PR; the owner is asked only when a criterion fails. Then golden per-table
-  SHA-256 hashes and expected row counts are frozen.
+  low-cardinality column is compared by rank. A metric that fails the 5-seed
+  rule may be rejudged with a 30-seed two-sided Mann-Whitney test at
+  `p < 0.001`; a metric that still fails after rejudgment is escalated to the
+  owner. A query must return rows on every library seed where legacy does on
+  every seed; where legacy is sometimes empty, the library may be empty on no
+  more seeds than legacy. Dual-engine agreement rules differ by suite:
+  - **SSB** keeps the stricter exact DuckDB and DataFusion agreement gate
+    across all 13 queries at SF 0.01, 0.1, 1.0, and 10.0.
+  - **The eight synthetic benchmarks** (`h2odb`, `tsbs_devops`, `clickbench`
+    synthetic, `tpch_skew`, `vector_search`, `coffeeshop`,
+    `joinorder_synthetic`, `amplab`) require exact DuckDB and DataFusion
+    row-count agreement and report value differences separately.
+    Comparison-only query adjustments — identifier quoting, time or division
+    casts, and deterministic tie-breaks — are approved when they preserve the
+    benchmark question.
+  The acceptance report goes in the PR; the owner is asked only when a
+  criterion fails. Then golden per-table SHA-256 hashes and expected row counts
+  are frozen.
 - **Query conformance gate (TPC-H and TPC-DS):** The library reproduces the
   frozen corpus: TPC-H 22 queries plus 15a, default parameters, seeds 0, 1,
   42, 2^31-2 and 10,000 random seeds, Q11 at eight scales; TPC-DS all 99
@@ -459,13 +508,17 @@ every supported platform:
 - **Performance and memory gate (ownership and execution):** Wall time
   (`mono_time()`) and peak RSS at both SF 1 and SF 10 across all 11 in-scope
   benchmarks (none has a registry upper scale cap) measured as `N=3` medians on
-  a quiet host meeting the table above. Owned and run by the PR author on the
-  maintainer host via `make heavy-run` (macOS arm64) and on the Linux CI/agent
-  runner for PRs touching the streaming converter, the `benchbox-datagen` pin
-  or backend integration, with raw medians recorded in the PR body. A miss
-  fails the gate and is reported to the owner with its measurements. It never
-  justifies changing output bytes, schema, row-group layout or the Parquet
-  writer to meet a budget.
+  a quiet host meeting the table above. No budget waivers are approved beyond
+  the `tpch_skew` memory budget recorded in the table. A bounded-memory writer
+  is approved to stay within the peak-RSS budgets provided it does not change
+  output values, schema, the 122,880-row Parquet row-group layout, or writer
+  provenance (`benchbox-datagen-<major>`). Owned and run by the PR author on
+  the maintainer host via `make heavy-run` (macOS arm64) and on the Linux
+  CI/agent runner for PRs touching the streaming converter, the
+  `benchbox-datagen` pin or backend integration, with raw medians recorded in
+  the PR body. A miss fails the gate and is reported to the owner with its
+  measurements. It never justifies changing output values, schema, row-group
+  layout or the Parquet writer to meet a budget.
 
 ## Consequences
 

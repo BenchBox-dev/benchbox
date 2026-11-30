@@ -40,11 +40,9 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.platform_options import build_platform_options_capture
 from benchbox.core.results.query_status import (
-    NO_REFERENCE_REASON,
     NO_REFERENCE_VALIDATION_STATUS,
-    unchecked_row_count_evidence,
-    unevidenced_validation_status,
-    unvalidated_measurement_query_ids,
+    NOT_VALIDATED_VALIDATION_STATUS,
+    row_evidence_roll_up,
 )
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import (
@@ -234,33 +232,21 @@ def _row_count_reference_exists(result: BenchmarkResults) -> bool:
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
-    status = unevidenced_validation_status(
+    status, reason = row_evidence_roll_up(
         result.query_results,
         reference_exists=_row_count_reference_exists(result),
     )
-    if status is None:
+    if status not in {NO_REFERENCE_VALIDATION_STATUS, NOT_VALIDATED_VALIDATION_STATUS}:
         return result
     if (result.validation_status or "").upper() not in {"PASSED", "WARNINGS"}:
         return result
     result.validation_status = status
     result.validation_details = result.validation_details or {}
     if status == NO_REFERENCE_VALIDATION_STATUS:
-        result.validation_details.setdefault("reason", NO_REFERENCE_REASON)
+        result.validation_details.setdefault("reason", reason)
     warnings = result.validation_details.setdefault("warnings", [])
     if isinstance(warnings, list):
-        unvalidated = unvalidated_measurement_query_ids(result.query_results)
-        if unvalidated:
-            noun = "query" if len(unvalidated) == 1 else "queries"
-            warnings.append(
-                f"{len(unvalidated)} {noun} unvalidated: {NO_REFERENCE_REASON}; "
-                "row counts were not checked and are not counted as passed."
-            )
-        elif unchecked_row_count_evidence(result.query_results):
-            warnings.append(
-                "Every recorded row count was skipped; row counts were not checked and are not counted as passed."
-            )
-        else:
-            warnings.append(f"No per-query row-count evidence: {NO_REFERENCE_REASON}.")
+        warnings.append(f"{reason}; row counts were not checked and are not counted as passed.")
     return result
 
 
@@ -572,6 +558,28 @@ def _attach_datagen_version(
     except Exception as exc:
         logger.debug("leaving data-generation provenance unset: %s", exc)
     return result
+
+
+def _pre_run_data_stamp(benchmark: Any, established: bool) -> str:
+    from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP
+
+    if not established:
+        return UNESTABLISHED_DATA_STAMP
+    try:
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+        manifest_path = benchmark.output_dir.joinpath("_datagen_manifest.json")
+        with manifest_path.open("r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        if not manifest_datagen_is_current(manifest):
+            return UNESTABLISHED_DATA_STAMP
+        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
+        if callable(identity_matches) and not identity_matches(manifest):
+            return UNESTABLISHED_DATA_STAMP
+        return str(manifest.get("data_generation_identity_hash", manifest.get("base_constants_hash")))
+    except Exception as exc:
+        logger.debug("data stamp of the run is not established: %s", exc)
+        return UNESTABLISHED_DATA_STAMP
 
 
 def _attach_power_stream_policy(result: BenchmarkResults) -> BenchmarkResults:
@@ -1719,6 +1727,11 @@ def run_benchmark_lifecycle(
         table_mode,
     )
 
+    def identity_established() -> bool:
+        return (
+            dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
+        ) and not _adapter_reused_database(adapter)
+
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
     if should_run_load_only:
@@ -1770,7 +1783,7 @@ def run_benchmark_lifecycle(
             benchmark,
             config=benchmark_config,
             platform_config=platform_config,
-            dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+            dataset_identity_established=identity_established(),
         )
 
     if adapter is None or (not phases.execute and not phases.load):
@@ -1803,8 +1816,18 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
+    from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, run_data_stamp_context
+
+    data_stamp = _pre_run_data_stamp(
+        benchmark,
+        dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)),
+    )
+
     try:
-        with sql_translation_context(strict=strict_translation) as translation_outcomes:
+        with (
+            sql_translation_context(strict=strict_translation) as translation_outcomes,
+            run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
+        ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,
                 benchmark=benchmark,
@@ -1854,10 +1877,7 @@ def run_benchmark_lifecycle(
         benchmark,
         config=benchmark_config,
         platform_config=platform_config,
-        dataset_identity_established=(
-            (dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)))
-            and not _adapter_reused_database(adapter)
-        ),
+        dataset_identity_established=identity_established(),
     )
 
 

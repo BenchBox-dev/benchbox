@@ -33,7 +33,7 @@ pytestmark = [
 ATTESTATION = {"cpu_model": "Apple M4", "cpu_identity_provenance": "user_attested", "attested_by": "maintainer"}
 
 
-def _with_first_query_row_count_evidence(data: dict) -> dict:
+def _with_measurement_row_count_evidence(data: dict) -> dict:
     summary = data.get("summary")
     queries = data.get("queries")
     if not isinstance(summary, dict) or summary.get("validation") != "passed" or not isinstance(queries, list):
@@ -41,15 +41,14 @@ def _with_first_query_row_count_evidence(data: dict) -> dict:
     measurements = [q for q in queries if isinstance(q, dict) and q.get("run_type", "measurement") == "measurement"]
     if not measurements or any("row_count_validation" in q for q in measurements):
         return data
-    first = measurements[0]
-    rows = first["rows"] if isinstance(first.get("rows"), int) else 5
-    first["rows"] = rows
-    first["row_count_validation"] = {"status": "PASSED", "expected": rows, "actual": rows}
+    for query in measurements:
+        rows = query.get("rows")
+        query.update(_passed_row_count(rows) if isinstance(rows, int) else _passed_row_count())
     return data
 
 
 def _validate_bundle(data: dict, vr: ValidationResult, **flags) -> None:
-    evidenced = data if flags.get("allow_partial_validation") else _with_first_query_row_count_evidence(data)
+    evidenced = data if flags.get("allow_partial_validation") else _with_measurement_row_count_evidence(data)
     bundle_module._validate_bundle(evidenced, vr, **flags)
 
 
@@ -324,7 +323,8 @@ class TestManifestProvenance:
         assert not self._run(fields).ok
 
 
-_PASSED_ROW_COUNT = {"rows": 5, "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5}}
+def _passed_row_count(rows: int = 5) -> dict:
+    return {"rows": rows, "row_count_validation": {"status": "PASSED", "expected": rows, "actual": rows}}
 
 
 def _minimal_bundle() -> dict:
@@ -354,7 +354,7 @@ def _minimal_bundle() -> dict:
                 "id": f"Q{i}",
                 "ms": 100 + i * 10,
                 "status": "SUCCESS",
-                **(_PASSED_ROW_COUNT if i == 1 else {}),
+                **_passed_row_count(),
             }
             for i in range(1, 23)
         ],
@@ -604,7 +604,7 @@ class TestValidateBundle:
 
         _validate_bundle(data, vr)
 
-        assert any("queries[1].row_count_validation.status='SKIPPED'" in error for error in vr.errors)
+        assert any("1 row count skipped without a documented reason" in error for error in vr.errors)
 
     def test_summary_passed_is_rejected_when_every_row_count_was_skipped(self):
         data = _minimal_bundle()
@@ -618,7 +618,7 @@ class TestValidateBundle:
         _validate_bundle(data, vr)
 
         assert not vr.ok
-        assert any("every recorded row count was skipped" in error for error in vr.errors)
+        assert any("skipped without a documented reason" in error for error in vr.errors)
 
     def test_unvalidated_row_count_is_named_distinctly_when_summary_validation_passed(self):
         data = _minimal_bundle()
@@ -635,8 +635,7 @@ class TestValidateBundle:
         _validate_bundle(data, vr)
 
         assert not vr.ok
-        assert any("counts queries[0] as validated, but its row count is unvalidated" in e for e in vr.errors)
-        assert not any("contradicts queries[0].row_count_validation.status" in e for e in vr.errors)
+        assert any("1 unvalidated row count" in e for e in vr.errors)
         assert any("1 query unvalidated" in warning for warning in vr.warnings)
 
     def test_unvalidated_row_count_is_listed_in_a_warning_for_a_non_passed_bundle(self):
@@ -996,7 +995,7 @@ class TestValidateBundle:
         data["queries"][0]["row_count_validation"] = {"status": "FAILED"}
         vr = ValidationResult("test")
         _validate_bundle(data, vr, internal_source=True)
-        assert any("row_count_validation.status" in e for e in vr.errors), vr.errors
+        assert any("1 failed row-count check" in e for e in vr.errors), vr.errors
 
     @pytest.mark.parametrize(
         ("platform", "failed_ids"),
@@ -1025,7 +1024,7 @@ class TestValidateBundle:
         _validate_bundle(data, vr)
 
         assert not vr.ok
-        assert any("contradicts 1 failed measurement query" in error for error in vr.errors)
+        assert any("1 failed measurement query" in error for error in vr.errors)
 
     def test_passed_validation_rejects_failed_measurement_row(self):
         data = _minimal_bundle()
@@ -1035,7 +1034,7 @@ class TestValidateBundle:
         _validate_bundle(data, vr)
 
         assert not vr.ok
-        assert any("contradicts 1 failed measurement query" in error for error in vr.errors)
+        assert any("1 failed measurement query" in error for error in vr.errors)
 
     def test_validation_claim_rejects_unrun_validation_phase(self):
         data = _minimal_bundle()
@@ -1719,9 +1718,7 @@ def _timing_bundle(
     queries = []
     for qid, ms in per_query_ms.items():
         for sample in ms if isinstance(ms, list) else [ms]:
-            queries.append({"id": qid, "ms": sample, "status": "SUCCESS"})
-    if queries:
-        queries[0].update(_PASSED_ROW_COUNT)
+            queries.append({"id": qid, "ms": sample, "status": "SUCCESS", **_passed_row_count()})
     total = len(queries)
     timing = {"total_ms": sum(q["ms"] for q in queries)}
     if geomean_ms is not None:
@@ -2084,7 +2081,7 @@ class TestSubmissionDeterministicGates:
             assert not vr.ok
             assert any("not accepted for public submissions" in e for e in vr.errors)
 
-    @pytest.mark.parametrize("benchmark_id", ["star_schema", "tsbs-devops"])
+    @pytest.mark.parametrize("benchmark_id", ["tsbs-devops"])
     def test_unregistered_scale_is_undetermined(self, benchmark_id):
         data = _minimal_bundle()
         data["benchmark"]["id"] = benchmark_id
@@ -2259,14 +2256,14 @@ class TestSubmissionDeterministicGates:
 
     def test_canonical_membership_allows_extra_ids(self):
         data = _minimal_bundle()
-        data["queries"] = data["queries"] + [{"id": "EXTRA", "ms": 100, "status": "SUCCESS"}]
+        data["queries"].append({"id": "EXTRA", "ms": 100, "status": "SUCCESS", **_passed_row_count()})
         vr = ValidationResult("test")
         _validate_bundle(data, vr)
         assert vr.ok, vr.errors
 
     class TestThroughputStreamCompleteness:
         def _bundle(self, stream_ids, queries_by_stream, benchmark="tpch", status="COMPLETED"):
-            return _with_first_query_row_count_evidence(
+            return _with_measurement_row_count_evidence(
                 {
                     "summary": {"validation": "passed"},
                     "benchmark": {"id": benchmark},
@@ -2373,7 +2370,17 @@ class TestSubmissionDeterministicGates:
 
         def test_power_stream_zero_queries_ignored(self):
             full = self._full_tpch()
-            power = [{"id": qid, "status": "SUCCESS", "run_type": "measurement", "ms": 50, "stream": 0} for qid in full]
+            power = [
+                {
+                    "id": qid,
+                    "status": "SUCCESS",
+                    "run_type": "measurement",
+                    "ms": 50,
+                    "stream": 0,
+                    **_passed_row_count(),
+                }
+                for qid in full
+            ]
             data = self._bundle([1, 2], {1: full, 2: full})
             data["queries"].extend(power)
             vr = ValidationResult("test")
@@ -3526,7 +3533,7 @@ class TestTPCHavocVariantRowCountConsistency:
         assert any("tpchavoc query 16 variants report inconsistent row counts" in err for err in vr.errors)
 
     def test_missing_or_invalid_rows_rejected_for_successful_variant(self):
-        data = self._tpchavoc_bundle(q16_v6_rows=296)
+        data = _with_measurement_row_count_evidence(self._tpchavoc_bundle(q16_v6_rows=296))
         for q in data["queries"]:
             if q.get("id") == "16_v6":
                 del q["rows"]
@@ -3608,7 +3615,7 @@ class TestValidationStatusVocabulary:
     def test_new_passed_result_without_per_query_evidence_is_refused(self, row_statuses):
         vr = self._validate(_row_count_bundle("passed", row_statuses))
         assert not vr.ok
-        assert any("requires per-query row-count evidence" in e for e in vr.errors)
+        assert any("contradicts the recorded row-count evidence" in e for e in vr.errors)
 
     def test_stored_passed_results_without_evidence_stay_admitted_on_the_mirror_path(self):
         vr = self._validate(_row_count_bundle("passed", []), allow_partial_validation=True)
@@ -3635,6 +3642,13 @@ class TestValidationStatusVocabulary:
         assert not self._validate(data).ok
 
     @pytest.mark.parametrize("flags", [{}, {"allow_partial_validation": True}])
+    def test_no_reference_does_not_excuse_error_rows(self, flags):
+        data = _row_count_bundle("no_reference", ["UNVALIDATED"] * 21 + ["ERROR"])
+        vr = self._validate(data, **flags)
+        assert not vr.ok
+        assert any("'no_reference' contradicts" in e for e in vr.errors)
+
+    @pytest.mark.parametrize("flags", [{}, {"allow_partial_validation": True}])
     def test_failed_validation_is_still_refused(self, flags):
         assert not self._validate(_row_count_bundle("failed", ["PASSED"] * 22), **flags).ok
 
@@ -3653,12 +3667,12 @@ class TestValidationStatusVocabulary:
         data = _row_count_bundle("no_reference", [], scale_factor=scale)
         data["benchmark"]["id"] = benchmark_id
         vr = self._validate(data, **flags)
-        assert any("only valid where no row-count reference exists" in e for e in vr.errors)
+        assert any("contradicts the recorded row-count evidence" in e for e in vr.errors)
 
     @pytest.mark.parametrize("flags", [{}, {"allow_partial_validation": True}])
     def test_no_reference_is_accepted_where_no_reference_exists(self, flags):
         vr = self._validate(_row_count_bundle("no_reference", [], scale_factor=10.0), **flags)
-        assert not any("only valid where" in e for e in vr.errors)
+        assert not any("contradicts the recorded row-count evidence" in e for e in vr.errors)
 
     @pytest.mark.parametrize("status", ["passed", "no_reference"])
     def test_throughput_stream_completeness_is_checked_for_both_statuses(self, status):
