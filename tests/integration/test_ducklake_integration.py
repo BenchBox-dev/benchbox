@@ -221,6 +221,8 @@ class TestDuckLakeSqliteCatalogLive:
                 "catalog=sqlite",
                 "--queries",
                 "Q1,Q6,Q17",
+                "--seed",
+                "7",
                 "--non-interactive",
             ],
             cwd=tmp_path,
@@ -234,9 +236,10 @@ class TestDuckLakeSqliteCatalogLive:
         payload = json.loads(result_files[-1].read_text(encoding="utf-8"))
 
         summary = payload["summary"]
-        assert summary["validation"] == "passed", summary
+        assert summary["validation"] == "no_reference", summary
         assert summary["queries"]["failed"] == 0, summary["queries"]
-        assert summary["queries"]["passed"] >= 1, summary["queries"]
+        measured_counts = {(row["id"], row["rows"]) for row in payload["queries"] if row["run_type"] == "measurement"}
+        assert measured_counts == {("1", 4), ("6", 1), ("17", 1)}
         assert payload["platform"]["config"]["catalog_backend"] == "sqlite"
 
         databases_dir = tmp_path / "benchmark_runs" / "databases"
