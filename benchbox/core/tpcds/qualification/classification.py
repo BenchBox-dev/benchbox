@@ -12,11 +12,9 @@ FLOAT_DETAIL = "float_detail"
 CHAR_PADDING = "char_padding"
 TIED_ORDER = "tied_order"
 RETURNS_DIFFERENCE = "returns_difference"
-MALFORMED_OFFICIAL_ANSWER = "malformed_official_answer"
 NULL_ORDER_VARIANT = "null_order_variant"
 
 SIDES = ("sql", "dataframe")
-ROW_WIDTH_ERROR = "Official columns differ from SQL reference width"
 
 REQUIRED_NONEMPTY = frozenset(
     {
@@ -60,10 +58,6 @@ class KnownDifference:
     tie_key: tuple[int, ...] = ()
     result_digest: str | None = None
     variant_files: tuple[str, ...] = ()
-    answer_sha256: str | None = None
-    official_columns: int | None = None
-    sql_columns: int | None = None
-    permanent: bool = False
 
 
 _DISPLAY_EVIDENCE = (
@@ -111,17 +105,6 @@ def _entries() -> dict[str, KnownDifference]:
         statement: KnownDifference(statement, (DISPLAY_PRECISION,), _DISPLAY_EVIDENCE)
         for statement in _DISPLAY_STATEMENTS
     }
-    known["17"] = KnownDifference(
-        "17",
-        (MALFORMED_OFFICIAL_ANSWER,),
-        "The pinned 17.ans has a merged header and separator field and a wrapped continuation row, so it parses "
-        "to 14 columns where the SQL returns 15. The file is not reconstructed and the parser has no special "
-        "case; DataFrame-to-SQL parity still checks Q17.",
-        answer_sha256="6c2cef17ab183a4c833a4367269d0ca8c1016b6ed2ad81dd6677f7b94335f967",
-        official_columns=14,
-        sql_columns=15,
-        permanent=True,
-    )
     for statement in ("39a", "39b"):
         known[statement] = KnownDifference(
             statement,
@@ -202,17 +185,6 @@ def _side_ok(item: dict[str, Any], side: str, classes: frozenset[str]) -> bool:
     return item.get(f"{side}_classification", {}).get("class") in classes
 
 
-def _malformed(entry: KnownDifference, files: list[dict[str, Any]]) -> bool:
-    return bool(files) and all(
-        item.get("status") == "error"
-        and item.get("detail") == ROW_WIDTH_ERROR
-        and item.get("sha256") == entry.answer_sha256
-        and item.get("official_columns") == entry.official_columns
-        and item.get("sql_columns") == entry.sql_columns
-        for item in files
-    )
-
-
 def printed_classification(
     query: str, status: str, files: list[dict[str, Any]], sides: tuple[str, ...] = SIDES
 ) -> dict[str, Any]:
@@ -223,10 +195,6 @@ def printed_classification(
         return {"state": "strict"}
     entry = KNOWN.get(query)
     if entry is None:
-        return {"state": "unclassified"}
-    if MALFORMED_OFFICIAL_ANSWER in entry.classes:
-        if _malformed(entry, files):
-            return {"state": "classified", "classes": [entry.classes[0]], "permanent": entry.permanent}
         return {"state": "unclassified"}
     allowed = frozenset(entry.classes)
     for item in sorted(files, key=lambda item: item.get("null_order") == "first"):
@@ -240,7 +208,7 @@ def printed_classification(
                     if f"{side}_classification" in item and item[f"{side}_to_printed"]["status"] != "match"
                 }
             )
-            return {"state": "classified", "classes": used, "file": item["file"], "permanent": False}
+            return {"state": "classified", "classes": used, "file": item["file"]}
     return {"state": "unclassified"}
 
 

@@ -13,6 +13,7 @@ def test_exact_cells():
     assert not cell_matches(6, "5", "exact")
     assert cell_matches(Decimal("25.52"), "25.52", "exact")
     assert not cell_matches(Decimal("25.53"), "25.52", "exact")
+    assert not cell_matches(Decimal("25.524"), "25.52", "exact")
     assert cell_matches("FRANCE   ", "FRANCE", "exact")
     assert cell_matches(None, "", "exact")
 
@@ -26,6 +27,18 @@ def test_ratio_cells_allow_one_percent_after_rounding():
     assert cell_matches(Decimal("16.5379"), "16.38", "ratio")
     assert not cell_matches(Decimal("16.60"), "16.38", "ratio")
     assert cell_matches(0.0296, "0.03", "ratio")
+
+
+@pytest.mark.parametrize(
+    ("actual", "printed", "status"),
+    [
+        ("348506.02", "348406.02", "match"),
+        ("348506.03", "348406.02", "mismatch"),
+        ("1010.01", "1000.00", "mismatch"),
+    ],
+)
+def test_q17_must_meet_both_aggregate_limits(actual, printed, status):
+    assert compare_answer(17, [(Decimal(actual),)], ((printed,),))["status"] == status
 
 
 def test_row_count_and_width_are_checked():

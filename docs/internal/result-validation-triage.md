@@ -17,9 +17,16 @@ the target SQL dialect and return a receipt containing statement verdicts and
 input, generator, database and run identity information.
 
 TPC-DS printed-answer classifications are distinct from the DataFrame-to-SQL
-parity verdict used by the existing qualification matrix. TPC-H comparisons
-apply the specification's aggregate tolerances. A passing library receipt is
-not by itself a claim that a benchmark run is officially compliant.
+parity verdict used by the existing qualification matrix. The pinned TPC-DS Q17
+answer has a merged column heading and one wrapped row. Qualification restores
+those boundaries and compares every returned value, including the null cells.
+The source-checkout matrix verifies the specification PDF; the installed library
+verifies the pinned parameters and answers without needing the PDF.
+
+TPC-H comparisons apply the specification's aggregate tolerances. Q17 must meet
+both the SUM and ratio limits, and exact numeric fields are not rounded.
+A passing library receipt is not by itself a claim that a benchmark run is
+officially compliant.
 
 ## 1. Locate the failure
 

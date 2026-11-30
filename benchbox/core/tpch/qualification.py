@@ -24,6 +24,7 @@ _INPUTS = Path(__file__).with_name("qualification_inputs.json")
 EXACT = "exact"
 SUM = "sum"
 RATIO = "ratio"
+SUM_RATIO = "sum_ratio"
 SUM_TOLERANCE = Decimal(100)
 RATIO_TOLERANCE = Decimal("0.01")
 STATEMENTS = tuple(str(number) for number in range(1, 23))
@@ -46,7 +47,7 @@ COLUMN_KINDS: dict[int, tuple[str, ...]] = {
     14: (_R,),
     15: (_E, _E, _E, _E, _S),
     16: (_E, _E, _E, _E),
-    17: (_R,),
+    17: (SUM_RATIO,),
     18: (_E, _E, _E, _E, _E, _E),
     19: (_S,),
     20: (_E, _E),
@@ -82,13 +83,14 @@ def cell_matches(actual: Any, printed: str, kind: str) -> bool:
     number = _decimal(actual)
     if expected is None or number is None:
         return _text(actual) == printed
-    if kind == SUM:
-        return abs(number - expected) <= SUM_TOLERANCE
-    if kind == RATIO:
+    if kind in (SUM, SUM_RATIO):
+        if abs(number - expected) > SUM_TOLERANCE:
+            return False
+        if kind == SUM:
+            return True
+    if kind in (RATIO, SUM_RATIO):
         rounded = number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return abs(rounded - expected) <= abs(expected) * RATIO_TOLERANCE
-    if expected.as_tuple().exponent < 0:
-        number = number.quantize(expected, rounding=ROUND_HALF_UP)
     return number == expected
 
 

@@ -25,7 +25,6 @@ from benchbox.core.tpcds.qualification.classification import (
     FLOAT_DETAIL,
     HALF_BOUNDARY_ROUNDING,
     KNOWN,
-    MALFORMED_OFFICIAL_ANSWER,
     NULL_ORDER_VARIANT,
     RETURNS_DIFFERENCE,
     TIED_ORDER,
@@ -66,6 +65,26 @@ def qualification_parameters(path: Path = _PARAMETERS, manifest: dict[str, Any] 
     return document
 
 
+def _unwrap_q17_answer(block: TpcdsAnswerBlock) -> TpcdsAnswerBlock:
+    columns = block.columns
+    if len(columns) != 14 or len(block.rows) != 2 or any(len(row) != len(columns) for row in block.rows):
+        raise ValueError("Unexpected Q17 answer shape")
+    first, continuation = block.rows
+    return_columns = columns[8].split()
+    catalog_quantities = (continuation[1] or "").split()
+    if (
+        return_columns != ["STORE_RETURNS_QUANTITYAV", "STORE_RETURNS_QUANTITYSTDEV"]
+        or len(catalog_quantities) != 2
+        or any(value is not None for value in first[11:])
+        or any(value is not None for value in continuation[:1] + continuation[2:])
+    ):
+        raise ValueError("Unexpected Q17 wrapped catalog quantities")
+    return TpcdsAnswerBlock(
+        (*columns[:8], *return_columns, *columns[9:]),
+        ((*first[:11], *catalog_quantities, None, None),),
+    )
+
+
 def mapped_blocks(
     query: int, blocks: tuple[TpcdsAnswerBlock, ...], inputs: dict[str, Any]
 ) -> tuple[TpcdsAnswerBlock, ...]:
@@ -79,6 +98,8 @@ def mapped_blocks(
     expected = 2 if query in _MULTIPART else 1
     if len(blocks) != expected:
         raise ValueError(f"Q{query}: expected {expected} statement blocks, found {len(blocks)}")
+    if query == 17 and len(blocks[0].columns) == 14:
+        return (_unwrap_q17_answer(blocks[0]),)
     return blocks
 
 
@@ -361,7 +382,7 @@ def side_classification(
         return {"class": DISPLAY_PRECISION}
     for count in range(1, len(entry.classes) + 1):
         classes = entry.classes[:count]
-        if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
+        if RETURNS_DIFFERENCE in classes:
             break
         transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
         if compare_rows(expected, transformed, query, sql, columns)["status"] == "match":
@@ -441,9 +462,6 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
     inputs = json.loads(_INPUTS.read_text(encoding="utf-8"))
     if set(inputs["templates"]) != {f"query{number}.tpl" for number in range(1, 100)}:
         raise ValueError("Qualification template inventory must contain exactly queries 1 through 99")
-    specification = Path(__file__).parents[4] / "_sources/tpc-ds/specification/specification_4.0.0.pdf"
-    if sha256(specification) != inputs["specification_audit"]["pdf_sha256"]:
-        raise ValueError("Qualification specification hash differs")
     document = qualification_parameters(manifest=inputs)
     answers = official_inventory(answers_dir, inputs)
     if set(ADAPTERS) != set(range(1, 100)):
@@ -491,7 +509,14 @@ def evaluate_statement(
     reference: list[tuple[Any, ...]],
     answers: list[dict[str, Any]],
     candidate: list[tuple[Any, ...]] | None = None,
+    *,
+    dialect: str = "duckdb",
 ) -> dict[str, Any]:
+    if dialect != "duckdb":
+        from benchbox._vendor import sqlglot
+        from benchbox.utils.dialect_utils import resolve_sql_dialect
+
+        sql = sqlglot.parse_one(sql, read=resolve_sql_dialect(dialect)).sql(dialect="duckdb")
     types = [kind for _, kind in columns]
     sides = ("sql", "dataframe") if candidate is not None else ("sql",)
     parity = compare_rows(reference, candidate, query, sql, columns) if candidate is not None else None
@@ -569,7 +594,7 @@ def qualify_tpcds(
         started = mono_time()
         try:
             columns, reference = execute(sql)
-            evaluation = evaluate_statement(query, sql, columns, reference, inputs["answers"][query])
+            evaluation = evaluate_statement(query, sql, columns, reference, inputs["answers"][query], dialect=dialect)
         except Exception as exc:
             results.append(StatementResult(query, sql_hash, None, None, "error", elapsed_seconds(started), str(exc)))
             continue

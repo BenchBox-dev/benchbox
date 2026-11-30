@@ -1,5 +1,6 @@
 import pytest
 
+from benchbox.core.expected_results.loader import _find_tpcds_answers_dir, parse_tpcds_answer_values
 from benchbox.core.tpcds.qualification import library
 from benchbox.core.tpcds.qualification.classification import gate, parity_verdict, printed_verdict
 
@@ -35,6 +36,33 @@ def test_dataframe_side_adds_the_parity_comparison():
     result = library.evaluate_statement("1", "select 1", [("a", "BIGINT")], [(1,)], [ANSWER], [(2,)])
     assert result["parity"]["status"] == "mismatch"
     assert result["status"] == "mismatch"
+
+
+def test_backtick_quoted_order_key_cannot_pass_with_reversed_rows():
+    answer = {**ANSWER, "rows": (("1",), ("2",))}
+    sql = "SELECT `a` FROM `t` ORDER BY `a`"
+    columns = [("a", "BIGINT")]
+    assert library.evaluate_statement("1", sql, columns, [(1,), (2,)], [answer], dialect="mysql")["status"] == "match"
+    assert (
+        library.evaluate_statement("1", sql, columns, [(2,), (1,)], [answer], dialect="mysql")["status"] == "mismatch"
+    )
+
+
+def test_q17_checks_every_value_in_the_wrapped_official_answer():
+    blocks = parse_tpcds_answer_values(_find_tpcds_answers_dir() / "17.ans")
+    (block,) = library.mapped_blocks(17, blocks, {"block_rows": {}})
+    expected = ("AAAAAAAAKPFEAAAA", "Recently right", "TN", 1, 99, None, None, 1, 66, None, None, 1, 32, None, None)
+    types = ["VARCHAR"] * 3 + ["BIGINT", "DOUBLE", "DOUBLE", "DOUBLE"] * 3
+    columns = list(zip(block.columns, types, strict=True))
+    answer = {**ANSWER, "columns": block.columns, "rows": block.rows}
+    for rows, verdict in [
+        ([expected], "match"),
+        ([], "mismatch"),
+        ([(*expected[:12], 33, *expected[13:])], "mismatch"),
+        ([(*expected[:9], 2.0, *expected[10:])], "mismatch"),
+    ]:
+        result = library.evaluate_statement("17", "SELECT 1", columns, rows, [answer])
+        assert result["status"] == verdict
 
 
 def test_gate_is_the_union_of_both_verdicts():

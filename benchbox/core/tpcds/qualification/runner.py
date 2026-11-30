@@ -48,6 +48,9 @@ def _bundled_sqlglot_identity() -> str:
 
 def prepare(answers_dir: Path) -> dict[str, Any]:
     prepared = prepare_inputs(answers_dir, "duckdb")
+    specification = Path(__file__).parents[4] / "_sources/tpc-ds/specification/specification_4.0.0.pdf"
+    if sha256(specification) != prepared["specification_audit"]["pdf_sha256"]:
+        raise ValueError("Qualification specification hash differs")
     return {
         **prepared,
         "source_head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
