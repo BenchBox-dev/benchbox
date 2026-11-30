@@ -6,6 +6,21 @@ walks you from raw GitHub artifact to resolution.
 See also: [Cross-Platform Result Validation](https://benchbox.dev/docs/development/result-validation.html) for
 background on the comparator and tolerance model.
 
+## TPC specification qualification
+
+The SF 1 qualification library compares fixed-parameter SQL results with the
+TPC printed answer sets, separately from measured-stream row-count checks.
+`benchbox.core.tpcds.qualification.library.qualify_tpcds` uses the pinned
+Appendix B parameters and answer inventory; `benchbox.core.tpch.qualification.qualify_tpch`
+uses qgen defaults and the pinned TPC-H answers. Both accept an executor and
+the target SQL dialect and return a receipt containing statement verdicts and
+input, generator, database and run identity information.
+
+TPC-DS printed-answer classifications are distinct from the DataFrame-to-SQL
+parity verdict used by the existing qualification matrix. TPC-H comparisons
+apply the specification's aggregate tolerances. A passing library receipt is
+not by itself a claim that a benchmark run is officially compliant.
+
 ## 1. Locate the failure
 
 On a failed run:
