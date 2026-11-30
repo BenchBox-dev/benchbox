@@ -30686,12 +30686,17 @@
       "title": "Generate h2odb in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-joinorder-synthetic": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-01T16:54:49Z",
+        "generation": "8208a2e195c44209a4d5a933c71f4ea0",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
+      },
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Generate joinorder_synthetic in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-tpch-skew": {
