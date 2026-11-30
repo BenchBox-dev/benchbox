@@ -30659,12 +30659,17 @@
       "title": "Generate amplab in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-clickbench": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-01T16:58:00Z",
+        "generation": "710793d0710442d49af4dd4743ab7be7",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
+      },
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Generate clickbench in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-coffeeshop": {
