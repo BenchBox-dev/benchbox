@@ -1,3 +1,6 @@
+import sys
+from decimal import Decimal
+
 import pytest
 
 from benchbox.core.expected_results.loader import _find_tpcds_answers_dir, parse_tpcds_answer_values
@@ -41,11 +44,33 @@ def test_dataframe_side_adds_the_parity_comparison():
 def test_backtick_quoted_order_key_cannot_pass_with_reversed_rows():
     answer = {**ANSWER, "rows": (("1",), ("2",))}
     sql = "SELECT `a` FROM `t` ORDER BY `a`"
-    columns = [("a", "BIGINT")]
+    columns = [("a", "INT")]
     assert library.evaluate_statement("1", sql, columns, [(1,), (2,)], [answer], dialect="mysql")["status"] == "match"
     assert (
         library.evaluate_statement("1", sql, columns, [(2,), (1,)], [answer], dialect="mysql")["status"] == "mismatch"
     )
+
+
+@pytest.mark.parametrize("declared", ["NUMERIC(18,2)", "1700"])
+def test_native_numeric_names_and_opaque_types_convert_exact_answers(declared):
+    answer = {**ANSWER, "rows": (("12.34",),)}
+    columns = [("a", declared)]
+    sql = "SELECT a FROM t"
+    match = library.evaluate_statement("1", sql, columns, [(Decimal("12.34"),)], [answer], dialect="postgres")
+    wrong = library.evaluate_statement("1", sql, columns, [(Decimal("12.35"),)], [answer], dialect="postgres")
+    assert match["status"] == "match"
+    assert wrong["status"] == "mismatch"
+
+
+def test_unordered_native_rows_do_not_need_duckdb(monkeypatch):
+    monkeypatch.setitem(sys.modules, "duckdb", None)
+    answer = {**ANSWER, "rows": (("left",), ("right",))}
+    columns = [("a", "VARCHAR(30)")]
+    rows = [("right",), ("left",)]
+    sql = "SELECT a FROM t"
+    assert library.evaluate_statement("1", sql, columns, rows, [answer], dialect="postgres")["status"] == "match"
+    with pytest.raises(RuntimeError, match=r"benchbox\[duckdb\]"):
+        library.evaluate_statement("1", f"{sql} ORDER BY lower(a)", columns, rows, [answer], dialect="postgres")
 
 
 def test_q17_checks_every_value_in_the_wrapped_official_answer():

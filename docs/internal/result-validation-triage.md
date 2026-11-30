@@ -22,6 +22,9 @@ answer has a merged column heading and one wrapped row. Qualification restores
 those boundaries and compares every returned value, including the null cells.
 The source-checkout matrix verifies the specification PDF; the installed library
 verifies the pinned parameters and answers without needing the PDF.
+For computed `ORDER BY` terms, install `benchbox[duckdb]`. This uses DuckDB
+only to check the order of returned rows, not to execute qualification queries
+against the benchmark data.
 
 TPC-H comparisons apply the specification's aggregate tolerances. Q17 must meet
 both the SUM and ratio limits, and exact numeric fields are not rounded.

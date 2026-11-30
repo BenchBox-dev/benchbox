@@ -143,10 +143,10 @@ def official_inventory(directory: Path, inputs: dict[str, Any]) -> dict[str, lis
 def convert_cell(text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
     if text is None or text in null_tokens:
         return None
-    kind = sql_type.upper()
+    kind = sql_type.upper().partition("(")[0].strip()
     if kind in {"VARCHAR", "CHAR", "TEXT", "STRING"}:
         return text
-    if kind.startswith("DECIMAL("):
+    if kind == "DECIMAL":
         value = Decimal(text)
         if not value.is_finite():
             raise ValueError(f"Nonfinite DECIMAL answer: {text!r}")
@@ -154,6 +154,7 @@ def convert_cell(text: str | None, sql_type: str, null_tokens: list[str]) -> Any
     if kind in {
         "TINYINT",
         "SMALLINT",
+        "INT",
         "INTEGER",
         "BIGINT",
         "HUGEINT",
@@ -205,7 +206,7 @@ def display_rounded(
 def _display_cell(value: Any, text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
     if text is None or text in null_tokens or isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
         return value
-    if not sql_type.upper().startswith(("DECIMAL(", "DOUBLE", "FLOAT", "REAL")):
+    if not sql_type.upper().startswith(("DECIMAL", "DOUBLE", "FLOAT", "REAL")):
         return value
     if isinstance(value, float) and not math.isfinite(value):
         return value
@@ -400,9 +401,10 @@ def compare_rows(
     columns: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
-        _derived_order_violation,
+        _derived_order_plan,
         _is_truncated_top_n,
         _order_by_result_key,
+        _plan_order_violation,
     )
     from benchbox.core.equivalence.dataframe_surface import _normalize_value
     from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
@@ -418,9 +420,15 @@ def compare_rows(
             order_by=order_by,
             tie_aware=_is_truncated_top_n(sql),
         )
-        violation = _derived_order_violation(sql, columns, actual) if order_by is None and columns else None
-        if violation is not None:
-            raise ValidationError(f"Q{query}: {violation}")
+        if order_by is None and columns and len(actual) > 1:
+            plan = _derived_order_plan(sql, lambda: columns)
+            if plan.terms:
+                try:
+                    violation = _plan_order_violation(plan, actual)
+                except ImportError as exc:
+                    raise RuntimeError("Computed ORDER BY qualification needs the benchbox[duckdb] extra") from exc
+                if violation is not None:
+                    raise ValidationError(f"Q{query}: {violation}")
         return {"status": "match", "rows": len(actual), "order_by": order_by}
     except ValidationError as exc:
         return {
@@ -502,6 +510,34 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
     }
 
 
+_PYTHON_RESULT_TYPES = (
+    (bool, "BOOLEAN"),
+    (int, "BIGINT"),
+    (Decimal, "DECIMAL(38, 18)"),
+    (float, "DOUBLE"),
+    (datetime, "TIMESTAMP"),
+    (date, "DATE"),
+    (str, "VARCHAR"),
+)
+
+
+def _comparison_type(declared: str, values: list[tuple[Any, ...]], index: int, dialect: str) -> str:
+    from benchbox._vendor.sqlglot import exp
+    from benchbox._vendor.sqlglot.errors import ParseError
+
+    try:
+        return exp.DataType.build(declared, dialect=dialect).sql(dialect="duckdb")
+    except ParseError:
+        for row in values:
+            if index >= len(row) or row[index] is None:
+                continue
+            for value_type, sql_type in _PYTHON_RESULT_TYPES:
+                if isinstance(row[index], value_type):
+                    return sql_type
+            raise ValueError(f"Unknown SQL result type: {declared!r} ({type(row[index]).__name__})") from None
+        return "VARCHAR"
+
+
 def evaluate_statement(
     query: str,
     sql: str,
@@ -516,7 +552,12 @@ def evaluate_statement(
         from benchbox._vendor import sqlglot
         from benchbox.utils.dialect_utils import resolve_sql_dialect
 
-        sql = sqlglot.parse_one(sql, read=resolve_sql_dialect(dialect)).sql(dialect="duckdb")
+        resolved_dialect = resolve_sql_dialect(dialect)
+        sql = sqlglot.parse_one(sql, read=resolved_dialect).sql(dialect="duckdb")
+        columns = [
+            (name, _comparison_type(kind, reference, index, resolved_dialect))
+            for index, (name, kind) in enumerate(columns)
+        ]
     types = [kind for _, kind in columns]
     sides = ("sql", "dataframe") if candidate is not None else ("sql",)
     parity = compare_rows(reference, candidate, query, sql, columns) if candidate is not None else None

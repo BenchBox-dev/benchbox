@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -73,8 +73,10 @@ def _printed_decimal(text: str) -> Decimal | None:
 def _text(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()[:10]
+    if isinstance(value, datetime) and value.time() == time.min:
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
     return str(value).strip()
 
 

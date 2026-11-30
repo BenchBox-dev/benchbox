@@ -49,9 +49,12 @@ def test_row_count_and_width_are_checked():
 
 
 def test_dates_compare_by_iso_text():
-    from datetime import date
+    from datetime import UTC, date, datetime
 
     assert cell_matches(date(1995, 3, 5), "1995-03-05", "exact")
+    assert cell_matches(datetime(1995, 3, 5), "1995-03-05", "exact")
+    assert not cell_matches(datetime(1995, 3, 5, 12, 30), "1995-03-05", "exact")
+    assert not cell_matches(datetime(1995, 3, 5, 0, 0, 0, 1, tzinfo=UTC), "1995-03-05", "exact")
 
 
 def test_column_kinds_cover_every_answer_file():
