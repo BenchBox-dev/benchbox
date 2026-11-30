@@ -126,7 +126,22 @@ class JoinOrderBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         recorded = manifest.get("manifest_hash")
-        return isinstance(recorded, str) and recorded == self._data_manifest.manifest_hash
+        if not (isinstance(recorded, str) and recorded == self._data_manifest.manifest_hash):
+            return False
+        manifest_tables = manifest.get("tables")
+        if not isinstance(manifest_tables, dict):
+            return False
+        from benchbox.core.data_fetch.downloader import sha256_of
+
+        for table in self._data_manifest.tables:
+            if table.name not in manifest_tables:
+                return False
+            table_path = self.output_dir / table.file
+            if not table_path.is_file():
+                return False
+            if sha256_of(table_path) != table.sha256:
+                return False
+        return True
 
     def _clear_cached_data(self) -> None:
         for table in self._data_manifest.tables:

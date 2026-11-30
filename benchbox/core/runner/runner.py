@@ -6,10 +6,10 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from benchbox.core.benchmark_loader import (
@@ -2095,10 +2095,9 @@ def _populated_tables_are_valid(
     if not manifest_valid or manifest_data is None:
         return (True, False) if table_mode == "external" else (False, False)
 
-    manifest_benchmark = copy(benchmark)
-    manifest_benchmark.tables = None
-    _populate_tables_from_manifest(manifest_benchmark, manifest_data)
-    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(getattr(manifest_benchmark, "tables", None))
+    manifest_probe = SimpleNamespace(output_dir=output_dir, tables=None)
+    _populate_tables_from_manifest(manifest_probe, manifest_data)
+    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_probe.tables)
     if table_mode == "external":
         return True, reuse
     return reuse, reuse

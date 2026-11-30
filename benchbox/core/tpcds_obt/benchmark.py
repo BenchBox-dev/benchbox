@@ -162,6 +162,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def _write_datagen_manifest(self, table_path: Path, obt_manifest_path: Path, output_format: str) -> None:
         from benchbox.utils.datagen_manifest import DataGenerationManifest
+        from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
         rows_total = 0
         try:
@@ -173,21 +174,69 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         source_backend: str | None = None
         source_backend_version: str | None = None
+        source_binary_sha256: str | None = None
+        source_identity_hash: str | None = None
+        source_manifest_loaded = False
         source_manifest_path = self.tpcds_source_dir / "_datagen_manifest.json"
         if source_manifest_path.exists():
             try:
                 source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
                 if isinstance(source_manifest, dict):
+                    source_manifest_loaded = True
                     raw_backend = source_manifest.get("generator_backend")
                     if isinstance(raw_backend, str) and raw_backend.strip():
                         source_backend = raw_backend.strip().lower()
                     raw_version = source_manifest.get("generator_backend_version")
                     if isinstance(raw_version, str) and raw_version.strip():
                         source_backend_version = raw_version.strip()
+                    raw_binary = source_manifest.get("generator_binary_sha256")
+                    if isinstance(raw_binary, str) and raw_binary.strip():
+                        source_binary_sha256 = raw_binary.strip()
+                    raw_identity = source_manifest.get("data_generation_identity_hash") or source_manifest.get(
+                        "data_generation_hash"
+                    )
+                    if isinstance(raw_identity, str) and raw_identity.strip():
+                        source_identity_hash = raw_identity.strip()
             except (OSError, ValueError):
                 pass
 
         is_parquet = output_format.lower() == "parquet"
+        parquet_writer = "duckdb-copy" if is_parquet else None
+        parquet_row_group_size = 122880 if is_parquet else None
+        normalized_mode = self.dimension_mode.lower()
+        normalized_channels = sorted(str(channel).lower() for channel in self.channels)
+        normalized_format = output_format.lower()
+        base_identity = source_identity_hash or compute_datagen_identity_hash(
+            "tpcds",
+            backend=source_backend,
+            backend_version=source_backend_version,
+            scale_factor=self.scale_factor,
+        )
+        obt_identity_hash = compute_datagen_identity_hash(
+            "tpcds_obt",
+            configuration={
+                "source_identity": base_identity,
+                "dimension_mode": normalized_mode,
+                "channels": normalized_channels,
+                "output_format": normalized_format,
+            },
+            backend=source_backend,
+            backend_version=source_backend_version,
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+            scale_factor=self.scale_factor,
+        )
+        extra_metadata: dict[str, Any] = {
+            "dimension_mode": self.dimension_mode,
+            "channels": list(self.channels),
+            "output_format": output_format,
+            "data_generation_identity_hash": obt_identity_hash,
+        }
+        if is_parquet:
+            extra_metadata["parquet_data_generation_identity_hash"] = obt_identity_hash
+        if source_manifest_loaded:
+            extra_metadata["generator_binary_sha256"] = source_binary_sha256
+
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark="tpcds_obt",
@@ -196,13 +245,9 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             formats=[output_format],
             generator_backend=source_backend,
             generator_backend_version=source_backend_version,
-            parquet_writer="duckdb-copy" if is_parquet else None,
-            parquet_row_group_size=122880 if is_parquet else None,
-            extra_metadata={
-                "dimension_mode": self.dimension_mode,
-                "channels": list(self.channels),
-                "output_format": output_format,
-            },
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+            extra_metadata=extra_metadata,
         )
         manifest.add_entry(
             OBT_TABLE_NAME,
@@ -211,6 +256,21 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             format=output_format,
         )
         manifest.write()
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
+            return False
+        recorded_channels = manifest.get("channels")
+        if not isinstance(recorded_channels, list):
+            return False
+        if sorted(str(channel).lower() for channel in recorded_channels) != sorted(
+            str(channel).lower() for channel in self.channels
+        ):
+            return False
+        if str(manifest.get("output_format", "")).lower() != self.output_format.lower():
+            return False
+        obt_manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
+        return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
 
     def _datagen_manifest_is_valid(self, output_format: str) -> bool:
         datagen_manifest_path = self.output_dir / "_datagen_manifest.json"

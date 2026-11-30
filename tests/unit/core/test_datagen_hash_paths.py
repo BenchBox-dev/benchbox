@@ -580,3 +580,160 @@ def test_fresh_spark_run_exports_non_null_data_generation_hash(tmp_path: Path) -
     assert isinstance(result.data_generation_hash, str) and len(result.data_generation_hash) == 64
     assert payload["benchmark"]["data_generation_version"] == DATA_GENERATION_VERSION
     assert payload["benchmark"]["data_generation_hash"] == result.data_generation_hash
+
+
+def test_tpcds_obt_identity_distinguishes_mode_channels_and_preserves_source_binary(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+    from benchbox.tpcds_obt import TPCDSOBT
+
+    src_dir = tmp_path / "tpcds_src"
+    src_dir.mkdir()
+    recorded_source_binary = "a" * 64
+    (src_dir / "_datagen_manifest.json").write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "benchmark": "tpcds",
+                "scale_factor": 0.01,
+                "generator_backend": "legacy",
+                "generator_binary_sha256": recorded_source_binary,
+                "data_generation_identity_hash": "b" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def _run_obt(out_dir: Path, *, mode: str, channels: list[str]) -> dict[str, Any]:
+        bench = TPCDSOBTBenchmark(
+            scale_factor=0.01,
+            output_dir=out_dir,
+            tpcds_source_dir=src_dir,
+            dimension_mode=mode,
+            channels=channels,
+            output_format="parquet",
+        )
+        monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+
+        def _fake_transform(**kwargs: Any) -> dict[str, Path]:
+            table_path = out_dir / f"{OBT_TABLE_NAME}.parquet"
+            table_path.write_bytes(b"PAR1fake")
+            obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
+            obt_manifest_path.write_text(
+                json.dumps(
+                    {
+                        "table": OBT_TABLE_NAME,
+                        "mode": mode,
+                        "channels": list(channels),
+                        "column_count": len(get_obt_columns(mode)),
+                        "rows_total": 42,
+                        "output_file": table_path.name,
+                        "output_format": "parquet",
+                        "file_size_bytes": table_path.stat().st_size,
+                        "scale_factor": 0.01,
+                        "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            return {"table": table_path, "manifest": obt_manifest_path}
+
+        monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+        bench.generate_data()
+        return json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+
+    store_dir = tmp_path / "obt_store"
+    all_dir = tmp_path / "obt_all"
+    store_manifest = _run_obt(store_dir, mode="full", channels=["store"])
+    all_manifest = _run_obt(all_dir, mode="full", channels=["store", "web", "catalog"])
+
+    assert store_manifest["generator_binary_sha256"] == recorded_source_binary
+    assert store_manifest["data_generation_identity_hash"] != all_manifest["data_generation_identity_hash"]
+
+    same_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="full",
+        channels=["store"],
+        output_format="parquet",
+    )
+    different_channels_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="full",
+        channels=["store", "web"],
+        output_format="parquet",
+    )
+    different_mode_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="minimal",
+        channels=["store"],
+        output_format="parquet",
+    )
+    assert same_wrapper.manifest_matches_datagen_identity(store_manifest) is True
+    assert different_channels_wrapper.manifest_matches_datagen_identity(store_manifest) is False
+    assert different_mode_wrapper.manifest_matches_datagen_identity(store_manifest) is False
+
+
+def test_joinorder_manifest_identity_verifies_table_checksums(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
+
+    bench = JoinOrderBenchmark(scale_factor=1.0, output_dir=tmp_path)
+    expected_bytes = b"PAR1canonical"
+    expected_sha = hashlib.sha256(expected_bytes).hexdigest()
+    for table in bench._data_manifest.tables:
+        (tmp_path / table.file).write_bytes(expected_bytes)
+        object.__setattr__(table, "sha256", expected_sha)
+
+    monkeypatch.setattr(bench, "_fetch_and_verify_data", lambda: tmp_path)
+    bench.generate_data()
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert bench.manifest_matches_datagen_identity(manifest) is True
+
+    first_table = bench._data_manifest.tables[0]
+    (tmp_path / first_table.file).write_bytes(b"PAR1tampered!")
+    assert bench.manifest_matches_datagen_identity(manifest) is False
+
+
+def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populated_tables_are_valid
+    from benchbox.tpchavoc import TPCHavoc
+
+    cached_file = tmp_path / "nation.tbl"
+    cached_file.write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    custom_file = tmp_path / "custom_nation.tbl"
+    custom_file.write_text("0|CUSTOM|0|comment|\n", encoding="utf-8")
+
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {
+            "nation": {
+                "formats": {"tbl": [{"path": "nation.tbl", "size_bytes": cached_file.stat().st_size, "row_count": 1}]}
+            }
+        },
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    wrapper = TPCHavoc(scale_factor=0.01, output_dir=tmp_path)
+    wrapper.tables = {"nation": custom_file}
+    config = BenchmarkConfig(
+        name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
+    )
+
+    usable, reuse = _populated_tables_are_valid(wrapper, config)
+    assert (usable, reuse) == (True, False)
+    assert wrapper.tables == {"nation": custom_file}
+    assert wrapper._impl.tables == {"nation": custom_file}

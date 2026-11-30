@@ -359,7 +359,16 @@ class DataGenerationManifest:
         if self._extra_metadata:
             manifest.update(self._extra_metadata)
 
+        if "generator_binary_sha256" in self._extra_metadata:
+            datagen_stamp.pop("generator_binary_sha256", None)
+
         manifest.update(datagen_stamp)
+
+        if (
+            "generator_binary_sha256" in self._extra_metadata
+            and self._extra_metadata["generator_binary_sha256"] is None
+        ):
+            manifest.pop("generator_binary_sha256", None)
 
         return manifest
 
