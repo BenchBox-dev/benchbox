@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import pytest
 
@@ -15,7 +15,15 @@ pytestmark = [
     pytest.mark.resource_heavy,
 ]
 
-OFFICIAL_RUNS = {
+
+class OfficialRun(TypedDict):
+    statements: int
+    phases: str
+    streams: str
+    extra: list[str]
+
+
+OFFICIAL_RUNS: dict[str, OfficialRun] = {
     "tpcds": {
         "statements": 103,
         "phases": "load,power,throughput,maintenance",
