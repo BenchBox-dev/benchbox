@@ -2143,8 +2143,12 @@ def _table_mapping_paths_exist(value: Any, *, allow_cloud_uris: bool = False) ->
 def _normalize_table_mapping(value: Any) -> Any:
     if isinstance(value, Mapping):
         return {str(key): _normalize_table_mapping(child) for key, child in sorted(value.items())}
-    if isinstance(value, (list, tuple, set)):
-        return [_normalize_table_mapping(child) for child in value]
+    if isinstance(value, (list, tuple)):
+        normalized = [_normalize_table_mapping(child) for child in value]
+        return normalized[0] if len(normalized) == 1 else normalized
+    if isinstance(value, set):
+        normalized = sorted(_normalize_table_mapping(child) for child in value)
+        return normalized[0] if len(normalized) == 1 else normalized
     return str(value)
 
 

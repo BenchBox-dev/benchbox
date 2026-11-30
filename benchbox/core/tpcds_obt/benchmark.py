@@ -89,6 +89,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self._query_manager: TPCDSOBTQueryManager | None = None
         self.tables: dict[str, Path] = {}
         self.manifest: Path | None = None
+        self._effective_output_format: str | None = None
 
     @property
     def data_generator(self) -> TPCDSDataGenerator:
@@ -130,6 +131,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         obt_output_format = output_format or self.output_format
 
         if not self.force_regenerate and self._existing_obt(obt_output_format):
+            self._effective_output_format = obt_output_format
             logger.info("Reusing existing OBT output at %s", self.tables.get("tpcds_sales_returns_obt"))
             return {"table": self.tables.get("tpcds_sales_returns_obt"), "manifest": self.manifest}
 
@@ -157,6 +159,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.tables["tpcds_sales_returns_obt"] = Path(result["table"])
         self.manifest = Path(result["manifest"])
         self._write_datagen_manifest(self.tables["tpcds_sales_returns_obt"], self.manifest, obt_output_format)
+        self._effective_output_format = obt_output_format
 
         return result
 
@@ -267,7 +270,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             str(channel).lower() for channel in self.channels
         ):
             return False
-        if str(manifest.get("output_format", "")).lower() != self.output_format.lower():
+        expected_format = self._effective_output_format or self.output_format
+        if str(manifest.get("output_format", "")).lower() != expected_format.lower():
             return False
         obt_manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
         return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
@@ -283,6 +287,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         if not isinstance(manifest, dict):
             return False
         if str(manifest.get("benchmark", "")).lower() != "tpcds_obt":
+            return False
+        if str(manifest.get("output_format", "")).lower() != output_format.lower():
             return False
         scale_factor = getattr(self, "scale_factor", None)
         if scale_factor is not None:

@@ -85,7 +85,7 @@ class JoinOrderBenchmark(TranslatableQueryMixin, BaseBenchmark):
         from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
         parquet_writer = "canonical-imdb-2013"
-        parquet_row_group_size = 122880
+        parquet_row_group_size = 100_000
         configuration = {
             "dataset_version": self._data_manifest.dataset_version,
             "manifest_hash": self._data_manifest.manifest_hash,
@@ -131,15 +131,28 @@ class JoinOrderBenchmark(TranslatableQueryMixin, BaseBenchmark):
         manifest_tables = manifest.get("tables")
         if not isinstance(manifest_tables, dict):
             return False
+        canonical_names = {table.name for table in self._data_manifest.tables}
+        if set(manifest_tables.keys()) != canonical_names:
+            return False
         from benchbox.core.data_fetch.downloader import sha256_of
+        from benchbox.utils.datagen_manifest import get_table_files
 
+        output_root = self.output_dir.resolve()
         for table in self._data_manifest.tables:
-            if table.name not in manifest_tables:
+            entries = get_table_files(manifest, table.name)
+            if len(entries) != 1:
                 return False
-            table_path = self.output_dir / table.file
-            if not table_path.is_file():
+            entry_path = entries[0].get("path")
+            if not isinstance(entry_path, str) or not entry_path:
                 return False
-            if sha256_of(table_path) != table.sha256:
+            candidate = (self.output_dir / entry_path).resolve()
+            expected = (self.output_dir / table.file).resolve()
+            if output_root not in (candidate, *candidate.parents) or candidate != expected:
+                return False
+            if not candidate.is_file() or sha256_of(candidate) != table.sha256:
+                return False
+            recorded_checksum = entries[0].get("checksum")
+            if recorded_checksum is not None and recorded_checksum != table.sha256:
                 return False
         return True
 

@@ -67,16 +67,27 @@ class FormatConversionOrchestrator:
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
+        target_key = target_format.lower()
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
 
-            source_entries = self._get_source_entries(manifest, table_name)
+            source_format, source_entries = self._get_source_format_and_entries(
+                manifest, table_name, preferred_exclude=target_key
+            )
             source_files = [output_dir / f.path for f in source_entries]
 
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
+
+            if source_format == target_key:
+                if not base_options.partition_cols and all(f.exists() for f in source_files):
+                    logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
+                    continue
+                raise RuntimeError(
+                    f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
+                )
 
             missing_files = [f for f in source_files if not f.exists()]
             if missing_files:
@@ -167,19 +178,36 @@ class FormatConversionOrchestrator:
             raise ValueError(f"Unknown format: {format_name}. Available formats: {available}")
         return converter
 
-    def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
+    def _get_source_format_and_entries(
+        self,
+        manifest: ManifestV2,
+        table_name: str,
+        *,
+        preferred_exclude: str | None = None,
+    ) -> tuple[str | None, list[Any]]:
         table_formats = manifest.tables.get(table_name)
         if not table_formats:
-            return []
+            return None, []
 
         if "tbl" in table_formats.formats:
-            return sorted(table_formats.formats["tbl"], key=_chunk_order_key)
+            return "tbl", sorted(table_formats.formats["tbl"], key=_chunk_order_key)
 
+        fallback: tuple[str, list[Any]] | None = None
         for format_name, files in table_formats.formats.items():
-            logger.info(f"Using {format_name} files as source for {table_name}")
-            return sorted(files, key=_chunk_order_key)
+            lowered = format_name.lower()
+            ordered = sorted(files, key=_chunk_order_key)
+            if preferred_exclude is None or lowered != preferred_exclude:
+                logger.info(f"Using {format_name} files as source for {table_name}")
+                return lowered, ordered
+            if fallback is None:
+                fallback = (lowered, ordered)
 
-        return []
+        if fallback is not None:
+            return fallback
+        return None, []
+
+    def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
+        return self._get_source_format_and_entries(manifest, table_name)[1]
 
     def _get_source_files(self, manifest: ManifestV2, table_name: str, output_dir: Path) -> list[Path]:
         return [output_dir / f.path for f in self._get_source_entries(manifest, table_name)]

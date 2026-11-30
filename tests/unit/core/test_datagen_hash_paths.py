@@ -728,11 +728,98 @@ def test_joinorder_manifest_identity_verifies_table_checksums(tmp_path: Path, mo
     monkeypatch.setattr(bench, "_fetch_and_verify_data", lambda: tmp_path)
     bench.generate_data()
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["parquet_row_group_size"] == 100_000
     assert bench.manifest_matches_datagen_identity(manifest) is True
 
     first_table = bench._data_manifest.tables[0]
+    alt_file = tmp_path / "alternate.parquet"
+    alt_file.write_bytes(b"PAR1alternate")
+    tampered_manifest = json.loads(json.dumps(manifest))
+    tampered_manifest["tables"][first_table.name]["formats"]["parquet"][0]["path"] = alt_file.name
+    assert bench.manifest_matches_datagen_identity(tampered_manifest) is False
+
     (tmp_path / first_table.file).write_bytes(b"PAR1tampered!")
     assert bench.manifest_matches_datagen_identity(manifest) is False
+
+
+def test_tpcds_obt_format_override_retains_manifest_identity(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+
+    src_dir = tmp_path / "tpcds_src"
+    src_dir.mkdir()
+    out_dir = tmp_path / "obt_dat"
+    bench = TPCDSOBTBenchmark(
+        scale_factor=0.01,
+        output_dir=out_dir,
+        tpcds_source_dir=src_dir,
+        output_format="parquet",
+    )
+    monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+
+    def _fake_transform(**kwargs: Any) -> dict[str, Path]:
+        fmt = kwargs["output_format"]
+        table_path = out_dir / f"{OBT_TABLE_NAME}.{fmt}"
+        table_path.write_text("1|2|\n", encoding="utf-8")
+        obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
+        obt_manifest_path.write_text(
+            json.dumps(
+                {
+                    "table": OBT_TABLE_NAME,
+                    "mode": bench.dimension_mode,
+                    "channels": list(bench.channels),
+                    "column_count": len(get_obt_columns(bench.dimension_mode)),
+                    "rows_total": 1,
+                    "output_file": table_path.name,
+                    "output_format": fmt,
+                    "file_size_bytes": table_path.stat().st_size,
+                    "scale_factor": 0.01,
+                    "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return {"table": table_path, "manifest": obt_manifest_path}
+
+    monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+    bench.generate_data(output_format="dat")
+    manifest = json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["output_format"] == "dat"
+    assert bench.manifest_matches_datagen_identity(manifest) is True
+
+
+def test_external_table_singleton_list_matches_manifest_probe(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populated_tables_are_valid
+    from benchbox.tpchavoc import TPCHavoc
+
+    cached_file = tmp_path / "nation.tbl"
+    cached_file.write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {
+            "nation": {
+                "formats": {"tbl": [{"path": "nation.tbl", "size_bytes": cached_file.stat().st_size, "row_count": 1}]}
+            }
+        },
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    wrapper = TPCHavoc(scale_factor=0.01, output_dir=tmp_path)
+    wrapper.tables = {"nation": [cached_file]}
+    config = BenchmarkConfig(
+        name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
+    )
+
+    usable, reuse = _populated_tables_are_valid(wrapper, config)
+    assert (usable, reuse) == (True, True)
 
 
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
