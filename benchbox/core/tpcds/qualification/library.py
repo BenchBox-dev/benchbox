@@ -303,7 +303,9 @@ def _half_up_ratio_cell(row: tuple[Any, ...], text: str | None, ratio: tuple[int
     half_up = ratio_value.quantize(step, ROUND_HALF_UP)
     half_down = ratio_value.quantize(step, ROUND_HALF_DOWN)
     parsed = _printed_step(text)
-    if half_up != half_down and parsed is not None and parsed[0] == half_up and Decimal(str(actual)) == half_down:
+    if half_up == half_down or parsed is None or parsed[0] != half_up:
+        return actual
+    if abs(Decimal(str(actual)) - half_down) <= _HALF_BOUNDARY_RELATIVE * step:
         return float(half_up)
     return actual
 
