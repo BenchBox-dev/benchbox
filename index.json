@@ -30573,7 +30573,12 @@
       "title": "Wire benchbox-datagen into BenchBox as the native datagen backend behind the native-datagen extra"
     },
     "datagen-lib-platform-verification": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-01T16:53:31Z",
+        "generation": "9feebf5fab79466dabc01169b05bc997",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
+      },
       "needs": [
         "datagen-lib-tpch",
         "datagen-lib-tpcds",
@@ -30581,7 +30586,7 @@
         "datagen-lib-tpcds-dsqgen"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Verify benchbox-datagen wheels where CI only import-tests them, and the macOS release load failure"
     },
     "datagen-lib-pypi-publishing": {
