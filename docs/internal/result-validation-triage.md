@@ -22,6 +22,8 @@ answer has a merged column heading and one wrapped row. The matrix retains its
 malformed-answer classification and still requires DataFrame-to-SQL parity.
 The SQL-only qualification has no parity side, so it restores the boundaries
 in the pinned answer and compares every returned value, including the null cells.
+For Q78, the rounding exception applies only when the source quantities give
+an exact halfway ratio and the returned value is the opposite rounded result.
 The source-checkout matrix verifies the specification PDF; the installed library
 verifies the pinned parameters and answers without needing the PDF.
 For computed `ORDER BY` terms, install `benchbox[duckdb]`. This uses DuckDB

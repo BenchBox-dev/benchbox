@@ -234,6 +234,10 @@ def test_half_up_ratio_labels_only_the_exact_half_rounded_up():
     entry = dataclasses.replace(entry, ratio=(1, 2, 3, 2), columns=frozenset())
     printed = _answer([["1", ".58", "23", "40"]])
     assert _classify(entry, [(1, 0.57, 23, 40)], printed, types) == {"class": HALF_BOUNDARY_ROUNDING}
+    assert _classify(entry, [(1, 999.0, 23, 40)], printed, types) is None
+    assert _classify(entry, [(1, None, 23, 40)], printed, types) is None
+    rounded_non_half = _answer([["1", ".58", "58", "100"]])
+    assert _classify(entry, [(1, 0.57, 58, 100)], rounded_non_half, types) is None
     wrong = _answer([["1", ".59", "23", "40"]])
     assert _classify(entry, [(1, 0.57, 23, 40)], wrong, types) is None
     not_half = _answer([["1", ".58", "22", "40"]])

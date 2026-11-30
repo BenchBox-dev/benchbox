@@ -5,7 +5,7 @@ import json
 import math
 import re
 from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -294,15 +294,18 @@ def _char_padding_cell(value: Any, text: str | None) -> Any:
 
 def _half_up_ratio_cell(row: tuple[Any, ...], text: str | None, ratio: tuple[int, int, int, int]) -> Any:
     target, numerator, denominator, places = ratio
-    if text is None or not (_is_number(row[numerator]) and _is_number(row[denominator])) or not row[denominator]:
-        return row[target]
-    exact = (Decimal(str(row[numerator])) / Decimal(str(row[denominator]))).quantize(
-        Decimal(1).scaleb(-places), ROUND_HALF_UP
-    )
+    actual = row[target]
+    dividend, divisor = row[numerator], row[denominator]
+    if text is None or not (_is_number(actual) and _is_number(dividend) and _is_number(divisor)) or not divisor:
+        return actual
+    step = Decimal(1).scaleb(-places)
+    ratio_value = Decimal(str(dividend)) / Decimal(str(divisor))
+    half_up = ratio_value.quantize(step, ROUND_HALF_UP)
+    half_down = ratio_value.quantize(step, ROUND_HALF_DOWN)
     parsed = _printed_step(text)
-    if parsed is not None and parsed[0] == exact:
-        return float(exact)
-    return row[target]
+    if half_up != half_down and parsed is not None and parsed[0] == half_up and Decimal(str(actual)) == half_down:
+        return float(half_up)
+    return actual
 
 
 def _tie_distance(actual: tuple[Any, ...], expected: tuple[Any, ...], key: tuple[int, ...]) -> float:
