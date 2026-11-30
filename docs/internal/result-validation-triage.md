@@ -18,8 +18,10 @@ input, generator, database and run identity information.
 
 TPC-DS printed-answer classifications are distinct from the DataFrame-to-SQL
 parity verdict used by the existing qualification matrix. The pinned TPC-DS Q17
-answer has a merged column heading and one wrapped row. Qualification restores
-those boundaries and compares every returned value, including the null cells.
+answer has a merged column heading and one wrapped row. The matrix retains its
+malformed-answer classification and still requires DataFrame-to-SQL parity.
+The SQL-only qualification has no parity side, so it restores the boundaries
+in the pinned answer and compares every returned value, including the null cells.
 The source-checkout matrix verifies the specification PDF; the installed library
 verifies the pinned parameters and answers without needing the PDF.
 For computed `ORDER BY` terms, install `benchbox[duckdb]`. This uses DuckDB

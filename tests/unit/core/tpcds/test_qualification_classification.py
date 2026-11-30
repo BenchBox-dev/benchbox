@@ -114,7 +114,7 @@ def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
 
 
 def test_baseline_records_every_known_difference_with_evidence():
-    assert set(KNOWN) == _DISPLAY_ONLY | {"39a", "39b", "66", "77", "78", "84", "85", "93"}
+    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "93"}
     assert set(KNOWN) <= set(runner.STATEMENTS)
     assert all(entry.evidence and entry.classes for entry in KNOWN.values())
     assert {name for name, entry in KNOWN.items() if entry.classes == (DISPLAY_PRECISION,)} == _DISPLAY_ONLY

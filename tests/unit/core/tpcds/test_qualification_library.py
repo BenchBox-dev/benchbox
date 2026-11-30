@@ -74,12 +74,27 @@ def test_unordered_native_rows_do_not_need_duckdb(monkeypatch):
 
 
 def test_q17_checks_every_value_in_the_wrapped_official_answer():
-    blocks = parse_tpcds_answer_values(_find_tpcds_answers_dir() / "17.ans")
-    (block,) = library.mapped_blocks(17, blocks, {"block_rows": {}})
+    source = _find_tpcds_answers_dir() / "17.ans"
+    (block,) = parse_tpcds_answer_values(source)
+    pinned = {
+        **ANSWER,
+        "file": source.name,
+        "sha256": library.sha256(source),
+        "columns": block.columns,
+        "rows": block.rows,
+    }
+    answer = library._unwrap_q17_answer(pinned)
     expected = ("AAAAAAAAKPFEAAAA", "Recently right", "TN", 1, 99, None, None, 1, 66, None, None, 1, 32, None, None)
     types = ["VARCHAR"] * 3 + ["BIGINT", "DOUBLE", "DOUBLE", "DOUBLE"] * 3
-    columns = list(zip(block.columns, types, strict=True))
-    answer = {**ANSWER, "columns": block.columns, "rows": block.rows}
+    columns = list(zip(answer["columns"], types, strict=True))
+    uncorrected = library.evaluate_statement("17", "SELECT 1", columns, [expected], [pinned])
+    assert printed_verdict("17", uncorrected["status"], uncorrected["classification"], True) == [
+        "unclassified_printed_error"
+    ]
+    matrix = library.evaluate_statement("17", "SELECT 1", columns, [expected], [pinned], [expected])
+    assert gate("17", matrix["status"], matrix["parity"], matrix["classification"], True)["status"] == "pass"
+    mismatch = library.evaluate_statement("17", "SELECT 1", columns, [expected], [pinned], [])
+    assert gate("17", mismatch["status"], mismatch["parity"], mismatch["classification"], True)["status"] == "fail"
     for rows, verdict in [
         ([expected], "match"),
         ([], "mismatch"),

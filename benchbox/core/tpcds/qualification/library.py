@@ -25,8 +25,10 @@ from benchbox.core.tpcds.qualification.classification import (
     FLOAT_DETAIL,
     HALF_BOUNDARY_ROUNDING,
     KNOWN,
+    MALFORMED_OFFICIAL_ANSWER,
     NULL_ORDER_VARIANT,
     RETURNS_DIFFERENCE,
+    ROW_WIDTH_ERROR,
     TIED_ORDER,
     KnownDifference,
     printed_classification,
@@ -65,11 +67,17 @@ def qualification_parameters(path: Path = _PARAMETERS, manifest: dict[str, Any] 
     return document
 
 
-def _unwrap_q17_answer(block: TpcdsAnswerBlock) -> TpcdsAnswerBlock:
-    columns = block.columns
-    if len(columns) != 14 or len(block.rows) != 2 or any(len(row) != len(columns) for row in block.rows):
-        raise ValueError("Unexpected Q17 answer shape")
-    first, continuation = block.rows
+def _unwrap_q17_answer(answer: dict[str, Any]) -> dict[str, Any]:
+    columns = answer["columns"]
+    rows = answer["rows"]
+    if (
+        answer["sha256"] != KNOWN["17"].answer_sha256
+        or len(columns) != KNOWN["17"].official_columns
+        or len(rows) != 2
+        or any(len(row) != len(columns) for row in rows)
+    ):
+        raise ValueError("Unexpected Q17 answer shape or hash")
+    first, continuation = rows
     return_columns = columns[8].split()
     catalog_quantities = (continuation[1] or "").split()
     if (
@@ -79,10 +87,11 @@ def _unwrap_q17_answer(block: TpcdsAnswerBlock) -> TpcdsAnswerBlock:
         or any(value is not None for value in continuation[:1] + continuation[2:])
     ):
         raise ValueError("Unexpected Q17 wrapped catalog quantities")
-    return TpcdsAnswerBlock(
-        (*columns[:8], *return_columns, *columns[9:]),
-        ((*first[:11], *catalog_quantities, None, None),),
-    )
+    return {
+        **answer,
+        "columns": (*columns[:8], *return_columns, *columns[9:]),
+        "rows": ((*first[:11], *catalog_quantities, None, None),),
+    }
 
 
 def mapped_blocks(
@@ -98,8 +107,6 @@ def mapped_blocks(
     expected = 2 if query in _MULTIPART else 1
     if len(blocks) != expected:
         raise ValueError(f"Q{query}: expected {expected} statement blocks, found {len(blocks)}")
-    if query == 17 and len(blocks[0].columns) == 14:
-        return (_unwrap_q17_answer(blocks[0]),)
     return blocks
 
 
@@ -180,7 +187,7 @@ def convert_cell(text: str | None, sql_type: str, null_tokens: list[str]) -> Any
 
 def convert_rows(answer: dict[str, Any], sql_types: list[str]) -> list[tuple[Any, ...]]:
     if len(answer["columns"]) != len(sql_types):
-        raise ValueError("Official columns differ from SQL reference width")
+        raise ValueError(ROW_WIDTH_ERROR)
     if any(len(row) != len(sql_types) for row in answer["rows"]):
         raise ValueError("Malformed official row width")
     return [
@@ -383,7 +390,7 @@ def side_classification(
         return {"class": DISPLAY_PRECISION}
     for count in range(1, len(entry.classes) + 1):
         classes = entry.classes[:count]
-        if RETURNS_DIFFERENCE in classes:
+        if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
             break
         transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
         if compare_rows(expected, transformed, query, sql, columns)["status"] == "match":
@@ -634,8 +641,11 @@ def qualify_tpcds(
         sql_hash = sha256_text(sql)
         started = mono_time()
         try:
+            answers = inputs["answers"][query]
+            if query == "17":
+                answers = [_unwrap_q17_answer(answer) for answer in answers]
             columns, reference = execute(sql)
-            evaluation = evaluate_statement(query, sql, columns, reference, inputs["answers"][query], dialect=dialect)
+            evaluation = evaluate_statement(query, sql, columns, reference, answers, dialect=dialect)
         except Exception as exc:
             results.append(StatementResult(query, sql_hash, None, None, "error", elapsed_seconds(started), str(exc)))
             continue
@@ -645,7 +655,7 @@ def qualify_tpcds(
                 query,
                 sql_hash,
                 len(reference),
-                _expected_rows(evaluation, inputs["answers"][query]),
+                _expected_rows(evaluation, answers),
                 statement_verdict(evaluation["status"], evaluation["classification"], failures),
                 elapsed_seconds(started),
                 "; ".join(failures) or None,
