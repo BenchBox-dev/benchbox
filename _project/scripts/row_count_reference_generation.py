@@ -148,7 +148,15 @@ def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQu
     closers: list[Callable[[], None]] = []
     if "duckdb" in root_by_engine:
         database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
-        connection = duckdb.connect(str(database), read_only=True)
+        connection = duckdb.connect(
+            str(database),
+            read_only=True,
+            config={
+                "memory_limit": "3GiB",
+                "threads": 2,
+                "temp_directory": str(database.with_suffix(".spill")),
+            },
+        )
         counters["duckdb"] = lambda sql: len(connection.execute(sql).fetchall())
         closers.append(connection.close)
     if "datafusion" in root_by_engine:

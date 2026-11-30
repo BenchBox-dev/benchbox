@@ -136,10 +136,11 @@ reference is regenerated, never edited:
 `uv run -- python scripts/generate_corpus_rule_data.py --write`. The generator stops and reports
 the statement and draw when DuckDB and DataFusion disagree; it never omits a query.
 
-The DataFusion reference runner uses two execution partitions and a 4 GiB spill pool.
-Allow space beside its generated database for spilled data. Completed query counts can
-be reused from the same work directory only when the engine version, data checksum,
-and SQL text match.
+The reference counters use two execution threads or partitions per engine,
+with a 3 GiB DuckDB buffer limit and a 4 GiB DataFusion spill pool. Allow space
+beside each generated database for spilled data. Completed query counts can
+be reused from the same work directory only when the engine version, data
+checksum, and SQL text match.
 
 DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale with a reference,
 seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records
