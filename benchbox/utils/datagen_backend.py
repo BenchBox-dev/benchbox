@@ -44,13 +44,6 @@ class DatagenBackendSelection:
 
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType({})
 
-_WINDOWS_ARM64_PLATFORMS: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("windows", "arm64"),
-        ("windows", "aarch64"),
-    }
-)
-
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
         "tpch": NativeBackendSpec(
@@ -60,7 +53,6 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_extra="native-datagen",
             required_module="benchbox_datagen",
             required_package="benchbox-datagen",
-            unsupported_platforms=_WINDOWS_ARM64_PLATFORMS,
         ),
         "tpcds": NativeBackendSpec(
             benchmark="tpcds",
@@ -71,7 +63,6 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_package="benchbox-datagen",
             min_scale_factor=1.0,
             require_integer_scale=True,
-            unsupported_platforms=_WINDOWS_ARM64_PLATFORMS,
         ),
     }
 )

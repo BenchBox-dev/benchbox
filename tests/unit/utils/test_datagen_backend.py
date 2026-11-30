@@ -81,17 +81,48 @@ def test_explicit_native_fails_loudly_for_tpcds_subscale_and_non_integer() -> No
         )
 
 
-def test_explicit_native_fails_loudly_on_windows_arm64() -> None:
+def test_explicit_native_resolves_on_windows_arm64() -> None:
     for machine in ("ARM64", "aarch64"):
-        with pytest.raises(DatagenBackendError, match="not supported on windows.*--datagen-backend legacy"):
-            resolve_datagen_backend(
-                "tpch",
-                requested="native",
-                scale_factor=1.0,
-                platform_system="Windows",
-                platform_machine=machine,
-                extra_checker=lambda _: True,
-            )
+        selection = resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            platform_system="Windows",
+            platform_machine=machine,
+            extra_checker=lambda _: True,
+            version_resolver=lambda _: "0.1.0",
+        )
+        assert selection.backend == "native"
+        assert selection.mechanism == NATIVE_BACKEND_NAME
+
+
+def test_explicit_native_fails_loudly_on_unsupported_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        datagen_backend_module,
+        "NATIVE_BACKEND_SPECS",
+        MappingProxyType(
+            {
+                "tpch": NativeBackendSpec(
+                    benchmark="tpch",
+                    mechanism="benchbox-datagen",
+                    implemented=True,
+                    required_extra="native-datagen",
+                    required_module="benchbox_datagen",
+                    required_package="benchbox-datagen",
+                    unsupported_platforms=frozenset({("freebsd", "arm64")}),
+                )
+            }
+        ),
+    )
+    with pytest.raises(DatagenBackendError, match="not supported on freebsd.*--datagen-backend legacy"):
+        resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            platform_system="FreeBSD",
+            platform_machine="arm64",
+            extra_checker=lambda _: True,
+        )
 
 
 def test_unimplemented_adapter_errors_before_suggesting_extra(monkeypatch: pytest.MonkeyPatch) -> None:
