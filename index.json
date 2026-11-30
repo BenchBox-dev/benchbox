@@ -9371,6 +9371,82 @@
       "start_head": "028bb5a2ca9074c9a87f3beed237dc8d86297a5d",
       "terminal_outcome": "deliver"
     },
+    "official-qualification": {
+      "accepted_members": {},
+      "batch_schema": 2,
+      "delivery_boundary": "final-pr",
+      "develop_ref": "refs/remotes/origin/develop",
+      "final_pr_history": [],
+      "integrated_members": {},
+      "integration_branch": "feat/official-qualification",
+      "integration_head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
+      "integration_log": [
+        {
+          "at": "2026-11-30T00:29:20Z",
+          "head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
+          "kind": "start",
+          "seq": 0
+        }
+      ],
+      "integration_worktree": "/Users/joe/Developer/BenchBox.wt-official-qualification",
+      "lifecycle": "active",
+      "members": [
+        "crr-v3-qualification-library",
+        "crr-v4-official-runs-qualify",
+        "crr-c2-row-count-references-tpc-and-ssb"
+      ],
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf",
+      "owner_epoch": 0,
+      "owner_generation": "995ebbb79c4f1287b39aafbd98a95cc9",
+      "project_id": "benchbox",
+      "recoveries": [],
+      "repository": "https://github.com/BenchBox-dev/BenchBox.git",
+      "scope": {
+        "crr-c2-row-count-references-tpc-and-ssb": [
+          "benchbox/core/expected_results/*",
+          "benchbox/core/results/corpus_rule_data.json",
+          "_project/scripts/*row_count*",
+          "scripts/*",
+          "tests/*",
+          "docs/*",
+          "changelog.d/*",
+          "docs/internal/dev-loop-property-ledger.md"
+        ],
+        "crr-v3-qualification-library": [
+          "benchbox/core/expected_results/*",
+          "benchbox/core/qualification/*",
+          "benchbox/core/tpcds/qualification/*",
+          "benchbox/core/tpch/qualification*",
+          "_project/scripts/*qualification*",
+          "scripts/*qualification*",
+          "tests/*",
+          "pyproject.toml",
+          "docs/*",
+          "changelog.d/*",
+          "docs/internal/dev-loop-property-ledger.md"
+        ],
+        "crr-v4-official-runs-qualify": [
+          "benchbox/cli/*",
+          "benchbox/core/*",
+          "benchbox/mcp/tools/*",
+          "benchbox/platforms/base/*",
+          "benchbox/utils/database_naming.py",
+          "benchbox/validation/*",
+          "tests/*",
+          "docs/*",
+          "quality/result-bundle.schema.json",
+          "pyproject.toml",
+          ".github/*",
+          "make/*",
+          "scripts/*",
+          "changelog.d/*",
+          "docs/internal/dev-loop-property-ledger.md"
+        ]
+      },
+      "scope_hash": "628b43a6d5f69692989015a9748377abdca9774b5edc04c049d9cac98abfda6c",
+      "start_head": "e611477d84a1c052b49c5bed3d28a6fe756f7208",
+      "terminal_outcome": "deliver"
+    },
     "plan-capture-followups": {
       "accepted_members": {
         "heavy-run-cmd-dollar-expansion-20261111": "0dda5876404ca0dbb421e6aaa08f4b1bc627654c",
