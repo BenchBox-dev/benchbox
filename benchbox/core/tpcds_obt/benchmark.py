@@ -288,7 +288,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             return False
         if str(manifest.get("benchmark", "")).lower() != "tpcds_obt":
             return False
-        if str(manifest.get("output_format", "")).lower() != output_format.lower():
+        recorded_format = manifest.get("output_format")
+        if isinstance(recorded_format, str) and recorded_format.lower() != output_format.lower():
             return False
         scale_factor = getattr(self, "scale_factor", None)
         if scale_factor is not None:
