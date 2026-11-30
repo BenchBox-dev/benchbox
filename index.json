@@ -30541,15 +30541,10 @@
       "title": "Decide the SSB and synthetic acceptance rule, the empty-query rule and SSB row counts"
     },
     "datagen-decision-tpc-derived-code-licensing": {
-      "claim": {
-        "expires_at": "2026-12-01T16:54:12Z",
-        "generation": "cf55175d0cd74ff78bd4e50c276601bd",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Confirm the licensing position of TPC-derived logic and data in the MIT benchbox-datagen library"
     },
     "datagen-decision-upstream-gap-policy": {

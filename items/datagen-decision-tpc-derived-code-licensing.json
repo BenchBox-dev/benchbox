@@ -39,6 +39,15 @@
       "op": "take",
       "op_id": "a0000000000000000000000000000005",
       "session_id": "21f34b883b55495da31e0d72496a4a33"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3",
+      "at": "2026-11-30T16:54:32Z",
+      "client": "antigravity-client",
+      "generation": "cf55175d0cd74ff78bd4e50c276601bd",
+      "op": "release",
+      "op_id": "a0000000000000000000000000000006",
+      "session_id": "21f34b883b55495da31e0d72496a4a33"
     }
   ]
 }
