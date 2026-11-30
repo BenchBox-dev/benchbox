@@ -541,7 +541,7 @@ def test_tpcds_native_generate_forwards_stream_id_matching_parameter_log(library
     sql = manager.get_query(1, seed=42, scale_factor=1.0, stream_id=3)
     log = manager.dsqgen.generate_parameter_log(1, seed=42, scale_factor=1.0, stream_id=3)
 
-    assert sql == "SELECT 1"
+    assert sql == "select 1;"
     assert log.stream == 3
     assert len(library.calls) == 2
     assert library.calls[0][5]["stream"] == 3
