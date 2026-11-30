@@ -30695,18 +30695,13 @@
       "title": "Generate joinorder_synthetic in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-tpch-skew": {
-      "claim": {
-        "expires_at": "2026-12-01T16:56:12Z",
-        "generation": "daeb9b819d114069b45dbb49c720f9f4",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:59dc8b5893ec0034665ec1a3"
-      },
+      "claim": null,
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework",
         "datagen-lib-tpch"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Generate tpch_skew in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-synthetic-tsbs-devops": {
