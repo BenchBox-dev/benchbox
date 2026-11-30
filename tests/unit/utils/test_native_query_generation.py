@@ -544,8 +544,8 @@ def test_tpcds_native_generate_forwards_stream_id_matching_parameter_log(library
     assert sql == "select 1;"
     assert log.stream == 3
     assert len(library.calls) == 2
-    assert library.calls[0][5]["stream"] == 3
-    assert library.calls[1][5]["stream"] == 3
+    assert library.calls[0][4] == (42, 3, False)
+    assert library.calls[1][4] == (42, 3, False)
 
 
 def test_tpch_bound_native_qgen_is_used_without_duplicated_backend_option_and_when_unseeded(
