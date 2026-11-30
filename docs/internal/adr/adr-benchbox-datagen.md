@@ -259,14 +259,35 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      of 8 TPC-H tables, so the writer depended on host and input shape. Where
      it did run, its row groups did not match the recorded 122,880 rows, its
      bytes changed between runs, and it wrote NOT NULL columns as nullable.
-     PyArrow `open_csv` is single-threaded, so the converter reads up to two
-     chunk files concurrently and writes them in input order through one
-     `ParquetWriter`; the output is byte-identical to the serial writer. A
-     separate thread counts each file's non-empty lines while it is parsed,
-     so row-count validation stays independent of the CSV parser.
-     Measured on TPC-H from 10-chunk zstd input (`N=3` medians, 5-minute
-     host load 3.6–5.5): SF 1 2.98 s / 491 MiB and SF 10 35.75 s / 609 MiB
-     (serial: 9.1 s and 95.2 s).
+     PyArrow `open_csv` is configured with `use_threads=False` inside each of
+     the two concurrent chunk-file reader threads (avoiding duplicate per-reader
+     CSV thread-pool arenas) and writes exact 122,880-row single-chunk groups in
+     input order through one `ParquetWriter`, releasing each group and unused
+     Arrow pool memory after each write; the output is byte-identical across
+     macOS and Linux and to the serial writer. When `validate_row_count` is
+     enabled without a pre-supplied `expected_row_count`, a separate thread
+     counts each file's non-empty lines while it is parsed; when the manifest
+     already supplies `expected_row_count`, the redundant line-count pass is
+     skipped.
+     Measured on TPC-H from 10-chunk zstd input (`N=3` medians):
+     - macOS arm64 (5-minute load 3.79–4.11): SF 1 **3.532 s / 447.3 MiB**
+       (max 471.0 MiB, 41.0 MiB headroom under 512 MiB; runs 3.642, 3.524,
+       3.532 s; 447.3, 442.9, 471.0 MiB) and SF 10 **37.947 s / 498.1 MiB**
+       (max 505.4 MiB, 518.6 MiB headroom under 1,024 MiB; runs 39.255, 37.947,
+       37.853 s; 436.8, 505.4, 498.1 MiB).
+     - Linux aarch64 glibc 2.39 (4-CPU VM, 5-minute load 0.02–0.65): SF 1
+       **3.744 s / 387.0 MiB** (max 388.1 MiB, 123.9 MiB headroom under
+       512 MiB; runs 3.947, 3.656, 3.744 s; 388.1, 387.0, 386.4 MiB) and SF 10
+       **42.415 s / 431.9 MiB** (max 434.5 MiB, 589.5 MiB headroom under
+       1,024 MiB; runs 41.676, 42.415, 44.270 s; 421.1, 434.5, 431.9 MiB).
+     All 8 table SHA-256 digests match identically between macOS, Linux, and the
+     `benchbox-pyarrow-streaming-v2` baseline. Because both platforms clear the
+     512 MiB / 1,024 MiB ceilings with wide margin (41–124 MiB at SF 1;
+     >518 MiB at SF 10) and unit tests guard `use_threads=False`, conditional
+     line counting, and chunk-boundary byte determinism in PR CI, no separate
+     scheduled Linux converter budget workflow is added; re-measure via the
+     converter benchmark if reader concurrency, block size, or PyArrow major
+     version changes.
      DataFusion (one partition: SF 10 30.5 s / 476 MiB) and Polars (SF 10
      13.1 s / 2,129 MiB) were evaluated and rejected: each adds a 105–160 MB
      dependency, silently truncates out-of-scale decimals, and would change
