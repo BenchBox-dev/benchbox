@@ -83,6 +83,11 @@ class FormatConversionOrchestrator:
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
+                    if base_options.validate_row_count:
+                        expected_rows = base_options.expected_row_count
+                        if expected_rows is None:
+                            expected_rows = self._get_source_row_count(manifest, table_name)
+                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -332,3 +337,28 @@ class FormatConversionOrchestrator:
             parquet_row_group_size=row_group_size,
             scale_factor=manifest.scale_factor,
         )
+
+    def _validate_existing_same_format_files(
+        self,
+        table_name: str,
+        target_format: str,
+        source_files: list[Path],
+        expected_row_count: int | None,
+    ) -> None:
+        if target_format != "parquet":
+            raise RuntimeError(
+                f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
+            )
+        import pyarrow.parquet as pq
+
+        actual_rows = 0
+        for path in source_files:
+            try:
+                actual_rows += pq.ParquetFile(path).metadata.num_rows
+            except Exception as e:
+                raise RuntimeError(f"Failed to validate existing {target_format} file {path} for {table_name}") from e
+        if expected_row_count is not None and actual_rows != expected_row_count:
+            raise RuntimeError(
+                f"Existing {target_format} row count mismatch for {table_name}: "
+                f"expected {expected_row_count}, found {actual_rows}"
+            )

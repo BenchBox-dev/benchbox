@@ -194,9 +194,12 @@ def test_source_entries_are_ordered_numerically_by_chunk_index():
 
 
 def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     canonical_file = tmp_path / "title.parquet"
-    original_bytes = b"PAR1canonical-bytes"
-    canonical_file.write_bytes(original_bytes)
+    pq.write_table(pa.table({"id": list(range(10))}), canonical_file)
+    original_bytes = canonical_file.read_bytes()
     manifest = ManifestV2(
         benchmark="joinorder",
         scale_factor=1.0,
@@ -238,3 +241,23 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
             options=ConversionOptions(compression="snappy", partition_cols=["id"]),
         )
     assert canonical_file.read_bytes() == original_bytes
+
+    pq.write_table(pa.table({"id": list(range(4))}), canonical_file)
+    with pytest.raises(RuntimeError, match="row count mismatch"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+            options=ConversionOptions(compression="snappy"),
+        )
+
+    canonical_file.write_bytes(b"not-a-parquet-file")
+    with pytest.raises(RuntimeError, match="Failed to validate"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+            options=ConversionOptions(compression="snappy"),
+        )

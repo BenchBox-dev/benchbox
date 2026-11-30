@@ -2017,7 +2017,7 @@ def _temporary_force_regenerate(benchmark: Any, enabled: bool) -> Iterator[None]
         candidates.append(impl)
     for obj in list(candidates):
         obj_dict = getattr(obj, "__dict__", {})
-        for attr in ("data_generator", "_data_generator", "downloader"):
+        for attr in ("data_generator", "_data_generator", "downloader", "tpch_generator", "_tpch_generator"):
             if attr in obj_dict:
                 child = obj_dict[attr]
             elif hasattr(type(obj), attr):

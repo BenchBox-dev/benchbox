@@ -107,6 +107,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 scale_factor=self.scale_factor,
                 output_dir=self.tpch_source_dir,
                 parallel=self.parallel,
+                force_regenerate=self.force_regenerate,
                 compress_data=self.compress_data,
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
