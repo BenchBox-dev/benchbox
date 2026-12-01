@@ -30573,7 +30573,8 @@
       "needs": [
         "datagen-lib-tpch",
         "datagen-lib-tpcds",
-        "datagen-lib-pypi-publishing"
+        "datagen-lib-pypi-publishing",
+        "ci-fast-duration-baseline-unblock-20261201"
       ],
       "priority": "high",
       "status": "open",
