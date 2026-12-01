@@ -43548,10 +43548,15 @@
       "title": "Rebuild the perf-smoke baseline from method-2 nightly results and refuse mixed methods"
     },
     "perf-smoke-paired-confirmation-4212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T19:59:48Z",
+        "generation": "dd35c0d7c68a4692928bc677d36626b1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Confirm in CI whether #4212 slowed the DuckDB perf-smoke timer"
     },
     "perf-smoke-rebaseline-after-power-query-generation-20261103": {
