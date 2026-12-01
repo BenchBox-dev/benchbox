@@ -30903,9 +30903,7 @@
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework",
         "datagen-lib-benchbox-integration",
-        "crr-c2-row-count-references-tpc-and-ssb",
-        "pvm-p1-run-ssb-clickbench",
-        "pvm-p2-publish-ssb-clickbench"
+        "crr-c2-row-count-references-tpc-and-ssb"
       ],
       "priority": "medium",
       "status": "open",
