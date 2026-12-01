@@ -3,7 +3,7 @@
     "Table of affected published DuckDB bundles with scale factor and estimated percent effect",
     "Either owner decision recorded (effect > 1%) or measured evidence that every effect is <= 1%"
   ],
-  "context": "Guardrails: no edits to published results without an owner decision.",
+  "context": "Guardrails: no edits to published results without an owner decision.\n\nResult 2026-12-01: no currently published DuckDB result is affected. All 91 DuckDB bundles on origin/develop and origin/published-results were recorded on or before 2026-11-11 (before b30d3c6795 merged 2026-11-13; 87 also on DuckDB 1.x where the relation path is off). The only affected bundles were three TPC-DI DuckDB 2.0.0 bundles from seed-corpus run 44168135246 (b662e7dfa8), published by #4317/#4358 on 18 Nov and withdrawn by #4431/#4433 on 21 Nov for an unrelated TPC-DI defect (mean effect SF0.01 +3.3-8.2%, SF0.1 +0.9-2.2%, SF1 +0.1-0.2%). Bundles record no BenchBox git SHA, so version alone cannot identify affected runs. Gate result: no published result moves > 1%, so no owner decision needed. Guardrail: DuckDB 2.x runs must not be published from develop before duckdb-timer-execute-arrow-fetch merges.",
   "description": "If #4212 is confirmed, DuckDB query times recorded since 13 Nov include about 0.3-0.75 ms per query of relation building. Quantify the effect per scale factor across published DuckDB bundles in results-data/ and the site. Decision gate: if any published result moves by more than 1%, stop and ask the owner whether to annotate or re-run; otherwise record the measured impact on this item and close it.",
   "links": [
     "results-data/bundles"
@@ -24,6 +24,14 @@
       "generation": "7a82e44f520f4e19aff4bd738efd52c9",
       "op": "take",
       "op_id": "b14e544e0ecb9c3a2ca0fee1c9b68b61",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T20:04:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8c943bda5c0c517186c12e0975c29110",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
