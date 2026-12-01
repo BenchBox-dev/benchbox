@@ -296,3 +296,21 @@ def test_entry_needs_owner_rule_and_rationale() -> None:
     assert "missing rationale" in allowlist_errors(found, [_entry(name, rationale="")], TODAY, WHERE)[0]
     assert "owner must be" in allowlist_errors(found, [_entry(name, owner="someone")], TODAY, WHERE)[0]
     assert any("rule must be" in error for error in allowlist_errors(found, [_entry(name, rule="S9")], TODAY, WHERE))
+
+
+def test_fixtures_named_like_benchmarks_are_not_tests(tmp_path: Path) -> None:
+    source = """
+        import pytest
+
+        @pytest.fixture
+        def benchmark_instance():
+            return 1
+
+        @pytest.fixture(scope="module")
+        def benchmark_other():
+            return 2
+
+        def benchmark_real():
+            pass
+    """
+    assert _violations(tmp_path, source) == {"benchmark_real": "S1"}

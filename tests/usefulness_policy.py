@@ -27,8 +27,20 @@ _COMPARE_IDENTITY_OPS = (ast.Eq, ast.Is, ast.GtE, ast.LtE)
 TreeLoader = Callable[[Path], ast.Module | None]
 
 
+def _is_fixture(node: FunctionNode) -> bool:
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if (target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")) == "fixture":
+            return True
+    return False
+
+
 def is_test_function(node: ast.AST) -> bool:
-    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith(_TEST_PREFIXES)
+    return (
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith(_TEST_PREFIXES)
+        and not _is_fixture(node)
+    )
 
 
 def is_test_class(node: ast.AST) -> bool:

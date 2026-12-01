@@ -27,12 +27,6 @@
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
     },
     {
-      "name": "tests/integration/platforms/test_databricks_uc_volume_live.py::test_data_files",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
       "name": "tests/integration/platforms/test_postgresql_live.py::TestLivePostgreSQLTPCHRefreshIngest::test_native_rf1_matches_values_path_for_every_column",
       "rule": "S1",
       "owner": "CI maintainer",
@@ -57,12 +51,6 @@
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
     },
     {
-      "name": "tests/integration/test_database_integration.py::TestDatabaseIntegration::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
       "name": "tests/integration/test_database_integration.py::TestDatabaseIntegration::test_cross_database_compatibility_patterns",
       "rule": "S2",
       "owner": "CI maintainer",
@@ -70,24 +58,6 @@
     },
     {
       "name": "tests/integration/test_datafusion_integration.py::TestDataFusionIntegration::test_configure_for_benchmark",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/integration/test_duckdb_integration.py::TestBenchmarkExecution::benchmark_with_full_data",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/integration/test_duckdb_integration.py::TestDuckDBOLAPFeatures::benchmark_with_olap_data",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/integration/test_duckdb_integration.py::TestPerformanceValidation::benchmark_with_simple_data",
       "rule": "S1",
       "owner": "CI maintainer",
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
@@ -123,18 +93,6 @@
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
     },
     {
-      "name": "tests/integration/test_tpcds_official_benchmark.py::TestTPCDSOfficialBenchmark::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/integration/test_tpch_official_benchmark.py::TestTPCHOfficialBenchmark::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
       "name": "tests/integration/test_tpchavoc_duckdb.py::TestTPCHavocDuckDBIntegration::test_duckdb_regression_variants_explain",
       "rule": "S1",
       "owner": "CI maintainer",
@@ -153,49 +111,7 @@
       "rationale": "tautological before the rule; replace with a real assertion"
     },
     {
-      "name": "tests/performance/test_perf_performance_monitoring.py::TestPerformanceMonitoring::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/performance/test_tpcds_performance.py::TestTPCDSPerformance::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/performance/test_tpcds_regression.py::TestTPCDSRegression::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/test_amplab.py::TestAMPLabBenchmarkDirectly::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/test_clickbench.py::TestClickBenchBenchmarkDirectly::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/test_h2odb.py::TestH2ODBBenchmarkDirectly::benchmark_instance",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
       "name": "tests/test_ssb.py::TestSSB::test_query_complexity_progression",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/test_ssb.py::TestSSBBenchmarkCoverage::benchmark_instance",
       "rule": "S1",
       "owner": "CI maintainer",
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
@@ -489,12 +405,6 @@
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
     },
     {
-      "name": "tests/unit/core/test_loader_dialect_null_groups.py::benchmark_config",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
       "name": "tests/unit/core/test_parameter_parity.py::TestTPCDSParameterExtractor::test_cache_clear_does_not_raise",
       "rule": "S1",
       "owner": "CI maintainer",
@@ -520,12 +430,6 @@
     },
     {
       "name": "tests/unit/core/test_run_service.py::TestDataFrameThroughputIsRejected::test_other_requests_pass",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/unit/core/test_runner_manifest_reuse.py::benchmark_config",
       "rule": "S1",
       "owner": "CI maintainer",
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
@@ -790,12 +694,6 @@
     },
     {
       "name": "tests/unit/platforms/dataframe/test_lakesail_df.py::TestLakeSailDataFrameAdapterMocked::test_initialization_requires_pyspark",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/unit/platforms/dataframe/test_pyspark_df.py::TestPySparkWindowFunctions::test_df",
       "rule": "S1",
       "owner": "CI maintainer",
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
@@ -1612,12 +1510,6 @@
     },
     {
       "name": "tests/unit/test_xdist_safety.py::test_configure_leaves_the_refusal_to_the_controller",
-      "rule": "S1",
-      "owner": "CI maintainer",
-      "rationale": "assertion-free before the rule; convert to an asserted outcome"
-    },
-    {
-      "name": "tests/unit/tpcds/test_get_queries_scale.py::benchmark_and_queries",
       "rule": "S1",
       "owner": "CI maintainer",
       "rationale": "assertion-free before the rule; convert to an asserted outcome"
