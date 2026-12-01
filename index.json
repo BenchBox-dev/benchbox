@@ -30925,7 +30925,8 @@
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework",
         "datagen-lib-benchbox-integration",
-        "crr-c2-row-count-references-tpc-and-ssb"
+        "crr-c2-row-count-references-tpc-and-ssb",
+        "datagen-adr-reconcile-20261201"
       ],
       "priority": "medium",
       "status": "open",
