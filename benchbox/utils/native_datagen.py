@@ -112,6 +112,12 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
         backend,
         official=any(getattr(target, "compliance_class", None) == "official" for target in (benchmark, implementation)),
     )
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        for target in (benchmark, implementation):
+            generator = getattr(target, "data_generator", None)
+            check_options = getattr(generator, "require_native_compatible_options", None)
+            if callable(check_options):
+                check_options()
     for target in (benchmark, implementation):
         if target is None:
             continue

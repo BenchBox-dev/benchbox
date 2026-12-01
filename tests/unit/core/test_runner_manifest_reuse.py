@@ -101,6 +101,50 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str]) -> dict:
     return manifest
 
 
+def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    _write_manifest(tmp_path, table_names=["customer", "orders"])
+    benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
+    generator = SimpleNamespace(force_regenerate=False)
+
+    class Benchmark:
+        output_dir = tmp_path
+        tables = None
+        datagen_backend = "native"
+        datagen_backend_version = "0.1.0"
+        data_generator = generator
+
+        def generate_data(self):
+            if self.data_generator.force_regenerate:
+                manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
+                manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+                (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    benchmark = Benchmark()
+    assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == "benchbox-datagen"
+    assert generator.force_regenerate is False
+
+
+def test_native_generation_rejects_a_still_stale_manifest(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    _write_manifest(tmp_path, table_names=["customer"])
+    benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
+    benchmark = SimpleNamespace(
+        output_dir=tmp_path,
+        tables=None,
+        datagen_backend="native",
+        datagen_backend_version="0.1.0",
+        data_generator=SimpleNamespace(force_regenerate=False),
+        generate_data=lambda: None,
+    )
+    with pytest.raises(RuntimeError, match="missing or stale manifest"):
+        _ensure_data_generated(benchmark, benchmark_config)
+
+
 def test_manifest_reuse_populates_tables_and_logs(
     tmp_path: Path, benchmark_config: BenchmarkConfig, capsys: pytest.CaptureFixture[str]
 ):

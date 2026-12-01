@@ -337,6 +337,30 @@ class TestDatabaseValidationEngine:
         assert result.details["benchmark_type"] == "tpcds"
         assert result.details["scale_factor"] == 1.0
 
+    @pytest.mark.parametrize(("backend", "valid"), [("native", True), ("legacy", False)])
+    def test_native_tpcds_database_requires_only_the_24_data_tables(self, backend, valid):
+        tables = DataValidationEngine.BENCHMARK_EXPECTATIONS["tpcds"].critical_tables
+        with (
+            patch.object(self.engine, "_get_table_list", return_value=[t for t in tables if t != "dbgen_version"]),
+            patch.object(self.engine, "_get_table_row_count", return_value=1),
+        ):
+            result = self.engine.validate_loaded_data(Mock(), "tpcds", 1.0, datagen_backend=backend)
+        assert result.is_valid is valid
+        if not valid:
+            assert any("dbgen_version" in error for error in result.errors)
+
+    def test_native_tpcds_database_still_requires_benchmark_tables(self):
+        tables = DataValidationEngine.BENCHMARK_EXPECTATIONS["tpcds"].critical_tables
+        with (
+            patch.object(
+                self.engine, "_get_table_list", return_value=[t for t in tables if t not in {"dbgen_version", "item"}]
+            ),
+            patch.object(self.engine, "_get_table_row_count", return_value=1),
+        ):
+            result = self.engine.validate_loaded_data(Mock(), "tpcds", 1.0, datagen_backend="native")
+        assert not result.is_valid
+        assert any("item" in error for error in result.errors)
+
     @patch("benchbox.core.validation.DatabaseValidationEngine._get_table_list")
     def test_validate_loaded_data_connection_error(self, mock_table_list):
         mock_connection = Mock()

@@ -141,6 +141,22 @@ def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -
         organized.generate()
 
 
+@pytest.mark.parametrize("unsupported", ["compression", "organization"])
+def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+    generator = TPCHDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        compress_data=unsupported == "compression",
+        compression_type="gzip",
+    )
+    if unsupported == "organization":
+        generator._data_organization_config = object()
+    benchmark = SimpleNamespace(data_generator=generator)
+    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+        bind_datagen_backend(benchmark, "native", "0.1.0")
+    assert generator.datagen_backend is None
+
+
 def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

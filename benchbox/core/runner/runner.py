@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
@@ -194,6 +195,7 @@ def _run_postload_validation(
     adapter: object | None,
     benchmark_config: BenchmarkConfig,
     platform_config: dict[str, Any] | None,
+    benchmark: Any = None,
 ) -> ValidationResult | None:
 
     if adapter is None:
@@ -209,7 +211,13 @@ def _run_postload_validation(
     try:
         connection = connection_lifecycle.create_connection(**(platform_config or {}))
         engine = DatabaseValidationEngine()
-        return engine.validate_loaded_data(connection, benchmark_config.name.lower(), benchmark_config.scale_factor)
+        return engine.validate_loaded_data(
+            connection,
+            benchmark_config.name.lower(),
+            benchmark_config.scale_factor,
+            datagen_backend=getattr(benchmark, "datagen_backend", None)
+            or (benchmark_config.options or {}).get("datagen_backend"),
+        )
     except Exception as exc:
         return ValidationResult(
             is_valid=False,
@@ -816,6 +824,8 @@ def _execute_load_only_mode(
                     connection,
                     benchmark_config.name.lower(),
                     benchmark_config.scale_factor,
+                    datagen_backend=getattr(benchmark, "datagen_backend", None)
+                    or (benchmark_config.options or {}).get("datagen_backend"),
                 )
 
         data_loading_phase: dict[str, Any] = {
@@ -1812,7 +1822,7 @@ def run_benchmark_lifecycle(
         raise
 
     if validation_opts.enable_postload_validation and not is_dataframe_adapter:
-        postload_result = _run_postload_validation(adapter, benchmark_config, platform_config)
+        postload_result = _run_postload_validation(adapter, benchmark_config, platform_config, benchmark)
         if postload_result is not None:
             validation_records.append(("post_load", postload_result))
 
@@ -1936,6 +1946,47 @@ def _run_ensure_auxiliary_hook(benchmark: Any) -> None:
         )
 
 
+@contextlib.contextmanager
+def _temporary_force_regenerate(benchmark: Any, enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    targets: list[tuple[Any, Any]] = []
+    seen: set[int] = set()
+    candidates = [benchmark]
+    impl = getattr(benchmark, "_impl", None)
+    if impl is not None:
+        candidates.append(impl)
+    for obj in list(candidates):
+        obj_dict = getattr(obj, "__dict__", {})
+        for attr in ("data_generator", "_data_generator", "downloader", "tpch_generator", "_tpch_generator"):
+            if attr in obj_dict:
+                child = obj_dict[attr]
+            elif hasattr(type(obj), attr):
+                child = getattr(obj, attr, None)
+            else:
+                continue
+            if child is not None:
+                candidates.append(child)
+    for target in candidates:
+        if id(target) in seen:
+            continue
+        seen.add(id(target))
+        if "force_regenerate" in getattr(target, "__dict__", {}) or hasattr(type(target), "force_regenerate"):
+            previous = target.force_regenerate
+            try:
+                target.force_regenerate = True
+            except (AttributeError, TypeError):
+                continue
+            targets.append((target, previous))
+    try:
+        yield
+    finally:
+        for target, previous in targets:
+            with contextlib.suppress(AttributeError, TypeError):
+                target.force_regenerate = previous
+
+
 def _ensure_data_generated(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -1944,7 +1995,16 @@ def _ensure_data_generated(
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[bool, bool]:
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+
     options = getattr(config, "options", {}) or {}
+
+    backend = getattr(benchmark, "datagen_backend", None) or options.get("datagen_backend")
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        generator = getattr(benchmark, "data_generator", None)
+        check_options = getattr(generator, "require_native_compatible_options", None)
+        if callable(check_options):
+            check_options()
     force_regenerate_flag = bool(options.get("force_regenerate"))
     no_regenerate_flag = bool(options.get("no_regenerate"))
     populated_tables_invalid = False
@@ -1998,7 +2058,25 @@ def _ensure_data_generated(
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
-    benchmark.generate_data()
+    missing_manifest_with_files = False
+    if output_dir and not manifest_found:
+        output_path = Path(output_dir)
+        if output_path.is_dir():
+            missing_manifest_with_files = any(output_path.iterdir())
+    should_force_regen = (
+        force_regenerate_flag
+        or populated_tables_invalid
+        or (manifest_found and not manifest_valid)
+        or missing_manifest_with_files
+    )
+    with _temporary_force_regenerate(benchmark, should_force_regen):
+        benchmark.generate_data()
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        generated_valid, _, _ = _validate_manifest_if_present(
+            benchmark, config, platform_name=platform_name, platform_config=platform_config
+        )
+        if not generated_valid:
+            raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 

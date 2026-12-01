@@ -125,6 +125,21 @@ class DataValidationEngine:
         ),
     }
 
+    @classmethod
+    def expectations_for(cls, benchmark_type: str, backend: str | None) -> BenchmarkExpectations | None:
+        expectations = cls.BENCHMARK_EXPECTATIONS.get(benchmark_type)
+        if (
+            expectations is not None
+            and benchmark_type == "tpcds"
+            and manifest_backend_name(backend) == NATIVE_BACKEND_NAME
+        ):
+            return replace(
+                expectations,
+                expected_table_count=expectations.expected_table_count - 1,
+                critical_tables=[table for table in expectations.critical_tables if table != "dbgen_version"],
+            )
+        return expectations
+
     def __init__(self):
         pass
 
@@ -197,21 +212,11 @@ class DataValidationEngine:
         if not any(files for entry in tables.values() for files in self._file_groups(entry)):
             errors.append("Manifest lists no tables; data generation produced no usable output")
         benchmark_type = manifest.get("benchmark", "").lower()
-        expectations = self.BENCHMARK_EXPECTATIONS.get(benchmark_type)
+        expectations = self.expectations_for(benchmark_type, manifest.get("generator_backend"))
 
         if not expectations:
             warnings.append(f"No validation expectations defined for benchmark: {benchmark_type}")
         else:
-            if (
-                benchmark_type == "tpcds"
-                and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
-            ):
-                kept = [table for table in expectations.critical_tables if table != "dbgen_version"]
-                expectations = replace(
-                    expectations,
-                    expected_table_count=expectations.expected_table_count - 1,
-                    critical_tables=kept,
-                )
             table_errors, table_warnings = self._validate_table_count(manifest, expectations)
             errors.extend(table_errors)
             warnings.extend(table_warnings)
@@ -342,12 +347,14 @@ class DatabaseValidationEngine:
     def __init__(self):
         pass
 
-    def validate_loaded_data(self, connection: Any, benchmark_type: str, scale_factor: float) -> ValidationResult:
+    def validate_loaded_data(
+        self, connection: Any, benchmark_type: str, scale_factor: float, *, datagen_backend: str | None = None
+    ) -> ValidationResult:
         errors = []
         warnings = []
 
         try:
-            expectations = DataValidationEngine.BENCHMARK_EXPECTATIONS.get(benchmark_type)
+            expectations = DataValidationEngine.expectations_for(benchmark_type, datagen_backend)
             if not expectations:
                 warnings.append(f"No validation expectations for benchmark: {benchmark_type}")
                 expected_tables = []
