@@ -30634,12 +30634,17 @@
       "title": "Switch BenchBox TPC query managers to benchbox-datagen and make them lazy"
     },
     "datagen-lib-query-tests-in-ci": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T14:18:15Z",
+        "generation": "862d25401f4348d6bdfc32ad38efd6f8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-tpch-qgen"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Run the query conformance corpus in benchbox-datagen CI and close qgen coverage gaps"
     },
     "datagen-lib-remove-carried-scaling-patch": {
