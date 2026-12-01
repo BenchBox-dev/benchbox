@@ -30521,9 +30521,7 @@
     },
     "datagen-converter-linux-budget-gate": {
       "claim": null,
-      "needs": [
-        "datagen-released-wheel-budget-evidence"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Measure the Parquet converter budget on Linux and restore SF 1 memory headroom"
