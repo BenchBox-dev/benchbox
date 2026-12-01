@@ -55320,10 +55320,15 @@
       "title": "Theseus: review generated files by reproduction plus a summary instead of reading every hunk"
     },
     "theseus-follow-up-scope-survives-files-leaving-pr-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T23:12:04Z",
+        "generation": "14f06d6f672244d98c62da73267b934d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Theseus: a file leaving the pull request widens the next follow-up to a full review of every file"
     },
     "theseus-format-proposal-doc-status-note-20261113": {
