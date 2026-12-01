@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A test translating an untyped `ts + INTERVAL '1' DAY` comparison to SQLite raises the named error; the same query with `ts` CAST to TIMESTAMP translates.",
+    "Recorded SQLite translations of TPC-H, TPC-DS and the other SQLite benchmarks are unchanged (golden or corpus checks pass).",
+    "The change lands through BenchBox's normal PR flow."
+  ],
+  "context": "Owner decisions 2026-12-01 (choice dialogs, after an adversarial review of the benchbox-sqlglot refresh process): refresh only on upstream tags; no staged resolutions; a conflicting tag gets a hand refresh within 5 working days; hands-off means a conflict-free tag reaches BenchBox untouched; the fork gets Theseus review with the shared benchbox-review App (SHIP before merge; conflict-free controller refreshes bypass by ruleset); a measured SQLite consolidation spike; the SQLite wrong-rows case fails loudly in BenchBox. The agent may unblock adoption, update the decision record and update the certification item.",
+  "description": "## Problem\nWhen BenchBox translates `ts + INTERVAL '1' DAY` for SQLite and sqlglot cannot tell that `ts` is a TIMESTAMP, benchbox-sqlglot writes `DATE(ts, '1 DAY')`, which drops the time; SQLite then returns wrong rows (0 where DuckDB returns 1). sqlglot only logs `SQLite DATE() may discard the time in interval arithmetic...` because BenchBox translates at the default unsupported level. No current SQLite query is known to hit it, but a future one would silently return wrong results.\n\n## Change\nIn BenchBox's SQLite translation path (benchbox/utils/dialect_utils.py, `_generate_sql` or its caller), turn that specific sqlglot unsupported message into a raised, named translation error. Other unsupported messages keep today's behaviour.\n\n## Decision gates\n- Do not raise on every unsupported message: that would change many working translations. If the message can only be captured by raising all of them, stop and ask.\n- No benchbox-sqlglot change here; the fork side is tracked in benchbox-sqlglot item sqlite-untyped-timestamp-interval-drops-time-20261128.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only. Heavy work only through make heavy-run; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses.\n- Report only observed results; name anything not run.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot (tracker item sqlite-untyped-timestamp-interval-drops-time-20261128)"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-01T23:56:19Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "c35b1cf520bb4958873281b017f3a873",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
