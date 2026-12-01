@@ -29624,17 +29624,12 @@
       "title": "Emit the rule outcome, identity and median rows from the Explorer pipeline"
     },
     "crr-b4-site-renders-rule-outcome-and-labels": {
-      "claim": {
-        "expires_at": "2026-12-02T14:18:38Z",
-        "generation": "2c27111cf06c4e52b64eb56325ae05e7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-b3-pipeline-emits-rule-outcome-and-medians"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Site: render class, lane and labels from the read model and delete the TypeScript copies of the rule"
     },
     "crr-b5-site-median-rows-version-view-and-trend": {
