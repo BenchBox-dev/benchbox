@@ -30994,6 +30994,15 @@
       "status": "done",
       "title": "Fill partitioned Parquet row groups to the configured 122,880 rows"
     },
+    "datagen-released-wheel-budget-evidence": {
+      "claim": null,
+      "needs": [
+        "ci-fast-duration-baseline-unblock-20261201"
+      ],
+      "priority": "critical",
+      "status": "open",
+      "title": "Measure the released benchbox-datagen wheel against the ADR budgets on macOS arm64 and hosted Linux x86-64"
+    },
     "datagen-ssb-synthetic-reference-rebaseline": {
       "claim": null,
       "needs": [
