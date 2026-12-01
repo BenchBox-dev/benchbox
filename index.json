@@ -35687,7 +35687,9 @@
     },
     "fast-duration-gate-calibration-skew-20261028": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fast-gate-flip-to-blocking"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Make the fast-duration gate robust to a high calibration factor"
