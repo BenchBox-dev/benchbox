@@ -41260,7 +41260,9 @@
     },
     "nightly-perf-smoke-first-real-comparison-20261118": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "perf-smoke-gate-verdict-follows-runner-cpu-model-20261124"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Investigate the first real nightly perf comparison: 320 ms against the 270 ms baseline"
