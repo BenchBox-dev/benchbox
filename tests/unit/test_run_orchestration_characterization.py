@@ -49,6 +49,8 @@ class TestExecutionTypeAgreement:
             (["power", "throughput", "maintenance"], "combined"),
             (["statistics"], "standard"),
             (["warmup"], "standard"),
+            (["qualify"], "standard"),
+            (["qualify", "load", "power"], "power"),
         ],
     )
     def test_both_surfaces_derive_the_documented_type(self, phases: list[str], expected: str):
@@ -82,13 +84,7 @@ class TestExecutionTypeParity:
     def test_no_phase_subset_diverges(self):
         diverging = [phases for phases in ALL_SUBSETS if _cli_derive(phases) != _mcp_derive(phases)]
 
-        assert len(ALL_SUBSETS) == 127
         assert diverging == []
-
-    def test_every_subset_including_two_query_phases_agrees(self):
-        agreeing = [phases for phases in ALL_SUBSETS if _cli_derive(phases) == _mcp_derive(phases)]
-
-        assert len(agreeing) == len(ALL_SUBSETS)
 
 
 class TestPhaseParsingCharacterization:

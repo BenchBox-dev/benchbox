@@ -24,13 +24,13 @@ RUN_MODES = ("sql", "dataframe")
 
 VALID_PHASES = (
     "generate",
-    "qualify",
     "load",
     "statistics",
     "warmup",
     "power",
     "throughput",
     "maintenance",
+    "qualify",
 )
 
 QUERY_PHASES = ("power", "throughput", "maintenance")

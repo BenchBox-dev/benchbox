@@ -5,8 +5,6 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from benchbox.utils.database_naming import QUALIFICATION_DATABASE_SUFFIX
-
 DOCUMENTED_PLATFORM_QUERY_EXCLUSIONS: dict[tuple[str, str], dict[str, frozenset[str]]] = {
     ("tpcds_obt", "clickhouse-local"): {
         "driver_versions": frozenset({"4.1.6"}),
@@ -257,7 +255,7 @@ QUALIFICATION_ERROR_STATUS = "error"
 QUALIFICATION_MATCH_VERDICT = "match"
 QUALIFICATION_MISMATCH_VERDICT = "mismatch"
 QUALIFICATION_CLASSIFIED_PREFIX = "classified:"
-QUALIFICATION_DATABASE_NAME = re.compile(rf"[^_]{re.escape(QUALIFICATION_DATABASE_SUFFIX)}(?:_|$)")
+QUALIFICATION_DATABASE_NAME = re.compile(r"[^_]_qualification(?:_|$)")
 QUALIFICATION_SCALE_FACTOR = 1.0
 MAX_RUN_LEAD_SECONDS = 3600.0
 EXPECTED_STATEMENT_COUNTS = {"tpch": 22, "tpcds": 103}
@@ -371,7 +369,7 @@ def qualification_receipt_problems(
     ):
         problems.append(
             f"validation.qualification.database must be the scale factor {QUALIFICATION_SCALE_FACTOR:g} "
-            f"database named with the token '<name>{QUALIFICATION_DATABASE_SUFFIX}'"
+            "database named with the token '<name>_qualification'"
         )
     run = receipt["run"]
     identity = receipt["identity"]
