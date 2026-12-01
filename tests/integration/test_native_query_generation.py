@@ -551,30 +551,53 @@ def test_recorded_bundle_parameters_replay_through_the_library(
         assert replay_tpcds(dsqgen, entry) == 99 * entry["streams"]
 
 
-@pytest.mark.parametrize(("benchmark", "scale"), [("tpch", "0.01"), ("tpcds", "1")])
+@pytest.mark.parametrize(("benchmark_name", "scale"), [("tpch", "0.01"), ("tpcds", "1")])
 def test_native_datagen_command_runs_without_any_query_generator(
-    benchmark: str, scale: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    benchmark_name: str, scale: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from click.testing import CliRunner
 
     from benchbox.cli.app import cli
 
-    def refuse(*args: Any, **kwargs: Any) -> None:
-        raise AssertionError("a query generator was constructed by benchbox datagen")
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
+    constructed: list[str] = []
+
+    def refuse(target: str) -> Any:
+        def build(*args: Any, **kwargs: Any) -> None:
+            constructed.append(target)
+            raise RuntimeError(f"{target} was constructed by benchbox datagen")
+
+        return build
 
     for target in (
         "benchbox.core.tpch.queries.QGenBinary",
+        "benchbox.core.tpcds.c_tools.DSQGenBinary",
         "benchbox.core.tpcds.queries.DSQGenBinary",
+        "benchbox.core.tpcds.DSQGenBinary",
+        "benchbox.core.tpcds_obt.queries.DSQGenBinary",
         "benchbox.core.tpch.native_qgen.NativeQGen",
         "benchbox.core.tpcds.native_dsqgen.NativeDSQGen",
     ):
-        monkeypatch.setattr(target, refuse)
+        monkeypatch.setattr(target, refuse(target))
 
-    output = tmp_path / benchmark
+    output = tmp_path / benchmark_name
     result = CliRunner().invoke(
         cli,
-        ["datagen", "--benchmark", benchmark, "--scale", scale, "--datagen-backend", "native", "--output", str(output)],
+        [
+            "datagen",
+            "--benchmark",
+            benchmark_name,
+            "--scale",
+            scale,
+            "--datagen-backend",
+            "native",
+            "--output",
+            str(output),
+        ],
     )
     assert result.exit_code == 0, result.output
-    manifest = json.loads((output / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert constructed == []
+    manifest_paths = list(output.rglob("_datagen_manifest.json"))
+    assert len(manifest_paths) == 1
+    manifest = json.loads(manifest_paths[0].read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
