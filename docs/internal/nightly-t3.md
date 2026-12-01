@@ -80,30 +80,43 @@ limit). Measured runtimes were not recorded in the legacy files.
 
 ## Fast-test duration policy
 
-Fast-tier duration is gated in aggregate, not per test. In PR CI, the `core`
-aggregate runs `verify-fast-duration` when the fast suite runs. It normalizes
-JUnit test durations with the runner calibration and compares their effective
-sum with the committed baseline in `tests/fixtures/fast_tier_baseline/`.
-It blocks only when **both** the summed ratio exceeds **1.30** and the
-increase exceeds **360 seconds**. New test IDs contribute only their duration
-above a 0.5-second allowance per ID; this is not a per-test speed limit.
-The metric is summed normalized test time, not job wall time or queue delay.
+Fast-tier duration is gated in aggregate. In PR CI, the `core` aggregate runs
+`verify-fast-duration` when the fast suite runs. It normalizes JUnit test
+durations and compares the summed time of the tests it shares with the
+committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
+**both** the summed ratio over shared tests exceeds **1.30** and the increase
+exceeds **360 seconds**. The metric is summed normalized test time, not job
+wall time or queue delay. When the baseline manifest records
+`reference_collection_seconds`, PR samples are normalized by that value divided
+by the run's pytest collection time; otherwise the runner calibration factor
+applies.
 
-A second, absolute rule is the fast-tier ceiling in
-`quality/fast-duration-ceiling.json`. The gate projects the fast-tier total as
-the committed baseline time of every test the PR shares with the baseline plus
-the normalized time of new tests; removed tests contribute nothing, and the
-PR's own measurement of a shared test never enters the projection, so runner
-noise cannot move it. The gate blocks when the projected total exceeds the
-ceiling, independently of the ratio and delta rule. A missing or invalid
-ceiling file rejects the run, which blocks.
+Which tests a PR added is decided by base versus head, not by the committed
+baseline. The `collect-fast-tier-base-ids` job collects the fast IDs at the pull
+request merge commit (head) and at its first parent (base) and uploads both as
+`fast-tier-base-ids-<pr>-<sha>`. Added is head minus base and removed is base
+minus head. An added and a removed ID with the same name after the first `::`
+are paired one-to-one as a move and count as neither. Tests merged by other pull
+requests since the last baseline refresh are present in base, so they are never
+charged to this PR. Added tests take their time from the PR JUnit; an added ID
+with no JUnit record is listed and charged 0 s. Added tests do not enter the
+ratio rule.
 
-Baseline seconds are normalized to a reference runner speed, and each refresh
-picks that reference as the median calibration of its source runs. The ceiling
-file records the reference its seconds were set against, and both checks
-rescale the ceiling to the committed baseline's reference before comparing, so
-a refresh that happens to pick a faster or slower reference neither loosens nor
-tightens it.
+Two report-only rules cover added tests and never change the job outcome: the
+per-test bucket (an added fast test over 1.0 normalized seconds would block;
+over 0.5 s warns) and the net budget (added normalized seconds minus the
+baseline time of removed tests over 5.0 s would block). The step summary shows
+the added, removed and moved counts, the slowest added tests and the net. A
+single-run time carries runner noise, so these findings are advisory until a
+later change makes them blocking.
+
+The absolute fast-tier ceiling in `quality/fast-duration-ceiling.json` is no
+longer part of the PR verdict; only the refresh uses it. Baseline seconds are
+normalized to a reference runner speed, and each refresh picks that reference as
+the median calibration of its source runs. The ceiling file records the reference
+its seconds were set against, and `ceiling-check` rescales the ceiling to the
+committed baseline's reference before comparing, so a refresh that happens to
+pick a faster or slower reference neither loosens nor tightens it.
 
 The gate also fails when evidence is rejected, nothing is comparable, or fewer
 than 95% of baseline test IDs are present. Inspect the `verify-fast-duration`

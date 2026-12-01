@@ -49,11 +49,28 @@ def committed_baseline(root: Path, cases: dict[str, float], *, best_seconds: flo
     return output
 
 
-def generous_ceiling(root: Path) -> Path:
-    path = root / "ceiling.json"
-    payload = {"schema": 1, "ceiling_seconds": 1000000.0, "reference_calibration_best_seconds": 1.0, "reason": "test"}
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return path
+def id_paths(run: Path, *, base: set[str] | None = None, head: set[str] | None = None) -> tuple[Path, Path]:
+    run_ids = set(baseline.read_run_samples(run)) if base is None or head is None else set()
+    base_path = run.parent / f"{run.name}-base-ids.txt"
+    head_path = run.parent / f"{run.name}-head-ids.txt"
+    for path, ids_ in ((base_path, base), (head_path, head)):
+        chosen = run_ids if ids_ is None else ids_
+        path.write_text("".join(f"{nodeid}\n" for nodeid in sorted(chosen)), encoding="utf-8")
+    return base_path, head_path
+
+
+def id_args(run: Path, **kwargs: set[str]) -> list[str]:
+    base_path, head_path = id_paths(run, **kwargs)
+    return ["--base-ids", str(base_path), "--head-ids", str(head_path)]
+
+
+def verify_files(baseline_dir: Path, run: Path, **kwargs: set[str]) -> dict[str, object]:
+    base_path, head_path = id_paths(run, **kwargs)
+    return baseline.verify_run(baseline_dir, run, base_path, head_path)
+
+
+def check(base: dict[str, float], current: dict[str, float], **kwargs: object) -> dict[str, object]:
+    return baseline.verify_durations(base, current, base_ids=set(base), head_ids=set(current), **kwargs)
 
 
 def ids(count: int, seconds: float) -> dict[str, float]:
@@ -67,7 +84,7 @@ def cases(count: int, seconds: float) -> dict[str, float]:
 def test_unchanged_code_passes_with_unit_ratios() -> None:
     base = ids(100, 4.0)
 
-    report = baseline.verify_durations(base, dict(base))
+    report = check(base, dict(base))
 
     assert report["verdict"] == "pass"
     assert report["sum_ratio"] == pytest.approx(1.0)
@@ -81,7 +98,7 @@ def test_module_teardown_overhead_spread_over_tests_would_block() -> None:
     base = ids(1000, 0.328)
     slowed = {nodeid: seconds + 713.0 / 1000 for nodeid, seconds in base.items()}
 
-    report = baseline.verify_durations(base, slowed)
+    report = check(base, slowed)
 
     assert report["verdict"] == "would-block"
     assert report["delta_seconds"] == pytest.approx(713.0)
@@ -94,7 +111,7 @@ def test_overhead_hitting_a_few_tests_moves_sum_but_not_median() -> None:
     for nodeid in list(slowed)[:10]:
         slowed[nodeid] += 50.0
 
-    report = baseline.verify_durations(base, slowed)
+    report = check(base, slowed)
 
     assert report["verdict"] == "would-block"
     assert report["median_test_ratio"] == pytest.approx(1.0)
@@ -117,31 +134,7 @@ def test_threshold_edges_require_both_ratio_and_delta(base_total: float, pr_tota
     base = {"tests/test_sample.py::test_only": base_total}
     current = {"tests/test_sample.py::test_only": pr_total}
 
-    assert baseline.verify_durations(base, current)["verdict"] == verdict
-
-
-def test_new_tests_are_allowed_a_per_test_budget() -> None:
-    base = ids(10, 10.0)
-    current = dict(base)
-    current.update({f"tests/test_new.py::test_{index}": 0.4 for index in range(100)})
-
-    report = baseline.verify_durations(base, current)
-
-    assert report["new_test_count"] == 100
-    assert report["new_test_excess_seconds"] == 0.0
-    assert report["delta_seconds"] == pytest.approx(0.0)
-
-
-def test_new_tests_over_allowance_count_toward_the_delta() -> None:
-    base = ids(10, 10.0)
-    current = dict(base)
-    current["tests/test_new.py::test_slow"] = 400.0
-
-    report = baseline.verify_durations(base, current)
-
-    assert report["new_test_excess_seconds"] == pytest.approx(399.5)
-    assert report["delta_seconds"] == pytest.approx(399.5)
-    assert report["verdict"] == "would-block"
+    assert check(base, current)["verdict"] == verdict
 
 
 def test_renamed_tests_leave_the_intersection_and_lower_coverage() -> None:
@@ -151,7 +144,7 @@ def test_renamed_tests_leave_the_intersection_and_lower_coverage() -> None:
     for nodeid in removed:
         current[nodeid.replace("test_", "test_renamed_")] = current.pop(nodeid)
 
-    report = baseline.verify_durations(base, current)
+    report = check(base, current)
 
     assert report["shared_test_count"] == 90
     assert report["missing_test_count"] == 10
@@ -163,10 +156,10 @@ def test_parametrized_ids_are_matched_exactly() -> None:
     base = {"tests/test_sample.py::test_a[1]": 2.0, "tests/test_sample.py::test_a[2]": 2.0}
     current = {"tests/test_sample.py::test_a[1]": 2.0, "tests/test_sample.py::test_a[3]": 2.0}
 
-    report = baseline.verify_durations(base, current)
+    report = check(base, current)
 
     assert report["shared_test_count"] == 1
-    assert report["new_test_count"] == 1
+    assert report["added_test_count"] == 1
     assert report["missing_test_count"] == 1
 
 
@@ -174,7 +167,7 @@ def test_runner_speed_is_normalized_before_comparison(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
     slow = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85)
 
-    report = baseline.verify_run(baseline_dir, slow, generous_ceiling(tmp_path))
+    report = verify_files(baseline_dir, slow)
 
     assert report["verdict"] == "pass"
     assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
@@ -186,7 +179,7 @@ def test_real_overhead_on_a_slow_runner_still_would_block(tmp_path: Path) -> Non
     baseline_dir = committed_baseline(tmp_path, cases(1000, 0.4), best_seconds=0.5)
     slow = write_run(tmp_path, "slow", cases(1000, 0.4 * 1.7 + 0.713 * 1.7), best_seconds=0.85)
 
-    report = baseline.verify_run(baseline_dir, slow, generous_ceiling(tmp_path))
+    report = verify_files(baseline_dir, slow)
 
     assert report["verdict"] == "would-block"
     assert report["delta_seconds"] == pytest.approx(713.0)
@@ -202,7 +195,7 @@ def test_fixed_713_second_slowdown_blocks_after_runner_normalization(tmp_path: P
         best_seconds=0.5 / factor,
     )
 
-    report = baseline.verify_run(baseline_dir, run, generous_ceiling(tmp_path))
+    report = verify_files(baseline_dir, run)
 
     assert report["verdict"] == "would-block"
     assert report["delta_seconds"] == pytest.approx(713.0 * factor)
@@ -213,7 +206,7 @@ def test_run_without_calibration_is_rejected_not_passed(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
     run = write_run(tmp_path, "uncalibrated", cases(5, 2.0), best_seconds=None)
 
-    report = baseline.verify_run(baseline_dir, run, generous_ceiling(tmp_path))
+    report = verify_files(baseline_dir, run)
 
     assert report["verdict"] == "rejected"
     assert "calibration" in str(report["reason"])
@@ -224,21 +217,22 @@ def test_run_with_non_positive_calibration_is_rejected(tmp_path: Path, best: flo
     baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
     run = write_run(tmp_path, "bad", cases(5, 2.0), best_seconds=best)
 
-    assert baseline.verify_run(baseline_dir, run, generous_ceiling(tmp_path))["verdict"] == "rejected"
+    assert verify_files(baseline_dir, run)["verdict"] == "rejected"
 
 
 def test_missing_junit_is_rejected(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
     run = write_run(tmp_path, "nojunit", cases(5, 2.0))
+    known = set(baseline.read_run_samples(run))
     (run / "junit.xml").unlink()
 
-    assert baseline.verify_run(baseline_dir, run, generous_ceiling(tmp_path))["verdict"] == "rejected"
+    assert verify_files(baseline_dir, run, base=known, head=known)["verdict"] == "rejected"
 
 
 def test_missing_baseline_is_a_rejected_verdict(tmp_path: Path) -> None:
     run = write_run(tmp_path, "run", cases(5, 2.0))
 
-    report = baseline.verify_run(tmp_path / "absent", run, generous_ceiling(tmp_path))
+    report = verify_files(tmp_path / "absent", run)
 
     assert report["verdict"] == "rejected"
     assert "baseline" in str(report["reason"])
@@ -248,7 +242,7 @@ def test_markdown_reports_ratio_median_collection_and_speed(tmp_path: Path) -> N
     baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
     run = write_run(tmp_path, "run", cases(5, 2.0), collection_max=7.5)
 
-    text = baseline.verify_markdown(baseline.verify_run(baseline_dir, run, generous_ceiling(tmp_path)), mode="block")
+    text = baseline.verify_markdown(verify_files(baseline_dir, run), mode="block")
 
     assert "### verify-fast-duration" in text
     assert "Verdict: **pass**" in text
@@ -256,7 +250,7 @@ def test_markdown_reports_ratio_median_collection_and_speed(tmp_path: Path) -> N
     assert "Summed-time ratio" in text
     assert "7.5 s" in text
     assert "Runner speed factor" in text
-    assert "Blocks when the ratio exceeds 1.30 and the delta exceeds 360 s" in text
+    assert "Blocks when the ratio over shared tests exceeds 1.30 and the delta exceeds 360 s" in text
 
 
 def test_markdown_for_neutral_and_rejected_names_the_reason() -> None:
@@ -279,6 +273,7 @@ def test_cli_exits_one_on_would_block_in_block_mode(tmp_path: Path, capsys: pyte
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run),
             "--summary",
             str(summary),
             "--report-out",
@@ -307,6 +302,7 @@ def test_cli_exits_zero_on_would_block_in_report_mode(tmp_path: Path, capsys: py
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run),
             "--mode",
             "report",
             "--summary",
@@ -342,6 +338,7 @@ def test_block_mode_fails_a_slowdown_against_the_committed_baseline(
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run),
             "--summary",
             str(summary),
             "--report-out",
@@ -371,6 +368,7 @@ def test_synthetic_autouse_fixture_slowdown_blocks_in_block_mode(
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run),
             "--report-out",
             str(report_out),
         ]
@@ -400,6 +398,7 @@ def test_adding_50_ordinary_fast_tests_passes(tmp_path: Path) -> None:
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run, base={nodeid for nodeid in baseline.read_run_samples(run) if "test_new_" not in nodeid}),
             "--report-out",
             str(report_out),
         ]
@@ -408,8 +407,8 @@ def test_adding_50_ordinary_fast_tests_passes(tmp_path: Path) -> None:
     assert status == 0
     report = json.loads(report_out.read_text(encoding="utf-8"))
     assert report["verdict"] == "pass"
-    assert report["new_test_count"] == 50
-    assert report["new_test_excess_seconds"] == 0.0
+    assert report["added_test_count"] == 50
+    assert report["added_seconds"] == pytest.approx(20.0)
     assert report["delta_seconds"] == pytest.approx(0.0)
     assert report["sum_ratio"] == pytest.approx(1.0)
 
@@ -429,6 +428,7 @@ def test_report_mode_rollback_allows_slowdown(
             str(baseline_dir),
             "--run-dir",
             str(run),
+            *id_args(run),
             "--report-out",
             str(report_out),
         ]
@@ -444,7 +444,7 @@ def test_report_mode_rollback_allows_slowdown(
 
 def test_cli_fails_a_missing_baseline_in_block_mode_only(tmp_path: Path) -> None:
     run = write_run(tmp_path, "run", cases(5, 2.0))
-    arguments = ["verify", "--baseline", str(tmp_path / "absent"), "--run-dir", str(run)]
+    arguments = ["verify", "--baseline", str(tmp_path / "absent"), "--run-dir", str(run), *id_args(run)]
 
     assert baseline.main([*arguments, "--mode", "block"]) == 1
     assert baseline.main([*arguments, "--mode", "report"]) == 0
@@ -453,7 +453,7 @@ def test_cli_fails_a_missing_baseline_in_block_mode_only(tmp_path: Path) -> None
 def test_block_mode_fails_a_rejected_run_and_report_mode_does_not(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
     run = write_run(tmp_path, "run", cases(5, 2.0), best_seconds=None)
-    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run)]
+    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run), *id_args(run)]
 
     assert baseline.main([*arguments, "--mode", "block"]) == 1
     assert baseline.main([*arguments, "--mode", "report"]) == 0
@@ -463,7 +463,7 @@ def test_block_mode_fails_a_rejected_run_and_report_mode_does_not(tmp_path: Path
 def test_block_mode_fails_runs_that_do_not_cover_the_baseline(tmp_path: Path, run_cases: dict[str, float]) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(1000, 2.0))
     run = write_run(tmp_path, "run", run_cases)
-    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run)]
+    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run), *id_args(run)]
 
     assert baseline.main([*arguments, "--mode", "block"]) == 1
     assert baseline.main([*arguments, "--mode", "report"]) == 0
@@ -473,26 +473,14 @@ def test_committed_baseline_verifies_against_itself_as_pass() -> None:
     root = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "fast_tier_baseline"
     committed = baseline.baseline_tests_map(baseline.read_sharded_baseline(root))
 
-    report = baseline.verify_durations(committed, dict(committed))
+    report = check(committed, dict(committed))
 
     assert report["verdict"] == "pass"
     assert report["coverage"] == 1.0
 
 
-def test_new_test_allowance_is_applied_per_test() -> None:
-    base = {"tests/test_sample.py::test_base": 100.0}
-    current = dict(base)
-    current["tests/test_new.py::test_slow"] = 400.0
-    current.update({f"tests/test_new.py::test_cheap_{index}": 0.0 for index in range(199)})
-
-    report = baseline.verify_durations(base, current)
-
-    assert report["new_test_excess_seconds"] == pytest.approx(399.5)
-    assert report["verdict"] == "would-block"
-
-
 def test_disjoint_ids_are_neutral_not_pass() -> None:
-    report = baseline.verify_durations({"tests/a.py::test_a": 5.0}, {"tests/b.py::test_b": 5.0})
+    report = check({"tests/a.py::test_a": 5.0}, {"tests/b.py::test_b": 5.0})
 
     assert report["verdict"] == "neutral"
     assert "reason" in report
@@ -500,7 +488,7 @@ def test_disjoint_ids_are_neutral_not_pass() -> None:
 
 
 def test_zero_baseline_sum_is_neutral() -> None:
-    report = baseline.verify_durations({"tests/a.py::test_a": 0.0}, {"tests/a.py::test_a": 5.0})
+    report = check({"tests/a.py::test_a": 0.0}, {"tests/a.py::test_a": 5.0})
 
     assert report["verdict"] == "neutral"
 
@@ -526,6 +514,7 @@ def slowed_run_args(tmp_path: Path, *, attempt: str, measured_attempt: str) -> t
         str(baseline_dir),
         "--run-dir",
         str(run),
+        *id_args(run),
         "--run-id",
         "900",
         "--run-attempt",
@@ -589,6 +578,7 @@ def test_a_run_without_measurement_provenance_adds_no_note(tmp_path: Path) -> No
                 str(baseline_dir),
                 "--run-dir",
                 str(run),
+                *id_args(run),
                 "--run-attempt",
                 "2",
                 "--summary",
@@ -600,9 +590,194 @@ def test_a_run_without_measurement_provenance_adds_no_note(tmp_path: Path) -> No
     assert "attempt" not in summary.read_text(encoding="utf-8").lower()
 
 
-def test_tests_missing_from_the_baseline_are_explained_as_possibly_inherited() -> None:
-    report = baseline.verify_durations({"a": 1.0}, {"a": 1.0, "b": 0.1})
-    report |= {"speed_factor": 1.0, "collection_max_seconds": None}
-    text = baseline.verify_markdown(report, mode="block")
-    assert "absent from the committed baseline" in text
-    assert "other merged pull requests" in text
+def test_a_module_rename_is_paired_and_neither_added_nor_removed() -> None:
+    base = {"tests/old/test_a.py::TestA::test_x[1]": 1.0, "tests/other.py::test_keep": 1.0}
+    head_ids = {"tests/new/test_a.py::TestA::test_x[1]", "tests/other.py::test_keep"}
+    pr = {**base, "tests/new/test_a.py::TestA::test_x[1]": 9.0}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids)
+
+    assert report["added_test_count"] == 0
+    assert report["removed_test_count"] == 0
+    assert report["moved_test_count"] == 1
+    assert report["net_added_seconds"] == 0.0
+
+
+def test_pairing_is_one_to_one() -> None:
+    base_ids = {"tests/a.py::test_x"}
+    head_ids = {"tests/b.py::test_x", "tests/c.py::test_x"}
+    added, removed, moved = baseline.split_added_removed(base_ids, head_ids)
+
+    assert len(added) == 1
+    assert removed == []
+    assert moved == 1
+
+
+def test_parametrization_growth_counts_as_added() -> None:
+    base = {f"tests/a.py::test_x[{index}]": 0.1 for index in range(3)}
+    head_ids = {f"tests/a.py::test_x[{index}]" for index in range(5)}
+    pr = dict.fromkeys(head_ids, 0.1)
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids)
+
+    assert report["added_test_count"] == 2
+    assert report["added_seconds"] == pytest.approx(0.2)
+
+
+def test_a_marker_move_to_medium_is_removed_and_to_fast_is_added() -> None:
+    base = {"tests/a.py::test_leaves": 2.0, "tests/b.py::test_keep": 1.0}
+    to_medium = baseline.verify_durations(
+        base,
+        {"tests/b.py::test_keep": 1.0},
+        base_ids=set(base),
+        head_ids={"tests/b.py::test_keep"},
+    )
+    assert to_medium["removed_test_count"] == 1
+    assert to_medium["removed_baseline_seconds"] == pytest.approx(2.0)
+    assert to_medium["net_added_seconds"] == pytest.approx(-2.0)
+
+    to_fast = baseline.verify_durations(
+        {"tests/b.py::test_keep": 1.0},
+        {"tests/b.py::test_keep": 1.0, "tests/m.py::test_arrives": 0.3},
+        base_ids={"tests/b.py::test_keep"},
+        head_ids={"tests/b.py::test_keep", "tests/m.py::test_arrives"},
+    )
+    assert to_fast["added_test_count"] == 1
+    assert to_fast["added_seconds"] == pytest.approx(0.3)
+
+
+def test_an_added_test_without_junit_is_reported_and_charged_zero() -> None:
+    base = {"tests/a.py::test_keep": 1.0}
+    head_ids = {"tests/a.py::test_keep", "tests/a.py::test_ghost"}
+
+    report = baseline.verify_durations(base, dict(base), base_ids=set(base), head_ids=head_ids)
+
+    assert report["added_test_count"] == 1
+    assert report["added_without_junit"] == ["tests/a.py::test_ghost"]
+    assert report["added_seconds"] == 0.0
+    assert "tests/a.py::test_ghost" in baseline.verify_markdown(
+        report | {"speed_factor": 1.0, "collection_max_seconds": None}
+    )
+
+
+def test_a_test_added_by_another_pull_request_is_not_charged() -> None:
+    base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
+    baseline_tests = {"tests/a.py::test_keep": 1.0}
+    pr = {"tests/a.py::test_keep": 1.0, "tests/other.py::test_merged_elsewhere": 700.0}
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
+
+    assert report["added_test_count"] == 0
+    assert report["net_added_seconds"] == 0.0
+    assert report["verdict"] == "pass"
+    assert report["bucket_would_block"] is False
+
+
+def test_added_tests_do_not_enter_the_ratio_rule() -> None:
+    base = {"tests/a.py::test_keep": 100.0}
+    pr = {**base, "tests/new.py::test_big": 5000.0}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
+
+    assert report["verdict"] == "pass"
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    for removed in ("projected_sum_seconds", "over_ceiling", "ceiling_seconds", "new_test_excess_seconds"):
+        assert removed not in report
+
+
+@pytest.mark.parametrize(
+    ("seconds", "block", "warn"),
+    [(0.5, 0, 0), (0.51, 0, 1), (1.0, 0, 1), (1.01, 1, 0)],
+)
+def test_the_per_test_bucket_edges(seconds: float, block: int, warn: int) -> None:
+    base = {"tests/a.py::test_keep": 1.0}
+    pr = {**base, "tests/new.py::test_one": seconds}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
+
+    assert report["bucket_would_block_count"] == block
+    assert report["bucket_warn_count"] == warn
+    assert report["bucket_would_block"] is bool(block)
+
+
+def test_the_net_budget_subtracts_removed_baseline_time() -> None:
+    base = {"tests/a.py::test_keep": 1.0, "tests/gone.py::test_old": 4.0}
+    added = {f"tests/new.py::test_{index}": 0.9 for index in range(8)}
+    head_ids = {"tests/a.py::test_keep", *added}
+    pr = {"tests/a.py::test_keep": 1.0, **added}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids)
+
+    assert report["net_added_seconds"] == pytest.approx(3.2)
+    assert report["net_budget_would_block"] is False
+
+    without_removal = baseline.verify_durations(
+        {"tests/a.py::test_keep": 1.0}, pr, base_ids={"tests/a.py::test_keep"}, head_ids=head_ids
+    )
+    assert without_removal["net_added_seconds"] == pytest.approx(7.2)
+    assert without_removal["net_budget_would_block"] is True
+
+
+def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(100, 0.3))
+    extra = {f"test_slow_{index}": 3.0 for index in range(5)}
+    run = write_run(tmp_path, "heavy_additions", {**cases(100, 0.3), **extra})
+    base = {nodeid for nodeid in baseline.read_run_samples(run) if "test_slow_" not in nodeid}
+    summary = tmp_path / "summary.md"
+    report_out = tmp_path / "report.json"
+
+    status = baseline.main(
+        [
+            "verify",
+            "--mode",
+            "block",
+            "--baseline",
+            str(baseline_dir),
+            "--run-dir",
+            str(run),
+            *id_args(run, base=base),
+            "--summary",
+            str(summary),
+            "--report-out",
+            str(report_out),
+        ]
+    )
+
+    assert status == 0
+    report = json.loads(report_out.read_text(encoding="utf-8"))
+    assert report["verdict"] == "pass"
+    assert report["bucket_would_block"] is True
+    assert report["net_budget_would_block"] is True
+    assert report["report_only_would_block"] is True
+    text = summary.read_text(encoding="utf-8")
+    assert "Added tests | 5" in text
+    assert "Slowest added tests" in text
+    assert "Net added fast time" in text
+    assert "report only" in capsys.readouterr().out
+
+
+def test_the_collection_normalizer_replaces_the_calibration_factor_when_the_baseline_records_it(
+    tmp_path: Path,
+) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["reference_collection_seconds"] = 8.0
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "slow", cases(50, 4.0), best_seconds=0.1, collection_max=16.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["normalizer"] == "collection"
+    assert report["speed_factor"] == pytest.approx(0.5)
+    assert report["sum_ratio"] == pytest.approx(1.0)
+
+
+def test_the_calibration_factor_is_kept_without_a_reference_collection_time(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    run = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=16.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["normalizer"] == "calibration"
+    assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
