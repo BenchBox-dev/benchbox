@@ -13,16 +13,14 @@ else:
 
 from benchbox.core.datavault.benchmark import DataVaultBenchmark
 from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-from tests.native_backend_plugin import _bind_native_datagen_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
+from benchbox.utils.native_datagen import DatagenBackendBinding
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.slow,
     pytest.mark.data_generation,
 ]
-
-_ = _bind_native_datagen_backend
 
 
 def _backends(directory: Path) -> set[str]:
@@ -32,13 +30,19 @@ def _backends(directory: Path) -> set[str]:
     }
 
 
-def test_read_primitives_generates_its_tpch_data_through_the_native_backend(tmp_path: Path) -> None:
+def test_read_primitives_generates_its_tpch_data_through_the_native_backend(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(DatagenBackendBinding, "datagen_binding", BoundDatagenBackend("native", None))
     benchmark = ReadPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     benchmark.generate_data(["region", "nation"])
     assert _backends(tmp_path) == {NATIVE_BACKEND_NAME}
 
 
-def test_datavault_generates_its_tpch_data_through_the_native_backend(tmp_path: Path) -> None:
+def test_datavault_generates_its_tpch_data_through_the_native_backend(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(DatagenBackendBinding, "datagen_binding", BoundDatagenBackend("native", None))
     benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
     benchmark.generate_data()
     assert _backends(tmp_path) == {NATIVE_BACKEND_NAME}
