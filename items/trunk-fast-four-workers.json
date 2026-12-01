@@ -4,11 +4,12 @@
     "The Trunk Run fast tests step median over the next 10 Trunk runs is <= 600 s (measured, reported with run IDs)",
     "No new Trunk fast-job failures attributable to parallelism over those runs"
   ],
-  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\nMerged in #4586 (a4a4113f52) on 2026-12-01. Remaining acceptance is measurement: collection.processes == 4 in Trunk calibration.json and fast-step median over the next 10 Trunk runs <= 600 s.",
   "description": "The Trunk fast job does not set BENCHBOX_MAX_XDIST_WORKERS, so _safe_worker_count caps it at 2 workers; its Run fast tests step median is 924 s against 634 s on PRs with 4 workers on the same runner class. Add BENCHBOX_MAX_XDIST_WORKERS: \"4\" to the trunk.yml fast job. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
   "links": [
     ".github/workflows/trunk.yml"
   ],
+  "not_before": "2026-12-03T00:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
@@ -16,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a59a6a6bdcc00aa9e5a2dc5188521c2b",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T21:12:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "82b10462d3a740598be54e9b5eb20ad5",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
