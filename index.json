@@ -55484,6 +55484,13 @@
       "status": "done",
       "title": "Package Theseus with consumer-configured identity and a hash-verified isolated installer"
     },
+    "theseus-patch-map-dropped-from-capped-marker-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Theseus: large pull requests lose their per-file patch map, so every follow-up reviews every file"
+    },
     "theseus-pinned-source-path-and-duplicate-defect-regex-20261111": {
       "claim": null,
       "needs": [
