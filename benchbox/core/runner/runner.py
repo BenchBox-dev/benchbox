@@ -2321,8 +2321,10 @@ def _validate_manifest_if_present(
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
         config_options = getattr(config, "options", None) or {}
-        expected_backend = config_options.get("datagen_backend")
-        expected_backend_version = config_options.get("datagen_backend_version")
+        expected_backend = getattr(benchmark, "datagen_backend", None) or config_options.get("datagen_backend")
+        expected_backend_version = getattr(benchmark, "datagen_backend_version", None) or config_options.get(
+            "datagen_backend_version"
+        )
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,

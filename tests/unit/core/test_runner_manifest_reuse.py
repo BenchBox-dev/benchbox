@@ -101,6 +101,31 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str]) -> dict:
     return manifest
 
 
+def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    benchmark_config.scale_factor = 10.0
+    benchmark_config.options = {}
+    generator = SimpleNamespace(force_regenerate=False)
+
+    class Benchmark:
+        output_dir = tmp_path
+        tables = None
+        datagen_backend = "native"
+        datagen_backend_version = "0.1.0"
+        data_generator = generator
+
+        def generate_data(self):
+            manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
+            manifest["scale_factor"] = 10.0
+            manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+            (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    benchmark = Benchmark()
+    assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
+    assert _ensure_data_generated(benchmark, benchmark_config) == (False, True)
+
+
 def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
