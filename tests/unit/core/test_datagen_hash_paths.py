@@ -423,7 +423,7 @@ def test_stale_cache_forces_regeneration_and_direct_generators_reject_stale_mani
 
 def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
     data_file = tmp_path / "date.tbl"
-    data_file.write_text("1|a|\n", encoding="utf-8")
+    data_file.write_bytes(b"1|a|\n")
     manifest = {
         "version": 2,
         "benchmark": "ssb",
@@ -484,7 +484,7 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
 
 def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: Path) -> None:
     data_file = tmp_path / "date.tbl"
-    data_file.write_text("1|a|\n", encoding="utf-8")
+    data_file.write_bytes(b"1|a|\n")
     manifest = {
         "version": 2,
         "benchmark": "ssb",

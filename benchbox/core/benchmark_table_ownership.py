@@ -57,6 +57,7 @@ _TABLE_PROVIDERS: dict[str, Callable[[], set[str]]] = {
     "write_primitives": _write_primitives_tables,
     "transaction_primitives": _transaction_primitives_tables,
     "ai_primitives": _tpch_tables,
+    "tpchavoc": _tpch_tables,
     "tpcds_obt": _tpcds_obt_tables,
 }
 
