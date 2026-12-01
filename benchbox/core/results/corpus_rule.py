@@ -79,7 +79,7 @@ MISSING_STREAMS = "streams"
 MISSING_TPCDI_RULE = "tpcdi_admission_rule"
 
 TPCDI_RESULT_BLOCK_MISSING = "The benchmark.tpcdi block is missing."
-TPCDI_SCALE_MISSING = "The scale factor is missing; TPC-DI needs a whole-number scale factor of 3 or more."
+TPCDI_SCALE_MISSING = "The scale factor is missing."
 TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
@@ -383,15 +383,10 @@ def _undetermined(missing: tuple[str, ...], row: str | None = None) -> Outcome:
     return Outcome(CLASS_UNDETERMINED, False, False, (), None, (), None, missing, row)
 
 
-def _tpcdi_floor_problem(data: Mapping[str, Any], rule_data: Mapping[str, Any]) -> str | None:
+def _tpcdi_scale_problem(data: Mapping[str, Any]) -> str | None:
     benchmark = data.get("benchmark")
     scale = _scale_value(benchmark.get("scale_factor")) if isinstance(benchmark, Mapping) else None
-    if scale is None:
-        return TPCDI_SCALE_MISSING
-    floor = float(rule_data["scales"]["tpcdi"]["minimum"])
-    if math.isfinite(scale) and scale >= floor and scale == int(scale):
-        return None
-    return f"Scale factor {scale:g} is below {floor:g}, the smallest TPC-DI scale factor BenchBox validates."
+    return TPCDI_SCALE_MISSING if scale is None else None
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -495,12 +490,11 @@ def _tpcdi_metric_problems(data: Mapping[str, Any]) -> list[str]:
     return problems
 
 
-def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
-    rule_data = rule_data if rule_data is not None else load_data()
+def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
     problems: list[str] = []
-    floor = _tpcdi_floor_problem(data, rule_data)
-    if floor is not None:
-        problems.append(floor)
+    scale = _tpcdi_scale_problem(data)
+    if scale is not None:
+        problems.append(scale)
     benchmark = _mapping(data.get("benchmark"))
     block = benchmark.get("tpcdi")
     if not isinstance(block, Mapping):

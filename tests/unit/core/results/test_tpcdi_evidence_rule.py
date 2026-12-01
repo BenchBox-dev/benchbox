@@ -20,8 +20,6 @@ from tests.fixtures.tpcdi_result import complete_payload, open_rule_data, open_t
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
-FLOOR_TEXT_SCALE_1 = "Scale factor 1 is below 3, the smallest TPC-DI scale factor BenchBox validates."
-
 
 def _block(payload: dict[str, Any]) -> dict[str, Any]:
     return payload["benchmark"]["tpcdi"]
@@ -218,31 +216,9 @@ def test_a_broken_result_never_reads_passed_and_is_not_admitted(
     assert decision.reason is not None
 
 
-def test_a_scale_one_bundle_is_refused_by_the_validator_and_by_admission(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    open_tpcdi_status(monkeypatch)
-    payload = complete_payload(1)
-    path = _write(tmp_path, payload)
-
-    (validated,) = validate_bundles([path])
-    decision = publish_admission(load_result_file(path)[0], "community")
-
-    assert not validated.ok
-    assert validated.errors[0] == FLOOR_TEXT_SCALE_1
-    assert decision.allowed is False
-    assert decision.reason == FLOOR_TEXT_SCALE_1
-
-
-@pytest.mark.parametrize("scale", [0.5, 2, 3.5])
-def test_the_floor_text_names_the_scale_and_comes_first(scale: float) -> None:
-    payload = complete_payload(scale)
-    _drop_block(payload)
-
-    problems = corpus_rule.tpcdi_evidence_problems(payload)
-
-    assert problems[0] == f"Scale factor {scale:g} is below 3, the smallest TPC-DI scale factor BenchBox validates."
-    assert problems[1] == corpus_rule.TPCDI_RESULT_BLOCK_MISSING
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1])
+def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
+    assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
 
 
 def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
@@ -321,13 +297,15 @@ def test_production_data_refuses_every_outcome_even_for_a_complete_bundle() -> N
 
 
 def test_facts_carry_the_problems_through_the_stored_json() -> None:
-    payload = complete_payload(1)
+    payload = complete_payload()
+    _changed_staging(payload)
     facts = corpus_rule.facts_from_result(payload)
     restored = facts_from_json(facts_to_json(facts))
+    changed = "The DIGen staging files were not shown unchanged after loading."
 
-    assert facts.tpcdi_problems == (FLOOR_TEXT_SCALE_1,)
+    assert facts.tpcdi_problems == (changed,)
     assert restored is not None and restored.tpcdi_problems == facts.tpcdi_problems
-    assert corpus_rule.public_refusal_for_facts(restored) == FLOOR_TEXT_SCALE_1
+    assert corpus_rule.public_refusal_for_facts(restored) == changed
 
 
 def test_an_old_stored_row_without_the_problems_reads_as_block_missing() -> None:

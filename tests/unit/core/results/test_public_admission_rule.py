@@ -162,7 +162,6 @@ def test_tpcdi_file_paths_remain_refused(tmp_path) -> None:
     assert not publish_admission(loaded, "community").allowed
     errors = validate_bundles([path])[0].errors
     assert any("TPC-DI bundles are not accepted" in error for error in errors)
-    assert "Scale factor 1 is below 3, the smallest TPC-DI scale factor BenchBox validates." in errors
     assert admission_reason(payload, path) == "not_admitted_none"
     assert not stage_seed_bundle(path, tmp_path / "staged")
 

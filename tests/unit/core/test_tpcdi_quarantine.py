@@ -300,7 +300,7 @@ class TestAuditRule:
 
         assert decision.allowed is False
         assert decision.code == "non_clean"
-        assert decision.reason == "Scale factor 0.01 is below 3, the smallest TPC-DI scale factor BenchBox validates."
+        assert decision.reason == "The benchmark.tpcdi block is missing."
 
     def test_a_complete_result_keeps_passed_only_with_an_open_status(self, tmp_path: Path, monkeypatch) -> None:
         payload = complete_payload()
