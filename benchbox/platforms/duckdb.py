@@ -4,6 +4,7 @@ import importlib
 import logging
 import re
 import uuid
+import warnings
 from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -40,8 +41,19 @@ _DUCKDB_MEMORY_SIZE_PATTERN = (
 )
 
 
-def _legacy_arrow_fetcher(result: Any) -> Any:
-    return getattr(result, "fetch_arrow_table", None)
+def _arrow_fetcher(result: Any, dbapi_arrow: bool) -> Any:
+    if not dbapi_arrow:
+        return getattr(result, "fetch_arrow_table", None)
+    method = getattr(result, "to_arrow_table", None)
+    if method is None:
+        return None
+
+    def fetch() -> Any:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Arrow output on a DB-API result", category=UserWarning)
+            return method()
+
+    return fetch
 
 
 def _as_bool(value: Any) -> bool:
@@ -1131,26 +1143,17 @@ class DuckDBAdapter(PlatformAdapter):
 
             start_time = mono_time()
             ledger.add_request()
-            if via_relation:
-                result = connection.sql(query)
-                if result is None:
-                    fetched = fetch_result(FETCH_MODE_ROWS, fetch_rows=list)
-                else:
-                    fetched = fetch_result(
-                        FETCH_MODE_ARROW, fetch_rows=result.fetchall, fetch_arrow=result.to_arrow_table
-                    )
-            else:
-                result = connection.execute(query)
-                fetched = fetch_result(
-                    self.fetch_mode,
-                    fetch_rows=result.fetchall,
-                    fetch_arrow=_legacy_arrow_fetcher(result),
-                )
+            result = connection.execute(query)
+            fetched = fetch_result(
+                self.fetch_mode,
+                fetch_rows=result.fetchall,
+                fetch_arrow=_arrow_fetcher(result, via_relation),
+            )
 
             execution_time = elapsed_seconds(start_time)
             actual_row_count = fetched.row_count
             if isinstance(fetched.rows, ArrowRows):
-                fetched.rows.convert_columns(_duckdb_arrow_converters(getattr(result, "description", None)))
+                fetched.rows.convert_columns(_duckdb_arrow_converters(result.description))
             logger.debug(f"Query {query_id} completed in {execution_time:.3f}s, returned {actual_row_count} rows")
 
             validation_result = None
