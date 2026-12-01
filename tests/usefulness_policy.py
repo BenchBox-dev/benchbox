@@ -4,7 +4,7 @@ import ast
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -35,7 +35,7 @@ def _is_fixture(node: FunctionNode) -> bool:
     return False
 
 
-def is_test_function(node: ast.AST) -> bool:
+def is_test_function(node: ast.AST) -> TypeGuard[FunctionNode]:
     return (
         isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and node.name.startswith(_TEST_PREFIXES)
@@ -43,7 +43,7 @@ def is_test_function(node: ast.AST) -> bool:
     )
 
 
-def is_test_class(node: ast.AST) -> bool:
+def is_test_class(node: ast.AST) -> TypeGuard[ast.ClassDef]:
     return isinstance(node, ast.ClassDef) and (node.name.startswith("Test") or node.name.endswith("Tests"))
 
 
