@@ -1,0 +1,347 @@
+from __future__ import annotations
+
+import ast
+import json
+import re
+from collections.abc import Iterator
+from functools import lru_cache
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.platform_manifest import PLATFORM_MANIFEST
+from benchbox.core.removed_options import (
+    DEPLOYMENT_OPTION_KEYS,
+    manifest_key,
+    removed_option_pairs,
+)
+from benchbox.core.schemas import DatabaseConfig
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+ROOT = Path(__file__).resolve().parents[2]
+EXCLUSIONS_FILE = ROOT / "quality" / "removed-option-guard-exclusions.json"
+SCAN_ROOTS = ("tests", "examples", "docs", ".github/workflows")
+SCAN_SUFFIXES = {".py", ".ipynb", ".md", ".yml", ".yaml"}
+SKIPPED_PARTS = {"results-data", "__pycache__", "node_modules"}
+POLARS_STREAMING_FLAG = "--polars-streaming"
+GET_ADAPTER_NAMED_PARAMS = {"mode", "deployment"}
+PLATFORM_CONFIG_KEYWORD = "platform_config"
+DATABASE_CONFIG_FIELDS = set(DatabaseConfig.model_fields)
+
+PLATFORM_OPTION_FLAG = re.compile(r"--platform-option(?:=|[\s\"',]+)[\"']?([A-Za-z_][\w.-]*)=")
+PLATFORM_FLAG = re.compile(r"--platform(?:=|[\s\"',]+)[\"']?([A-Za-z][\w:-]*)")
+FENCE = re.compile(r"^```(\w*)[^\n]*\n(.*?)^```", re.DOTALL | re.MULTILINE)
+
+
+@lru_cache(maxsize=1)
+def _removed_keys_by_platform() -> dict[str, frozenset[str]]:
+    grouped: dict[str, set[str]] = {}
+    for platform, key in removed_option_pairs():
+        grouped.setdefault(platform, set()).add(key)
+    for platform, keys in DEPLOYMENT_OPTION_KEYS.items():
+        grouped.setdefault(platform, set()).update(keys)
+    return {platform: frozenset(keys) for platform, keys in grouped.items()}
+
+
+@lru_cache(maxsize=1)
+def _all_removed_keys() -> frozenset[str]:
+    return frozenset().union(*_removed_keys_by_platform().values())
+
+
+@lru_cache(maxsize=1)
+def _adapter_class_platforms() -> dict[str, str]:
+    return {entry.adapter.class_name: entry.key for entry in PLATFORM_MANIFEST if entry.adapter is not None}
+
+
+@lru_cache(maxsize=1)
+def _python_prefilter() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
+    alternation = "|".join(sorted(map(re.escape, _all_removed_keys())))
+    context = re.compile(r"get_adapter|Adapter\(|DatabaseConfig|platform_config")
+    dict_key = re.compile(rf"""["'](?:{alternation})["']\s*[:\]]""")
+    kwarg = re.compile(rf"(?:get_adapter|\w*Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)")
+    return context, dict_key, kwarg
+
+
+def _may_use_removed_keys(source: str) -> bool:
+    context, dict_key, kwarg = _python_prefilter()
+    return bool(context.search(source) and (dict_key.search(source) or kwarg.search(source)))
+
+
+def _removed_keys(platform: str | None) -> frozenset[str]:
+    if platform is None:
+        return _all_removed_keys()
+    return _removed_keys_by_platform().get(manifest_key(platform), frozenset())
+
+
+def _text_hits(text: str, label: str) -> list[str]:
+    if POLARS_STREAMING_FLAG not in text and "--platform-option" not in text:
+        return []
+    hits: list[str] = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, start=1):
+        if POLARS_STREAMING_FLAG in line:
+            hits.append(f"{label}:{number}: {POLARS_STREAMING_FLAG}")
+        if "--platform-option" not in line or " not in " in line:
+            continue
+        logical = line
+        end = number
+        while logical.rstrip().endswith("\\") and end < len(lines):
+            logical = logical.rstrip()[:-1] + " " + lines[end]
+            end += 1
+        window = logical if PLATFORM_FLAG.search(logical) else "\n".join(lines[max(0, number - 3) : number + 2])
+        platforms = {match.group(1) for match in PLATFORM_FLAG.finditer(window)}
+        candidates = [manifest_key(platform) for platform in platforms] or [None]
+        for match in PLATFORM_OPTION_FLAG.finditer(logical):
+            key = match.group(1)
+            if any(key in _removed_keys(platform) for platform in candidates):
+                hits.append(f"{label}:{number}: --platform-option {key}=")
+    return hits
+
+
+def _dict_keys(node: ast.expr | None, named: dict[str, set[str]]) -> set[str]:
+    if isinstance(node, ast.Dict):
+        return {key.value for key in node.keys if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+    if isinstance(node, ast.Name):
+        return named.get(node.id, set())
+    return set()
+
+
+def _const_str(node: ast.expr | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _call_name(call: ast.Call) -> str:
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+    return next((kw.value for kw in call.keywords if kw.arg == name), None)
+
+
+def _call_keys(call: ast.Call, named: dict[str, set[str]]) -> tuple[str | None, set[str], bool] | None:
+    name = _call_name(call)
+    splatted: set[str] = set()
+    for kw in call.keywords:
+        if kw.arg is None:
+            splatted |= _dict_keys(kw.value, named)
+    explicit = {kw.arg for kw in call.keywords if kw.arg}
+    if name == "get_adapter":
+        platform = _const_str(call.args[0]) if call.args else _const_str(_keyword(call, "platform"))
+        if platform is None:
+            return None
+        return platform, splatted | (explicit - GET_ADAPTER_NAMED_PARAMS - {"platform"}), True
+    if name in _adapter_class_platforms():
+        return _adapter_class_platforms()[name], splatted | explicit, True
+    if name == "DatabaseConfig":
+        keys = splatted | _dict_keys(_keyword(call, "options"), named)
+        keys |= explicit - DATABASE_CONFIG_FIELDS
+        return _const_str(_keyword(call, "type")), keys, True
+    keys = _dict_keys(_keyword(call, PLATFORM_CONFIG_KEYWORD), named)
+    if not keys:
+        return None
+    return _const_str(_keyword(call, "platform")), keys, True
+
+
+def _calls_under_raises(tree: ast.Module) -> set[int]:
+    covered: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.With) and any(
+            isinstance(item.context_expr, ast.Call) and _call_name(item.context_expr) == "raises" for item in node.items
+        ):
+            covered.update(id(child) for statement in node.body for child in ast.walk(statement))
+    return covered
+
+
+def _python_hits(source: str, label: str, line_offset: int = 0) -> list[str]:
+    if not _may_use_removed_keys(source):
+        return []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    named: dict[str, set[str]] = {}
+    calls: list[ast.Call] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    named.setdefault(target.id, set()).update(_dict_keys(node.value, named))
+    candidates: list[tuple[ast.Call, list[str]]] = []
+    for call in calls:
+        found = _call_keys(call, named)
+        if found is None:
+            continue
+        platform, keys, _ = found
+        removed = sorted(keys & _removed_keys(platform))
+        if removed:
+            candidates.append((call, removed))
+    if not candidates:
+        return []
+    asserted_rejections = _calls_under_raises(tree)
+    return [
+        f"{label}:{call.lineno + line_offset}: {_call_name(call)}({key}=...)"
+        for call, removed in candidates
+        if id(call) not in asserted_rejections
+        for key in removed
+    ]
+
+
+def _notebook_hits(text: str, label: str) -> list[str]:
+    cells = json.loads(text).get("cells", [])
+    sources = ["".join(cell.get("source", [])) for cell in cells]
+    hits: list[str] = []
+    for index, source in enumerate(sources):
+        hits.extend(_text_hits(source, f"{label}[cell {index}]"))
+    code = "\n".join(
+        "\n".join(line for line in source.splitlines() if not line.lstrip().startswith(("%", "!")))
+        for source, cell in zip(sources, cells, strict=True)
+        if cell.get("cell_type") == "code"
+    )
+    hits.extend(_python_hits(code, label))
+    return hits
+
+
+def _markdown_hits(text: str, label: str) -> list[str]:
+    hits: list[str] = []
+    for match in FENCE.finditer(text):
+        offset = text.count("\n", 0, match.start()) + 1
+        body = match.group(2)
+        block_label = f"{label}"
+        hits.extend(_text_hits(body, block_label))
+        if match.group(1).lower() in {"python", "py"}:
+            hits.extend(_python_hits(body, block_label, offset))
+    return hits
+
+
+def scan_text(path: Path, text: str, label: str) -> list[str]:
+    if path.suffix == ".py":
+        return _text_hits(text, label) + _python_hits(text, label)
+    if path.suffix == ".ipynb":
+        return _notebook_hits(text, label)
+    if path.suffix == ".md":
+        return _markdown_hits(text, label)
+    return _text_hits(text, label)
+
+
+def _exclusions() -> set[str]:
+    data = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
+    return {entry["path"] for entry in data["files"]}
+
+
+def _scan_files() -> Iterator[Path]:
+    for root in SCAN_ROOTS:
+        base = ROOT / root
+        for path in sorted(base.rglob("*")):
+            if path.suffix in SCAN_SUFFIXES and path.is_file() and not SKIPPED_PARTS & set(path.parts):
+                yield path
+
+
+@lru_cache(maxsize=1)
+def _repository_hits() -> dict[str, list[str]]:
+    needles = re.compile("|".join(sorted(map(re.escape, (*_all_removed_keys(), POLARS_STREAMING_FLAG)))))
+    prefix = len(ROOT.as_posix()) + 1
+    excluded = _exclusions()
+    result: dict[str, list[str]] = {}
+    for path in _scan_files():
+        rel = path.as_posix()[prefix:]
+        if rel in excluded:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if not needles.search(text):
+            continue
+        hits = scan_text(path, text, rel)
+        if hits:
+            result[rel] = hits
+    return result
+
+
+class TestRepositoryGuard:
+    def test_no_removed_platform_options_in_tests_examples_docs_or_workflows(self):
+        offenders = [hit for hits in _repository_hits().values() for hit in hits]
+
+        assert not offenders, "removed platform options still used:\n" + "\n".join(offenders)
+
+    def test_exclusions_exist_and_are_scoped_to_removal_tests(self):
+        entries = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))["files"]
+
+        stale = [entry["path"] for entry in entries if not (ROOT / entry["path"]).is_file()]
+        assert not stale, f"stale exclusions: {stale}"
+        assert len({entry["path"] for entry in entries}) == len(entries)
+        assert all(entry.get("reason") for entry in entries)
+
+
+class TestDetection:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "benchbox run --platform snowflake --platform-option warehouse=X",
+            "benchbox run --platform snowflake:x --platform-option warehouse_size=L",
+            "benchbox run --platform clickhouse \\\n  --platform-option mode=local",
+            "benchbox run --platform-option deployment_mode=local",
+            "benchbox run --polars-streaming",
+            '["--platform", "databend", "--platform-option", "deployment_mode=cloud"]',
+        ],
+    )
+    def test_text_positives(self, text):
+        assert _text_hits(text, "x")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "benchbox run --platform snowflake --platform-option compute_resource=X",
+            "benchbox run --platform duckdb --platform-option warehouse=X",
+            "benchbox run --platform snowflake --platform-option database=X",
+        ],
+    )
+    def test_text_negatives(self, text):
+        assert not _text_hits(text, "x")
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'get_adapter("snowflake", warehouse="W")',
+            'get_adapter("snowflake", **{"warehouse_size": "L"})',
+            'SnowflakeAdapter(warehouse="W")',
+            'cfg = {"warehouse": "W"}\nget_adapter("snowflake", **cfg)',
+            'DatabaseConfig(type="snowflake", name="n", options={"warehouse": "W"})',
+            'cfg = {"warehouse_size": "S"}\nrun(platform_config=cfg)',
+            'get_adapter("clickhouse", deployment_mode="local")',
+        ],
+    )
+    def test_python_positives(self, source):
+        assert _python_hits(source, "x")
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'snowflake.connector.connect(account="a", warehouse="W")',
+            'get_adapter("duckdb", mode="dataframe")',
+            'get_adapter("snowflake", compute_resource="W", compute_size="L")',
+            'insert_rows(table, rows, mode="append")',
+            'Client(server, mode="stdio")',
+            'get_adapter("duckdb", warehouse="W")',
+            'DatabaseConfig(type="snowflake", name="n", options={"compute_resource": "W"})',
+        ],
+    )
+    def test_python_negatives(self, source):
+        assert not _python_hits(source, "x")
+
+    def test_notebook_cell_sources_are_scanned(self):
+        notebook = {
+            "cells": [
+                {"cell_type": "code", "source": ["cfg = {\n", '    "warehouse": "W",\n', "}\n"]},
+                {"cell_type": "code", "source": ['get_adapter("snowflake", **cfg)\n']},
+            ]
+        }
+
+        assert _notebook_hits(json.dumps(notebook), "nb")
+
+    def test_markdown_code_blocks_are_scanned(self):
+        doc = "text\n```bash\nbenchbox run --platform snowflake --platform-option warehouse=W\n```\n"
+
+        assert _markdown_hits(doc, "doc.md")
+        assert not _markdown_hits("prose --platform-option warehouse=W\n", "doc.md")

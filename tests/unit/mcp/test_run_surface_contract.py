@@ -78,6 +78,7 @@ EXPECTED_RUN_PARAMS = {
 RUN_SURFACE = json.loads((REPO_ROOT / "quality/mcp-run-surface.json").read_text(encoding="utf-8"))
 MCP_TO_CLI_OPTIONS = RUN_SURFACE["run_parameter_cli_options"]
 PARTIAL_CLI_SURFACES = set(RUN_SURFACE["partial_cli_surfaces"])
+REMOVED_CLI_OPTIONS = set(RUN_SURFACE["removed_cli_options"])
 
 
 def _actual_cli_options() -> set[str]:
@@ -94,6 +95,7 @@ def _omitted_cli_surfaces() -> set[str]:
     omitted = _actual_cli_options() - {option for option in MCP_TO_CLI_OPTIONS.values() if option is not None}
     omitted.update(PARTIAL_CLI_SURFACES)
     omitted.difference_update({"--help", "--help-topic"})
+    omitted.difference_update(REMOVED_CLI_OPTIONS)
     sorted_ingestion = {"--sorted-ingestion-mode", "--sorted-ingestion-method"}
     if sorted_ingestion <= omitted:
         omitted.difference_update(sorted_ingestion)
@@ -172,6 +174,10 @@ class TestMCPRunSurface:
 
     def test_omission_tiers_cover_every_omitted_cli_surface(self):
         assert set(EXPECTED_OMISSION_TIERS) == LEDGERED_CLI_SURFACES
+
+    def test_removed_cli_options_are_rejection_stubs_outside_the_ledger(self):
+        assert _actual_cli_options() >= REMOVED_CLI_OPTIONS
+        assert not REMOVED_CLI_OPTIONS & set(EXPECTED_OMISSION_TIERS)
 
     def test_omission_tiers_use_only_ratified_tiers(self):
         assert set(EXPECTED_OMISSION_TIERS.values()) <= RATIFIED_OMISSION_TIERS
