@@ -30503,7 +30503,8 @@
       "claim": null,
       "needs": [
         "datagen-lib-benchbox-integration",
-        "datagen-lib-tpcds-fractional-and-refresh"
+        "datagen-lib-tpcds-fractional-and-refresh",
+        "datagen-lib-query-integration"
       ],
       "priority": "medium-high",
       "status": "open",
