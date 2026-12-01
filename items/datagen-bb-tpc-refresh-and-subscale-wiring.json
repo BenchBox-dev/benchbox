@@ -6,6 +6,7 @@
     "PR CI runs TPC-DS parity at SF 0.01, 0.1 and 1.0 (24 tables, SHA-256 and bidirectional EXCEPT ALL on Parquet).",
     "A required check on benchbox-datagen pin changes runs TPC-H and TPC-DS parity at SF 0.01, 0.1, 1 and 10 plus result_digest.py."
   ],
+  "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
   "description": "## Problem\ndatagen-lib-benchbox-integration covers TPC-H and TPC-DS at SF >= 1. Nothing routes TPC-DS below SF 1 or TPC-H RF1/RF2 (both TPC cutover prerequisites) through the library, and the ADR's TPC-DS PR check and library-version-bump check have no owner.\n\n## Change\nWire native TPC-DS at fractional scales and the TPC-H maintenance path (library write_refresh); add the TPC-DS PR parity check and a required check on library pin changes.\n\n## Decision gates\n- If a fractional scale accepted by BenchBox (TPCDS_MIN_SUBSCALE and the registry rules) is not covered by library parity evidence, stop and report rather than widening the accepted set.\n- SF 10 parity in the pin-bump check runs under the heavy lock or on CI runners only.\n\n## Guardrails\n- BenchBox work only in a linked worktree; heavy work only through make heavy-run; never kill processes by name pattern.\n- No divergent fork of tpcgen-rs; carried patches only under the 2026-11-27 rule (<= ~200 changed lines, upstream PR, SHA pin, README entry); anything larger goes to the owner with sizes first.\n- Human commit identity, no agent attribution. Report only observed results.",
   "sessions": [
     {
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "645b9541985843438d03e2b61f064210",
       "session_id": "f712a0dbd40744a0b61814816d0ceba7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T13:56:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "09cf762d525840c1af5b8bb267e60f99",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
 }
