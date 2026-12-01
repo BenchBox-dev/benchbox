@@ -31016,6 +31016,13 @@
       "status": "done",
       "title": "Fill partitioned Parquet row groups to the configured 122,880 rows"
     },
+    "datagen-record-corrections-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Correct stale datagen records: merged library PR #16 body, tpch_skew closing note, stale tracker items"
+    },
     "datagen-released-wheel-budget-evidence": {
       "claim": null,
       "needs": [
