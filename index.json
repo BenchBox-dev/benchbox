@@ -30947,7 +30947,8 @@
       "needs": [
         "datagen-p2-ssb-versioned-migration",
         "datagen-p3-tpc-default-cutover",
-        "bundle-data-generation-hash-missing-from-corpus"
+        "bundle-data-generation-hash-missing-from-corpus",
+        "datagen-released-wheel-budget-evidence"
       ],
       "priority": "medium",
       "status": "open",
