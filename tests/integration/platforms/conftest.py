@@ -274,15 +274,15 @@ def live_firebolt_adapter(firebolt_credentials):
 
 @pytest.fixture(scope="module")
 def live_firebolt_core_adapter():
-    from benchbox.platforms.firebolt import FireboltAdapter
+    from benchbox.platforms import get_adapter
 
     host = os.getenv("FIREBOLT_CORE_HOST", "localhost")
     port = int(os.getenv("FIREBOLT_CORE_PORT", "3473"))
     skip_unless_docker_service(host, port, platform="Firebolt Core")
-    adapter = FireboltAdapter(
+    adapter = get_adapter(
+        "firebolt:core",
         url=f"http://{host}:{port}",
         database=os.getenv("FIREBOLT_CORE_DATABASE", "firebolt"),
-        deployment_mode="core",
     )
     yield adapter
 

@@ -151,8 +151,7 @@ resolve_base() {
 create_worktree() {
   branch=${BRANCH:-}
   worktree_input=${WORKTREE_PATH:-}
-  [ -n "$branch" ] || die "Usage: make worktree-create BRANCH=<branch> WORKTREE_PATH=<path> [BASE=<ref>]"
-  [ -n "$worktree_input" ] || die "Usage: make worktree-create BRANCH=<branch> WORKTREE_PATH=<path> [BASE=<ref>]"
+  [ -n "$branch" ] || die "Usage: make worktree-create BRANCH=<branch> [WORKTREE_PATH=<path>] [BASE=<ref>]"
 
   case "$branch" in
     develop|main|release) die "Refusing to create a worktree for protected branch: $branch" ;;
@@ -163,6 +162,10 @@ create_worktree() {
 
   common_dir=$(git_common_dir)
   primary_clone=$(dirname "$common_dir")
+  if [ -z "$worktree_input" ]; then
+    worktree_input=$(dirname "$primary_clone")/worktrees/$(basename "$primary_clone").wt-$(printf '%s' "$branch" | tr / -)
+  fi
+  mkdir -p "$(dirname "$worktree_input")" || die "Could not create the worktree parent directory for: $worktree_input"
   worktree_path=$(canonical_path "$worktree_input")
   creation_lock_dir=$common_dir/worktree-create.lock
   trap on_exit EXIT

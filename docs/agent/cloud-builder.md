@@ -257,9 +257,10 @@ new branches, so check out the pushed branch directly and pin the human identity
 
 ```bash
 git fetch origin <branch>
-git worktree add --track -b <branch> ../BenchBox.wt-<slug> origin/<branch>
-sh scripts/set_worktree_identity.sh ../BenchBox.wt-<slug>
-cd ../BenchBox.wt-<slug>
+WT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../worktrees/BenchBox.wt-<slug>"
+git worktree add --track -b <branch> "$WT" origin/<branch>
+sh scripts/set_worktree_identity.sh "$WT"
+cd "$WT"
 make agent-write-preflight
 ```
 

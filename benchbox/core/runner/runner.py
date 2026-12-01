@@ -1988,6 +1988,7 @@ def _ensure_data_generated(
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[bool, bool]:
+
     options = getattr(config, "options", {}) or {}
 
     native_backend = resolve_bound_backend(benchmark, options).is_native

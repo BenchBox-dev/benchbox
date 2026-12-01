@@ -105,8 +105,7 @@ independently to each member.
 1. **Create a feature worktree off `develop`.** Agents must keep the main clone read-only:
 
    ```bash
-   WORKTREE_PATH=../BenchBox.wt-feat-your-thing
-   make worktree-create BRANCH=feat/your-thing WORKTREE_PATH="$WORKTREE_PATH"
+   WORKTREE_PATH=$(make worktree-create BRANCH=feat/your-thing | sed -n 's/^WORKTREE_PATH=//p')
    cd "$WORKTREE_PATH"
    make agent-write-preflight
    uv sync --group dev

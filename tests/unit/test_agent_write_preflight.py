@@ -106,10 +106,7 @@ def test_preflight_rejects_primary_clone_without_override() -> None:
 
     assert result.returncode == 1
     assert "Refusing BenchBox write preflight in the primary clone" in result.stderr
-    assert (
-        "make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug"
-        in result.stderr
-    )
+    assert "make worktree-create BRANCH=fix/descriptive-slug\n" in result.stderr
 
 
 def test_preflight_allows_explicit_primary_clone_override(tmp_path: Path) -> None:
