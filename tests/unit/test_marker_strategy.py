@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import re
 from datetime import date
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 from tests import conftest as benchbox_conftest
 from tests.duration_policy import validate_markers
+from tests.usefulness_policy import UsefulnessAnalyzer, allowlist_errors, find_violations, parse_tree
 
 pytestmark = [
     pytest.mark.unit,
@@ -21,6 +23,7 @@ _TESTS_ROOT = _REPO_ROOT / "tests"
 _FAST_MEDIUM_DECORATOR_RE = re.compile(r"(?m)^\s*@pytest\.mark\.(fast|medium)\b")
 _SPEED_MARKERS = {"fast", "medium", "slow"}
 _E2E_QUICK_INCOMPATIBLE = {"stress", "resource_heavy", "live_integration"}
+_ASSERTION_ALLOWLIST = _REPO_ROOT / "quality" / "test-assertion-allowlist.json"
 _PERSISTENT_DATABASE_FIXTURES = {
     "basic_test_db",
     "tpch_test_db",
@@ -35,6 +38,7 @@ class _ModuleData:
         self.path = path
         self.text = path.read_text(encoding="utf-8")
         tree = ast.parse(self.text)
+        self.tree = tree
         self.has_real_tests = _has_real_tests(tree)
         self.top_level_markers = _pytestmark_assignment_names(tree.body)
         self.test_marker_sets_with_fixtures: list[tuple[str, set[str], set[str]]] = []
@@ -255,3 +259,27 @@ def test_starrocks_resource_heavy_smoke_stays_in_integration_smoke_lane():
 
     assert path.exists()
     assert "platform_smoke" in _top_level_marker_names(path)
+
+
+def discover_usefulness_violations() -> set[tuple[str, str]]:
+    cache = _get_module_cache()
+
+    def load_tree(path: Path) -> ast.Module | None:
+        data = cache.get(path)
+        return data.tree if data is not None else parse_tree(path)
+
+    analyzer = UsefulnessAnalyzer(_REPO_ROOT, load_tree)
+    found: set[tuple[str, str]] = set()
+    for path, data in cache.items():
+        found.update(find_violations(path, data.tree, analyzer, _REPO_ROOT))
+    return found
+
+
+def test_tests_are_not_assertion_free_or_tautological_beyond_the_allowlist():
+    entries = json.loads(_ASSERTION_ALLOWLIST.read_text(encoding="utf-8"))["tests"]
+
+    errors = allowlist_errors(
+        discover_usefulness_violations(), entries, date.today(), _ASSERTION_ALLOWLIST.relative_to(_REPO_ROOT).as_posix()
+    )
+
+    assert not errors, "\n".join(errors[:50]) + (f"\n... {len(errors) - 50} more" if len(errors) > 50 else "")

@@ -707,6 +707,15 @@ Global test configuration including:
 4. **Handle resources**: Ensure proper cleanup of temporary files and connections
 5. **Performance awareness**: Use performance markers for resource-intensive tests
 
+### Assertion Usefulness Rule
+
+`tests/unit/test_marker_strategy.py` scans every test function under `tests/` and blocks two shapes (helpers in `tests/usefulness_policy.py`):
+
+- **S1, assertion-free**: no `assert`, `pytest.raises/warns/fail/deprecated_call`, `raise AssertionError`, or call whose name contains `assert` or starts with `check`, `verify`, `validate`, `ensure`, `expect` or `require`. Same-module functions, `self.` methods and functions imported from `tests.*` are followed up to four calls deep.
+- **S2, tautology**: `assert True` or another non-empty literal, `X or <truthy constant>`, identical call-free operands under `==`, `is`, `>=`, `<=`, `len(x) >= 0`, `isinstance(C(...), C)`, `C(...) is not None`, and a test whose only assertions are `x is not None`, `isinstance(x, C)` or bare `x` for an `x = C(...)` that is its only binding of `x`. Identical operands that contain calls (determinism and caching checks) are not flagged.
+
+Fix the test by asserting the outcome. Violations that predate the rule are listed in `quality/test-assertion-allowlist.json` (`name` as `path::Class::func`, `rule`, `owner`, `rationale`, optional `expiry`). Only those entries, carrying the standard inventory rationale, may omit `expiry`; any new entry needs an `expiry` and a specific rationale. The check also fails on stale entries, so delete an entry when its test is fixed.
+
 ### Faking External Effects and the Network Guard
 
 Fake external effects at a boundary the code under test owns: an injectable
