@@ -347,6 +347,7 @@ def _build_benchmark_summaries(
                 throughput_at_size=entry.throughput_at_size,
                 qphh_at_size=entry.qphh_at_size,
                 qphds_at_size=entry.qphds_at_size,
+                tpc_di_rps=entry.tpc_di_rps,
                 load_scope=entry.load_scope,
                 transactional_steps=entry.transactional_steps,
                 display_geomean_ms=entry.display_geomean_ms,
