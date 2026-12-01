@@ -121,6 +121,48 @@ def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
     assert captured["written"] is True
 
 
+def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists(monkeypatch, tmp_path):
+    source_file = tmp_path / "title.parquet"
+    source_file.write_text("parquet")
+    output_dir = tmp_path / "title_delta"
+    output_dir.mkdir()
+    manifest = ManifestV2(
+        benchmark="joinorder",
+        scale_factor=1.0,
+        tables={
+            "title": TableFormats(
+                formats={
+                    "delta": [ConvertedFileEntry(path="title_delta", size_bytes=0, row_count=3)],
+                    "parquet": [ConvertedFileEntry(path="title.parquet", size_bytes=7, row_count=3)],
+                }
+            )
+        },
+        format_preference=["delta", "parquet"],
+    )
+    sources: list[list[Path]] = []
+
+    class _RecordingConverter(_FakeConverter):
+        def convert(self, source_files, table_name, schema, options):
+            sources.append(list(source_files))
+            return super().convert(source_files, table_name, schema, options)
+
+    orchestrator = FormatConversionOrchestrator()
+    orchestrator._converters = {"delta": _RecordingConverter(output_dir)}
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(conv_module, "write_manifest", lambda *_args: None)
+
+    results = orchestrator.convert_benchmark_tables(
+        manifest_path=tmp_path / "_datagen_manifest.json",
+        output_dir=tmp_path,
+        target_format="delta",
+        schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        options=ConversionOptions(compression="snappy"),
+    )
+
+    assert "title" in results
+    assert sources == [[source_file]]
+
+
 def test_format_preference_moves_existing_format_to_position_zero(tmp_path):
     orchestrator = FormatConversionOrchestrator()
     manifest = _build_manifest_with_tbl()

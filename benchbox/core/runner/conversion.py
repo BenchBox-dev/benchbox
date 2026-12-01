@@ -285,7 +285,7 @@ class FormatConversionOrchestrator:
             return None, []
 
         formats = {name.lower(): files for name, files in table_formats.formats.items()}
-        for name in (*_DELIMITED_SOURCE_FORMATS, target_format, "parquet"):
+        for name in (*_DELIMITED_SOURCE_FORMATS, "parquet", target_format):
             if name is not None and name in formats:
                 logger.info(f"Using {name} files as source for {table_name}")
                 return name, sorted(formats[name], key=_chunk_order_key)
