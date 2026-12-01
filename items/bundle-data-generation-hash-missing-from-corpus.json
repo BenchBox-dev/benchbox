@@ -2,10 +2,11 @@
   "acceptance": [
     "A written list of the generation paths that skip the hash, each with a reproducing command or test.",
     "Each path either records the hash or has a documented reason it cannot, with a test that fails before the fix.",
-    "A fresh DuckDB and a fresh Spark run each export a non-null data_generation_hash."
+    "A fresh DuckDB and a fresh Spark run each export a non-null data_generation_hash.",
+    "The fix is merged to develop through make pr-arm with a hosted review verdict on its head; the PR URL is in context."
   ],
   "context": "Counts from the corpus under results-data at the time of the throughput corpus work. Re-count before starting.\n\n2026-12-01: fix is local on fix/datagen-hash-corpus (worktree ~/Developer/worktrees/BenchBox.wt-fix-datagen-hash-corpus, head a45fc5130f, 12 commits, unpushed). A real local Spark SSB run exported a 64-hex data_generation_hash (test_fresh_spark_ssb_exports_data_generation_hash, run under make heavy-run). make pr-open refused because the tree has no preflight receipt; the preflight on 2026-12-01 was refused for memory pressure. Next: preflight under the lock, pr-open, hosted review, pr-arm. Does not wait for #4559.",
-  "description": "Most corpus bundles lack benchmark.data_generation_hash: 82 of 90 DuckDB bundles and every Spark bundle (counted 2026-10-08). The hash is set from the generation manifest at benchbox/core/runner/runner.py:461 and exported at benchbox/core/results/schema.py:488 only when not None. Provenance comparison in benchbox/core/results/exporter.py:1025-1038 therefore cannot compare these runs. Find which generation paths (cached data, platform-side generation, load-only, Spark) leave the manifest without data_generation_identity_hash or base_constants_hash, and fix them.",
+  "description": "Most corpus bundles lack benchmark.data_generation_hash: 82 of 90 DuckDB bundles and every Spark bundle (counted 2026-10-08). The hash is set from the generation manifest at benchbox/core/runner/runner.py:461 and exported at benchbox/core/results/schema.py:488 only when not None. Provenance comparison in benchbox/core/results/exporter.py:1025-1038 therefore cannot compare these runs. Find which generation paths (cached data, platform-side generation, load-only, Spark) leave the manifest without data_generation_identity_hash or base_constants_hash, and fix them.\n\n## Decision gates\n- Merge waits for ci-fast-duration-baseline-unblock-20261201 only because the duration gate blocks every PR; opening the PR does not wait.\n- If a generation path cannot produce the hash without changing data, stop and report.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
     {
       "actor": "mcp:claude-code:joe@joe-mac-mini.local:2078d44d78bfbb5aca3865ea",
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e0e94a3f89ce45f99c77b4f75041f1de",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T14:04:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "21bb83aeef9a40c1acaeee2a93111494",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
