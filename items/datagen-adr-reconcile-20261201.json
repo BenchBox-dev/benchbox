@@ -1,8 +1,10 @@
 {
   "acceptance": [
-    "The ADR on develop states each 2026-12-01 decision with its date, and decision 6 no longer names pvm-p1 or pvm-p2.",
+    "ADR decision 6 states that SSB waits only for crr-c2-row-count-references-tpc-and-ssb and not for publication work, and that published SSB results are re-baselined once after the switch; every 2026-12-01 decision appears with its date.",
     "The ADR states the TPC-H scale range where native output differs from dbgen and that cache sharing with legacy output is limited to proven byte-identical scales; the budget table is byte-for-byte unchanged (diff shown in the PR).",
-    "The PR merged with a hosted review verdict on its head and passes docs validation."
+    "The PR merged with a hosted review verdict on its head and passes docs validation.",
+    "The quiet-host rule (heavy-work lock, 5-minute load < 3.0 at start, load recorded), the Linux x86-64 hosted-runner rule and the carried-patch table (tpcdsgen upstream #677, tpchgen upstream #679) appear in the ADR.",
+    "A hosted review verdict covers the full ADR text, not only this diff, or the owner records that the four earlier unreviewed revisions (#4540, #4545, #4556, #4575) stand."
   ],
   "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
   "description": "## Problem\ndocs/internal/adr/adr-benchbox-datagen.md on develop disagrees with decisions and facts: decision 6 still makes SSB wait for the Polars publication items; 'quiet host' and the Linux host are undefined; the ADR and the integration item say native TPC-H is byte-identical at every scale although the carried supplier-bridge patch (tpchgen fork 12a75b68, upstream PR #679) changes fractional scales from 0.0102 to below 0.0241; the library review exception (2026-11-27 decision 9) ended on 2026-12-01; ADR revisions #4540, #4545, #4556 and #4575 merged without a hosted review.\n\n## Change\nOne docs PR to the ADR: SSB order (waits only for crr-c2), quiet-host rule, Linux x86-64 rule, library merge rule, the byte-identity exception with its scale range and cache-sharing limit, and the carried-patch table. No budget number changes.\n\n## Decision gates\n- Text records owner decisions only; any wording that would loosen a gate beyond the recorded decision stops for the owner.\n- The PR waits for a hosted review verdict; it is not merged on agent review.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
@@ -13,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1adb78c962bb4fc2b93a466e39a312fc",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T14:05:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "af45e51ecc2d433bbad9fb9dc6df2585",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
