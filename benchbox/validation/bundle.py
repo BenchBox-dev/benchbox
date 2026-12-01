@@ -1364,6 +1364,22 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
         vr.error(problem)
 
 
+def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
+    benchmark = data.get("benchmark")
+    if not isinstance(benchmark, dict) or normalize_tpc_benchmark_id(benchmark.get("id")) != TPCDI_BENCHMARK_ID:
+        return
+    for problem in _corpus_rule.tpcdi_evidence_problems(data):
+        vr.error(problem)
+    if not _corpus_rule.tpcdi_open():
+        vr.error(TPCDI_BUNDLE_REFUSAL)
+
+
+def _tpcdi_evidence_refusal(facts: Any) -> bool:
+    return normalize_tpc_benchmark_id(facts.benchmark) == TPCDI_BENCHMARK_ID and (
+        bool(facts.tpcdi_problems) or not _corpus_rule.tpcdi_open()
+    )
+
+
 def _validate_benchmark_section(benchmark: Any, vr: ValidationResult) -> None:
     if not isinstance(benchmark, dict):
         vr.error("'benchmark' must be a dict")
@@ -1371,9 +1387,6 @@ def _validate_benchmark_section(benchmark: Any, vr: ValidationResult) -> None:
     missing_bm = REQUIRED_BENCHMARK_KEYS - set(benchmark.keys())
     if missing_bm:
         vr.error(f"Missing keys in 'benchmark': {sorted(missing_bm)}")
-
-    if normalize_tpc_benchmark_id(benchmark.get("id")) == TPCDI_BENCHMARK_ID:
-        vr.error(TPCDI_BUNDLE_REFUSAL)
 
     bm_id = benchmark.get("id", "")
     if isinstance(bm_id, str) and bm_id and _corpus_rule.normalize_benchmark_id(bm_id) not in KNOWN_BENCHMARKS:
@@ -1806,6 +1819,8 @@ def _validate_compliance_section(
     facts = _corpus_rule.facts_from_result(data)
     outcome = _corpus_rule.derive_outcome(facts)
     refusal = _corpus_rule.public_refusal_for_facts(facts)
+    if _tpcdi_evidence_refusal(facts):
+        return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:
@@ -1823,7 +1838,10 @@ def _validate_compliance_section(
         else:
             vr.error(f"result admission is refused: {refusal}")
         return
-    if outcome.class_name == _corpus_rule.CLASS_NONSTANDARD_SCALE:
+    if (
+        outcome.class_name == _corpus_rule.CLASS_NONSTANDARD_SCALE
+        or _corpus_rule.NONSTANDARD_SCALE_LABEL in outcome.labels
+    ):
         vr.warn(
             f"nonstandard-scale: scale_factor={scale_factor!r} is not a standard scale for "
             f"benchmark {benchmark_id!r}; the bundle is accepted and not ranked ({'; '.join(outcome.labels)})"
@@ -3115,7 +3133,7 @@ def _validate_execution_consistency(
         else "summary.validation='passed'"
     )
     if status == PUBLIC_CLEAN_VALIDATION_STATUS and not allow_partial_validation:
-        if not has_row_count_evidence(data.get("queries")):
+        if _bundle_benchmark_id(data) != TPCDI_BENCHMARK_ID and not has_row_count_evidence(data.get("queries")):
             vr.error(
                 "summary.validation='passed' requires per-query row-count evidence "
                 "(a measurement query with row_count_validation.status='PASSED' and none unvalidated); "
@@ -3238,6 +3256,7 @@ def _validate_bundle(
     _validate_version(version, vr)
     _validate_run_section(data.get("run", {}), vr)
     _validate_benchmark_section(data.get("benchmark", {}), vr)
+    _validate_tpcdi_evidence(data, vr)
     _validate_compliance_section(
         data,
         vr,
