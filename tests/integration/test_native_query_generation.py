@@ -549,3 +549,32 @@ def test_recorded_bundle_parameters_replay_through_the_library(
     else:
         assert entry["seed"] is not None
         assert replay_tpcds(dsqgen, entry) == 99 * entry["streams"]
+
+
+@pytest.mark.parametrize(("benchmark", "scale"), [("tpch", "0.01"), ("tpcds", "1")])
+def test_native_datagen_command_runs_without_any_query_generator(
+    benchmark: str, scale: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a query generator was constructed by benchbox datagen")
+
+    for target in (
+        "benchbox.core.tpch.queries.QGenBinary",
+        "benchbox.core.tpcds.queries.DSQGenBinary",
+        "benchbox.core.tpch.native_qgen.NativeQGen",
+        "benchbox.core.tpcds.native_dsqgen.NativeDSQGen",
+    ):
+        monkeypatch.setattr(target, refuse)
+
+    output = tmp_path / benchmark
+    result = CliRunner().invoke(
+        cli,
+        ["datagen", "--benchmark", benchmark, "--scale", scale, "--datagen-backend", "native", "--output", str(output)],
+    )
+    assert result.exit_code == 0, result.output
+    manifest = json.loads((output / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == "benchbox-datagen"
