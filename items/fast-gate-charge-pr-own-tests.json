@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    "Replaying verify on the downloaded fast-junit artifacts of #4559 and #4579 with their base and head IDs gives pass; #4559 shows 48 added tests and about 2.2 s",
+    "tests/unit/scripts/test_verify_fast_duration.py and test_build_fast_duration_baseline.py cover: rename pair, parametrization growth, marker move fast->medium and medium->fast, collected ID without junit (reported, charged 0), test merged by another PR not charged",
+    "The base-collect job finishes in under 5 minutes and is not on the PR critical path (its needs do not delay core)",
+    "No PR is blocked by the bucket or budget rules (they report would-block only); the ratio rule and the 95% coverage check still block",
+    "docs/internal/nightly-t3.md Fast-test duration policy describes the new attribution; the noise claim is corrected",
+    "PR merged with a benchbox-oracle success review"
+  ],
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "description": "The PR gate projects the fast-tier total as baseline time of shared tests plus PR time of every test absent from the committed baseline, so tests other PRs merged since the last refresh are charged to every PR (#4579 and #4559 were blocked while adding ~0 s). Replace it: collect fast IDs at the PR merge commit and at its first parent in a new collect-fast-tier-base-ids job; added = head - base, removed = base - head, moved tests paired by the suffix after the first ::. Delete projected_sum_seconds/over_ceiling from the verdict, VERIFY_NEW_TEST_ALLOWANCE_SECONDS and NEW_TEST_NOTE. Compute the per-test bucket (added test > 1.0 s), net budget (added minus removed baseline p50 > 5 s) as would-block only. Use the collection-time normalizer K when the manifest carries reference_collection_seconds, else calibration. Ratio rule unchanged. Correct the docs claim that runner noise cannot move the projection. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "links": [
+    "scripts/build_fast_duration_baseline.py",
+    ".github/workflows/ci.yml",
+    "docs/internal/nightly-t3.md",
+    "issue: #4579",
+    "issue: #4559"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:36:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "84aad1397ba313e9da2394619d499c31",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}
