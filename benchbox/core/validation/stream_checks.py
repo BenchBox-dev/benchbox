@@ -29,6 +29,8 @@ from benchbox.core.results.query_status import (
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
 )
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.query_generation import NATIVE_WRAPPED_TPCDS_QUERIES
 
 CHECK_EXACT = "exact"
 CHECK_INVARIANT = "invariant"
@@ -51,6 +53,7 @@ UNESTABLISHED_DATA_STAMP = ""
 
 _generation: ContextVar[QueryGeneration | None] = ContextVar("query_generation", default=None)
 _run_data_stamp: str | Callable[[], str | None] | None = None
+_run_query_backend: BoundDatagenBackend | None = None
 
 
 def current_query_generation() -> QueryGeneration | None:
@@ -82,6 +85,27 @@ def run_data_stamp_context(stamp: str | Callable[[], str | None] | None) -> Iter
         yield
     finally:
         _run_data_stamp = previous
+
+
+@contextmanager
+def run_query_backend_context(backend: BoundDatagenBackend | None) -> Iterator[None]:
+    global _run_query_backend
+    previous = _run_query_backend
+    _run_query_backend = backend
+    try:
+        yield
+    finally:
+        _run_query_backend = previous
+
+
+def native_draw_differs_from_reference(benchmark: str, statement: str, scale: float) -> bool:
+    backend = _run_query_backend
+    return (
+        backend is not None
+        and backend.is_native
+        and benchmark == "tpcds"
+        and (statement, scale) in NATIVE_WRAPPED_TPCDS_QUERIES
+    )
 
 
 def canonical_benchmark(benchmark_type: str) -> str | None:
@@ -293,6 +317,16 @@ def decide_row_count(
         if data_refreshed
         else None
     )
+    if native_draw_differs_from_reference(benchmark, statement, scale):
+        return _skip(
+            statement,
+            actual_row_count,
+            generation,
+            bound,
+            REFERENCE_DATA_DIFFERS_REASON,
+            f"native query generation wraps the parameter list of query {statement!r} at scale factor {scale:g}, "
+            "so the row counts recorded from dsqgen do not apply.",
+        )
     if reference is not None and statement not in QUERY_IDS[benchmark]:
         return _result(
             statement,

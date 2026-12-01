@@ -702,3 +702,19 @@ def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> 
         allow_partial_validation=True,
     )
     assert any("undetermined" in err for err in vr.errors)
+
+
+@pytest.mark.parametrize(("query", "scale"), [("46", 1.0), ("16", 10.0), ("73", 10.0)])
+def test_wrapped_native_tpcds_draws_are_not_checked_against_dsqgen_counts(query: str, scale: float) -> None:
+    from benchbox.core.validation.stream_checks import decide_row_count, run_query_backend_context
+
+    with run_query_backend_context(BoundDatagenBackend("native", "1.0.0")):
+        native = decide_row_count("tpcds", query, 1, scale)
+        unaffected = decide_row_count("tpcds", "1", 1, scale)
+    with run_query_backend_context(BoundDatagenBackend("legacy", None)):
+        legacy = decide_row_count("tpcds", query, 1, scale)
+
+    assert native.is_valid is True
+    assert "wraps the parameter list" in (native.warning_message or "")
+    assert "wraps the parameter list" not in (unaffected.warning_message or "")
+    assert "wraps the parameter list" not in (legacy.warning_message or "")
