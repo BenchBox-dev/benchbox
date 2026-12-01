@@ -35818,6 +35818,15 @@
       "status": "done",
       "title": "Move the slowest fast-tier tests to the medium tier"
     },
+    "fast-tier-reallocate-phase1-slow-to-medium": {
+      "claim": null,
+      "needs": [
+        "fast-gate-charge-pr-own-tests"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Move fast tests over 1.0 s, with their fixture co-users, to the medium tier"
+    },
     "fast-tier-speed-up-repo-scans": {
       "claim": null,
       "needs": [],
