@@ -130,7 +130,7 @@ def test_a_false_no_reference_claim_on_a_gateway_routed_run_is_refused_under_eve
     assert (decision.allowed, decision.code) == (False, "non_clean")
 
 
-def test_tpcdi_direct_audited_result_preserves_public_admission() -> None:
+def test_tpcdi_direct_audited_result_stays_quarantined() -> None:
     from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
     query = QueryExecution(query_id="1", execution_time_ms=10.0, status="SUCCESS", run_type="measurement")
@@ -140,10 +140,10 @@ def test_tpcdi_direct_audited_result_preserves_public_admission() -> None:
         execution_phases=make_power_only_phases(query_executions=[query]),
         query_results=[query],
         validation_status="PASSED",
-        validation_details={"tpcdi_audit": {"status": "recorded"}},
+        tpcdi={"audit": {"status": "OK"}},
     )
-    assert classify_loaded_result(result) is SubmitTerminalState.submittable
-    assert publish_admission(result, "community").allowed
+    assert classify_loaded_result(result) is SubmitTerminalState.unvalidated
+    assert not publish_admission(result, "community").allowed
 
 
 def test_tpcdi_file_paths_remain_refused(tmp_path) -> None:

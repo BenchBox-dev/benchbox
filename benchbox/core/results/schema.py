@@ -598,8 +598,9 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     source_provenance = getattr(result, "flightdata_source_provenance", None)
     if source_provenance is not None:
         section["source_provenance"] = source_provenance
-    if result.tpcdi is not None:
-        section["tpcdi"] = result.tpcdi
+    tpcdi = getattr(result, "tpcdi", None)
+    if tpcdi is not None:
+        section["tpcdi"] = tpcdi
     section.update(_dataset_identity_fields(result))
     return section
 
@@ -1837,8 +1838,9 @@ def _build_tpc_metrics(result: BenchmarkResults, compliance_class: str | None) -
         if getattr(result, "qphds_unavailable", None):
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 
-    if result.benchmark_id == "tpcdi" and result.tpcdi_metrics is not None:
-        metrics.update(result.tpcdi_metrics)
+    tpcdi_metrics = getattr(result, "tpcdi_metrics", None)
+    if getattr(result, "benchmark_id", None) == "tpcdi" and tpcdi_metrics is not None:
+        metrics.update(tpcdi_metrics)
 
     if getattr(result, "test_execution_type", None) == "combined":
         components = load_scope_components(getattr(result.execution_phases, "setup", None))
