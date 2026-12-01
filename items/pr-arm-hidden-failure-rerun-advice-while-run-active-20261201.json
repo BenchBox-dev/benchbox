@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "With a hidden failure whose run is in progress, pr-arm reports waiting for that run and does not mention pr-rerun; a test proves it and fails on develop.",
+    "With a hidden failure in a completed run, pr-arm still advises pr-rerun.",
+    "The existing in-progress core-placeholder behaviour is unchanged."
+  ],
+  "context": "Filed 2026-12-01 from the landing of PR #4582. Related open item: pr-arm-advises-rerun-for-real-test-failure-20261124 (different path: real test failure).",
+  "description": "## Problem\npr-arm-rerun-contradictory-guidance-20261027 (done) made `make pr-arm` wait instead of advising `make pr-rerun` while the full CI run for a head is in progress. The 'hidden behind a newer success' path still gives that advice. On 2026-12-01, PR #4582 head 1d0a92311d: `make pr-arm WAIT=120` refused with 'required check explorer | results-data | docs | tooling suite 126294456961 failure (run 46696156472) is hidden behind a newer success; the merge rollup still counts it, so run make pr-rerun'. `make pr-rerun PR=4582` then failed: 'run 46696156472 cannot be rerun; This workflow is already running'. A later `make pr-arm WAIT=120` armed the PR once full run 46696157785 completed, without any rerun, and it merged. The advice sent the operator to a command that could not work.\n\n## Change\nIn the hidden-failure path of `scripts/pr_arm.py`, check whether the run holding the hidden failure, or the head's full CI run, is still in progress. If so, report 'waiting for run <id>' and keep waiting within the existing WAIT budget, as the in-progress core path does. Keep the rerun advice for a completed run whose failure is still counted.\n\n## Decision gates\n- The wait stays inside the existing pr-arm WAIT budget; a longer bound needs the owner.\n- No change to required checks or rulesets.\n\n## Verification rubric\nPass when tests in tests/unit/scripts/test_pr_arm.py, failing on develop and passing after, cover: a hidden failure in an in-progress run (waits, no pr-rerun advice); a hidden failure in a completed run (pr-rerun advice); and the existing in-progress core-placeholder case still waits.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create` (now under `~/Developer/worktrees/`); never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`. `make pr-rerun` only for a job the runner cancelled or never ran, or a slow-runner duration verdict; never to re-roll a failed test.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Never stop, signal or delete another session's process, worktree, VM or run directory.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Report only what merged and what was verified, with run ids and heads.",
+  "links": [
+    "scripts/pr_arm.py",
+    "scripts/pr_rerun.py",
+    "pr-arm-rerun-contradictory-guidance-20261027",
+    "https://github.com/BenchBox-dev/benchbox/pull/4582"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0f03d7f84eef5bc67fcf2c51",
+      "at": "2026-12-01T17:55:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b888d6c1e7bb75f52b242bf38f1c42de",
+      "session_id": "6eea49870d524551b5b5f6dbc4524650"
+    }
+  ]
+}

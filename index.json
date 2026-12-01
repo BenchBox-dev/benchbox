@@ -44340,6 +44340,13 @@
       "status": "done",
       "title": "pr-arm and pr-open end a wait on a transient GitHub failure (rate limit, 5xx, network timeout) instead of backing off within WAIT"
     },
+    "pr-arm-hidden-failure-rerun-advice-while-run-active-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make pr-arm stop advising make pr-rerun for a hidden earlier failure while that CI run is still in progress"
+    },
     "pr-arm-hold-message-reads-as-refusal-20261028": {
       "claim": null,
       "needs": [],
