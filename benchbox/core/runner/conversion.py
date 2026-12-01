@@ -86,7 +86,7 @@ class FormatConversionOrchestrator:
                     if base_options.validate_row_count:
                         expected_rows = base_options.expected_row_count
                         if expected_rows is None:
-                            expected_rows = self._get_source_row_count(manifest, table_name)
+                            expected_rows = _recorded_row_total(source_entries)
                         self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
@@ -362,3 +362,10 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
+
+
+def _recorded_row_total(entries: list[Any]) -> int | None:
+    counts = [getattr(entry, "row_count", None) for entry in entries]
+    if not counts or any(not isinstance(rc, int) or isinstance(rc, bool) or rc < 0 for rc in counts):
+        return None
+    return sum(counts)
