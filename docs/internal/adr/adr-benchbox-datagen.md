@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26 and 2026-11-29. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29 and 2026-12-01. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -23,7 +23,11 @@ the library as well (decision 8). This supersedes the 2026-11-20 decision
 `dsqgen` is a hard external dependency. The 2026-11-29 revision reconciles the
 `tpch_skew` design and memory budget, bounded-writer rules, synthetic
 acceptance criteria, unsupported-option and `--official` rejection rules, and
-the cross-reference to the recorded TPC distribution decision.
+the cross-reference to the recorded TPC distribution decision. The 2026-12-01
+revision records the owner's decisions of that day: the SSB order (decision
+6), the measurement hosts for the performance gate, the merge rule for library
+pull requests (decision 2), and the TPC-H scales where native output differs
+from `dbgen` because of a carried patch (decisions 2 and 5).
 
 ## Context
 
@@ -200,6 +204,18 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      lets the caller supply per-table row counts (`tpcgen-rs` pull request
      677), and are byte-identical before the TPC cutover, as are TPC-H
      `RF1`/`RF2`.
+   - **Carried patches in use (2026-12-01):**
+
+     | Crate | Fork commit | Upstream | Effect |
+     | :--- | :--- | :--- | :--- |
+     | `tpcdsgen`, `tpcdsgen-arrow` | `BenchBox-dev/tpcgen-rs` `b4b072b` | pull request 677 | Caller-supplied scaling for TPC-DS `SF < 1.0`; output byte-identical to patched `dsdgen`. |
+     | `tpchgen`, `tpchgen-arrow` | `BenchBox-dev/tpcgen-rs` `12a75b68` | pull request 679, issue 678 | Keeps four distinct suppliers per part at fractional scales. TPC-H output differs from `dbgen` for `0.0102 <= SF < 0.0241`; `dbgen` itself repeats a supplier there. |
+
+   - **Library merge rule (owner decision 2026-12-01):** the interim rule of
+     2026-11-27, under which library pull requests merged on green CI and an
+     independent agent review, has ended. No `benchbox-datagen` pull request
+     merges until the hosted review gate posts verdicts on that repository;
+     the first gated review covers the released code.
    - TPC-DS `-update` refresh sets have no upstream counterpart. They are
      BenchBox's own generators in the library, byte-identical to `dsdgen`,
      and are required before the C toolchain is removed (decision 7), not
@@ -379,7 +395,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      - For **byte-identical delimited TPC output** (`tpch` and `tpcds` at every
        verified scale), hash content/schema identity rather than the backend
        name so `dbgen`/`dsdgen` and `benchbox-datagen` delimited datasets share
-       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes.
+       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes. Sharing
+       is limited to the scales verified byte-identical for that library
+       version. Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
+       (see the carried-patch table), so it gets a backend-specific identity
+       hash and its own directory.
      - For **non-identical outputs** (any Parquet writer/row-group change,
        library-written Parquet, or any rewritten SSB or synthetic generator),
        include per-benchmark generator version, Parquet writer/row-group
@@ -394,8 +414,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      that benchmark's generator version, passes the acceptance gate below,
      and freezes golden per-table SHA-256 hashes and expected row counts.
    - `ssb` replaces `random.Random(42)` and `SSB_EXPECTED_ROW_COUNTS` under
-     the same rules, after active SSB reference-count and publication work
-     finishes, and requires exact DuckDB and DataFusion agreement across all
+     the same rules, after the SSB row-count references
+     (`crr-c2-row-count-references-tpc-and-ssb`) land. It does not wait for
+     the Polars SSB publication work (owner decision 2026-12-01): published
+     SSB results are re-baselined once after the switch. It
+     requires exact DuckDB and DataFusion agreement across all
      13 SSB queries at SF 0.01, 0.1, 1.0 and 10.0. Its table row counts
      follow the SSB specification (`part` is 200,000 x floor(1 + log2 SF),
      `date` has 2,556 rows), not the legacy generator.
@@ -534,12 +557,25 @@ every supported platform:
   is approved to stay within the peak-RSS budgets provided it does not change
   output values, schema, the 122,880-row Parquet row-group layout, or writer
   provenance (`benchbox-datagen-<major>`). Owned and run by the PR author on
-  the maintainer host via `make heavy-run` (macOS arm64) and on the Linux
-  CI/agent runner for PRs touching the streaming converter, the
+  the hosts defined below, for PRs touching the streaming converter, the
   `benchbox-datagen` pin or backend integration, with raw medians recorded in
   the PR body. A miss fails the gate and is reported to the owner with its
   measurements. It never justifies changing output values, schema, row-group
   layout or the Parquet writer to meet a budget.
+  - **Hosts (owner decision 2026-12-01).** macOS arm64 is the maintainer
+    host. A run counts as quiet-host evidence when it runs under the
+    heavy-work lock (`make heavy-run`) and the 5-minute load average is below
+    3.0 when it starts; load before and after is recorded. Linux x86_64 is the
+    standard GitHub-hosted `ubuntu-latest` runner, measured on the released
+    wheel by a manually dispatched workflow in this repository.
+  - **What is measured.** Budgets are measured on the released wheel through
+    the Python `write_tables` path, in a fresh process per run, at default
+    threads. Standalone drivers and development builds are diagnostics only.
+  - **Linux wall time.** Memory budgets are strict on both hosts. The Linux
+    runner has fewer cores than the maintainer host, so a Linux miss on wall
+    time alone is recorded in the PR and does not block an opt-in backend PR;
+    it blocks that benchmark's default switch until the owner decides. This
+    is not a waiver: the measurement and the decision are both recorded.
 
 ## Consequences
 
