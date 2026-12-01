@@ -285,8 +285,8 @@ def record_refresh_applied(connection: Any) -> None:
     recorder = getattr(getattr(connection, "platform_adapter", None), "record_refresh_applied", None)
     if not callable(recorder):
         raise RuntimeError(
-            "Refresh functions and data maintenance need a connection that carries its platform adapter so the "
-            "refresh marker can be recorded; the database would otherwise be reused after it was changed"
+            "TPC-H refresh functions need a connection that carries its platform adapter so the refresh marker can "
+            "be recorded; the database would otherwise be reused after it was changed"
         )
     recorder(getattr(connection, "connection", connection))
 
