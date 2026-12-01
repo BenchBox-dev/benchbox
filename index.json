@@ -61407,6 +61407,13 @@
       "status": "done",
       "title": "Worktree lifecycle tooling has no way to remove a worktree whose branch never had a pull request"
     },
+    "worktree-location-straggler-audit-20261215": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Check whether new worktrees still appear outside ~/Developer/worktrees and decide whether worktree-create should refuse them"
+    },
     "worktree-maintenance-bossmode-adapter": {
       "claim": null,
       "needs": [

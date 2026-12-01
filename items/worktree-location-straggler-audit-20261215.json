@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A list of worktrees created after 2026-12-01T17:30Z outside ~/Developer/worktrees is recorded, even if empty.",
+    "The owner's decision on adding a refusal is recorded.",
+    "If a refusal ships, tests prove it refuses outside paths, accepts the default and an explicit override, and existing worktree tests pass unchanged."
+  ],
+  "context": "Filed 2026-12-01. Deferred refusal recorded in the adversarial review of the worktree-relocation plan on 2026-11-28.",
+  "description": "## Problem\nPR #4582 made the shared folder the default for `make worktree-create`, the batch tools and the trunk revert tool, but an explicit `WORKTREE_PATH` may still point anywhere. Repositories without worktree tooling (benchbox-site, benchbox-datagen, skill-sync-skills, theseus and others) rely only on a sentence in the owner's global agent guide. A refusal was deliberately left out: about ten test files call the script with temporary paths and would need an override, and the default alone may be enough.\n\n## Change\nOn or after 2026-12-15, list `~/Developer/*.wt-*` and other linked worktrees whose directory was created after 2026-12-01T17:30Z and is outside `~/Developer/worktrees/`, with the repository and, where traceable, the command or session that created it. Report the result to the owner.\n\n## Decision gates\n- If no BenchBox straggler exists, close this item with the evidence; add no refusal.\n- If BenchBox stragglers exist, the owner chooses: refuse paths outside the shared folder in `scripts/worktree_lifecycle.sh` (with an explicit override that the test suites use), or fix the specific caller.\n- Stragglers in other repositories are reported to the owner; changes there are separate items in those repositories.\n\n## Verification rubric\nPass when the list (possibly empty) is recorded with creation times, and the owner's decision is recorded. If a refusal is implemented: a test shows `make worktree-create` refuses a path outside the shared folder, accepts the default and the override, and the existing worktree tests still pass unchanged.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create` (now under `~/Developer/worktrees/`); never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`. `make pr-rerun` only for a job the runner cancelled or never ran, or a slow-runner duration verdict; never to re-roll a failed test.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Never stop, signal or delete another session's process, worktree, VM or run directory.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Report only what merged and what was verified, with run ids and heads.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4582",
+    "scripts/worktree_lifecycle.sh",
+    "tests/unit/scripts/test_worktree_create_base.py"
+  ],
+  "not_before": "2026-12-15T00:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0f03d7f84eef5bc67fcf2c51",
+      "at": "2026-12-01T17:54:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f83fb5dafb16130eff9b4ada1a83f439",
+      "session_id": "6eea49870d524551b5b5f6dbc4524650"
+    }
+  ]
+}
