@@ -25481,10 +25481,15 @@
       "title": "Check the scheduled fast-tier baseline refresh still lands now that its paths are soundness paths"
     },
     "ci-fast-duration-baseline-unblock-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T19:35:40Z",
+        "generation": "7d0eddc7c9ee4844b6cb6ab4ab09808d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Land the fast-tier duration baseline refresh so BenchBox pull requests can pass the duration gate"
     },
     "ci-fast-duration-gate-blocking-20261025": {
