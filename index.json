@@ -30559,9 +30559,9 @@
     },
     "datagen-decision-tpc-derived-code-licensing": {
       "claim": {
-        "expires_at": "2026-12-02T14:17:46Z",
-        "generation": "c6dbf6ead19d4d4096d0126b56df5d44",
-        "renewals": 1,
+        "expires_at": "2026-12-02T14:18:08Z",
+        "generation": "8bccba134e1947d9b1a0c63a4d1b07ef",
+        "renewals": 2,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
       },
       "needs": [],
