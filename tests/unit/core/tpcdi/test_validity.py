@@ -5,13 +5,13 @@ from datetime import datetime
 import pytest
 
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult
+from benchbox.core.tpcdi.metric import reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.validity import (
     INCREMENTAL_LIMIT_SECONDS,
     combined_status,
     evaluate_validity,
     incremental_timings,
-    reported_seconds,
 )
 from benchbox.core.tpcdi.visibility import (
     AUDIT_TRIGGER,

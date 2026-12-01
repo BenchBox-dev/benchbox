@@ -31,10 +31,12 @@ from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema_policy import (
     LOADER_SCHEMA_POLICY,
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
+    TPCDI_METRIC_KEYS,
     is_loader_supported_result_schema,
     result_schema_version_value,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
+    supports_tpcdi_block,
 )
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
@@ -180,6 +182,8 @@ def reconstruct_benchmark_results(
     _validate_versioned_query_extensions(data)
     run_section = data.get("run", {})
     benchmark_section = data.get("benchmark", {})
+    if "tpcdi" in benchmark_section and not supports_tpcdi_block(result_schema_version_value(data)):
+        raise ResultLoadError("benchmark.tpcdi requires schema version 2.7 or later")
     platform_section = data.get("platform", {})
     summary_section = data.get("summary", {})
     execution_section = data.get("execution", {})
@@ -190,6 +194,11 @@ def reconstruct_benchmark_results(
 
     timing = _extract_timing_metrics(summary_section)
     tpc = _extract_tpc_metrics(summary_section)
+    tpcdi = benchmark_section.get("tpcdi")
+    metrics = summary_section.get("tpc_metrics")
+    tpcdi_metrics = (
+        {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics} if isinstance(metrics, dict) else {}
+    )
     platform_info = _extract_platform_info(platform_section)
     config_section = data.get("config", {})
     if result_schema_version_value(data) in ("2.0", "2.1", "2.2") and not platform_info.get("variant"):
@@ -286,6 +295,8 @@ def reconstruct_benchmark_results(
         data_generation_seed=_coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         power_stream_policy=_coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
+        tpcdi=tpcdi if isinstance(tpcdi, dict) else None,
+        tpcdi_metrics=tpcdi_metrics or None,
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),

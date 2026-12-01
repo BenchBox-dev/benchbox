@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def test_exit_code_fails_every_cli_failure_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str, exit_code: int
 ) -> None:
-    summary = {"validation_status": status, "validation_details": {"tpcdi_audit": {"tests": []}}}
+    summary = {"validation_status": status, "tpcdi": None}
     monkeypatch.setattr(run_phases, "run", lambda args: summary)
     argv = [
         "--scale-factor",

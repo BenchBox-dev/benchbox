@@ -7,7 +7,6 @@ from benchbox.core.results.status import validation_status_is_non_clean
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 
 TPCDI_BENCHMARK_ID = "tpcdi"
-TPCDI_AUDIT_BLOCK_KEY = "tpcdi_audit"
 UNAUDITED_VALIDATION_STATUS = "NOT_VALIDATED"
 LEGACY_TPCDI_NOTE = "Legacy TPC-DI result from a withdrawn workload; not validated."
 LEGACY_METADATA_KEY = "legacy_result_note"
@@ -18,14 +17,10 @@ def is_tpcdi_id(value: Any) -> bool:
     return normalize_tpc_benchmark_id(value) == TPCDI_BENCHMARK_ID
 
 
-def has_tpcdi_audit_block(validation_details: Any) -> bool:
-    return isinstance(validation_details, Mapping) and bool(validation_details.get(TPCDI_AUDIT_BLOCK_KEY))
-
-
-def audited_validation_status(benchmark_ids: Iterable[Any], validation_status: Any, validation_details: Any) -> Any:
+def audited_validation_status(benchmark_ids: Iterable[Any], validation_status: Any, _validation_details: Any) -> Any:
     if not any(is_tpcdi_id(candidate) for candidate in benchmark_ids):
         return validation_status
-    if has_tpcdi_audit_block(validation_details) or validation_status_is_non_clean(validation_status):
+    if validation_status_is_non_clean(validation_status):
         return validation_status
     return UNAUDITED_VALIDATION_STATUS
 
@@ -53,7 +48,8 @@ def mark_legacy_tpcdi_result(result: Any) -> None:
         getattr(result, "benchmark_name", None)
     ):
         return
-    if has_tpcdi_audit_block(getattr(result, "validation_details", None)):
+    block = getattr(result, "tpcdi", None)
+    if isinstance(block, Mapping) and block:
         return
     metadata = dict(getattr(result, "execution_metadata", None) or {})
     metadata[LEGACY_METADATA_KEY] = LEGACY_TPCDI_NOTE
