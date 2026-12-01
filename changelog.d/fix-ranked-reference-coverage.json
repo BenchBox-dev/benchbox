@@ -5,6 +5,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "The corpus compliance check reports ranked TPC-H, TPC-DS and SSB cohorts that lack a row-count reference."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-H and TPC-DS runs that include the maintenance phase no longer record validation as not validated: each data maintenance function now records that a row-count check does not apply to it."
     }
   ]
 }

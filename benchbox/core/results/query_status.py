@@ -17,6 +17,7 @@ WITHIN_TOLERANCE_REASON = "within tolerance"
 WITHIN_RANGE_REASON = "within range"
 PARAMETER_SENSITIVE_REASON = "parameter sensitive"
 REFERENCE_DATA_DIFFERS_REASON = "reference data differs"
+NOT_APPLICABLE_REASON = "row count not applicable"
 NO_REFERENCE_VALIDATION_STATUS = "NO_REFERENCE"
 NO_REFERENCE_REASON = "no row-count reference at this scale factor"
 NOT_VALIDATED_VALIDATION_STATUS = "NOT_VALIDATED"
@@ -29,6 +30,7 @@ DOCUMENTED_ROW_COUNT_SKIP_REASONS: tuple[str, ...] = (
     WITHIN_RANGE_REASON,
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
+    NOT_APPLICABLE_REASON,
 )
 
 
@@ -40,6 +42,16 @@ def within_range_warning(actual: int) -> str:
     return (
         f"{WITHIN_RANGE_REASON}: row count {actual} passed the accepted range check; no single reference count applies"
     )
+
+
+def maintenance_row_count_validation(rows_affected: Any) -> dict[str, Any]:
+    actual = int_or_none(rows_affected)
+    return {
+        "status": "SKIPPED",
+        "expected": None,
+        "actual": actual if actual is not None and actual >= 0 else None,
+        "warning": f"{NOT_APPLICABLE_REASON}: a data maintenance function changes data and returns no query result",
+    }
 
 
 def passed_stream_check_matches(check: str, bound: Any, actual: int | None) -> bool:
