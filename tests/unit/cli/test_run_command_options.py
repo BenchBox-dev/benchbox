@@ -90,6 +90,28 @@ class TestInvalidPhaseValidation:
 
 
 class TestOfficialModeValidation:
+    @pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
+    def test_official_mode_rejects_native_even_in_dry_run(self, benchmark_name):
+        result = CliRunner().invoke(
+            run,
+            [
+                "--official",
+                "--platform",
+                "duckdb",
+                "--benchmark",
+                benchmark_name,
+                "--scale",
+                "1",
+                "--datagen-backend",
+                "native",
+                "--dry-run",
+                "/tmp/datagen-official-dry-run",
+            ],
+            obj=_run_obj(),
+        )
+        assert result.exit_code != 0
+        assert "not supported with --official" in " ".join(result.output.split())
+
     def test_official_mode_rejects_non_compliant_scale_factor(self):
         runner = CliRunner()
         result = runner.invoke(

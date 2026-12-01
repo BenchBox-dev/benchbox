@@ -31,8 +31,8 @@ def _load():
 trunk_revert = _load()
 
 
-CURRENT_WORKTREE = "/work/BenchBox.wt-current"
-WORKTREE = str(Path(CURRENT_WORKTREE).parent / "BenchBox.wt-revert-12")
+PRIMARY_GIT_DIR = "/work/BenchBox/.git"
+WORKTREE = str(Path("/work") / "worktrees" / "BenchBox.wt-revert-12")
 
 
 class FakeRun:
@@ -56,8 +56,8 @@ class FakeRun:
             return 0, json.dumps(self.pr_view)
         if cmd[:4] == ["git", "remote", "get-url", "--push"]:
             return 0, self.origin
-        if cmd[:3] == ["git", "rev-parse", "--show-toplevel"]:
-            return 0, f"{CURRENT_WORKTREE}\n"
+        if cmd[:4] == ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]:
+            return 0, f"{PRIMARY_GIT_DIR}\n"
         if cmd[:3] == ["gh", "pr", "create"] and "gh pr create" not in self.fail:
             return 0, "https://github.com/BenchBox-dev/BenchBox/pull/99\n"
         for prefix, code in self.fail.items():
@@ -100,7 +100,7 @@ def test_builds_the_expected_worktree_revert_and_pr_commands(capsys: pytest.Capt
             trunk_revert.RUN_FIELDS,
         ],
         ["git", "remote", "get-url", "--push", "origin"],
-        ["git", "rev-parse", "--show-toplevel"],
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
         ["git", "fetch", "origin", "develop", "--quiet"],
         ["git", "merge-base", "--is-ancestor", OID, "origin/develop"],
         ["make", "worktree-create", "BRANCH=fix/revert-12", f"WORKTREE_PATH={WORKTREE}"],
