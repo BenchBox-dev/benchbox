@@ -37,6 +37,7 @@ from benchbox.utils.native_datagen import (
 logger = logging.getLogger(__name__)
 
 _DIGIT_RUN = re.compile(r"(\d+)")
+_DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
 
 
 def _chunk_order_key(entry: Any) -> list[str | int]:
@@ -90,7 +91,7 @@ class FormatConversionOrchestrator:
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
 
             source_format, source_entries = self._get_source_format_and_entries(
-                manifest, table_name, preferred_exclude=target_key
+                manifest, table_name, target_format=target_key
             )
             source_files = [output_dir / f.path for f in source_entries]
 
@@ -277,27 +278,17 @@ class FormatConversionOrchestrator:
         manifest: ManifestV2,
         table_name: str,
         *,
-        preferred_exclude: str | None = None,
+        target_format: str | None = None,
     ) -> tuple[str | None, list[Any]]:
         table_formats = manifest.tables.get(table_name)
         if not table_formats:
             return None, []
 
-        if "tbl" in table_formats.formats:
-            return "tbl", sorted(table_formats.formats["tbl"], key=_chunk_order_key)
-
-        fallback: tuple[str, list[Any]] | None = None
-        for format_name, files in table_formats.formats.items():
-            lowered = format_name.lower()
-            ordered = sorted(files, key=_chunk_order_key)
-            if preferred_exclude is None or lowered != preferred_exclude:
-                logger.info(f"Using {format_name} files as source for {table_name}")
-                return lowered, ordered
-            if fallback is None:
-                fallback = (lowered, ordered)
-
-        if fallback is not None:
-            return fallback
+        formats = {name.lower(): files for name, files in table_formats.formats.items()}
+        for name in (*_DELIMITED_SOURCE_FORMATS, target_format, "parquet"):
+            if name is not None and name in formats:
+                logger.info(f"Using {name} files as source for {table_name}")
+                return name, sorted(formats[name], key=_chunk_order_key)
         return None, []
 
     def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:

@@ -193,7 +193,8 @@ def test_source_entries_are_ordered_numerically_by_chunk_index():
     assert ordered == [f"lineitem.tbl.{index}" for index in range(1, 12)]
 
 
-def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch, tmp_path):
+@pytest.mark.parametrize("earlier_formats", [(), ("delta", "vortex")], ids=["parquet-only", "after-directory-formats"])
+def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch, tmp_path, earlier_formats):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -206,9 +207,13 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
         tables={
             "title": TableFormats(
                 formats={
+                    **{
+                        name: [ConvertedFileEntry(path=f"title_{name}", size_bytes=0, row_count=10)]
+                        for name in earlier_formats
+                    },
                     "parquet": [
                         ConvertedFileEntry(path="title.parquet", size_bytes=len(original_bytes), row_count=10),
-                    ]
+                    ],
                 }
             )
         },
