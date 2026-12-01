@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "`changed_paths` returns only the remaining changed paths when some previous paths have left the pull request, and still returns every path for a missing map, a `missing` print or a collision; unit tests pin all five cases, including a rename.",
+    "A deterministic replay from the recorded patch maps of #4562 round `1ea17f2911` and #4496 round `3528b6ce70` plans a follow-up limited to their remaining changed files.",
+    "The fix is in a Theseus release that BenchBox has promoted, and one later BenchBox follow-up round in which a file left the pull request is recorded here with its review body showing \"changes since\"."
+  ],
+  "context": "Filed 2026-12-01 from a 5-whys analysis of full re-reviews across 74 follow-up rounds in the last 60 merged BenchBox pull requests. The earlier hypothesis (the commentable-lines fallback in cli.py) fired in 0 rounds and is disproved. Companion item: theseus-patch-map-dropped-from-capped-marker-20261201.",
+  "description": "#### Problem\n`changed_paths` in `src/theseus_reviewer/protocol.py` (line 224 at `409f610`) returns every path in the pull request when any path in the previous round's patch map is no longer in the current one (`set(previous) - set(current)`). The follow-up is then planned against every file, findings anywhere count, and reviewers raise new findings on code they already passed.\n\nFiles leave a pull request through ordinary fixes, often the fix the reviewer asked for:\n- **Reverted to the base:** #4562 dropped its baseline JSON files; #4541 at `f368331b4c` removed a section of `.github/review-guidance.md` (the D6 fix), restoring it to the base. The full round that followed raised D7 and D8.\n- **Deleted after being added:** #4554, #4532 and #4496.\n- **Absorbed by a develop merge:** #4538.\n\nMeasured on the last 60 merged BenchBox pull requests (2026-12-01): 5 of 74 follow-up rounds widened for this reason.\n\n#### Change\nWhen paths have left the pull request, keep comparing the paths that remain: a remaining path is changed when its print differs from or is absent from the previous map. A path that left is not reviewable (it has no hunk) and is visible in the staged since-last-review diff. Keep the whole-pull-request fallback for a missing previous map, a `missing` print, or a collision.\n\nWhy this keeps the existing soundness: a scoped follow-up already does not count findings in a file that is unchanged since the last review, even when a modified file breaks it. A file leaving the pull request is the same kind of change as a modified one, so it adds no new class of unreviewed effect.\n\nWhen the only change since the last review is files leaving, the remaining changed set is empty; the existing rule then reviews every file. Keep that behaviour and make the round reason say so.\n\n#### Decision gates\n- If the change cannot keep the whole-pull-request fallback for a missing map, `missing` prints and collisions, stop and report.\n- Show the owner any change to what the reviewer is told about uncounted findings before it is committed.\n\n#### Guardrails\n- Work in a Theseus worktree from `origin/main`; never the primary clone, which sits at an old detached commit.\n- No change to promotion, derived, step-back, forced or DO NOT SHIP round rules.\n- Release only through the release procedure (version bump, `uv lock`, `PROVENANCE.md` row, full test suite). Merge only with a hosted SHIP and an independent SHIP on the exact head, green CI and a CLEAN branch.\n- BenchBox adopts it only by a lock-promotion pull request.\n\n#### Verification rubric\n- **Pass:** unit tests show that one remaining changed file plus one file that left yields only the remaining changed file; that a renamed file counts as changed; and that a missing map, a `missing` print and a collision still yield every path. A replay of #4562 round `1ea17f2911` and #4496 round `3528b6ce70` records plans only those rounds' remaining changed files.\n- **Fail:** any fallback case that now returns a narrower set, or a narrowed round where a still-present changed file is left out.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4541",
+    "https://github.com/BenchBox-dev/benchbox/pull/4562"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-01T23:11:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c5f97859b59a898bbe2f8f939f9b2eb0",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    }
+  ]
+}
