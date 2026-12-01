@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A unit test in tests/unit/core/results/test_row_evidence_roll_up.py: PASSED query rows plus evidence-free maintenance rows roll up to PASSED; a failed maintenance row still fails",
+    "The four failing canary test IDs pass locally (command recorded)",
+    "A TPC-H run with the maintenance phase is checked to roll up correctly (test or recorded run)",
+    "A Release Canary run on develop after merge is green (run ID recorded) and #4561 is updated",
+    "PR merged; changelog fragment added for the product fix"
+  ],
+  "context": "Guardrails: do not weaken row-count validation for non-maintenance rows.",
+  "description": "Traced on develop 263a0cae28: (1) product: Data Maintenance rows carry no row-count evidence, so _row_statuses (benchbox/core/results/query_status.py) counts them UNVALIDATED and no full-spec TPC-DS run with maintenance can be recorded official (test_official_tpcds_run_produces_a_submittable_bundle KeyError compliance_class; from #4521, kept red by #4570). Owner decision: exclude test_type maintenance rows from the row-evidence roll-up; a failed maintenance operation still fails the run (_query_row_failed unchanged). Likely also affects TPC-H runs with the maintenance phase. (2) stale test from #4521: tests/integration/test_dataframe_throughput_refresh_real.py feeds placeholder stream_results; use [{\"success\": s.success} for s in phases.throughput_test.streams]. (3) stale test from #4570: tests/unit/scripts/test_validate_submission_resource_heavy.py expects the old wording; assert \"contradicts the recorded row-count evidence: 1 failed measurement query\". Issue #4561.",
+  "links": [
+    "benchbox/core/results/query_status.py",
+    "issue: #4561"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:37:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "945b54b3263525d3d0556f21866b8a36",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}

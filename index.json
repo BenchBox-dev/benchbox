@@ -24821,6 +24821,13 @@
       "status": "open",
       "title": "Make the impacted canary tests a required check, with a rollback trigger"
     },
+    "canary-maintenance-rows-and-stale-tests": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Fix the three Release Canary failures blocking releases"
+    },
     "canary-submission-validator-drift": {
       "claim": null,
       "needs": [],
