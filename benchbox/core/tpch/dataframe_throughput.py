@@ -9,6 +9,7 @@ from benchbox.core.tpch.dataframe_refresh import DataFrameRefresher, check_refre
 from benchbox.core.tpch.parameter_extractor import get_tpch_query_extracted_parameters
 from benchbox.core.tpch.refresh import TPCHRefreshUpdateSet, TPCHRF2Baseline
 from benchbox.core.tpch.throughput_test import TPCHThroughputTest
+from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,9 @@ class DataFrameTPCHThroughputTest(TPCHThroughputTest):
         self._datagen_backend = datagen_backend
         self._qgen = qgen
         self._queries_by_stream: dict[int, dict[str, Any]] = {}
+
+    def _refresh_backend(self) -> BoundDatagenBackend:
+        return resolve_bound_backend(None, {"datagen_backend": self._datagen_backend})
 
     def _get_stream_query(self, query_id: int, stream_seed: int, stream_id: int, scale_factor: float) -> Any:
         queries = self._queries_by_stream.get(stream_id)

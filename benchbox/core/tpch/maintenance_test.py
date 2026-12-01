@@ -27,6 +27,7 @@ from benchbox.core.tpch.refresh import (
 )
 from benchbox.core.tpch.schema import LINEITEM, ORDERS
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.run_deadline import (
     TIMED_OUT_QUERY_STATUS,
     failed_query_status,
@@ -91,6 +92,7 @@ class TPCHMaintenanceTest:
         output_dir: Optional[Path] = None,
         verbose: bool = False,
         first_set: int = 1,
+        backend: Optional[BoundDatagenBackend] = None,
     ) -> None:
         if isinstance(first_set, bool) or not isinstance(first_set, int):
             raise TypeError(f"first_set must be an integer, got {type(first_set).__name__}")
@@ -101,6 +103,7 @@ class TPCHMaintenanceTest:
         self.output_dir = output_dir or Path.cwd() / "maintenance_test"
         self.verbose = verbose
         self.first_set = first_set
+        self.backend = backend
 
         self.logger = logging.getLogger(__name__)
         if verbose:
@@ -155,6 +158,7 @@ class TPCHMaintenanceTest:
                     self.first_set,
                     maintenance_pairs,
                     Path(temporary),
+                    backend=self.backend,
                 )
                 return self._run_maintenance_pairs(
                     result,
