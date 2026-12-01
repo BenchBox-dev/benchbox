@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "All tests added or changed by #4212 pass",
+    "A test proves the timed section calls execute, not sql, and RETURNING/SHOW/PRAGMA still return Arrow",
+    "Local paired run (make heavy-run, interleaved, >= 10 reps) shows per-query minimum sum within 5% of #4212 parent",
+    "The next scheduled t3:perf on any CPU model passes or is within 5% of its per-model baseline",
+    "PR merged"
+  ],
+  "context": "Guardrails: do not revert #4212 wholesale; do not rebuild the perf baseline from post-#4212 7763 nights.",
+  "description": "Owner decision: building the DuckDB relation is not query time. Restore execute(query) plus Arrow fetch inside the timer in DuckDBAdapter (benchbox/platforms/duckdb.py timed section), keeping #4212 goals: DuckDB 2.0 blocks register() and relation calls while an earlier result is unfinished, and Arrow output must still work for INSERT ... RETURNING, SHOW, PRAGMA and similar statements. Keep complete() outside the timer. Add a regression test that the timed path does not build a relation. Decide with evidence whether timing_method must change (perf-smoke doc: a timing-method change requires a new baseline).",
+  "links": [
+    "benchbox/platforms/duckdb.py",
+    "docs/internal/perf-smoke.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:37:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b4e99e7ff146f13353c2897e466ff0fe",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}
