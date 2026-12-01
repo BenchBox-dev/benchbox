@@ -12,6 +12,7 @@ from tests.usefulness_policy import (
     UsefulnessAnalyzer,
     allowlist_errors,
     find_violations,
+    inventory_size_errors,
     parse_tree,
 )
 
@@ -274,6 +275,16 @@ def test_new_entry_without_expiry_fails() -> None:
 
     assert len(errors) == 1
     assert "needs an expiry" in errors[0]
+
+
+def test_new_entry_copying_the_inventory_rationale_breaks_the_inventory_size() -> None:
+    inventory = [_entry("tests/unit/test_x.py::test_a")]
+    copied = [*inventory, _entry("tests/unit/test_x.py::test_new")]
+
+    assert inventory_size_errors(inventory, WHERE, expected=1) == []
+    errors = inventory_size_errors(copied, WHERE, expected=1)
+    assert len(errors) == 1
+    assert "only shrinks" in errors[0]
 
 
 def test_new_entry_with_future_expiry_passes_and_past_expiry_fails() -> None:

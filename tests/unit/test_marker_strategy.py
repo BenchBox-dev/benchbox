@@ -11,7 +11,13 @@ import pytest
 
 from tests import conftest as benchbox_conftest
 from tests.duration_policy import validate_markers
-from tests.usefulness_policy import UsefulnessAnalyzer, allowlist_errors, find_violations, parse_tree
+from tests.usefulness_policy import (
+    UsefulnessAnalyzer,
+    allowlist_errors,
+    find_violations,
+    inventory_size_errors,
+    parse_tree,
+)
 
 pytestmark = [
     pytest.mark.unit,
@@ -277,9 +283,9 @@ def discover_usefulness_violations() -> set[tuple[str, str]]:
 
 def test_tests_are_not_assertion_free_or_tautological_beyond_the_allowlist():
     entries = json.loads(_ASSERTION_ALLOWLIST.read_text(encoding="utf-8"))["tests"]
+    where = _ASSERTION_ALLOWLIST.relative_to(_REPO_ROOT).as_posix()
 
-    errors = allowlist_errors(
-        discover_usefulness_violations(), entries, date.today(), _ASSERTION_ALLOWLIST.relative_to(_REPO_ROOT).as_posix()
-    )
+    errors = allowlist_errors(discover_usefulness_violations(), entries, date.today(), where)
+    errors += inventory_size_errors(entries, where)
 
     assert not errors, "\n".join(errors[:50]) + (f"\n... {len(errors) - 50} more" if len(errors) > 50 else "")

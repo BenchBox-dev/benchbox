@@ -14,6 +14,7 @@ RULES = (RULE_ASSERTION_FREE, RULE_TAUTOLOGY)
 HELPER_DEPTH = 4
 OWNER = "CI maintainer"
 REQUIRED_FIELDS = ("name", "rule", "owner", "rationale")
+PRE_RULE_INVENTORY_SIZE = 254
 INVENTORY_RATIONALE = {
     RULE_ASSERTION_FREE: "assertion-free before the rule; convert to an asserted outcome",
     RULE_TAUTOLOGY: "tautological before the rule; replace with a real assertion",
@@ -363,6 +364,19 @@ def allowlist_errors(found: set[tuple[str, str]], entries: list[dict[str, Any]],
         elif date.fromisoformat(expiry) < today:
             errors.append(f"{where} entry {name} expired on {expiry}; fix the test or set a new expiry")
     return errors
+
+
+def inventory_size_errors(
+    entries: list[dict[str, Any]], where: str, expected: int = PRE_RULE_INVENTORY_SIZE
+) -> list[str]:
+    inventory = sum(1 for entry in entries if not str(entry.get("expiry", "")).strip())
+    if inventory == expected:
+        return []
+    return [
+        f"{where} has {inventory} entries without an expiry but the pre-rule inventory size is {expected}; "
+        "the inventory only shrinks, so lower PRE_RULE_INVENTORY_SIZE when you fix an entry, "
+        "and give every new entry an expiry"
+    ]
 
 
 _RULE_TEXT = {
