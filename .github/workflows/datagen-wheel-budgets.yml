@@ -13,6 +13,11 @@ on:
         type: boolean
         required: false
         default: false
+      legacy:
+        description: "Also measure the legacy generators for the same benchmarks"
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - .github/workflows/datagen-wheel-budgets.yml
@@ -152,5 +157,45 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: datagen-converter-budget-${{ github.run_id }}
+          path: out/
+          retention-days: 90
+
+  legacy:
+    name: Legacy generator baseline
+    if: ${{ github.event_name == 'pull_request' || inputs.legacy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      BENCHMARKS: ${{ inputs.benchmarks || 'tpch tpcds' }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install dependencies
+        run: uv sync --group dev
+      - name: Measure
+        run: |
+          mkdir -p out
+          {
+            echo "host_class: ${HOST_CLASS}"
+            echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
+            echo "cpus: $(nproc)"
+            echo "load_before: $(cat /proc/loadavg)"
+          } | tee out/host.txt
+          uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks "${BENCHMARKS// /,}" \
+            --scales 1.0,10.0 --repeats 3 --skip-convert --sf1-timeout 1800 --sf10-timeout 3000 --out out/legacy.json
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-legacy-baseline-${{ github.run_id }}
           path: out/
           retention-days: 90
