@@ -9,6 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox import TPCDS, TPCH
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -183,6 +184,16 @@ def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> 
         assert target.datagen_backend_version == "0.1.0"
 
 
+@pytest.mark.parametrize("benchmark_class", [TPCH, TPCDS])
+def test_binding_native_backend_rejects_official_tpc_benchmark(benchmark_class, tmp_path):
+    benchmark = benchmark_class(scale_factor=1.0, output_dir=tmp_path, official=True)
+    with pytest.raises(DatagenBackendError, match="not supported with --official"):
+        bind_datagen_backend(benchmark, "native", "0.1.0")
+
+    bind_datagen_backend(benchmark, "legacy", None)
+    assert benchmark.datagen_backend == "legacy"
+
+
 def test_native_parquet_conversion_stamps_library_writer_and_layout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -315,6 +326,20 @@ def _native_tpch_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     generator.datagen_backend = "native"
     generator.generate()
     return tmp_path / "_datagen_manifest.json"
+
+
+@pytest.mark.parametrize("validate_rows", [False, True])
+def test_native_parquet_checks_explicit_count_when_enabled(monkeypatch, tmp_path, validate_rows):
+    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
+    options = ConversionOptions(validate_row_count=validate_rows, expected_row_count=0)
+    orchestrator = FormatConversionOrchestrator()
+    if validate_rows:
+        with pytest.raises(RuntimeError, match="expected 0, found (5|25) in Parquet"):
+            orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
+        assert "parquet" not in json.loads(manifest_path.read_text(encoding="utf-8"))["formats"]
+    else:
+        results = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
+        assert {table: result.row_count for table, result in results.items()} == TPCH_ROWS
 
 
 def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

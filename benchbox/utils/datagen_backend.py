@@ -96,6 +96,13 @@ def manifest_backend_name(backend: str | None) -> str | None:
     return NATIVE_BACKEND_NAME if normalized == "native" else normalized
 
 
+def require_legacy_for_official(backend: str, *, official: bool) -> None:
+    if official and manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        raise DatagenBackendError(
+            "--datagen-backend native is not supported with --official; pass --datagen-backend legacy."
+        )
+
+
 def resolve_installed_package_version(package_name: str) -> str | None:
     try:
         return importlib.metadata.version(package_name)
@@ -202,6 +209,7 @@ def resolve_datagen_backend(
     requested: str | None = None,
     *,
     scale_factor: float | None = None,
+    official: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -209,37 +217,15 @@ def resolve_datagen_backend(
 ) -> DatagenBackendSelection:
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
 
-    if requested is None:
-        default_backend = get_default_datagen_backend(benchmark_key)
-        if default_backend == "native":
-            spec, version = _validate_native_request(
-                benchmark_key,
-                scale_factor=scale_factor,
-                platform_system=platform_system,
-                platform_machine=platform_machine,
-                extra_checker=extra_checker,
-                version_resolver=version_resolver,
-            )
-            return DatagenBackendSelection(
-                benchmark=benchmark_key,
-                backend="native",
-                source="default",
-                mechanism=spec.mechanism,
-                backend_version=version,
-            )
-        return DatagenBackendSelection(
-            benchmark=benchmark_key,
-            backend="legacy",
-            source="default",
-            mechanism="legacy",
-        )
+    backend = get_default_datagen_backend(benchmark_key) if requested is None else normalize_datagen_backend(requested)
+    require_legacy_for_official(backend, official=official)
+    source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
 
-    backend = normalize_datagen_backend(requested)
     if backend == "legacy":
         return DatagenBackendSelection(
             benchmark=benchmark_key,
             backend="legacy",
-            source="explicit",
+            source=source,
             mechanism="legacy",
         )
 
@@ -259,7 +245,7 @@ def resolve_datagen_backend(
     return DatagenBackendSelection(
         benchmark=benchmark_key,
         backend="native",
-        source="explicit",
+        source=source,
         mechanism=spec.mechanism,
         backend_version=version,
     )

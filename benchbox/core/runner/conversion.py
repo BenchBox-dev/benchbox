@@ -179,20 +179,24 @@ class FormatConversionOrchestrator:
         )
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():
-            source_rows = self._get_source_row_count(manifest, table_name)
-            if source_rows is not None and source_rows != table_file.rows:
-                raise RuntimeError(
-                    f"benchbox-datagen wrote {table_file.rows} rows for {table_name}; "
-                    f"the delimited source has {source_rows}"
-                )
+            parquet_metadata = pq.read_metadata(table_file.path)
+            if options.validate_row_count:
+                expected_rows = options.expected_row_count
+                if expected_rows is None:
+                    expected_rows = self._get_source_row_count(manifest, table_name)
+                if expected_rows is not None and expected_rows != parquet_metadata.num_rows:
+                    raise RuntimeError(
+                        f"Row count mismatch for {table_name}: expected {expected_rows}, "
+                        f"found {parquet_metadata.num_rows} in Parquet"
+                    )
             source_entries = self._get_source_entries(manifest, table_name)
             results[table_name] = ConversionResult(
                 output_files=[table_file.path],
-                row_count=table_file.rows,
+                row_count=parquet_metadata.num_rows,
                 source_size_bytes=sum(entry.size_bytes for entry in source_entries),
                 output_size_bytes=table_file.size_bytes,
                 metadata={
-                    "row_groups": pq.read_metadata(table_file.path).num_row_groups,
+                    "row_groups": parquet_metadata.num_row_groups,
                     "compression": options.compression,
                     "partitioned": False,
                     "parquet_writer": read_parquet_writer(table_file.path),
@@ -203,7 +207,7 @@ class FormatConversionOrchestrator:
                     "row_group_size": PARQUET_ROW_GROUP_ROWS,
                     "merge_shards": True,
                     "partition_cols": [],
-                    "validate_row_count": True,
+                    "validate_row_count": options.validate_row_count,
                 },
             )
         return results

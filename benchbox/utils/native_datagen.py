@@ -9,6 +9,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
     manifest_backend_name,
+    require_legacy_for_official,
     validate_native_scale,
 )
 
@@ -107,6 +108,10 @@ class NativeDatagenMixin:
 
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
+    require_legacy_for_official(
+        backend,
+        official=any(getattr(target, "compliance_class", None) == "official" for target in (benchmark, implementation)),
+    )
     for target in (benchmark, implementation):
         if target is None:
             continue

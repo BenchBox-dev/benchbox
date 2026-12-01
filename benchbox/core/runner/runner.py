@@ -526,7 +526,7 @@ def _attach_datagen_version(
     return result
 
 
-def _pre_run_data_stamp(benchmark: Any, established: bool) -> str:
+def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | None) -> str:
     from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP
 
     if not established:
@@ -537,12 +537,18 @@ def _pre_run_data_stamp(benchmark: Any, established: bool) -> str:
         manifest_path = benchmark.output_dir.joinpath("_datagen_manifest.json")
         with manifest_path.open("r", encoding="utf-8") as handle:
             manifest = json.load(handle)
-        if not manifest_datagen_is_current(manifest):
+        if not manifest_datagen_is_current(
+            manifest,
+            expected_backend=getattr(benchmark, "datagen_backend", None),
+            expected_backend_version=getattr(benchmark, "datagen_backend_version", None),
+            expected_table_format=table_format,
+        ):
             return UNESTABLISHED_DATA_STAMP
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
             return UNESTABLISHED_DATA_STAMP
-        return str(manifest.get("data_generation_identity_hash", manifest.get("base_constants_hash")))
+        source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
+        return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
     except Exception as exc:
         logger.debug("data stamp of the run is not established: %s", exc)
         return UNESTABLISHED_DATA_STAMP
@@ -1772,7 +1778,7 @@ def run_benchmark_lifecycle(
 
     from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, run_data_stamp_context
 
-    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established)
+    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established, table_format)
 
     try:
         with (

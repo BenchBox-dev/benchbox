@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 
 logger = logging.getLogger(__name__)
 
@@ -190,29 +193,23 @@ class DataValidationEngine:
                 warnings=warnings,
             )
 
-        if not any((manifest.get("tables") or {}).values()):
+        tables = manifest.get("tables") or {}
+        if not any(files for entry in tables.values() for files in self._file_groups(entry)):
             errors.append("Manifest lists no tables; data generation produced no usable output")
-
-        manifest = {
-            **manifest,
-            "tables": {
-                table: next(iter(entry["formats"].values()), []) if isinstance(entry, dict) else entry
-                for table, entry in (manifest.get("tables") or {}).items()
-            },
-        }
         benchmark_type = manifest.get("benchmark", "").lower()
         expectations = self.BENCHMARK_EXPECTATIONS.get(benchmark_type)
 
         if not expectations:
             warnings.append(f"No validation expectations defined for benchmark: {benchmark_type}")
         else:
-            excluded = {str(table) for table in manifest.get("excluded_tables") or ()}
-            if excluded:
-                kept = [table for table in expectations.critical_tables if table not in excluded]
+            if (
+                benchmark_type == "tpcds"
+                and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+            ):
+                kept = [table for table in expectations.critical_tables if table != "dbgen_version"]
                 expectations = replace(
                     expectations,
-                    expected_table_count=expectations.expected_table_count
-                    - (len(expectations.critical_tables) - len(kept)),
+                    expected_table_count=expectations.expected_table_count - 1,
                     critical_tables=kept,
                 )
             table_errors, table_warnings = self._validate_table_count(manifest, expectations)
@@ -276,6 +273,10 @@ class DataValidationEngine:
 
         return errors, warnings
 
+    @staticmethod
+    def _file_groups(entry: Any) -> Iterable[list[dict[str, Any]]]:
+        return (entry.get("formats") or {}).values() if isinstance(entry, dict) else (entry,)
+
     def _validate_file_sizes(
         self,
         manifest: dict[str, Any],
@@ -288,8 +289,11 @@ class DataValidationEngine:
         min_size = expectations.validation_thresholds.get("min_file_size_bytes", 10)
         tables = manifest.get("tables", {})
 
-        for table_name, file_list in tables.items():
-            for file_entry in file_list:
+        for table_name, entry in tables.items():
+            file_groups = self._file_groups(entry)
+            if not any(file_groups) or not all(file_groups):
+                errors.append(f"Table {table_name} lists a format with no files")
+            for file_entry in (file for files in file_groups for file in files):
                 file_path = data_dir / file_entry["path"]
                 expected_size = file_entry["size_bytes"]
 
@@ -323,13 +327,13 @@ class DataValidationEngine:
         min_rows = expectations.validation_thresholds.get("min_row_count", 1)
         tables = manifest.get("tables", {})
 
-        for table_name, file_list in tables.items():
-            total_rows = sum(file_entry.get("row_count", 0) for file_entry in file_list)
-
-            if total_rows == 0:
-                warnings.append(f"Table {table_name} has 0 rows - may indicate generation issue")
-            elif total_rows < min_rows and table_name in expectations.critical_tables:
-                warnings.append(f"Critical table {table_name} has only {total_rows} rows")
+        for table_name, entry in tables.items():
+            for files in self._file_groups(entry):
+                total_rows = sum(file_entry.get("row_count", 0) for file_entry in files)
+                if total_rows == 0:
+                    warnings.append(f"Table {table_name} has 0 rows - may indicate generation issue")
+                elif total_rows < min_rows and table_name in expectations.critical_tables:
+                    warnings.append(f"Critical table {table_name} has only {total_rows} rows")
 
         return errors, warnings
 
