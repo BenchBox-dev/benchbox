@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "The rule passes on develop with the inventory",
+    "Fixture cases show each S1 and S2 form detected, the determinism and caching forms not detected, an unregistered violation failing and a stale allowlist entry failing",
+    "None of the test functions added in the last refresh window is flagged",
+    "tests/README.md documents the rule and the allowlist",
+    "make comment-policy-check passes; PR merged"
+  ],
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "description": "No check exists for test functions without assertions or with tautological assertions. Add S1 (assertion-free: no assert, pytest.raises/warns/fail/deprecated_call, call with assert in its name, raise AssertionError, or call starting with check/verify/validate/ensure/expect/require; helpers followed transitively to depth 4 within the module, self methods and tests.* imports) and S2 (tautology: assert True/non-empty literal/f-string, X or truthy constant, identical call-free operands under ==/is/>=/<=, len(x) >= 0, isinstance(C(...), C), C(...) is not None, and asserts only about an object the test just constructed) to tests/unit/test_marker_strategy.py with helpers in tests/duration_policy.py. Identical operands with calls are not flagged (determinism checks). Existing violations (about 226 S1, 21 S2) go into quality/test-assertion-allowlist.json modelled on quality/autouse-fixture-allowlist.json; inventory entries have no expiry, new entries need one; stale entries fail. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "links": [
+    "tests/unit/test_marker_strategy.py",
+    "tests/duration_policy.py",
+    "quality/autouse-fixture-allowlist.json"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:36:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5d2e27fb34016fcefd9f197af6ba71d6",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}

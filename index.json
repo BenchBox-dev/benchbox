@@ -55052,6 +55052,13 @@
       "status": "done",
       "title": "Stop test_no_benchmark_bypasses_translation_without_an_allowlisted_reason hitting the 60s timeout in CI"
     },
+    "test-usefulness-static-rule": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Block assertion-free and tautological tests with a shrinking allowlist"
+    },
     "testing-approach-correctness-gates": {
       "claim": null,
       "needs": [],
