@@ -137,6 +137,10 @@ def supports_qualification_receipt(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 8)
 
 
+def predates_qualification_receipt(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and not supports_qualification_receipt(version)
+
+
 def result_schema_version_value(data: dict[str, Any]) -> Any:
     if not isinstance(data, dict):
         return None

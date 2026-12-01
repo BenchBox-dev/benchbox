@@ -22,6 +22,7 @@ def _load_schema_policy_helpers():
     try:
         from benchbox.core.results.schema_policy import (
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
+            predates_qualification_receipt,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
             supports_qualification_receipt,
@@ -30,6 +31,7 @@ def _load_schema_policy_helpers():
         )
 
         return (
+            predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
@@ -47,6 +49,7 @@ def _load_schema_policy_helpers():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return (
+        module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
         module.supports_capture_and_vendor_fields,
@@ -57,6 +60,7 @@ def _load_schema_policy_helpers():
 
 
 (
+    predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
     supports_capture_and_vendor_fields,
@@ -1815,7 +1819,7 @@ def _validate_compliance_section(
     refusal = _corpus_rule.public_refusal_for_facts(facts)
     if (
         compliance == "official"
-        and supports_qualification_receipt(result_schema_version_value(data))
+        and not predates_qualification_receipt(result_schema_version_value(data))
         and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
     ):
         vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
