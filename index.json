@@ -30681,7 +30681,12 @@
       "title": "Explain and bound amplab peak memory growth with scale factor in benchbox-datagen"
     },
     "datagen-lib-benchbox-integration": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T19:35:47Z",
+        "generation": "78fafd3891fe4aaa97b68e0b5eeefd0b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-tpch",
         "datagen-lib-tpcds",
@@ -30689,7 +30694,7 @@
         "ci-fast-duration-baseline-unblock-20261201"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Wire benchbox-datagen into BenchBox as the native datagen backend behind the native-datagen extra"
     },
     "datagen-lib-platform-verification": {
