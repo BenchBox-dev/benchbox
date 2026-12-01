@@ -15,19 +15,17 @@ pytestmark = [
 
 
 def _parse_snowflake_cli_args(argv: list[str]) -> dict[str, object]:
-
-    script = """
-import argparse
-import json
-from benchbox.platforms.snowflake import SnowflakeAdapter
-
-parser = argparse.ArgumentParser()
-SnowflakeAdapter.add_cli_arguments(parser)
-print(json.dumps(vars(parser.parse_args(ARGV))))
-"""
-
     result = subprocess.run(
-        [sys.executable, "-c", script.replace("ARGV", repr(argv))],
+        [
+            sys.executable,
+            "-c",
+            "import argparse, json, sys\n"
+            "from benchbox.platforms.snowflake import SnowflakeAdapter\n"
+            "parser = argparse.ArgumentParser()\n"
+            "SnowflakeAdapter.add_cli_arguments(parser)\n"
+            "print(json.dumps(vars(parser.parse_args(sys.argv[1:]))))\n",
+            *argv,
+        ],
         check=True,
         capture_output=True,
         text=True,
@@ -40,7 +38,7 @@ class TestSnowflakeAddCliArguments:
 
         args = _parse_snowflake_cli_args([])
 
-        assert args["warehouse"] == "COMPUTE_WH"
+        assert args["compute_resource"] == "COMPUTE_WH"
         assert args["schema"] == "PUBLIC"
         assert args["authenticator"] == "snowflake"
         assert args["modify_warehouse_settings"] is False

@@ -1023,8 +1023,11 @@ class TestMockBaseBenchmarkResultHelpers:
         assert result.errors == ["Manifest path is not available"]
         assert result.details == {"benchmark": "mockbase"}
 
-    def test_validate_loaded_data_delegates_to_database_validation_engine(self):
+    @pytest.mark.parametrize("backend", [None, "native"])
+    def test_validate_loaded_data_hands_the_bound_backend_to_database_validation(self, backend):
         benchmark = MockBaseBenchmark()
+        if backend is not None:
+            benchmark.datagen_backend = backend
         connection = object()
         expected = SimpleNamespace(is_valid=True, errors=[], warnings=[], details={})
 
@@ -1035,7 +1038,7 @@ class TestMockBaseBenchmarkResultHelpers:
             result = benchmark.validate_loaded_data(connection, benchmark_name="tpch")
 
         assert result is expected
-        mock_validate.assert_called_once_with(connection, "tpch", benchmark.scale_factor)
+        mock_validate.assert_called_once_with(connection, "tpch", benchmark.scale_factor, datagen_backend=backend)
 
     def test_create_result_builder_populates_platform_and_run_config(self):
         benchmark = MockBaseBenchmark()

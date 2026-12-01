@@ -137,6 +137,9 @@ def _service_endpoint(platform_name: str) -> tuple[str, int]:
     raise ValueError(f"Unsupported service local platform: {platform_name}")
 
 
+SERVICE_PLATFORM_SELECTORS = {"timescaledb": "timescaledb:self-hosted", "firebolt": "firebolt:core"}
+
+
 def _service_platform_options(platform_name: str) -> list[str]:
     host, port = _service_endpoint(platform_name)
 
@@ -160,7 +163,6 @@ def _service_platform_options(platform_name: str) -> list[str]:
             f"username={os.environ.get('BENCHBOX_PG_USER', 'postgres')}",
             f"database={os.environ.get('BENCHBOX_TS_DATABASE', 'benchbox')}",
             f"schema={os.environ.get('BENCHBOX_PG_SCHEMA', 'public')}",
-            "deployment_mode=self-hosted",
         ]
         password = os.environ.get("BENCHBOX_PG_PASSWORD")
         if password:
@@ -178,7 +180,6 @@ def _service_platform_options(platform_name: str) -> list[str]:
 
     if platform_name == "firebolt":
         return [
-            "deployment_mode=core",
             f"url=http://{host}:{port}",
             f"database={os.environ.get('BENCHBOX_FIREBOLT_DATABASE', 'benchbox')}",
         ]
@@ -748,7 +749,7 @@ def test_service_local_platform_tpch_matrix(
     args = [
         "run",
         "--platform",
-        platform_name,
+        SERVICE_PLATFORM_SELECTORS.get(platform_name, platform_name),
         "--benchmark",
         benchmark_name,
         "--scale",
