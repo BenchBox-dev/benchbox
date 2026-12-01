@@ -31005,7 +31005,8 @@
         "datagen-bb-tpc-refresh-and-subscale-wiring",
         "datagen-decision-tpc-derived-code-licensing",
         "bundle-data-generation-hash-missing-from-corpus",
-        "datagen-released-wheel-budget-evidence"
+        "datagen-released-wheel-budget-evidence",
+        "datagen-adr-reconcile-20261201"
       ],
       "priority": "medium-high",
       "status": "open",
