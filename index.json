@@ -24219,6 +24219,13 @@
       "status": "done",
       "title": "Resolve benchmark datagen root at the construction boundary to remove post-construction mutation"
     },
+    "benchmark-run-output-retention-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Give benchmark run output a lifecycle so sessions stop pushing the host below the heavy-work disk floor"
+    },
     "benchmark-runs-duplicate-artifact-cleanup": {
       "claim": null,
       "needs": [
