@@ -35827,6 +35827,15 @@
       "status": "open",
       "title": "Move fast tests over 1.0 s, with their fixture co-users, to the medium tier"
     },
+    "fast-tier-reallocate-phase2-medium-to-fast": {
+      "claim": null,
+      "needs": [
+        "fast-tier-reallocate-phase1-slow-to-medium"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Move up to about 100 s of quick medium modules into the fast tier"
+    },
     "fast-tier-speed-up-repo-scans": {
       "claim": null,
       "needs": [],
