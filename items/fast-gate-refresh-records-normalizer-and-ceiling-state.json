@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A dispatched refresh PR has manifest.json with reference_collection_seconds about 73 s, sum_bias about 1.07 and ceiling_state; reproduce-fast-baseline passes on it",
+    "Unit test: an over-ceiling refresh still writes the baseline and ceiling_state.over=true, and opens or updates exactly one issue",
+    "The refresh summary shows PR and Trunk fast-step median wall time and the per-PR growth attribution",
+    "The workflow never writes quality/fast-duration-ceiling.json (existing test still passes)",
+    "PR merged with a benchbox-oracle success review"
+  ],
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "description": "The refresh must write reference_collection_seconds (K), sum_bias (b) and ceiling_state {over,total_seconds,ceiling_seconds,issue} into manifest.json, verified by reproduce-fast-baseline, and must still commit the refreshed baseline when the tier is over the ceiling (a stale baseline is what blocked unrelated PRs). The over-ceiling issue lists bucket violators sorted by seconds and attributes growth to PRs merged since the previous baseline, including slowdowns of existing tests. Each refresh summary and the issue report the median wall time of the PR and Trunk \"Run fast tests\" steps over the source window. While ceiling_state.over, the PR net budget becomes 0 s. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "links": [
+    ".github/workflows/fast-duration-baseline-refresh.yml",
+    "scripts/build_fast_duration_baseline.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:36:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9510b3b10ef1af18de50421ad97c2bae",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}

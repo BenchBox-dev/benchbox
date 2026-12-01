@@ -35688,6 +35688,15 @@
       "status": "open",
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
+    "fast-gate-refresh-records-normalizer-and-ceiling-state": {
+      "claim": null,
+      "needs": [
+        "fast-gate-charge-pr-own-tests"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Record the collection normalizer and ceiling state in each fast baseline refresh"
+    },
     "fast-lane-budget-doc-copy-stale-until-removal-20261028": {
       "claim": null,
       "needs": [],
