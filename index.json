@@ -35811,6 +35811,16 @@
       "status": "done",
       "title": "Add an absolute fast-tier duration ceiling the weekly refresh cannot raise"
     },
+    "fast-tier-ceiling-reset-schema2": {
+      "claim": null,
+      "needs": [
+        "fast-gate-flip-to-blocking",
+        "fast-tier-reallocate-phase2-medium-to-fast"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Reset the fast-tier ceiling by the agreed rule after reallocation, with auditable sources"
+    },
     "fast-tier-move-slow-tests-to-medium": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The schema-2 file names >= 10 source run IDs all created after the reallocation merge and ceiling_seconds == ceil(S* * 1.10)",
+    "read_ceiling rejects a file whose numbers do not reconcile; reproduce passes",
+    "The new ceiling is <= the current effective ceiling (else owner decision recorded)",
+    "PR merged with a benchbox-oracle success review"
+  ],
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "description": "The current 1,579 s ceiling was set from 5 runs, breaking the agreed rule. After the last reallocation PR merges, wait for the first refresh whose >= 10 source runs were all created after that merge; S* = its sum over collected fast IDs; ceiling = ceil(S* * 1.10). Move quality/fast-duration-ceiling.json to schema 2 recording rule, reallocation_merge_sha, baseline_commit, source_run_ids, baseline_sum_seconds, headroom, ceiling_seconds and reference_calibration_best_seconds; read_ceiling validates ceiling == ceil(sum*(1+headroom)) and >= MIN_SOURCE_RUNS sources; reproduce verifies baseline_sum against the committed baseline. Decision gate: the ceiling never rises without an explicit owner decision; if S* * 1.10 exceeds the current effective ceiling, stop and ask. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "links": [
+    "quality/fast-duration-ceiling.json",
+    "todo: fast-tier-absolute-ceiling"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:36:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5f32ed03d36ae532521971b592757740",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}
