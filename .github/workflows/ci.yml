@@ -1753,6 +1753,7 @@ jobs:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: >
           uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          -m "not stress and not live_integration and not resource_heavy"
           tests/integration/test_native_derived_consumers.py
           tests/integration/test_tpchavoc_duckdb.py
           tests/integration/test_read_primitives_integration.py
