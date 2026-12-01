@@ -29633,12 +29633,17 @@
       "title": "Site: render class, lane and labels from the read model and delete the TypeScript copies of the rule"
     },
     "crr-b5-site-median-rows-version-view-and-trend": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T16:18:01Z",
+        "generation": "b6499399992147878351e5e7f9cd4c2e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
+      },
       "needs": [
         "crr-b4-site-renders-rule-outcome-and-labels"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Site: show median rows, a version view with a version chart, and a trend view keyed by identity"
     },
     "crr-b6-duckdb-median-files": {
