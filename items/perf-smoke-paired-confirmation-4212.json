@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Report table per CPU model: per-SHA median and min total ms over >= 10 reps, with run IDs",
+    "Verdict: confirmed if #4212 vs parent is slower by > 5% on every model covered and develop matches #4212 within 5%; otherwise the finding is recorded and duckdb-timer-execute-arrow-fetch is re-scoped with the owner",
+    "The temporary PR is closed unmerged and its branch deleted"
+  ],
+  "context": "Guardrails: no merge of the probe workflow; no live cloud; heavy local runs only via make heavy-run.",
+  "description": "Bisect evidence: on EPYC 7763 the perf smoke went 275 ms -> 310-337 ms after #4212 (b30d3c6795, connection.sql(query).to_arrow_table() inside the timer); local Apple-Silicon bisect was noisy and other CPUs were never tested before/after. Run #4212 parent (5ba48a6), #4212 and current develop interleaved in one CI job, >= 10 repetitions each, using the nightly perf command, from a draft PR carrying a temporary pull_request workflow that is closed unmerged afterwards. Repeat until at least two CPU models are covered (7763 if assigned). Owner decision already made: if confirmed, relation building is not query time.",
+  "links": [
+    "benchbox/platforms/duckdb.py",
+    "todo: nightly-perf-smoke-first-real-comparison-20261118"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:37:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d1b3101cb7abce01e7577df318f6c60b",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}
