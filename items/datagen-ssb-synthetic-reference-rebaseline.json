@@ -4,6 +4,7 @@
     "Legacy-data SSB and synthetic bundles are separated from native ones by data_generation_hash in Explorer cohorts.",
     "Local SSB and synthetic suites are re-run and submitted by PR to published-results with zero unapproved cloud spend."
   ],
+  "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
   "description": "## Problem\nNative SSB (specification counts, new RNG) and native synthetic data differ from legacy, so row-count references and published bundles built from legacy data go stale at each cutover. The existing re-baseline item covers TPC Parquet only.\n\n## Change\nRegenerate references from native data and re-run local suites after each cutover.\n\n## Decision gates\n- No live-cloud spend without owner approval; cloud bundles stay marked pre-change.\n- Never mix legacy-data and native-data bundles in one cohort.\n\n## Guardrails\n- BenchBox work only in a linked worktree; heavy work only through make heavy-run; never kill processes by name pattern.\n- No divergent fork of tpcgen-rs; carried patches only under the 2026-11-27 rule (<= ~200 changed lines, upstream PR, SHA pin, README entry); anything larger goes to the owner with sizes first.\n- Human commit identity, no agent attribution. Report only observed results.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "67ab90ef34ed4e0e959460fd43accb58",
       "session_id": "f712a0dbd40744a0b61814816d0ceba7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T13:56:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "50e366405e7941858e70c9fa9e25bff0",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
 }
