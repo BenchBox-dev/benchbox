@@ -24,7 +24,7 @@ class TestScaleFactorHandling:
         assert len(results.query_results) > 0
 
     def test_tpch_sf_not_1_returns_none(self):
-        results = get_tpch_expected_results(scale_factor=10.0)
+        results = get_tpch_expected_results(scale_factor=0.5)
         assert results is None
 
         results = get_tpch_expected_results(scale_factor=100.0)
@@ -38,34 +38,34 @@ class TestScaleFactorHandling:
         assert len(results.query_results) > 0
 
     def test_tpcds_sf_not_1_returns_none(self):
-        results = get_tpcds_expected_results(scale_factor=10.0)
+        results = get_tpcds_expected_results(scale_factor=0.5)
         assert results is None
 
         results = get_tpcds_expected_results(scale_factor=100.0)
         assert results is None
 
-    def test_scale_independent_query_validation_at_sf_10(self):
+    def test_scale_independent_query_validation_at_sf_100(self):
         validator = QueryValidator()
 
         result = validator.validate_query_result(
             benchmark_type="tpch",
             query_id="1",
             actual_row_count=4,
-            scale_factor=10.0,
+            scale_factor=100.0,
         )
 
         assert result.is_valid
         assert result.expected_row_count == 4
         assert result.validation_mode == ValidationMode.EXACT
 
-    def test_scale_dependent_query_skipped_at_sf_10(self):
+    def test_scale_dependent_query_skipped_at_sf_100(self):
         validator = QueryValidator()
 
         result = validator.validate_query_result(
             benchmark_type="tpch",
             query_id="2",
             actual_row_count=100,
-            scale_factor=10.0,
+            scale_factor=100.0,
         )
 
         assert result.is_valid
@@ -117,7 +117,7 @@ class TestScaleFactorHandling:
             benchmark_type="tpch",
             query_id="2",
             actual_row_count=100,
-            scale_factor=10.0,
+            scale_factor=100.0,
         )
 
         assert result.warning_message is not None
@@ -128,13 +128,13 @@ class TestScaleFactorHandling:
 
         registry = get_registry()
 
-        result = registry.get_expected_result("tpch", "1", scale_factor=10.0)
+        result = registry.get_expected_result("tpch", "1", scale_factor=100.0)
 
         assert result is not None
         assert result.query_id == "1"
         assert result.scale_independent is True
 
-        result = registry.get_expected_result("tpch", "2", scale_factor=10.0)
+        result = registry.get_expected_result("tpch", "2", scale_factor=100.0)
 
         assert result is None
 
@@ -147,10 +147,10 @@ class TestScaleFactorHandling:
         result_sf1 = registry.get_expected_result("tpch", "1", scale_factor=1.0)
         assert result_sf1 is not None
 
-        result_sf10 = registry.get_expected_result("tpch", "1", scale_factor=10.0)
-        assert result_sf10 is not None
+        result_sf100 = registry.get_expected_result("tpch", "1", scale_factor=100.0)
+        assert result_sf100 is not None
 
-        assert result_sf1.expected_row_count == result_sf10.expected_row_count
+        assert result_sf1.expected_row_count == result_sf100.expected_row_count
 
     def test_provider_not_registered_returns_none(self):
 
