@@ -57229,12 +57229,17 @@
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T14:23:45Z",
+        "generation": "ed5a4c4e892f4e078a038c48a09d2533",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73"
+      },
       "needs": [
         "tpcdi-metric-and-result-block-20261121"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcds-below-floor-error-type-and-wording-20261120": {
