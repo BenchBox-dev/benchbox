@@ -48074,6 +48074,13 @@
       "status": "done",
       "title": "Remove deprecated `make worktree-add` and consolidate to pool-only paths"
     },
+    "removed-option-static-guard": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove leftover removed-option spellings and guard against them"
+    },
     "removed-options-from-config-silently-ignored-20261124": {
       "claim": null,
       "needs": [],
