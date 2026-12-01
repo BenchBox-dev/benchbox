@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.tpcds.maintenance_test import TPCDSMaintenanceTestConfig
 from benchbox.platforms.base import PlatformAdapterConnection
 from tests.unit.platforms.test_base_adapter import MockPlatformAdapterWithDialect
@@ -119,6 +120,7 @@ def test_supported_adapter_returns_one_row_per_function_with_function_name_as_qu
             "test_type": "maintenance",
             "operation_type": "DELETE",
             "table_name": "store_returns, store_sales",
+            "row_count_validation": maintenance_row_count_validation(157),
         },
         {
             "query_id": "LF_SS",
@@ -128,6 +130,7 @@ def test_supported_adapter_returns_one_row_per_function_with_function_name_as_qu
             "test_type": "maintenance",
             "operation_type": "INSERT",
             "table_name": "store_sales",
+            "row_count_validation": maintenance_row_count_validation(144),
             "error": "lock timeout",
         },
     ]

@@ -129,8 +129,12 @@ def test_passed_run_with_an_undocumented_skip_beside_passed_row_counts_is_not_re
             [{"query_id": "1", "status": "SUCCESS", "run_type": "measurement", "rows_returned": 4}],
             "NOT_VALIDATED",
         ),
-        (10.0, [_row("1", "UNVALIDATED")], "NO_REFERENCE"),
-        (10.0, [{"query_id": "1", "status": "SUCCESS", "run_type": "measurement", "rows_returned": 4}], "NO_REFERENCE"),
+        (100.0, [_row("1", "UNVALIDATED")], "NO_REFERENCE"),
+        (
+            100.0,
+            [{"query_id": "1", "status": "SUCCESS", "run_type": "measurement", "rows_returned": 4}],
+            "NO_REFERENCE",
+        ),
     ],
 )
 def test_no_reference_is_recorded_only_where_the_reference_data_records_none(scale_factor, rows, expected):
