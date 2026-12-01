@@ -10,6 +10,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "TPC-H and TPC-DS runs that include the maintenance phase no longer record validation as not validated: each data maintenance function now records that a row-count check does not apply to it."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DS database changed by the maintenance phase is no longer reused as if it held the generated data: maintenance now records the same refresh marker as TPC-H, so the next run reloads the database or refuses it."
     }
   ]
 }
