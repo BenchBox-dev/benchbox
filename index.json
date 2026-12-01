@@ -49476,6 +49476,13 @@
       "status": "done",
       "title": "Retire the dead complexity checker and make curated-release quality targets work"
     },
+    "retire-legacy-sibling-worktrees-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Retire the worktrees left beside the primary clones before the shared worktree folder existed"
+    },
     "retire-oracle-review-workflow-20261021": {
       "claim": null,
       "needs": [
