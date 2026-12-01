@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The decision record has a dated 2026-12-01 section covering each decision above and naming the superseded 14 and 17 Nov decisions.",
+    "Statements about live state cite fork PRs or settings that exist when the PR merges.",
+    "Lands through BenchBox's normal PR flow."
+  ],
+  "context": "Owner decisions 2026-12-01 (choice dialogs, after an adversarial review of the benchbox-sqlglot refresh process): refresh only on upstream tags; no staged resolutions; a conflicting tag gets a hand refresh within 5 working days; hands-off means a conflict-free tag reaches BenchBox untouched; the fork gets Theseus review with the shared benchbox-review App (SHIP before merge; conflict-free controller refreshes bypass by ruleset); a measured SQLite consolidation spike; the SQLite wrong-rows case fails loudly in BenchBox. The agent may unblock adoption, update the decision record and update the certification item.",
+  "description": "## Problem\n_project/decisions/sqlglot-maintenance-decision-record.md does not describe the fork's refresh model as it now stands, and the 2026-11-14 (daily probe) and 2026-11-17 (staging, certification definition) decisions it should mention were never recorded there. The review found the machinery had drifted from the agreed design (sqlglot-soft-fork-plan.md, \"CI, release and refresh operations\") without that record.\n\n## Change\nAdd a dated section: refresh only on upstream tags; conflicts resolved by hand on the refresh branch within 5 working days, with conflict count and minutes recorded; no staged resolutions; hands-off redefined (conflict-free tags); fork PRs need a Theseus SHIP verdict from the shared benchbox-review App, with conflict-free controller refreshes bypassing review by ruleset; the SQLite consolidation spike pending an owner decision. Name the 14 and 17 Nov decisions it replaces. Write it after the fork changes land (benchbox-sqlglot items remove-upstream-main-probe-and-staging-20261201 and fork-theseus-review-activation-20261201), so the record describes the live state; if activation is still waiting on the owner, say so.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only. Heavy work only through make heavy-run; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-01T23:56:25Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "7de9399952e443628df0ad1f9c300533",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
