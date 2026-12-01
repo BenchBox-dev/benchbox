@@ -30547,17 +30547,12 @@
       "title": "Record Rust query generation and complete removal of the TPC C toolchain in the datagen ADR"
     },
     "datagen-adr-reconcile-20261201": {
-      "claim": {
-        "expires_at": "2026-12-02T18:41:12Z",
-        "generation": "6df5cddccf1d440aae5aa5e62ada58e8",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
-      },
+      "claim": null,
       "needs": [
         "ci-fast-duration-baseline-unblock-20261201"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reconcile the datagen ADR with the 2026-12-01 owner decisions and the shipped library"
     },
     "datagen-adr-rust-library-revision": {
