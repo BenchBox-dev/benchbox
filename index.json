@@ -24607,15 +24607,10 @@
       "title": "bulk_transfer copies primary keys verbatim, so a non-replace transfer into a non-empty target aborts"
     },
     "bundle-data-generation-hash-missing-from-corpus": {
-      "claim": {
-        "expires_at": "2026-12-02T21:44:46Z",
-        "generation": "acce7d45934047b780b36bdf802d7aef",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Find which data-generation paths omit benchmark.data_generation_hash"
     },
     "bundle-known-platforms-derive-from-registry": {

@@ -5,6 +5,7 @@
     "A fresh DuckDB and a fresh Spark run each export a non-null data_generation_hash.",
     "The fix is merged to develop through make pr-arm with a hosted review verdict on its head; the PR URL is in context."
   ],
+  "closing_note": "PR https://github.com/BenchBox-dev/benchbox/pull/4585 merged 2026-12-01T21:44:26Z as 07a4bc99b6 through make pr-arm (head 637e42409d; hosted review SHIP after fixing review findings D1 foreign-manifest forced regeneration, D2/D3 conversion source order; verify-fast-duration pass). Paths that skipped the hash, each with a test in tests/unit/core/test_datagen_hash_paths.py: canonical benchmark IDs, v1-to-v2 format conversion, TPC-DS-OBT, JoinOrder, TPC-Havoc, DataVault (force_regenerate propagation), DataFrame power-only, setup-only, external-table runs, missing/stale manifests (forced regeneration). Documented reasons for unset hash: reused SQL databases and no-load metadata primitives (test_reused_sql_database_and_metadata_primitives_leave_hash_unset). Fresh runs: test_fresh_duckdb_run_exports_non_null_data_generation_hash (DuckDB) and the local Spark case in tests/integration/test_local_platform_benchmark_matrix.py (8e51853fbc). TPC-Havoc is now a registered TPC-H data consumer in table ownership and the UAT cleanup graph.",
   "context": "Counts from the corpus under results-data at the time of the throughput corpus work. Re-count before starting.\n\n2026-12-01: fix is local on fix/datagen-hash-corpus (worktree ~/Developer/worktrees/BenchBox.wt-fix-datagen-hash-corpus, head a45fc5130f, 12 commits, unpushed). A real local Spark SSB run exported a 64-hex data_generation_hash (test_fresh_spark_ssb_exports_data_generation_hash, run under make heavy-run). make pr-open refused because the tree has no preflight receipt; the preflight on 2026-12-01 was refused for memory pressure. Next: preflight under the lock, pr-open, hosted review, pr-arm. Does not wait for #4559.",
   "description": "Most corpus bundles lack benchmark.data_generation_hash: 82 of 90 DuckDB bundles and every Spark bundle (counted 2026-10-08). The hash is set from the generation manifest at benchbox/core/runner/runner.py:461 and exported at benchbox/core/results/schema.py:488 only when not None. Provenance comparison in benchbox/core/results/exporter.py:1025-1038 therefore cannot compare these runs. Find which generation paths (cached data, platform-side generation, load-only, Spark) leave the manifest without data_generation_identity_hash or base_constants_hash, and fix them.\n\n## Decision gates\n- Merge waits for ci-fast-duration-baseline-unblock-20261201 only because the duration gate blocks every PR; opening the PR does not wait.\n- If a generation path cannot produce the hash without changing data, stop and report.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
@@ -39,6 +40,15 @@
       "generation": "acce7d45934047b780b36bdf802d7aef",
       "op": "take",
       "op_id": "6a3c23add241418b8e024ac51d1a92de",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T21:44:49Z",
+      "client": "omp-coding-agent",
+      "generation": "acce7d45934047b780b36bdf802d7aef",
+      "op": "finish",
+      "op_id": "17f7d20eeb94404db0a8cb5160ef9c09",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
