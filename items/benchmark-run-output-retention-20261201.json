@@ -4,7 +4,7 @@
     "Each benchmark_runs directory can be traced to a size, age and owning session or item, shown by make disk-check or the low-disk refusal, with a test.",
     "No mechanism deletes run output without the owner's approved rule, and evidence named by an open item is never removed."
   ],
-  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).",
+  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).\n\nWording clarification for the decision gates: 'published results' means any run output that a published result bundle or the published-results branch was built from or links to; check the bundle manifests before treating a directory as disposable.",
   "description": "## Problem\n[RUN-DATA-001] covers only the shared `datagen/` and `databases/`. Everything else a session writes under `~/Developer/benchmark_runs/` stays until someone deletes it by hand. `benchmark_runs` grew from 105 GiB on 2026-11-28 to 196 GiB on 2026-12-01; the largest directories then were qualification-c2-sf10-proof (43.8 GiB, written that day), qualification-c2-sf10 (28.1 GiB, idle since 2026-11-30; deleted by the owner), tpch-stage (24.8 GiB), df-memory-guard-subset (15.7 GiB, idle since 2026-11-17) and row-count-ref-ssb-sf10-20261128 (9.0 GiB). The heavy-work admission floor (50 GiB free) refused work on 2026-11-27 and 2026-12-01, and each time the owner had to choose what to delete. Nothing records which session or tracker item owns a run directory or whether its output is evidence someone still needs.\n\n## Change\nDesign, with the owner, the smallest lifecycle that answers 'whose is this, and may it go?' for each run directory, then implement it. Options to put to the owner: (a) sessions delete their own run roots at close-out unless the tracker item names them as evidence, as an extension of [RUN-DATA-001]; (b) a small manifest per run root (creating item, session, created time, keep-until) written by the run entry points, and `make disk-check` lists directories by age and owner; (c) automatic expiry. Implement the chosen option.\n\n## Decision gates\n- The owner chooses the option before implementation.\n- Nothing deletes a run directory automatically unless the owner chooses (c) and approves its rule.\n- Published results, evidence named by an open tracker item, and anything under `published-results` are never removed by this mechanism.\n\n## Verification rubric\nPass when: the owner's choice is recorded; for (a) or (b), `make disk-check` (or the admission refusal) lists each run directory with size, age and owner, and directories without an owner are flagged; a test covers the listing; the AGENTS.md rule, if changed, is quoted on this item.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create` (now under `~/Developer/worktrees/`); never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`. `make pr-rerun` only for a job the runner cancelled or never ran, or a slow-runner duration verdict; never to re-roll a failed test.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Never stop, signal or delete another session's process, worktree, VM or run directory.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Report only what merged and what was verified, with run ids and heads.",
   "links": [
     "docs/internal/low-disk-guard.md",
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "fc5ef2f47986f0d1c853c62b0df26e7e",
+      "session_id": "6eea49870d524551b5b5f6dbc4524650"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0f03d7f84eef5bc67fcf2c51",
+      "at": "2026-12-01T17:55:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3fa351cb3148951b9d79c2bd076062e4",
       "session_id": "6eea49870d524551b5b5f6dbc4524650"
     }
   ]
