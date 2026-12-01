@@ -32,7 +32,7 @@ trunk_revert = _load()
 
 
 PRIMARY_GIT_DIR = "/work/BenchBox/.git"
-WORKTREE = "/work/worktrees/BenchBox.wt-revert-12"
+WORKTREE = str(Path("/work") / "worktrees" / "BenchBox.wt-revert-12")
 
 
 class FakeRun:
