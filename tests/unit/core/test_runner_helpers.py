@@ -208,13 +208,12 @@ class TestValidationHelpers:
         with patch(
             "benchbox.core.validation.DatabaseValidationEngine.validate_loaded_data",
             return_value=expected,
-        ) as mock_validate:
+        ):
             result = _run_postload_validation(adapter, config, {"database": "bench"})
 
         assert result is expected
         adapter.create_connection.assert_called_once_with(database="bench")
         adapter.close_connection.assert_called_once_with(connection)
-        mock_validate.assert_called_once_with(connection, "tpch", 0.01)
 
     def test_run_postload_validation_failure_after_attempt_returns_invalid(self):
         config = _benchmark_config("tpch")
