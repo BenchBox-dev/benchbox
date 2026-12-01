@@ -58494,6 +58494,13 @@
       "status": "open",
       "title": "Keep per-test timing and runner load for failed Trunk shards so one-off timeouts can be classified"
     },
+    "trunk-fast-four-workers": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Run the Trunk fast job with four xdist workers"
+    },
     "trunk-fix-forward-admission-20261025": {
       "claim": null,
       "needs": [],
