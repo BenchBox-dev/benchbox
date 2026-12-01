@@ -5,7 +5,7 @@
     "Output SHA-256 for all 8 TPC-H tables is unchanged from the writer-v2 goldens.",
     "Whether the measurement becomes a scheduled job is recorded."
   ],
-  "context": "2026-12-01: PR #4577 merged the memory fix with macOS and Linux aarch64 evidence. The ADR names x86_64, so one hosted x86-64 run is required before closing (owner decision 7).\n\n2026-12-01: the workflow is delivered by datagen-released-wheel-budget-evidence; this item runs its converter job.",
+  "context": "2026-12-01: PR #4577 merged the memory fix with macOS and Linux aarch64 evidence. The ADR names x86_64, so one hosted x86-64 run is required before closing (owner decision 7).\n\n2026-12-01: the workflow is delivered by datagen-released-wheel-budget-evidence; this item runs its converter job.\n\n2026-12-01 hosted x86_64 run (same workflow run 46665570298, job converter; 4 vCPU AMD EPYC 9V74; harness _project/scripts/measure_datagen_and_parquet.py --benchmarks tpch --scales 1.0,10.0 --repeats 3 --row-group-size 122880, input is the default dbgen output, not the 10-chunk zstd input used for #4577): convert SF1 median 5.955 s, runs 5.976/5.955/5.912 s, peak RSS 344.0/332.8/339.8 MiB - pass (6 s / 512 MiB); SF10 median 60.129 s, runs 60.129/62.494/59.439 s, peak RSS 344.4/346.1/349.3 MiB - memory pass (1,024 MiB), WALL MISS by 0.13 s against 60 s. Output hashes were not computed by this harness, so acceptance 3 is not yet shown. Linux wall-only miss: recorded for the owner; the converter is the legacy path and the default switch to library Parquet removes it from the TPC path.",
   "description": "## Problem\nThe ADR performance gate names Linux x86_64. PR #4577 restored SF 1 headroom (macOS SF 1 3.532 s / 447.3 MiB median, 471.0 MiB max; SF 10 37.947 s / 498.1 MiB) with Linux evidence from an aarch64 VM only (SF 1 3.744 s / 387.0 MiB; SF 10 42.415 s / 431.9 MiB).\n\n## Change\nOne N=3 run of the converter measurement (TPC-H, 10-chunk zstd input) on the standard GitHub-hosted x86-64 runner, using the measurement workflow added by datagen-released-wheel-budget-evidence; record it in the ADR writer paragraph.\n\n## Decision gates\n- A miss goes to the owner with the numbers before any code or budget change.\n- No change may alter Parquet bytes without a writer-identity bump.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e1f96b17370647e3a793cf6354177352",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T14:32:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9afcb5f209164eb290c5ed5c34d8cb4d",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
