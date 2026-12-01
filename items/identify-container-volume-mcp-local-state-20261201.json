@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The tool or service that created mcp-local-state-96d1 is named, with the evidence.",
+    "The owner's keep or delete decision, and any resulting Arq rule change, is recorded."
+  ],
+  "context": "Filed 2026-12-01 while working out why an Arq backup uploaded 16.4 GB: the benchbox-agent VM disk under plugin-state was the cause.",
+  "description": "## Problem\nThe Apple container volume `mcp-local-state-96d1` (ext4 image in `~/Library/Application Support/com.apple.container/volumes/`, created 2026-08-13, 70 MB used, unchanged since) has no labels and no known owner. BenchBox did not create it, and earlier sessions left it alone because they could not tell what it was. On 2026-12-01 the owner excluded the rebuildable parts of `com.apple.container` from Arq (`plugin-state`, `snapshots`, `content`, `builder`) but kept `volumes/` backed up only because of this volume.\n\n## Change\nFind what created the volume (shell history, MCP server configs under the home folder, agent session logs mentioning it) and what it holds, without changing it. Report to the owner.\n\n## Decision gates\n- Reading the volume's contents needs a container start; do it only through `make heavy-run` and only with the owner's approval.\n- The owner decides keep, back up elsewhere, or delete. If the owner decides it is disposable, the owner may then exclude the whole `com.apple.container` folder from Arq.\n\n## Verification rubric\nPass when the creating tool or service is named with evidence, and the owner's decision is recorded.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create` (now under `~/Developer/worktrees/`); never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`. `make pr-rerun` only for a job the runner cancelled or never ran, or a slow-runner duration verdict; never to re-roll a failed test.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Never stop, signal or delete another session's process, worktree, VM or run directory.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Report only what merged and what was verified, with run ids and heads.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0f03d7f84eef5bc67fcf2c51",
+      "at": "2026-12-01T17:55:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a5d3227301be791641b1ff67398fabbd",
+      "session_id": "6eea49870d524551b5b5f6dbc4524650"
+    }
+  ]
+}

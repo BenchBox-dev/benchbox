@@ -37664,6 +37664,13 @@
       "status": "done",
       "title": "Dispose the Iceberg SqlCatalog engine in the remaining test helpers"
     },
+    "identify-container-volume-mcp-local-state-20261201": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Identify what owns the container volume mcp-local-state-96d1 and decide whether to keep it"
+    },
     "implement-cli-progress-tracking-and-execution-reporting": {
       "claim": null,
       "needs": [],
