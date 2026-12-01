@@ -33926,6 +33926,15 @@
       "status": "done",
       "title": "DuckDB plan parser records semi, anti, mark and some outer joins as inner and every sort key as ASC"
     },
+    "duckdb-published-results-timer-impact": {
+      "claim": null,
+      "needs": [
+        "perf-smoke-paired-confirmation-4212"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Assess whether DuckDB results published since 13 November include the relation-building cost"
+    },
     "duckdb-set-statement-interpolation-hardening": {
       "claim": null,
       "needs": [],
