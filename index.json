@@ -35688,6 +35688,16 @@
       "status": "open",
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
+    "fast-gate-flip-to-blocking": {
+      "claim": null,
+      "needs": [
+        "fast-gate-refresh-records-normalizer-and-ceiling-state",
+        "fast-gate-phase-and-fixture-timing-remeasure"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Turn the fast-gate bucket, fixture and net-budget rules to blocking"
+    },
     "fast-gate-phase-and-fixture-timing-remeasure": {
       "claim": null,
       "needs": [
