@@ -35,9 +35,10 @@ class Sandbox:
         self.git(cwd, "commit", "-q", "-m", name)
         return self.git(cwd, "rev-parse", "HEAD")
 
-    def create(self, branch: str, target: Path, base: str | None = None, env: dict[str, str] | None = None):
+    def create(self, branch: str, target: Path | None, base: str | None = None, env: dict[str, str] | None = None):
         args = ["make", "-f", str(ROOT / "Makefile"), "-s", "worktree-create", f"BRANCH={branch}"]
-        args.append(f"WORKTREE_PATH={target}")
+        if target is not None:
+            args.append(f"WORKTREE_PATH={target}")
         if base is not None:
             args.append(f"BASE={base}")
         return subprocess.run(
@@ -59,6 +60,7 @@ def sandbox(tmp_path: Path) -> Sandbox:
         "GIT_CONFIG_NOSYSTEM": "1",
     }
     env.pop("BASE", None)
+    env.pop("WORKTREE_PATH", None)
     for key, value in (("user.name", "BenchBox Test"), ("user.email", "test@example.com")):
         subprocess.run(["git", "config", "--file", str(home / ".gitconfig"), key, value], env=env, check=True)
     repo = tmp_path / "repo"
@@ -217,3 +219,12 @@ def test_existing_path_is_refused_with_a_base(sandbox: Sandbox) -> None:
 
     assert created.returncode != 0
     assert "Worktree path already exists" in created.stderr
+
+
+def test_omitted_path_creates_the_worktree_in_the_shared_folder_beside_the_primary_clone(sandbox: Sandbox) -> None:
+    created = sandbox.create("fix/shared-root", None, base="develop")
+
+    assert created.returncode == 0, created.stderr
+    expected = (sandbox.tmp / "worktrees" / "repo.wt-fix-shared-root").resolve()
+    assert f"WORKTREE_PATH={expected}" in created.stdout
+    assert sandbox.git(expected, "rev-parse", "--abbrev-ref", "HEAD") == "fix/shared-root"
