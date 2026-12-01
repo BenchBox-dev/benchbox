@@ -81,17 +81,48 @@ def test_explicit_native_fails_loudly_for_tpcds_subscale_and_non_integer() -> No
         )
 
 
-def test_explicit_native_fails_loudly_on_windows_arm64() -> None:
+def test_explicit_native_resolves_on_windows_arm64() -> None:
     for machine in ("ARM64", "aarch64"):
-        with pytest.raises(DatagenBackendError, match="not supported on windows.*--datagen-backend legacy"):
-            resolve_datagen_backend(
-                "tpch",
-                requested="native",
-                scale_factor=1.0,
-                platform_system="Windows",
-                platform_machine=machine,
-                extra_checker=lambda _: True,
-            )
+        selection = resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            platform_system="Windows",
+            platform_machine=machine,
+            extra_checker=lambda _: True,
+            version_resolver=lambda _: "0.1.0",
+        )
+        assert selection.backend == "native"
+        assert selection.mechanism == NATIVE_BACKEND_NAME
+
+
+def test_explicit_native_fails_loudly_on_unsupported_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        datagen_backend_module,
+        "NATIVE_BACKEND_SPECS",
+        MappingProxyType(
+            {
+                "tpch": NativeBackendSpec(
+                    benchmark="tpch",
+                    mechanism="benchbox-datagen",
+                    implemented=True,
+                    required_extra="native-datagen",
+                    required_module="benchbox_datagen",
+                    required_package="benchbox-datagen",
+                    unsupported_platforms=frozenset({("freebsd", "arm64")}),
+                )
+            }
+        ),
+    )
+    with pytest.raises(DatagenBackendError, match="not supported on freebsd.*--datagen-backend legacy"):
+        resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            platform_system="FreeBSD",
+            platform_machine="arm64",
+            extra_checker=lambda _: True,
+        )
 
 
 def test_unimplemented_adapter_errors_before_suggesting_extra(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -193,6 +224,7 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
         ("tpch", 1.0, "0.2.0", None, False),
         ("tpch", 10.0, "0.1.0", None, False),
+        ("tpch", 0.015, "0.1.0", None, False),
         ("tpcds", 1.0, "0.1.0", None, True),
         ("tpcds", 10.0, "0.1.0", None, False),
         ("h2odb", 1.0, "vec-1.0", None, False),

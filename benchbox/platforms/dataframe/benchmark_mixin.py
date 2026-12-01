@@ -42,7 +42,13 @@ from benchbox.core.dataframe.query_validation import DataFrameQueryValidationSum
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.exceptions import ConfigurationError, InsufficientMemoryError, RunTimeoutError
-from benchbox.core.execution_engine import DEFAULT_EXECUTION_ENGINE, ExecutionEngineHook
+from benchbox.core.execution_engine import (
+    DEFAULT_EXECUTION_ENGINE,
+    ExecutionEngineHook,
+    ExecutionEngineReceipt,
+    ObservationNotRecognizedError,
+    summarize_observed_engines,
+)
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -58,13 +64,13 @@ from benchbox.core.results.models import (
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
-from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
+from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import resolve_native_query_generator, resolve_query_generator_provenance
@@ -164,10 +170,7 @@ def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
 
 def dataframe_compliance_class(benchmark_instance: object | None, benchmark_config: object) -> str | None:
     options = getattr(benchmark_config, "options", None) or {}
-    if (
-        getattr(benchmark_instance, "uses_native_datagen", False)
-        or manifest_backend_name(options.get("datagen_backend")) == NATIVE_BACKEND_NAME
-    ):
+    if resolve_bound_backend(benchmark_instance, options).is_native:
         return NONSTANDARD_COMPLIANCE_CLASS
 
     from_instance = getattr(benchmark_instance, "compliance_class", None)
@@ -186,12 +189,11 @@ def dataframe_compliance_class(benchmark_instance: object | None, benchmark_conf
 
         classify = classify_tpcds_run
 
-    return _compliance_value(
-        classify(
-            float(getattr(benchmark_config, "scale_factor", 0) or 0),
-            official=bool(getattr(benchmark_config, "official", False)),
-        )
+    classified = classify(
+        float(getattr(benchmark_config, "scale_factor", 0) or 0),
+        official=bool(getattr(benchmark_config, "official", False)),
     )
+    return None if classified is None else _compliance_value(classified)
 
 
 def _compliance_value(compliance_class: object) -> str:
@@ -306,6 +308,49 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def tpch_refresh_backend(self) -> Any | None:
         return None
 
+    def _record_engine_observation(self, result: dict[str, Any], lazy: Any) -> None:
+        if self.OBSERVED_ENGINE_SOURCE == "none" or self.engine_observation_gap() is not None:
+            return
+        try:
+            with outside_query_timer():
+                observed = self.observe_execution_engine(lazy)
+        except ObservationNotRecognizedError as exc:
+            logger.debug("Engine observation not recognized: %s", exc)
+            observed = None
+            self._unrecognized_observations = getattr(self, "_unrecognized_observations", 0) + 1
+        except Exception as exc:
+            logger.debug("Engine observation failed: %s", exc)
+            observed = None
+        observations = getattr(self, "_engine_observations", None)
+        if observations is None:
+            observations = self._engine_observations = []
+        observations.append(observed)
+        if observed:
+            result["execution_engine"] = observed
+
+    def _finalize_engine_observation(self, platform_info: Any) -> None:
+        recorded = platform_info.config.get("execution_engine")
+        if self.OBSERVED_ENGINE_SOURCE == "none" or not isinstance(recorded, dict):
+            return
+        summary = summarize_observed_engines(
+            ExecutionEngineReceipt(**recorded),
+            getattr(self, "_engine_observations", []),
+            self.OBSERVED_ENGINE_SOURCE,
+            unavailable=self.engine_observation_gap(),
+        )
+        reason = summary.observed_reason
+        unrecognized = getattr(self, "_unrecognized_observations", 0)
+        if unrecognized and self.engine_observation_gap() is None:
+            reason = (
+                f"physical plan format not recognized for {unrecognized} of "
+                f"{len(getattr(self, '_engine_observations', []))} queries"
+            )
+        recorded.update(
+            observed=summary.observed,
+            observed_source=summary.observed_source,
+            observed_reason=reason,
+        )
+
     @abstractmethod
     def create_context(self) -> Any:
         pass
@@ -384,6 +429,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         logger.info(f"Platform: {platform_name}, Scale Factor: {scale_factor}")
 
         platform_info = build_platform_info(self, execution_mode="dataframe")
+        self._engine_observations = []
+        self._unrecognized_observations = 0
 
         builder = ResultBuilder(
             benchmark=BenchmarkInfoInput(
@@ -499,6 +546,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     self._attach_applied_tuning_ledger(builder)
                     self._stamp_host_load(builder, host_load_start)
                     builder.mark_completed()
+                    self._finalize_engine_observation(platform_info)
                     return builder.build()
             elif phases.load and skip_data_loading:
                 logger.info("Skipping DataFrame table loading for benchmark-managed workload")
@@ -539,7 +587,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
                 for qr in query_results:
                     builder.add_query_result(
-                        normalize_query_result({k: v for k, v in qr.items() if k != "data_refreshed"})
+                        normalize_query_result(
+                            {k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}}
+                        )
                     )
 
                 plans_captured, capture_failures, capture_errors = compute_plan_capture_stats(
@@ -556,6 +606,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             self._attach_applied_tuning_ledger(builder)
             self._stamp_host_load(builder, host_load_start)
             builder.mark_completed()
+            self._finalize_engine_observation(platform_info)
             return builder.build()
 
         except (PlanCaptureError, RunTimeoutError):
@@ -570,6 +621,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             self._attach_applied_tuning_ledger(builder)
             self._stamp_host_load(builder, host_load_start)
             builder.mark_completed()
+            self._finalize_engine_observation(platform_info)
             return builder.build()
 
     @staticmethod
@@ -1259,9 +1311,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         options = getattr(benchmark_config, "options", {}) or {}
         seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
-        backend = options.get("datagen_backend")
-        if backend is None and benchmark_instance is not None:
-            backend = getattr(benchmark_instance, "datagen_backend", None)
+        backend = resolve_bound_backend(benchmark_instance, options).name
         qgen = resolve_native_query_generator(benchmark_instance) if benchmark_instance is not None else None
         return seeded_parameter_overrides(
             None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen

@@ -38,6 +38,7 @@ Every site in `tpch`, `tpcds`, `tpcdi` and `throughput` that starts or stops a m
 | TPC-DI 7.2.3.6 | The initialization phase is not timed. |
 | TPC-DI 7.2.4.1, 7.2.4.3 | The Historical Load transforms Batch1 Source Data read from the Staging Area and is timed per 7.5.2. |
 | TPC-DI 7.2.5.4 | Each Incremental Update is timed per 7.5.3. |
+| TPC-DI 7.3.3 to 7.3.7 | Data Visibility queries run on a separate session during the Incremental Updates, at no more than 300 s intervals; BenchBox schedules 60 s plus 5 s of lateness. |
 | TPC-DI 7.4.2 | The batch validation query is included in the phase it runs in. |
 | TPC-DI 7.5.1 to 7.5.3 | Phase times are differences of completion timestamps from the PCR records in `DImessages`. |
 | TPC-DI 1.2.2.4 | The automated audit phase is not timed. |
@@ -90,27 +91,22 @@ Deviation column: tracker item id, `none`, `K<n>` (known deviations) or `F<n>` (
 
 | # | File and symbol | Clause | Inside | Outside | Deviation |
 |---|---|---|---|---|---|
-| I1 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_etl_pipeline` | 7.2.4.1, 7.2.4.3, 7.2.5.4, 7.4.2; untimed 1.2.2.1.1 | `total_duration` covers `generate_source_data` (extract phase), `_transform_source_data`, `_load_transformed_data`, `backend.validate_results()` | Schema creation | F7 |
-| I2 | `tpcdi/benchmark.py` `TPCDIBenchmark._execute_etl_stage_queries` | 7.5.2, 7.5.3 | One `run_etl_pipeline` call per stage (historical, incremental, scd); `execution_time_seconds` is its `total_duration`, generation included | n/a | F7, F8 |
-| I3 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_full_benchmark` | none (untimed 1.2.2.1.2) | Whole run: initialization, schema creation, ETL, validation, metrics | n/a | F7 |
-| I4 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_etl_benchmark` (`datetime.now()` pair around `_execute_etl_stage_queries`) | 7.5.1 | `ETLResult.total_execution_time` as a wall-timestamp difference | n/a | F8 |
-| I5 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_enhanced_etl_pipeline` | none (BenchBox phases) | Enhanced processing, SCD, incremental loading, optional quality monitoring | n/a | none |
-| I6 | `tpcdi/loader.py` `TPCDIDataLoader._load_data`, `load_csv_file` | 7.2.4.1 (load step) | Per-table counts, normalization, insert; CSV read for `load_csv_file` | n/a | none; diagnostic |
+| I1 | `tpcdi/phases.py` `complete_phase` | 7.4.2, 7.5.1 to 7.5.3 | Appendix B validation, then `mono_time()` taken once the validation statements committed; the PCR timestamp is read back for the record | Initialization (batch 0) interval start only | none |
+| I2 | `tpcdi/platform_power.py` `execute_tpcdi_power_test`, `timed_row` | 7.5.2, 7.5.3, 7.2.5.4 | `TDI_HISTORICAL` = historical PCR minus initialization PCR; `TDI_INCREMENTAL_1` = update 1 PCR minus historical PCR; `TDI_INCREMENTAL_2` = update 2 PCR minus update 1 PCR, all monotonic | Opening the visibility session, the audit | none |
+| I3 | `tpcdi/visibility.py` `VisibilityRunner` | 7.3.3 to 7.3.7, 7.2.6.5 | Visibility_1 at the start of update 1, Visibility_2 every 60 s and at the update boundary, on a second session; gaps are start to start in `mono_time()` and are late above 65 s | Queries inside the update intervals are not subtracted from them; the final Visibility_1 at the audit start | none |
+| I4 | `tpcdi/validity.py` `evaluate_validity`, `incremental_timings` | 7.1.1, 7.2.2, 7.5.3.3 | `reported = ceil(elapsed x 10) / 10`; an update above 3600 s makes the run FAILED; under 1800 s is flagged | Wall clocks (used for event timestamps only) | none |
 
 ## Not a measured interval
 
-Clock readers that define no specification interval, listed so the grep count reconciles (`datetime.now()` labels aside, except the I4 pair).
+Clock readers that define no specification interval, listed so the grep count reconciles (`datetime.now()` labels aside).
 
 | File and symbol | Reason |
 |---|---|
-| `tpcdi/_legacy_etl/data_quality_monitor.py` `DataQualityRuleEngine.execute_rule`, `DataQualityMonitor.run_quality_check_batch` | Quality monitor durations. |
-| `tpcdi/_legacy_etl/incremental_loader.py` `IncrementalDataLoader._process_table_incremental_changes` | Per-table statistic. |
-| `tpcdi/_legacy_etl/scd_processor.py` `EnhancedSCDType2Processor._analyze_dimension_changes` | Analysis duration statistic. |
 | `tpcds/power_test.py` `TPCDSPowerTest._execute_query` | No caller on the `run` path (unit tests only); `run` uses D1. |
 | `tpcds/qualification/runner.py` `worker`, `supervise`, `main` | Qualification harness elapsed reporting and deadlines. |
 | `tpcds/c_tools.py` `DSQGenBinary._generate_parameter_variations` | `time.time()` seeds a random generator; not a duration. |
 
-Coverage: 127 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 44 file-and-symbol pairs. 105 sites in 34 symbols are covered by the 26 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11, I1 to I3, I5, I6; I4 is a `datetime.now()` pair with no counted call site, and D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 22 sites in 10 symbols are in the table above.
+Coverage: 88 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 35 file-and-symbol pairs. 75 sites in 29 symbols are covered by the 21 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11; D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 13 sites in 6 symbols are in the table above.
 
 ## QphDS@Size
 
@@ -169,8 +165,7 @@ Cost, not a deviation: `perf-tpch-rf1-bulk-load-20261031` (batched `INSERT ... V
 | F4 | Legacy `TPCDSBenchmark.run_power_test` and `_execute_power_test_query` use `time.time()`, time `get_query` inside the interval and compute Power@Size from whole-run elapsed time; `PlatformAdapter.run_power_test` and `run_official_benchmark` reach them. |
 | F5 | TPC-DS maintenance `total_time` runs from the first function start to the last function end, so it includes the per-function connect, row-count reads and staging cleanup between intervals. |
 | F6 | `TPCDSOfficialBenchmark.run_official_benchmark` runs power, throughput and maintenance once each; 7.4.6.2 and 7.4.7.6 to 7.4.7.8 put Throughput Test 2 after Data Maintenance Test 1; not modelled. |
-| F7 | TPC-DI `run_etl_pipeline` times source data generation (the `extract` phase calls `generate_source_data`), which 1.2.2.1.1 and 7.2.1.1.2 exclude; `run_full_benchmark` also times schema creation (1.2.2.1.2). The Historical Load starts at the SUT reading Source Data from the Staging Area (7.2.4.1); timing itself uses PCR timestamps (7.5.1). |
-| F8 | TPC-DI 7.5.1 to 7.5.3 take phase times from PCR records in `DImessages`; `tpcdi` writes none, so phase times come from BenchBox clocks. |
+| F8 | TPC-DI 7.5.1 to 7.5.3 take phase times from PCR records in `DImessages`; Appendix B writes them and BenchBox stores each timestamp in the phase record, but the durations come from the monotonic clock read when the validation committed (I1), because wall clocks can step. |
 
 ## Refresh path
 

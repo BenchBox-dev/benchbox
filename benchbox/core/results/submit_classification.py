@@ -5,23 +5,19 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.loader import (
     ResultLoadError,
     UnsupportedSchemaError,
     load_result_file,
 )
+from benchbox.core.results.result_outcome import facts_for_result
 from benchbox.core.results.status import (
     result_failed_query_count,
     result_non_clean_reason,
     result_unvalidated_reason,
 )
-from benchbox.core.results.subscale_policy import (
-    is_nonstandard_scale,
-    result_compliance_class,
-    result_gateway_routed,
-    result_native_query_generator,
-)
-from benchbox.validation.bundle import CLI_REFUSED_COMPLIANCE_CLASSES
+from benchbox.core.results.subscale_policy import result_native_query_generator
 
 
 class SubmitTerminalState(str, Enum):
@@ -34,17 +30,42 @@ class SubmitTerminalState(str, Enum):
     missing_manifest = "missing_manifest"
 
 
+NATIVE_QUERY_GENERATOR_REFUSAL = "native_query_generator"
+
+
+def result_public_refusal(result: Any) -> str | None:
+    if result_native_query_generator(result):
+        return NATIVE_QUERY_GENERATOR_REFUSAL
+    return corpus_rule.public_refusal_for_facts(facts_for_result(result))
+
+
+PUBLIC_REFUSAL_REASONS = {
+    corpus_rule.HELD_GATEWAY_ROUTED: "unofficial_nonstandard",
+    NATIVE_QUERY_GENERATOR_REFUSAL: "unofficial_nonstandard",
+    corpus_rule.CLASS_SUBSCALE: "unofficial_subscale",
+    corpus_rule.HELD_FAILED_VALIDATION: "validation_failed",
+    corpus_rule.HELD_NO_TIMED_PHASE: "no_timed_phase",
+    corpus_rule.CLASS_UNDETERMINED: "undetermined",
+}
+
+
+def result_public_refusal_reason(result: Any) -> str | None:
+    refusal = result_public_refusal(result)
+    return None if refusal is None else PUBLIC_REFUSAL_REASONS.get(refusal, refusal)
+
+
 def result_refused_at_submission(result: Any) -> bool:
-    if result_gateway_routed(result) or result_native_query_generator(result):
-        return True
-    if result_compliance_class(result) not in CLI_REFUSED_COMPLIANCE_CLASSES:
-        return False
-    return not is_nonstandard_scale(getattr(result, "benchmark_id", None), getattr(result, "scale_factor", None))
+    return result_public_refusal(result) is not None
 
 
 def classify_loaded_result(result: Any) -> SubmitTerminalState:
-    if result_refused_at_submission(result):
+    refusal = result_public_refusal(result)
+    if refusal in (corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE) or result_native_query_generator(
+        result
+    ):
         return SubmitTerminalState.unofficial
+    if refusal is not None and refusal != corpus_rule.HELD_FAILED_VALIDATION:
+        return SubmitTerminalState.schema_violation
 
     non_clean_reason = result_non_clean_reason(result)
     if non_clean_reason:
@@ -53,6 +74,8 @@ def classify_loaded_result(result: Any) -> SubmitTerminalState:
         if result_unvalidated_reason(result):
             return SubmitTerminalState.unvalidated
         return SubmitTerminalState.schema_violation
+    if refusal == corpus_rule.HELD_FAILED_VALIDATION:
+        return SubmitTerminalState.unvalidated
     return SubmitTerminalState.submittable
 
 

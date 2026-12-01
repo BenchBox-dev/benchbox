@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 
 from benchbox.cli.shared import console
-from benchbox.core.tpc_disclaimer import derived_results_disclaimer
+from benchbox.core.results.corpus_rule import derived_results_disclaimer
 
 
 @click.group(
@@ -52,9 +52,9 @@ def metrics_group():
         "two throughput and two data maintenance tests of a single run, so this\n"
         "command does not compute it; a full TPC-DS run reports it in its own results.\n"
         "\n"
-        "The command refuses result files with suppressed metrics, an unofficial\n"
-        "sub-scale or non-standard compliance class, failed queries or a failed\n"
-        "throughput phase.\n"
+        "The command refuses result files with an unofficial sub-scale or\n"
+        "non-standard compliance class, failed queries or a failed throughput\n"
+        "phase.\n"
         "\n"
         "Power@Size uses the final power iteration, plus RF1 and RF2 when they\n"
         "ran. Throughput@Size uses the throughput phase wall-clock duration.\n"

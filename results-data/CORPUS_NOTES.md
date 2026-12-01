@@ -70,30 +70,52 @@ compliance class once three platforms shared its scale.
   (the exact set for fixed-scale benchmarks such as `joinorder` and
   `metadata_primitives`). `is_standard_scale_factor` wraps it. The registry cannot be
   imported by the slim `published-results` validator, so
-  `benchbox/core/results/standard_scales.json` projects every registry benchmark's
-  standard scales for it. `scripts/generate_standard_scales.py --write` regenerates the
-  file, and `--check` (develop CI) fails when it differs from the registry. A validator
-  that has neither the registry nor a readable projection fails instead of treating
-  every scale as standard.
+  `benchbox/core/results/corpus_rule_data.json` projects every registry benchmark's
+  standard scales for it. `scripts/generate_corpus_rule_data.py --write` regenerates
+  the file, and `--check` fails when it differs from the registry. A validator that
+  has neither the registry nor a readable projection fails closed.
 - `validate_submission`, `benchbox submit` and `benchbox publish` accept the bundle.
   Submission prints a `nonstandard-scale` warning that names the scale and the
-  exclusion reason. The registry-less validator reaches the same verdict, warning and
-  exclusion reason, whether the bundle is stamped `unofficial_nonstandard`,
-  `unofficial_subscale`, `official` or carries no class.
-- The recorded exclusion reason is `unofficial_compliance`, the reason the
-  Explorer already renders as "Non-standard runs are unofficial and are not ranked."
-  The effective compliance class is `unofficial_nonstandard`, whatever the bundle
-  recorded, so `validate_corpus.py`, the Explorer pipeline and `benchbox submit` agree.
-- New bundles also record `benchmark.compliance_class: unofficial_nonstandard`.
+  exclusion reason. The registry-less validator reaches the same verdict and warning
+  whether the bundle carries an official, unofficial or absent compliance stamp.
+- `corpus_rule` computes the outcome from the facts in the bundle (class
+  `nonstandard_scale`, lane none, admitted publicly and by the maintainer path).
+  `validate_corpus.py` reports the exclusion as `not_ranked_nonstandard_scale`;
+  `validate_corpus.admission_reason`, which staging uses, returns none, so the bundle
+  stages. The recorded `benchmark.compliance_class` is information only and no gate
+  reads it: a stamp at a standard scale neither refuses nor excludes a bundle.
 - Off-list scales never rank, even below SF 1. Standard TPC-H and TPC-DS scales
-  below SF 1 keep the subscale policy.
-- Submission still refuses a TPC-H or TPC-DS run at a standard scale that is not
-  `official` (`unofficial_nonstandard` at SF 1 or above without `--official`, and
-  `unofficial_subscale` below SF 1), and every gateway-routed bundle. Only the
-  scale decides whether the unranked acceptance applies.
+  below SF 1 are subscale results: refused on the public path, admitted by the
+  maintainer path and ranked in the subscale cohort.
+- Submission refuses a TPC-H or TPC-DS run below SF 1 and every gateway-routed
+  bundle. A TPC-H or TPC-DS run at a standard scale is admitted whether or not it
+  was made with `--official`; the rule puts a query-only or partial run in its own
+  labelled lane.
 - A non-standard cohort has no rankable identity, so `validate_corpus.py` lists
   it as `UNRANKED` and the depth gate does not apply, however many platforms
   contributed.
+- 2026-11-23: `validate_corpus.py` stopped reading the stamp. Nineteen stored
+  bundles that carried `unofficial_nonstandard` at a standard scale became rankable
+  and none lost rank, exactly the "becomes ranked" rows of the accepted difference
+  report (`results-data/compliance-classes.json` is unchanged because its `rule`
+  section already held these outcomes). TPC-H SF 1 now has four ranked identities, so
+  it left the documented shallow cohorts.
+- The Explorer pipeline now takes class, lane, labels, score and identity from the rule,
+  so the depth gate counts the rule's rankings with no divergence list; the validator and
+  the pipeline agree on every committed bundle. The 19 bundles that carried
+  `unofficial_nonstandard` at a standard scale are ranked in the published read model too.
+- The leaderboard stands each identity on the median of the runs of its newest released
+  version, separately for each tuning mode (a missing tuning mode counts as `notuning`), so
+  tuned and untuned runs of one version are two medians and two ranks, never one merged median. The meta leaderboard keeps one row per
+  variant and takes the variant's untuned median in each cohort, falling back to a tuned median
+  only when it has no ranked untuned median there. An identity with no recorded version stands on its unrecorded-version median
+  and is ranked (every BigQuery result in the corpus is such an identity). A
+  median with no recorded version is left out only when a released version of the same
+  identity exists, with the existing reason `not_leaderboard_version`.
+  `results-data/compliance-classes.json` now also records every identity median (score, rank,
+  cohort size, exclusion reason, leaderboard flag) as the pipeline publishes it and as
+  `scripts/corpus_compliance_snapshot.py` computes it from per-query medians, so a change to
+  the published leaderboard fails `--check`.
 
 Effect on the published corpus: the registry lists only SF 1 as a standard
 ClickBench scale. The 13 ClickBench bundles at SF 0.1 and SF 10 (see "Cloud

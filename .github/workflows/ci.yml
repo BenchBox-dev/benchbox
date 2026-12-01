@@ -37,7 +37,7 @@ jobs:
       comment-policy: ${{ steps.comment-policy.conclusion == 'success' && steps.notice-drift.conclusion == 'success' && 'success' || 'failure' }}
       copy-guard: ${{ steps.copy-guard.conclusion == 'success' && 'success' || 'failure' }}
       spellcheck: ${{ steps.spellcheck.conclusion || 'skipped' }}
-      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-validator.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
+      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5} {6}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-mirror-parity.conclusion, steps.results-validator.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
       example-validation: ${{ contains(format('{0} {1} {2} {3} {4}', steps.docs-python.conclusion, steps.docs-install.conclusion, steps.docs-validate.conclusion, steps.docs-urls.conclusion, steps.docs-generate.conclusion), 'failure') && 'failure' || steps.docs-generate.conclusion == 'success' && 'success' || 'skipped' }}
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -159,14 +159,22 @@ jobs:
           UV_PYTHON: "3.12"
         run: |
           uv run -- python scripts/generate_corpus_inventory.py --check
+          uv run -- python scripts/generate_corpus_rule_data.py --check
           uv run -- python scripts/corpus_compliance_snapshot.py --check
-          uv run -- python scripts/generate_standard_scales.py --check
       - name: Corpus validation
         id: results-corpus
         if: ${{ !cancelled() && steps.results-inventory.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
         run: uv run -- python results-data/validate_corpus.py
+      - name: Mirror and develop validators agree on the stored corpus
+        id: results-mirror-parity
+        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv python install 3.11
+          uv run -- python scripts/check_mirror_validator_parity.py --mirror-python "$(uv python find 3.11)"
       - name: Submission validator stays in sync
         id: results-validator
         if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' && needs.ci-paths.outputs.submission-validator-changed == 'true' }}
@@ -187,6 +195,11 @@ jobs:
         run: |
           uv run -- python -m pytest -p no:cacheprovider -o addopts='' -q \
             tests/unit/scripts/test_generate_corpus_inventory.py \
+            tests/unit/scripts/test_corpus_score_guard.py \
+            tests/unit/scripts/test_corpus_rule_parity.py \
+            tests/unit/scripts/test_check_mirror_validator_parity.py \
+            tests/unit/scripts/test_generate_corpus_rule_data.py \
+            tests/unit/cli/test_corpus_rule_lane_canary.py \
             tests/unit/scripts/test_validate_submission.py \
             tests/unit/scripts/explorer_pipeline \
             tests/unit/workflows/test_corpus_trust_boundary.py \
@@ -422,7 +435,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(tpch|tpcds)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|query_generation)\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/core/(tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|query_generation|derived_consumers)\.py|tests/native_backend_plugin\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
@@ -1734,6 +1747,24 @@ jobs:
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
+
+      - name: Run the derived TPC consumer smoke suites on the native backend
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          tests/integration/test_native_derived_consumers.py
+          tests/integration/test_tpchavoc_duckdb.py
+          tests/integration/test_read_primitives_integration.py
+          tests/integration/test_write_primitives_duckdb.py
+          tests/integration/test_transaction_primitives_duckdb.py
+          tests/integration/test_datavault_duckdb.py
+          tests/integration/test_tpcds_obt_etl.py
+
+      - name: Generate and dry-run ai_primitives without a query generator
+        run: |
+          uv run --no-sync -- benchbox datagen --benchmark ai_primitives --scale 0.01 --output "$RUNNER_TEMP/ai_primitives_data"
+          uv run --no-sync -- benchbox run --platform duckdb --benchmark ai_primitives --scale 0.01 --dry-run "$RUNNER_TEMP/ai_primitives_dry_run"
 
   generator-volume:
     name: generator-volume

@@ -37,7 +37,6 @@ _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
         "benchbox/core/tpch/generator_specs.yaml",
         "benchbox/core/tpch_skew/generator_specs.yaml",
     ),
-    "tpcdi": ("benchbox/core/tpcdi/generator_specs.yaml",),
     "tsbs_devops": ("benchbox/core/tsbs_devops/generator_specs.yaml",),
     "tsbs": ("benchbox/core/tsbs_devops/generator_specs.yaml",),
 }
@@ -154,7 +153,7 @@ def compute_base_constants_hash(benchmark: str | None = None) -> str:
         digest.update(f"benchmark-datagen-v{benchmark_version}".encode())
     for path in _spec_files_for(benchmark):
         try:
-            digest.update(path.read_bytes())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
         except OSError:
             continue
     return digest.hexdigest()

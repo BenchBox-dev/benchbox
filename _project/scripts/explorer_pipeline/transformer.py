@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, cast
 
+from _project.scripts.explorer_pipeline import corpus_outcome
 from _project.scripts.explorer_pipeline.models import (
     COMBINED_PHASE,
     KNOWN_DEFECT_RANKING_EXCLUSION,
@@ -24,6 +25,7 @@ from _project.scripts.explorer_pipeline.models import (
     BundleLogicalProfile,
     BundlePlatformRuntime,
     BundleTuningBlock,
+    CorpusLaneScore,
     DetailResult,
     ExplorerEnvironment,
     ManifestEntry,
@@ -33,6 +35,8 @@ from _project.scripts.explorer_pipeline.models import (
     _platform_id,
     canonical_benchmark_slug,
     canonical_phase,
+    get_ranking_config,
+    primary_metric_value,
     ranking_exclusion_reason,
     timing_eligibility,
     variant_label,
@@ -46,6 +50,7 @@ from benchbox.core.cost.pricing import (
     resolve_snowflake_credit_price,
     resolve_snowflake_warehouse_credits_per_hour,
 )
+from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.anonymization import AnonymizationManager, find_public_path_leaks
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.execution_variant import (
@@ -57,12 +62,6 @@ from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardwar
 from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
 from benchbox.core.results.status import bundle_failed_query_count, bundle_non_clean_reason, normalize_validation_status
-from benchbox.core.results.subscale_policy import (
-    POWER_SCORE_RECORDED,
-    SUBSCALE_COMPLIANCE_CLASS,
-    effective_compliance_class,
-    subscale_power_at_size,
-)
 from benchbox.core.tuning.modes import is_canonical_mode
 from benchbox.validation.bundle import (
     APPLIED_COMPANION_MAX_BYTES,
@@ -436,23 +435,9 @@ def _driver_version(bundle: BundleDocument) -> str | None:
     return None
 
 
-def _tpc_metric(value: Any) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _power_score(bundle: BundleDocument, bundle_data: Mapping[str, Any]) -> tuple[float | None, str | None]:
-    recorded = _tpc_metric(bundle.summary.tpc_metrics.power_at_size)
-    if _compliance_class(bundle) != SUBSCALE_COMPLIANCE_CLASS:
-        return recorded, POWER_SCORE_RECORDED if recorded is not None else None
-    queries = bundle_data.get("queries")
-    return subscale_power_at_size(
-        bundle.benchmark.id, recorded, queries if isinstance(queries, list) else [], bundle.benchmark.scale_factor
-    )
+def _power_score(bundle_data: Mapping[str, Any]) -> tuple[float | None, str | None]:
+    power = corpus_score.power_at_size(bundle_data)
+    return power, corpus_score.SCORE_DERIVED_FROM_TIMINGS if power is not None else None
 
 
 def _configured_stream_count(bundle: BundleDocument) -> int | None:
@@ -519,7 +504,7 @@ def _throughput_phase_clean(bundle: BundleDocument, bundle_data: Mapping[str, An
 def _throughput_at_size(bundle: BundleDocument, bundle_data: Mapping[str, Any]) -> float | None:
     if not _throughput_phase_clean(bundle, bundle_data):
         return None
-    return _tpc_metric(bundle.summary.tpc_metrics.throughput_at_size)
+    return corpus_score.throughput_at_size(bundle_data)
 
 
 _COMBINED_QPH_BY_BENCHMARK = {"tpch": "qphh_at_size", "tpcds": "qphds_at_size"}
@@ -542,10 +527,7 @@ def _qph_columns(bundle_data: Mapping[str, Any], test_type: str | None, benchmar
     metric = _COMBINED_QPH_BY_BENCHMARK.get(canonical_benchmark_slug(benchmark))
     if metric is None or canonical_phase(test_type) != COMBINED_PHASE or _combined_defects(bundle_data, test_type):
         return columns
-    raw = _raw_tpc_metrics(bundle_data)
-    if metric == "qphh_at_size" and raw.get("refresh_included") is not True:
-        return columns
-    columns[metric] = _tpc_metric(raw.get(metric))
+    columns[metric] = corpus_score.combined_score(bundle_data)
     return columns
 
 
@@ -1533,12 +1515,6 @@ def _environment_facets(
     return _legacy_environment_facets_from_cost(normalized_cost)
 
 
-def _compliance_class(bundle: BundleDocument) -> str | None:
-    return effective_compliance_class(
-        bundle.benchmark.id, bundle.benchmark.scale_factor, bundle.benchmark.compliance_class
-    )
-
-
 def _benchmark_support_status(benchmark_id: str) -> str | None:
     try:
         status = get_benchmark_support_status(benchmark_id)
@@ -1869,7 +1845,7 @@ class BundleTransformer:
         execution_mode = _execution_mode(bundle)
         translator = _translator_columns(bundle_data, bundle_path, execution_mode)
         hardware = _hardware_columns(bundle_data, bundle_path)
-        power_score, power_score_source = _power_score(bundle, bundle_data)
+        power_score, power_score_source = _power_score(bundle_data)
         entry = ManifestEntry(
             result_id=rid,
             benchmark=benchmark,
@@ -1929,20 +1905,79 @@ class BundleTransformer:
             cloud_region=environment_facets["cloud_region"],
             instance_or_warehouse=environment_facets["instance_or_warehouse"],
             storage_format=environment_facets["storage_format"],
-            compliance_class=_compliance_class(bundle),
             power_score_source=power_score_source,
             basis_availability=_compute_basis_availability(timings),
             **translator,
             **hardware,
         )
-        reason = ranking_exclusion_reason(entry)
-        reason = _throughput_stream_exclusion(bundle, bundle_data, test_type, reason)
-        reason = _combined_exclusion(bundle_data, test_type, reason)
+        outcome = corpus_outcome.derive_outcome(
+            bundle_data,
+            bundle_path,
+            validation_status=entry.validation_status,
+            failed_query_count=failed_query_count,
+        )
+        entry = entry.model_copy(
+            update=corpus_outcome.corpus_columns(
+                outcome,
+                bundle_data,
+                variant_id=entry.variant_id,
+                recorded_observed_engine=bundle.platform.execution_engine.observed,
+                validation_status=entry.validation_status,
+                failed_query_count=failed_query_count,
+            )
+        )
+        lane_entries, reason = self._ranking_reason(entry, outcome, bundle_data)
+        entry = entry.model_copy(
+            update={
+                "lane_scores": [
+                    CorpusLaneScore(
+                        lane=lane,
+                        score=primary_metric_value(
+                            lane_entry,
+                            get_ranking_config(
+                                canonical_benchmark_slug(benchmark), lane_entry.test_type
+                            ).primary_metric,
+                        ),
+                        score_source=outcome.score_source,
+                    )
+                    for lane, lane_entry in lane_entries.items()
+                ]
+            }
+        )
         defect_reason = None
         if _sidecar_known_defects(bundle_path):
             reason = KNOWN_DEFECT_RANKING_EXCLUSION
             defect_reason = manifest_known_defect_reason(bundle_path)
         return entry.model_copy(update={"ranking_exclusion_reason": reason, "known_defect_reason": defect_reason})
+
+    def _ranking_reason(
+        self, entry: ManifestEntry, outcome: corpus_rule.Outcome, bundle_data: dict[str, Any]
+    ) -> tuple[dict[str, ManifestEntry], str | None]:
+        lane_entries = {lane: self.lane_entry(entry, lane, bundle_data) for lane in outcome.lanes}
+        if not lane_entries:
+            return lane_entries, ranking_exclusion_reason(entry) or corpus_outcome.unranked_reason(outcome)
+        reasons = [lane_entry.ranking_exclusion_reason for lane_entry in lane_entries.values()]
+        return lane_entries, None if None in reasons else reasons[0]
+
+    def lane_entry(self, entry: ManifestEntry, lane: str, bundle_data: dict[str, Any]) -> ManifestEntry:
+        phase = corpus_outcome.lane_phase(lane, bundle_data)
+        slug = canonical_benchmark_slug(entry.benchmark)
+        updates: dict[str, Any] = {"test_type": phase, "ranking_lane": lane, "stream_count": None}
+        if phase == THROUGHPUT_PHASE:
+            updates["throughput_at_size"] = _throughput_at_size(_parse_bundle(bundle_data), bundle_data)
+            updates["stream_count"] = corpus_rule.executed_stream_count(bundle_data)
+        if phase == COMBINED_PHASE:
+            updates.update(_qph_columns(bundle_data, phase, slug))
+        candidate = entry.model_copy(update=updates)
+        reason = ranking_exclusion_reason(candidate, get_ranking_config(slug, phase).primary_metric)
+        reason = _throughput_stream_exclusion(_parse_bundle(bundle_data), bundle_data, phase, reason)
+        reason = _combined_exclusion(bundle_data, phase, reason)
+        return candidate.model_copy(update={"ranking_exclusion_reason": reason})
+
+    def lane_entries(self, entry: ManifestEntry, bundle_data: dict[str, Any]) -> list[ManifestEntry]:
+        if not entry.corpus_lanes:
+            return [entry]
+        return [self.lane_entry(entry, lane, bundle_data) for lane in entry.corpus_lanes]
 
     def to_detail_result(
         self,
@@ -1980,7 +2015,7 @@ class BundleTransformer:
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)
         resolve_translator_version(bundle_data, bundle_path)
-        power_score, power_score_source = _power_score(bundle, bundle_data)
+        power_score, power_score_source = _power_score(bundle_data)
         detail = DetailResult(
             result_id=result_id,
             benchmark=benchmark,
@@ -2038,7 +2073,6 @@ class BundleTransformer:
             failed_query_count=bundle_failed_query_count(bundle_data),
             cost_usd=_cost_usd_alias(normalized_cost),
             normalized_cost=normalized_cost,
-            compliance_class=_compliance_class(bundle),
             power_score_source=power_score_source,
             phase_durations=_phase_durations(bundle),
             physical_mechanisms=_physical_mechanisms(bundle),
@@ -2079,14 +2113,29 @@ class BundleTransformer:
             compliance_class=detail.compliance_class,
             gateway_routed=detail.gateway_routed,
         )
-        reason = ranking_exclusion_reason(manifest_peer)
-        reason = _throughput_stream_exclusion(bundle, bundle_data, test_type, reason)
-        reason = _combined_exclusion(bundle_data, test_type, reason)
+        outcome = corpus_outcome.derive_outcome(
+            bundle_data,
+            bundle_path,
+            validation_status=detail.validation_status,
+            failed_query_count=detail.failed_query_count,
+        )
+        _, reason = self._ranking_reason(manifest_peer, outcome, bundle_data)
         defect_reason = None
         if _sidecar_known_defects(bundle_path):
             reason = KNOWN_DEFECT_RANKING_EXCLUSION
             defect_reason = manifest_known_defect_reason(bundle_path)
-        return detail.model_copy(update={"ranking_exclusion_reason": reason, "known_defect_reason": defect_reason})
+        return detail.model_copy(
+            update={
+                "ranking_exclusion_reason": reason,
+                "known_defect_reason": defect_reason,
+                "compliance_class": corpus_outcome.compliance_class(
+                    outcome,
+                    bundle_data,
+                    validation_status=detail.validation_status,
+                    failed_query_count=detail.failed_query_count,
+                ),
+            }
+        )
 
 
 __all__ = ["BundleTransformer"]

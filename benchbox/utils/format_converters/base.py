@@ -30,7 +30,7 @@ from benchbox.utils.file_format import (
 DEFAULT_ROW_GROUP_SIZE = 122_880
 DEFAULT_STREAM_BLOCK_SIZE = 1 * 1024 * 1024
 PARALLEL_FILE_READERS = 2
-_READER_QUEUE_DEPTH = 4
+_READER_QUEUE_DEPTH = 8
 _QUEUE_POLL_SECONDS = 0.1
 _ARROW_STREAM_CODECS = {"zstd": "zstd", "gzip": "gzip"}
 _LINE_COUNT_CHUNK_BYTES = 1024 * 1024
@@ -450,13 +450,13 @@ class BaseFormatConverter(FormatConverter):
         total_files = len(source_files)
         progress_range = progress_end - progress_start
         stop = threading.Event()
-        pending: deque[tuple[Path, queue.Queue[tuple[bool, Any]], threading.Thread, list[int]]] = deque()
+        pending: deque[tuple[Path, queue.Queue[tuple[bool, Any]], threading.Thread, list[int] | None]] = deque()
         next_index = 0
 
         def start_next() -> None:
             nonlocal next_index
             file_path = source_files[next_index]
-            line_count = [0]
+            line_count = [0] if source_line_counter is not None else None
             out: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=_READER_QUEUE_DEPTH)
             thread = threading.Thread(
                 target=self._produce_file_batches,
@@ -488,7 +488,7 @@ class BaseFormatConverter(FormatConverter):
                 if value is not None:
                     raise value
                 consumed += 1
-                if source_line_counter is not None:
+                if source_line_counter is not None and line_count is not None:
                     source_line_counter[0] += line_count[0]
                 if next_index < total_files:
                     start_next()
@@ -505,7 +505,7 @@ class BaseFormatConverter(FormatConverter):
         arrow_schema: pa.Schema,
         options: ConversionOptions | None,
         block_size: int,
-        line_count: list[int],
+        line_count: list[int] | None,
         out: queue.Queue[tuple[bool, Any]],
         stop: threading.Event,
     ) -> None:
@@ -533,7 +533,7 @@ class BaseFormatConverter(FormatConverter):
         arrow_schema: pa.Schema,
         options: ConversionOptions | None,
         block_size: int,
-        line_count: list[int],
+        line_count: list[int] | None,
     ) -> Iterator[pa.RecordBatch]:
         column_names = [field.name for field in arrow_schema]
         delimiter, has_header, has_trailing, is_empty = self._resolve_file_csv_settings(
@@ -543,6 +543,7 @@ class BaseFormatConverter(FormatConverter):
             return
 
         read_options = csv.ReadOptions(
+            use_threads=False,
             column_names=get_column_names_with_trailing(column_names, has_trailing),
             autogenerate_column_names=False,
             skip_rows=1 if has_header else 0,
@@ -561,8 +562,7 @@ class BaseFormatConverter(FormatConverter):
             include_columns=column_names,
         )
 
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="benchbox-line-count") as counter:
-            source_lines = counter.submit(_count_source_lines, file_path)
+        def read_batches() -> Iterator[pa.RecordBatch]:
             with _open_source(file_path) as raw_stream:
                 reader = csv.open_csv(
                     raw_stream,
@@ -578,6 +578,14 @@ class BaseFormatConverter(FormatConverter):
                             if batch.schema != arrow_schema
                             else batch
                         )
+
+        if line_count is None:
+            yield from read_batches()
+            return
+
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="benchbox-line-count") as counter:
+            source_lines = counter.submit(_count_source_lines, file_path)
+            yield from read_batches()
             line_count[0] = max(0, source_lines.result() - (1 if has_header else 0))
 
     def read_tbl_files(

@@ -9,10 +9,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox import TPCDS, TPCH
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
-from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
@@ -129,15 +130,31 @@ def test_tpch_generator_without_binding_never_uses_the_library(monkeypatch: pyte
 
 def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
     compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    compressed.datagen_backend = "native"
+    compressed.datagen_binding = BoundDatagenBackend("native", None)
     with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
         compressed.generate()
 
     organized = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path / "organized")
-    organized.datagen_backend = "native"
+    organized.datagen_binding = BoundDatagenBackend("native", None)
     organized._data_organization_config = object()
     with pytest.raises(DatagenBackendError, match="data organization"):
         organized.generate()
+
+
+@pytest.mark.parametrize("unsupported", ["compression", "organization"])
+def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+    generator = TPCHDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        compress_data=unsupported == "compression",
+        compression_type="gzip",
+    )
+    if unsupported == "organization":
+        generator._data_organization_config = object()
+    benchmark = SimpleNamespace(data_generator=generator)
+    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+        bind_datagen_backend(benchmark, "native", "0.1.0")
+    assert generator.datagen_binding is None
 
 
 def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
@@ -146,7 +163,7 @@ def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
 
     tables = generator.generate()
 
@@ -166,7 +183,7 @@ def test_tpcds_native_subscale_is_an_error_not_a_fallback(monkeypatch: pytest.Mo
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     generator = TPCDSDataGenerator(scale_factor=0.1, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     with pytest.raises(DatagenBackendError, match="scale_factor >= 1"):
         generator.generate()
     assert calls == []
@@ -179,8 +196,17 @@ def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> 
     benchmark.__dict__["_impl"] = implementation
     bind_datagen_backend(benchmark, "native", "0.1.0")
     for target in (benchmark, implementation, generator):
-        assert target.datagen_backend == "native"
-        assert target.datagen_backend_version == "0.1.0"
+        assert target.datagen_binding == BoundDatagenBackend("native", "0.1.0")
+
+
+@pytest.mark.parametrize("benchmark_class", [TPCH, TPCDS])
+def test_binding_native_backend_rejects_official_tpc_benchmark(benchmark_class, tmp_path):
+    benchmark = benchmark_class(scale_factor=1.0, output_dir=tmp_path, official=True)
+    with pytest.raises(DatagenBackendError, match="not supported with --official"):
+        bind_datagen_backend(benchmark, "native", "0.1.0")
+
+    bind_datagen_backend(benchmark, "legacy", None)
+    assert benchmark.datagen_binding == BoundDatagenBackend("legacy", None)
 
 
 def test_native_parquet_conversion_stamps_library_writer_and_layout(
@@ -189,7 +215,7 @@ def test_native_parquet_conversion_stamps_library_writer_and_layout(
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCH_ROWS, calls)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
 
     orchestrator = FormatConversionOrchestrator()
@@ -212,7 +238,7 @@ def test_native_parquet_conversion_stamps_library_writer_and_layout(
 def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, TPCH_ROWS)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
     orchestrator = FormatConversionOrchestrator()
     manifest_path = tmp_path / "_datagen_manifest.json"
@@ -226,7 +252,7 @@ def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pyte
         )
 
 
-def test_pinned_library_version_is_registered_as_verified_and_sourced_from_a_commit() -> None:
+def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi() -> None:
     import tomllib
 
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
@@ -240,8 +266,8 @@ def test_pinned_library_version_is_registered_as_verified_and_sourced_from_a_com
         "tpch",
         "tpcds",
     }
-    source = project["tool"]["uv"]["sources"]["benchbox-datagen"]
-    assert len(source["rev"]) == 40
+    sources = project.get("tool", {}).get("uv", {}).get("sources", {})
+    assert "benchbox-datagen" not in sources
 
 
 def test_native_parquet_runs_need_native_written_data_while_delimited_data_is_shared() -> None:
@@ -297,7 +323,7 @@ def test_tpcds_native_parquet_conversion_uses_the_library_writer(
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
     manifest_path = tmp_path / "_datagen_manifest.json"
     FormatConversionOrchestrator().convert_benchmark_tables(
@@ -312,9 +338,23 @@ def test_tpcds_native_parquet_conversion_uses_the_library_writer(
 def _native_tpch_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     _fake_library(monkeypatch, TPCH_ROWS)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
     return tmp_path / "_datagen_manifest.json"
+
+
+@pytest.mark.parametrize("validate_rows", [False, True])
+def test_native_parquet_checks_explicit_count_when_enabled(monkeypatch, tmp_path, validate_rows):
+    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
+    options = ConversionOptions(validate_row_count=validate_rows, expected_row_count=0)
+    orchestrator = FormatConversionOrchestrator()
+    if validate_rows:
+        with pytest.raises(RuntimeError, match="expected 0, found (5|25) in Parquet"):
+            orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
+        assert "parquet" not in json.loads(manifest_path.read_text(encoding="utf-8"))["formats"]
+    else:
+        results = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
+        assert {table: result.row_count for table, result in results.items()} == TPCH_ROWS
 
 
 def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -388,7 +428,7 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
 
     _fake_library(monkeypatch, TPCDS_ROWS)
     generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True)
-    generator.datagen_backend = "native"
+    generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["excluded_tables"] == ["dbgen_version"]

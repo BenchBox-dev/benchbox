@@ -13,6 +13,7 @@ import yaml
 from benchbox.core.cost.models import normalized_cost_allows_direct_total
 from benchbox.core.execution_variant import VariantIdError, derive_variant_id, resolve_variant_platform_id
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.comparison_modes import CONFIG_CAPTURE_VERSION
 from benchbox.core.results.environment import (
     build_environment_payload,
@@ -21,14 +22,16 @@ from benchbox.core.results.environment import (
 )
 from benchbox.core.results.execution_variant import execution_engine_payload, gateway_payload
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
-from benchbox.core.results.metrics import UNOFFICIAL_COMPLIANCE_CLASSES, percentile_ms
+from benchbox.core.results.metrics import percentile_ms
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
-from benchbox.core.results.qphds import load_scope_components
+from benchbox.core.results.qphds import database_load_reused, load_scope_components
 from benchbox.core.results.query_execution import (
+    ROW_COUNT_VALIDATION_STREAM_FIELDS,
     QueryExecutionContractError,
     normalize_row_count_validation,
+    normalize_stream_checks,
     query_execution_from_legacy_dict,
     query_execution_to_compact_v2,
 )
@@ -43,11 +46,15 @@ from benchbox.core.results.schema_policy import (
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
+    supports_stream_checks,
 )
 from benchbox.core.results.subscale_policy import (
     NONSTANDARD_COMPLIANCE_CLASS,
+    OFFICIAL_COMPLIANCE_CLASS,
+    SUBSCALE_COMPLIANCE_CLASS,
+    UNOFFICIAL_COMPLIANCE_CLASSES,
     platform_info_gateway,
-    result_recorded_compliance_class,
+    result_compliance_class,
     unofficial_metric_marker,
 )
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
@@ -148,6 +155,7 @@ class SchemaV2Validator:
         "config",
         "phases",
         "comparisons",
+        "validation",
     )
 
     RUN_REQUIRED = ("id", "timestamp", "total_duration_ms", "query_time_ms")
@@ -213,6 +221,7 @@ class SchemaV2Validator:
 
         _validate_timing_fields(payload, version, run)
         _validate_capture_and_vendor_fields(payload, version)
+        _validate_stream_check_fields(payload, version, queries)
 
         unexpected = set(payload.keys()) - set(self.REQUIRED_KEYS) - set(self.OPTIONAL_KEYS)
         if unexpected:
@@ -231,6 +240,27 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
         raise SchemaV2ValidationError(f"{recorded[0]} requires schema version 2.5 or later")
     if isinstance(execution, Mapping) and "timeout" in execution and not supports_run_timeout_marker(version):
         raise SchemaV2ValidationError("execution.timeout requires schema version 2.6 or later")
+
+
+def _validate_stream_check_fields(payload: Mapping[str, Any], version: Any, queries: list[Any]) -> None:
+    if not supports_stream_checks(version):
+        if "validation" in payload:
+            raise SchemaV2ValidationError("validation requires schema version 2.7 or later")
+        for index, query in enumerate(queries):
+            evidence = query.get("row_count_validation") if isinstance(query, Mapping) else None
+            if isinstance(evidence, Mapping) and ROW_COUNT_VALIDATION_STREAM_FIELDS & set(evidence):
+                raise SchemaV2ValidationError(
+                    f"queries[{index}].row_count_validation stream-check fields require schema version 2.7 or later"
+                )
+    validation = payload.get("validation")
+    if validation is None:
+        return
+    if not isinstance(validation, Mapping) or set(validation) != {"stream_checks"}:
+        raise SchemaV2ValidationError("validation must hold exactly stream_checks")
+    try:
+        normalize_stream_checks(validation["stream_checks"])
+    except QueryExecutionContractError as exc:
+        raise SchemaV2ValidationError(f"validation.stream_checks is invalid: {exc}") from exc
 
 
 def _validate_timing_fields(payload: Mapping[str, Any], version: Any, run: Mapping[str, Any]) -> None:
@@ -275,8 +305,10 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     skipped_queries = len([q for q in measurement_queries if q.get("status") == "SKIPPED"])
     failed_count = total_queries - successful_queries - skipped_queries
 
+    phases_block = _build_phases_block(result)
+    compliance_class = _recorded_compliance_class(result, phases_block, queries_list)
     summary = _build_summary_section(
-        result, query_times_ms, total_queries, successful_queries, failed_count, skipped_queries
+        result, query_times_ms, total_queries, successful_queries, failed_count, compliance_class, skipped_queries
     )
     scan_bytes = _aggregate_scan_bytes(result)
     if scan_bytes:
@@ -285,7 +317,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     run_fetch_mode = _run_fetch_mode(queries_list)
     if run_fetch_mode is not None:
         run["fetch_mode"] = run_fetch_mode
-    benchmark = _build_benchmark_section(result)
+    benchmark = _build_benchmark_section(result, compliance_class)
     driver_metadata = _collect_driver_metadata(result)
     platform = _build_platform_section(result, driver_metadata, sanitize_platform_secrets=sanitize_platform_secrets)
 
@@ -295,7 +327,6 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     tables = _build_tables_block(result.table_statistics)
 
     config_block = _build_config_block(result)
-    phases_block = _build_phases_block(result)
 
     if result.execution_phases:
         table_errors = _extract_table_errors(result.execution_phases)
@@ -364,6 +395,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     _add_cost_section(payload, result)
     _add_execution_section(payload, result, driver_metadata)
     _add_provenance_section(payload, result)
+    _add_validation_section(payload, result)
 
     return order_dict(payload, CANONICAL_KEY_ORDER)
 
@@ -473,6 +505,7 @@ def _build_summary_section(
     total_queries: int,
     successful_queries: int,
     failed_count: int,
+    compliance_class: str | None,
     skipped_queries: int = 0,
 ) -> dict[str, Any]:
     timing_stats = _compute_timing_stats(query_times_ms)
@@ -500,7 +533,7 @@ def _build_summary_section(
     if result.validation_status:
         summary["validation"] = result.validation_status.lower()
 
-    tpc_metrics = _build_tpc_metrics(result)
+    tpc_metrics = _build_tpc_metrics(result, compliance_class)
     if tpc_metrics:
         summary["tpc_metrics"] = tpc_metrics
 
@@ -567,7 +600,7 @@ def _build_run_section(
     return run
 
 
-def _build_benchmark_section(result: BenchmarkResults) -> dict[str, Any]:
+def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | None) -> dict[str, Any]:
     benchmark_name = _shorten_benchmark_name(result.benchmark_name)
     section: dict[str, Any] = {
         "id": result.benchmark_id,
@@ -575,7 +608,6 @@ def _build_benchmark_section(result: BenchmarkResults) -> dict[str, Any]:
         "scale_factor": result.scale_factor,
         "test_type": result.test_execution_type,
     }
-    compliance_class = result_recorded_compliance_class(result)
     if compliance_class is not None:
         section["compliance_class"] = compliance_class
     if getattr(result, "data_generation_version", None) is not None:
@@ -851,6 +883,13 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
         payload["execution"]["timeout"] = {
             key: timeout[key] for key in ("timeout_seconds", "phase", "query_id") if timeout.get(key) is not None
         }
+
+
+def _add_validation_section(payload: dict[str, Any], result: BenchmarkResults) -> None:
+    details = getattr(result, "validation_details", None)
+    stream_checks = details.get("stream_checks") if isinstance(details, Mapping) else None
+    if isinstance(stream_checks, Mapping):
+        payload["validation"] = {"stream_checks": normalize_stream_checks(stream_checks)}
 
 
 _EXEC_CTX_PASSTHROUGH = [
@@ -1159,6 +1198,7 @@ def _build_phases_block(result: BenchmarkResults) -> dict[str, Any]:
             phases["data_loading"] = {
                 "status": setup.data_loading.status,
                 "duration_ms": setup.data_loading.duration_ms,
+                "database_reused": database_load_reused(setup),
             }
         if setup.validation:
             phases["validation"] = {
@@ -1194,7 +1234,7 @@ def _build_phases_block(result: BenchmarkResults) -> dict[str, Any]:
 
     phases.update(_maintenance_and_migration_payloads(result.execution_phases))
 
-    if isinstance(result.execution_metadata, Mapping):
+    if isinstance(getattr(result, "execution_metadata", None), Mapping):
         phase_status = result.execution_metadata.get("phase_status") or {}
         for name, status in phase_status.items():
             if name not in phases:
@@ -1768,18 +1808,63 @@ def _compute_timing_stats(times_ms: list[float]) -> dict[str, Any]:
     return stats
 
 
-def _build_tpc_metrics(result: BenchmarkResults) -> dict[str, Any] | None:
-    compliance_class = result_recorded_compliance_class(result)
-    if compliance_class == NONSTANDARD_COMPLIANCE_CLASS:
-        metrics: dict[str, Any] = {"suppressed": True, "reason": f"compliance_class={compliance_class}"}
-    else:
-        metrics = (
-            unofficial_metric_marker(compliance_class) if compliance_class in UNOFFICIAL_COMPLIANCE_CLASSES else {}
-        )
-        if result.power_at_size is not None:
-            metrics["power_at_size"] = result.power_at_size
-        if result.throughput_at_size is not None:
-            metrics["throughput_at_size"] = result.throughput_at_size
+RECORDED_COMPLIANCE_CLASS_BY_RULE_CLASS = {
+    corpus_rule.CLASS_FULL_SPEC: OFFICIAL_COMPLIANCE_CLASS,
+    corpus_rule.CLASS_SUBSCALE: SUBSCALE_COMPLIANCE_CLASS,
+    corpus_rule.CLASS_NONSTANDARD_SCALE: NONSTANDARD_COMPLIANCE_CLASS,
+}
+
+
+def recorded_compliance_class(
+    outcome: corpus_rule.Outcome,
+    facts: corpus_rule.Facts,
+    *,
+    requested_class: str | None,
+    validation_status: str | None,
+) -> str | None:
+    if facts.gateway_routed:
+        return NONSTANDARD_COMPLIANCE_CLASS
+    recorded = RECORDED_COMPLIANCE_CLASS_BY_RULE_CLASS.get(outcome.class_name)
+    if recorded == OFFICIAL_COMPLIANCE_CLASS and not (
+        requested_class == OFFICIAL_COMPLIANCE_CLASS
+        and str(validation_status or "").strip().lower() == "passed"
+        and not facts.validation_failed
+        and outcome.held_reason is None
+    ):
+        return None
+    return recorded
+
+
+def _recorded_compliance_class(
+    result: BenchmarkResults, phases_block: Mapping[str, Any], queries: list[dict[str, Any]]
+) -> str | None:
+    gateway = platform_info_gateway(getattr(result, "platform_info", None))
+    validation = str(getattr(result, "validation_status", None) or "").strip().lower()
+    facts = corpus_rule.facts_from_result(
+        {
+            "benchmark": {"id": result.benchmark_id, "scale_factor": result.scale_factor},
+            "platform": {"gateway": gateway},
+            "phases": phases_block,
+            "queries": queries,
+            "summary": {"validation": validation or None},
+        }
+    )
+    return recorded_compliance_class(
+        corpus_rule.derive_outcome(facts),
+        facts,
+        requested_class=result_compliance_class(result),
+        validation_status=validation,
+    )
+
+
+def _build_tpc_metrics(result: BenchmarkResults, compliance_class: str | None) -> dict[str, Any] | None:
+    metrics: dict[str, Any] = (
+        unofficial_metric_marker(compliance_class) if compliance_class in UNOFFICIAL_COMPLIANCE_CLASSES else {}
+    )
+    if result.power_at_size is not None:
+        metrics["power_at_size"] = result.power_at_size
+    if result.throughput_at_size is not None:
+        metrics["throughput_at_size"] = result.throughput_at_size
 
     if getattr(result, "benchmark_id", None) == "tpch":
         if getattr(result, "qph_at_size", None) is not None:
@@ -1797,7 +1882,7 @@ def _build_tpc_metrics(result: BenchmarkResults) -> dict[str, Any] | None:
         if getattr(result, "qphds_unavailable", None):
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 
-    if getattr(result, "test_execution_type", None) == "combined" and not metrics.get("suppressed"):
+    if getattr(result, "test_execution_type", None) == "combined":
         components = load_scope_components(getattr(result.execution_phases, "setup", None))
         if components is not None:
             metrics["load_scope"] = {

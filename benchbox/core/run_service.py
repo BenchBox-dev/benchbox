@@ -154,6 +154,7 @@ from benchbox.core.tpc_spec import (
     require_official_datagen_backend,
 )
 from benchbox.utils.compression import CompressionManager
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.disk_guard import ensure_run_output_space
 from benchbox.utils.run_deadline import (
     RUN_TIMEOUT_OPTION_KEY,
@@ -445,7 +446,7 @@ def _execute_run(
     reject_single_stream_throughput(getattr(config, "concurrency", None), phases_to_run)
     if getattr(config, "official", False):
         config_options = getattr(config, "options", None) or {}
-        datagen_backend = config_options.get("datagen_backend") or getattr(benchmark_instance, "datagen_backend", None)
+        datagen_backend = resolve_bound_backend(benchmark_instance, config_options).name
         if phases_to_run is None or set(QUERY_PHASES).intersection(phases_to_run):
             require_full_spec(
                 config.name,

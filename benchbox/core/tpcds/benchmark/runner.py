@@ -25,6 +25,7 @@ from benchbox.core.validation import (
     ValidationResult,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import UnknownSqlDialectError, apply_rewrites, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file
 from benchbox.utils.printing import emit
@@ -1222,6 +1223,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             connection=connection,
             benchmark_type="tpcds",
             scale_factor=self.scale_factor,
+            datagen_backend=resolve_bound_backend(self).name,
         )
 
     def validate_data_integrity(self, connection: Optional[Any] = None) -> ValidationResult:

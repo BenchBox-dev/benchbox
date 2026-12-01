@@ -7,8 +7,11 @@ from typing import Any
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
     DatagenBackendError,
     manifest_backend_name,
+    require_legacy_for_official,
+    resolve_bound_backend,
     validate_native_scale,
 )
 
@@ -85,12 +88,11 @@ def read_parquet_writer(path: Path) -> str:
 
 
 class DatagenBackendBinding:
-    datagen_backend: str | None = None
-    datagen_backend_version: str | None = None
+    datagen_binding: BoundDatagenBackend | None = None
 
     @property
     def uses_native_datagen(self) -> bool:
-        return manifest_backend_name(self.datagen_backend) == NATIVE_BACKEND_NAME
+        return resolve_bound_backend(self).is_native
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
@@ -114,23 +116,25 @@ def _has_official_compliance(target: Any) -> bool:
 
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME and any(
-        target is not None and _has_official_compliance(target) for target in (benchmark, implementation)
-    ):
-        raise DatagenBackendError(
-            "--datagen-backend native cannot be used with official TPC runs because benchbox-datagen replaces the "
-            "TPC-supplied query generators; pass --datagen-backend legacy instead."
-        )
+    require_legacy_for_official(
+        backend,
+        official=any(target is not None and _has_official_compliance(target) for target in (benchmark, implementation)),
+    )
+    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+        for target in (benchmark, implementation):
+            generator = getattr(target, "data_generator", None)
+            check_options = getattr(generator, "require_native_compatible_options", None)
+            if callable(check_options):
+                check_options()
+    bound = BoundDatagenBackend(backend, version)
     for target in (benchmark, implementation):
         if target is None:
             continue
-        target.datagen_backend = backend
-        target.datagen_backend_version = version
+        target.datagen_binding = bound
         for component in ("data_generator", "query_manager"):
-            bound = getattr(target, component, None)
-            if bound is not None:
-                bound.datagen_backend = backend
-                bound.datagen_backend_version = version
+            holder = getattr(target, component, None)
+            if holder is not None:
+                holder.datagen_binding = bound
 
 
 __all__ = [

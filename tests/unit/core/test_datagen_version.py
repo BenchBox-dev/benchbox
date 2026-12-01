@@ -50,14 +50,16 @@ def test_base_constants_hash_fingerprints_spec_files() -> None:
     assert compute_base_constants_hash("tpch") != compute_base_constants_hash("tsbs_devops")
 
 
-def test_base_constants_hash_changes_with_spec_contents(tmp_path, monkeypatch) -> None:
+def test_base_constants_hash_tracks_spec_contents_but_not_checkout_line_endings(tmp_path, monkeypatch) -> None:
     import benchbox.utils.datagen_version as datagen_version
 
     specs = tmp_path / "generator_specs.yaml"
-    specs.write_text("base_row_counts:\n  lineitem: 1\n")
+    specs.write_bytes(b"base_row_counts:\n  lineitem: 1\n")
     monkeypatch.setitem(datagen_version._BENCHMARK_SPECS_FILES, "probe", (str(specs),))
     before = compute_base_constants_hash("probe")
-    specs.write_text("base_row_counts:\n  lineitem: 2\n")
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 1\r\n")
+    assert compute_base_constants_hash("probe") == before
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 2\r\n")
     assert compute_base_constants_hash("probe") != before
 
 
@@ -256,12 +258,6 @@ def test_skew_fingerprint_covers_both_specs() -> None:
     assert compute_base_constants_hash("tpch_skew") != compute_base_constants_hash("tpch")
     stamp = current_datagen_stamp("tpch_skew")
     assert manifest_datagen_is_current(dict(stamp), benchmark="tpch_skew") is True
-
-
-def test_tpcdi_data_stamped_before_its_spec_was_fingerprinted_is_stale() -> None:
-    unfingerprinted = {"benchmark": "tpcdi", **current_datagen_stamp(None)}
-    assert manifest_datagen_is_current(unfingerprinted, benchmark="tpcdi") is False
-    assert manifest_datagen_is_current({"benchmark": "tpcdi", **current_datagen_stamp("tpcdi")}, benchmark="tpcdi")
 
 
 def test_skew_configuration_changes_data_generation_comparison_identity() -> None:
@@ -720,6 +716,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
         backend="native",
         backend_version="0.1.0",
         scale_factor=1.0,
+    )
+    assert compute_datagen_identity_hash("tpch", backend="legacy", scale_factor=0.015) != compute_datagen_identity_hash(
+        "tpch",
+        backend="native",
+        backend_version="0.1.0",
+        scale_factor=0.015,
     )
 
     assert compute_datagen_identity_hash(

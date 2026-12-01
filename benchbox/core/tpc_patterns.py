@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from benchbox.core.tpc_disclaimer import derived_results_disclaimer
+from benchbox.core.results import corpus_rule
 
 
 def generate_official_benchmark_audit_trail(
@@ -29,7 +29,7 @@ def generate_official_benchmark_audit_trail(
     with open(output_path, "w", encoding="utf-8") as file_obj:
         file_obj.write(f"{benchmark_title} Benchmark Audit Trail\n")
         file_obj.write("=" * 50 + "\n")
-        file_obj.write(f"{derived_results_disclaimer(benchmark_title)}\n\n")
+        file_obj.write(f"{corpus_rule.derived_results_disclaimer(benchmark_title)}\n\n")
         file_obj.write(f"Scale Factor: {result.config.scale_factor}\n")
         file_obj.write(f"Number of Streams: {result.config.num_streams}\n")
         file_obj.write(f"Start Time: {result.start_time}\n")
@@ -51,12 +51,15 @@ def generate_official_benchmark_audit_trail(
 def classify_official_scale_run(
     scale_factor: float,
     *,
+    benchmark_id: str,
     official: bool,
-    scale_points: frozenset,
     compliance_enum: Any,
 ) -> Any:
-    if scale_factor < 1.0:
+    outcome = corpus_rule.derive_outcome(
+        corpus_rule.Facts(benchmark_id, scale_factor, frozenset({corpus_rule.PHASE_POWER}))
+    )
+    if outcome.class_name == corpus_rule.CLASS_SUBSCALE:
         return compliance_enum.UNOFFICIAL_SUBSCALE
-    if official and scale_factor in scale_points:
-        return compliance_enum.OFFICIAL
-    return compliance_enum.UNOFFICIAL_NONSTANDARD
+    if outcome.class_name == corpus_rule.CLASS_NONSTANDARD_SCALE:
+        return compliance_enum.UNOFFICIAL_NONSTANDARD
+    return compliance_enum.OFFICIAL if official else None
