@@ -207,8 +207,8 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    valid, _data, found = _validate_manifest_if_present(benchmark, config)
-    assert (valid, found) == (True, True)
+    valid, _data, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (True, "present")
 
     result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
     attached = _attach_datagen_version(result, benchmark, config=config)
@@ -890,10 +890,24 @@ def test_get_table_schemas_from_benchmark_normalizes_obt_table(tmp_path: Path) -
     ParquetConverter().validate_schema(table_schema)
 
 
-def test_ensure_data_generated_forces_regen_when_files_exist_without_manifest(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("manifest", "expected_force"),
+    [
+        (None, [True]),
+        ({"benchmark": "write_primitives", "scale_factor": 0.01, "tables": {}}, [False]),
+        ({"benchmark": "tpch", "scale_factor": 1.0, "tables": {}}, [False]),
+        ({"benchmark": "tpch", "scale_factor": 0.01, "tables": {}}, [True]),
+    ],
+    ids=["missing", "other-benchmark", "other-scale", "own-stale"],
+)
+def test_ensure_data_generated_forces_regen_only_for_unmanifested_or_own_stale_data(
+    tmp_path: Path, manifest: dict | None, expected_force: list[bool]
+) -> None:
     from benchbox.core.runner.runner import _ensure_data_generated
 
     (tmp_path / "nation.tbl").write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    if manifest is not None:
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     seen_force: list[bool] = []
 
     class _StubBenchmark:
@@ -909,7 +923,7 @@ def test_ensure_data_generated_forces_regen_when_files_exist_without_manifest(tm
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
     generated, reused = _ensure_data_generated(benchmark, config)
     assert (generated, reused) == (True, False)
-    assert seen_force == [True]
+    assert seen_force == expected_force
     assert benchmark.force_regenerate is False
 
 

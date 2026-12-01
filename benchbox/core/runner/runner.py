@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
@@ -101,6 +101,9 @@ _STATUS_PRIORITY = {
     "NOT_RUN": 1,
     "UNKNOWN": 0,
 }
+
+
+ManifestPresence = Literal["missing", "foreign", "present"]
 
 
 def _resolve_manifest_allowed_names(benchmark: Any, config: BenchmarkConfig) -> set[str]:
@@ -2075,11 +2078,11 @@ def _ensure_data_generated(
 
     output_dir = getattr(benchmark, "output_dir", None)
     manifest_valid = False
-    manifest_found = False
+    manifest_presence: ManifestPresence = "missing"
     manifest_data: dict | None = None
 
     if output_dir and not force_regenerate_flag and not populated_tables_invalid:
-        manifest_valid, manifest_data, manifest_found = _validate_manifest_if_present(
+        manifest_valid, manifest_data, manifest_presence = _validate_manifest_if_present(
             benchmark,
             config,
             quiet=no_regenerate_flag,
@@ -2096,10 +2099,10 @@ def _ensure_data_generated(
             return False, True
 
     if no_regenerate_flag and not force_regenerate_flag:
-        reason = "manifest is invalid or stale" if manifest_found else "manifest is missing"
+        reason = "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale"
         raise RuntimeError(f"no_regenerate is set but {reason}")
 
-    if manifest_found and not manifest_valid:
+    if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
     if before_generate is not None:
@@ -2108,14 +2111,14 @@ def _ensure_data_generated(
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
     missing_manifest_with_files = False
-    if output_dir and not manifest_found:
+    if output_dir and manifest_presence == "missing":
         output_path = Path(output_dir)
         if output_path.is_dir():
             missing_manifest_with_files = any(output_path.iterdir())
     should_force_regen = (
         force_regenerate_flag
         or populated_tables_invalid
-        or (manifest_found and not manifest_valid)
+        or (manifest_presence == "present" and not manifest_valid)
         or missing_manifest_with_files
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
@@ -2140,7 +2143,7 @@ def _populated_tables_are_valid(
     if not output_dir:
         return True, False
 
-    manifest_valid, manifest_data, _manifest_found = _validate_manifest_if_present(
+    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
         benchmark,
         config,
         quiet=True,
@@ -2336,32 +2339,32 @@ def _validate_manifest_if_present(
     quiet: bool = False,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
-) -> tuple[bool, dict | None, bool]:
+) -> tuple[bool, dict | None, ManifestPresence]:
     try:
         output_dir = getattr(benchmark, "output_dir", None)
         if not output_dir:
-            return False, None, False
+            return False, None, "missing"
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
         manifest_found = bool(hasattr(manifest_path, "exists") and manifest_path.exists())
         if not manifest_found:
-            return False, None, False
+            return False, None, "missing"
         if generation_in_progress(output_dir):
             logger.warning(
                 "Data generation did not finish (%s is present); regenerating", GENERATION_IN_PROGRESS_MARKER
             )
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
-            return False, None, True
+            return False, None, "present"
         with manifest_path.open("r") as f:
             manifest = json.load(f)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
         if manifest_benchmark not in allowed_names:
-            return False, None, True
+            return False, None, "foreign"
 
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
-            return False, None, True
+            return False, None, "foreign"
 
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
@@ -2392,14 +2395,14 @@ def _validate_manifest_if_present(
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2407,11 +2410,11 @@ def _validate_manifest_if_present(
         for table_name in tables.keys():
             for entry in get_table_files(manifest, table_name):
                 if not _validate_manifest_entry(entry, output_dir, table_name):
-                    return False, None, True
+                    return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
-            return False, None, True
+            return False, None, "present"
 
-        return True, manifest, True
+        return True, manifest, "present"
     except Exception:
-        return False, None, bool(locals().get("manifest_found", False))
+        return False, None, "present" if locals().get("manifest_found") else "missing"
