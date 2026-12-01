@@ -31039,7 +31039,6 @@
       "claim": null,
       "needs": [
         "datagen-p3-ssb-cutover",
-        "datagen-p3-synthetic-cutover",
         "crr-c2-row-count-references-tpc-and-ssb"
       ],
       "priority": "medium",
