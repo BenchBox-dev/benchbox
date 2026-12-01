@@ -296,14 +296,27 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        512 MiB; runs 3.947, 3.656, 3.744 s; 388.1, 387.0, 386.4 MiB) and SF 10
        **42.415 s / 431.9 MiB** (max 434.5 MiB, 589.5 MiB headroom under
        1,024 MiB; runs 41.676, 42.415, 44.270 s; 421.1, 434.5, 431.9 MiB).
+     - Linux x86_64 on the GitHub-hosted `ubuntu-latest` runner (4 vCPU,
+       `.github/workflows/datagen-wheel-budgets.yml`, converter job, default
+       dbgen output rather than the 10-chunk zstd input, `N=3`): on AMD EPYC
+       9V74 runners, run 46665570298 gave SF 1 **5.955 s** (max 344.0 MiB) and
+       SF 10 **60.129 s** (max 349.3 MiB), a 0.13 s wall miss; the single re-run
+       the owner approved on 2026-12-01, run 46710849512, gave SF 1 **5.717 s**
+       (max 346.7 MiB) and SF 10 **59.520 s** (max 347.8 MiB), within budget.
+       On an AMD EPYC 7763 runner, run 46728804272 gave SF 1 7.079 s (max
+       332.6 MiB) and SF 10 73.958 s (max 351.6 MiB): wall time on this runner
+       class depends on the CPU it is assigned, while memory stays at least
+       165 MiB under 512 MiB at SF 1 and 672 MiB under 1,024 MiB at SF 10.
      All 8 table SHA-256 digests match identically between macOS, Linux, and the
-     `benchbox-pyarrow-streaming-v2` baseline. Because both platforms clear the
-     512 MiB / 1,024 MiB ceilings with wide margin (41–124 MiB at SF 1;
-     >518 MiB at SF 10) and unit tests guard `use_threads=False`, conditional
-     line counting, and chunk-boundary byte determinism in PR CI, no separate
-     scheduled Linux converter budget workflow is added; re-measure via the
-     converter benchmark if reader concurrency, block size, or PyArrow major
-     version changes.
+     `benchbox-pyarrow-streaming-v2` baseline. On 2026-12-01 the macOS arm64
+     and Linux x86_64 digests were identical again at SF 1 and SF 10, and the
+     three runs of run 46728804272 (recorded in its `converter.json`) produced
+     the same digests. Because both platforms clear the 512 MiB / 1,024 MiB
+     ceilings with wide margin and unit tests guard `use_threads=False`,
+     conditional line counting, and chunk-boundary byte determinism in PR CI,
+     the converter measurement is not scheduled; re-run it by dispatching
+     `datagen-wheel-budgets.yml` with `converter` set when reader concurrency,
+     block size, or the PyArrow major version changes.
      DataFusion (one partition: SF 10 30.5 s / 476 MiB) and Polars (SF 10
      13.1 s / 2,129 MiB) were evaluated and rejected: each adds a 105–160 MB
      dependency, silently truncates out-of-scale decimals, and would change
