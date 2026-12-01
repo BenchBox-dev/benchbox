@@ -18546,20 +18546,76 @@
       "terminal_outcome": "deliver"
     },
     "tpcdi-reopen-r2": {
-      "accepted_members": {},
+      "accepted_members": {
+        "tpcdi-metric-and-result-block-20261121": "8775e54749540c0a6331eb3d12316167346f5ab4"
+      },
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr_history": [],
-      "integrated_members": {},
+      "integrated_members": {
+        "tpcdi-metric-and-result-block-20261121": {
+          "accepted_head": "8775e54749540c0a6331eb3d12316167346f5ab4",
+          "changed_files": [
+            "benchbox/core/results/builder.py",
+            "benchbox/core/results/bundle_json_schema.py",
+            "benchbox/core/results/corpus_rule.py",
+            "benchbox/core/results/loader.py",
+            "benchbox/core/results/models.py",
+            "benchbox/core/results/schema.py",
+            "benchbox/core/results/schema_policy.py",
+            "benchbox/core/results/tpcdi_audit.py",
+            "benchbox/core/tpcdi/benchmark.py",
+            "benchbox/core/tpcdi/metric.py",
+            "benchbox/core/tpcdi/phases.py",
+            "benchbox/core/tpcdi/result_block.py",
+            "benchbox/core/tpcdi/validity.py",
+            "benchbox/validation/bundle.py",
+            "changelog.d/feat-tpcdi-reopen-r2--tpcdi-metric-and-result-block-20261121.json",
+            "docs/internal/adr/adr-result-bundle-json-schema.md",
+            "quality/result-bundle.schema.json",
+            "scripts/tpcdi/run_phases.py",
+            "tests/fixtures/tpcdi_result.py",
+            "tests/integration/core/test_tpcdi_phases_digen_output.py",
+            "tests/unit/cli/test_cli_output.py",
+            "tests/unit/core/results/test_execution_variant_schema.py",
+            "tests/unit/core/results/test_loader.py",
+            "tests/unit/core/results/test_public_admission_rule.py",
+            "tests/unit/core/results/test_query_plan_serialization.py",
+            "tests/unit/core/results/test_result_extension_contract.py",
+            "tests/unit/core/results/test_result_parity.py",
+            "tests/unit/core/results/test_round_trip_timing_schema.py",
+            "tests/unit/core/results/test_schema_policy.py",
+            "tests/unit/core/test_run_timeout_result.py",
+            "tests/unit/core/test_tpcdi_quarantine.py",
+            "tests/unit/core/tpcdi/test_metric.py",
+            "tests/unit/core/tpcdi/test_phases_and_audit.py",
+            "tests/unit/core/tpcdi/test_validity.py",
+            "tests/unit/scripts/explorer_pipeline/test_variant_identity_end_to_end.py",
+            "tests/unit/scripts/test_tpcdi_run_phases.py",
+            "tests/unit/test_results_exporter.py"
+          ],
+          "integration_head": "f9d044f4ef92aed245e10c98e55160735bddec98",
+          "integration_seq": 1
+        }
+      },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "04f2b78dabae216a7362e0d9151e5750ca414241",
+      "integration_head": "f9d044f4ef92aed245e10c98e55160735bddec98",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
           "head": "04f2b78dabae216a7362e0d9151e5750ca414241",
           "kind": "start",
           "seq": 0
+        },
+        {
+          "at": "2026-12-01T14:23:13Z",
+          "head": "f9d044f4ef92aed245e10c98e55160735bddec98",
+          "kind": "prepare",
+          "member": "tpcdi-metric-and-result-block-20261121",
+          "op_id": "103cc0089cdf488bb6381d4460372b5b",
+          "previous_head": "04f2b78dabae216a7362e0d9151e5750ca414241",
+          "seq": 1
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
@@ -57022,17 +57078,12 @@
       "title": "Refactor TPC-DI memory validation to check growth (delta) instead of absolute RSS"
     },
     "tpcdi-metric-and-result-block-20261121": {
-      "claim": {
-        "expires_at": "2026-12-02T14:23:08Z",
-        "generation": "cef415da193d48168736f5a0d6fa3507",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-17-duckdb-incremental-and-full-audit-20261120"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
     "tpcdi-old-generator-bundle-defect-label-20261120": {
