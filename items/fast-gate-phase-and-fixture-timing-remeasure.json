@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "fast-junit-* artifacts contain phases.jsonl and remeasure.jsonl",
+    "In a PR run, test_corpus_compliance_snapshot.py module fixtures show setups of about 8-10 s in phases.jsonl",
+    "Over 10 PR runs, the re-measure step adds 0 s when there are no candidates and under 90 s otherwise",
+    "No would-block bucket flag lands on a test whose next-refresh p50 is <= 1.0 s",
+    "R1-R3 appear in the verify summary and never block",
+    "PR merged with a benchbox-oracle success review"
+  ],
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "description": "JUnit time is setup+call+teardown, so shared fixture cost lands on whichever test asks first. Extend scripts/fast_tier_calibration.py (not a new module) to write fast-junit/phases.jsonl (per-test setup/call/teardown, worker, non-function fixture closure; per non-function fixture execution: name, location, scope, setup seconds, worker, trigger test). Own time = total minus non-function fixture setup/finalizer time. Add a re-measure step: added tests with own time > 0.5 s rerun warm with -n 4 --dist each, 2 rounds, coverage options matching the main run; v(t)=min(main sample, median warm sample); skipped when no candidates or candidate sum > 120 s. Fixture bucket: a non-function fixture new to fast with setup > 1.0 s is would-block. Report-only rules R1 (mock-only assertions), R2 (no product lines executed, coverage context in a separate process) and R3 (text pins) appear in the verify summary for added tests. All new verdicts report-only here. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "links": [
+    "scripts/fast_tier_calibration.py",
+    ".github/workflows/ci.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:36:36Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "edcc740de916ea76d56abc4298b7724d",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}

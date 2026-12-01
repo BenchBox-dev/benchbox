@@ -35688,6 +35688,15 @@
       "status": "open",
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
+    "fast-gate-phase-and-fixture-timing-remeasure": {
+      "claim": null,
+      "needs": [
+        "fast-gate-charge-pr-own-tests"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Record per-test phases and fixture setups and re-measure slow added tests"
+    },
     "fast-gate-refresh-records-normalizer-and-ceiling-state": {
       "claim": null,
       "needs": [
