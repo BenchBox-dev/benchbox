@@ -717,6 +717,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
         backend_version="0.1.0",
         scale_factor=1.0,
     )
+    assert compute_datagen_identity_hash("tpch", backend="legacy", scale_factor=0.015) != compute_datagen_identity_hash(
+        "tpch",
+        backend="native",
+        backend_version="0.1.0",
+        scale_factor=0.015,
+    )
 
     assert compute_datagen_identity_hash(
         "tpch",

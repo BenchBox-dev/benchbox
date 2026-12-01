@@ -224,6 +224,7 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
         ("tpch", 1.0, "0.2.0", None, False),
         ("tpch", 10.0, "0.1.0", None, False),
+        ("tpch", 0.015, "0.1.0", None, False),
         ("tpcds", 1.0, "0.1.0", None, True),
         ("tpcds", 10.0, "0.1.0", None, False),
         ("h2odb", 1.0, "vec-1.0", None, False),
