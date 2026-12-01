@@ -4,7 +4,7 @@
     "The two seed-0 cases (Q7, Q12) are asserted to raise the documented non-termination error.",
     "`-p` is either implemented with corpus cases or rejected with a tested error."
   ],
-  "context": "2026-11-27: review of PR #6 found the corpus and seed tests skip silently in CI (Medium); being fixed on PR #6 itself, so this item keeps only what is left after that merge: full 10,000-seed text digests on the BenchBox side and the -p decision.\n\n2026-12-01: the 10,000-digest BenchBox test criterion lives on datagen-lib-query-integration (same wording there since creation); removed here so the library half can close on its own evidence.",
+  "context": "2026-11-27: review of PR #6 found the corpus and seed tests skip silently in CI (Medium); being fixed on PR #6 itself, so this item keeps only what is left after that merge: full 10,000-seed text digests on the BenchBox side and the -p decision.\n\n2026-12-01: the 10,000-digest BenchBox test criterion lives on datagen-lib-query-integration (same wording there since creation); removed here so the library half can close on its own evidence.\n\n2026-12-01 decision gate: any library change waits for datagen-lib-review-gate-and-publishing-setup (owner decision 5).",
   "description": "## Problem\nLibrary draft PR #6 (TPC-H qgen) passes the corpus locally (1,958/1,960 named cases; 230,000/230,000 random-seed parameter lists) but its Rust and Python corpus tests skip unless BENCHBOX_CHECKOUT is set, so CI does not run them. Cleaned-text digests are checked for only the first 500 of 10,000 random seeds in Python because `_clean_sql` lives in BenchBox. `-p` stream permutation numbering is not implemented and has no corpus coverage. The full library test suites and the licence check were not run locally on that branch.\n\n## Change\nAdd a CI job that fetches BenchBox's corpus and templates at a pinned BenchBox commit (no TPC text committed to the library) and runs the corpus tests; verify all 10,000 random-seed text digests in the BenchBox-side integration tests where `_clean_sql` lives; decide `-p` handling.\n\n## Decision gates\n- If fetching TPC templates in public CI raises a licence concern, stop and ask the owner (see datagen-decision-tpc-derived-code-licensing).\n- `-p`: implement only if BenchBox uses qgen's own stream permutation; BenchBox computes TPC-H stream order in Python today, so the default is to document it as unsupported and raise a clear error.\n\n## Guardrails\n- BenchBox work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- Heavy work only through make heavy-run; never bypass or signal the lock, and never kill processes by name pattern (pkill -f); stop only PIDs you started.\n- Commits as the configured human identity; no agent attribution.\n- No carried or own reimplementation of upstream code without the owner decision recorded in datagen-decision-upstream-gap-policy.\n- A choice between a small and a large implementation path goes to the owner with sizes before work starts.\n- Report only results that were observed; name anything not run.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "403fe80f2d9e41abadff5b50086d63a9",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T14:06:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd5a6788aa424f7e82d3b3fdaf2a7ea7",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
