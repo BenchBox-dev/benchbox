@@ -5,7 +5,7 @@
     "Medium shard durations cover the moved tests",
     "The PR carries a benchbox-oracle success review (soundness path)"
   ],
-  "context": "Fast-tier summed time (tests/fixtures/fast_tier_baseline, sum of p50) grew from 1,423 s on 2026-10-26 to 2,118 s on 2026-11-19; 777 s of the 791 s came from new test files. The PR fast step wall time rose from about 500 s to 720-950 s. Owner decisions (2026-11-20): whole-file moves for test_heavy_choke_points.py and test_review_gateway_host.py; ceiling = post-cut total plus 10%; block when the projected total exceeds it; ceiling changes only by hand (no automatic lowering); a refresh over the ceiling opens no PR and opens or updates one issue; three PRs with tracker items.\n\nMerged in #4418 (1515d9ede1). Moved about 480 s of summed per-test time; fast collection over the touched files 489 -> 290, medium 0 -> 199. The split kept the ClickHouse dependency autouse fixture in both modules after review. medium_shard_durations.json is left to the weekly medium refresh.",
+  "context": "Fast-tier summed time (tests/fixtures/fast_tier_baseline, sum of p50) grew from 1,423 s on 2026-10-26 to 2,118 s on 2026-11-19; 777 s of the 791 s came from new test files. The PR fast step wall time rose from about 500 s to 720-950 s. Owner decisions (2026-11-20): whole-file moves for test_heavy_choke_points.py and test_review_gateway_host.py; ceiling = post-cut total plus 10%; block when the projected total exceeds it; ceiling changes only by hand (no automatic lowering); a refresh over the ceiling opens no PR and opens or updates one issue; three PRs with tracker items.\n\nMerged in #4418 (1515d9ede1). Moved about 480 s of summed per-test time; fast collection over the touched files 489 -> 290, medium 0 -> 199. The split kept the ClickHouse dependency autouse fixture in both modules after review. medium_shard_durations.json is left to the weekly medium refresh.\n\nReview 2026-12-01: medium weights for moved files never landed (no medium refresh merged since 1 Nov) and one remaining fast test (test_duckdb_arrow_fetch.py TestDigestParity) now pays the 9.3 s tpch_sf001_duckdb session fixture; test_vm_admission_sizing.py was moved without being owner-named. Successors: fast-tier-reallocate-phase1-slow-to-medium, medium-shard-refresh-prs-never-armed-20261124.",
   "description": "Move whole files: tests/unit/test_heavy_choke_points.py, tests/unit/scripts/test_review_gateway_host.py (soundness path), tests/unit/test_vm_admission_sizing.py. Mark individual tests of 1.5 s or more (19 Nov baseline p50) as medium in test_release_probe_graph, test_questdb_subquery_rewrites, test_clickhouse_adapter, test_release_v2_probe, test_fork_golden_corpus, test_network_guard, test_arrow_fetch_native_drivers and test_duckdb_arrow_fetch. Refresh tests/fixtures/medium_shard_durations.json for the moved tests. Expected saving about 490 s of summed fast-tier time.",
   "sessions": [
     {
@@ -41,6 +41,14 @@
       "op": "finish",
       "op_id": "648373de97c345928215b098d3810166",
       "session_id": "15dd29d145b7431a900c1d2b20c686c2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-01T19:37:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8fd9044a98b831194a9ef35fa2fed6f",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
 }
