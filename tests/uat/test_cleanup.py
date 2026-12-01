@@ -22,6 +22,7 @@ def test_source_reuse_graph_comes_from_registry_metadata():
         "write_primitives",
         "transaction_primitives",
         "ai_primitives",
+        "tpchavoc",
     )
     assert graph["tpcds"] == ("tpcds", "tpcds_obt")
 

@@ -42,5 +42,8 @@ class JoinOrder(BaseBenchmark):
     def get_create_tables_sql(self, dialect: str = "standard", tuning_config: Any = None) -> str:
         return self._impl.get_create_tables_sql(dialect=dialect)
 
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        return self._impl.manifest_matches_datagen_identity(manifest)
+
 
 __all__ = ["JoinOrder"]

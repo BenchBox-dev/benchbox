@@ -37,6 +37,7 @@ from benchbox.utils.native_datagen import (
 logger = logging.getLogger(__name__)
 
 _DIGIT_RUN = re.compile(r"(\d+)")
+_DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
 
 
 def _chunk_order_key(entry: Any) -> list[str | int]:
@@ -84,16 +85,32 @@ class FormatConversionOrchestrator:
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
+        target_key = target_format.lower()
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
 
-            source_entries = self._get_source_entries(manifest, table_name)
+            source_format, source_entries = self._get_source_format_and_entries(
+                manifest, table_name, target_format=target_key
+            )
             source_files = [output_dir / f.path for f in source_entries]
 
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
+
+            if source_format == target_key:
+                if not base_options.partition_cols and all(f.exists() for f in source_files):
+                    if base_options.validate_row_count:
+                        expected_rows = base_options.expected_row_count
+                        if expected_rows is None:
+                            expected_rows = _recorded_row_total(source_entries)
+                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+                    logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
+                    continue
+                raise RuntimeError(
+                    f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
+                )
 
             missing_files = [f for f in source_files if not f.exists()]
             if missing_files:
@@ -256,19 +273,26 @@ class FormatConversionOrchestrator:
             raise ValueError(f"Unknown format: {format_name}. Available formats: {available}")
         return converter
 
-    def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
+    def _get_source_format_and_entries(
+        self,
+        manifest: ManifestV2,
+        table_name: str,
+        *,
+        target_format: str | None = None,
+    ) -> tuple[str | None, list[Any]]:
         table_formats = manifest.tables.get(table_name)
         if not table_formats:
-            return []
+            return None, []
 
-        if "tbl" in table_formats.formats:
-            return sorted(table_formats.formats["tbl"], key=_chunk_order_key)
+        formats = {name.lower(): files for name, files in table_formats.formats.items()}
+        for name in (*_DELIMITED_SOURCE_FORMATS, "parquet", target_format):
+            if name is not None and name in formats:
+                logger.info(f"Using {name} files as source for {table_name}")
+                return name, sorted(formats[name], key=_chunk_order_key)
+        return None, []
 
-        for format_name, files in table_formats.formats.items():
-            logger.info(f"Using {format_name} files as source for {table_name}")
-            return sorted(files, key=_chunk_order_key)
-
-        return []
+    def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
+        return self._get_source_format_and_entries(manifest, table_name)[1]
 
     def _get_source_files(self, manifest: ManifestV2, table_name: str, output_dir: Path) -> list[Path]:
         return [output_dir / f.path for f in self._get_source_entries(manifest, table_name)]
@@ -377,15 +401,58 @@ class FormatConversionOrchestrator:
         if row_group_size is not None:
             manifest.extra_fields["parquet_row_group_size"] = row_group_size
 
-        configuration = manifest.extra_fields.get("skew_configuration")
+        configuration: dict[str, Any] | None = None
+        raw_skew = manifest.extra_fields.get("skew_configuration")
+        if isinstance(raw_skew, dict):
+            configuration = raw_skew
+        elif manifest.benchmark.lower() == "tpcds_obt":
+            configuration = {
+                "source_identity": manifest.extra_fields.get("source_identity")
+                or manifest.extra_fields.get("data_generation_identity_hash"),
+                "dimension_mode": str(manifest.extra_fields.get("dimension_mode", "")).lower(),
+                "channels": sorted(str(channel).lower() for channel in (manifest.extra_fields.get("channels") or [])),
+                "output_format": "parquet",
+            }
         backend = manifest.extra_fields.get("generator_backend")
         backend_version = manifest.extra_fields.get("generator_backend_version")
         manifest.extra_fields["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
             manifest.benchmark,
-            configuration if isinstance(configuration, dict) else None,
+            configuration,
             backend=str(backend) if backend is not None else None,
             backend_version=str(backend_version) if backend_version is not None else None,
             parquet_writer=parquet_writer,
             parquet_row_group_size=row_group_size,
             scale_factor=manifest.scale_factor,
         )
+
+    def _validate_existing_same_format_files(
+        self,
+        table_name: str,
+        target_format: str,
+        source_files: list[Path],
+        expected_row_count: int | None,
+    ) -> None:
+        if target_format != "parquet":
+            raise RuntimeError(
+                f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
+            )
+        import pyarrow.parquet as pq
+
+        actual_rows = 0
+        for path in source_files:
+            try:
+                actual_rows += pq.ParquetFile(path).metadata.num_rows
+            except Exception as e:
+                raise RuntimeError(f"Failed to validate existing {target_format} file {path} for {table_name}") from e
+        if expected_row_count is not None and actual_rows != expected_row_count:
+            raise RuntimeError(
+                f"Existing {target_format} row count mismatch for {table_name}: "
+                f"expected {expected_row_count}, found {actual_rows}"
+            )
+
+
+def _recorded_row_total(entries: list[Any]) -> int | None:
+    counts = [getattr(entry, "row_count", None) for entry in entries]
+    if not counts or any(not isinstance(rc, int) or isinstance(rc, bool) or rc < 0 for rc in counts):
+        return None
+    return sum(counts)

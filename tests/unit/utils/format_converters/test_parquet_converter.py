@@ -999,16 +999,13 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         )
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
             ::2
-        ] == (
-            True,
-            True,
-        )
+        ] == (True, "present")
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="lakesail")[
             ::2
-        ] == (False, True)
+        ] == (False, "present")
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_ext, quiet=True, platform_name="duckdb")[::2] == (
             False,
-            True,
+            "present",
         )
 
     def test_pre_streaming_parquet_manifest_is_stale_for_parquet_runs(self, tmp_path):

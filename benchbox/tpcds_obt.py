@@ -37,3 +37,6 @@ class TPCDSOBT(BaseBenchmark):
 
     def get_create_tables_sql(self, dialect: Optional[str] = None) -> str:
         return self._impl.get_create_tables_sql(dialect=dialect or "duckdb")
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        return self._impl.manifest_matches_datagen_identity(manifest)

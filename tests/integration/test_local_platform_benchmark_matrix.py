@@ -462,6 +462,45 @@ def test_local_platform_benchmark_matrix(
     )
 
 
+def test_fresh_spark_ssb_exports_data_generation_hash(tmp_path: Path, pyspark_test_environment) -> None:
+    case_dir = tmp_path / "spark_ssb"
+    case_dir.mkdir()
+    result = run_cli_command(
+        [
+            "run",
+            "--platform",
+            "spark",
+            "--benchmark",
+            "ssb",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load,power",
+            "--queries",
+            "Q1.1",
+            "--iterations",
+            "1",
+            "--seed",
+            "42",
+            "--output",
+            str(case_dir / "datagen"),
+            "--non-interactive",
+            "--no-monitoring",
+        ],
+        cwd=case_dir,
+        timeout=MATRIX_CASE_TIMEOUT,
+    )
+    assert result.returncode == 0, f"CLI failed\nstdout:\n{result.stdout}\n\nstderr:\n{result.stderr}"
+
+    _, payload = _load_result_payload(case_dir, "ssb")
+    _validate_phase_coverage(payload, ["generate", "load", "power"])
+    _validate_completion(payload, "ssb", expected_query_count=1)
+    measured = _measurement_queries(payload)
+    assert {_canonical_query_id("ssb", query["id"]) for query in measured} == {"1.1"}
+    data_hash = payload["benchmark"].get("data_generation_hash")
+    assert isinstance(data_hash, str) and re.fullmatch(r"[0-9a-f]{64}", data_hash)
+
+
 def _load_duckdb_from_generated_files(datagen_dir: Path):
     import duckdb
     import zstandard

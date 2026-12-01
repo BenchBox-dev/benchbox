@@ -6,11 +6,11 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Literal
 
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
@@ -101,6 +101,9 @@ _STATUS_PRIORITY = {
     "NOT_RUN": 1,
     "UNKNOWN": 0,
 }
+
+
+ManifestPresence = Literal["missing", "foreign", "present"]
 
 
 def _resolve_manifest_allowed_names(benchmark: Any, config: BenchmarkConfig) -> set[str]:
@@ -348,35 +351,68 @@ def _resolve_strict_translation_mode(options: Mapping[str, Any]) -> bool:
     return False
 
 
-def _manifest_matches_result(manifest: Any, result: BenchmarkResults, benchmark: Any = None) -> bool:
+def _manifest_benchmark_slug(value: Any) -> str | None:
     import re as _re
 
-    if not isinstance(manifest, dict):
-        return False
+    if value is None:
+        return None
+    return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    def _slug(value: Any) -> str | None:
-        if value is None:
-            return None
-        return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    manifest_benchmark = _slug(manifest.get("benchmark"))
-    allowed = {_slug(getattr(result, "benchmark_name", None))}
-    if benchmark is not None:
-        getter = getattr(benchmark, "get_data_source_benchmark", None)
+def _collect_manifest_benchmark_slugs(
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> set[str]:
+    allowed: set[str] = set()
+
+    def _add(value: Any) -> None:
+        if not isinstance(value, str) or not value.strip():
+            return
+        for candidate in (value, normalize_benchmark_id(value)):
+            slug = _manifest_benchmark_slug(candidate)
+            if slug:
+                allowed.add(slug)
+
+    _add(getattr(result, "benchmark_id", None))
+    _add(getattr(result, "benchmark_name", None))
+    if config is not None:
+        _add(getattr(config, "name", None))
+    if benchmark is None:
+        return allowed
+
+    for attr, skip in (
+        ("_get_benchmark_name", False),
+        ("get_data_source_benchmark", getattr(benchmark, "GENERATES_OWN_OUTPUT", False) is True),
+    ):
+        if skip:
+            continue
+        getter = getattr(benchmark, attr, None)
         if callable(getter):
             try:
-                allowed.add(_slug(getter()))
+                _add(getter())
             except Exception as exc:
-                logger.debug("ignoring data-source alias lookup failure: %s", exc)
-    allowed.discard(None)
+                logger.debug("ignoring %s lookup failure: %s", attr, exc)
+    return allowed
+
+
+def _manifest_matches_result(
+    manifest: Any,
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    manifest_benchmark = _manifest_benchmark_slug(manifest.get("benchmark"))
+    allowed = _collect_manifest_benchmark_slugs(result, benchmark=benchmark, config=config)
     if manifest_benchmark and allowed and manifest_benchmark not in allowed:
         return False
     try:
         manifest_scale = manifest.get("scale_factor")
         result_scale = getattr(result, "scale_factor", None)
-        if manifest_scale is not None and result_scale is not None:
-            if float(manifest_scale) != float(result_scale):
-                return False
+        if manifest_scale is not None and result_scale is not None and float(manifest_scale) != float(result_scale):
+            return False
     except (TypeError, ValueError):
         return False
     return True
@@ -513,7 +549,7 @@ def _attach_datagen_version(
             expected_table_format=effective_table_format,
         ):
             return result
-        if not _manifest_matches_result(manifest, result, benchmark):
+        if not _manifest_matches_result(manifest, result, benchmark, config=config):
             return result
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
@@ -918,6 +954,31 @@ def _execute_load_only_mode(
             connection_lifecycle.close_connection(connection)
 
 
+def _normalize_table_schema(table_name: str, table_def: Any) -> dict[str, Any]:
+    if isinstance(table_def, dict):
+        return table_def
+    raw_columns = getattr(table_def, "columns", None)
+    if raw_columns is None:
+        raise RuntimeError(f"Unsupported schema entry for table '{table_name}': {type(table_def)}")
+    columns: list[dict[str, Any]] = []
+    for col in raw_columns:
+        if isinstance(col, dict):
+            columns.append(col)
+            continue
+        sql_type = col.sql_type() if callable(getattr(col, "sql_type", None)) else getattr(col, "type", None)
+        if sql_type is None:
+            data_type = getattr(col, "data_type", None)
+            sql_type = getattr(data_type, "value", data_type)
+        columns.append(
+            {
+                "name": col.name,
+                "type": str(sql_type),
+                "nullable": bool(getattr(col, "nullable", True)),
+            }
+        )
+    return {"name": getattr(table_def, "name", table_name), "columns": columns}
+
+
 def get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]]:
     if not hasattr(benchmark, "get_schema"):
         raise RuntimeError(f"Benchmark {type(benchmark).__name__} does not provide get_schema() method")
@@ -928,9 +989,9 @@ def get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]
         raise RuntimeError(f"Failed to get schema from benchmark: {e}") from e
 
     if isinstance(schema, dict):
-        return schema
+        return {name: _normalize_table_schema(name, table_def) for name, table_def in schema.items()}
     elif isinstance(schema, list):
-        return {table["name"].lower(): table for table in schema}
+        return {table["name"].lower(): _normalize_table_schema(table["name"].lower(), table) for table in schema}
     else:
         raise RuntimeError(f"Unexpected schema format: {type(schema)}")
 
@@ -1354,12 +1415,14 @@ def _build_clickhouse_load_failure_result(
 
 def _build_setup_only_result(
     benchmark: Any,
+    benchmark_config: BenchmarkConfig,
     adapter: Any,
     database_config: DatabaseConfig | None,
     platform_config: Mapping[str, Any] | None,
     phases: LifecyclePhases,
     validation_records: list[tuple[str, ValidationResult]],
     execution_context: ExecutionContext | None,
+    dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     if phases.execute and adapter is None:
         raise RuntimeError(
@@ -1383,7 +1446,13 @@ def _build_setup_only_result(
     )
     if execution_context is not None:
         result_obj.execution_context = execution_context.model_dump()
-    return result_obj
+    return _attach_datagen_version(
+        result_obj,
+        benchmark,
+        config=benchmark_config,
+        platform_config=platform_config,
+        dataset_identity_established=dataset_identity_established,
+    )
 
 
 def _run_load_only_mode(
@@ -1677,9 +1746,6 @@ def run_benchmark_lifecycle(
         )
     dataset_identity_established = bool(phases.load) and (freshly_generated or manifest_reused)
 
-    def identity_established() -> bool:
-        return dataset_identity_established and not _adapter_reused_database(adapter)
-
     if test_type == "data_only":
         return _build_data_only_result(
             benchmark=benchmark,
@@ -1703,6 +1769,11 @@ def run_benchmark_lifecycle(
         verbosity_settings,
         table_mode,
     )
+
+    def identity_established() -> bool:
+        return (
+            dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
+        ) and not _adapter_reused_database(adapter)
 
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
@@ -1761,12 +1832,14 @@ def run_benchmark_lifecycle(
     if adapter is None or (not phases.execute and not phases.load):
         return _build_setup_only_result(
             benchmark=benchmark,
+            benchmark_config=benchmark_config,
             adapter=adapter,
             database_config=database_config,
             platform_config=platform_config,
             phases=phases,
             validation_records=validation_records,
             execution_context=execution_context,
+            dataset_identity_established=freshly_generated or manifest_reused,
         )
 
     table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
@@ -1788,7 +1861,11 @@ def run_benchmark_lifecycle(
 
     from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, run_data_stamp_context
 
-    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established, table_format)
+    data_stamp = _pre_run_data_stamp(
+        benchmark,
+        dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)),
+        table_format,
+    )
 
     try:
         with (
@@ -2026,11 +2103,11 @@ def _ensure_data_generated(
 
     output_dir = getattr(benchmark, "output_dir", None)
     manifest_valid = False
-    manifest_found = False
+    manifest_presence: ManifestPresence = "missing"
     manifest_data: dict | None = None
 
     if output_dir and not force_regenerate_flag and not populated_tables_invalid:
-        manifest_valid, manifest_data, manifest_found = _validate_manifest_if_present(
+        manifest_valid, manifest_data, manifest_presence = _validate_manifest_if_present(
             benchmark,
             config,
             quiet=no_regenerate_flag,
@@ -2047,10 +2124,10 @@ def _ensure_data_generated(
             return False, True
 
     if no_regenerate_flag and not force_regenerate_flag:
-        reason = "manifest is invalid or stale" if manifest_found else "manifest is missing"
+        reason = "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale"
         raise RuntimeError(f"no_regenerate is set but {reason}")
 
-    if manifest_found and not manifest_valid:
+    if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
     if before_generate is not None:
@@ -2059,14 +2136,14 @@ def _ensure_data_generated(
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
     missing_manifest_with_files = False
-    if output_dir and not manifest_found:
+    if output_dir and manifest_presence == "missing":
         output_path = Path(output_dir)
         if output_path.is_dir():
             missing_manifest_with_files = any(output_path.iterdir())
     should_force_regen = (
         force_regenerate_flag
         or populated_tables_invalid
-        or (manifest_found and not manifest_valid)
+        or (manifest_presence == "present" and not manifest_valid)
         or missing_manifest_with_files
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
@@ -2093,14 +2170,11 @@ def _populated_tables_are_valid(
     if not tables or not _table_mapping_paths_exist(tables, allow_cloud_uris=table_mode == "external"):
         return False, False
 
-    if table_mode == "external":
-        return True, False
-
     output_dir = getattr(benchmark, "output_dir", None)
     if not output_dir:
         return True, False
 
-    manifest_valid, manifest_data, _manifest_found = _validate_manifest_if_present(
+    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
         benchmark,
         config,
         quiet=True,
@@ -2108,12 +2182,13 @@ def _populated_tables_are_valid(
         platform_config=platform_config,
     )
     if not manifest_valid or manifest_data is None:
-        return False, False
+        return (True, False) if table_mode == "external" else (False, False)
 
-    manifest_benchmark = copy(benchmark)
-    manifest_benchmark.tables = None
-    _populate_tables_from_manifest(manifest_benchmark, manifest_data)
-    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(getattr(manifest_benchmark, "tables", None))
+    manifest_probe = SimpleNamespace(output_dir=output_dir, tables=None)
+    _populate_tables_from_manifest(manifest_probe, manifest_data)
+    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_probe.tables)
+    if table_mode == "external":
+        return True, reuse
     return reuse, reuse
 
 
@@ -2137,8 +2212,12 @@ def _table_mapping_paths_exist(value: Any, *, allow_cloud_uris: bool = False) ->
 def _normalize_table_mapping(value: Any) -> Any:
     if isinstance(value, Mapping):
         return {str(key): _normalize_table_mapping(child) for key, child in sorted(value.items())}
-    if isinstance(value, (list, tuple, set)):
-        return [_normalize_table_mapping(child) for child in value]
+    if isinstance(value, (list, tuple)):
+        normalized = [_normalize_table_mapping(child) for child in value]
+        return normalized[0] if len(normalized) == 1 else normalized
+    if isinstance(value, set):
+        normalized = sorted(_normalize_table_mapping(child) for child in value)
+        return normalized[0] if len(normalized) == 1 else normalized
     return str(value)
 
 
@@ -2291,32 +2370,32 @@ def _validate_manifest_if_present(
     quiet: bool = False,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
-) -> tuple[bool, dict | None, bool]:
+) -> tuple[bool, dict | None, ManifestPresence]:
     try:
         output_dir = getattr(benchmark, "output_dir", None)
         if not output_dir:
-            return False, None, False
+            return False, None, "missing"
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
         manifest_found = bool(hasattr(manifest_path, "exists") and manifest_path.exists())
         if not manifest_found:
-            return False, None, False
+            return False, None, "missing"
         if generation_in_progress(output_dir):
             logger.warning(
                 "Data generation did not finish (%s is present); regenerating", GENERATION_IN_PROGRESS_MARKER
             )
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
-            return False, None, True
+            return False, None, "present"
         with manifest_path.open("r") as f:
             manifest = json.load(f)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
         if manifest_benchmark not in allowed_names:
-            return False, None, True
+            return False, None, "foreign"
 
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
-            return False, None, True
+            return False, None, "foreign"
 
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
@@ -2349,14 +2428,14 @@ def _validate_manifest_if_present(
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2364,11 +2443,11 @@ def _validate_manifest_if_present(
         for table_name in tables.keys():
             for entry in get_table_files(manifest, table_name):
                 if not _validate_manifest_entry(entry, output_dir, table_name):
-                    return False, None, True
+                    return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
-            return False, None, True
+            return False, None, "present"
 
-        return True, manifest, True
+        return True, manifest, "present"
     except Exception:
-        return False, None, bool(locals().get("manifest_found", False))
+        return False, None, "present" if locals().get("manifest_found") else "missing"
