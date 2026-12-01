@@ -12,7 +12,7 @@ CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
-from benchbox.core.benchmark_registry import get_scale_factor_rule, list_benchmark_ids
+from benchbox.core.benchmark_registry import get_benchmark_support_status, get_scale_factor_rule, list_benchmark_ids
 from benchbox.core.expected_results import has_row_count_reference
 from benchbox.core.expected_results.loader import TPCH_SUBSCALE_ROW_COUNT_SCALE_FACTORS
 from benchbox.core.expected_results.ssb_results import SSB_EXPECTED_ROW_COUNTS
@@ -64,6 +64,9 @@ def build_data() -> dict[str, Any]:
         "row_count_reference_scales": row_count_reference_scales(),
         "scales": scales,
         "stream_minimum": stream_minimum,
+        "support_status": {
+            benchmark_id: get_benchmark_support_status(benchmark_id) for benchmark_id in sorted(list_benchmark_ids())
+        },
         "tpc_benchmarks": list(TPC_BENCHMARKS),
         "tpc_derived_benchmarks": dict(sorted(TPC_DERIVED_BENCHMARKS.items())),
     }

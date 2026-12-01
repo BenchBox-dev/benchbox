@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Replace the blanket TPC-DI refusal with one evidence rule shared by the validator, publish admission, the status rule, the results database and the Explorer ranking. A TPC-DI result may read PASSED or be admitted only when the registry status is not document_only and every audit, update, visibility, staging, validity and metric check holds; TPC-DI stays document_only here, so every bundle is still refused. The results database and benchbox report rankings never rank TPC-DI and point to the Results Explorer, which ranks by TPC_DI_RPS."
+}

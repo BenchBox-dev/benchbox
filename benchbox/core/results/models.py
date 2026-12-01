@@ -391,7 +391,18 @@ class QueryDefinition:
 
 
 _TPCDI_AUDIT_RULE_FIELDS = frozenset(
-    {"benchmark_name", "validation_status", "validation_details", "execution_metadata", "_benchmark_id_override"}
+    {
+        "benchmark_name",
+        "validation_status",
+        "validation_details",
+        "execution_metadata",
+        "_benchmark_id_override",
+        "scale_factor",
+        "data_generation_hash",
+        "tpcdi",
+        "tpcdi_metrics",
+        "query_results",
+    }
 )
 
 

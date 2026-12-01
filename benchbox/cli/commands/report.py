@@ -19,6 +19,13 @@ from benchbox.core.results.database import (
 from benchbox.core.results.fetch_mode import FETCH_MODES, env_fetch_mode
 from benchbox.core.results.regression_policy import is_meaningful_improvement
 from benchbox.core.results.result_outcome import outcome_words
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id
+
+TPCDI_UNRANKED_MESSAGE = (
+    "TPC-DI results are never ranked in the local results database: a TPC-DI run is a single platform's "
+    "evidence, not a ranking input. They stay stored, listed and comparable. The Results Explorer ranks "
+    "TPC-DI by TPC_DI_RPS: https://benchbox.dev/results/"
+)
 
 
 @click.group(
@@ -122,6 +129,9 @@ def rankings(
     include_unofficial: bool,
     db_path: Path | None,
 ) -> None:
+    if is_tpcdi_id(benchmark):
+        console.print(f"[yellow]{TPCDI_UNRANKED_MESSAGE}[/yellow]")
+        return
     db = ResultDatabase(db_path)
     config = RankingConfig(
         metric=metric,

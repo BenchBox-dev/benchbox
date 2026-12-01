@@ -259,6 +259,31 @@
       "30000.0": 10
     }
   },
+  "support_status": {
+    "ai_primitives": "experimental",
+    "amplab": "beta",
+    "clickbench": "stable",
+    "coffeeshop": "beta",
+    "datavault": "experimental",
+    "flightdata": "beta",
+    "h2odb": "beta",
+    "joinorder": "stable",
+    "joinorder_synthetic": "repo_only",
+    "metadata_primitives": "beta",
+    "nyctaxi": "beta",
+    "read_primitives": "beta",
+    "ssb": "stable",
+    "tpcdi": "document_only",
+    "tpcds": "stable",
+    "tpcds_obt": "experimental",
+    "tpch": "stable",
+    "tpch_skew": "experimental",
+    "tpchavoc": "experimental",
+    "transaction_primitives": "beta",
+    "tsbs_devops": "beta",
+    "vector_search": "stable",
+    "write_primitives": "beta"
+  },
   "tpc_benchmarks": [
     "tpch",
     "tpcds"
