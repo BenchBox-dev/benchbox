@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "PR #4580 is merged by the normal pr-arm path with a hosted review verdict on its head; no check was bypassed and quality/fast-duration-ceiling.json is unchanged.",
+    "PR #4548 is closed with a comment naming #4580 as its replacement.",
+    "A CI run on PR #4559 after the merge shows verify-fast-duration passing, with the projected total and ceiling quoted in the item context."
+  ],
+  "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
+  "description": "## Problem\nThe fast-tier duration gate charges every test absent from the committed baseline as new. On PR #4559 that is 2,175 tests and 226.2 s, of which the PR's own 48 tests cost 2.2 s (measured from fast-junit-4559-e2d2037496 against the refreshed baseline). Projected 1,626.3 s exceeds the 1,606.7 s ceiling, and develop has had no merge since 2026-11-30. Refresh PR #4548 has been open since 2026-11-26; refresh PR #4580 is current.\n\n## Change\nGet #4580 green (its two failures were a slow-runner ratio and a cancelled macOS queue job, not content), arm it with make pr-arm after its hosted review passes, close #4548 as superseded, then re-run CI on #4559.\n\n## Decision gates\n- If #4580 fails for a content reason, or its refreshed sum exceeds the ceiling, stop and report; the ceiling changes only by hand as a soundness-reviewed change and is not this item's to edit.\n- Arming #4580 was approved by the owner on 2026-12-01; no other unrelated PR is armed.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-01T13:54:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f6929fe6f5214ef58e4ea9cda3d05c53",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    }
+  ]
+}
