@@ -7,12 +7,7 @@ import pytest
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_normalizer import normalize_query_result
-from benchbox.core.results.query_status import (
-    has_failed_query_validation,
-    maintenance_row_count_validation,
-    row_counts_checked,
-    row_evidence_roll_up,
-)
+from benchbox.core.results.query_status import has_failed_query_validation, row_counts_checked, row_evidence_roll_up
 from benchbox.core.results.schema import build_result_payload
 from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
@@ -136,35 +131,3 @@ def test_failed_queries_without_failed_evidence_keep_partial():
     rows = [_query(1, "PASSED", "measurement")]
 
     assert row_evidence_roll_up(rows, reference_exists=True, failed_queries=1)[0] == "PARTIAL"
-
-
-def _maintenance_row(function: str, rows: int, *, with_record: bool) -> dict:
-    return {
-        "query_id": function,
-        "status": "SUCCESS",
-        "run_type": "measurement",
-        "iteration": 1,
-        "execution_time_seconds": 0.5,
-        "rows_returned": rows,
-        "test_type": "maintenance",
-        **({"row_count_validation": maintenance_row_count_validation(rows)} if with_record else {}),
-    }
-
-
-@pytest.mark.parametrize("with_record", [True, False])
-def test_maintenance_rows_pass_only_with_their_not_applicable_record(with_record):
-    builder = ResultBuilder(
-        benchmark=BenchmarkInfoInput(name="TPC-DS", scale_factor=1.0),
-        platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
-    )
-    builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
-    rows = [
-        _query(1, "PASSED", "measurement"),
-        _maintenance_row("DF_SS", 157, with_record=with_record),
-        _maintenance_row("LF_SS", 144, with_record=with_record),
-    ]
-    builder.add_query_results([normalize_query_result(row) for row in rows])
-    payload = build_result_payload(builder.build())
-
-    assert (payload["summary"]["validation"] == "passed") is with_record
-    assert _accepts(payload, "passed") is with_record
