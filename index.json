@@ -29845,13 +29845,18 @@
       "title": "Build the TPC qualification test as a library: TPC-DS Appendix B and TPC-H qgen defaults compared with the TPC answer sets"
     },
     "crr-v4-official-runs-qualify": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-02T19:25:25Z",
+        "generation": "10354dc9b1ab4b19b3f5cfa284612d20",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
+      },
       "needs": [
         "crr-v3-qualification-library",
         "crr-v2-measured-stream-integrity-checks"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run the qualification test in official mode on a separate SF 1 database, record it, and stamp official only for runs that meet the owner's conditions"
     },
     "csv-html-tuning-exports-bypass-anonymization": {
