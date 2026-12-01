@@ -1817,7 +1817,6 @@ def _validate_compliance_section(
                 "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
                 "for public submissions; only results generated with the TPC-supplied query generators may be submitted"
             )
-        return
     benchmark_id = benchmark.get("id")
     scale_factor = benchmark.get("scale_factor")
     facts = _corpus_rule.facts_from_result(data)

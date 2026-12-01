@@ -623,3 +623,82 @@ def test_data_only_consumers_never_construct_a_query_generator(monkeypatch: pyte
     with pytest.raises(AssertionError, match="absent in a data-only run"):
         tpch._impl.query_manager.get_query(1, seed=1)
     assert constructed == ["qgen"]
+
+
+def _native_tpcds_result(validation_status: str) -> Any:
+    from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ThroughputTestPhase
+
+    provenance = NativeQueryProvenance("1.2.3")
+    provenance.record_draw()
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(
+            name="tpcds",
+            scale_factor=1.0,
+            test_type="combined",
+            benchmark_id="tpcds",
+            display_name="TPC-DS",
+            compliance_class="official",
+        ),
+        platform=PlatformInfoInput(
+            name="duckdb", platform_version="1", client_library_version="1", execution_mode="sql"
+        ),
+    )
+    builder.set_run_config(RunConfigInput(seed=42))
+    builder.set_query_generator_source(provenance.as_dict)
+    builder.set_validation_status(validation_status)
+    builder.set_execution_phases(
+        ExecutionPhases(
+            setup=SetupPhase(),
+            power_test=PowerTestPhase(
+                start_time="2026-01-01T00:00:00",
+                end_time="2026-01-01T00:00:01",
+                duration_ms=1000,
+                query_executions=[],
+                geometric_mean_time=1.0,
+                power_at_size=100.0,
+            ),
+            throughput_test=ThroughputTestPhase(
+                start_time="2026-01-01T00:00:01",
+                end_time="2026-01-01T00:00:02",
+                duration_ms=1000,
+                num_streams=4,
+                streams=[],
+                total_queries_executed=396,
+                throughput_at_size=200.0,
+                success=True,
+            ),
+        )
+    )
+    return builder.build()
+
+
+def test_failed_validation_outranks_the_native_refusal() -> None:
+    from benchbox.core.publishing.admission import publish_admission
+    from benchbox.core.results.submit_classification import (
+        SubmitTerminalState,
+        classify_loaded_result,
+        result_public_refusal_reason,
+    )
+
+    result = _native_tpcds_result("failed")
+    assert result_public_refusal_reason(result) == "validation_failed"
+    assert publish_admission(result, "unofficial-research").allowed is False
+    assert classify_loaded_result(result) is not SubmitTerminalState.unofficial
+
+    clean = _native_tpcds_result("passed")
+    assert result_public_refusal_reason(clean) == "unofficial_nonstandard"
+    assert classify_loaded_result(clean) is SubmitTerminalState.unofficial
+
+
+@pytest.mark.parametrize("compliance", ["official", "unofficial_nonstandard"])
+def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> None:
+    from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
+
+    native_cfg = {"query_generator": NativeQueryProvenance("1.2.3").as_dict()}
+    vr = ValidationResult(Path("bundle.json"))
+    _validate_compliance_section(
+        {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": compliance}, "config": native_cfg},
+        vr,
+        allow_partial_validation=True,
+    )
+    assert any("undetermined" in err for err in vr.errors)

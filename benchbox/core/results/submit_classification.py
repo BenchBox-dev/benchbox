@@ -34,9 +34,10 @@ NATIVE_QUERY_GENERATOR_REFUSAL = "native_query_generator"
 
 
 def result_public_refusal(result: Any) -> str | None:
-    if result_native_query_generator(result):
+    refusal = corpus_rule.public_refusal_for_facts(facts_for_result(result))
+    if refusal is None and result_native_query_generator(result):
         return NATIVE_QUERY_GENERATOR_REFUSAL
-    return corpus_rule.public_refusal_for_facts(facts_for_result(result))
+    return refusal
 
 
 PUBLIC_REFUSAL_REASONS = {
@@ -60,9 +61,7 @@ def result_refused_at_submission(result: Any) -> bool:
 
 def classify_loaded_result(result: Any) -> SubmitTerminalState:
     refusal = result_public_refusal(result)
-    if refusal in (corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE) or result_native_query_generator(
-        result
-    ):
+    if refusal in (corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE, NATIVE_QUERY_GENERATOR_REFUSAL):
         return SubmitTerminalState.unofficial
     if refusal is not None and refusal != corpus_rule.HELD_FAILED_VALIDATION:
         return SubmitTerminalState.schema_violation
