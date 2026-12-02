@@ -54209,10 +54209,15 @@
       "title": "Guard against SQLGlot version overlays that the vendored runtime ignores"
     },
     "sqlglot-refresh-model-decision-record-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T13:57:46Z",
+        "generation": "d6de434c8f594c14b047e187613ba2b9",
+        "renewals": 0,
+        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Record the 2026-12-01 benchbox-sqlglot refresh and review model in the decision record"
     },
     "sqlglot-refresh-one-command-benchbox-adoption": {
