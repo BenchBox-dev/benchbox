@@ -12,7 +12,7 @@ from benchbox.core.results.submit_classification import (
     result_refused_at_submission,
 )
 from tests.fixtures.result_dict_fixtures import make_power_only_phases
-from tests.unit.core.results._tpcdi_closed import pin_tpcdi_closed
+from tests.fixtures.tpcdi_result import close_tpcdi_status
 from tests.unit.core.results.test_tpch_refresh_metrics import _result_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -150,7 +150,7 @@ def test_tpcdi_direct_audited_result_stays_quarantined() -> None:
 def test_tpcdi_file_paths_remain_refused(tmp_path, monkeypatch) -> None:
     import json
 
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
 
     from benchbox.core.results.loader import load_result_file
     from benchbox.validation.bundle import validate_bundles

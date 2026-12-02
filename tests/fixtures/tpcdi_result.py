@@ -39,28 +39,33 @@ def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
 
 
 EXPERIMENTAL_STATUS = "experimental"
+CLOSED_STATUS = "document_only"
 TIMED_ROWS = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
 
 
-def open_rule_data() -> dict[str, Any]:
+def rule_data_with_status(status: str) -> dict[str, Any]:
     data = dict(corpus_rule.load_data())
-    data["support_status"] = {**data["support_status"], "tpcdi": EXPERIMENTAL_STATUS}
+    data["support_status"] = {**data["support_status"], "tpcdi": status}
+    return data
+
+
+def open_rule_data() -> dict[str, Any]:
+    return rule_data_with_status(EXPERIMENTAL_STATUS)
+
+
+def pin_tpcdi_status(monkeypatch: Any, status: str) -> dict[str, Any]:
+    data = rule_data_with_status(status)
+    for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule):
+        monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
     return data
 
 
 def open_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
-    data = open_rule_data()
-    for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule):
-        monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
-    return data
+    return pin_tpcdi_status(monkeypatch, EXPERIMENTAL_STATUS)
 
 
 def close_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
-    data = dict(corpus_rule.load_data())
-    data["support_status"] = {**data["support_status"], "tpcdi": corpus_rule.TPCDI_CLOSED_STATUS}
-    for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule):
-        monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
-    return data
+    return pin_tpcdi_status(monkeypatch, CLOSED_STATUS)
 
 
 def _record(name: str, batch: int, second: int) -> PhaseRecord:
