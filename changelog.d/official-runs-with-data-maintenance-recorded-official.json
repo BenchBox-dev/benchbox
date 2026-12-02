@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Official full-specification runs that include Data Maintenance are recorded official again: maintenance rows no longer count as unvalidated row counts, while a failed maintenance operation still fails the run."
+    }
+  ]
+}
