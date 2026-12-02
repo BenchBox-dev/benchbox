@@ -57334,6 +57334,15 @@
       "status": "blocked",
       "title": "TPC-DI plan based on shannon-barrow/databricks-tpc-di: full text (notes; not a work item)"
     },
+    "tpcdi-platform-publication-after-first-20261201": {
+      "claim": null,
+      "needs": [
+        "tpcdi-first-publication-20261121"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Publish passing TPC-DI platform results and re-enable their seed cells after the first DuckDB publication"
+    },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
       "claim": null,
       "needs": [
