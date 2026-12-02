@@ -2,15 +2,25 @@
   "files": [
     {
       "path": "tests/integration/test_deprecation_warnings_visible.py",
-      "reason": "asserts the removed --polars-streaming flag is rejected"
+      "reason": "asserts the removed --polars-streaming flag is rejected",
+      "allowed_hits": [
+        "--polars-streaming",
+        "call_tool(streaming=...)"
+      ]
     },
     {
       "path": "tests/unit/cli/test_execution_engine_prompt.py",
-      "reason": "asserts the removed --polars-streaming flag is rejected"
+      "reason": "asserts the removed --polars-streaming flag is rejected",
+      "allowed_hits": [
+        "--polars-streaming"
+      ]
     },
     {
       "path": "tests/unit/mcp/test_run_surface_contract.py",
-      "reason": "asserts the removed --polars-streaming flag is rejected"
+      "reason": "asserts the removed --polars-streaming flag is rejected",
+      "allowed_hits": [
+        "--polars-streaming"
+      ]
     },
     {
       "path": "tests/unit/test_removed_option_guard.py",

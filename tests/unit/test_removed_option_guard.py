@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import textwrap
 from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
@@ -34,7 +35,9 @@ PLATFORM_OPTION_FLAG = re.compile(r"--platform-option(?:=|[\s\"',]+)[\"']?([A-Za
 PLATFORM_OPTION_TAIL = re.compile(r"--platform-option[\s\"',]*$")
 LIST_MARKER = re.compile(r"^\s*-\s+")
 PLATFORM_FLAG = re.compile(r"--platform(?:=|[\s\"',]+)[\"']?([A-Za-z][\w:-]*)")
-FENCE = re.compile(r"^```(\w*)[^\n]*\n(.*?)^```", re.DOTALL | re.MULTILINE)
+FENCE_OPEN = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*(\w*)")
+PYTHON_FENCE_LANGUAGES = {"python", "py", "python3", "ipython", "pycon"}
+PROMPT = re.compile(r"^[ \t]*(?:>>>|\.\.\.)(?: |$)")
 
 
 @lru_cache(maxsize=1)
@@ -60,9 +63,13 @@ def _adapter_class_platforms() -> dict[str, str]:
 @lru_cache(maxsize=1)
 def _python_prefilter() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     alternation = "|".join(sorted(map(re.escape, _all_removed_keys())))
-    context = re.compile(r"get_adapter|Adapter\(|DatabaseConfig|platform_config|platform_options")
+    context = re.compile(
+        r"get_adapter|create_adapter|from_config|Adapter\(|DatabaseConfig|platform_config|platform_options"
+    )
     dict_key = re.compile(rf"""["'](?:{alternation})["']\s*[:\]]""")
-    kwarg = re.compile(rf"(?:get_adapter|\w*Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)")
+    kwarg = re.compile(
+        rf"(?:get_adapter|create_adapter|from_config|\w*Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)"
+    )
     return context, dict_key, kwarg
 
 
@@ -136,9 +143,20 @@ def _call_keys(call: ast.Call, named: dict[str, set[str]]) -> tuple[str | None, 
     explicit = {kw.arg for kw in call.keywords if kw.arg}
     if name == "get_adapter":
         platform = _const_str(call.args[0]) if call.args else _const_str(_keyword(call, "platform"))
+        return platform, splatted | (explicit - GET_ADAPTER_NAMED_PARAMS - {"platform"}), True
+    if name == "create_adapter":
+        platform = _const_str(call.args[0]) if call.args else _const_str(_keyword(call, "platform_name"))
+        config = call.args[1] if len(call.args) > 1 else _keyword(call, "config")
+        keys = splatted | _dict_keys(config, named) | (explicit - {"platform_name", "config"})
+        return platform, keys, True
+    if name == "from_config":
+        receiver = call.func.value if isinstance(call.func, ast.Attribute) else None
+        receiver_name = receiver.id if isinstance(receiver, ast.Name) else getattr(receiver, "attr", "")
+        platform = _adapter_class_platforms().get(receiver_name)
         if platform is None:
             return None
-        return platform, splatted | (explicit - GET_ADAPTER_NAMED_PARAMS - {"platform"}), True
+        config = call.args[0] if call.args else _keyword(call, "config")
+        return platform, splatted | _dict_keys(config, named), True
     if name in _adapter_class_platforms():
         return _adapter_class_platforms()[name], splatted | explicit, True
     if name == "DatabaseConfig":
@@ -164,6 +182,33 @@ def _calls_under_raises(tree: ast.Module) -> set[int]:
     return covered
 
 
+FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def _scope_nodes(scope: ast.AST) -> Iterator[ast.AST]:
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(node, FUNCTION_NODES):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def _scoped_calls(scope: ast.AST, inherited: dict[str, set[str]] | None = None) -> Iterator[tuple[ast.Call, dict]]:
+    nodes = sorted(_scope_nodes(scope), key=lambda node: (getattr(node, "lineno", 0), getattr(node, "col_offset", 0)))
+    named: dict[str, set[str]] = {name: set(keys) for name, keys in (inherited or {}).items()}
+    for node in nodes:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    named.setdefault(target.id, set()).update(_dict_keys(node.value, named))
+    for node in nodes:
+        if isinstance(node, ast.Call):
+            yield node, named
+        if isinstance(node, FUNCTION_NODES):
+            yield from _scoped_calls(node, named)
+
+
 def _unparsable_python_hits(source: str, label: str, line_offset: int) -> list[str]:
     _, dict_key, kwarg = _python_prefilter()
     hits: list[str] = []
@@ -181,17 +226,8 @@ def _python_hits(source: str, label: str, line_offset: int = 0) -> list[str]:
         tree = ast.parse(source)
     except SyntaxError:
         return _unparsable_python_hits(source, label, line_offset)
-    named: dict[str, set[str]] = {}
-    calls: list[ast.Call] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            calls.append(node)
-        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    named.setdefault(target.id, set()).update(_dict_keys(node.value, named))
     candidates: list[tuple[ast.Call, list[str]]] = []
-    for call in calls:
+    for call, named in _scoped_calls(tree):
         found = _call_keys(call, named)
         if found is None:
             continue
@@ -225,15 +261,36 @@ def _notebook_hits(text: str, label: str) -> list[str]:
     return hits
 
 
+def _fenced_blocks(text: str) -> Iterator[tuple[str, str, int]]:
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        opening = FENCE_OPEN.match(lines[index])
+        if opening is None:
+            index += 1
+            continue
+        fence, language = opening.group(1), opening.group(2).lower()
+        closing = re.compile(rf"^[ \t]*{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$")
+        start = index + 1
+        end = start
+        while end < len(lines) and not closing.match(lines[end]):
+            end += 1
+        yield language, "\n".join(lines[start:end]), index + 1
+        index = end + 1
+
+
+def _pycon_source(body: str) -> str:
+    return "\n".join(PROMPT.sub("", line, count=1) if PROMPT.match(line) else "" for line in body.splitlines())
+
+
 def _markdown_hits(text: str, label: str) -> list[str]:
     hits: list[str] = []
-    for match in FENCE.finditer(text):
-        offset = text.count("\n", 0, match.start()) + 1
-        body = match.group(2)
-        block_label = f"{label}"
-        hits.extend(_text_hits(body, block_label))
-        if match.group(1).lower() in {"python", "py"}:
-            hits.extend(_python_hits(body, block_label, offset))
+    for language, body, offset in _fenced_blocks(text):
+        body = textwrap.dedent(body)
+        hits.extend(_text_hits(body, label))
+        if language in PYTHON_FENCE_LANGUAGES:
+            source = _pycon_source(body) if language == "pycon" else body
+            hits.extend(_python_hits(source, label, offset))
     return hits
 
 
@@ -247,9 +304,15 @@ def scan_text(path: Path, text: str, label: str) -> list[str]:
     return _text_hits(text, label)
 
 
-def _exclusions() -> set[str]:
+def _exclusions() -> dict[str, frozenset[str] | None]:
     data = json.loads(EXCLUSIONS_FILE.read_text(encoding="utf-8"))
-    return {entry["path"] for entry in data["files"]}
+    return {
+        entry["path"]: frozenset(entry["allowed_hits"]) if "allowed_hits" in entry else None for entry in data["files"]
+    }
+
+
+def _hit_description(hit: str) -> str:
+    return hit.split(": ", 1)[1]
 
 
 def _scan_files() -> Iterator[Path]:
@@ -261,19 +324,30 @@ def _scan_files() -> Iterator[Path]:
 
 
 @lru_cache(maxsize=1)
-def _repository_hits() -> dict[str, list[str]]:
+def _raw_repository_hits() -> dict[str, list[str]]:
     needles = re.compile("|".join(sorted(map(re.escape, (*_all_removed_keys(), POLARS_STREAMING_FLAG)))))
     prefix = len(ROOT.as_posix()) + 1
-    excluded = _exclusions()
     result: dict[str, list[str]] = {}
     for path in _scan_files():
-        rel = path.as_posix()[prefix:]
-        if rel in excluded:
-            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if not needles.search(text):
             continue
+        rel = path.as_posix()[prefix:]
         hits = scan_text(path, text, rel)
+        if hits:
+            result[rel] = hits
+    return result
+
+
+def _repository_hits() -> dict[str, list[str]]:
+    excluded = _exclusions()
+    result: dict[str, list[str]] = {}
+    for rel, hits in _raw_repository_hits().items():
+        if rel in excluded:
+            allowed = excluded[rel]
+            if allowed is None:
+                continue
+            hits = [hit for hit in hits if _hit_description(hit) not in allowed]
         if hits:
             result[rel] = hits
     return result
@@ -290,6 +364,14 @@ class TestRepositoryGuard:
 
         stale = [entry["path"] for entry in entries if not (ROOT / entry["path"]).is_file()]
         assert not stale, f"stale exclusions: {stale}"
+        raw = _raw_repository_hits()
+        unused = [
+            entry["path"]
+            for entry in entries
+            if not raw.get(entry["path"])
+            or not {_hit_description(hit) for hit in raw[entry["path"]]} >= set(entry.get("allowed_hits", ()))
+        ]
+        assert not unused, f"exclusions that no longer match a hit: {unused}"
         assert len({entry["path"] for entry in entries}) == len(entries)
         assert all(entry.get("reason") for entry in entries)
 
@@ -377,6 +459,61 @@ class TestDetection:
         doc = '```python\nget_adapter("snowflake", warehouse="W")\n$ oops (\n```\n'
 
         assert _markdown_hits(doc, "doc.md")
+
+    @pytest.mark.parametrize(
+        "doc",
+        [
+            "```python3\nget_adapter('snowflake', warehouse='W')\n```\n",
+            "~~~python\nget_adapter('snowflake', warehouse='W')\n~~~\n",
+            "- item\n\n  ```py\n  get_adapter('snowflake', warehouse='W')\n  ```\n",
+            "```ipython\nget_adapter('snowflake', warehouse='W')\n```\n",
+            "```pycon\n>>> get_adapter('snowflake', warehouse='W')\n<Adapter>\n```\n",
+            "````bash\n```\nbenchbox run --platform snowflake --platform-option warehouse=W\n```\n````\n",
+            "~~~bash\nbenchbox run --platform snowflake --platform-option warehouse=W\n~~~\n",
+        ],
+    )
+    def test_markdown_fence_variants_are_scanned(self, doc):
+        assert _markdown_hits(doc, "doc.md")
+
+    def test_markdown_fence_variants_without_removed_keys_are_clean(self):
+        assert not _markdown_hits("~~~python\nget_adapter('snowflake', compute_resource='W')\n~~~\n", "doc.md")
+        assert not _markdown_hits("```pycon\n>>> x = 1\nget_adapter('snowflake', warehouse='W')\n```\n", "doc.md")
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'PlatformRegistry.create_adapter("snowflake", {"warehouse": "W"})',
+            'PlatformRegistry.create_adapter("snowflake", config={"warehouse": "W"})',
+            'PlatformRegistry.create_adapter("snowflake", **{"warehouse": "W"})',
+            'cfg = {"warehouse": "W"}\nPlatformRegistry.create_adapter("snowflake", cfg)',
+            'SnowflakeAdapter.from_config({"warehouse": "W"})',
+            'get_adapter(name, warehouse="W")',
+        ],
+    )
+    def test_adapter_factory_positives(self, source):
+        assert _python_hits(source, "x")
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'PlatformRegistry.create_adapter("snowflake", {"compute_resource": "W"})',
+            'PlatformRegistry.create_adapter("duckdb", {"warehouse": "W"})',
+            'SnowflakeAdapter.from_config({"compute_resource": "W"})',
+            'DuckDBAdapter.from_config({"warehouse": "W"})',
+            'get_adapter(name, compute_resource="W")',
+            'Other.from_config({"warehouse": "W"})',
+        ],
+    )
+    def test_adapter_factory_negatives(self, source):
+        assert not _python_hits(source, "x")
+
+    def test_dict_names_do_not_leak_between_functions(self):
+        source = (
+            "def a():\n    config = {'warehouse': 'W'}\n    return config\n\n"
+            "def b():\n    config = {'x': 1}\n    return SnowflakeAdapter.from_config(config)\n"
+        )
+
+        assert not _python_hits(source, "x")
 
     def test_markdown_code_blocks_are_scanned(self):
         doc = "text\n```bash\nbenchbox run --platform snowflake --platform-option warehouse=W\n```\n"
