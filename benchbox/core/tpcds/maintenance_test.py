@@ -24,7 +24,7 @@ from benchbox.core.tpcds.refresh_data import (
     load_refresh_file,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
 
 
@@ -80,13 +80,6 @@ class TPCDSMaintenanceTestResult:
 
 class MaintenanceKeyConflictError(RuntimeError):
     pass
-
-
-def _refresh_backend(benchmark: Any) -> BoundDatagenBackend:
-    bound = resolve_bound_backend(benchmark)
-    if bound.is_native and not bound.explicit:
-        return BoundDatagenBackend("legacy")
-    return bound
 
 
 def maintenance_unsupported_reason(adapter: Any) -> Optional[str]:
@@ -164,7 +157,7 @@ class TPCDSMaintenanceTest:
                     config.refresh_runs,
                     Path(temporary),
                     config.seed,
-                    backend=_refresh_backend(self.benchmark),
+                    backend=resolve_bound_backend(self.benchmark),
                 )
                 self._run_refresh_runs(result, refresh_sets)
         except Exception as exc:

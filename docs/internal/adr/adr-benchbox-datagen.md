@@ -221,8 +221,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      the first gated review covers the released code.
    - TPC-DS `-update` refresh sets have no upstream counterpart. They are
      BenchBox's own generators in the library, byte-identical to `dsdgen`,
-     and are required before the C toolchain is removed (decision 7), not
-     before the TPC cutover; until then TPC-DS maintenance runs use `dsdgen`.
+     and are used by TPC-DS maintenance runs on the native backend. Their
+     parity with `dsdgen -update` is a CI gate (decision 4).
    - The query templates and `tpcds.idx` stay in `benchbox` under its TPC
      licence carve-out and are passed to the library at call time; the MIT
      library ships no TPC query text (decision 8).
@@ -384,14 +384,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default is the same on the CLI, the MCP tools and unbound `TPCH` and
      `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
      from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
-     Linux glibc hosts), the benchmark's scale floor, the requested phases and
-     the data options, never from a failed import or generation. The default
+     Linux glibc hosts), the benchmark's scale floor and the data options, never from a failed import or generation. The default
      is `legacy` only when one of these holds: the platform has no wheel; the
      host is Linux with glibc older than 2.28; the run is TPC-DS below scale
-     factor 0.01; the run is TPC-DS and includes the `maintenance` phase,
-     because its refresh sets are not native; the run asks for data
-     organization (sorting, partitioning, clustering); or the run asks for
-     compression. Explicit `native` where the platform has no wheel fails
+     factor 0.01; the run asks for data organization (sorting, partitioning,
+     clustering); or the run asks for compression. Explicit `native` where the platform has no wheel fails
      loudly. `--official` is not a condition: official runs resolve the same
      default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the
      hosted runners do not block the cutover, because native is faster than
@@ -431,8 +428,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      bundles record the data generator (`benchmark.data_generator_backend`,
      `benchmark.data_generator_backend_version`) and, for native query
      generation, the query generator (`config.query_generator` with backend,
-     name and version). After C toolchain retirement (decision 7) nothing
-     changes for official runs.
+     name and version). A run on `native` is recorded, ranked and published
+     exactly like the same run on `legacy`: native data or query generation
+     lowers no compliance class and holds no result. After C toolchain
+     retirement (decision 7) nothing changes for official runs.
    - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
      generators for at least one minor release after each cutover
      (decision 7).
@@ -490,7 +489,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    patch stack, and the legacy Python generators. Historical results stay
    reproducible by installing an older BenchBox. Before removal the TPC-DS
    qualification runner generates data through the library, TPC-DS refresh
-   sets come from the library, and every published bundle's recorded query
+   sets come from the library (done), and every published bundle's recorded query
    parameters replay through the library.
 8. **Query generation in Rust, with the C tools as the oracle until retirement.**
    - The library implements TPC-H `qgen` (substitution parameters, `-d`
@@ -557,8 +556,9 @@ every supported platform:
     `datavault`, `tpcds_obt` smoke suites and `ai_primitives` datagen/dry-run).
   - **Refresh-set parity:** TPC-H `RF1`/`RF2` output is byte-identical to
     `dbgen -U` at SF 0.01 and 1.0 before the TPC cutover. TPC-DS `-update`
-    output is byte-identical to `dsdgen` at SF 0.01, 1, 10 and 100 before the
-    C toolchain is removed.
+    output (refresh set 1 and 2, default and explicit seed) is byte-identical
+    to `dsdgen` at SF 0.01 and 1.0 in `native-datagen-parity`; SF 10 and 100
+    are required before the C toolchain is removed.
   - **Library-version bump and pre-cutover required check:** Extends the
     parity matrix to **TPC-H SF 0.01, 0.1, 1.0, and 10.0** and **TPC-DS SF
     0.01, 0.1, 1.0 and 10.0** (all 24 tables), adding secondary single-engine

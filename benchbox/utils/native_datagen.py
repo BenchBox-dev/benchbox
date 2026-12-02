@@ -139,9 +139,7 @@ def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
     )
     if backend != "native":
         return
-    benchmark.datagen_binding = BoundDatagenBackend(
-        "native", resolve_installed_package_version(NATIVE_BACKEND_NAME), explicit=False
-    )
+    benchmark.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
     for component in ("data_generator", "query_manager"):
         holder = getattr(benchmark, component, None)
         if holder is not None:

@@ -21,6 +21,7 @@ from benchbox import TPCDS, TPCH
 from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.tpcds.refresh_data import SOURCE_TABLES, generate_refresh_sets
 from benchbox.core.tpch.refresh import generate_refresh_update_sets
 from benchbox.core.validation.engines import DataValidationEngine
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
@@ -275,3 +276,29 @@ def test_tpch_native_refresh_matches_dbgen_update_files(tmp_path: Path, scale: f
             native_path = getattr(native[set_id], attribute)
             assert native_path.name == legacy_path.name
             assert _sha256(native_path) == _sha256(legacy_path), native_path.name
+
+
+@pytest.mark.tpcds
+@pytest.mark.parametrize("seed", [None, 7], ids=["default-seed", "seed7"])
+@pytest.mark.parametrize("scale", REFRESH_PARITY_SCALES, ids=lambda scale: f"sf{scale:g}")
+def test_tpcds_native_refresh_matches_dsdgen_update_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, scale: float, seed: int | None
+) -> None:
+    legacy = generate_refresh_sets(scale, 1, 2, tmp_path / "legacy", seed)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("dsdgen must not run for a native refresh set")
+
+    monkeypatch.setattr("benchbox.core.tpcds.generator.TPCDSDataGenerator", forbidden)
+    native = generate_refresh_sets(
+        scale, 1, 2, tmp_path / "native", seed, backend=BoundDatagenBackend("native", benchbox_datagen.__version__)
+    )
+
+    assert sorted(native) == sorted(legacy) == [1, 2]
+    legacy_files = sorted(path.name for path in (tmp_path / "legacy").iterdir())
+    assert sorted(path.name for path in (tmp_path / "native").iterdir()) == legacy_files
+    assert len(legacy_files) >= 2 * len(SOURCE_TABLES)
+    for name in legacy_files:
+        assert _sha256(tmp_path / "native" / name) == _sha256(tmp_path / "legacy" / name), name
+    for set_id in legacy:
+        assert dict(native[set_id].row_counts) == dict(legacy[set_id].row_counts)

@@ -8,7 +8,7 @@ pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installe
 
 from benchbox import TPCDS, TPCH
 from benchbox.core.run_service import resolve_configured_compression
-from benchbox.utils.datagen_backend import resolve_bound_backend, resolve_datagen_backend
+from benchbox.utils.datagen_backend import get_default_datagen_backend, resolve_bound_backend, resolve_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -47,12 +47,13 @@ def test_python_api_default_stays_legacy_with_data_organization(benchmark_class,
     assert resolve_datagen_backend(name, requested=None, scale_factor=1.0, data_organization=True).backend == "legacy"
 
 
-def test_tpcds_maintenance_with_the_default_backend_uses_legacy_refresh_sets() -> None:
-    from benchbox.core.tpcds.maintenance_test import _refresh_backend
-
+def test_tpcds_maintenance_with_the_default_backend_is_native() -> None:
     tpcds = TPCDS(scale_factor=1.0)
     assert resolve_bound_backend(tpcds._impl).is_native
-    assert _refresh_backend(tpcds._impl).name == "legacy"
+    assert (
+        get_default_datagen_backend("tpcds", scale_factor=1.0, platform_system="Linux", platform_machine="x86_64")
+        == "native"
+    )
 
 
 @pytest.mark.parametrize(("benchmark_class", "name", "scale"), [(TPCH, "tpch", 0.01), (TPCDS, "tpcds", 1.0)])
@@ -96,7 +97,7 @@ def test_mcp_run_uses_the_cli_default_and_drops_configured_compression(
             anonymize=False,
         )
     instance = captured["benchmark_instance"]
-    cli = resolve_datagen_backend(name, requested=None, scale_factor=scale, phases=["generate"])
+    cli = resolve_datagen_backend(name, requested=None, scale_factor=scale)
     assert cli.backend == "native"
     bound = resolve_bound_backend(instance, captured["config"].options)
     assert bound.is_native

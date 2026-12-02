@@ -63,7 +63,6 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
-from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.platforms.base.adapter import DriverIsolationCapability
@@ -169,10 +168,6 @@ def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
 
 
 def dataframe_compliance_class(benchmark_instance: object | None, benchmark_config: object) -> str | None:
-    options = getattr(benchmark_config, "options", None) or {}
-    if resolve_bound_backend(benchmark_instance, options).is_native:
-        return NONSTANDARD_COMPLIANCE_CLASS
-
     from_instance = getattr(benchmark_instance, "compliance_class", None)
     if from_instance is not None:
         return _compliance_value(from_instance)

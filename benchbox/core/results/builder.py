@@ -47,7 +47,6 @@ from benchbox.core.results.query_status import (
     row_evidence_roll_up,
 )
 from benchbox.core.results.subscale_policy import (
-    execution_metadata_query_generator,
     gateway_routed,
     platform_info_gateway,
     routed_compliance_class,
@@ -415,9 +414,7 @@ class ResultBuilder:
         platform_info = self._build_platform_info_dict()
         execution_metadata = self._build_execution_metadata()
         compliance_class = routed_compliance_class(
-            self._benchmark.compliance_class,
-            platform_info_gateway(platform_info),
-            query_generator=execution_metadata_query_generator(execution_metadata),
+            self._benchmark.compliance_class, platform_info_gateway(platform_info)
         )
         metrics_suppressed = bool(failed_queries) or self._power_stopped_at_time_limit
         if self._execution_phases_override is None and (self._power_refresh or self._throughput_phase):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import platform
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -29,7 +29,6 @@ class NativeBackendSpec:
     required_package: str | None = None
     min_scale_factor: float | None = None
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
-    legacy_default_phases: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -45,7 +44,6 @@ class DatagenBackendSelection:
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
-    explicit: bool = True
 
     @property
     def is_native(self) -> bool:
@@ -88,7 +86,6 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_package="benchbox-datagen",
             min_scale_factor=0.01,
             wheel_platforms=NATIVE_WHEEL_PLATFORMS,
-            legacy_default_phases=frozenset({"maintenance"}),
         ),
     }
 )
@@ -113,7 +110,6 @@ def get_default_datagen_backend(
     benchmark: str | None,
     *,
     scale_factor: float | None = None,
-    phases: Iterable[str] | None = None,
     data_organization: bool = False,
     compression: bool = False,
     platform_system: str | None = None,
@@ -132,8 +128,6 @@ def get_default_datagen_backend(
     if platform_system is None and _glibc_older_than_wheel_baseline():
         return "legacy"
     if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
-        return "legacy"
-    if spec.legacy_default_phases & {str(phase).strip().lower() for phase in phases or ()}:
         return "legacy"
     return "native"
 
@@ -282,7 +276,6 @@ def resolve_datagen_backend(
     requested: str | None = None,
     *,
     scale_factor: float | None = None,
-    phases: Iterable[str] | None = None,
     data_organization: bool = False,
     compression: bool = False,
     platform_system: str | None = None,
@@ -296,7 +289,6 @@ def resolve_datagen_backend(
         get_default_datagen_backend(
             benchmark_key,
             scale_factor=scale_factor,
-            phases=phases,
             data_organization=data_organization,
             compression=compression,
             platform_system=platform_system,
