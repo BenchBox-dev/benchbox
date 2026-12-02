@@ -151,11 +151,22 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Runs benchbox datagen and benchbox run --dry-run for ai_primitives, so it has no Make target (the target "
         "count is capped); run the two commands in the step locally."
     ),
-    ("ci.yml", "native-datagen-parity", "Verify native datagen parity against bundled dbgen"): (
-        "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H output with the bundled dbgen, "
-        "so it has no Make target (the target count is capped); run it locally with "
+    ("ci.yml", "native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen"): (
+        "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H and TPC-DS output with the "
+        "bundled dbgen and dsdgen at SF 0.01, 0.1 and 1, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python -m pytest "
         "tests/integration/test_native_datagen_backend.py -m slow -n 0'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-pin-parity",
+        "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests",
+    ): (
+        "Runs only when the benchbox-datagen pin changes: TPC-H and TPC-DS byte and Parquet parity plus TPC-H "
+        "result digests at SF 0.01, 0.1, 1 and 10, where SF 10 needs a CI runner's disk, so it has no Make target "
+        "(the target count is capped); run it locally up to SF 1 with make heavy-run "
+        "CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 BENCHBOX_NATIVE_PARITY_SCALES=0.01,0.1,1 uv run --extra "
+        "native-datagen -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0'."
     ),
     ("ci.yml", "ci-paths", "Guard SQLGlot adoption on a maintenance line"): (
         "Hosted check on pull requests into a release/X.Y.x line; it reads the pull request base and body, "

@@ -402,7 +402,9 @@ def test_tpch_throughput_and_maintenance_core_paths(monkeypatch: pytest.MonkeyPa
 
     maint = TPCHMaintenanceTest(connection_factory=_Conn, scale_factor=1.0, verbose=False)
     update_sets = {set_id: SimpleNamespace(set_id=set_id) for set_id in (1, 2)}
-    monkeypatch.setattr("benchbox.core.tpch.maintenance_test.generate_refresh_update_sets", lambda *_args: update_sets)
+    monkeypatch.setattr(
+        "benchbox.core.tpch.maintenance_test.generate_refresh_update_sets", lambda *_args, **_options: update_sets
+    )
     monkeypatch.setattr(
         maint,
         "_execute_rf1",
@@ -650,7 +652,7 @@ def test_tpch_maintenance_execution(monkeypatch: pytest.MonkeyPatch):
     maint = _make_maintenance_test(monkeypatch, conn)
     update_set = SimpleNamespace(set_id=1)
     module = "benchbox.core.tpch.maintenance_test"
-    monkeypatch.setattr(f"{module}.generate_refresh_update_sets", lambda *_args: {1: update_set})
+    monkeypatch.setattr(f"{module}.generate_refresh_update_sets", lambda *_args, **_options: {1: update_set})
     monkeypatch.setattr(f"{module}.check_rf1_applied", lambda *_args: None)
     monkeypatch.setattr(f"{module}.check_rf2_applied", lambda *_args: None)
     monkeypatch.setattr(f"{module}.capture_rf2_baseline", lambda *_args: object())

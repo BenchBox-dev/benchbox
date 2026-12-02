@@ -29,7 +29,6 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
-    require_integer_scale: bool = False
     unsupported_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -71,8 +70,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_extra="native-datagen",
             required_module="benchbox_datagen",
             required_package="benchbox-datagen",
-            min_scale_factor=1.0,
-            require_integer_scale=True,
+            min_scale_factor=0.01,
         ),
     }
 )
@@ -169,12 +167,7 @@ def validate_native_scale(benchmark_key: str, scale_factor: float | None) -> Nat
         raise DatagenBackendError(
             f"Benchmark '{benchmark_key}' with --datagen-backend native requires "
             f"scale_factor >= {spec.min_scale_factor:g} (got {sf:g}). "
-            "Use --datagen-backend legacy for sub-scale generation."
-        )
-    if spec.require_integer_scale and not sf.is_integer():
-        raise DatagenBackendError(
-            f"Benchmark '{benchmark_key}' with --datagen-backend native requires an integer scale factor "
-            f"(got {sf:g}). Use --datagen-backend legacy for non-integer scales."
+            "Use --datagen-backend legacy."
         )
     return spec
 

@@ -236,7 +236,7 @@ def test_throughput_assigns_consecutive_update_sets_after_the_power_set(monkeypa
     generated = []
     executed_sets = []
 
-    def generate(scale_factor, first_set, count, output_dir):
+    def generate(scale_factor, first_set, count, output_dir, backend=None):
         generated.append((scale_factor, first_set, count))
         return {set_id: SimpleNamespace(set_id=set_id) for set_id in range(first_set, first_set + count)}
 
@@ -293,7 +293,7 @@ def test_throughput_reports_refresh_worker_that_never_started(monkeypatch: pytes
     monkeypatch.setattr(
         throughput_test,
         "generate_refresh_update_sets",
-        lambda scale_factor, first_set, count, output_dir: {
+        lambda scale_factor, first_set, count, output_dir, backend=None: {
             set_id: SimpleNamespace(set_id=set_id) for set_id in range(first_set, first_set + count)
         },
     )
@@ -442,7 +442,7 @@ def _throughput_refresh_test(connection, update_set, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(
         throughput_test,
         "generate_refresh_update_sets",
-        lambda scale_factor, first_set, count, output_dir: {update_set.set_id: update_set},
+        lambda scale_factor, first_set, count, output_dir, backend=None: {update_set.set_id: update_set},
     )
     monkeypatch.setattr(
         throughput_test.StreamRunner,

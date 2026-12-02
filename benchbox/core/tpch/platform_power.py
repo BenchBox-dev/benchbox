@@ -107,6 +107,7 @@ def execute_tpch_power_test(
         )
         if refresh_enabled:
             from benchbox.core.tpch.refresh import generate_refresh_update_sets, require_refresh_support
+            from benchbox.utils.datagen_backend import resolve_bound_backend
 
             require_refresh_support(adapter)
             if make_refresh_connection_adapter is None:
@@ -118,6 +119,7 @@ def execute_tpch_power_test(
                 first_set,
                 1,
                 Path(refresh_temp_directory.name),
+                backend=resolve_bound_backend(benchmark, run_config),
             )[first_set]
 
             def refresh_connection_factory():

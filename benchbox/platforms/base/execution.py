@@ -43,6 +43,7 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import SQLTranslationError, UnknownSqlDialectError, expand_multi_statement_queries
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.run_deadline import (
@@ -717,6 +718,7 @@ class TestDriversMixin:
                 output_dir=Path(output_dir) if isinstance(output_dir, str) else output_dir,
                 verbose=verbose,
                 first_set=first_set,
+                backend=resolve_bound_backend(benchmark, run_config),
             )
 
             result = maintenance_test.run_maintenance_test(
