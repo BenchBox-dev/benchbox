@@ -2058,7 +2058,7 @@ dependence on the old names. In BenchBox:
   Nothing reads an `oracle-*` status (the digest still recognises the historical `oracle-verdict` review headings of merged PRs). The drift check reports `oracle-gate` as an unexpected required context.
 - **Infrastructure names.** The callers use `environment: review` and pass
   `tailscale_tag: tag:review-ci`, the tag the tailnet policy and OAuth client use;
-  the cloud nodes keep `tag:oracle-cloud`. The secrets block passes each callee
+  cloud builder sessions join with the same tag. The secrets block passes each callee
   secret by name from the `review` environment:
   `REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}`, and the same for
   `REVIEW_APP_PRIVATE_KEY`, `REVIEW_GATEWAY_TOKEN` and `REVIEW_GATEWAY_URL`. The

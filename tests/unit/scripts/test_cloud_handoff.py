@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+ROOT = Path(__file__).resolve().parents[3]
+SHA = "c1a0b00f771169df8e47aff4148d5ebccd21c356"
+CLI_OUTPUT = (
+    "\x1b[2K\x1b[1GCreated cloud session: Publish ci/fast-gate-own-tests to BenchBox\r\n"
+    "View: https://claude.ai/code/session_01XSrqkCAFBrxRgXfAsDYfeZ?from=cli&m=0\r\n"
+    "Resume with: claude --teleport session_01XSrqkCAFBrxRgXfAsDYfeZ\r\n"
+)
+TRUST_SCREEN = (
+    "\x1b[1CQuick\x1b[1Csafety\x1b[1Ccheck\r\n\x1b[2C\u276fNo,\x1b[1Cexit\r\n"
+    "\x1b[4CYes,\x1b[1CI\x1b[1Ctrust\x1b[1Cthis\x1b[1Cfolder\r\n"
+)
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("cloud_handoff", ROOT / "scripts" / "cloud_handoff.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+handoff = _load()
+
+
+def test_session_id_is_read_from_cli_output_with_terminal_codes() -> None:
+    assert handoff.session_id(CLI_OUTPUT) == "session_01XSrqkCAFBrxRgXfAsDYfeZ"
+
+
+def test_session_id_waits_until_the_id_is_complete() -> None:
+    assert handoff.session_id("Resume with: claude --teleport session_01XSrqk") is None
+
+
+def test_trust_prompt_is_detected_when_spaces_are_cursor_moves() -> None:
+    assert handoff.trust_prompt_shown(TRUST_SCREEN)
+    assert not handoff.trust_prompt_shown(CLI_OUTPUT)
+
+
+@pytest.mark.parametrize(
+    ("branch", "porcelain", "reason"),
+    [
+        ("", "", "detached"),
+        ("develop", "", "protected"),
+        ("release/0.5.x", "", "protected"),
+        ("feat/tpcdi-reopen--tpcdi-metric", "", "batch member"),
+        ("ci/fast-gate-own-tests", "?? notes.txt", "uncommitted"),
+    ],
+)
+def test_unpublishable_branches_are_refused(branch: str, porcelain: str, reason: str) -> None:
+    with pytest.raises(handoff.HandoffError, match=reason):
+        handoff.check_publishable(branch, porcelain)
+
+
+def test_feature_branch_with_clean_tree_is_publishable() -> None:
+    handoff.check_publishable("ci/fast-gate-own-tests", "")
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("pending: preflight running", ("pending", "preflight running")),
+        ("success: PR #4600 opened\n\nHEAD abc", ("success", "PR #4600 opened")),
+        ("failure: preflight: 1 test failed", ("failure", "preflight: 1 test failed")),
+        ("done, see above", ("error", "unreadable report: 'done, see above'")),
+        ("", ("error", "unreadable report: ''")),
+    ],
+)
+def test_report_first_line_gives_state_and_description(message: str, expected: tuple[str, str]) -> None:
+    assert handoff.parse_report(message) == expected
+
+
+@pytest.mark.parametrize(("state", "code"), [("pending", None), ("success", 0), ("failure", 1), ("error", 1)])
+def test_only_final_states_end_the_wait(state: str, code: int | None) -> None:
+    assert handoff.final_exit(state) == code
+
+
+def test_prompt_names_the_exact_commit_and_report_branch() -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
+    assert f"refs/heads/cloud-handoff/{SHA}" in prompt
+    assert "git checkout -B ci/fast-gate-own-tests origin/ci/fast-gate-own-tests" in prompt
+    assert '"$(git commit-tree "$(git hash-object -t tree --stdin </dev/null)"' in prompt
+    assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
+
+
+def _repo(tmp_path: Path, origin: str = "https://github.com/acme/widgets.git") -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "--quiet", "--initial-branch", "fix/example")
+    _git(repo, "config", "user.name", "T")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "init")
+    _git(repo, "remote", "add", "origin", origin)
+    return repo
+
+
+def _with_bare_origin(tmp_path: Path) -> Path:
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(origin))
+    return _repo(tmp_path, str(origin))
+
+
+def test_wait_returns_the_final_report_and_removes_its_branch(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: preflight: 1 test failed\n\nFAILED tests/unit/test_x.py::test_y")
+
+    code = handoff.wait(SHA, timeout_minutes=1, interval_seconds=0)
+
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "cloud-handoff: failure: preflight: 1 test failed" in out
+    assert "FAILED tests/unit/test_x.py::test_y" in out
+    assert _git(repo, "ls-remote", "origin", f"refs/heads/cloud-handoff/{SHA}") == ""
+
+
+def test_wait_reports_a_stall_with_the_session_link(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "pending: cloud session started\n\nSession: https://claude.ai/code/session_01AB")
+
+    code = handoff.wait(SHA, timeout_minutes=0, interval_seconds=0)
+
+    assert code == handoff.STALLED_EXIT
+    out = capsys.readouterr().out
+    assert "stalled" in out and "https://claude.ai/code/session_01AB" in out
+
+
+def _start(repo: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "cloud_handoff.py"), "start", "--dry-run"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_dry_run_prints_the_prompt_for_the_current_commit(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    head = _git(repo, "rev-parse", "HEAD")
+
+    result = _start(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert f"refs/heads/cloud-handoff/{head}" in result.stdout
+    assert "branch fix/example of acme/widgets" in result.stdout
+
+
+def test_dry_run_refuses_uncommitted_work(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "notes.txt").write_text("draft\n", encoding="utf-8")
+
+    result = _start(repo)
+
+    assert result.returncode == 2
+    assert "uncommitted or untracked files" in result.stderr
