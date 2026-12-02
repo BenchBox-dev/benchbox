@@ -51398,6 +51398,15 @@
       "status": "done",
       "title": "Run Seed Corpus TPC-H cells as official runs so they are admitted"
     },
+    "seed-corpus-validated-review-policy-20261202": {
+      "claim": null,
+      "needs": [
+        "theseus-validated-additions-release-20261202"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Enable bounded review for verified seed corpus pull requests in BenchBox"
+    },
     "seed-corpus-workflow-fails-on-every-push": {
       "claim": null,
       "needs": [],

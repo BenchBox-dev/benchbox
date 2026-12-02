@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Policy entry merged with a hosted review of the gate-path change.",
+    "Replay shows validated for a clean batch and full review for each of the five counterexamples.",
+    "The 2027-01-01 seed pull request is reviewed without an owner stand-in; run and PR recorded."
+  ],
+  "description": "## Problem\nAfter the locked Theseus supports validated_additions, BenchBox must declare the seed corpus entry so a verified monthly batch is reviewed by its three metadata diffs, not by raw result and plan files.\n\n## Change\nAdd evidence.validated_additions to .github/review.yml: added = results-data/bundles/*/*/*/*.json; reviewed = results-data/corpus-inventory.json, results-data/compliance-classes.json, publication/ledger-seed.json; verifier = .github/workflows/verify-seed-intake.yml with artifact verified-seed-{head} and receipt seed-receipt.json. Both review.yml and the workflow are gate paths, so this pull request gets a full gate-template review. Add the verifier script and its test to classifier.gate_paths if the policy pin tests require it. Run theseus preflight and replay a December-shaped batch.\n\n## Verification rubric\n- A replay of the December batch plans as validated and the three reviewed diffs are required reads.\n- A changed payload, a plan in the wrong cell, a mixed workflow change, a withdrawal, and a missing or other-head receipt each select a full review.\n- The next scheduled seed pull request (2027-01-01) receives a SHIP without a stand-in.",
+  "links": [
+    ".github/review.yml",
+    ".github/workflows/verify-seed-intake.yml",
+    "scripts/verify_seed_intake.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8afb036c608ba6806b343500",
+      "at": "2026-12-02T22:29:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aad444dff7fa4b199dac6e31a6b25731",
+      "session_id": "fcabc717849d409bbc01a9206bfb26b3"
+    }
+  ]
+}
