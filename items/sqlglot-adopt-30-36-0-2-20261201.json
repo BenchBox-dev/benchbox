@@ -17,6 +17,15 @@
       "op": "create",
       "op_id": "96855eba465440f4a6dc19e0b59e1949",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-02T13:42:41Z",
+      "client": "omp-sgw",
+      "generation": "003c171a392044c3821e388c4d5e883d",
+      "op": "take",
+      "op_id": "49b1990da9254492a8670bf16e3d8294",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
     }
   ]
 }

@@ -53456,10 +53456,15 @@
       "title": "Adopt benchbox-sqlglot 30.35.0.2 with an overflow-only SQLite guard for engines older than 3.46"
     },
     "sqlglot-adopt-30-36-0-2-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T13:42:41Z",
+        "generation": "003c171a392044c3821e388c4d5e883d",
+        "renewals": 0,
+        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Unblock benchbox-sqlglot adoption and land the newest delivered wheel (30.36.0.2)"
     },
     "sqlglot-adoption-blocked-by-golden-corpus-change-20261117": {
