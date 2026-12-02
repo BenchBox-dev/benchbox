@@ -9,6 +9,9 @@ from benchbox.core.results.status import validation_status_is_non_clean
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 
 TPCDI_BENCHMARK_ID = "tpcdi"
+TPCDI_AUDIT_ROLE_SUT = "sut"
+TPCDI_AUDIT_ROLE_EXPORT = "duckdb-export"
+TPCDI_AUDIT_ROLES = (TPCDI_AUDIT_ROLE_SUT, TPCDI_AUDIT_ROLE_EXPORT)
 UNAUDITED_VALIDATION_STATUS = "NOT_VALIDATED"
 LEGACY_TPCDI_NOTE = "Legacy TPC-DI result from a withdrawn workload; not validated."
 LEGACY_METADATA_KEY = "legacy_result_note"

@@ -7,7 +7,8 @@ from typing import Any
 
 import yaml
 
-from benchbox.core.results.corpus_rule import TPCDI_AUDIT_ROLE_SUT, TPCDI_RESULT_LABEL
+from benchbox.core.results.corpus_rule import TPCDI_RESULT_LABEL
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
 from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT
 from benchbox.core.tpcdi.metric import compute_metric
