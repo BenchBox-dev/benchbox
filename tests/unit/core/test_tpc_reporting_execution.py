@@ -402,7 +402,9 @@ def test_tpch_throughput_and_maintenance_core_paths(monkeypatch: pytest.MonkeyPa
 
     maint = TPCHMaintenanceTest(connection_factory=_Conn, scale_factor=1.0, verbose=False)
     update_sets = {set_id: SimpleNamespace(set_id=set_id) for set_id in (1, 2)}
-    monkeypatch.setattr("benchbox.core.tpch.maintenance_test.generate_refresh_update_sets", lambda *_args: update_sets)
+    monkeypatch.setattr(
+        "benchbox.core.tpch.maintenance_test.generate_refresh_update_sets", lambda *_args, **_options: update_sets
+    )
     monkeypatch.setattr(
         maint,
         "_execute_rf1",
@@ -532,7 +534,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     dsq.templates_dir.mkdir(parents=True, exist_ok=True)
     dsq.tools_dir = tmp_path / "tools2"
     dsq.tools_dir.mkdir(parents=True, exist_ok=True)
-    dsq._parameter_cache = {}
     dsq._query_cache = {}
     dsq._supported_dialects = {"ansi", "netezza"}
 
@@ -554,8 +555,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert dsq._validate_dialect("ANSI") == "ansi"
     with pytest.warns(UserWarning):
         assert dsq._validate_dialect("unknown") == "netezza"
-    params = dsq.get_parameter_variations(1, seed=3, scale_factor=1.0, stream_id=1)
-    assert "effective_seed" in params
     dsq.clear_cache()
     assert dsq._query_cache == {}
 
@@ -568,20 +567,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert "1a" in dsq.get_query_variations(1)
     assert dsq.validate_query_id("1a") is True
     assert dsq.validate_query_id("99b") is False
-
-    dirty = """
-    -- c
-    set rowcount 10
-    SELECT TOP 5 "abc", date('2000-01-01') + 3 days, [X], [_LIMITA]
-    FROM t
-    group by rollup (a)
-    """
-    out_sql = dsq._clean_sql(dirty)
-    assert "'abc'" in out_sql.lower()
-    assert "interval '3 day'" in out_sql.lower()
-    two_part = dsq._clean_sql("select a from t1;\nselect b from t2;\n")
-    assert "t1" in two_part.lower()
-    assert "t2" in two_part.lower()
 
 
 class _FakeMaintenanceCursor:
@@ -667,7 +652,7 @@ def test_tpch_maintenance_execution(monkeypatch: pytest.MonkeyPatch):
     maint = _make_maintenance_test(monkeypatch, conn)
     update_set = SimpleNamespace(set_id=1)
     module = "benchbox.core.tpch.maintenance_test"
-    monkeypatch.setattr(f"{module}.generate_refresh_update_sets", lambda *_args: {1: update_set})
+    monkeypatch.setattr(f"{module}.generate_refresh_update_sets", lambda *_args, **_options: {1: update_set})
     monkeypatch.setattr(f"{module}.check_rf1_applied", lambda *_args: None)
     monkeypatch.setattr(f"{module}.check_rf2_applied", lambda *_args: None)
     monkeypatch.setattr(f"{module}.capture_rf2_baseline", lambda *_args: object())

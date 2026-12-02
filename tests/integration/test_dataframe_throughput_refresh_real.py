@@ -115,7 +115,7 @@ class TestDataFrameFullSpecRun:
         throughput_valid, throughput_first_set, streams = TPCMetricsCalculator._throughput_refresh_evidence(
             {
                 "num_streams": phases.throughput_test.num_streams,
-                "stream_results": [{}] * _STREAMS,
+                "stream_results": [{"success": stream.success} for stream in phases.throughput_test.streams],
                 "refresh_stream": phases.throughput_test.refresh_stream,
             }
         )

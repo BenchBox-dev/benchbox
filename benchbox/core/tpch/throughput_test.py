@@ -48,6 +48,7 @@ from benchbox.core.validation.query_validation import (
 )
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status
 
 
@@ -264,12 +265,16 @@ class TPCHThroughputTest:
                 first_set=refresh_first_set,
                 count=config.num_streams,
                 output_dir=Path(temporary.name),
+                backend=self._refresh_backend(),
             )
         except BaseException:
             temporary.cleanup()
             raise
         result.refresh_stream = TPCHRefreshStreamResult(first_set=refresh_first_set)
         return temporary, update_sets
+
+    def _refresh_backend(self) -> BoundDatagenBackend:
+        return resolve_bound_backend(self.benchmark)
 
     def _with_refresh_session(self, action: Callable[[Any], Any]) -> Any:
         if self.refresh_connection_factory is None:

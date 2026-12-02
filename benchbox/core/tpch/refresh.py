@@ -17,6 +17,7 @@ from benchbox.core.contracts.platform_capabilities import (
 )
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch.schema import LINEITEM, ORDERS, DataType
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.run_deadline import current_run_deadline, run_child
 
 REFRESH_CHUNK_SIZE = 1000
@@ -75,25 +76,7 @@ def require_refresh_support(adapter: Any) -> None:
         raise NotImplementedError(reason)
 
 
-def generate_refresh_update_sets(
-    scale_factor: float,
-    first_set: int,
-    count: int,
-    output_dir: Path,
-) -> dict[int, TPCHRefreshUpdateSet]:
-    if isinstance(first_set, bool) or not isinstance(first_set, int):
-        raise TypeError(f"first_set must be an integer, got {type(first_set).__name__}")
-    if isinstance(count, bool) or not isinstance(count, int):
-        raise TypeError(f"count must be an integer, got {type(count).__name__}")
-    if first_set < 1:
-        raise ValueError(f"first_set must be positive, got {first_set}")
-    if count < 1:
-        raise ValueError(f"count must be positive, got {count}")
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    if any(output_dir.iterdir()):
-        raise ValueError(f"DBGen refresh output directory must be empty: {output_dir}")
-
+def _run_dbgen_refresh(scale_factor: float, first_set: int, last_set: int, output_dir: Path) -> None:
     generator = TPCHDataGenerator(scale_factor=scale_factor, output_dir=output_dir, quiet=True)
     dbgen_path = Path(generator.dbgen_exe).resolve()
     distributions = dbgen_path.parent / "dists.dss"
@@ -102,7 +85,6 @@ def generate_refresh_update_sets(
     shutil.copy2(dbgen_path, output_dir / dbgen_path.name)
     shutil.copy2(distributions, output_dir / "dists.dss")
 
-    last_set = first_set + count - 1
     environment = os.environ.copy()
     environment["PATH"] = os.pathsep.join((str(output_dir), environment.get("PATH", "")))
     environment["DSS_PATH"] = "."
@@ -120,6 +102,40 @@ def generate_refresh_update_sets(
     if completed.returncode != 0:
         detail = completed.stderr.strip() or completed.stdout.strip() or "no diagnostic output"
         raise RuntimeError(f"DBGen failed to generate TPC-H refresh sets (exit {completed.returncode}): {detail}")
+
+
+def _write_native_refresh(scale_factor: float, last_set: int, output_dir: Path) -> None:
+    from benchbox.utils.native_datagen import load_benchbox_datagen
+
+    load_benchbox_datagen().write_refresh("tpch", float(scale_factor), output_dir, sets=last_set)
+
+
+def generate_refresh_update_sets(
+    scale_factor: float,
+    first_set: int,
+    count: int,
+    output_dir: Path,
+    *,
+    backend: BoundDatagenBackend | None = None,
+) -> dict[int, TPCHRefreshUpdateSet]:
+    if isinstance(first_set, bool) or not isinstance(first_set, int):
+        raise TypeError(f"first_set must be an integer, got {type(first_set).__name__}")
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise TypeError(f"count must be an integer, got {type(count).__name__}")
+    if first_set < 1:
+        raise ValueError(f"first_set must be positive, got {first_set}")
+    if count < 1:
+        raise ValueError(f"count must be positive, got {count}")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if any(output_dir.iterdir()):
+        raise ValueError(f"DBGen refresh output directory must be empty: {output_dir}")
+
+    last_set = first_set + count - 1
+    if backend is not None and backend.is_native:
+        _write_native_refresh(scale_factor, last_set, output_dir)
+    else:
+        _run_dbgen_refresh(scale_factor, first_set, last_set, output_dir)
 
     update_sets = {}
     for set_id in range(first_set, last_set + 1):

@@ -236,8 +236,15 @@ def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
 
     calls = []
 
-    def _fake_generate_dsqgen_streams(*, num_streams, scale_factor, seed):
-        calls.append({"num_streams": num_streams, "scale_factor": scale_factor, "seed": seed})
+    def _fake_generate_dsqgen_streams(*, num_streams, scale_factor, seed, native_generator):
+        calls.append(
+            {
+                "num_streams": num_streams,
+                "scale_factor": scale_factor,
+                "seed": seed,
+                "native_generator": native_generator,
+            }
+        )
         return {
             0: [DummyStreamQueryWithSql(query_id=9, sql="select 9;")],
             1: [DummyStreamQueryWithSql(query_id=1, sql="select 1;")],
@@ -253,7 +260,7 @@ def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
     result = throughput._pregenerate_stream_queries(config)
 
     assert len(calls) == 1
-    assert calls[0] == {"num_streams": 3, "scale_factor": 3.0, "seed": 7}
+    assert calls[0] == {"num_streams": 3, "scale_factor": 3.0, "seed": 7, "native_generator": None}
 
     assert sorted(result) == [1, 2]
     assert result[1][0][1] == "TRANSLATED::select 1;"

@@ -70,14 +70,24 @@ def test_explicit_native_fails_loudly_for_unsupported_benchmark() -> None:
         resolve_datagen_backend("h2odb", requested="native", scale_factor=1.0)
 
 
-def test_explicit_native_fails_loudly_for_tpcds_subscale_and_non_integer() -> None:
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 1.*--datagen-backend legacy"):
-        resolve_datagen_backend(
-            "tpcds", requested="native", scale_factor=0.1, platform_system="Linux", platform_machine="x86_64"
+def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
+    for scale in (0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 1.5):
+        selection = resolve_datagen_backend(
+            "tpcds",
+            requested="native",
+            scale_factor=scale,
+            platform_system="Linux",
+            platform_machine="x86_64",
+            extra_checker=lambda _: True,
+            version_resolver=lambda _: "0.1.0",
         )
-    with pytest.raises(DatagenBackendError, match="integer scale factor.*--datagen-backend legacy"):
+        assert selection.backend == "native"
+
+
+def test_explicit_native_fails_loudly_for_tpcds_below_the_floor() -> None:
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01.*--datagen-backend legacy"):
         resolve_datagen_backend(
-            "tpcds", requested="native", scale_factor=1.5, platform_system="Linux", platform_machine="x86_64"
+            "tpcds", requested="native", scale_factor=0.005, platform_system="Linux", platform_machine="x86_64"
         )
 
 
@@ -165,8 +175,9 @@ def test_tpc_benchmarks_are_implemented_on_the_benchbox_datagen_library() -> Non
         assert spec.required_package == "benchbox-datagen"
         assert spec.required_extra == "native-datagen"
     assert NATIVE_BACKEND_SPECS["tpch"].min_scale_factor is None
-    assert NATIVE_BACKEND_SPECS["tpcds"].min_scale_factor == 1.0
-    assert NATIVE_BACKEND_SPECS["tpcds"].require_integer_scale is True
+    from benchbox.core.tpcds.compliance import TPCDS_MIN_SUBSCALE
+
+    assert NATIVE_BACKEND_SPECS["tpcds"].min_scale_factor == TPCDS_MIN_SUBSCALE
 
 
 def test_native_fails_loudly_when_extra_missing_and_succeeds_when_present() -> None:

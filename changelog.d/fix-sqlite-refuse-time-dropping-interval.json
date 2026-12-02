@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQLite translation now fails with a named error instead of silently dropping the time of untyped timestamp interval arithmetic (e.g. `ts + INTERVAL '1' DAY`)."
+    }
+  ]
+}

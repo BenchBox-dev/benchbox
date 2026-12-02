@@ -19,6 +19,7 @@ from benchbox.core.tpch.throughput_test import TPCHThroughputTestConfig, _derive
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.platforms.base.execution import TestDriversMixin, _throughput_config_options, _throughput_row_status
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
+from benchbox.utils.datagen_backend import resolve_bound_backend
 
 
 class _ThroughputPhaseFactory:
@@ -105,9 +106,13 @@ def resolve_refresh_plan(adapter: Any, benchmark: Any, benchmark_config: Any, ct
         raise ValueError(f"tpch_refresh_first_set must be a positive integer, got {first_set!r}")
     directory = tempfile.TemporaryDirectory(prefix="benchbox-tpch-refresh-")
     try:
-        update_set = generate_refresh_update_sets(benchmark_config.scale_factor, first_set, 1, Path(directory.name))[
-            first_set
-        ]
+        update_set = generate_refresh_update_sets(
+            benchmark_config.scale_factor,
+            first_set,
+            1,
+            Path(directory.name),
+            backend=resolve_bound_backend(benchmark, getattr(benchmark_config, "options", None)),
+        )[first_set]
     except BaseException:
         directory.cleanup()
         raise
@@ -133,6 +138,8 @@ def run_throughput(
     benchmark_config: Any,
     plan: TpchRefreshPlan | None,
     verbose: bool,
+    *,
+    qgen: Any | None = None,
 ) -> tuple[ThroughputTestPhase, list[dict[str, Any]]]:
     options = getattr(benchmark_config, "options", None) or {}
     streams = resolve_stream_count(benchmark_config)
@@ -158,6 +165,8 @@ def run_throughput(
         num_streams=streams,
         verbose=verbose,
         refresh_first_set=config.refresh_first_set,
+        datagen_backend=options.get("datagen_backend"),
+        qgen=qgen,
     )
     result = test.run(config=config)
     finalize_throughput_metrics(result, streams, config.query_subset)

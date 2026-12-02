@@ -24,7 +24,7 @@ class _StubDSQGen:
 
     def generate_parameter_log(self, query_id, **kwargs):
         self.calls.append((query_id, kwargs))
-        return SimpleNamespace(substitutions=self.substitutions)
+        return SimpleNamespace(substitutions=self.substitutions, wrapped=False)
 
 
 class TestAdapters:

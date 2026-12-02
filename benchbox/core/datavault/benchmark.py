@@ -107,6 +107,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 scale_factor=self.scale_factor,
                 output_dir=self.tpch_source_dir,
                 parallel=self.parallel,
+                force_regenerate=self.force_regenerate,
                 compress_data=self.compress_data,
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
@@ -154,6 +155,12 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
             if float(manifest.get("scale_factor", 0)) != float(self.scale_factor):
                 logger.debug("Manifest scale factor mismatch, regenerating")
+                return None
+
+            from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+            if not manifest_datagen_is_current(manifest, benchmark="datavault"):
+                logger.debug("Manifest datagen provenance is missing or stale, regenerating")
                 return None
 
             tables = manifest.get("tables", {})

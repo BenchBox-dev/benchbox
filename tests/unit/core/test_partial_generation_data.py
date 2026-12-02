@@ -205,7 +205,7 @@ def test_the_manifest_path_refuses_a_manifest_while_the_marker_is_present(tmp_pa
 
     assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True)[0] is True
     (data / GENERATION_IN_PROGRESS_MARKER).touch()
-    assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True) == (False, None, True)
+    assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True) == (False, None, "present")
 
 
 def test_a_generation_sees_its_own_marker_as_absent_and_a_stale_one_as_present(tmp_path):
