@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "One minor release has shipped after the later cutover.",
-    "Legacy SSB and synthetic generators and their legacy backend entries are removed; tests pass; changelog fragment added."
+    "Legacy SSB, synthetic, nyctaxi and flightdata Python generators and their legacy backend entries are removed; tests pass; changelog fragment added.",
+    "No option is lost: tpch_skew presets and custom settings, vector_search dimensions and TSBS num_hosts/duration_days/interval_seconds work on native (tests)."
   ],
   "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
   "description": "## Problem\nAfter the SSB and synthetic cutovers the legacy Python generators are dead weight.\n\n## Change\nRemove the legacy SSB and synthetic generators and their --datagen-backend legacy entries.\n\n## Decision gates\n- Time gate: one minor release after the last of the nine SSB and synthetic switch PRs (set not_before then).\n- If any published result still needs a legacy generator to reproduce inside the supported window, stop and ask the owner.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
@@ -28,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "83526fdc41d546e891303550ee835da1",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:13:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "141c6066dece69c1bbce1592910aa9dc",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]

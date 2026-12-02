@@ -31532,7 +31532,9 @@
       "claim": null,
       "needs": [
         "datagen-p3-ssb-cutover",
-        "datagen-p3-synthetic-cutover"
+        "datagen-p3-synthetic-cutover",
+        "datagen-lib-legacy-only-options",
+        "datagen-bb-nyctaxi-flightdata-native"
       ],
       "priority": "low",
       "status": "open",
