@@ -64,6 +64,7 @@ def is_native_dialect(source_dialect: str, target_dialect: str) -> bool:
 class TranslatableQueryMixin:
     _source_dialect: str = "netezza"
     _native_source_passthrough: bool = False
+    _date_columns: tuple[str, ...] = ()
 
     def translate_for_dialect(self, query_text: str, dialect: str | None) -> str:
         if not dialect:
@@ -79,6 +80,7 @@ class TranslatableQueryMixin:
             query=query_text,
             target_dialect=target_dialect,
             source_dialect=self._source_dialect,
+            date_columns=self._date_columns or None,
         )
 
 

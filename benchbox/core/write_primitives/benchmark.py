@@ -30,7 +30,7 @@ from benchbox.core.primitives_benchmark_utils import (
     table_exists,
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
-from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES_BY_NAME
+from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES_BY_NAME, DataType as TPCHDataType
 from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
 from benchbox.core.write_primitives.operations import WriteOperationsManager
@@ -201,6 +201,16 @@ def _engine_write_primitive_skip(operation: Any, platform_key: str | None, fallb
 class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBase["OperationResult"]):
     _source_dialect = "duckdb"
     _native_source_passthrough = True
+    _date_columns = tuple(
+        sorted(
+            {
+                column.name
+                for table in TPCH_TABLES_BY_NAME.values()
+                for column in table.columns
+                if column.data_type == TPCHDataType.DATE
+            }
+        )
+    )
     _benchmark_label = "Write Primitives"
     _staging_tables = STAGING_TABLES
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
