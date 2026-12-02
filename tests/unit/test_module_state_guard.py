@@ -12,7 +12,7 @@ import pytest
 from tests.utilities import module_state_guard
 from tests.utilities.paths import REPO_ROOT
 
-pytestmark = [pytest.mark.unit, pytest.mark.medium]
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 DOCS_EXPORT_LEAK = """
 import logging
