@@ -4,7 +4,7 @@
     "A guard fails when a new manual-install prerequisite is added.",
     "Default TPC-DI generation needs no Java (datagen-bb-tpcdi-native-switch); explicit-legacy Java is removed by datagen-p3-legacy-retirement-decision."
   ],
-  "context": "Raised by the owner while deciding whether the TPC-DI appendix SQL ships in the wheel (decision R2: ship it). It directly affects reopening TPC-DI, whose data generator needs Java 8.\n\n2026-12-01 owner decision (\"system-java-ci-setup\"): for now the user's own Java 8 stays the documented TPC-DI prerequisite and CI installs Java 8 with actions/setup-java. Acceptance line 3 ('or TPC-DI stays unavailable until it does') does not apply until the owner revisits this; do not close or gate TPC-DI under this item.\n\nTPC-DI's Java requirement is removed by the DIGen Rust port (datagen-lib-tpcdi-digen-port, datagen-bb-tpcdi-native-switch), owner decision 2026-12-02.",
+  "context": "Raised by the owner while deciding whether the TPC-DI appendix SQL ships in the wheel (decision R2: ship it). It directly affects reopening TPC-DI, whose data generator needs Java 8.\n\n2026-12-01 owner decision (\"system-java-ci-setup\"): for now the user's own Java 8 stays the documented TPC-DI prerequisite and CI installs Java 8 with actions/setup-java. Acceptance line 3 ('or TPC-DI stays unavailable until it does') does not apply until the owner revisits this; do not close or gate TPC-DI under this item.\n\nTPC-DI's Java requirement is removed by the DIGen Rust port (datagen-lib-tpcdi-digen-port, datagen-bb-tpcdi-native-switch), owner decision 2026-12-02.\n\nSuperseded 2026-12-02: the earlier note that acceptance line 3 does not apply and the system-java-ci-setup interim; DIGen is ported to Rust and users never install Java or download from TPC (owner).",
   "description": "## Owner instruction (2026-11-28)\n\"file a follow up for enforce that we NEVER ship anything in benchbox that forces the user to install other software manually before proceeding\"\n\n## Problem\nSome shipped paths stop until the user installs other software by hand. Known case (being removed): TPC-DI data generation ran the TPC's DIGen, which needed a Java 8 runtime the user had to install; the DIGen Rust port (datagen-bb-tpcdi-native-switch) removes it from the default path and datagen-p3-legacy-retirement-decision removes it from explicit legacy. Other benchmarks and platforms may have similar prerequisites (native tools, system libraries, servers).\n\n## Change\n1. Inventory every shipped path that requires software outside the installed Python packages before it can proceed, with the file and the check that enforces it.\n2. For each: provide it automatically (a managed, pinned download or bundled runtime with checksum verification, consistent with existing binary handling), or make the path not shipped/unavailable until it can be provided.\n3. Add a guard (test or lint) that fails when a new shipped path introduces a manual-install prerequisite.\n\n## Decision gates\n- A prerequisite that cannot be provided automatically goes to the owner before any path is made unavailable.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
   "sessions": [
     {
@@ -45,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b7325e70c9bd8c4d362ecd9fc237bd95",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:27:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6367f87a6fd4fcab08d59b5c12faac7d",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
