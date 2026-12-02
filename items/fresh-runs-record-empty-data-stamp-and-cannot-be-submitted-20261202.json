@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    "The condition producing the empty stamp is named in context, with the probe output.",
+    "Affected engines and benchmarks (at least DuckDB TPC-H, TPC-DS, SSB at SF 0.01 and one other SQL engine) are recorded.",
+    "A fresh DuckDB TPC-H SF 0.01 run validates queries as PASSED and benchbox submit --output accepts the result (run recorded).",
+    "A regression test for the fresh-run path fails on the code of 2026-12-02 and passes after the fix.",
+    "Runs on genuinely different data and on unprovable reused databases are still not reported as validated (test or recorded run)."
+  ],
+  "context": "Found 2026-12-02 while preparing a test submission for validate-submission-parity-rejects-bundle-paths-20261117, whose last acceptance (a green validate-submission run on a bundle-adding PR) needs a submittable result. Probe scripts were throwaway files in /tmp; no repository file was changed.",
+  "description": "## Problem\nOn develop at 2026-12-02 (after #4559, #4570, #4585, #4596, #4606), `benchbox run --platform duckdb --benchmark tpch --scale 0.01 --seed 42` (fresh output directory, through make heavy-run) records `row_count_validation.status = SKIPPED` for all 88 queries with \"reference data differs: the run's data stamp is not the reference's data stamp\", and `benchbox submit <result> --output <dir>` refuses it: \"Submission refused: result is unvalidated (None)\". A rerun on the reused data and database gives the same result.\n\nThe data does match: the run's `_datagen_manifest.json` and the SF 0.01 reference (`benchbox/core/expected_results/reference_row_counts/tpch_row_counts_sf0.01.json`) have the same base_constants_hash `a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703`, and `_pre_run_data_stamp`'s steps (manifest_datagen_is_current, base hash) succeed for that dataset when called directly. A probe wrapping `RowCountReference.inapplicable_reason` during a fresh run shows the run stamp reaching every comparison is `''` (UNESTABLISHED_DATA_STAMP), 88 of 88. `inapplicable_reason` skips only `None`, so `''` always reads as different data. The run stamp is chosen in `benchbox/core/runner/runner.py` (`_pre_run_data_stamp`, `dataset_identity_established`, `identity_established()`, `_adapter_reused_database`).\n\nIf this holds for every engine and benchmark, no new result can be submitted, and released row-count validation reports SKIPPED instead of PASSED for correct data.\n\n## Expected outcome\nA run whose data matches a reference's data stamp compares against it (PASSED or FAILED per query), and a clean result is accepted by benchbox submit.\n\n## Decision gate\n1. Find which condition yields `''` (a second probe recording established flag, bound backend, manifest_datagen_is_current arguments and adapter reuse is in progress on 2026-12-02; record its output here).\n2. Scope: check at least DuckDB TPC-H, TPC-DS and SSB at SF 0.01, and one other SQL engine, before choosing the fix, and record which are affected.\n3. If the intended rule is that a run's identity is unestablished in some case (for example a reused database whose data cannot be proven), keep that rule and fix only the misclassified case; if the rule itself is wrong, report to the owner before changing it, because it decides what counts as validated evidence.\n4. Decide with the evidence whether `inapplicable_reason` should treat an unestablished stamp as \"not checked\" rather than \"different data\"; the skip reason must stay truthful either way.\n\n## Verification rubric\n- A fresh SF 0.01 DuckDB TPC-H run records PASSED for queries whose counts match the reference, and benchbox submit --output accepts the result.\n- A regression test reproduces the fresh-run path (generation then load then power) and fails on the current code.\n- A run on data that really differs from the reference (different base_constants_hash) is still SKIPPED with the \"reference data differs\" reason, and a reused database whose identity cannot be proven is still not treated as validated.\n\n## Guardrails\n- Work in a linked worktree; check the tracker, open PRs, branches and worktrees for overlap before starting and before make pr-open (the recent datagen and validation PRs touched these files).\n- Do not loosen the reference comparison or mark rows PASSED without an established, matching stamp; do not edit reference files to match a run.\n- No skip, xfail or weakened assertion; heavy runs only through make heavy-run.\n- User-facing fix: add a changelog.d fragment.",
+  "links": [
+    "benchbox/core/runner/runner.py",
+    "benchbox/core/expected_results/row_count_references.py",
+    "benchbox/core/validation/stream_checks.py",
+    "benchbox/cli/commands/submit.py",
+    "#4559",
+    "#4570",
+    "#4585",
+    "#4596",
+    "#4606"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8b535623b81f55e719876a37",
+      "at": "2026-12-02T21:39:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4e6a8c0b2d4f6a8c0e2b4d6f8a0c2e4b",
+      "session_id": "41727da55af64d24b6ede5fff8bf7502"
+    }
+  ]
+}

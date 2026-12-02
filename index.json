@@ -37298,6 +37298,13 @@
       "status": "done",
       "title": "Format Converter Integration - Remaining Work (Phases 3-6)"
     },
+    "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "A fresh DuckDB TPC-H run records an empty data stamp, so every row-count check is skipped and benchbox submit refuses the result"
+    },
     "full-public-site-visual-regression-suite": {
       "claim": null,
       "needs": [],
