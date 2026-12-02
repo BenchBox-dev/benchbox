@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -16,21 +17,59 @@ class ParameterExtractionError(ValueError):
     pass
 
 
+def _native_qgen() -> Any:
+    global _native_generator
+    with _query_qgen_lock:
+        if _native_generator is None:
+            from benchbox.core.tpch.native_qgen import NativeQGen
+
+            _native_generator = NativeQGen()
+        return _native_generator
+
+
+def _uses_native(backend: str | None, qgen: Any | None = None) -> bool:
+    if callable(getattr(qgen, "generate_with_parameters", None)):
+        return True
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+
+    return manifest_backend_name(backend) == NATIVE_BACKEND_NAME
+
+
+def _record_native_draw(qgen: Any) -> None:
+    provenance = getattr(qgen, "provenance", None)
+    if provenance is not None:
+        provenance.record_draw()
+
+
+def _query_parameters(
+    query_id: int,
+    seed: int | None,
+    scale_factor: float,
+    backend: str | None,
+    *,
+    qgen: Any | None = None,
+) -> dict[str, Any]:
+    if _uses_native(backend, qgen):
+        generator = _native_qgen() if qgen is None else qgen
+        values = generator.generate_with_parameters(query_id, seed=seed, scale_factor=scale_factor).parameters
+        return _from_values(query_id, values)
+    sql = _shared_qgen().generate(query_id, seed=seed, scale_factor=scale_factor)
+    return _extract_query_params(query_id, sql)
+
+
 def extract_tpch_parameters(
-    seed: int,
+    seed: int | None,
     scale_factor: float = 1.0,
+    backend: str | None = None,
+    *,
+    qgen: Any | None = None,
 ) -> dict[int, dict[str, Any]]:
-    from benchbox.core.tpch.queries import QGenBinary
-
-    qgen = QGenBinary()
-    return {
-        query_id: _extract_query_params(query_id, qgen.generate(query_id, seed=seed, scale_factor=scale_factor))
-        for query_id in range(1, 23)
-    }
+    return {query_id: _query_parameters(query_id, seed, scale_factor, backend, qgen=qgen) for query_id in range(1, 23)}
 
 
-_query_cache: dict[tuple[int, int, float], dict[str, Any]] = {}
+_query_cache: dict[tuple[int, int | None, float, bool], dict[str, Any]] = {}
 _query_qgen: Any = None
+_native_generator: Any = None
 _query_qgen_lock = threading.Lock()
 
 
@@ -44,11 +83,20 @@ def _shared_qgen() -> Any:
         return _query_qgen
 
 
-def get_tpch_query_extracted_parameters(query_id: int, seed: int, scale_factor: float = 1.0) -> dict[str, Any]:
-    cache_key = (query_id, seed, scale_factor)
+def get_tpch_query_extracted_parameters(
+    query_id: int,
+    seed: int | None,
+    scale_factor: float = 1.0,
+    backend: str | None = None,
+    *,
+    qgen: Any | None = None,
+) -> dict[str, Any]:
+    native = _uses_native(backend, qgen)
+    cache_key = (query_id, seed, scale_factor, native)
     if cache_key not in _query_cache:
-        sql = _shared_qgen().generate(query_id, seed=seed, scale_factor=scale_factor)
-        _query_cache[cache_key] = _extract_query_params(query_id, sql)
+        _query_cache[cache_key] = _query_parameters(query_id, seed, scale_factor, backend, qgen=qgen)
+    elif native and qgen is not None:
+        _record_native_draw(qgen)
     return _query_cache[cache_key]
 
 
@@ -249,6 +297,154 @@ def _add_years(d: date, years: int) -> date:
     return date(d.year + years, d.month, d.day)
 
 
+def _from_values(query_id: int, values: Sequence[str]) -> dict[str, Any]:
+    mapper = _VALUE_MAPPERS.get(query_id)
+    if mapper is None:
+        raise ParameterExtractionError(f"No parameter mapping for TPC-H query {query_id}")
+    try:
+        return mapper(values)
+    except (IndexError, ValueError) as exc:
+        raise ParameterExtractionError(
+            f"TPC-H Q{query_id}: unexpected qgen parameters {list(values)!r}: {exc}"
+        ) from None
+
+
+def _v1(v: Sequence[str]) -> dict[str, Any]:
+    delta = int(v[0])
+    return {"delta": delta, "cutoff_date": date(1998, 12, 1) - timedelta(days=delta)}
+
+
+def _v2(v: Sequence[str]) -> dict[str, Any]:
+    return {"size": int(v[0]), "type_suffix": v[1], "region_name": v[2]}
+
+
+def _v3(v: Sequence[str]) -> dict[str, Any]:
+    return {"segment": v[0], "order_date": _parse_date(v[1])}
+
+
+def _v4(v: Sequence[str]) -> dict[str, Any]:
+    start_date = _parse_date(v[0])
+    return {"start_date": start_date, "end_date": _add_months(start_date, 3)}
+
+
+def _v5(v: Sequence[str]) -> dict[str, Any]:
+    start_date = _parse_date(v[1])
+    return {"region_name": v[0], "start_date": start_date, "end_date": _add_years(start_date, 1)}
+
+
+def _v6(v: Sequence[str]) -> dict[str, Any]:
+    start_date = _parse_date(v[0])
+    discount = float(v[1])
+    return {
+        "start_date": start_date,
+        "end_date": _add_years(start_date, 1),
+        "discount_low": round(discount - 0.01, 2),
+        "discount_high": round(discount + 0.01, 2),
+        "discount": discount,
+        "quantity_limit": int(v[2]),
+    }
+
+
+def _v7(v: Sequence[str]) -> dict[str, Any]:
+    return {"nation1": v[0], "nation2": v[1]}
+
+
+def _v8(v: Sequence[str]) -> dict[str, Any]:
+    return {"target_nation": v[0], "target_region": v[1], "target_type": v[2]}
+
+
+def _v9(v: Sequence[str]) -> dict[str, Any]:
+    return {"color": v[0]}
+
+
+def _v11(v: Sequence[str]) -> dict[str, Any]:
+    return {"nation_name": v[0], "fraction": float(v[1])}
+
+
+def _v12(v: Sequence[str]) -> dict[str, Any]:
+    start_date = _parse_date(v[2])
+    return {"shipmode1": v[0], "shipmode2": v[1], "start_date": start_date, "end_date": _add_years(start_date, 1)}
+
+
+def _v13(v: Sequence[str]) -> dict[str, Any]:
+    return {"word1": v[0], "word2": v[1]}
+
+
+def _month_window(months: int) -> Any:
+    def mapper(v: Sequence[str]) -> dict[str, Any]:
+        start_date = _parse_date(v[0])
+        return {"start_date": start_date, "end_date": _add_months(start_date, months)}
+
+    return mapper
+
+
+def _v16(v: Sequence[str]) -> dict[str, Any]:
+    return {"brand": v[0], "type_prefix": v[1].rstrip(), "sizes": [int(size) for size in v[2:]]}
+
+
+def _v17(v: Sequence[str]) -> dict[str, Any]:
+    return {"brand": v[0], "container": v[1]}
+
+
+def _v18(v: Sequence[str]) -> dict[str, Any]:
+    return {"quantity_threshold": int(v[0])}
+
+
+def _v19(v: Sequence[str]) -> dict[str, Any]:
+    return {
+        "brand1": v[0],
+        "brand2": v[1],
+        "brand3": v[2],
+        "quantity1": int(v[3]),
+        "quantity2": int(v[4]),
+        "quantity3": int(v[5]),
+    }
+
+
+def _v20(v: Sequence[str]) -> dict[str, Any]:
+    start_date = _parse_date(v[1])
+    return {
+        "color_prefix": v[0],
+        "nation_name": v[2],
+        "start_date": start_date,
+        "end_date": _add_years(start_date, 1),
+    }
+
+
+def _v21(v: Sequence[str]) -> dict[str, Any]:
+    return {"nation_name": v[0]}
+
+
+def _v22(v: Sequence[str]) -> dict[str, Any]:
+    return {"country_codes": list(v)}
+
+
+_VALUE_MAPPERS: dict[int, Any] = {
+    1: _v1,
+    2: _v2,
+    3: _v3,
+    4: _v4,
+    5: _v5,
+    6: _v6,
+    7: _v7,
+    8: _v8,
+    9: _v9,
+    10: _month_window(3),
+    11: _v11,
+    12: _v12,
+    13: _v13,
+    14: _month_window(1),
+    15: _month_window(3),
+    16: _v16,
+    17: _v17,
+    18: _v18,
+    19: _v19,
+    20: _v20,
+    21: _v21,
+    22: _v22,
+}
+
+
 _EXTRACTORS: dict[int, Any] = {
     1: _q1,
     2: _q2,
@@ -275,20 +471,29 @@ _EXTRACTORS: dict[int, Any] = {
 }
 
 
-_cache: dict[tuple[int, float], dict[int, dict[str, Any]]] = {}
+_cache: dict[tuple[int | None, float, bool], dict[int, dict[str, Any]]] = {}
 
 
 def get_tpch_extracted_parameters(
-    seed: int,
+    seed: int | None,
     scale_factor: float = 1.0,
     *,
     use_cache: bool = True,
+    backend: str | None = None,
+    qgen: Any | None = None,
 ) -> dict[int, dict[str, Any]]:
-    cache_key = (seed, scale_factor)
+    native = _uses_native(backend, qgen)
+    cache_key = (seed, scale_factor, native)
     if use_cache and cache_key in _cache:
+        if native and qgen is not None:
+            _record_native_draw(qgen)
         return _cache[cache_key]
 
-    params = extract_tpch_parameters(seed, scale_factor)
+    params = (
+        extract_tpch_parameters(seed, scale_factor, backend, qgen=qgen)
+        if qgen is not None
+        else extract_tpch_parameters(seed, scale_factor, backend)
+    )
     if use_cache:
         _cache[cache_key] = params
     return params

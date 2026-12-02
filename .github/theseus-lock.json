@@ -1,20 +1,20 @@
 {
   "schema": 1,
   "package": "theseus-reviewer",
-  "version": "0.2.24",
+  "version": "0.2.25",
   "repository": "joeharris76/theseus",
-  "source_commit": "6760270329c6acf19575dccb6601193481818a75",
-  "source_sha256": "832ced768e445d4d377ed5e90bad3bb1869950a7d7fefccae34ecb5d2c3f6f98",
-  "delta_sha256": "8e8eaa76cc2725c9ecb57b59fa3e7170e99a0ee726d23d6ea7db973aa1883b4f",
+  "source_commit": "b3677e51d58f68dbd4b92adb448fd0d3c23e77a3",
+  "source_sha256": "51fdd11232d6a6819c3f984e583a715a8a77d7a6c21ce788e88fe2c083b6d531",
+  "delta_sha256": "2b82656d5df3e210bf0935050a5dcf2fe238da962527c169bc59438d4d50e7bc",
   "artifact": {
-    "sha256": "400eb62e48d2d297e7224b4a7d0c19003ac3f4a4816086d7cb6b109452f018f2",
+    "sha256": "0ac64578d1b894e3971a692fb0b4e509194df866ecd9746f420ffe588a984751",
     "urls": [
-      "https://github.com/joeharris76/theseus/releases/download/v0.2.24/theseus_reviewer-0.2.24-py3-none-any.whl",
-      "https://github.com/joeharris76/theseus/releases/download/v0.2.24/theseus_reviewer-0.2.24-py3-none-any.retained.whl"
+      "https://github.com/joeharris76/theseus/releases/download/v0.2.25/theseus_reviewer-0.2.25-py3-none-any.whl",
+      "https://github.com/joeharris76/theseus/releases/download/v0.2.25/theseus_reviewer-0.2.25-py3-none-any.retained.whl"
     ]
   },
   "dependencies": [],
-  "workflow_sha": "6760270329c6acf19575dccb6601193481818a75",
+  "workflow_sha": "b3677e51d58f68dbd4b92adb448fd0d3c23e77a3",
   "matcher": {
     "path": "_project/scripts/soundness_paths.py",
     "sha256": "eab7c989245187504215795af169ed0cd6ba2006b8d2fac9ae4b25417283124c"

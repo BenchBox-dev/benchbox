@@ -11,6 +11,7 @@ from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_st
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 pytestmark = [
@@ -33,7 +34,7 @@ def test_native_parquet_reference_check_requires_matching_source_version(tmp_pat
         "parquet_data_generation_identity_hash": "b" * 64,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
-    benchmark = SimpleNamespace(output_dir=tmp_path, datagen_backend="native", datagen_backend_version=version)
+    benchmark = SimpleNamespace(output_dir=tmp_path, datagen_binding=BoundDatagenBackend("native", version))
     reference = load_row_count_reference("tpcds", 1.0).streams[0]
     decision = decide_row_count(
         "tpcds",
@@ -111,8 +112,7 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
     class Benchmark:
         output_dir = tmp_path
         tables = None
-        datagen_backend = "native"
-        datagen_backend_version = "0.1.0"
+        datagen_binding = BoundDatagenBackend("native", "0.1.0")
         data_generator = generator
 
         def generate_data(self):
@@ -136,8 +136,7 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
     class Benchmark:
         output_dir = tmp_path
         tables = None
-        datagen_backend = "native"
-        datagen_backend_version = "0.1.0"
+        datagen_binding = BoundDatagenBackend("native", "0.1.0")
         data_generator = generator
 
         def generate_data(self):

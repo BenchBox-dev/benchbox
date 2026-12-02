@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 from benchbox.core.tpcds.c_tools import DSQGenBinary, _substitute_parameters, apply_subscale_template_overrides
 from benchbox.core.tpcds.parameter_log import parse_dsqgen_parameter_log
 from benchbox.core.tpcds.streams import _parse_dsqgen_stream_log, _split_dsqgen_stream_sql
-from benchbox.core.tpch.queries import QGenBinary
+from benchbox.core.tpch.queries import clean_qgen_sql
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 SCHEMA_VERSION = 1
@@ -37,7 +37,7 @@ SEED_GENERATOR = {
 }
 MAX_SEED = 2**31 - 2
 TEXT_NORMALISATION = {
-    "tpch": "QGenBinary._clean_sql applied to qgen -a stdout",
+    "tpch": "clean_qgen_sql applied to qgen -a stdout",
     "tpcds": "dsqgen stdout from DSQGenBinary._extract_sql_from_output, CRLF and CR replaced by LF, "
     "multi-part a/b selected as BenchBox does",
     "tpcds_stream_template": "statements of the last stream in the dsqgen stdout split on (?<=;)\\n+(?=\\S), "
@@ -308,7 +308,6 @@ class TpchOracle(Oracle):
         self.root = BINARIES_DIR / "tpc-h"
         self.qgen = self.root / platform / "qgen"
         self.templates = self.root / "templates"
-        self.cleaner = object.__new__(QGenBinary)
 
     def _stage(self, path: Path) -> None:
         shutil.copy2(self.templates / "dists.dss", path / "dists.dss")
@@ -372,7 +371,7 @@ class TpchOracle(Oracle):
             plain = run_checked(self._command(query, seed, scale, None), cwd=work, env=self._env(query))
             if plain.stdout != result.stdout:
                 raise RuntimeError(f"qgen -l changed stdout for query {query} seed {seed} scale {scale}")
-        text = self.cleaner._clean_sql(result.stdout)
+        text = clean_qgen_sql(result.stdout)
         return {"q": query, "seed": seed, "sf": scale, "p": fields[1:], "text": text, "s": None}
 
 

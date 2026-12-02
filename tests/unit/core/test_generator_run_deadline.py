@@ -222,19 +222,6 @@ def test_qgen_query_is_ended_and_the_error_names_query_and_scale(tmp_path, monke
     _assert_children_gone(stub)
 
 
-def test_qgen_stream_is_ended_and_the_error_names_stream_and_scale(tmp_path, monkeypatch, deadline):
-    stub = make_stub(tmp_path, monkeypatch, "qgen", hang=HANG_SECONDS)
-    streams = TPCHStreams(num_streams=1, scale_factor=10, output_dir=tmp_path / "streams")
-    streams.output_dir.mkdir()
-
-    started = time.monotonic()
-    with pytest.raises(RunTimeoutError) as excinfo:
-        streams._generate_stream_queries_qgen(0, stub.path, tmp_path)
-
-    _assert_stopped(excinfo, "qgen (stream 0, scale factor 10)", started)
-    _assert_children_gone(stub)
-
-
 @pytest.mark.parametrize(
     ("binary", "method", "tool"),
     [

@@ -219,6 +219,12 @@ def reconstruct_benchmark_results(
             **execution_metadata.get("run_config", {}),
             "execution_engine": config_section["execution_engine"],
         }
+    if isinstance(config_section.get("query_generator"), dict) and config_section["query_generator"]:
+        execution_metadata = execution_metadata or {}
+        execution_metadata["run_config"] = {
+            **execution_metadata.get("run_config", {}),
+            "query_generator": config_section["query_generator"],
+        }
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}

@@ -61,6 +61,7 @@ from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
     RUN_TIMEOUT_OPTION_KEY,
     enter_run_phase,
@@ -729,6 +730,9 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
+            query_generator = resolve_query_generator_provenance(benchmark)
+            if query_generator is not None:
+                execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
             total_rows_loaded = (

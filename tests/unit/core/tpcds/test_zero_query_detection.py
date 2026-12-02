@@ -45,7 +45,6 @@ def test_get_all_queries_raises_on_zero_query_generation():
 
     mgr = TPCDSQueryManager()
     mgr.dsqgen = _AlwaysFailDSQGen()
-    mgr.available = True
 
     with pytest.raises(RuntimeError, match="dsqgen failed for all"):
         mgr.get_all_queries(scale_factor=1.0)
@@ -72,7 +71,6 @@ def test_get_all_queries_partial_failure_does_not_raise():
 
     mgr = TPCDSQueryManager()
     mgr.dsqgen = _PartialDSQGen()
-    mgr.available = True
 
     result = mgr.get_all_queries(scale_factor=1.0)
     assert len(result) == 10
