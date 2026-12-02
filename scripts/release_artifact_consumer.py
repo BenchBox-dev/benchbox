@@ -803,6 +803,26 @@ def _derived_directory(entry: dict[str, Any]) -> str:
     return "" if common in (".", "/") else common
 
 
+def _detects_directory_change(run: str, name: str, directory: str) -> bool:
+    lines = [line.strip() for line in run.splitlines()]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    opener = [
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(f"if grep -q '^{directory}/' ") and line.endswith("; then")
+    ]
+    writes = [line for line in lines if f"{name}=" in line]
+    if len(opener) != 1 or len(writes) != 2:
+        return False
+    start = opener[0]
+    return lines[start + 1 : start + 5] == [
+        f'echo "{name}=true" >> "$GITHUB_OUTPUT"',
+        "else",
+        f'echo "{name}=false" >> "$GITHUB_OUTPUT"',
+        "fi",
+    ]
+
+
 def _ci_paths_flag_tests_directory(jobs: dict[str, Any], flag: str, directory: str) -> bool:
     ci_paths = jobs.get("ci-paths")
     outputs = ci_paths.get("outputs") if isinstance(ci_paths, dict) else None
@@ -813,8 +833,7 @@ def _ci_paths_flag_tests_directory(jobs: dict[str, Any], flag: str, directory: s
         return False
     for step in steps:
         if isinstance(step, dict) and step.get("id") == mapped.group(1):
-            run = str(step.get("run", ""))
-            return f"^{directory}/" in run and f"{mapped.group(2)}=true" in run
+            return _detects_directory_change(str(step.get("run", "")), mapped.group(2), directory)
     return False
 
 

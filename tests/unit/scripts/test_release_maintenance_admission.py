@@ -762,7 +762,9 @@ DERIVED_POLICY = f"""evidence:
 """
 
 
-def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATTESTING_JOB) -> str:
+def attested_ci(
+    *, in_needs: bool = True, gate: str = "always", named: str = ATTESTING_JOB, detection: str = "exact"
+) -> str:
     needs = "[reproduce]" if in_needs else "[]"
     expected = "--expect reproduce=${{ needs.ci-paths.outputs.baseline-changed == 'true' }}"
     flag, tested_directory = {
@@ -776,6 +778,15 @@ def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATT
         "other": ("--expect reproduce=${{ github.event.pull_request.draft == 'true' }}", "data"),
         "none": ("", "data"),
     }[gate]
+    opener = f"if grep -q '^{tested_directory}/' changed.txt; then"
+    true_write = 'echo "baseline-changed=true" >> "$GITHUB_OUTPUT"'
+    false_write = 'echo "baseline-changed=false" >> "$GITHUB_OUTPUT"'
+    detection_body = {
+        "exact": [opener, true_write, "else", false_write, "fi"],
+        "comment": ["# " + true_write, opener, ":", "else", false_write, "fi"],
+        "extra-true": [opener, true_write, "else", false_write, "fi", true_write],
+    }[detection]
+    detection_lines = "".join(f"          {line}\n" for line in detection_body)
     return (
         "jobs:\n"
         "  ci-paths:\n"
@@ -785,9 +796,7 @@ def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATT
         "    steps:\n"
         "      - id: baseline\n"
         "        run: |\n"
-        f"          if grep -q '^{tested_directory}/' changed.txt; then\n"
-        '            echo "baseline-changed=true" >> "$GITHUB_OUTPUT"\n'
-        "          fi\n"
+        f"{detection_lines}"
         "      - id: notes\n"
         "        run: |\n"
         "          if grep -q '^notes/' changed.txt; then\n"
@@ -838,6 +847,8 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
         attested_ci(gate="wrong-directory"),
         attested_ci(gate="overridden"),
         attested_ci(gate="duplicate"),
+        attested_ci(gate="flag", detection="comment"),
+        attested_ci(gate="flag", detection="extra-true"),
     ],
     ids=[
         "no-ci-workflow",
@@ -850,6 +861,8 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
         "step-does-not-test-the-directory",
         "overriding-expect",
         "duplicate-always",
+        "true-write-only-in-a-comment",
+        "extra-unconditional-true-write",
     ],
 )
 def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_refused(created_line, ci):
