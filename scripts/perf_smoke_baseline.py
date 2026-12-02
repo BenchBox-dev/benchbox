@@ -22,6 +22,7 @@ FLAT_FLOOR_MS = 5
 FLAT_FLOOR_SPREAD_LIMIT_MS = 4.0
 SPREAD_FLOOR_FACTOR = 1.25
 FLOOR_CAP_MS = 15
+FIRST_BASELINE_DEADLINE = datetime(2026, 12, 16, tzinfo=UTC)
 
 
 class BaselineError(ValueError):
@@ -259,7 +260,7 @@ def _append_summary(path: Path | None, text: str) -> None:
             handle.write(text)
 
 
-def _select_main(args: argparse.Namespace) -> int:
+def _select_main(args: argparse.Namespace, today: datetime | None = None) -> int:
     try:
         result = json.loads(args.select_for.read_text(encoding="utf-8"))
         path, model = select_baseline(result, args.baselines_dir)
@@ -267,6 +268,17 @@ def _select_main(args: argparse.Namespace) -> int:
         print(f"perf_smoke_baseline: error: {error}", file=sys.stderr)
         return 2
     if path is None:
+        now = today or datetime.now(UTC)
+        committed = sorted(args.baselines_dir.glob("*.json")) if args.baselines_dir.is_dir() else []
+        if not committed and now >= FIRST_BASELINE_DEADLINE:
+            message = (
+                f"No per-model perf baseline has been committed and the deadline "
+                f"{FIRST_BASELINE_DEADLINE.date().isoformat()} has passed; rebuild the baselines with the procedure "
+                "in docs/internal/perf-smoke.md (Refreshing the baselines)."
+            )
+            _append_summary(args.summary, f"Perf smoke verdict: **failed**. {message}\n")
+            print(f"::error::{message}", file=sys.stderr)
+            return 1
         verdict = (
             f"Perf smoke verdict: **neutral**. No baseline exists for CPU model `{model}` "
             f"(`{cpu_slug(model)}.json` is absent from `{args.baselines_dir}`), so this night was not compared. "

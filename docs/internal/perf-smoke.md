@@ -24,8 +24,10 @@ benchmark DuckDB itself.
 
 **Current state:** no per-model baseline is committed yet, so every night is
 neutral until the first rebuild below. Baselines may only be built from nights on `develop` after
-the DuckDB timer fix (#4591, merged 2026-12-01); earlier nights on the EPYC 7763 carry the
-regression (#4212).
+the DuckDB timer fix (#4591, merged 2026-12-02 00:37 UTC); earlier nights on the EPYC 7763 carry
+the regression (#4212). If no baseline at all is committed by `FIRST_BASELINE_DEADLINE`
+(2026-12-16, in `scripts/perf_smoke_baseline.py`), every night fails until one is, so the gate
+cannot stay neutral unnoticed.
 
 The gate runs in the nightly T3 perf domain of `.github/workflows/nightly-v2.yml`.
 The pull-request job on the retired `release` branch no longer exists.

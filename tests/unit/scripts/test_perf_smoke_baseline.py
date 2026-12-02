@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import re
 import statistics
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -329,6 +331,30 @@ def test_a_model_without_a_baseline_is_neutral_even_when_other_models_have_one(
     assert captured.out == ""
     assert "**neutral**" in summary
     assert "`other cpu`" in summary
+
+
+def _select_with_no_baselines(tmp_path: Path, today: datetime) -> tuple[int, str]:
+    current = tmp_path / "current.json"
+    current.write_text(json.dumps(_results(count=1, cpu="Any CPU")[0]), encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    args = argparse.Namespace(select_for=current, baselines_dir=tmp_path / "empty", summary=summary)
+    return baseline_tool._select_main(args, today=today), summary.read_text(encoding="utf-8")
+
+
+def test_no_committed_baseline_is_neutral_before_the_first_baseline_deadline(tmp_path: Path) -> None:
+    before = baseline_tool.FIRST_BASELINE_DEADLINE - timedelta(days=1)
+    code, summary = _select_with_no_baselines(tmp_path, before)
+
+    assert code == 0
+    assert "**neutral**" in summary
+
+
+def test_no_committed_baseline_fails_once_the_first_baseline_deadline_passes(tmp_path: Path) -> None:
+    code, summary = _select_with_no_baselines(tmp_path, baseline_tool.FIRST_BASELINE_DEADLINE)
+
+    assert code == 1
+    assert "**failed**" in summary
+    assert "Refreshing the baselines" in summary
 
 
 def test_an_unreadable_current_result_is_an_error(tmp_path: Path) -> None:
