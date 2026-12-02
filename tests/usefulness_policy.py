@@ -53,9 +53,15 @@ def iter_test_functions(tree: ast.Module) -> Iterator[tuple[str, FunctionNode, a
         if is_test_function(node):
             yield node.name, node, None
         elif is_test_class(node):
-            for child in node.body:
-                if is_test_function(child):
-                    yield f"{node.name}::{child.name}", child, node
+            yield from _iter_class_tests(node, node.name)
+
+
+def _iter_class_tests(class_node: ast.ClassDef, prefix: str) -> Iterator[tuple[str, FunctionNode, ast.ClassDef | None]]:
+    for child in class_node.body:
+        if is_test_function(child):
+            yield f"{prefix}::{child.name}", child, class_node
+        elif is_test_class(child):
+            yield from _iter_class_tests(child, f"{prefix}::{child.name}")
 
 
 def parse_tree(path: Path) -> ast.Module | None:
@@ -77,7 +83,7 @@ def _call_name(call: ast.Call) -> str:
 def _is_asserting_call(call: ast.Call) -> bool:
     name = _call_name(call)
     lowered = name.lower()
-    if "assert" in lowered or lowered.startswith(_ASSERTING_NAME_PREFIXES):
+    if "assert" in lowered or any(lowered == p or lowered.startswith(f"{p}_") for p in _ASSERTING_NAME_PREFIXES):
         return True
     if name not in _ASSERTING_CONTEXT_CALLS:
         return False

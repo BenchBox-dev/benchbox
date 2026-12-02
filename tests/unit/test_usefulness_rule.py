@@ -245,6 +245,26 @@ def test_class_methods_are_named_with_their_class(tmp_path: Path) -> None:
     assert _violations(tmp_path, source) == {"TestThing::test_nothing": "S1"}
 
 
+def test_nested_test_classes_are_checked_and_named_with_every_class(tmp_path: Path) -> None:
+    source = """
+        class TestOuter:
+            class TestInner:
+                def test_nothing(self):
+                    pass
+    """
+    assert _violations(tmp_path, source) == {"TestOuter::TestInner::test_nothing": "S1"}
+
+
+@pytest.mark.parametrize("call", ["checksum(data)\n", "checkpoint()\n", "expected_rows()\n", "verifyx()\n"])
+def test_names_that_only_start_with_an_asserting_word_do_not_count(tmp_path: Path, call: str) -> None:
+    assert _flagged_rule(tmp_path, call) == "S1"
+
+
+@pytest.mark.parametrize("call", ["check(data)\n", "verify_rows(data)\n", "validator.validate_schema(rows)\n"])
+def test_whole_word_asserting_names_count(tmp_path: Path, call: str) -> None:
+    assert _flagged_rule(tmp_path, call) is None
+
+
 def _entry(name: str, rule: str = "S1", **overrides: str) -> dict[str, str]:
     entry = {"name": name, "rule": rule, "owner": OWNER, "rationale": INVENTORY_RATIONALE.get(rule, "x")}
     entry.update(overrides)
