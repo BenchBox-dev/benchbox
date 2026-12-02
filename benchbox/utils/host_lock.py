@@ -28,8 +28,7 @@ HANDOFF_HINT_SECONDS = 600.0
 HANDOFF_HINT_WAITERS = 3
 HANDOFF_GATES = frozenset({"pr-preflight", "linux-preflight"})
 HANDOFF_HINT = (
-    "a committed branch can run pr-preflight and pr-open in a Claude cloud session instead: "
-    "make cloud-handoff (docs/agent/cloud-builder.md, Hand-off of a committed branch)"
+    "a committed branch can run pr-preflight and pr-open in a Claude cloud session instead: make cloud-handoff"
 )
 LOCK_OFFSET = 1 << 30
 EXIT_REFUSED = 75
