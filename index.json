@@ -31023,6 +31023,13 @@
       "status": "done",
       "title": "Wire benchbox-datagen into BenchBox as the native datagen backend behind the native-datagen extra"
     },
+    "datagen-lib-nyctaxi-flightdata-synthetic": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Port the nyctaxi and flightdata synthetic generators to benchbox-datagen"
+    },
     "datagen-lib-platform-verification": {
       "claim": null,
       "needs": [
