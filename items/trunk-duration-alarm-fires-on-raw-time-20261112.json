@@ -3,7 +3,7 @@
     "The alarm no longer fires when the calibrated metric is within threshold, or the reason for using raw time is documented",
     "The issue body states which metric triggered the alarm"
   ],
-  "context": "Found while reviewing open GitHub issues on 2026-11-12.",
+  "context": "Found while reviewing open GitHub issues on 2026-11-12.\n\n2026-12-02: to be replaced by fast-gate-refresh-records-normalizer-and-ceiling-state, which alarms on the normalized fast and medium sum trend, deletes trunk-duration-trend.yml and closes #3511; finish this item as replaced when that merges.",
   "description": "## Problem\nThe trunk duration trend alarm (GitHub issue BenchBox-dev/benchbox#3511) sets status alarm from the raw \"fast-junit summed test time\" metric. On 2026-11-12 that rose 21.6% while the same metric divided by runner calibration fell 2.0%, and the earlier alarm showed raw +56.9% against calibration-normalised -14%. The alarm therefore reports runner-speed variation as a test-time regression, and the issue stays open without an actionable cause.\n\n## Change\nDecide which metric should trigger the alarm. If calibration is trustworthy, alarm on the calibrated metric and keep the raw one as context; otherwise state why the raw value is the signal. Note the 1-day window samples only 3 junit runs, so a minimum sample size may also be needed.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/3511"
@@ -16,6 +16,14 @@
       "op": "create",
       "op_id": "3ec3d6e529da4be0a1074c2a8ca22c46",
       "session_id": "3eed397749064ec1bd2dfc32be3ed6a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T15:06:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9f121cb1869346fa804b52e733e673eb",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
 }
