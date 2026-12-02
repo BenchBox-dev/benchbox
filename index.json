@@ -31146,17 +31146,12 @@
       "title": "Re-baseline SSB and synthetic references and published results on native data"
     },
     "datagen-synthetic-ssb-wheel-budget-evidence": {
-      "claim": {
-        "expires_at": "2026-12-03T00:57:39Z",
-        "generation": "5dc0fc740e88486e9e8a96efca925c80",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
-      },
+      "claim": null,
       "needs": [
         "datagen-released-wheel-budget-evidence"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Measure the released benchbox-datagen wheel for SSB and the eight synthetic benchmarks on macOS arm64 and hosted Linux x86-64"
     },
     "datagen-tpcgen-adopt-no-trailing-delimiter": {
