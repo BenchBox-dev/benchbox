@@ -26,6 +26,7 @@ from benchbox.core.validation.engines import DataValidationEngine
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
 pytestmark = [
     pytest.mark.integration,
@@ -33,20 +34,20 @@ pytestmark = [
     pytest.mark.data_generation,
 ]
 
-DEFAULT_PARITY_SCALES = (0.01, 0.1, 1.0)
 LARGEST_LOCAL_SCALE = 1.0
 REFRESH_PARITY_SCALES = (0.01, 1.0)
 CHUNK = 1 << 22
 
 
-def _parity_scales() -> tuple[float, ...]:
+def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
     override = os.environ.get("BENCHBOX_NATIVE_PARITY_SCALES", "").strip()
     if not override:
-        return DEFAULT_PARITY_SCALES
+        return default
     return tuple(float(value) for value in override.split(",") if value.strip())
 
 
-PARITY_SCALES = _parity_scales()
+TPCH_SCALES = _parity_scales(TPCH_PARITY_SCALES)
+TPCDS_SCALES = _parity_scales(TPCDS_PARITY_SCALES)
 
 
 def _require_runner_for_large_scale(scale: float) -> None:
@@ -123,14 +124,14 @@ def _build_pair(cls, scale: float, tmp_path_factory: pytest.TempPathFactory) -> 
     return ParityPair(legacy, native, legacy_dir, native_dir, scale), root
 
 
-@pytest.fixture(scope="module", params=PARITY_SCALES, ids=lambda scale: f"sf{scale:g}")
+@pytest.fixture(scope="module", params=TPCH_SCALES, ids=lambda scale: f"sf{scale:g}")
 def tpch_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     pair, root = _build_pair(TPCH, request.param, tmp_path_factory)
     yield pair
     shutil.rmtree(root, ignore_errors=True)
 
 
-@pytest.fixture(scope="module", params=PARITY_SCALES, ids=lambda scale: f"sf{scale:g}")
+@pytest.fixture(scope="module", params=TPCDS_SCALES, ids=lambda scale: f"sf{scale:g}")
 def tpcds_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     pair, root = _build_pair(TPCDS, request.param, tmp_path_factory)
     yield pair

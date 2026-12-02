@@ -442,3 +442,11 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
     assert manifest["table_count"] == len(TPCDS_ROWS)
     errors = DataValidationEngine().validate_generated_data(tmp_path / "_datagen_manifest.json").errors
     assert not any("dbgen_version" in error for error in errors)
+
+
+def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> None:
+    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
+
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.1.0")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.1.0")]
