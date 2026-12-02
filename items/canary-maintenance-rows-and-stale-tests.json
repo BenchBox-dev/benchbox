@@ -6,7 +6,7 @@
     "A Release Canary run on develop after merge is green (run ID recorded) and #4561 is updated",
     "PR merged; changelog fragment added for the product fix"
   ],
-  "context": "Guardrails: do not weaken row-count validation for non-maintenance rows.",
+  "context": "Guardrails: do not weaken row-count validation for non-maintenance rows.\n\nMerged in #4588 (646535daa0). Release Canary dispatched on develop 3a7da43a9d (run 46780561263) passed. Evidence: new roll-up guards (evidence-free maintenance rows pass; failed maintenance row still fails; TPC-H-shaped bundle with INSERT/DELETE maintenance rows records validation passed); the four canary IDs passed locally (11 passed) and tests/unit/core/results/ 2522 passed; changelog fragment added.",
   "description": "Traced on develop 263a0cae28: (1) product: Data Maintenance rows carry no row-count evidence, so _row_statuses (benchbox/core/results/query_status.py) counts them UNVALIDATED and no full-spec TPC-DS run with maintenance can be recorded official (test_official_tpcds_run_produces_a_submittable_bundle KeyError compliance_class; from #4521, kept red by #4570). Owner decision: exclude test_type maintenance rows from the row-evidence roll-up; a failed maintenance operation still fails the run (_query_row_failed unchanged). Likely also affects TPC-H runs with the maintenance phase. (2) stale test from #4521: tests/integration/test_dataframe_throughput_refresh_real.py feeds placeholder stream_results; use [{\"success\": s.success} for s in phases.throughput_test.streams]. (3) stale test from #4570: tests/unit/scripts/test_validate_submission_resource_heavy.py expects the old wording; assert \"contradicts the recorded row-count evidence: 1 failed measurement query\". Issue #4561.",
   "links": [
     "benchbox/core/results/query_status.py",
@@ -28,6 +28,14 @@
       "generation": "4f23418da92a4a3f9a505a8b2e35ac0f",
       "op": "take",
       "op_id": "77566dab01766a066623fb68ffdf1b0f",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T00:59:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bff9779ba9b98cf3195722db229e0f09",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
