@@ -768,7 +768,7 @@ def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATT
     flag, tested_directory = {
         "always": ("--always reproduce", "data"),
         "flag": (expected, "data"),
-        "unrelated": ("--expect reproduce=${{ needs.ci-paths.outputs.docs-only == 'true' }}", "data"),
+        "unrelated": ("--expect reproduce=${{ needs.ci-paths.outputs.notes-only == 'true' }}", "data"),
         "wrong-directory": (expected, "other"),
         "overridden": (f"{expected} --expect reproduce=false", "data"),
         "duplicate": ("--always reproduce --always reproduce", "data"),
@@ -781,17 +781,17 @@ def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATT
         "  ci-paths:\n"
         "    outputs:\n"
         "      baseline-changed: ${{ steps.baseline.outputs.baseline-changed }}\n"
-        "      docs-only: ${{ steps.docs.outputs.docs-only }}\n"
+        "      notes-only: ${{ steps.notes.outputs.notes-only }}\n"
         "    steps:\n"
         "      - id: baseline\n"
         "        run: |\n"
         f"          if grep -q '^{tested_directory}/' changed.txt; then\n"
         '            echo "baseline-changed=true" >> "$GITHUB_OUTPUT"\n'
         "          fi\n"
-        "      - id: docs\n"
+        "      - id: notes\n"
         "        run: |\n"
-        "          if grep -q '^docs/' changed.txt; then\n"
-        '            echo "docs-only=true" >> "$GITHUB_OUTPUT"\n'
+        "          if grep -q '^notes/' changed.txt; then\n"
+        '            echo "notes-only=true" >> "$GITHUB_OUTPUT"\n'
         "          fi\n"
         "  reproduce:\n"
         f"    name: {named}\n"
