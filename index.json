@@ -57127,7 +57127,7 @@
     "tpcdi-controls-empty-query-and-all-zero-validator-20261121": {
       "claim": null,
       "needs": [
-        "tpcdi-subscale-test-scales-20261201"
+        "tpcdi-32-core-docs-and-adr-20261120"
       ],
       "priority": "medium",
       "status": "open",
