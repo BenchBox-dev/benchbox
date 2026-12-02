@@ -4387,11 +4387,11 @@ def test_inert_data_files_are_not_sources(path: str) -> None:
 def test_reviewed_process_argv_is_exact() -> None:
     from comment_execution import REVIEWED_PROCESS_ARGV
 
-    path, argv = next(key for key in REVIEWED_PROCESS_ARGV if key[0] == "benchbox/core/tpch/streams.py")
+    path, argv = next(key for key in REVIEWED_PROCESS_ARGV if key[0] == "benchbox/core/tpch/generator.py")
     source = f"import subprocess\ncmd = {argv}\nsubprocess.run(cmd)\n"
     assert not [f for f in scan(path, source, "python") if f.kind == "payload-error"]
     assert [f.kind for f in scan("other.py", source, "python")] == ["payload-error"]
-    edited = source.replace("'-p'", "'-c'")
+    edited = source.replace("'-vf'", "'-c'")
     assert [f.kind for f in scan(path, edited, "python")] == ["payload-error"]
 
 

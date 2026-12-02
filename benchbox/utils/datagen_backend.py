@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
@@ -40,6 +40,16 @@ class DatagenBackendSelection:
     source: Literal["default", "explicit"]
     mechanism: str | None = None
     backend_version: str | None = None
+
+
+@dataclass(frozen=True)
+class BoundDatagenBackend:
+    name: str | None = None
+    version: str | None = None
+
+    @property
+    def is_native(self) -> bool:
+        return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
 
 
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType({})
@@ -94,6 +104,17 @@ def manifest_backend_name(backend: str | None) -> str | None:
         return None
     normalized = str(backend).strip().lower()
     return NATIVE_BACKEND_NAME if normalized == "native" else normalized
+
+
+def resolve_bound_backend(target: Any = None, options: Mapping[str, Any] | None = None) -> BoundDatagenBackend:
+    bound = getattr(target, "datagen_binding", None)
+    if isinstance(bound, BoundDatagenBackend) and bound.name is not None:
+        return bound
+    option_values = options or {}
+    name = option_values.get("datagen_backend")
+    if name is None:
+        return BoundDatagenBackend()
+    return BoundDatagenBackend(str(name), option_values.get("datagen_backend_version"))
 
 
 def require_legacy_for_official(backend: str, *, official: bool) -> None:
@@ -282,6 +303,7 @@ __all__ = [
     "VALID_DATAGEN_BACKENDS",
     "DatagenBackend",
     "DatagenBackendError",
+    "BoundDatagenBackend",
     "DatagenBackendSelection",
     "NativeBackendSpec",
     "get_default_datagen_backend",
@@ -289,6 +311,7 @@ __all__ = [
     "manifest_backend_name",
     "normalize_datagen_backend",
     "resolve_backend_output_dir",
+    "resolve_bound_backend",
     "resolve_datagen_backend",
     "resolve_installed_package_version",
 ]

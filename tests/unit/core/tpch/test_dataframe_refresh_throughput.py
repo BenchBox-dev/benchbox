@@ -400,7 +400,7 @@ class TestThroughputWithRefreshStream:
         monkeypatch.setattr(
             dataframe_throughput,
             "get_tpch_query_extracted_parameters",
-            lambda query_id, seed, scale_factor: {"seed": seed, "query": query_id},
+            lambda query_id, seed, scale_factor, backend=None: {"seed": seed, "query": query_id},
         )
         observations: list[tuple[int, int, int, int]] = []
         lock = threading.Lock()

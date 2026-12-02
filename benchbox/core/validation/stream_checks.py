@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -29,6 +29,8 @@ from benchbox.core.results.query_status import (
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
 )
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_version import VERIFIED_QUERY_GENERATOR_VERSIONS
 
 CHECK_EXACT = "exact"
 CHECK_INVARIANT = "invariant"
@@ -51,6 +53,8 @@ UNESTABLISHED_DATA_STAMP = ""
 
 _generation: ContextVar[QueryGeneration | None] = ContextVar("query_generation", default=None)
 _run_data_stamp: str | Callable[[], str | None] | None = None
+_run_query_backend: BoundDatagenBackend | None = None
+_run_wrapped_draws: Callable[[], Sequence[Mapping[str, object]]] | None = None
 
 
 def current_query_generation() -> QueryGeneration | None:
@@ -82,6 +86,43 @@ def run_data_stamp_context(stamp: str | Callable[[], str | None] | None) -> Iter
         yield
     finally:
         _run_data_stamp = previous
+
+
+@contextmanager
+def run_query_backend_context(
+    backend: BoundDatagenBackend | None,
+    wrapped_draws: Callable[[], Sequence[Mapping[str, object]]] | None = None,
+) -> Iterator[None]:
+    global _run_query_backend, _run_wrapped_draws
+    previous = (_run_query_backend, _run_wrapped_draws)
+    _run_query_backend, _run_wrapped_draws = backend, wrapped_draws
+    try:
+        yield
+    finally:
+        _run_query_backend, _run_wrapped_draws = previous
+
+
+def _native_run_backend() -> BoundDatagenBackend | None:
+    backend = _run_query_backend
+    return backend if backend is not None and backend.is_native else None
+
+
+def unverified_native_query_generator(version: str | None) -> bool:
+    return version is None or version not in VERIFIED_QUERY_GENERATOR_VERSIONS
+
+
+def native_draw_wrapped(statement: str, scale: float, generation: QueryGeneration) -> bool:
+    if _run_wrapped_draws is None:
+        return False
+    for draw in _run_wrapped_draws():
+        if draw.get("query") != statement or draw.get("scale_factor") != scale:
+            continue
+        if draw.get("seed") != generation.seed:
+            continue
+        if generation.streams_index is not None and draw.get("stream") != generation.streams_index:
+            continue
+        return True
+    return False
 
 
 def canonical_benchmark(benchmark_type: str) -> str | None:
@@ -293,6 +334,28 @@ def decide_row_count(
         if data_refreshed
         else None
     )
+    native_backend = _native_run_backend()
+    if native_backend is not None:
+        if unverified_native_query_generator(native_backend.version):
+            return _skip(
+                statement,
+                actual_row_count,
+                generation,
+                bound,
+                REFERENCE_DATA_DIFFERS_REASON,
+                f"benchbox-datagen {native_backend.version or 'of unknown version'} is not a version whose queries "
+                "the corpus replay verified against qgen and dsqgen, so the recorded row counts do not apply.",
+            )
+        if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
+            return _skip(
+                statement,
+                actual_row_count,
+                generation,
+                bound,
+                REFERENCE_DATA_DIFFERS_REASON,
+                f"native query generation wrapped the parameter list of query {statement!r} at scale factor "
+                f"{scale:g}, so the row counts recorded from dsqgen do not apply.",
+            )
     if reference is not None and statement not in QUERY_IDS[benchmark]:
         return _result(
             statement,

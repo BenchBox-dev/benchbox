@@ -192,6 +192,32 @@ class TestOfficialModeValidation:
     def test_data_only_official_run_is_unchecked(self):
         self._enforce(phases=("generate",), seed=None)
 
+    def test_official_mode_refuses_native_datagen_backend(self, capsys):
+        import types
+
+        from benchbox.cli.commands.run import _enforce_full_spec
+
+        state = self._enforce()
+        state.resolved_datagen_backend = types.SimpleNamespace(backend="native")
+        state.ctx.exit.side_effect = SystemExit
+        with pytest.raises(SystemExit):
+            _enforce_full_spec(state)
+
+        assert "--datagen-backend legacy" in capsys.readouterr().err.replace("\n", " ")
+
+    def test_official_mode_refuses_native_datagen_backend_even_on_generate_phase(self, capsys):
+        import types
+
+        from benchbox.cli.commands.run import _enforce_full_spec
+
+        state = self._enforce(phases=("generate",), seed=None)
+        state.resolved_datagen_backend = types.SimpleNamespace(backend="native")
+        state.ctx.exit.side_effect = SystemExit
+        with pytest.raises(SystemExit):
+            _enforce_full_spec(state)
+
+        assert "--datagen-backend legacy" in capsys.readouterr().err.replace("\n", " ")
+
     def test_official_mode_shows_derived_banner(self):
         runner = CliRunner()
         result = runner.invoke(

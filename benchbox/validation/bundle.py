@@ -1804,11 +1804,26 @@ def _validate_compliance_section(
             f"expected one of {sorted(KNOWN_COMPLIANCE_CLASSES)}"
         )
         return
+    config = data.get("config")
+    query_generator = config.get("query_generator") if isinstance(config, dict) else None
+    if _SUBSCALE_POLICY.native_query_generator_used(query_generator):
+        if compliance == "official":
+            vr.error(
+                "benchmark.compliance_class='official' is not valid with native query generation "
+                "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
+            )
+        elif not (allow_partial_validation or internal_source):
+            vr.error(
+                "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
+                "for public submissions; only results generated with the TPC-supplied query generators may be submitted"
+            )
     benchmark_id = benchmark.get("id")
     scale_factor = benchmark.get("scale_factor")
     facts = _corpus_rule.facts_from_result(data)
     outcome = _corpus_rule.derive_outcome(facts)
     refusal = _corpus_rule.public_refusal_for_facts(facts)
+    if refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
+        return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:

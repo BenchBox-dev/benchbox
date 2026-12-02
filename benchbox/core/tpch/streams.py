@@ -8,17 +8,9 @@
 from __future__ import annotations
 
 import logging
-import os
-import platform
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any, ClassVar, Union
 
-from benchbox.core.exceptions import RunTimeoutError
-from benchbox.core.tpch.queries import reject_nonterminating_qgen_seed
-from benchbox.utils.run_deadline import current_run_deadline, run_child
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 
@@ -85,191 +77,10 @@ class TPCHStreams(VerbosityMixin):
 
         self.query_count = 22
 
-        from benchbox.utils.tpc_compilation import get_tpc_templates_dir
-
-        self.tpch_tools_path = get_tpc_templates_dir("tpc-h")
-
-    def _compile_qgen(self, work_dir: Path) -> Path | None:
-        tools_build_dir = work_dir / "tpch_tools"
-        shutil.copytree(self.tpch_tools_path, tools_build_dir)
-
-        system = platform.system().lower()
-        if system == "linux":
-            machine_flag = "LINUX"
-        elif system == "darwin":
-            machine_flag = "MACOS"
-        elif system == "windows":
-            machine_flag = "WIN32"
-        else:
-            machine_flag = "LINUX"
-
-        try:
-            env = dict(os.environ)
-            if system == "darwin":
-                env["CC"] = "gcc"
-                env["CFLAGS"] = '-O -DDBNAME=\\"dss\\" -DLINUX -DORACLE -DTPCH'
-
-            cmd = ["make", "qgen", f"MACHINE={machine_flag}"]
-            result = run_child(
-                cmd,
-                tool="make qgen",
-                deadline=current_run_deadline(),
-                cwd=tools_build_dir,
-                env=env,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-
-            self.log_verbose("qgen compilation completed")
-            if result.stdout:
-                self.log_very_verbose(f"qgen compilation output: {result.stdout}")
-
-        except subprocess.CalledProcessError as e:
-            error_msg = f"Failed to compile qgen: {e}"
-            if e.stderr:
-                error_msg += f"\nStderr: {e.stderr}"
-            if e.stdout:
-                error_msg += f"\nStdout: {e.stdout}"
-
-            self.logger.warning("%s", error_msg)
-            self.log_verbose("Falling back to built-in query generation...")
-            return None
-
-        qgen_exe = tools_build_dir / "qgen.exe" if system == "windows" else tools_build_dir / "qgen"
-
-        if not qgen_exe.exists():
-            self.logger.warning("qgen executable not found at %s", qgen_exe)
-            self.log_verbose("Falling back to built-in query generation...")
-            return None
-
-        return qgen_exe
-
     def _get_stream_permutation(self, stream_id: int) -> list[int]:
         permutation_index = stream_id % len(self.PERMUTATION_MATRIX)
 
         return self.PERMUTATION_MATRIX[permutation_index].copy()
-
-    def _generate_stream_queries_qgen(self, stream_id: int, qgen_exe: Path, work_dir: Path) -> Path:
-        stream_file = self.output_dir / f"stream_{stream_id}.sql"
-
-        query_order = self._get_stream_permutation(stream_id)
-
-        self.log_verbose(f"Generating stream {stream_id} with {len(query_order)} queries...")
-        if self.very_verbose:
-            self.logger.debug(f"Stream {stream_id} query order: {query_order}")
-
-        cmd = [
-            str(qgen_exe),
-            "-p",
-            str(stream_id % len(self.PERMUTATION_MATRIX)),
-            "-s",
-            str(self.scale_factor),
-            "-r",
-            str(self.rng_seed + stream_id),
-            "-o",
-            str(work_dir),
-        ]
-
-        try:
-            result = run_child(
-                cmd,
-                tool=f"qgen (stream {stream_id}, scale factor {self.scale_factor:g})",
-                deadline=current_run_deadline(),
-                cwd=work_dir,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-
-            self.log_verbose(f"qgen completed for stream {stream_id}")
-            if result.stdout:
-                snippet = result.stdout[:200].strip()
-                if snippet:
-                    self.log_very_verbose(f"qgen output: {snippet}...")
-
-        except subprocess.CalledProcessError as e:
-            error_msg = f"Failed to generate stream {stream_id} with qgen: {e}"
-            if e.stderr:
-                error_msg += f"\nStderr: {e.stderr}"
-            raise RuntimeError(error_msg) from e
-
-        generated_queries = []
-        for position, query_id in enumerate(query_order, 1):
-            qgen_output_file = work_dir / f"{query_id}.sql"
-            if qgen_output_file.exists():
-                with open(qgen_output_file, encoding="utf-8") as f:
-                    query_content = f.read()
-                generated_queries.append((position, query_id, query_content))
-            else:
-                self.logger.warning("Query %s not generated by qgen for stream %s", query_id, stream_id)
-
-        with open(stream_file, "w", encoding="utf-8") as out_f:
-            out_f.write(f"-- TPC-H Stream {stream_id}\n")
-            out_f.write(f"-- Scale Factor: {self.scale_factor}\n")
-            out_f.write(f"-- RNG Seed: {self.rng_seed + stream_id}\n")
-            out_f.write(f"-- Query Order (Permuted): {query_order}\n")
-            out_f.write("-- Generated using TPC-H qgen tool\n")
-            out_f.write("-- Compliant with TPC-H specification\n\n")
-
-            for position, query_id, query_content in generated_queries:
-                out_f.write(f"-- Query {query_id} (Stream {stream_id}, Position {position})\n")
-                out_f.write(query_content)
-                out_f.write("\n\n")
-
-        return stream_file
-
-    def generate_streams(self) -> list[Path]:
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-
-        self.log_operation_start(
-            "TPC-H stream generation",
-            details=f"streams={self.num_streams}, scale_factor={self.scale_factor}, seed={self.rng_seed}",
-        )
-        if self.verbose_enabled:
-            self.logger.info("Output directory: %s", self.output_dir)
-
-        for stream_id in range(self.num_streams):
-            reject_nonterminating_qgen_seed(self.rng_seed + stream_id, range(1, 23))
-
-        stream_files = []
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            work_dir = Path(temp_dir)
-
-            self.log_verbose("Compiling qgen (required for TPC-H compliance)...")
-
-            try:
-                qgen_exe = self._compile_qgen(work_dir)
-            except RunTimeoutError:
-                raise
-            except Exception as e:
-                raise RuntimeError(
-                    f"TPC-H streams generation requires qgen compilation, but it failed: {e}. "
-                    "Please ensure you have the necessary build tools (make, gcc) installed "
-                    "and that the TPC-H sources are properly available."
-                ) from e
-
-            for stream_id in range(self.num_streams):
-                self.log_verbose(f"Generating stream {stream_id}...")
-
-                try:
-                    stream_file = self._generate_stream_queries_qgen(stream_id, qgen_exe, work_dir)
-                    stream_files.append(stream_file)
-                except RunTimeoutError:
-                    raise
-                except Exception as e:
-                    self.logger.error("Error generating stream %s: %s", stream_id, e)
-                    continue
-
-        if self.verbose_enabled:
-            self.logger.info("Generated %s stream files", len(stream_files))
-            for stream_file in stream_files:
-                self.logger.info("  • %s", stream_file)
-
-        self.log_operation_complete("TPC-H stream generation")
-
-        return stream_files
 
     def get_stream_info(self, stream_id: int) -> dict[str, Any]:
         if stream_id >= self.num_streams:

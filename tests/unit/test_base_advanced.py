@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.base import BaseBenchmark
 from benchbox.core.connection import DatabaseConnection, DatabaseError
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 
 pytestmark = [
@@ -1027,7 +1028,7 @@ class TestMockBaseBenchmarkResultHelpers:
     def test_validate_loaded_data_hands_the_bound_backend_to_database_validation(self, backend):
         benchmark = MockBaseBenchmark()
         if backend is not None:
-            benchmark.datagen_backend = backend
+            benchmark.datagen_binding = BoundDatagenBackend(backend, None)
         connection = object()
         expected = SimpleNamespace(is_valid=True, errors=[], warnings=[], details={})
 

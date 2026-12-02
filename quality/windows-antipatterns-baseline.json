@@ -248,12 +248,6 @@
     "tests/unit/core/throughput/test_throughput_query_correctness.py": {
       "WA003": 1
     },
-    "tests/unit/core/tpcdi/etl/test_error_recovery.py": {
-      "WA003": 2
-    },
-    "tests/unit/core/tpcdi/test_error_recovery_coverage.py": {
-      "WA003": 2
-    },
     "tests/unit/core/tpcds/generator/test_manager.py": {
       "WA003": 3
     },
@@ -276,9 +270,6 @@
       "WA007": 1
     },
     "tests/unit/core/tpch/test_tpch_stdout_datagen.py": {
-      "WA003": 1
-    },
-    "tests/unit/core/tpch/test_tpch_streams.py": {
       "WA003": 1
     },
     "tests/unit/core/tpchavoc/test_tpchavoc_validation_coverage.py": {
