@@ -4,7 +4,7 @@
     "After the flip, each of the first 10 blocking verdicts is a real bucket or budget breach (listed with run IDs)",
     "PR merged with a benchbox-oracle success review"
   ],
-  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\n2026-12-02: repository-wide guard tests and security tests stay in the fast tier even above 1.0 s (coverage-selected medium on PRs would not select file-scanning guards; AGENTS.md names some guard files). Before the per-test bucket rule blocks, it needs a registered, reviewed exemption list in quality/ (soundness path) for such guards, with each entry naming the guard purpose and its measured time; new entries require review. Prefer making guards faster (cached scans) over exempting.",
   "description": "Decision gate: flip only after at least 10 report-only PR runs, each reviewed by hand, show zero false blocks. Then bucket, fixture bucket, net budget (5 s; 0 s while ceiling_state.over) and the bias-corrected collection-normalized ratio rule ((sum shared)/(b * sum p50) > 1.10 and delta > 150 s) block, with VERIFY_MODE per rule. This also resolves fast-duration-gate-calibration-skew-20261028. Must merge before the last reallocation PR so the ceiling window is already budget-limited. If the gate shows any false block, stop and report instead of flipping. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
   "links": [
     "scripts/build_fast_duration_baseline.py",
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3facf8c2d347724d394053434e12e40c",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T10:02:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee78a3a42d0cd39cb1c4922aeef02ba3",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
