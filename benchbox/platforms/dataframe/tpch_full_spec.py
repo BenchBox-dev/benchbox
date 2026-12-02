@@ -155,6 +155,7 @@ def run_throughput(
         num_streams=streams,
         refresh_functions=plan is not None,
         refresh_first_set=plan.first_set if plan is not None else 1,
+        official=bool(getattr(benchmark_config, "official", False)),
         **_throughput_config_options(run_config),
     )
     test = DataFrameTPCHThroughputTest(
@@ -188,7 +189,9 @@ def run_throughput(
             row["data_refreshed"] = plan is not None
             if isinstance(position, int) and position >= 1:
                 row["generation"] = QueryGeneration(
-                    seed=_derive_query_seed(config.base_seed + stream.stream_id, stream.stream_id, position - 1)
+                    seed=_derive_query_seed(
+                        config.base_seed + stream.stream_id, stream.stream_id, position - 1, official=config.official
+                    )
                 )
             if not query_result.get("success"):
                 row["error"] = query_result.get("error", "Unknown error")

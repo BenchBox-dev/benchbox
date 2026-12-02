@@ -18,6 +18,17 @@
         "Non-official TPC-DS power runs keep their existing query order and parameters.",
         "TPC-DS throughput streams are always pre-generated before any stream starts."
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": true,
+      "text": "Official TPC-H and TPC-DS runs derive their query seed from the load end time, as the specifications require, and record it as execution.seed with execution.seed_source load_end_time; --official now refuses --seed.",
+      "details": [
+        "TPC-H uses the format mmddhhmmss and TPC-DS mmddhhmmsss, whose last digit is tenths of a second.",
+        "Official TPC-H throughput stream n generates every query with the seed plus n.",
+        "To replay an official run, run without --official and pass --seed with the recorded seed.",
+        "Non-official runs keep their seeds and query parameters."
+      ]
     }
   ]
 }

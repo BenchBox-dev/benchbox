@@ -405,6 +405,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "seed_source": {
+          "enum": [
+            "load_end_time"
+          ]
         }
       }
     },

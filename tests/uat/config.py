@@ -42,7 +42,6 @@ class ExecuteConfig:
     liveness_probe_timeout_s: float = 2.0
     official: bool = False
     streams: int | None = None
-    seed: int | None = None
     platform_chunking: bool = False
     infrastructure_retry_job_budget_s: int | None = None
 
@@ -351,7 +350,6 @@ def _validate_execute(payload: dict[str, Any]) -> ExecuteConfig:
                 "liveness_probe_timeout_s",
                 "official",
                 "streams",
-                "seed",
                 "platform_chunking",
                 "infrastructure_retry_job_budget_s",
             }
@@ -381,7 +379,6 @@ def _validate_execute(payload: dict[str, Any]) -> ExecuteConfig:
     phases_arg = phases_arg_raw
     official = _require_bool(payload, "official", default=False, section="execute")
     streams = _optional_positive_int(payload, "streams", section="execute")
-    seed = _optional_int(payload, "seed", section="execute")
     if streams is not None and not official:
         raise ConfigError("`execute.streams` requires `execute.official: true` — see tests.uat.throughput")
     wants_throughput = "throughput" in {phase.strip().lower() for phase in phases_arg.split(",")}
@@ -411,7 +408,6 @@ def _validate_execute(payload: dict[str, Any]) -> ExecuteConfig:
         ),
         official=official,
         streams=streams,
-        seed=seed,
         platform_chunking=_require_bool(payload, "platform_chunking", default=False, section="execute"),
         infrastructure_retry_job_budget_s=_optional_positive_int(
             payload, "infrastructure_retry_job_budget_s", section="execute"

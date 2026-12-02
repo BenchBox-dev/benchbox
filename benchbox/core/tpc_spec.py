@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from benchbox.core.constants import QUERY_PHASES
@@ -37,6 +38,13 @@ _OFFICIAL_POWER_OPTION_VIOLATIONS = {
     "power_iterations": "the power test runs once, so --iterations is not allowed",
 }
 
+SEED_SOURCE_LOAD_END_TIME = "load_end_time"
+
+OFFICIAL_SEED_REFUSAL = (
+    "--seed cannot be used: official runs derive the seed from the load end time and record it as execution.seed; "
+    "to replay an official run, run without --official and pass --seed <recorded seed>"
+)
+
 
 def min_streams_for_scale(benchmark: str, scale_factor: float) -> int | None:
     name = (benchmark or "").lower()
@@ -72,8 +80,8 @@ def full_spec_violations(
             "pass --datagen-backend legacy for --official runs"
         )
 
-    if seed is None:
-        violations.append("a --seed is required so the run is reproducible")
+    if seed is not None:
+        violations.append(OFFICIAL_SEED_REFUSAL)
 
     if query_subset:
         violations.append(f"query subsets are not allowed; all {label} queries must run (remove --queries)")
@@ -176,3 +184,19 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
     if (benchmark or "").lower() in FULL_SPEC_BENCHMARKS:
         merged.update(OFFICIAL_POWER_OPTIONS)
     return merged
+
+
+def load_end_seed(benchmark: str, load_end: datetime) -> int:
+    stamp = load_end.strftime("%m%d%H%M%S")
+    if benchmark.lower() == "tpcds":
+        stamp += str(load_end.microsecond // 100_000)
+    return int(stamp)
+
+
+def apply_load_end_seed(options: MutableMapping[str, Any], benchmark: str | None, *, official: bool) -> bool:
+    name = (benchmark or "").lower()
+    if not official or name not in FULL_SPEC_BENCHMARKS:
+        return False
+    options["seed"] = load_end_seed(name, datetime.now())
+    options["seed_source"] = SEED_SOURCE_LOAD_END_TIME
+    return True

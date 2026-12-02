@@ -56,6 +56,7 @@ from benchbox.core.results.timing_fields import (
     RUN_PLATFORM_TIMING_FIELDS,
     RUN_TIMING_FIELDS,
 )
+from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
 SCHEMA_ID = "https://benchbox.dev/schemas/result-bundle-2.schema.json"
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -319,7 +320,11 @@ def _execution_schema() -> dict[str, Any]:
     )
     return _object(
         (),
-        {"config_capture": {"type": "integer", "minimum": 1}, "timeout": timeout},
+        {
+            "config_capture": {"type": "integer", "minimum": 1},
+            "timeout": timeout,
+            "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
+        },
     )
 
 

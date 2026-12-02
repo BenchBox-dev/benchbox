@@ -65,6 +65,7 @@ class TPCHThroughputTestConfig:
     min_success_rate: float = 0.99
     refresh_functions: bool = False
     refresh_first_set: int = 1
+    official: bool = False
 
 
 TPCHThroughputStreamResult = ThroughputStreamResult
@@ -97,8 +98,8 @@ class TPCHRefreshStreamResult:
         }
 
 
-def _derive_query_seed(seed: int, stream_id: int, position: int) -> int:
-    return seed + stream_id * 1000 + position
+def _derive_query_seed(seed: int, stream_id: int, position: int, *, official: bool = False) -> int:
+    return seed if official else seed + stream_id * 1000 + position
 
 
 def _stream_permutation(stream_id: int, query_subset: Optional[list[str]]) -> list[int]:
@@ -496,7 +497,7 @@ class TPCHThroughputTest:
             query_permutation = _stream_permutation(stream_id, config.query_subset)
             sql_list: list[Any] = []
             for position, query_id in enumerate(query_permutation):
-                stream_seed = _derive_query_seed(seed, stream_id, position)
+                stream_seed = _derive_query_seed(seed, stream_id, position, official=config.official)
                 try:
                     sql_list.append(self._get_stream_query(query_id, stream_seed, stream_id, config.scale_factor))
                 except Exception as exc:
@@ -545,7 +546,7 @@ class TPCHThroughputTest:
                 raise pre
             return pre
 
-        stream_seed = _derive_query_seed(seed, stream_id, position)
+        stream_seed = _derive_query_seed(seed, stream_id, position, official=config.official)
         return self._get_stream_query(query_id, stream_seed, stream_id, config.scale_factor)
 
     def _resolve_cancel_event(self, config: TPCHThroughputTestConfig, stream_id: int) -> Optional[threading.Event]:
@@ -647,7 +648,9 @@ class TPCHThroughputTest:
                         if hasattr(connection, "set_query_context"):
                             connection.set_query_context(
                                 query_id,
-                                generation=QueryGeneration(seed=_derive_query_seed(seed, stream_id, position)),
+                                generation=QueryGeneration(
+                                    seed=_derive_query_seed(seed, stream_id, position, official=config.official)
+                                ),
                             )
                         set_data_refreshed_context(config.refresh_functions)
 

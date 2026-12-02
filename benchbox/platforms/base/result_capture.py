@@ -1699,6 +1699,8 @@ class ResultCaptureMixin:
             "sorted_ingestion": self.get_sorted_ingestion_metadata(),
             "post_load_maintenance": self.get_post_load_maintenance_metadata(),
         }
+        if run_config.get("seed_source"):
+            execution_metadata["run_config"]["seed_source"] = run_config["seed_source"]
         from benchbox.core.results.builder import normalize_benchmark_id
 
         if normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpch":

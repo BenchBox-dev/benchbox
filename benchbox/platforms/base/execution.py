@@ -472,6 +472,7 @@ class TestDriversMixin:
                 refresh_first_set=run_config.get(
                     "tpch_refresh_first_set", getattr(benchmark, "tpch_refresh_first_set", 1)
                 ),
+                official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),
             )
             console.print(f"[dim]{_describe_stream_timeout(cfg, run_config)}[/dim]")

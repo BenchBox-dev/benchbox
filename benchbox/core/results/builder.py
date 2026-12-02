@@ -122,6 +122,7 @@ class RunConfigInput:
     compression_type: str | None = None
     compression_level: int | None = None
     seed: int | None = None
+    seed_source: str | None = None
     phases: list[str] | None = None
     query_subset: list[str] | None = None
     parallelism: int | None = None
@@ -138,42 +139,32 @@ class RunConfigInput:
     query_generator: dict[str, Any] | None = None
     execution_engine: str | None = None
 
+    def _copy_set_fields(self, data: dict[str, Any], *names: str) -> None:
+        for name in names:
+            value = getattr(self, name)
+            if value:
+                data[name] = value
+
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {}
         if self.compression_type:
             data["compression"] = {"type": self.compression_type, "level": self.compression_level}
         if self.seed is not None:
             data["seed"] = self.seed
-        if self.phases:
-            data["phases"] = self.phases
-        if self.query_subset:
-            data["query_subset"] = self.query_subset
+        self._copy_set_fields(data, "seed_source", "phases", "query_subset")
         if self.parallelism is not None:
             data["parallelism"] = self.parallelism
-        if self.tuning_mode:
-            data["tuning_mode"] = self.tuning_mode
+        self._copy_set_fields(data, "tuning_mode")
         if self.tuning_config:
             data["tuning_config"] = sanitize_platform_options({"tuning_config": self.tuning_config})["tuning_config"]
-        if self.platform_options:
-            data["platform_options"] = self.platform_options
-        if self.platform_option_sources:
-            data["platform_option_sources"] = self.platform_option_sources
+        self._copy_set_fields(data, "platform_options", "platform_option_sources")
         if self.table_mode and self.table_mode != "native":
             data["table_mode"] = self.table_mode
-        if self.external_format:
-            data["external_format"] = self.external_format
+        self._copy_set_fields(data, "external_format")
         if self.table_format:
             data["table_format"] = self.table_format
-            if self.table_format_compression:
-                data["table_format_compression"] = self.table_format_compression
-            if self.table_format_partition_cols:
-                data["table_format_partition_cols"] = self.table_format_partition_cols
-        if self.query_parameters:
-            data["query_parameters"] = self.query_parameters
-        if self.query_generator:
-            data["query_generator"] = self.query_generator
-        if self.execution_engine:
-            data["execution_engine"] = self.execution_engine
+            self._copy_set_fields(data, "table_format_compression", "table_format_partition_cols")
+        self._copy_set_fields(data, "query_parameters", "query_generator", "execution_engine")
         return data
 
 

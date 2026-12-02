@@ -414,7 +414,7 @@ def test_tpc_matrix_jobs_never_run_official_below_an_official_scale_point() -> N
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
     assert 'if [ "${{ matrix.official }}" = "true" ]; then' in run_step
-    assert "command+=(--official --seed 42)" in run_step
+    assert "command+=(--official)" in run_step
     assert '"${command[@]}"' in run_step
 
 

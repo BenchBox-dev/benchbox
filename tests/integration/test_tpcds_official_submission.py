@@ -51,6 +51,8 @@ def _assert_official_evidence(payload: dict[str, Any], statements: int) -> None:
     assert payload["benchmark"]["compliance_class"] == "official"
     assert payload["benchmark"]["scale_factor"] == 1.0
     assert payload["summary"]["validation"] == "passed"
+    assert payload["execution"]["seed_source"] == "load_end_time"
+    assert isinstance(payload["execution"]["seed"], int)
 
     receipt = payload["validation"]["qualification"]
     assert receipt["status"] == QUALIFICATION_PASSED_STATUS
@@ -62,7 +64,7 @@ def _assert_official_evidence(payload: dict[str, Any], statements: int) -> None:
     statuses = [row["row_count_validation"]["status"] for row in rows]
     assert "FAILED" not in statuses
     assert all(
-        row_count_skip_is_documented(row["row_count_validation"])
+        row_count_skip_is_documented(row["row_count_validation"], maintenance=row.get("test_type") == "maintenance")
         for row in rows
         if row["row_count_validation"]["status"] == "SKIPPED"
     )
@@ -84,8 +86,6 @@ def test_official_run_produces_a_submittable_bundle(benchmark_id: str, tmp_path:
         [
             "run",
             "--official",
-            "--seed",
-            "42",
             "--platform",
             "duckdb",
             "--benchmark",

@@ -66,6 +66,7 @@ from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
+from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
@@ -263,6 +264,32 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
+    return RunConfigInput(
+        compression_type=options_map.get("compression_type"),
+        compression_level=options_map.get("compression_level"),
+        seed=options_map.get("seed"),
+        seed_source=options_map.get("seed_source"),
+        phases=options_map.get("phases"),
+        query_subset=getattr(benchmark_config, "queries", None),
+        tuning_mode=options_map.get("tuning_mode"),
+        tuning_config=options_map.get("df_tuning_config"),
+        query_parameters=_describe_query_parameters(benchmark_config),
+        execution_engine=execution_engine,
+    )
+
+
+def _apply_official_load_end_seed(
+    builder: Any, benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any
+) -> None:
+    if apply_load_end_seed(
+        options_map,
+        normalize_benchmark_id(benchmark_config.name),
+        official=bool(getattr(benchmark_config, "official", False)),
+    ):
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, execution_engine))
+
+
 def _client_host_profile(system_profile: Any) -> dict[str, Any]:
     if system_profile is not None:
         return system_profile_snapshot(system_profile)
@@ -455,19 +482,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(
-            RunConfigInput(
-                compression_type=options_map.get("compression_type"),
-                compression_level=options_map.get("compression_level"),
-                seed=options_map.get("seed"),
-                phases=options_map.get("phases"),
-                query_subset=getattr(benchmark_config, "queries", None),
-                tuning_mode=options_map.get("tuning_mode"),
-                tuning_config=options_map.get("df_tuning_config"),
-                query_parameters=_describe_query_parameters(benchmark_config),
-                execution_engine=self.requested_execution_engine,
-            )
-        )
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -553,6 +568,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 builder.set_phase_status("data_loading", "SKIPPED")
 
             if phases.execute:
+                _apply_official_load_end_seed(builder, benchmark_config, options_map, self.requested_execution_engine)
                 enter_run_phase("execute")
                 builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
                 query_results = self._execute_query_phases(

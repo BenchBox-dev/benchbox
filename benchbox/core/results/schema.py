@@ -903,6 +903,7 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
             payload["execution"] = exec_block
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
+    _record_derived_seed(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}
     timeout = details.get("timeout")
@@ -910,6 +911,14 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
         payload["execution"]["timeout"] = {
             key: timeout[key] for key in ("timeout_seconds", "phase", "query_id") if timeout.get(key) is not None
         }
+
+
+def _record_derived_seed(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
+    metadata = result.execution_metadata if isinstance(result.execution_metadata, Mapping) else {}
+    run_cfg = metadata.get("run_config")
+    if isinstance(run_cfg, Mapping) and run_cfg.get("seed_source"):
+        exec_block["seed"] = run_cfg.get("seed")
+        exec_block["seed_source"] = run_cfg["seed_source"]
 
 
 def _add_validation_section(payload: dict[str, Any], result: BenchmarkResults) -> None:

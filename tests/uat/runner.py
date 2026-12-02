@@ -281,7 +281,6 @@ def run_cell(
     local_managed_platform: bool = False,
     official: bool = False,
     streams: int | None = None,
-    seed: int | None = None,
     now: _dt.datetime | None = None,
 ) -> CellResult:
     if official and streams is None:
@@ -300,7 +299,6 @@ def run_cell(
             scale,
             phases=phases,
             streams=streams,
-            seed=seed,
             extra_args=("--output", str(runs_dir / "datagen"), *extra_args),
             local_managed_platform=local_managed_platform,
             timeout_s=timeout_s,
