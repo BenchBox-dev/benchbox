@@ -133,7 +133,7 @@ def test_a_non_continuing_second_run_withholds_qphh() -> None:
     result = builder.build()
 
     assert not result.qph_at_size
-    assert any("Run 2 refresh sets must continue" in reason for reason in result.qphh_unavailable)
+    assert any("Run 2 refresh sets must continue" in reason for reason in result.qphh_unavailable or [])
 
 
 def test_the_payload_records_both_runs_and_the_reported_run_and_round_trips() -> None:
