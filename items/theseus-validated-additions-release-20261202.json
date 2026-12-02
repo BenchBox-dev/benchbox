@@ -4,6 +4,7 @@
     "A Theseus release containing validated_additions exists.",
     "BenchBox .github/theseus-lock.json is promoted to it through a promotion pull request with hosted SHIP."
   ],
+  "context": "2026-12-02: Theseus PR 132 merged to main (squash, 2026-12-02T23:54Z) after hosted SHIP, green checks and two independent fresh-context reviews (4ec0e9f found 3 issues, fixed in d59b878; second review found no P0-P2). Remaining: release of the next Theseus version (owner authority per RELEASING.md), then the BenchBox lock promotion PR.",
   "description": "## Problem\nMonthly seed corpus pull requests add result and plan files that the hosted reviewer cannot review when oversized. Theseus PR 132 adds an opt-in validated_additions policy entry. It needs an independent review, a release, and a BenchBox lock promotion before BenchBox can use it.\n\n## Steps\n1. Independent fresh-context review of the exact head of joeharris76/theseus PR 132 (required by Theseus CONTRIBUTING for gate and receipt code); Theseus review-verdict SHIP on that head; merge.\n2. Release the next Theseus version through its RELEASING.md process (owner authority).\n3. BenchBox lock bump as its own promotion pull request; a stand-in cannot authorize it.\n\n## Guardrails\nNo stand-ins, no ruleset or hosted-status changes, no blanket results-data exemption.",
   "links": [
     "https://github.com/joeharris76/theseus/pull/132"
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f30c369090714be7bf0aba5414dde310",
+      "session_id": "fcabc717849d409bbc01a9206bfb26b3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8afb036c608ba6806b343500",
+      "at": "2026-12-02T23:58:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b84aba39e1fc4d20b0b29dcab3b8c914",
       "session_id": "fcabc717849d409bbc01a9206bfb26b3"
     }
   ]
