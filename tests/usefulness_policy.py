@@ -431,15 +431,22 @@ def inventory_errors(
     entries: list[dict[str, Any]], frozen: set[tuple[str, str]], where: str, frozen_where: str
 ) -> list[str]:
     errors: list[str] = []
+    listed: set[tuple[str, str]] = set()
     for entry in entries:
         if str(entry.get("expiry", "")).strip():
             continue
         key = (entry.get("name", ""), entry.get("rule", ""))
+        listed.add(key)
         if key not in frozen:
             errors.append(
                 f"{where} entry {key[0]} ({key[1]}) has no expiry but is not in the pre-rule inventory "
                 f"{frozen_where}; give it an expiry, or fix the test"
             )
+    for name, rule in sorted(frozen - listed):
+        errors.append(
+            f"{frozen_where} lists {name} ({rule}) but {where} has no expiry-free entry for it; "
+            "remove it from the pre-rule inventory, which only shrinks"
+        )
     return errors
 
 

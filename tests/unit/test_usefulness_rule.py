@@ -326,11 +326,21 @@ def test_new_entry_copying_the_inventory_rationale_is_not_in_the_frozen_inventor
 
     assert inventory_errors(inventory, frozen, WHERE, FROZEN_WHERE) == []
     assert inventory_errors(dated, frozen, WHERE, FROZEN_WHERE) == []
-    assert inventory_errors([], frozen, WHERE, FROZEN_WHERE) == []
-    errors = inventory_errors(swapped, frozen, WHERE, FROZEN_WHERE)
+    errors = inventory_errors([*inventory, *swapped], frozen, WHERE, FROZEN_WHERE)
     assert len(errors) == 1
     assert "tests/unit/test_x.py::test_new" in errors[0]
     assert "not in the pre-rule inventory" in errors[0]
+
+
+def test_a_fixed_test_must_leave_the_frozen_inventory() -> None:
+    frozen = {("tests/unit/test_x.py::test_a", "S1"), ("tests/unit/test_x.py::test_b", "S1")}
+    remaining = [_entry("tests/unit/test_x.py::test_b")]
+
+    errors = inventory_errors(remaining, frozen, WHERE, FROZEN_WHERE)
+
+    assert len(errors) == 1
+    assert "tests/unit/test_x.py::test_a" in errors[0]
+    assert "only shrinks" in errors[0]
 
 
 def test_new_entry_with_future_expiry_passes_and_past_expiry_fails() -> None:

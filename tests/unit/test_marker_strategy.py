@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import re
 from datetime import date
 from pathlib import Path
@@ -36,7 +35,6 @@ class _ModuleData:
         self.path = path
         self.text = path.read_text(encoding="utf-8")
         tree = ast.parse(self.text)
-        self.tree = tree
         self.has_real_tests = _has_real_tests(tree)
         self.top_level_markers = _pytestmark_assignment_names(tree.body)
         self.test_marker_sets_with_fixtures: list[tuple[str, set[str], set[str]]] = []
