@@ -779,3 +779,31 @@ def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -
     assert publish_admission(reloaded, "maintainer-run").allowed is False
     assert outcome_for_result(reloaded).held_reason == "native_query_generator"
     assert outcome_for_result(reloaded).ranked is False
+
+
+def test_wrapped_stream_templates_record_the_parts_that_ran(
+    monkeypatch: pytest.MonkeyPatch, library: FakeLibrary
+) -> None:
+    manager = TPCDSQueryManager()
+    benchmark = bound(manager, "native")
+    dsqgen = manager.dsqgen
+
+    def fake_streams(templates: Any, dialect: str, distributions: Any, scale_factor: float, *args: Any) -> Any:
+        queries = [
+            ("query14.tpl", "select 14a;\nselect 14b;", {"YEAR.01": "2000"}, True),
+            ("query27.tpl", "select 27;", {"STATE.01": "TN"}, True),
+            ("query9.tpl", "select 9;", {}, False),
+        ]
+        return None, [(0, queries)]
+
+    monkeypatch.setattr(library, "generate_tpcds_streams", fake_streams, raising=False)
+    streams = dsqgen.generate_streams(1, scale_factor=1.0, seed=5, dialect="netezza")
+
+    assert [(q.query_id, q.variant, q.wrapped) for q in streams[0]] == [
+        (14, "a", True),
+        (14, "b", True),
+        (27, None, True),
+        (9, None, False),
+    ]
+    recorded = resolve_query_generator_provenance(benchmark)["wrapped_queries"]
+    assert [(entry["query"], entry["stream"]) for entry in recorded] == [("14a", 0), ("14b", 0), ("27", 0)]

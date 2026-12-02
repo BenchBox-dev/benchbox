@@ -200,7 +200,10 @@ class NativeDSQGen(QueryTemplateCatalog):
                         f"found {len(statements)}"
                     )
                 if wrapped:
-                    self.provenance.record_wrapped(f"{query_id}{suffix}", scale_factor, seed, stream_id)
+                    for label_id, label_variant in labels:
+                        self.provenance.record_wrapped(
+                            f"{label_id}{label_variant or ''}", scale_factor, seed, stream_id
+                        )
                 for (label_id, label_variant), statement in zip(labels, statements):
                     entries.append(
                         StreamQuery(
