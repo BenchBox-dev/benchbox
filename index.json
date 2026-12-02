@@ -37299,10 +37299,15 @@
       "title": "Format Converter Integration - Remaining Work (Phases 3-6)"
     },
     "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T22:42:19Z",
+        "generation": "bb460c8b2df54f7c958382945a3a22d8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8b535623b81f55e719876a37"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Runs without a load phase (the CLI default) record an empty data stamp, so row-count validation is skipped and benchbox submit refuses the result"
     },
     "full-public-site-visual-regression-suite": {
