@@ -36037,6 +36037,17 @@
       "status": "open",
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
+    "fast-gate-flip-growth-rules-to-blocking": {
+      "claim": null,
+      "needs": [
+        "fast-gate-flip-to-blocking",
+        "fast-gate-phase-and-fixture-timing-remeasure",
+        "fast-gate-refresh-records-normalizer-and-ceiling-state"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Turn the shared-test growth and fixture bucket rules to blocking and alarm on medium growth"
+    },
     "fast-gate-flip-to-blocking": {
       "claim": null,
       "needs": [
