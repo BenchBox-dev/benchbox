@@ -128,6 +128,29 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "A heavy SF 1 DuckDB run, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='uv run -- python -m scripts.generator_volume_gate --base-ref origin/develop'."
     ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Replay the query corpus and published bundle parameters through the library",
+    ): (
+        "Builds the pinned benchbox-datagen wheel from source and replays the frozen query corpus and the published "
+        "bundles' recorded parameters through it, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python "
+        "-m pytest tests/integration/test_native_query_generation.py -m slow -n 0'."
+    ),
+    ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the native backend"): (
+        "Runs the derived TPC consumers' smoke suites with the native backend bound through tests.native_backend_plugin "
+        "against the pinned benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python "
+        "-m pytest -p tests.native_backend_plugin -n 0 tests/integration/test_native_derived_consumers.py "
+        "tests/integration/test_tpchavoc_duckdb.py tests/integration/test_read_primitives_integration.py "
+        "tests/integration/test_write_primitives_duckdb.py tests/integration/test_transaction_primitives_duckdb.py "
+        "tests/integration/test_datavault_duckdb.py tests/integration/test_tpcds_obt_etl.py'."
+    ),
+    ("ci.yml", "native-datagen-parity", "Generate and dry-run ai_primitives without a query generator"): (
+        "Runs benchbox datagen and benchbox run --dry-run for ai_primitives, so it has no Make target (the target "
+        "count is capped); run the two commands in the step locally."
+    ),
     ("ci.yml", "native-datagen-parity", "Verify native datagen parity against bundled dbgen"): (
         "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H output with the bundled dbgen, "
         "so it has no Make target (the target count is capped); run it locally with "

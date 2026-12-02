@@ -235,12 +235,14 @@ class TPCDSThroughputTest:
 
     def _pregenerate_stream_queries(self, config: TPCDSThroughputTestConfig) -> dict[int, list[tuple[Any, str]]]:
         from benchbox.core.tpcds.streams import DSQGenStreamsError, generate_dsqgen_streams
+        from benchbox.utils.query_generation import resolve_native_query_generator
 
         try:
             all_streams = generate_dsqgen_streams(
                 num_streams=config.num_streams + config.first_stream_id,
                 scale_factor=config.scale_factor,
                 seed=config.base_seed,
+                native_generator=resolve_native_query_generator(self.benchmark),
             )
         except (DSQGenStreamsError, ValueError) as e:
             raise RuntimeError(f"TPC-DS ThroughputTest dsqgen -STREAMS generation failed: {e}") from e

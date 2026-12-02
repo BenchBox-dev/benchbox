@@ -79,6 +79,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -87,6 +88,7 @@ from benchbox.utils.dialect_utils import (
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.printing import emit
+from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
@@ -218,8 +220,7 @@ def _run_postload_validation(
             connection,
             benchmark_config.name.lower(),
             benchmark_config.scale_factor,
-            datagen_backend=getattr(benchmark, "datagen_backend", None)
-            or (benchmark_config.options or {}).get("datagen_backend"),
+            datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
         )
     except Exception as exc:
         return ValidationResult(
@@ -527,14 +528,7 @@ def _attach_datagen_version(
         with manifest_path.open("r", encoding="utf-8") as handle:
             manifest = _json.load(handle)
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
-        expected_backend = getattr(benchmark, "datagen_backend", None) if benchmark is not None else None
-        if expected_backend is None:
-            expected_backend = config_options.get("datagen_backend")
-        expected_backend_version = (
-            getattr(benchmark, "datagen_backend_version", None) if benchmark is not None else None
-        )
-        if expected_backend_version is None:
-            expected_backend_version = config_options.get("datagen_backend_version")
+        bound_backend = resolve_bound_backend(benchmark, config_options)
         effective_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
@@ -544,8 +538,8 @@ def _attach_datagen_version(
         )
         if not manifest_datagen_is_current(
             manifest,
-            expected_backend=expected_backend,
-            expected_backend_version=expected_backend_version,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
             expected_table_format=effective_table_format,
         ):
             return result
@@ -581,10 +575,11 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
         manifest_path = benchmark.output_dir.joinpath("_datagen_manifest.json")
         with manifest_path.open("r", encoding="utf-8") as handle:
             manifest = json.load(handle)
+        pre_run_backend = resolve_bound_backend(benchmark)
         if not manifest_datagen_is_current(
             manifest,
-            expected_backend=getattr(benchmark, "datagen_backend", None),
-            expected_backend_version=getattr(benchmark, "datagen_backend_version", None),
+            expected_backend=pre_run_backend.name,
+            expected_backend_version=pre_run_backend.version,
             expected_table_format=table_format,
         ):
             return UNESTABLISHED_DATA_STAMP
@@ -860,8 +855,7 @@ def _execute_load_only_mode(
                     connection,
                     benchmark_config.name.lower(),
                     benchmark_config.scale_factor,
-                    datagen_backend=getattr(benchmark, "datagen_backend", None)
-                    or (benchmark_config.options or {}).get("datagen_backend"),
+                    datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
                 )
 
         data_loading_phase: dict[str, Any] = {
@@ -1859,7 +1853,11 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
-    from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, run_data_stamp_context
+    from benchbox.core.validation.stream_checks import (
+        UNESTABLISHED_DATA_STAMP,
+        run_data_stamp_context,
+        run_query_backend_context,
+    )
 
     data_stamp = _pre_run_data_stamp(
         benchmark,
@@ -1871,6 +1869,10 @@ def run_benchmark_lifecycle(
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
             run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
+            run_query_backend_context(
+                resolve_bound_backend(benchmark, benchmark_config.options),
+                lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
+            ),
         ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,
@@ -2072,12 +2074,11 @@ def _ensure_data_generated(
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[bool, bool]:
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 
     options = getattr(config, "options", {}) or {}
 
-    backend = getattr(benchmark, "datagen_backend", None) or options.get("datagen_backend")
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+    native_backend = resolve_bound_backend(benchmark, options).is_native
+    if native_backend:
         generator = getattr(benchmark, "data_generator", None)
         check_options = getattr(generator, "require_native_compatible_options", None)
         if callable(check_options):
@@ -2148,7 +2149,7 @@ def _ensure_data_generated(
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
+    if native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config
         )
@@ -2400,10 +2401,7 @@ def _validate_manifest_if_present(
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
         config_options = getattr(config, "options", None) or {}
-        expected_backend = getattr(benchmark, "datagen_backend", None) or config_options.get("datagen_backend")
-        expected_backend_version = getattr(benchmark, "datagen_backend_version", None) or config_options.get(
-            "datagen_backend_version"
-        )
+        bound_backend = resolve_bound_backend(benchmark, config_options)
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
@@ -2414,15 +2412,15 @@ def _validate_manifest_if_present(
         if not manifest_datagen_is_current(
             manifest,
             benchmark=manifest_benchmark,
-            expected_backend=expected_backend,
-            expected_backend_version=expected_backend_version,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
             expected_table_format=expected_table_format,
         ):
             reason = describe_datagen_staleness(
                 manifest,
                 benchmark=manifest_benchmark,
-                expected_backend=expected_backend,
-                expected_backend_version=expected_backend_version,
+                expected_backend=bound_backend.name,
+                expected_backend_version=bound_backend.version,
                 expected_table_format=expected_table_format,
             )
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)

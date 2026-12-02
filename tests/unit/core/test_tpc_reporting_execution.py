@@ -532,7 +532,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     dsq.templates_dir.mkdir(parents=True, exist_ok=True)
     dsq.tools_dir = tmp_path / "tools2"
     dsq.tools_dir.mkdir(parents=True, exist_ok=True)
-    dsq._parameter_cache = {}
     dsq._query_cache = {}
     dsq._supported_dialects = {"ansi", "netezza"}
 
@@ -554,8 +553,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert dsq._validate_dialect("ANSI") == "ansi"
     with pytest.warns(UserWarning):
         assert dsq._validate_dialect("unknown") == "netezza"
-    params = dsq.get_parameter_variations(1, seed=3, scale_factor=1.0, stream_id=1)
-    assert "effective_seed" in params
     dsq.clear_cache()
     assert dsq._query_cache == {}
 
@@ -568,20 +565,6 @@ def test_tpcds_c_tools_and_dsqgen_helpers(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert "1a" in dsq.get_query_variations(1)
     assert dsq.validate_query_id("1a") is True
     assert dsq.validate_query_id("99b") is False
-
-    dirty = """
-    -- c
-    set rowcount 10
-    SELECT TOP 5 "abc", date('2000-01-01') + 3 days, [X], [_LIMITA]
-    FROM t
-    group by rollup (a)
-    """
-    out_sql = dsq._clean_sql(dirty)
-    assert "'abc'" in out_sql.lower()
-    assert "interval '3 day'" in out_sql.lower()
-    two_part = dsq._clean_sql("select a from t1;\nselect b from t2;\n")
-    assert "t1" in two_part.lower()
-    assert "t2" in two_part.lower()
 
 
 class _FakeMaintenanceCursor:
