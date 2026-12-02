@@ -31259,10 +31259,12 @@
     },
     "datagen-lib-tpcdi-digen-port": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "datagen-lib-tpcdi-m6-complete-tree"
+      ],
       "priority": "high",
       "status": "open",
-      "title": "Port DIGen (TPC-DI data generation) to Rust in benchbox-datagen"
+      "title": "TPC-DI port M7: expose TPC-DI in benchbox-datagen, all scales, budgets, release"
     },
     "datagen-lib-tpcdi-m0-oracle-corpus": {
       "claim": null,
