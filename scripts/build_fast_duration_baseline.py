@@ -972,6 +972,8 @@ VERIFY_DELTA_SECONDS = 360.0
 VERIFY_TEST_BLOCK_SECONDS = 1.0
 VERIFY_TEST_WARN_SECONDS = 0.5
 VERIFY_NET_BUDGET_SECONDS = 5.0
+VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
+VERIFY_COLLECTION_TOLERANCE = 0.20
 VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
@@ -984,19 +986,31 @@ def reference_collection_seconds(baseline: dict[str, object]) -> float | None:
     return float(value)
 
 
-def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float, str]:
+def normalized_pr_samples(
+    run_dir: Path, baseline: dict[str, object]
+) -> tuple[dict[str, float], float, float, str, str]:
     best, _metadata = read_calibration_best(run_dir)
     collection = read_collection_max(run_dir)
     reference_collection = reference_collection_seconds(baseline)
-    if reference_collection is not None and collection is not None and collection > 0:
+    if reference_collection is None:
+        normalizer, reason = "calibration", "the baseline records no reference collection time"
+    elif collection is None or collection <= 0:
+        normalizer, reason = "calibration", "the run recorded no usable collection time"
+    elif abs(collection - reference_collection) > VERIFY_COLLECTION_TOLERANCE * reference_collection:
+        normalizer = "calibration"
+        reason = (
+            f"the run's collection time {collection:.1f} s is more than {VERIFY_COLLECTION_TOLERANCE:.0%} "
+            f"from the reference {reference_collection:.1f} s"
+        )
+    else:
+        normalizer, reason = "collection", "the run's collection time is within tolerance of the reference"
+    if normalizer == "collection":
         factor = reference_collection / collection
-        normalizer = "collection"
     else:
         factor = baseline_reference(baseline) / best
-        normalizer = "calibration"
     samples = read_run_samples(run_dir)
     tests = {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in samples.items()}
-    return tests, factor, best, normalizer
+    return tests, factor, best, normalizer, reason
 
 
 def read_collection_max(run_dir: Path) -> float | None:
@@ -1010,31 +1024,36 @@ def read_collection_max(run_dir: Path) -> float | None:
     return float(value)
 
 
-def _suffix(nodeid: str) -> str | None:
-    _head, separator, tail = nodeid.partition("::")
-    return tail if separator and tail else None
+def _pair_key(nodeid: str) -> tuple[str, str] | None:
+    path, separator, tail = nodeid.partition("::")
+    if not separator or not tail:
+        return None
+    return path.rsplit("/", 1)[-1], tail
 
 
-def split_added_removed(base_ids: set[str], head_ids: set[str]) -> tuple[list[str], list[str], int]:
+def split_added_removed(base_ids: set[str], head_ids: set[str]) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     added = sorted(head_ids - base_ids)
     removed = sorted(base_ids - head_ids)
-    removed_by_suffix: dict[str, list[str]] = {}
+    removed_by_key: dict[tuple[str, str], list[str]] = {}
     for nodeid in removed:
-        suffix = _suffix(nodeid)
-        if suffix is not None:
-            removed_by_suffix.setdefault(suffix, []).append(nodeid)
+        key = _pair_key(nodeid)
+        if key is not None:
+            removed_by_key.setdefault(key, []).append(nodeid)
+    pairs: list[tuple[str, str]] = []
     paired_added: set[str] = set()
     paired_removed: set[str] = set()
     for nodeid in added:
-        suffix = _suffix(nodeid)
-        candidates = removed_by_suffix.get(suffix, []) if suffix is not None else []
+        key = _pair_key(nodeid)
+        candidates = removed_by_key.get(key, []) if key is not None else []
         if candidates:
+            old = candidates.pop(0)
+            pairs.append((nodeid, old))
             paired_added.add(nodeid)
-            paired_removed.add(candidates.pop(0))
+            paired_removed.add(old)
     return (
         [nodeid for nodeid in added if nodeid not in paired_added],
         [nodeid for nodeid in removed if nodeid not in paired_removed],
-        len(paired_added),
+        pairs,
     )
 
 
@@ -1048,7 +1067,7 @@ def added_test_report(
     warn_seconds: float,
     net_budget_seconds: float,
 ) -> dict[str, object]:
-    added, removed, moved = split_added_removed(base_ids, head_ids)
+    added, removed, pairs = split_added_removed(base_ids, head_ids)
     without_junit = [nodeid for nodeid in added if nodeid not in pr_tests]
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
     added_total = float(sum(added_seconds.values()))
@@ -1067,7 +1086,7 @@ def added_test_report(
     return {
         "added_test_count": len(added),
         "removed_test_count": len(removed),
-        "moved_test_count": moved,
+        "moved_test_count": len(pairs),
         "added_seconds": added_total,
         "removed_baseline_seconds": removed_total,
         "net_added_seconds": net,
@@ -1096,16 +1115,24 @@ def verify_durations(
     bucket_block_seconds: float = VERIFY_TEST_BLOCK_SECONDS,
     bucket_warn_seconds: float = VERIFY_TEST_WARN_SECONDS,
     net_budget_seconds: float = VERIFY_NET_BUDGET_SECONDS,
+    new_test_allowance: float = VERIFY_NEW_TEST_ALLOWANCE_SECONDS,
 ) -> dict[str, object]:
-    added, _removed, _moved = split_added_removed(base_ids, head_ids)
-    attributed = set(added)
+    added, _removed, pairs = split_added_removed(base_ids, head_ids)
+    attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
+    moved_pairs = [(new, old) for new, old in pairs if new in pr_tests and old in baseline_tests]
     missing_ids = sorted(set(baseline_tests) - set(pr_tests))
-    baseline_sum = float(sum(baseline_tests[nodeid] for nodeid in shared))
-    pr_sum = float(sum(pr_tests[nodeid] for nodeid in shared))
-    delta = pr_sum - baseline_sum
-    ratio = pr_sum / baseline_sum if baseline_sum > 0 else None
-    per_test = [pr_tests[nodeid] / baseline_tests[nodeid] for nodeid in shared if baseline_tests[nodeid] > 0]
+    baseline_sum = float(sum(baseline_tests[nodeid] for nodeid in shared)) + float(
+        sum(baseline_tests[old] for _new, old in moved_pairs)
+    )
+    pr_sum = float(sum(pr_tests[nodeid] for nodeid in shared)) + float(sum(pr_tests[new] for new, _old in moved_pairs))
+    new_excess = float(sum(max(0.0, pr_tests.get(nodeid, 0.0) - new_test_allowance) for nodeid in added))
+    effective_sum = pr_sum + new_excess
+    delta = effective_sum - baseline_sum
+    ratio = effective_sum / baseline_sum if baseline_sum > 0 else None
+    per_test = [pr_tests[nodeid] / baseline_tests[nodeid] for nodeid in shared if baseline_tests[nodeid] > 0] + [
+        pr_tests[new] / baseline_tests[old] for new, old in moved_pairs if baseline_tests[old] > 0
+    ]
     median_ratio = float(statistics.median(per_test)) if per_test else None
     coverage = len(set(baseline_tests) & set(pr_tests)) / len(baseline_tests) if baseline_tests else None
     slower = ratio is not None and ratio > 1 + ratio_threshold and delta > delta_seconds
@@ -1118,6 +1145,8 @@ def verify_durations(
         ),
         "baseline_sum_seconds": baseline_sum,
         "pr_sum_seconds": pr_sum,
+        "new_test_excess_seconds": new_excess,
+        "effective_sum_seconds": effective_sum,
         "delta_seconds": delta,
         "sum_ratio": ratio,
         "median_test_ratio": median_ratio,
@@ -1235,12 +1264,13 @@ def verify_run(baseline_dir: Path, run_dir: Path, base_ids_path: Path, head_ids_
     if not base_ids or not head_ids:
         return {"verdict": "rejected", "reason": "the base or head fast-tier id list is empty"}
     try:
-        pr_tests, factor, best, normalizer = normalized_pr_samples(run_dir, baseline)
+        pr_tests, factor, best, normalizer, normalizer_reason = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
     report = verify_durations(baseline_tests, pr_tests, base_ids=base_ids, head_ids=head_ids)
     report["speed_factor"] = factor
     report["normalizer"] = normalizer
+    report["normalizer_reason"] = normalizer_reason
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
     return report
@@ -1270,11 +1300,13 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         "| --- | --- |",
         f"| Baseline summed time over shared tests (normalized) | {fmt(report['baseline_sum_seconds'], '.1f')} s |",
         f"| PR summed time over shared tests (normalized) | {fmt(report['pr_sum_seconds'], '.1f')} s |",
+        f"| Added-test time over the 0.5 s allowance | {fmt(report.get('new_test_excess_seconds'), '.1f')} s |",
         f"| Delta | {fmt(report['delta_seconds'], '+.1f')} s |",
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",
         f"| Runner speed factor ({report.get('normalizer', 'calibration')}) | {fmt(report['speed_factor'], '.3f')} |",
+        f"| Normalizer reason | {report.get('normalizer_reason', 'n/a')} |",
         f"| Pytest collection time (max) | {fmt(report['collection_max_seconds'], '.1f')} s |",
         "",
     ]

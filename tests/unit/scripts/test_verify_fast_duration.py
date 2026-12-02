@@ -590,27 +590,60 @@ def test_a_run_without_measurement_provenance_adds_no_note(tmp_path: Path) -> No
     assert "attempt" not in summary.read_text(encoding="utf-8").lower()
 
 
-def test_a_module_rename_is_paired_and_neither_added_nor_removed() -> None:
-    base = {"tests/old/test_a.py::TestA::test_x[1]": 1.0, "tests/other.py::test_keep": 1.0}
+def test_a_moved_test_is_charged_against_the_old_ids_baseline() -> None:
+    base = {"tests/old/test_a.py::TestA::test_x[1]": 0.1, "tests/other.py::test_keep": 1.0}
     head_ids = {"tests/new/test_a.py::TestA::test_x[1]", "tests/other.py::test_keep"}
-    pr = {**base, "tests/new/test_a.py::TestA::test_x[1]": 9.0}
+    pr = {"tests/new/test_a.py::TestA::test_x[1]": 9.0, "tests/other.py::test_keep": 1.0}
 
     report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids)
 
     assert report["added_test_count"] == 0
     assert report["removed_test_count"] == 0
     assert report["moved_test_count"] == 1
-    assert report["net_added_seconds"] == 0.0
+    assert report["baseline_sum_seconds"] == pytest.approx(1.1)
+    assert report["pr_sum_seconds"] == pytest.approx(10.0)
+    assert report["sum_ratio"] == pytest.approx(10.0 / 1.1)
+
+
+def test_a_slow_moved_test_blocks_through_the_ratio_rule() -> None:
+    base = {"tests/old/test_a.py::test_x": 1.0, **ids(100, 3.0)}
+    head_ids = {"tests/new/test_a.py::test_x", *ids(100, 3.0)}
+    pr = {"tests/new/test_a.py::test_x": 700.0, **ids(100, 3.0)}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids)
+
+    assert report["verdict"] == "would-block"
+
+
+def test_pairing_requires_the_same_file_name_and_the_same_test_name() -> None:
+    base_ids = {"tests/a/test_x.py::test_basic", "tests/a/test_y.py::test_other"}
+    head_ids = {"tests/b/test_z.py::test_basic", "tests/b/test_y.py::test_basic"}
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids)
+
+    assert pairs == []
+    assert len(added) == 2
+    assert len(removed) == 2
+
+
+def test_a_moved_directory_pairs_on_file_name_and_test_name() -> None:
+    base_ids = {"tests/a/test_x.py::test_basic"}
+    head_ids = {"tests/b/test_x.py::test_basic"}
+
+    assert baseline.split_added_removed(base_ids, head_ids) == (
+        [],
+        [],
+        [("tests/b/test_x.py::test_basic", "tests/a/test_x.py::test_basic")],
+    )
 
 
 def test_pairing_is_one_to_one() -> None:
-    base_ids = {"tests/a.py::test_x"}
-    head_ids = {"tests/b.py::test_x", "tests/c.py::test_x"}
-    added, removed, moved = baseline.split_added_removed(base_ids, head_ids)
+    base_ids = {"tests/a/test_m.py::test_x"}
+    head_ids = {"tests/b/test_m.py::test_x", "tests/c/test_m.py::test_x"}
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids)
 
     assert len(added) == 1
     assert removed == []
-    assert moved == 1
+    assert len(pairs) == 1
 
 
 def test_parametrization_growth_counts_as_added() -> None:
@@ -673,16 +706,26 @@ def test_a_test_added_by_another_pull_request_is_not_charged() -> None:
     assert report["bucket_would_block"] is False
 
 
-def test_added_tests_do_not_enter_the_ratio_rule() -> None:
-    base = {"tests/a.py::test_keep": 100.0}
+def test_a_large_added_test_can_block_through_the_ratio_rule() -> None:
+    base = {"tests/a.py::test_keep": 1000.0}
     pr = {**base, "tests/new.py::test_big": 5000.0}
 
     report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
 
+    assert report["verdict"] == "would-block"
+    assert report["ratio_rule_fired"] is True
+    assert report["new_test_excess_seconds"] == pytest.approx(4999.5)
+    assert report["sum_ratio"] == pytest.approx(5999.5 / 1000.0)
+
+
+def test_added_tests_within_the_per_test_allowance_do_not_move_the_ratio() -> None:
+    base = {"tests/a.py::test_keep": 1000.0}
+    pr = {**base, **{f"tests/new.py::test_{index}": 0.5 for index in range(1000)}}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
+
+    assert report["new_test_excess_seconds"] == 0.0
     assert report["verdict"] == "pass"
-    assert report["sum_ratio"] == pytest.approx(1.0)
-    for removed in ("projected_sum_seconds", "over_ceiling", "ceiling_seconds", "new_test_excess_seconds"):
-        assert removed not in report
 
 
 @pytest.mark.parametrize(
@@ -764,13 +807,13 @@ def test_the_collection_normalizer_replaces_the_calibration_factor_when_the_base
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["reference_collection_seconds"] = 8.0
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "slow", cases(50, 4.0), best_seconds=0.1, collection_max=16.0)
+    run = write_run(tmp_path, "slow", cases(50, 2.2), best_seconds=0.1, collection_max=8.8)
 
     report = verify_files(baseline_dir, run)
 
     assert report["normalizer"] == "collection"
-    assert report["speed_factor"] == pytest.approx(0.5)
-    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["speed_factor"] == pytest.approx(8.0 / 8.8)
+    assert report["sum_ratio"] == pytest.approx(2.2 * 8.0 / 8.8 / 2.0)
 
 
 def test_the_calibration_factor_is_kept_without_a_reference_collection_time(tmp_path: Path) -> None:
@@ -781,3 +824,33 @@ def test_the_calibration_factor_is_kept_without_a_reference_collection_time(tmp_
 
     assert report["normalizer"] == "calibration"
     assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
+
+
+def test_a_collection_time_far_from_the_reference_falls_back_to_calibration(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["reference_collection_seconds"] = 8.0
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "inflated", cases(50, 4.0), best_seconds=0.25, collection_max=16.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["normalizer"] == "calibration"
+    assert report["speed_factor"] == pytest.approx(2.0)
+    assert "20%" in str(report["normalizer_reason"])
+    assert "Normalizer reason" in baseline.verify_markdown(report)
+
+
+def test_a_collection_time_within_tolerance_uses_the_collection_factor(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["reference_collection_seconds"] = 8.0
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "close", cases(50, 2.0), best_seconds=0.1, collection_max=9.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["normalizer"] == "collection"
+    assert report["speed_factor"] == pytest.approx(8.0 / 9.0)

@@ -72,7 +72,13 @@ def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_the_matching_
     collect_run = next(step["run"] for step in collect["steps"] if "HEAD^1" in step.get("run", ""))
     assert 'collect "$out/head-ids.txt"' in collect_run
     assert 'collect "$out/base-ids.txt"' in collect_run
-    assert collect_run.index("head-ids.txt") < collect_run.index("HEAD^1") < collect_run.index("base-ids.txt")
+    assert "git worktree add --detach" in collect_run
+    assert "git checkout" not in collect_run
+    base_at = collect_run.index('collect "$out/base-ids.txt"')
+    assert collect_run.index("HEAD^1") < collect_run.index("uv sync") < base_at
+    head_sync = collect_run.index("uv sync", base_at)
+    assert base_at < head_sync < collect_run.index('collect "$out/head-ids.txt"')
+    assert not any("uv sync" in step.get("run", "") for step in collect["steps"] if step.get("run") != collect_run)
     assert "fast and not (slow or stress or resource_heavy or live_integration)" in collect_run
     checkout = next(step for step in collect["steps"] if "checkout" in step.get("uses", ""))
     assert checkout["with"]["fetch-depth"] == 2

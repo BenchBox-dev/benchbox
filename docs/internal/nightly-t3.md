@@ -87,20 +87,27 @@ committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
 **both** the summed ratio over shared tests exceeds **1.30** and the increase
 exceeds **360 seconds**. The metric is summed normalized test time, not job
 wall time or queue delay. When the baseline manifest records
-`reference_collection_seconds`, PR samples are normalized by that value divided
-by the run's pytest collection time; otherwise the runner calibration factor
-applies.
+`reference_collection_seconds` and the run's pytest collection time is within
+20% of it, PR samples are normalized by that value divided by the run's
+collection time. Otherwise the runner calibration factor applies, and the report
+records why. The 20% bound keeps a PR from lowering the factor by slowing its
+own collection.
 
 Which tests a PR added is decided by base versus head, not by the committed
-baseline. The `collect-fast-tier-base-ids` job collects the fast IDs at the pull
-request merge commit (head) and at its first parent (base) and uploads both as
-`fast-tier-base-ids-<pr>-<sha>`. Added is head minus base and removed is base
-minus head. An added and a removed ID with the same name after the first `::`
-are paired one-to-one as a move and count as neither. Tests merged by other pull
-requests since the last baseline refresh are present in base, so they are never
-charged to this PR. Added tests take their time from the PR JUnit; an added ID
-with no JUnit record is listed and charged 0 s. Added tests do not enter the
-ratio rule.
+baseline. The `collect-fast-tier-base-ids` job collects the fast IDs first at the pull
+request's first parent (base) from a clean `git worktree add --detach` checkout
+with its own `uv sync`, before any PR test code is imported, then at the merge
+commit (head) in the main checkout, and uploads both as
+`fast-tier-base-ids-<pr>-<sha>`. It runs beside the test jobs, off the critical
+path. Added is head minus base and removed is base minus head. An added and a
+removed ID with the same test file name and the same name after the first `::`
+are paired one-to-one as a move and count as neither added nor removed; a moved
+test is compared as a shared test, its PR time against the baseline time of the
+old ID. Tests merged by other pull requests since the last baseline refresh are
+present in base, so they are never charged to this PR. Added tests take their
+time from the PR JUnit; an added ID with no JUnit record is listed and charged
+0 s. Added-test time above 0.5 normalized seconds per ID enters the effective
+sum of the ratio rule, so a large added test can block through that rule.
 
 Two report-only rules cover added tests and never change the job outcome: the
 per-test bucket (an added fast test over 1.0 normalized seconds would block;

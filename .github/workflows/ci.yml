@@ -2394,9 +2394,6 @@ jobs:
         with:
           enable-cache: false
 
-      - name: Install dependencies
-        run: uv sync --group dev
-
       - name: Collect the fast tier at the merge commit and at its first parent
         shell: bash
         run: |
@@ -2409,9 +2406,11 @@ jobs:
               | grep -E "^tests/.*::" | sort -u > "$1"
             wc -l "$1"
           }
+          base_tree="$RUNNER_TEMP/fast-tier-base-tree"
+          git worktree add --detach "$base_tree" HEAD^1
+          (cd "$base_tree" && uv sync --group dev && collect "$out/base-ids.txt")
+          uv sync --group dev
           collect "$out/head-ids.txt"
-          git checkout --detach --quiet HEAD^1
-          collect "$out/base-ids.txt"
 
       - name: Upload the collected ids
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
