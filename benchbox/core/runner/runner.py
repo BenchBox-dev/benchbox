@@ -88,6 +88,7 @@ from benchbox.utils.dialect_utils import (
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.printing import emit
+from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
@@ -1791,7 +1792,10 @@ def run_benchmark_lifecycle(
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
             run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
-            run_query_backend_context(resolve_bound_backend(benchmark, benchmark_config.options)),
+            run_query_backend_context(
+                resolve_bound_backend(benchmark, benchmark_config.options),
+                lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
+            ),
         ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,

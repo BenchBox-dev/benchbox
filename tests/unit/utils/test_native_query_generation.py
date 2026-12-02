@@ -704,20 +704,64 @@ def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> 
     assert any("undetermined" in err for err in vr.errors)
 
 
-@pytest.mark.parametrize(("query", "scale"), [("46", 1.0), ("16", 10.0), ("73", 10.0)])
-def test_wrapped_native_tpcds_draws_are_not_checked_against_dsqgen_counts(query: str, scale: float) -> None:
-    from benchbox.core.validation.stream_checks import decide_row_count, run_query_backend_context
+def _tpcds_reference_count(query: str) -> int:
+    from benchbox.core.expected_results.row_count_references import load_row_count_reference
 
-    with run_query_backend_context(BoundDatagenBackend("native", "1.0.0")):
-        native = decide_row_count("tpcds", query, 1, scale)
-        unaffected = decide_row_count("tpcds", "1", 1, scale)
-    with run_query_backend_context(BoundDatagenBackend("legacy", None)):
-        legacy = decide_row_count("tpcds", query, 1, scale)
+    return load_row_count_reference("tpcds", 1.0).streams[0].row_counts[query]
 
-    assert native.is_valid is True
-    assert "wraps the parameter list" in (native.warning_message or "")
-    assert "wraps the parameter list" not in (unaffected.warning_message or "")
-    assert "wraps the parameter list" not in (legacy.warning_message or "")
+
+def _decide_at_sf1(query: str, rows: int, backend: BoundDatagenBackend, wrapped: list[dict[str, Any]] | None = None):
+    from benchbox.core.validation.stream_checks import (
+        QueryGeneration,
+        decide_row_count,
+        run_query_backend_context,
+    )
+
+    generation = QueryGeneration(seed=1001, streams_index=0)
+    with run_query_backend_context(backend, lambda: wrapped or []):
+        return decide_row_count(
+            "tpcds",
+            query,
+            rows,
+            1.0,
+            generation=generation,
+        )
+
+
+def test_verified_native_version_is_checked_exactly_against_the_references() -> None:
+    expected = _tpcds_reference_count("9")
+    result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("native", "0.1.0"))
+    assert result.is_valid is False
+    assert result.expected_row_count == expected
+
+
+def test_a_recorded_wrap_is_skipped_and_other_queries_stay_checked() -> None:
+    wrapped = [{"query": "46", "scale_factor": 1.0, "seed": 1001, "stream": 0}]
+    backend = BoundDatagenBackend("native", "0.1.0")
+    skipped = _decide_at_sf1("46", 1, backend, wrapped)
+    assert skipped.is_valid is True
+    assert "wrapped the parameter list" in (skipped.warning_message or "")
+    assert "wrapped the parameter list" not in (_decide_at_sf1("9", 1, backend, wrapped).warning_message or "")
+    assert "wrapped the parameter list" not in (_decide_at_sf1("46", 1, backend, []).warning_message or "")
+    other_seed = [{"query": "46", "scale_factor": 1.0, "seed": 7, "stream": 0}]
+    assert "wrapped the parameter list" not in (_decide_at_sf1("46", 1, backend, other_seed).warning_message or "")
+
+
+@pytest.mark.parametrize("version", ["0.2.0", None])
+def test_an_unverified_native_version_gets_no_reference(version: str | None) -> None:
+    expected = _tpcds_reference_count("9")
+    result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("native", version))
+    assert result.is_valid is True
+    assert result.expected_row_count is None
+    assert "corpus replay verified" in (result.warning_message or "")
+
+
+def test_legacy_runs_are_checked_as_before() -> None:
+    expected = _tpcds_reference_count("9")
+    wrapped = [{"query": "9", "scale_factor": 1.0, "seed": 1001, "stream": 0}]
+    result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("legacy", None), wrapped)
+    assert result.is_valid is False
+    assert result.expected_row_count == expected
 
 
 def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -> None:

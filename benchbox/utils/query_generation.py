@@ -8,18 +8,6 @@ from benchbox.utils.native_datagen import DatagenBackendBinding
 
 QUERY_GENERATOR_KEY = "query_generator"
 
-NATIVE_WRAPPED_TPCDS_QUERIES: frozenset[tuple[str, float]] = frozenset(
-    {
-        ("16", 10.0),
-        ("27", 10.0),
-        ("27a", 10.0),
-        ("34", 10.0),
-        ("36", 10.0),
-        ("46", 1.0),
-        ("73", 10.0),
-    }
-)
-
 
 class NativeQueryProvenance:
     def __init__(self, version: str) -> None:

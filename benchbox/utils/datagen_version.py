@@ -17,6 +17,8 @@ VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = M
     }
 )
 
+VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0"})
+
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
 _CURRENT_PARQUET_WRITERS = frozenset({PARQUET_WRITER, PARTITIONED_PARQUET_WRITER})
