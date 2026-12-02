@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import select
@@ -12,11 +11,11 @@ import struct
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from string import Template
 
-CONTEXT = "cloud-handoff"
+REPORT_REF = "refs/heads/cloud-handoff/{sha}"
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
 CLONE_ROOT_ENV = "BENCHBOX_CLOUD_HANDOFF_DIR"
 DEFAULT_CLONE_ROOT = Path.home() / ".cache" / "benchbox" / "cloud-handoff"
@@ -36,8 +35,10 @@ class HandoffError(Exception):
     pass
 
 
-def _run(cmd: Sequence[str], cwd: Path | None = None) -> str:
-    proc = subprocess.run(list(cmd), cwd=cwd, capture_output=True, text=True, check=False)
+def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
+    proc = subprocess.run(
+        list(cmd), cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
     if proc.returncode != 0:
         raise HandoffError(f"{' '.join(cmd[:3])} failed: {(proc.stderr or proc.stdout).strip()}")
     return proc.stdout.strip()
@@ -76,32 +77,31 @@ def trust_prompt_shown(output: str) -> bool:
     return TRUST_PROMPT in re.sub(r"\s+", "", ANSI.sub("", output))
 
 
-def latest_status(statuses: Sequence[Mapping[str, object]]) -> Mapping[str, object] | None:
-    ours = [status for status in statuses if status.get("context") == CONTEXT]
-    return max(ours, key=lambda status: (str(status.get("created_at") or ""), int(status.get("id") or 0)), default=None)
+def parse_report(message: str) -> tuple[str, str]:
+    first = message.strip().splitlines()[0] if message.strip() else ""
+    state, _, description = first.partition(":")
+    if state.strip() not in (*FINAL_STATES, "pending"):
+        return "error", f"unreadable report: {first[:200]!r}"
+    return state.strip(), description.strip()
 
 
-def final_exit(status: Mapping[str, object] | None) -> int | None:
-    if status is None:
+def final_exit(state: str) -> int | None:
+    return FINAL_STATES.get(state)
+
+
+def push_report(sha: str, message: str) -> None:
+    empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
+    commit = _run(["git", "commit-tree", empty_tree, "-m", message])
+    _run(["git", "push", "--quiet", "--no-verify", "--force", "origin", f"{commit}:{REPORT_REF.format(sha=sha)}"])
+
+
+def read_report(sha: str) -> tuple[str, str] | None:
+    ref = REPORT_REF.format(sha=sha)
+    listed = _run(["git", "ls-remote", "origin", ref]).split()
+    if not listed:
         return None
-    return FINAL_STATES.get(str(status.get("state")))
-
-
-def session_link(statuses: Sequence[Mapping[str, object]]) -> str:
-    links = [
-        str(status["target_url"])
-        for status in statuses
-        if status.get("context") == CONTEXT and status.get("target_url")
-    ]
-    return links[0] if links else ""
-
-
-def post_status(repo: str, sha: str, state: str, description: str, target_url: str = "") -> None:
-    cmd = ["gh", "api", "-X", "POST", f"repos/{repo}/statuses/{sha}", "-f", f"context={CONTEXT}"]
-    cmd += ["-f", f"state={state}", "-f", f"description={description[:140]}"]
-    if target_url:
-        cmd += ["-f", f"target_url={target_url}"]
-    _run(cmd)
+    _run(["git", "fetch", "--quiet", "--no-tags", "origin", ref])
+    return listed[0], _run(["git", "log", "-1", "--format=%B", "FETCH_HEAD"])
 
 
 def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
@@ -199,7 +199,7 @@ def start(dry_run: bool) -> int:
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
     session = create_session(prompt, clone)
     url = f"https://claude.ai/code/{session}"
-    post_status(repo, sha, "pending", "cloud session started", url)
+    push_report(sha, f"pending: cloud session started\n\nSession: {url}")
     print(f"cloud-handoff: session {session} {url}")
     print(f"cloud-handoff: wait with: make cloud-handoff-wait SHA={sha}")
     return 0
@@ -208,27 +208,30 @@ def start(dry_run: bool) -> int:
 def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
     if not SHA.fullmatch(sha):
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
-    repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     deadline = time.monotonic() + timeout_minutes * 60
-    last: Mapping[str, object] | None = None
+    seen = ""
     link = ""
     while True:
         try:
-            statuses = json.loads(_run(["gh", "api", f"repos/{repo}/commits/{sha}/statuses?per_page=100"]))
+            report = read_report(sha)
         except HandoffError as exc:
-            print(f"cloud-handoff: status read failed, retrying: {exc}", file=sys.stderr, flush=True)
-            statuses = []
-        link = session_link(statuses) or link
-        current = latest_status(statuses)
-        if current is not None and (last is None or current.get("id") != last.get("id")):
-            print(f"cloud-handoff: {current.get('state')}: {current.get('description')}", flush=True)
-            last = current
-        code = final_exit(current)
-        if code is not None:
-            return code
+            print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
+            report = None
+        if report is not None and report[0] != seen:
+            seen, message = report
+            link = link or next(
+                (line.split(":", 1)[1].strip() for line in message.splitlines() if line.startswith("Session:")), ""
+            )
+            state, description = parse_report(message)
+            print(f"cloud-handoff: {state}: {description}", flush=True)
+            code = final_exit(state)
+            if code is not None:
+                print(message)
+                _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
+                return code
         if time.monotonic() >= deadline:
             print(
-                f"cloud-handoff: stalled: no final status after {timeout_minutes:g} minutes; open {link or 'the session'}"
+                f"cloud-handoff: stalled: no final report after {timeout_minutes:g} minutes; open {link or 'the session'}"
             )
             return STALLED_EXIT
         time.sleep(interval_seconds)

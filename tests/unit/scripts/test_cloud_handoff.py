@@ -66,41 +66,85 @@ def test_feature_branch_with_clean_tree_is_publishable() -> None:
     handoff.check_publishable("ci/fast-gate-own-tests", "")
 
 
-def test_latest_handoff_status_ignores_other_contexts_and_older_states() -> None:
-    statuses = [
-        {"id": 3, "context": "oracle-verdict", "state": "failure", "created_at": "2026-12-02T03:00:00Z"},
-        {"id": 2, "context": "cloud-handoff", "state": "failure", "created_at": "2026-12-02T02:00:00Z"},
-        {"id": 1, "context": "cloud-handoff", "state": "pending", "created_at": "2026-12-02T01:00:00Z"},
-    ]
-    latest = handoff.latest_status(statuses)
-    assert latest is not None and latest["id"] == 2
-    assert handoff.final_exit(latest) == 1
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("pending: preflight running", ("pending", "preflight running")),
+        ("success: PR #4600 opened\n\nHEAD abc", ("success", "PR #4600 opened")),
+        ("failure: preflight: 1 test failed", ("failure", "preflight: 1 test failed")),
+        ("done, see above", ("error", "unreadable report: 'done, see above'")),
+        ("", ("error", "unreadable report: ''")),
+    ],
+)
+def test_report_first_line_gives_state_and_description(message: str, expected: tuple[str, str]) -> None:
+    assert handoff.parse_report(message) == expected
 
 
 @pytest.mark.parametrize(("state", "code"), [("pending", None), ("success", 0), ("failure", 1), ("error", 1)])
 def test_only_final_states_end_the_wait(state: str, code: int | None) -> None:
-    assert handoff.final_exit({"context": "cloud-handoff", "state": state}) == code
+    assert handoff.final_exit(state) == code
 
 
-def test_no_status_yet_keeps_waiting() -> None:
-    assert handoff.final_exit(handoff.latest_status([])) is None
-
-
-def test_prompt_names_the_exact_commit_and_status_endpoint() -> None:
+def test_prompt_names_the_exact_commit_and_report_branch() -> None:
     prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
-    assert f"repos/BenchBox-dev/benchbox/statuses/{SHA}" in prompt
+    assert f"refs/heads/cloud-handoff/{SHA}" in prompt
     assert "git checkout -B ci/fast-gate-own-tests origin/ci/fast-gate-own-tests" in prompt
-    assert "$" not in prompt
+    assert '"$(git commit-tree "$(git hash-object -t tree --stdin </dev/null)"' in prompt
+    assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
 
 
-def _repo(tmp_path: Path) -> Path:
-    def git(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
 
-    git("init", "--quiet", "--initial-branch", "fix/example")
-    git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "--quiet", "--allow-empty", "-m", "init")
-    git("remote", "add", "origin", "https://github.com/acme/widgets.git")
-    return tmp_path
+
+def _repo(tmp_path: Path, origin: str = "https://github.com/acme/widgets.git") -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "--quiet", "--initial-branch", "fix/example")
+    _git(repo, "config", "user.name", "T")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "init")
+    _git(repo, "remote", "add", "origin", origin)
+    return repo
+
+
+def _with_bare_origin(tmp_path: Path) -> Path:
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(origin))
+    return _repo(tmp_path, str(origin))
+
+
+def test_wait_returns_the_final_report_and_removes_its_branch(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: preflight: 1 test failed\n\nFAILED tests/unit/test_x.py::test_y")
+
+    code = handoff.wait(SHA, timeout_minutes=1, interval_seconds=0)
+
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "cloud-handoff: failure: preflight: 1 test failed" in out
+    assert "FAILED tests/unit/test_x.py::test_y" in out
+    assert _git(repo, "ls-remote", "origin", f"refs/heads/cloud-handoff/{SHA}") == ""
+
+
+def test_wait_reports_a_stall_with_the_session_link(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "pending: cloud session started\n\nSession: https://claude.ai/code/session_01AB")
+
+    code = handoff.wait(SHA, timeout_minutes=0, interval_seconds=0)
+
+    assert code == handoff.STALLED_EXIT
+    out = capsys.readouterr().out
+    assert "stalled" in out and "https://claude.ai/code/session_01AB" in out
 
 
 def _start(repo: Path) -> subprocess.CompletedProcess[str]:
@@ -115,14 +159,13 @@ def _start(repo: Path) -> subprocess.CompletedProcess[str]:
 
 def test_dry_run_prints_the_prompt_for_the_current_commit(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", check=True
-    ).stdout.strip()
+    head = _git(repo, "rev-parse", "HEAD")
 
     result = _start(repo)
 
     assert result.returncode == 0, result.stderr
-    assert f"repos/acme/widgets/statuses/{head}" in result.stdout
+    assert f"refs/heads/cloud-handoff/{head}" in result.stdout
+    assert "branch fix/example of acme/widgets" in result.stdout
 
 
 def test_dry_run_refuses_uncommitted_work(tmp_path: Path) -> None:
