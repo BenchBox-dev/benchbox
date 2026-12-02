@@ -56951,7 +56951,7 @@
       "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
-        "tpcdi-first-publication-20261121"
+        "tpcdi-34-explorer-display-20261120"
       ],
       "priority": "medium",
       "status": "open",
