@@ -20,7 +20,7 @@ MIT_INSTRUCTION = (
     "TPC caveats and limitations"
 )
 DECISIONS_SHA256 = "e1a09a4e668fe9c66461b270c021f9f19627308c42ffd811bc06545afcdf9de5"
-LATER_DECISIONS_SHA256 = "de579016eadee5fd5164d33ba705037dd56ebbb85a4b9da1cc24c908f81aaee9"
+LATER_DECISIONS_SHA256 = "adafbb6f41747e89e9e721d9e9e385478d875cd6ba1255ba7b241e57bb6b74c0"
 RESULT_LABEL = "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
 APPENDIX_SHARED_COPY = {
     "AppendixA/tpcdi_audit.sql": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
