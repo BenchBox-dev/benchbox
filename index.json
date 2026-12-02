@@ -31686,8 +31686,7 @@
     "datagen-upstream-contributions-followup": {
       "claim": null,
       "needs": [
-        "datagen-decision-upstream-gap-policy",
-        "datagen-lib-review-gate-and-publishing-setup"
+        "datagen-decision-upstream-gap-policy"
       ],
       "priority": "medium",
       "status": "open",
