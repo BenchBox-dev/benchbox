@@ -30892,14 +30892,19 @@
       "title": "Revise the datagen ADR to make a BenchBox-owned Rust generation library the target, and rebuild the datagen item set around it"
     },
     "datagen-bb-tpc-refresh-and-subscale-wiring": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T10:55:13Z",
+        "generation": "e64d697bf4d14b2292fa7af15253c578",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-benchbox-integration",
         "datagen-lib-tpcds-fractional-and-refresh",
         "datagen-lib-query-integration"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Route BenchBox TPC-DS sub-scale data and TPC-H refresh sets through benchbox-datagen, with TPC-DS and pin-bump parity CI"
     },
     "datagen-bb-tpcds-refresh-wiring": {
