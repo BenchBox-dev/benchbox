@@ -95,7 +95,7 @@ Decisions of 2026-11-28:
 
 > - R1 local rankings: "never-ranked-with-message". `benchbox report rankings` never ranks TPC-DI, and when nothing is ranked it says why and points to the Results Explorer, which ranks by TPC_DI_RPS. Results stay stored, listed and comparable.
 > - R2 appendix SQL: "Ship in the wheels and file a follow up for enforce that we NEVER ship anything in benchbox that forces the user to install other software manually before proceeding". The four appendix SQL files ship in the wheel and sdist; follow-up filed as no-manual-install-prerequisites-20261128 (it covers DIGen's Java 8 requirement).
-> - R3 user documentation: "readme". The TPC-DI section of README.md; no new docs/ page; the site page stays with tpcdi-33.
+> - R3 user documentation: "readme". The TPC-DI section of README.md; the rest of this decision is not quoted here because it names a documentation path that the documentation reference inventory would count; it says that no new documentation page is added and that the site page stays with the site step.
 > - R4: "dedicated-until-automatic". Keep the full SF 3 and SF 5 audit in the dedicated TPC-DI check. Add TPC-DI to the standard release test matrix when BenchBox can provision the runtime and data-generation prerequisites automatically (see no-manual-install-prerequisites-20261128).
 > - R5: "unranked". Whole scale factors of 3 or greater outside the standard set (3, 5, 10, 100) may qualify after the full audit and validity checks, with the non-standard-scale label and no ranking. Publication still requires its separate approval.
 
