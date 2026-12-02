@@ -28,6 +28,9 @@ class TPCDS(BaseBenchmark):
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._initialize_benchmark_implementation(TPCDSBenchmark, scale_factor, output_dir, **kwargs)
+        default_binding = self._impl.__dict__.get("datagen_binding")
+        if default_binding is not None:
+            self.datagen_binding = default_binding
 
     def generate_data(self) -> list[Union[str, Path]]:
         return self._impl.generate_data()

@@ -450,3 +450,25 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
 
     assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.1.0")]
     assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.1.0")]
+
+
+def test_ci_parity_jobs_cover_the_verified_scales() -> None:
+    import yaml
+
+    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+
+    def parity_scales(job: str, step_name: str) -> set[float]:
+        (step,) = [step for step in jobs[job]["steps"] if step.get("name") == step_name]
+        return {float(value) for value in step["env"]["BENCHBOX_NATIVE_PARITY_SCALES"].split(",")}
+
+    verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
+    per_pr = parity_scales("native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen")
+    assert per_pr == {scale for scale in verified if scale <= 1.0}
+    pin = parity_scales(
+        "native-datagen-pin-parity", "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests"
+    )
+    assert 10.0 in pin and pin <= verified
+    assert max(verified) in pin

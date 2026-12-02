@@ -22,6 +22,7 @@ from benchbox.core.tpch.maintenance_test import TPCHMaintenanceTest
 from benchbox.core.tpch.queries import TPCHQueries
 from benchbox.core.tpch.schema import TABLES
 from benchbox.core.tpch.streams import TPCHStreams
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 
 TPCH_ANSWER_SET_SCALE_FACTOR = 1.0
 
@@ -227,6 +228,8 @@ class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         )
         self.tables: dict[str, Path | list[Path]] = {}
+        if type(self) is TPCHBenchmark:
+            bind_default_datagen_backend(self, "tpch")
 
         self.streams_manager: TPCHStreams | None = None
 

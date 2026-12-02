@@ -24,6 +24,9 @@ class TPCH(BaseBenchmark):
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._initialize_benchmark_implementation(TPCHBenchmark, scale_factor, output_dir, **kwargs)
+        default_binding = self._impl.__dict__.get("datagen_binding")
+        if default_binding is not None:
+            self.datagen_binding = default_binding
 
         self.compliance_class = getattr(self._impl, "compliance_class", None)
 

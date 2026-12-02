@@ -9,9 +9,11 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
     DatagenBackendError,
+    get_default_datagen_backend,
     manifest_backend_name,
     require_legacy_for_official,
     resolve_bound_backend,
+    resolve_installed_package_version,
     validate_native_scale,
 )
 
@@ -137,9 +139,30 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
                 holder.datagen_binding = bound
 
 
+def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
+    generator = getattr(benchmark, "data_generator", None)
+    backend = get_default_datagen_backend(
+        benchmark_key,
+        scale_factor=getattr(benchmark, "scale_factor", None),
+        official=_has_official_compliance(benchmark),
+        data_organization=getattr(generator, "_data_organization_config", None) is not None,
+        compression=bool(getattr(generator, "should_use_compression", lambda: False)()),
+    )
+    if backend != "native":
+        return
+    benchmark.datagen_binding = BoundDatagenBackend(
+        "native", resolve_installed_package_version(NATIVE_BACKEND_NAME), explicit=False
+    )
+    for component in ("data_generator", "query_manager"):
+        holder = getattr(benchmark, component, None)
+        if holder is not None:
+            holder.datagen_binding = benchmark.datagen_binding
+
+
 __all__ = [
     "DatagenBackendBinding",
     "bind_datagen_backend",
+    "bind_default_datagen_backend",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

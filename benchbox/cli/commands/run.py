@@ -1001,6 +1001,7 @@ def _resolve_run_request(
         official=s.official,
         phases=s.phases_to_run,
         data_organization=s.data_organization_payload is not None,
+        compression=bool(s.compression_cli_set and s.comp_config.enabled),
     )
     _resolve_compression_settings(s)
     _validate_output_dir(s)

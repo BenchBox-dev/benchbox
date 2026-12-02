@@ -509,3 +509,23 @@ def test_cli_run_rejects_unsupported_native_backend() -> None:
     )
     assert result.exit_code == ExitCode.USAGE
     assert "does not support --datagen-backend native" in result.output
+
+
+@pytest.mark.parametrize(
+    ("system", "libc", "expected"),
+    [
+        ("Linux", ("glibc", "2.17"), "legacy"),
+        ("Linux", ("glibc", "2.27"), "legacy"),
+        ("Linux", ("glibc", "2.28"), "native"),
+        ("Linux", ("glibc", "2.39"), "native"),
+        ("Linux", ("", ""), "native"),
+        ("Darwin", ("", ""), "native"),
+    ],
+)
+def test_default_backend_stays_legacy_on_glibc_older_than_the_wheel_baseline(
+    monkeypatch: pytest.MonkeyPatch, system: str, libc: tuple[str, str], expected: str
+) -> None:
+    monkeypatch.setattr(datagen_backend_module.platform, "system", lambda: system)
+    monkeypatch.setattr(datagen_backend_module.platform, "machine", lambda: "x86_64" if system == "Linux" else "arm64")
+    monkeypatch.setattr(datagen_backend_module.platform, "libc_ver", lambda: libc)
+    assert get_default_datagen_backend("tpch") == expected

@@ -45,6 +45,7 @@ class DatagenBackendSelection:
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
+    explicit: bool = True
 
     @property
     def is_native(self) -> bool:
@@ -115,6 +116,7 @@ def get_default_datagen_backend(
     phases: Iterable[str] | None = None,
     official: bool = False,
     data_organization: bool = False,
+    compression: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
 ) -> DatagenBackend:
@@ -124,15 +126,33 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or official or data_organization:
+    if spec is None or official or data_organization or compression:
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
+        return "legacy"
+    if platform_system is None and _glibc_older_than_wheel_baseline():
         return "legacy"
     if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
         return "legacy"
     if spec.legacy_default_phases & {str(phase).strip().lower() for phase in phases or ()}:
         return "legacy"
     return "native"
+
+
+MANYLINUX_WHEEL_GLIBC: tuple[int, int] = (2, 28)
+
+
+def _glibc_older_than_wheel_baseline() -> bool:
+    if platform.system().lower() != "linux":
+        return False
+    libc, version = platform.libc_ver()
+    if libc != "glibc":
+        return False
+    try:
+        major, minor = (int(part) for part in version.split(".")[:2])
+    except ValueError:
+        return False
+    return (major, minor) < MANYLINUX_WHEEL_GLIBC
 
 
 def native_wheel_available(
@@ -273,6 +293,7 @@ def resolve_datagen_backend(
     official: bool = False,
     phases: Iterable[str] | None = None,
     data_organization: bool = False,
+    compression: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -287,6 +308,7 @@ def resolve_datagen_backend(
             phases=phases,
             official=official,
             data_organization=data_organization,
+            compression=compression,
             platform_system=platform_system,
             platform_machine=platform_machine,
         )

@@ -51,6 +51,7 @@ from benchbox.mcp.schemas import (
 )
 from benchbox.mcp.security import LocalPlatformPolicy, PathProvider, resolve_path_provider
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.dependencies import BENCHMARK_LOAD_ERRORS
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.printing import get_quiet_console, silence_output
@@ -520,6 +521,9 @@ def _execute_mcp_run_via_core(
     data_dir = get_benchmark_runs_datagen_path(benchmark, scale_factor, results_dir / "datagen") if data_only else None
     seed_kwargs = _benchmark_seed_kwargs(benchmark, seed)
     compression_enabled, compression_type, compression_level = resolve_configured_compression()
+    default_backend = get_default_datagen_backend(benchmark, scale_factor=scale_factor, phases=phases)
+    if default_backend == "native":
+        compression_enabled, compression_type, compression_level = False, "none", None
     compression_kwargs = {
         "compress_data": compression_enabled,
         "compression_type": compression_type,

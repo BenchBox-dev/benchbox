@@ -76,8 +76,7 @@ def _manifest_files(manifest: dict) -> dict[str, list[dict]]:
 
 def _generate(cls, scale: float, directory: Path, *, native: bool):
     benchmark = cls(scale_factor=scale, output_dir=directory)
-    if native:
-        bind_datagen_backend(benchmark, "native", None)
+    bind_datagen_backend(benchmark, "native" if native else "legacy", None)
     benchmark.generate_data()
     return benchmark
 
