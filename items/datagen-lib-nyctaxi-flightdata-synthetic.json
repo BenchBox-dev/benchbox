@@ -1,10 +1,11 @@
 {
   "acceptance": [
-    "Library generates nyctaxi and flightdata synthetic data deterministically across threads and platforms.",
-    "BenchBox uses the library for every synthetic nyctaxi/flightdata path; a failed nyctaxi download without opt-in fails loudly instead of silently generating synthetic data."
+    "Library generates nyctaxi and flightdata synthetic data deterministically across 1, 4 and default threads and across macOS/Linux (golden SHA-256 and row counts committed, generator version recorded).",
+    "Library PR merged through the hosted review gate and a released version is on PyPI.",
+    "Released-wheel N=3 medians on macOS arm64 and hosted Linux x86_64 meet ADR budgets (owner approves budget rows before measuring)."
   ],
   "context": "Owner decision 2026-12-02 (11): port both; nyctaxi download failure errors unless synthetic is explicitly requested; flightdata below SF 0.1 keeps library synthetic data recorded in the manifest. Needs the review gate for merge.",
-  "description": "## Problem\nnyctaxi (`nyctaxi/downloader.py` `_generate_synthetic_month`) and flightdata (`flightdata/downloader.py`, always below SF 0.1, and `allow_synthetic_fallback`) generate synthetic data in Python with NumPy/`random.Random`.\n\n## Change\nImplement both synthetic generators in the library with the same schemas; BenchBox switches them to the library and makes the nyctaxi synthetic fallback opt-in with a loud error otherwise.\n\n## Guardrails\n- Library repo: no merges until the hosted review gate works.\n- Pass the ADR decision 6 gate (fixed-block RNG, golden SHA-256 and row counts, generator version bump) and the released-wheel budgets before the BenchBox switch.\n- Source: adversarial scope review 2026-12-02 (legacy Python generators outside the plan would otherwise be silently dropped at retirement).",
+  "description": "## Problem\nnyctaxi (`nyctaxi/downloader.py` `_generate_synthetic_month`) and flightdata (`flightdata/downloader.py`: always below SF 0.1, and `allow_synthetic_fallback`) generate synthetic data with Python NumPy/`random.Random`, outside benchbox-datagen.\n\n## Outcome\nThe library generates both synthetic datasets with the same schemas, deterministically across threads and platforms, ready for datagen-bb-nyctaxi-flightdata-native.\n\n## Decision gates\n- If a schema or value distribution cannot match the legacy generator's documented schema, stop and report the column.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "92dd2a34b20c4996b6a95a456931613a",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:20:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a37fc287d86bb16064420ed8192abe84",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
