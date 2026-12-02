@@ -30002,19 +30002,14 @@
       "title": "Use one validation status vocabulary for SQL and DataFrame runs and stop recording 'passed' without evidence"
     },
     "crr-c2-row-count-references-tpc-and-ssb": {
-      "claim": {
-        "expires_at": "2026-12-03T12:58:30Z",
-        "generation": "5ab05fbb4af346979bbfc2fa3cdcb1fe",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-c1-validation-status-vocabulary",
         "crr-v0-reference-reader-and-generator",
         "crr-v2-measured-stream-integrity-checks"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Add row-count references for TPC-H, TPC-DS and SSB at every scale that ranks, per query stream"
     },
     "crr-d1-observed-engine-contract-and-dataframe": {
