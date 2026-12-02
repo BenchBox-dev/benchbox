@@ -36047,7 +36047,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Record the collection normalizer and ceiling state in each fast baseline refresh"
+      "title": "Record CPU model, ceiling state and normalized tier trends in each duration refresh"
     },
     "fast-lane-budget-doc-copy-stale-until-removal-20261028": {
       "claim": null,
