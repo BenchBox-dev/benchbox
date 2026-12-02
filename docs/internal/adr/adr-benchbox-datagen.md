@@ -372,6 +372,23 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `benchbox[native-datagen]`. `--datagen-backend native` fails loudly with
      an actionable message when the extra is missing, the platform has no
      wheel, or the benchmark or scale is not yet implemented.
+   - **Status (2026-12-02): first cutover done for `tpch` and `tpcds`.** Their
+     defaults in `DEFAULT_DATAGEN_BACKENDS` are `native`.
+     `benchbox-datagen==0.1.0` is a required dependency selected by
+     environment markers on the eight published wheels (CPython on macOS
+     arm64/x86_64, Linux x86_64/aarch64 and Windows AMD64/ARM64; musl and glibc
+     share the Linux markers). The `native-datagen` extra is removed. The
+     default is decided from the platform (`NATIVE_WHEEL_PLATFORMS`), the
+     benchmark's scale floor and the requested phases, never from a failed
+     import or generation: a platform without a wheel defaults to `legacy`,
+     and explicit `native` there fails loudly. A TPC-DS run that includes the
+     `maintenance` phase defaults to `legacy` while its refresh sets are not
+     native. Owner decision 2026-12-01: the Linux wall-time-only misses on the
+     hosted runners do not block the cutover, because native is faster than
+     legacy on the same runner class. Native TPC-H differs from `dbgen` for
+     `0.0102 <= SF < 0.0241` (carried supplier patch, `tpcgen-rs` fork commit
+     `12a75b68`, upstream pull request 679) and has a separate cache identity
+     in that range.
    - A benchmark's default moves to `native` only after it passes every gate
      below. At the first cutover `benchbox-datagen` becomes a required
      dependency on every platform with a wheel (environment markers), so the
@@ -387,7 +404,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC runs (`--official`) and provenance guard:** Reject
-     `--official` TPC runs on `native`. While bundled C tools still ship, the
+     `--official` TPC runs on `native`. An `--official` run that does not name
+     a backend resolves to `legacy`, and an explicit `--datagen-backend native`
+     with `--official` is refused. While bundled C tools still ship, the
      error directs the user to `--datagen-backend legacy`; after C toolchain
      retirement (decision 7), the error explains that BenchBox TPC runs are
      TPC-derived and points to the historical release that shipped the C tools.
