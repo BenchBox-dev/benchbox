@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The owner has decided question 1 (second-model panel: adopt, reject or re-defer, with the eval evidence used).",
+    "The owner has decided question 2 (step-back trigger: keep, or a named new trigger), with the expected cost in extra full rounds measured on BenchBox history.",
+    "Any adopted change is merged in Theseus and promoted to BenchBox, or filed as its own item."
+  ],
+  "description": "#### Problem\nMost late review findings in BenchBox are first-round misses: across the 60 pull requests merged as of 2026-12-02T00:37Z (#4477–#4592), 39 of 53 late findings were on code unchanged since the previous review, and 33 of those were later fixed. Two questions decide how Theseus catches them earlier. They are one decision about first-round recall, so they are kept together here.\n\n#### Question 1: a second-model-family panel\nDecide a second-model-family union panel for gate/huge/max reviews, using the eval data. Carried from deferral 1 on theseus-v025-review-convergence-20261107 (owner decision D6, 2026-11-07: defer until the incident evals show whether a second family catches more; voting is rejected).\n\n#### Question 2: when the step-back round fires\nToday a full-scope step-back re-review fires once, when a pull request reaches `protocol.max_finding_rounds` rounds with findings. Other full rounds catch misses only by accident. Evidence from BenchBox's review history (468 pull requests with patch maps, #3925–#4607), counting new findings on files unchanged since the previous review:\n\n| Full-round trigger | Rounds | Findings on unchanged files per round |\n|---|---|---|\n| departure (a file left the PR) | 31 | 0.42 |\n| forced dispute re-review | 29 | 0.52 |\n| missing patch prints | 17 | 0.35 |\n| step-back | 11 | 0.82 |\n\nThe departure rounds caught 12 real first-round misses that had nothing to do with the files that left. In 7 of those 9 rounds no later full round came before merge, so 6 of them (#4012 D6, #4154 D3, #4175 D7, #4311 D7, #4340 D8, #4532 D5; four Medium, two Low) would have merged without the departure-triggered full round. Theseus #128 makes departures scoped (it names the departed files and reviews what still refers to them), which removes that accidental pass. Decide whether the step-back should fire earlier or on another signal (for example after the first follow-up of a large pull request, or once per N changed files) so these misses are caught deliberately.\n",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-02T14:21:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "79200b7ed29a4a42a9068630176f5bc4",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    }
+  ]
+}
