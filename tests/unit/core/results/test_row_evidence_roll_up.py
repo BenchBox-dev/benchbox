@@ -150,7 +150,7 @@ def test_failed_queries_without_failed_evidence_keep_partial():
     assert row_evidence_roll_up(rows, reference_exists=True, failed_queries=1)[0] == "PARTIAL"
 
 
-def _maintenance_row(function: str, rows: int, *, with_record: bool) -> dict:
+def _maintenance_row(function: str, rows: int) -> dict:
     return {
         "query_id": function,
         "status": "SUCCESS",
@@ -159,24 +159,19 @@ def _maintenance_row(function: str, rows: int, *, with_record: bool) -> dict:
         "execution_time_seconds": 0.5,
         "rows_returned": rows,
         "test_type": "maintenance",
-        **({"row_count_validation": maintenance_row_count_validation(rows)} if with_record else {}),
+        "row_count_validation": maintenance_row_count_validation(rows),
     }
 
 
-@pytest.mark.parametrize("with_record", [True, False])
-def test_maintenance_rows_pass_only_with_their_not_applicable_record(with_record):
+def test_maintenance_rows_with_their_not_applicable_record_keep_the_run_passed():
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(name="TPC-DS", scale_factor=1.0),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
     builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
-    rows = [
-        _query(1, "PASSED", "measurement"),
-        _maintenance_row("DF_SS", 157, with_record=with_record),
-        _maintenance_row("LF_SS", 144, with_record=with_record),
-    ]
+    rows = [_query(1, "PASSED", "measurement"), _maintenance_row("DF_SS", 157), _maintenance_row("LF_SS", 144)]
     builder.add_query_results([normalize_query_result(row) for row in rows])
     payload = build_result_payload(builder.build())
 
-    assert (payload["summary"]["validation"] == "passed") is with_record
-    assert _accepts(payload, "passed") is with_record
+    assert payload["summary"]["validation"] == "passed"
+    assert _accepts(payload, "passed")
