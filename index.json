@@ -56412,6 +56412,13 @@
       "status": "open",
       "title": "Theseus review convergence (shipped v0.2.5 to v0.2.10; guidance reader and re-measurement open)"
     },
+    "theseus-validated-additions-release-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Release the Theseus validated_additions review path and lock it in BenchBox"
+    },
     "theseus-wheel-download-asset-api-fallback": {
       "claim": null,
       "needs": [],
