@@ -1822,6 +1822,8 @@ def _validate_compliance_section(
     facts = _corpus_rule.facts_from_result(data)
     outcome = _corpus_rule.derive_outcome(facts)
     refusal = _corpus_rule.public_refusal_for_facts(facts)
+    if refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
+        return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:

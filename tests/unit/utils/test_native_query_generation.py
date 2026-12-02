@@ -724,6 +724,7 @@ def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -
     from benchbox.core.publishing.admission import publish_admission
     from benchbox.core.results.exporter import ResultExporter
     from benchbox.core.results.loader import load_result_file
+    from benchbox.core.results.result_outcome import outcome_for_result
     from benchbox.core.results.submit_classification import result_public_refusal_reason
 
     result = _native_tpcds_result("passed")
@@ -732,3 +733,5 @@ def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -
 
     assert result_public_refusal_reason(reloaded) == "unofficial_nonstandard"
     assert publish_admission(reloaded, "maintainer-run").allowed is False
+    assert outcome_for_result(reloaded).held_reason == "native_query_generator"
+    assert outcome_for_result(reloaded).ranked is False
