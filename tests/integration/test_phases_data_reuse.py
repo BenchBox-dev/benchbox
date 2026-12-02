@@ -95,9 +95,32 @@ class TestPhasesDataReuse:
             compression_type="none",
         )
 
+        import json
+
+        def write_manifest() -> None:
+            customer_path = data_dir / "customer.tbl"
+            customer_path.write_bytes(b"fake data\n")
+            manifest = {
+                "version": 2,
+                "benchmark": "tpch",
+                **current_datagen_stamp("tpch"),
+                "scale_factor": 0.01,
+                "created_at": "2025-01-01T00:00:00",
+                "tables": {
+                    "customer": {
+                        "formats": {
+                            "tbl": [
+                                {"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}
+                            ],
+                        }
+                    },
+                },
+            }
+            (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
         benchmark = get_benchmark_instance(config, mock_system_profile)
         benchmark.output_dir = data_dir
-        benchmark.generate_data = Mock()
+        benchmark.generate_data = Mock(side_effect=write_manifest)
 
         from benchbox.core.runner.runner import _ensure_data_generated
 

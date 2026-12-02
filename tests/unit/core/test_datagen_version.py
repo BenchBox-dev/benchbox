@@ -764,12 +764,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     assert compute_datagen_identity_hash(
         "tpchavoc",
         backend="legacy",
-        scale_factor=1.0,
+        scale_factor=100.0,
     ) != compute_datagen_identity_hash(
         "tpchavoc",
         backend="native",
         backend_version="0.1.0",
-        scale_factor=1.0,
+        scale_factor=100.0,
     )
 
     assert compute_datagen_identity_hash(
@@ -983,7 +983,7 @@ def test_current_pyarrow_writer_identities_are_fresh_for_parquet(writer: str) ->
 
 
 @pytest.mark.parametrize(
-    ("benchmark", "scale_factor"),
+    ("benchmark_name", "scale_factor"),
     [
         ("tpchavoc", 0.01),
         ("read_primitives", 1.0),
@@ -995,12 +995,12 @@ def test_current_pyarrow_writer_identities_are_fresh_for_parquet(writer: str) ->
     ],
 )
 def test_derived_consumers_share_the_identity_of_byte_identical_source_scales(
-    benchmark: str, scale_factor: float
+    benchmark_name: str, scale_factor: float
 ) -> None:
     native = compute_datagen_identity_hash(
-        benchmark, backend="benchbox-datagen", backend_version="0.1.0", scale_factor=scale_factor
+        benchmark_name, backend="benchbox-datagen", backend_version="0.1.0", scale_factor=scale_factor
     )
-    legacy = compute_datagen_identity_hash(benchmark, scale_factor=scale_factor)
+    legacy = compute_datagen_identity_hash(benchmark_name, scale_factor=scale_factor)
     assert native == legacy
 
 

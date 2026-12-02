@@ -83,7 +83,7 @@ def _mcp_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) 
 @pytest.mark.parametrize(
     ("saved_config", "expected_compression"),
     [
-        (None, {"type": "zstd", "level": None}),
+        (None, {"type": "none", "level": None}),
         ("output:\n  compression:\n    enabled: false\n", {"type": "none", "level": None}),
     ],
     ids=["shipped-defaults", "compression-disabled-in-saved-config"],
