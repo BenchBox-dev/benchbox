@@ -40826,10 +40826,15 @@
       "title": "Re-measure the first-CI failure rate four weeks after the preflight receipt landed"
     },
     "measure-runner-demand-github-team-20261126": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T20:32:11Z",
+        "generation": "6c96ae1cc5864090b30a82db7352199e",
+        "renewals": 0,
+        "worker": "joe-tractable-followups"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Measure runner demand and decide on GitHub Team"
     },
     "measurement-workflow-offers-duckdb-sf10-cells-that-cannot-finish-20261119": {
