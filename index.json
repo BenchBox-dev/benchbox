@@ -31549,8 +31549,9 @@
       "needs": [
         "datagen-p3-ssb-cutover",
         "datagen-p3-synthetic-cutover",
-        "datagen-lib-legacy-only-options",
-        "datagen-bb-nyctaxi-flightdata-native"
+        "datagen-bb-legacy-only-options-native",
+        "datagen-bb-nyctaxi-flightdata-native",
+        "datagen-ssb-synthetic-reference-rebaseline"
       ],
       "priority": "low",
       "status": "open",
