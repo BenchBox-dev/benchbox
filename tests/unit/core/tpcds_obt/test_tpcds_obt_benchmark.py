@@ -134,9 +134,37 @@ def test_existing_obt_logs_when_dat_requested_but_parquet_exists(
 
 
 def _write_existing_output(out_dir: Path, manifest: dict[str, Any]) -> None:
+    from benchbox.utils.datagen_version import current_datagen_stamp
+
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "tpcds_sales_returns_obt.parquet").write_text("parquet data\n")
     (out_dir / "tpcds_sales_returns_obt_manifest.json").write_text(json.dumps(manifest))
+    stamp = current_datagen_stamp("tpcds_obt")
+    stamp.setdefault("generator_binary_sha256", "a" * 64)
+    datagen_manifest = {
+        "version": 2,
+        "benchmark": "tpcds_obt",
+        "scale_factor": 1.0,
+        "formats": ["parquet"],
+        "format_preference": ["parquet"],
+        "parquet_writer": "duckdb-copy",
+        "parquet_row_group_size": 122880,
+        "tables": {
+            OBT_TABLE_NAME: {
+                "formats": {
+                    "parquet": [
+                        {
+                            "path": "tpcds_sales_returns_obt.parquet",
+                            "size_bytes": 13,
+                            "row_count": 1,
+                        }
+                    ]
+                }
+            }
+        },
+        **stamp,
+    }
+    (out_dir / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest))
 
 
 def _current_manifest() -> dict[str, Any]:

@@ -65,7 +65,7 @@ def build_tpcdi_evidence(
     validity: Validity,
     *,
     staging_unchanged: bool,
-) -> tuple[dict[str, Any], dict[str, float | int]]:
+) -> tuple[dict[str, Any], dict[str, float | int] | None]:
     counts = manifest["source"]["row_counts"]
     rows = (counts["historical"], counts["incremental_1"], counts["incremental_2"])
     elapsed = tuple(elapsed_seconds(a.completed_mono, b.completed_mono) for a, b in zip(records, records[1:]))
@@ -100,8 +100,12 @@ def build_tpcdi_evidence(
             "tests_ok": tests_ok,
             "failed": [test.test for test in outcome.failures],
             "excluded": list(outcome.excluded_tests),
+            "dvalues_not_stored": list(outcome.dvalues_not_stored),
+            "tests": outcome.as_block()["tests"],
         },
         "visibility": visibility,
         "validity": validity_block,
     }
+    if outcome.failures or not validity.valid:
+        return block, None
     return block, {"th": metric.th, "ti1": metric.ti1, "ti2": metric.ti2, "tpc_di_rps": metric.tpc_di_rps}

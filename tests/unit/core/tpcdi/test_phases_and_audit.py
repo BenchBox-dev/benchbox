@@ -393,7 +393,7 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
 
 
-def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_7(measured_benchmark, tmp_path):
+def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_8(measured_benchmark, tmp_path):
     import jsonschema
 
     benchmark = measured_benchmark
@@ -409,7 +409,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_7(measured_benchmark, 
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.7"
+    assert payload["result_schema_version"] == "2.8"
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {
@@ -431,6 +431,10 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_7(measured_benchmark, 
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
     assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert block["audit"]["tests"] == [
+        {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
+    ]
+    assert block["audit"]["dvalues_not_stored"] == []
     assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
     schema = build_result_bundle_schema()
     jsonschema.validate(payload, schema)
@@ -444,9 +448,9 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_7(measured_benchmark, 
     assert result.validation_status == "NOT_VALIDATED"
     assert legacy_tpcdi_note(result) is None
 
-    payload["version"] = payload["result_schema_version"] = "2.6"
+    payload["version"] = payload["result_schema_version"] = "2.7"
     path.write_text(json.dumps(payload), encoding="utf-8")
-    message = "benchmark.tpcdi requires schema version 2.7 or later"
+    message = "benchmark.tpcdi requires schema version 2.8 or later"
     with pytest.raises(SchemaV2ValidationError, match=message):
         SchemaV2Validator().validate(payload)
     with pytest.raises(ResultLoadError, match=message):
@@ -476,6 +480,7 @@ def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monke
     assert result.validation_status == "FAILED"
     assert result.tpcdi["source"]["staging_unchanged"] is False
     assert result.tpcdi["validity"]["reasons"] == ["DIGen staging changed after loading"]
+    assert result.tpcdi_metrics is None
 
 
 def test_the_audit_visibility_query_failing_makes_the_run_failed(measured_benchmark, monkeypatch):

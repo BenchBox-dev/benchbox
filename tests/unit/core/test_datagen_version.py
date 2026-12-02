@@ -50,14 +50,16 @@ def test_base_constants_hash_fingerprints_spec_files() -> None:
     assert compute_base_constants_hash("tpch") != compute_base_constants_hash("tsbs_devops")
 
 
-def test_base_constants_hash_changes_with_spec_contents(tmp_path, monkeypatch) -> None:
+def test_base_constants_hash_tracks_spec_contents_but_not_checkout_line_endings(tmp_path, monkeypatch) -> None:
     import benchbox.utils.datagen_version as datagen_version
 
     specs = tmp_path / "generator_specs.yaml"
-    specs.write_text("base_row_counts:\n  lineitem: 1\n")
+    specs.write_bytes(b"base_row_counts:\n  lineitem: 1\n")
     monkeypatch.setitem(datagen_version._BENCHMARK_SPECS_FILES, "probe", (str(specs),))
     before = compute_base_constants_hash("probe")
-    specs.write_text("base_row_counts:\n  lineitem: 2\n")
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 1\r\n")
+    assert compute_base_constants_hash("probe") == before
+    specs.write_bytes(b"base_row_counts:\r\n  lineitem: 2\r\n")
     assert compute_base_constants_hash("probe") != before
 
 
@@ -91,8 +93,8 @@ def test_stale_manifest_fails_reuse_validation(tmp_path: Path) -> None:
         scale_factor = 1.0
         options = {}
 
-    valid, _data, found = _validate_manifest_if_present(_Benchmark(), _Config())
-    assert found is True
+    valid, _data, presence = _validate_manifest_if_present(_Benchmark(), _Config())
+    assert presence == "present"
     assert valid is False
 
 
@@ -546,10 +548,10 @@ def test_binary_defect_forces_regeneration_on_reuse_check(generator_binaries, tm
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
 
     _write()
-    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (True, True)
+    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (True, "present")
 
     _write(generator_binary_sha256=DEFECTIVE_DBGEN_SHA256[1])
-    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (False, True)
+    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (False, "present")
 
 
 def test_tpcdi_result_records_generation_seed_from_manifest(tmp_path) -> None:
@@ -662,7 +664,7 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
         scale_factor=1.0,
         formats=["tbl"],
         generator_backend="native",
-        generator_backend_version="4.0.0",
+        generator_backend_version="0.1.0",
     ).to_dict()
     assert "data_generation_identity_hash" not in native_tpch
     assert resolve_manifest_datagen_hash(native_tpch) == resolve_manifest_datagen_hash(legacy_tpch)
@@ -682,7 +684,7 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
         scale_factor=1.0,
         formats=["tbl", "parquet"],
         generator_backend="native",
-        generator_backend_version="4.0.0",
+        generator_backend_version="0.1.0",
         parquet_writer="benchbox-pyarrow-streaming-v2",
         parquet_row_group_size=122880,
     ).to_dict()
@@ -702,7 +704,7 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     assert compute_datagen_identity_hash("tpch", backend="legacy", scale_factor=1.0) == compute_datagen_identity_hash(
         "tpch",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         scale_factor=1.0,
     )
     assert compute_datagen_identity_hash(
@@ -712,8 +714,14 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) == compute_datagen_identity_hash(
         "tpcds",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         scale_factor=1.0,
+    )
+    assert compute_datagen_identity_hash("tpch", backend="legacy", scale_factor=0.015) != compute_datagen_identity_hash(
+        "tpch",
+        backend="native",
+        backend_version="0.1.0",
+        scale_factor=0.015,
     )
 
     assert compute_datagen_identity_hash(
@@ -725,7 +733,7 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) == compute_datagen_identity_hash(
         "tpch",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         parquet_writer="benchbox-pyarrow-streaming-v2",
         parquet_row_group_size=122880,
         scale_factor=1.0,
@@ -749,7 +757,7 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) != compute_datagen_identity_hash(
         "tpch",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         scale_factor=100.0,
     )
 
@@ -760,7 +768,7 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) != compute_datagen_identity_hash(
         "tpchavoc",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         scale_factor=1.0,
     )
 
@@ -771,7 +779,7 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) != compute_datagen_identity_hash(
         "tpcds",
         backend="native",
-        backend_version="4.0.0",
+        backend_version="0.1.0",
         scale_factor=0.1,
     )
 
@@ -793,8 +801,8 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     ) != compute_datagen_identity_hash(
         "tpch",
         backend="native",
-        backend_version="4.0.0",
-        parquet_writer="tpcgen-cli",
+        backend_version="0.1.0",
+        parquet_writer="benchbox-datagen-0",
         scale_factor=1.0,
     )
 
@@ -810,7 +818,7 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     from benchbox.core.schemas import BenchmarkConfig
     from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
-    native_tpc_stamp = current_datagen_stamp("tpch", backend="native", backend_version="4.0.0")
+    native_tpc_stamp = current_datagen_stamp("tpch", backend="native", backend_version="0.1.0")
     assert "generator_binary_sha256" not in native_tpc_stamp
     native_tpc_manifest = {"benchmark": "tpch", "scale_factor": 1.0, "formats": ["tbl"], **native_tpc_stamp}
     assert manifest_datagen_is_current(native_tpc_manifest, benchmark="tpch", expected_backend="native") is True
@@ -821,7 +829,7 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         "benchmark": "tpch",
         "scale_factor": 1.0,
         "formats": ["parquet"],
-        "parquet_writer": "tpcgen-cli",
+        "parquet_writer": "benchbox-datagen-0",
         **native_tpc_stamp,
     }
     assert manifest_datagen_is_current(native_tpc_parquet, benchmark="tpch") is False
@@ -863,9 +871,9 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     cfg_native = BenchmarkConfig(
         name="h2odb", display_name="H2ODB", scale_factor=1.0, options={"datagen_backend": "native"}
     )
-    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (True, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (True, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (False, True)
+    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (False, "present")
 
     native_h2o_manifest = {
         "benchmark": "h2odb",
@@ -883,9 +891,9 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         **current_datagen_stamp("h2odb", backend="native", backend_version="vec-1.0"),
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(native_h2o_manifest))
-    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (False, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (False, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (True, True)
+    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (False, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (False, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (True, "present")
 
     result_native = _attach_datagen_version(
         make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=1.0),
@@ -922,7 +930,7 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         name="tpch",
         display_name="TPC-H",
         scale_factor=1.0,
-        options={"datagen_backend": "native", "datagen_backend_version": "4.0.0"},
+        options={"datagen_backend": "native", "datagen_backend_version": "0.1.0"},
     )
     cfg_tpch_native_unverified = BenchmarkConfig(
         name="tpch",
@@ -930,8 +938,8 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         scale_factor=1.0,
         options={"datagen_backend": "native", "datagen_backend_version": "5.0.0"},
     )
-    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_verified)[::2] == (True, True)
-    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_unverified)[::2] == (False, True)
+    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_verified)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_unverified)[::2] == (False, "present")
     tpch_result = _attach_datagen_version(
         make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", scale_factor=1.0),
         _TpchBenchmark(),

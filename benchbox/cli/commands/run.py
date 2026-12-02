@@ -990,6 +990,7 @@ def _resolve_run_request(
         s.resolved_run_plan.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.resolved_run_plan.scale,
+        official=s.official,
     )
     _enforce_full_spec(s)
 
