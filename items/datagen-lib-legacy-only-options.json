@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Every listed option works on the native backend with deterministic output and golden hashes.",
+    "BenchBox no longer rejects these options on native; legacy-only options list is empty."
+  ],
+  "description": "## Problem\nThese options exist only on the legacy Python generators and would disappear at retirement: tpch_skew presets none/light/heavy/extreme/realistic and custom settings (`tpch_skew/skew_config.py`), vector_search `dimensions` (library hard-codes 128), TSBS `num_hosts`, `duration_days`, `interval_seconds`.\n\n## Change\nImplement them in the library and remove the native-backend rejection of these options in BenchBox.\n\n## Guardrails\n- Library repo: no merges until the hosted review gate works.\n- Pass the ADR decision 6 gate (fixed-block RNG, golden SHA-256 and row counts, generator version bump) and the released-wheel budgets before the BenchBox switch.\n- Source: adversarial scope review 2026-12-02 (legacy Python generators outside the plan would otherwise be silently dropped at retirement).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T15:08:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "536b598852f44f3baf1d0275d66f043b",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    }
+  ]
+}
