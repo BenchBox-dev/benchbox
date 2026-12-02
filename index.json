@@ -31273,6 +31273,15 @@
       "status": "open",
       "title": "TPC-DI port M0: DIGen oracle corpus, CFR and RNG test vectors"
     },
+    "datagen-lib-tpcdi-m1-hr-and-reference": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-tpcdi-m0-oracle-corpus"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI port M1: HR.csv, HR_audit.csv and the Batch1 reference tables (Date, Time, Industry, StatusType, TaxRate, TradeType) byte-identical to DIGen"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [
