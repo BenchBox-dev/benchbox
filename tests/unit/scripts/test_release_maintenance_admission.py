@@ -762,9 +762,15 @@ DERIVED_POLICY = f"""evidence:
 """
 
 
-def attested_ci(*, in_needs: bool = True, always: bool = True, named: str = ATTESTING_JOB) -> str:
+def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATTESTING_JOB) -> str:
     needs = "[reproduce]" if in_needs else "[]"
-    flag = "--always reproduce" if always else ""
+    flag = {
+        "always": "--always reproduce",
+        "flag": "--expect reproduce=${{ needs.ci-paths.outputs.baseline-changed == 'true' }}",
+        "literal": "--expect reproduce=false",
+        "other": "--expect reproduce=${{ github.event.pull_request.draft == 'true' }}",
+        "none": "",
+    }[gate]
     return (
         "jobs:\n"
         "  reproduce:\n"
@@ -804,10 +810,19 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
     [
         None,
         attested_ci(in_needs=False),
-        attested_ci(always=False),
+        attested_ci(gate="none"),
+        attested_ci(gate="literal"),
+        attested_ci(gate="other"),
         attested_ci(named="Another job"),
     ],
-    ids=["no-ci-workflow", "not-in-tooling-needs", "not-always", "no-job-by-that-name"],
+    ids=[
+        "no-ci-workflow",
+        "not-in-tooling-needs",
+        "absent",
+        "literal-expect",
+        "other-expression",
+        "no-job-by-that-name",
+    ],
 )
 def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_refused(created_line, ci):
     creation = create_with_derived_policy(created_line, ci)
@@ -821,6 +836,13 @@ def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_
 
 def test_a_creation_commit_whose_ci_attests_every_derived_path_is_admitted(created_line):
     creation = create_with_derived_policy(created_line, attested_ci())
+    consumer.verify_line(created_line, LINE, creation, merged_pulls())
+    fixed = land(created_line, "0.4.2")
+    consumer.verify_maintenance_line(created_line, "v0.4.2", fixed, LINE, merged_pulls(fixed))
+
+
+def test_a_creation_commit_whose_ci_requires_the_attesting_job_by_a_ci_paths_flag_is_admitted(created_line):
+    creation = create_with_derived_policy(created_line, attested_ci(gate="flag"))
     consumer.verify_line(created_line, LINE, creation, merged_pulls())
     fixed = land(created_line, "0.4.2")
     consumer.verify_maintenance_line(created_line, "v0.4.2", fixed, LINE, merged_pulls(fixed))

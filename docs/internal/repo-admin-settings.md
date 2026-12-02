@@ -606,8 +606,9 @@ instead and refuses a tag on a maintenance line unless:
 - when the carried review policy declares `evidence.derived_paths`, the
   creation commit's `.github/workflows/ci.yml` (which a line keeps from its
   tag) must have a job whose `name` equals each entry's `attested_by`, listed
-  in the `tooling` job's `needs` and passed to its aggregate step as
-  `--always <job id>`. A line cut from a tag that predates the attesting job
+  in the `tooling` job's `needs` and required by its aggregate step, either as
+  `--always <job id>` or as `--expect <job id>=${{ needs.ci-paths.outputs.<flag> == 'true' }}`
+  (required whenever that `ci-paths` flag is true). A line cut from a tag that predates the attesting job
   is refused, because otherwise a data-and-summary pull request into it would
   get a summary-only review that no check attests; cut it from a tag that has
   the job.

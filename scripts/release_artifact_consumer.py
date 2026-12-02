@@ -790,7 +790,7 @@ def _derived_path_entries(policy_text: str) -> list[dict[str, Any]]:
     return entries
 
 
-def _tooling_requires_always(workflow_text: str, job_names: set[str]) -> bool:
+def _tooling_requires_attesting_job(workflow_text: str, job_names: set[str]) -> bool:
     workflow = _load_yaml(workflow_text, "ci.yml")
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
     tooling = jobs.get("tooling") if isinstance(jobs, dict) else None
@@ -807,8 +807,13 @@ def _tooling_requires_always(workflow_text: str, job_names: set[str]) -> bool:
     for job_id, job in jobs.items():
         if not isinstance(job, dict) or job.get("name") not in job_names:
             continue
-        always = re.search(rf"--always {re.escape(str(job_id))}(?![\w.-])", runs) is not None
-        if job_id in needs and always:
+        escaped = re.escape(str(job_id))
+        always = re.search(rf"--always {escaped}(?![\w.-])", runs) is not None
+        flagged = (
+            re.search(rf"--expect {escaped}=\$\{{\{{ needs\.ci-paths\.outputs\.[\w-]+ == 'true' \}}\}}(?![\w.-])", runs)
+            is not None
+        )
+        if job_id in needs and (always or flagged):
             return True
     return False
 
@@ -825,9 +830,12 @@ def _verify_derived_paths_attested(root: Path, creation: str, branch: str) -> No
     for entry in entries:
         attested_by = entry.get("attested_by")
         _require(
-            bool(workflow) and isinstance(attested_by, str) and _tooling_requires_always(workflow, {attested_by}),
+            bool(workflow)
+            and isinstance(attested_by, str)
+            and _tooling_requires_attesting_job(workflow, {attested_by}),
             f"{branch} creation carries the derived path {entry.get('name')!r} attested by {attested_by!r}, "
-            f"but its {ci_path} has no job of that name that tooling needs and runs with --always",
+            f"but its {ci_path} has no job of that name that tooling needs and requires, with --always or with "
+            "--expect on a needs.ci-paths.outputs flag",
         )
 
 
