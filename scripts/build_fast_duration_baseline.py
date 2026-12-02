@@ -1031,13 +1031,15 @@ def _pair_key(nodeid: str) -> tuple[str, str] | None:
     return path.rsplit("/", 1)[-1], tail
 
 
-def split_added_removed(base_ids: set[str], head_ids: set[str]) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+def split_added_removed(
+    base_ids: set[str], head_ids: set[str], baseline_ids: set[str]
+) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     added = sorted(head_ids - base_ids)
     removed = sorted(base_ids - head_ids)
     removed_by_key: dict[tuple[str, str], list[str]] = {}
     for nodeid in removed:
         key = _pair_key(nodeid)
-        if key is not None:
+        if key is not None and nodeid in baseline_ids:
             removed_by_key.setdefault(key, []).append(nodeid)
     pairs: list[tuple[str, str]] = []
     paired_added: set[str] = set()
@@ -1067,8 +1069,8 @@ def added_test_report(
     warn_seconds: float,
     net_budget_seconds: float,
 ) -> dict[str, object]:
-    added, removed, pairs = split_added_removed(base_ids, head_ids)
-    without_junit = [nodeid for nodeid in added if nodeid not in pr_tests]
+    added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests))
+    without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
     added_total = float(sum(added_seconds.values()))
     removed_total = float(sum(baseline_tests.get(nodeid, 0.0) for nodeid in removed))
@@ -1116,8 +1118,9 @@ def verify_durations(
     bucket_warn_seconds: float = VERIFY_TEST_WARN_SECONDS,
     net_budget_seconds: float = VERIFY_NET_BUDGET_SECONDS,
     new_test_allowance: float = VERIFY_NEW_TEST_ALLOWANCE_SECONDS,
+    ceiling_seconds: float | None = None,
 ) -> dict[str, object]:
-    added, _removed, pairs = split_added_removed(base_ids, head_ids)
+    added, _removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
     moved_pairs = [(new, old) for new, old in pairs if new in pr_tests and old in baseline_tests]
@@ -1136,8 +1139,20 @@ def verify_durations(
     median_ratio = float(statistics.median(per_test)) if per_test else None
     coverage = len(set(baseline_tests) & set(pr_tests)) / len(baseline_tests) if baseline_tests else None
     slower = ratio is not None and ratio > 1 + ratio_threshold and delta > delta_seconds
+    added_report = added_test_report(
+        baseline_tests,
+        pr_tests,
+        base_ids,
+        head_ids,
+        block_seconds=bucket_block_seconds,
+        warn_seconds=bucket_warn_seconds,
+        net_budget_seconds=net_budget_seconds,
+    )
+    tier_total = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
+    over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
+    ceiling_blocks = over_ceiling and float(added_report["net_added_seconds"]) > 0
     return {
-        "verdict": "would-block" if slower else ("pass" if ratio is not None else "neutral"),
+        "verdict": "would-block" if slower or ceiling_blocks else ("pass" if ratio is not None else "neutral"),
         **(
             {}
             if ratio is not None
@@ -1158,15 +1173,11 @@ def verify_durations(
         "ratio_threshold": ratio_threshold,
         "delta_threshold_seconds": delta_seconds,
         "ratio_rule_fired": slower,
-        **added_test_report(
-            baseline_tests,
-            pr_tests,
-            base_ids,
-            head_ids,
-            block_seconds=bucket_block_seconds,
-            warn_seconds=bucket_warn_seconds,
-            net_budget_seconds=net_budget_seconds,
-        ),
+        "tier_total_seconds": tier_total,
+        "ceiling_seconds": ceiling_seconds,
+        "over_ceiling": over_ceiling,
+        "ceiling_rule_fired": ceiling_blocks,
+        **added_report,
     }
 
 
@@ -1250,12 +1261,18 @@ def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
     return ceiling * baseline_reference(baseline) / ceiling_reference
 
 
-def verify_run(baseline_dir: Path, run_dir: Path, base_ids_path: Path, head_ids_path: Path) -> dict[str, object]:
+def verify_run(
+    baseline_dir: Path, run_dir: Path, base_ids_path: Path, head_ids_path: Path, ceiling_path: Path
+) -> dict[str, object]:
     try:
         baseline = read_sharded_baseline(baseline_dir)
         baseline_tests = baseline_tests_map(baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": f"no usable committed baseline: {exc}"}
+    try:
+        ceiling = ceiling_in_baseline_scale(ceiling_path, baseline)
+    except BaselineError as exc:
+        return {"verdict": "rejected", "reason": f"no usable fast-duration ceiling: {exc}"}
     try:
         base_ids = read_collected_ids(base_ids_path)
         head_ids = read_collected_ids(head_ids_path)
@@ -1267,7 +1284,7 @@ def verify_run(baseline_dir: Path, run_dir: Path, base_ids_path: Path, head_ids_
         pr_tests, factor, best, normalizer, normalizer_reason = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
-    report = verify_durations(baseline_tests, pr_tests, base_ids=base_ids, head_ids=head_ids)
+    report = verify_durations(baseline_tests, pr_tests, base_ids=base_ids, head_ids=head_ids, ceiling_seconds=ceiling)
     report["speed_factor"] = factor
     report["normalizer"] = normalizer
     report["normalizer_reason"] = normalizer_reason
@@ -1303,6 +1320,8 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Added-test time over the 0.5 s allowance | {fmt(report.get('new_test_excess_seconds'), '.1f')} s |",
         f"| Delta | {fmt(report['delta_seconds'], '+.1f')} s |",
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
+        f"| Fast tier total at base (baseline p50) | {fmt(report['tier_total_seconds'], '.1f')} s |",
+        f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",
         f"| Runner speed factor ({report.get('normalizer', 'calibration')}) | {fmt(report['speed_factor'], '.3f')} |",
@@ -1315,6 +1334,11 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"{verb} when the ratio over shared tests exceeds {1 + float(report['ratio_threshold']):.2f} and the delta "
         f"exceeds {float(report['delta_threshold_seconds']):.0f} s (provisional thresholds; job wall time is not a "
         "metric)."
+    )
+    lines.append(
+        f"While the tier total is over the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s, a pull request "
+        f"{verb.lower()} when it adds net fast time (net added {float(report['net_added_seconds']):+.2f} s); the "
+        "ceiling never blocks a pull request that adds no net fast time."
     )
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")
@@ -1333,7 +1357,8 @@ def added_markdown(report: dict[str, object]) -> list[str]:
         "#### Tests added to and removed from the fast tier (report only)",
         "",
         "Added is the fast ids collected at the merge commit minus those at its first parent; moved ids are paired "
-        "by name and counted as neither. Tests merged by other pull requests are not charged to this one.",
+        "by file and test name when the old id is in the baseline, and counted as neither. Tests merged by other pull "
+        "requests are not charged to this one.",
         "",
         "| Metric | Value |",
         "| --- | --- |",
@@ -1364,7 +1389,7 @@ def verify_command(args: argparse.Namespace) -> int:
     mode = getattr(args, "mode", VERIFY_MODE)
     baseline_path = Path(args.baseline)
     run_path = Path(args.run_dir)
-    report = verify_run(baseline_path, run_path, Path(args.base_ids), Path(args.head_ids))
+    report = verify_run(baseline_path, run_path, Path(args.base_ids), Path(args.head_ids), Path(args.ceiling))
     attach_measurement(report, run_path, getattr(args, "run_id", None), getattr(args, "run_attempt", None))
     report["mode"] = mode
     text = verify_markdown(report, mode=mode)
@@ -1383,6 +1408,11 @@ def verify_command(args: argparse.Namespace) -> int:
     if verdict == "would-block":
         if mode == "block":
             reasons = []
+            if report.get("ceiling_rule_fired"):
+                reasons.append(
+                    f"fast tier {float(report['tier_total_seconds']):.1f} s is over the ceiling "
+                    f"{float(report['ceiling_seconds']):.1f} s and the PR adds {float(report['net_added_seconds']):+.1f} s"
+                )
             if report.get("ratio_rule_fired"):
                 reasons.append(
                     f"summed ratio {float(report['sum_ratio']):.3f} > {1 + float(report['ratio_threshold']):.2f} and "
@@ -1627,6 +1657,7 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser = subparsers.add_parser("verify", help="Report a PR fast-tier run against the committed baseline.")
     verify_parser.add_argument("--baseline", required=True)
     verify_parser.add_argument("--run-dir", required=True)
+    verify_parser.add_argument("--ceiling", required=True)
     verify_parser.add_argument("--base-ids", required=True)
     verify_parser.add_argument("--head-ids", required=True)
     verify_parser.add_argument("--summary", default=None)

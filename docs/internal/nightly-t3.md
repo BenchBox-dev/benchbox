@@ -96,17 +96,20 @@ own collection.
 Which tests a PR added is decided by base versus head, not by the committed
 baseline. The `collect-fast-tier-base-ids` job collects the fast IDs first at the pull
 request's first parent (base) from a clean `git worktree add --detach` checkout
-with its own `uv sync`, before any PR test code is imported, then at the merge
-commit (head) in the main checkout, and uploads both as
-`fast-tier-base-ids-<pr>-<sha>`. It runs beside the test jobs, off the critical
+with its own `uv sync`, before any PR test code is imported, and uploads them as
+`fast-tier-base-ids-<pr>-<sha>` in a step that runs immediately after that
+collection. Only then does it sync the main checkout, collect the merge commit
+(head) and upload `fast-tier-head-ids-<pr>-<sha>`, so PR code cannot rewrite the
+base IDs before upload. It runs beside the test jobs, off the critical
 path. Added is head minus base and removed is base minus head. An added and a
 removed ID with the same test file name and the same name after the first `::`
-are paired one-to-one as a move and count as neither added nor removed; a moved
+are paired one-to-one as a move when the old ID is in the committed baseline, and
+count as neither added nor removed; an unpaired new ID stays an added test; a moved
 test is compared as a shared test, its PR time against the baseline time of the
 old ID. Tests merged by other pull requests since the last baseline refresh are
 present in base, so they are never charged to this PR. Added tests take their
 time from the PR JUnit; an added ID with no JUnit record is listed and charged
-0 s. Added-test time above 0.5 normalized seconds per ID enters the effective
+0 s (a paired new ID with no JUnit record is listed the same way). Added-test time above 0.5 normalized seconds per ID enters the effective
 sum of the ratio rule, so a large added test can block through that rule.
 
 Two report-only rules cover added tests and never change the job outcome: the
@@ -117,8 +120,14 @@ the added, removed and moved counts, the slowest added tests and the net. A
 single-run time carries runner noise, so these findings are advisory until a
 later change makes them blocking.
 
-The absolute fast-tier ceiling in `quality/fast-duration-ceiling.json` is no
-longer part of the PR verdict; only the refresh uses it. Baseline seconds are
+`verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
+file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
+is the sum of committed-baseline p50 over the base IDs that are in the baseline.
+While that total is over the effective ceiling, a PR whose net added seconds (the
+net above) are greater than zero would block; the ceiling never blocks a PR that
+adds no net fast time, and a PR with no added tests passes. The report and step
+summary show the tier total, the effective ceiling, the over flag and the net.
+The refresh also uses the ceiling. Baseline seconds are
 normalized to a reference runner speed, and each refresh picks that reference as
 the median calibration of its source runs. The ceiling file records the reference
 its seconds were set against, and `ceiling-check` rescales the ceiling to the

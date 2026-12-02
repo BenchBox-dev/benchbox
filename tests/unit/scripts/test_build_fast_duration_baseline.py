@@ -675,13 +675,30 @@ def cases_for(count: int, seconds: float) -> tuple[tuple[str, float], ...]:
     return tuple((f"test_{index:04d}", seconds) for index in range(count))
 
 
+def write_open_ceiling(tmp_path: Path) -> Path:
+    path = tmp_path / "open-ceiling.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": 1.0e9,
+                "reference_calibration_best_seconds": 0.5,
+                "reason": "test ceiling",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
 def test_verify_run_rejects_missing_or_empty_id_lists(tmp_path: Path) -> None:
     baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
-    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.txt", head_ids)
+    ceiling = write_open_ceiling(tmp_path)
+    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.txt", head_ids, ceiling)
     assert report["verdict"] == "rejected"
     assert "ids" in str(report["reason"])
     base_ids.write_text("", encoding="utf-8")
-    assert baseline.verify_run(baseline_dir, pr_run, base_ids, head_ids)["verdict"] == "rejected"
+    assert baseline.verify_run(baseline_dir, pr_run, base_ids, head_ids, ceiling)["verdict"] == "rejected"
 
 
 def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
@@ -694,6 +711,8 @@ def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
         str(baseline_dir),
         "--run-dir",
         str(pr_run),
+        "--ceiling",
+        str(write_open_ceiling(tmp_path)),
         "--base-ids",
         str(tmp_path / "absent.txt"),
         "--head-ids",
@@ -704,7 +723,7 @@ def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
     assert baseline.main([*args, "--mode", "report"]) == 0
 
 
-def test_verify_cli_no_longer_accepts_a_ceiling(tmp_path: Path) -> None:
+def test_verify_cli_requires_a_ceiling(tmp_path: Path) -> None:
     baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
     with pytest.raises(SystemExit):
         baseline.main(
@@ -718,8 +737,6 @@ def test_verify_cli_no_longer_accepts_a_ceiling(tmp_path: Path) -> None:
                 str(base_ids),
                 "--head-ids",
                 str(head_ids),
-                "--ceiling",
-                str(tmp_path / "ceiling.json"),
             ]
         )
 

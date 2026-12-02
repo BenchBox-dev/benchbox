@@ -1989,6 +1989,7 @@ jobs:
             tests/__init__.py
             tests/duration_policy.py
             tests/fixtures/fast_tier_baseline/
+            quality/fast-duration-ceiling.json
           sparse-checkout-cone-mode: false
 
       - name: Download complete medium shard evidence
@@ -2094,12 +2095,20 @@ jobs:
           name: fast-junit-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-junit
 
-      - name: Download fast-tier base and head ids for duration verification
+      - name: Download fast-tier base ids for duration verification
         if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
         continue-on-error: true
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: fast-tier-ids
+
+      - name: Download fast-tier head ids for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: fast-tier-head-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-tier-ids
 
       - name: verify-fast-duration
@@ -2108,6 +2117,7 @@ jobs:
         run: |
           python -m scripts.build_fast_duration_baseline verify \
             --baseline tests/fixtures/fast_tier_baseline \
+            --ceiling quality/fast-duration-ceiling.json \
             --run-dir fast-junit \
             --base-ids fast-tier-ids/base-ids.txt \
             --head-ids fast-tier-ids/head-ids.txt \
@@ -2394,12 +2404,11 @@ jobs:
         with:
           enable-cache: false
 
-      - name: Collect the fast tier at the merge commit and at its first parent
+      - name: Collect the fast tier at the first parent in a clean worktree
         shell: bash
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/fast-tier-ids"
-          mkdir -p "$out"
+          mkdir -p "$RUNNER_TEMP/fast-tier-base"
           collect() {
             uv run -- python -m pytest --collect-only -q -p no:cacheprovider -n 0 --assert=plain \
               -m "fast and not (slow or stress or resource_heavy or live_integration)" tests/ \
@@ -2408,15 +2417,35 @@ jobs:
           }
           base_tree="$RUNNER_TEMP/fast-tier-base-tree"
           git worktree add --detach "$base_tree" HEAD^1
-          (cd "$base_tree" && uv sync --group dev && collect "$out/base-ids.txt")
-          uv sync --group dev
-          collect "$out/head-ids.txt"
+          (cd "$base_tree" && uv sync --group dev && collect "$RUNNER_TEMP/fast-tier-base/base-ids.txt")
 
-      - name: Upload the collected ids
+      - name: Upload the base ids
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: ${{ runner.temp }}/fast-tier-ids/
+          path: ${{ runner.temp }}/fast-tier-base/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Collect the fast tier at the merge commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fast-tier-head"
+          collect() {
+            uv run -- python -m pytest --collect-only -q -p no:cacheprovider -n 0 --assert=plain \
+              -m "fast and not (slow or stress or resource_heavy or live_integration)" tests/ \
+              | grep -E "^tests/.*::" | sort -u > "$1"
+            wc -l "$1"
+          }
+          uv sync --group dev
+          collect "$RUNNER_TEMP/fast-tier-head/head-ids.txt"
+
+      - name: Upload the head ids
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fast-tier-head-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/fast-tier-head/
           if-no-files-found: error
           retention-days: 14
 

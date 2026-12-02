@@ -59,14 +59,32 @@ def id_paths(run: Path, *, base: set[str] | None = None, head: set[str] | None =
     return base_path, head_path
 
 
+def ceiling_file(run: Path, seconds: float = 1.0e9, reference: float = 0.5) -> Path:
+    path = run.parent / f"{run.name}-ceiling.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": seconds,
+                "reference_calibration_best_seconds": reference,
+                "reason": "test ceiling",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
 def id_args(run: Path, **kwargs: set[str]) -> list[str]:
     base_path, head_path = id_paths(run, **kwargs)
-    return ["--base-ids", str(base_path), "--head-ids", str(head_path)]
+    return ["--base-ids", str(base_path), "--head-ids", str(head_path), "--ceiling", str(ceiling_file(run))]
 
 
-def verify_files(baseline_dir: Path, run: Path, **kwargs: set[str]) -> dict[str, object]:
+def verify_files(
+    baseline_dir: Path, run: Path, *, ceiling: Path | None = None, **kwargs: set[str]
+) -> dict[str, object]:
     base_path, head_path = id_paths(run, **kwargs)
-    return baseline.verify_run(baseline_dir, run, base_path, head_path)
+    return baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling or ceiling_file(run))
 
 
 def check(base: dict[str, float], current: dict[str, float], **kwargs: object) -> dict[str, object]:
@@ -618,7 +636,7 @@ def test_a_slow_moved_test_blocks_through_the_ratio_rule() -> None:
 def test_pairing_requires_the_same_file_name_and_the_same_test_name() -> None:
     base_ids = {"tests/a/test_x.py::test_basic", "tests/a/test_y.py::test_other"}
     head_ids = {"tests/b/test_z.py::test_basic", "tests/b/test_y.py::test_basic"}
-    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids)
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids))
 
     assert pairs == []
     assert len(added) == 2
@@ -629,7 +647,7 @@ def test_a_moved_directory_pairs_on_file_name_and_test_name() -> None:
     base_ids = {"tests/a/test_x.py::test_basic"}
     head_ids = {"tests/b/test_x.py::test_basic"}
 
-    assert baseline.split_added_removed(base_ids, head_ids) == (
+    assert baseline.split_added_removed(base_ids, head_ids, set(base_ids)) == (
         [],
         [],
         [("tests/b/test_x.py::test_basic", "tests/a/test_x.py::test_basic")],
@@ -639,7 +657,7 @@ def test_a_moved_directory_pairs_on_file_name_and_test_name() -> None:
 def test_pairing_is_one_to_one() -> None:
     base_ids = {"tests/a/test_m.py::test_x"}
     head_ids = {"tests/b/test_m.py::test_x", "tests/c/test_m.py::test_x"}
-    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids)
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids))
 
     assert len(added) == 1
     assert removed == []
@@ -854,3 +872,119 @@ def test_a_collection_time_within_tolerance_uses_the_collection_factor(tmp_path:
 
     assert report["normalizer"] == "collection"
     assert report["speed_factor"] == pytest.approx(8.0 / 9.0)
+
+
+def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
+    base = ids(1000, 1.0)
+    pr = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in removed} | extra
+    return baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr), ceiling_seconds=ceiling)
+
+
+def test_under_the_ceiling_a_large_net_addition_is_not_blocked_by_the_ceiling() -> None:
+    report = ceiling_case(5000.0, {"tests/new.py::test_big": 20.0})
+
+    assert report["tier_total_seconds"] == pytest.approx(1000.0)
+    assert report["over_ceiling"] is False
+    assert report["ceiling_rule_fired"] is False
+    assert report["verdict"] == "pass"
+
+
+def test_over_the_ceiling_a_pull_request_adding_nothing_passes() -> None:
+    report = ceiling_case(500.0, {})
+
+    assert report["over_ceiling"] is True
+    assert report["added_test_count"] == 0
+    assert report["verdict"] == "pass"
+
+
+def test_over_the_ceiling_zero_or_negative_net_passes() -> None:
+    removed = ("tests/test_sample.py::test_0000",)
+
+    assert ceiling_case(500.0, {"tests/new.py::test_swap": 1.0}, removed=removed)["verdict"] == "pass"
+    assert ceiling_case(500.0, {}, removed=removed)["verdict"] == "pass"
+
+
+def test_over_the_ceiling_a_positive_net_addition_would_block() -> None:
+    report = ceiling_case(500.0, {"tests/new.py::test_tiny": 0.3})
+
+    assert report["over_ceiling"] is True
+    assert report["ceiling_rule_fired"] is True
+    assert report["net_added_seconds"] == pytest.approx(0.3)
+    assert report["ratio_rule_fired"] is False
+    assert report["verdict"] == "would-block"
+
+
+def test_the_ceiling_total_counts_only_base_ids_present_in_the_baseline() -> None:
+    base = {"tests/a.py::test_in": 10.0}
+    pr = dict(base)
+
+    report = baseline.verify_durations(
+        base,
+        pr,
+        base_ids={"tests/a.py::test_in", "tests/b.py::test_unrecorded"},
+        head_ids={"tests/a.py::test_in", "tests/b.py::test_unrecorded"},
+        ceiling_seconds=100.0,
+    )
+
+    assert report["tier_total_seconds"] == pytest.approx(10.0)
+
+
+def test_the_ceiling_is_rescaled_to_the_baseline_reference_and_the_block_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(1000, 1.0), best_seconds=0.5)
+    run = write_run(tmp_path, "grew", {**cases(1000, 1.0), "test_new": 0.3}, best_seconds=0.5)
+    base = {nodeid for nodeid in baseline.read_run_samples(run) if not nodeid.endswith("test_new")}
+    ceiling = ceiling_file(run, seconds=500.0, reference=1.0)
+
+    report = verify_files(baseline_dir, run, ceiling=ceiling, base=base)
+
+    assert report["ceiling_seconds"] == pytest.approx(250.0)
+    assert report["verdict"] == "would-block"
+    text = baseline.verify_markdown(report, mode="block")
+    assert "Absolute ceiling" in text
+    assert "Fast tier total" in text
+
+
+def test_a_missing_or_invalid_ceiling_is_rejected(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
+    run = write_run(tmp_path, "run", cases(5, 2.0))
+    base_path, head_path = id_paths(run)
+
+    missing = baseline.verify_run(baseline_dir, run, base_path, head_path, tmp_path / "absent.json")
+    assert missing["verdict"] == "rejected"
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}", encoding="utf-8")
+    assert baseline.verify_run(baseline_dir, run, base_path, head_path, bad)["verdict"] == "rejected"
+
+
+def test_a_move_whose_old_id_is_not_in_the_baseline_stays_an_added_test() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep", "tests/old/test_m.py::test_x"}
+    head_ids = {"tests/a.py::test_keep", "tests/new/test_m.py::test_x"}
+    pr = {"tests/a.py::test_keep": 1000.0, "tests/new/test_m.py::test_x": 5000.0}
+
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(baseline_tests))
+    assert added == ["tests/new/test_m.py::test_x"]
+    assert removed == ["tests/old/test_m.py::test_x"]
+    assert pairs == []
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=head_ids)
+    assert report["added_test_count"] == 1
+    assert report["moved_test_count"] == 0
+    assert report["new_test_excess_seconds"] == pytest.approx(4999.5)
+    assert report["bucket_would_block"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_a_paired_new_id_without_junit_is_reported_like_an_added_one() -> None:
+    baseline_tests = {"tests/old/test_m.py::test_x": 1.0, "tests/a.py::test_keep": 1.0}
+    base_ids = set(baseline_tests)
+    head_ids = {"tests/new/test_m.py::test_x", "tests/a.py::test_keep"}
+    pr = {"tests/a.py::test_keep": 1.0}
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=head_ids)
+
+    assert report["moved_test_count"] == 1
+    assert report["added_without_junit"] == ["tests/new/test_m.py::test_x"]
+    assert report["added_without_junit_count"] == 1

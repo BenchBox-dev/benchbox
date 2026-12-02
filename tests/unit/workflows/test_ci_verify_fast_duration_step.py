@@ -11,7 +11,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "ci.yml"
 STEP_NAME = "verify-fast-duration"
 DOWNLOAD_NAME = "Download fast-tier junit for duration verification"
-IDS_DOWNLOAD_NAME = "Download fast-tier base and head ids for duration verification"
+BASE_DOWNLOAD_NAME = "Download fast-tier base ids for duration verification"
+HEAD_DOWNLOAD_NAME = "Download fast-tier head ids for duration verification"
 COLLECT_JOB = "collect-fast-tier-base-ids"
 
 
@@ -35,7 +36,7 @@ def test_verify_step_is_time_bounded_inside_the_core_timeout() -> None:
 
 def test_verify_step_reads_the_pr_artifact_and_writes_the_job_summary() -> None:
     run = named(STEP_NAME)["run"]
-    assert "--ceiling" not in run
+    assert "--ceiling quality/fast-duration-ceiling.json" in run
     assert "scripts.build_fast_duration_baseline verify" in run
     assert "--baseline tests/fixtures/fast_tier_baseline" in run
     assert "--run-dir fast-junit" in run
@@ -45,42 +46,47 @@ def test_verify_step_reads_the_pr_artifact_and_writes_the_job_summary() -> None:
     assert download["path"] == "fast-junit"
 
 
-def test_verify_step_reads_the_base_and_head_ids_from_the_collect_job_artifact() -> None:
+def test_verify_step_reads_the_base_and_head_ids_from_separate_artifacts() -> None:
     run = named(STEP_NAME)["run"]
     assert "--base-ids fast-tier-ids/base-ids.txt" in run
     assert "--head-ids fast-tier-ids/head-ids.txt" in run
-    download = named(IDS_DOWNLOAD_NAME)
-    assert download["continue-on-error"] is True
-    assert download["with"]["path"] == "fast-tier-ids"
-    assert download["with"]["name"] == (
-        "fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
-    )
-    assert "code-tests-needed == 'true'" in download["if"]
+    suffix = "-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
+    for step_name, artifact in ((BASE_DOWNLOAD_NAME, "fast-tier-base-ids"), (HEAD_DOWNLOAD_NAME, "fast-tier-head-ids")):
+        download = named(step_name)
+        assert download["continue-on-error"] is True
+        assert download["with"]["path"] == "fast-tier-ids"
+        assert download["with"]["name"] == artifact + suffix
+        assert "code-tests-needed == 'true'" in download["if"]
 
 
-def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_the_matching_artifact() -> None:
+def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_each_id_list_separately() -> None:
     jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     collect = jobs[COLLECT_JOB]
     assert collect["needs"] == "ci-paths"
     assert "code-tests-needed == 'true'" in collect["if"]
     assert "github.event_name == 'pull_request'" in collect["if"]
     assert COLLECT_JOB in jobs["core"]["needs"]
-    upload = next(step for step in collect["steps"] if "upload-artifact" in step.get("uses", ""))
-    assert upload["with"]["name"] == (
-        "fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
-    )
-    collect_run = next(step["run"] for step in collect["steps"] if "HEAD^1" in step.get("run", ""))
-    assert 'collect "$out/head-ids.txt"' in collect_run
-    assert 'collect "$out/base-ids.txt"' in collect_run
-    assert "git worktree add --detach" in collect_run
-    assert "git checkout" not in collect_run
-    base_at = collect_run.index('collect "$out/base-ids.txt"')
-    assert collect_run.index("HEAD^1") < collect_run.index("uv sync") < base_at
-    head_sync = collect_run.index("uv sync", base_at)
-    assert base_at < head_sync < collect_run.index('collect "$out/head-ids.txt"')
-    assert not any("uv sync" in step.get("run", "") for step in collect["steps"] if step.get("run") != collect_run)
-    assert "fast and not (slow or stress or resource_heavy or live_integration)" in collect_run
-    checkout = next(step for step in collect["steps"] if "checkout" in step.get("uses", ""))
+    steps = collect["steps"]
+    names = [step.get("name") for step in steps]
+    base_collect = names.index("Collect the fast tier at the first parent in a clean worktree")
+    base_upload = names.index("Upload the base ids")
+    head_collect = names.index("Collect the fast tier at the merge commit")
+    head_upload = names.index("Upload the head ids")
+    assert base_collect + 1 == base_upload < head_collect < head_upload
+    suffix = "-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
+    assert steps[base_upload]["with"]["name"] == "fast-tier-base-ids" + suffix
+    assert steps[head_upload]["with"]["name"] == "fast-tier-head-ids" + suffix
+    assert steps[base_upload]["with"]["path"] != steps[head_upload]["with"]["path"]
+    base_run = steps[base_collect]["run"]
+    head_run = steps[head_collect]["run"]
+    assert "git worktree add --detach" in base_run
+    assert "HEAD^1" in base_run
+    assert "git checkout" not in base_run + head_run
+    assert "uv sync" in base_run
+    assert "uv sync" in head_run
+    assert not any("uv sync" in step.get("run", "") for step in steps[:base_collect])
+    assert "fast and not (slow or stress or resource_heavy or live_integration)" in base_run
+    checkout = next(step for step in steps if "checkout" in step.get("uses", ""))
     assert checkout["with"]["fetch-depth"] == 2
 
 
@@ -127,10 +133,10 @@ def test_core_checkout_includes_the_verify_script_inputs() -> None:
         "scripts/build_fast_duration_baseline.py",
         "tests/__init__.py",
         "tests/duration_policy.py",
+        "quality/fast-duration-ceiling.json",
         "tests/fixtures/fast_tier_baseline/",
     ):
         assert path in sparse
-    assert "quality/fast-duration-ceiling.json" not in sparse
 
 
 def test_the_attempt_that_measures_and_the_attempt_that_verifies_are_both_recorded() -> None:
