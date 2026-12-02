@@ -18541,7 +18541,8 @@
     },
     "tpcdi-reopen-r2": {
       "accepted_members": {
-        "tpcdi-metric-and-result-block-20261121": "8775e54749540c0a6331eb3d12316167346f5ab4"
+        "tpcdi-metric-and-result-block-20261121": "8775e54749540c0a6331eb3d12316167346f5ab4",
+        "tpcdi-validator-admission-and-results-database-20261121": "26794dbbe599f77ae92bd8af192d6154f84a0f39"
       },
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
@@ -18591,10 +18592,47 @@
           ],
           "integration_head": "f9d044f4ef92aed245e10c98e55160735bddec98",
           "integration_seq": 1
+        },
+        "tpcdi-validator-admission-and-results-database-20261121": {
+          "accepted_head": "26794dbbe599f77ae92bd8af192d6154f84a0f39",
+          "changed_files": [
+            "_project/scripts/explorer_pipeline/medians.py",
+            "_project/scripts/explorer_pipeline/models.py",
+            "_project/scripts/explorer_pipeline/pipeline.py",
+            "_project/scripts/explorer_pipeline/transformer.py",
+            "benchbox/cli/commands/report.py",
+            "benchbox/core/results/corpus_rule.py",
+            "benchbox/core/results/corpus_rule_data.json",
+            "benchbox/core/results/database.py",
+            "benchbox/core/results/integrity_validator.py",
+            "benchbox/core/results/models.py",
+            "benchbox/core/results/result_outcome.py",
+            "benchbox/core/results/tpcdi_audit.py",
+            "benchbox/core/tpc_disclaimer.py",
+            "benchbox/core/tpcdi/result_block.py",
+            "benchbox/validation/bundle.py",
+            "changelog.d/feat-tpcdi-reopen--tpcdi-validator-admission-and-results-database-20261121.json",
+            "results-data/SEED_CORPUS_SPEC.md",
+            "results-data/validate_corpus.py",
+            "scripts/generate_corpus_rule_data.py",
+            "tests/fixtures/tpcdi_result.py",
+            "tests/unit/core/results/test_corpus_rule.py",
+            "tests/unit/core/results/test_integrity_tpcdi.py",
+            "tests/unit/core/results/test_public_admission_rule.py",
+            "tests/unit/core/results/test_tpcdi_evidence_rule.py",
+            "tests/unit/core/test_tpc_disclaimer.py",
+            "tests/unit/core/test_tpcdi_quarantine.py",
+            "tests/unit/scripts/test_corpus_nonstandard_scale.py",
+            "tests/unit/scripts/test_explorer_tpcdi_ranking.py",
+            "tests/unit/scripts/test_validate_corpus_tpcdi.py",
+            "tests/unit/scripts/test_validate_submission.py"
+          ],
+          "integration_head": "63dce5486a6c5a2f14d85efef46dd0945761fa44",
+          "integration_seq": 4
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "52a6bf689c4ab09cad6feefc75de3303713c1712",
+      "integration_head": "63dce5486a6c5a2f14d85efef46dd0945761fa44",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -18932,6 +18970,15 @@
             "tpcdi-metric-and-result-block-20261121"
           ],
           "seq": 3
+        },
+        {
+          "at": "2026-12-02T15:32:38Z",
+          "head": "63dce5486a6c5a2f14d85efef46dd0945761fa44",
+          "kind": "prepare",
+          "member": "tpcdi-validator-admission-and-results-database-20261121",
+          "op_id": "c2a9d5ec16384ccb9b870a7bcc564617",
+          "previous_head": "52a6bf689c4ab09cad6feefc75de3303713c1712",
+          "seq": 4
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
@@ -57854,17 +57901,12 @@
       "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled SF3 DIGen data, with a full source-side answer key"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
-      "claim": {
-        "expires_at": "2026-12-03T13:07:13Z",
-        "generation": "b1aac5b08df741d080e56d326987102d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-metric-and-result-block-20261121"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcds-below-floor-error-type-and-wording-20261120": {
