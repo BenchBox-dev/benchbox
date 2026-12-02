@@ -9432,7 +9432,7 @@
         }
       },
       "integration_branch": "feat/official-qualification",
-      "integration_head": "6455e6cfa5b6e5b7c5c97436b92d5b33be6eebfc",
+      "integration_head": "2863f336d8503ce9348ebc61efbb41f35c12c5eb",
       "integration_log": [
         {
           "at": "2026-11-30T00:29:20Z",
@@ -9457,6 +9457,23 @@
           "op_id": "1827b2e0c199048b6df04a14580456b7",
           "previous_head": "3f5dfba82cd2323f78e708c24df7dc4ba72f844e",
           "seq": 2
+        },
+        {
+          "at": "2026-12-02T01:33:54Z",
+          "changed_files": [
+            "tests/unit/core/expected_results/test_answer_files_missing.py",
+            "tests/unit/core/results/test_builder.py",
+            "tests/unit/platforms/test_base_adapter_concrete.py",
+            "tests/unit/scripts/test_corpus_rule_parity.py",
+            "tests/unit/scripts/test_validate_submission.py",
+            "tests/unit/test_oracle_coverage_map.py"
+          ],
+          "head": "2863f336d8503ce9348ebc61efbb41f35c12c5eb",
+          "kind": "fix",
+          "op_id": "02b2e9778e264df0f1f1234b1d4a3853",
+          "previous_head": "6455e6cfa5b6e5b7c5c97436b92d5b33be6eebfc",
+          "requires_acceptance": [],
+          "seq": 3
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-official-qualification",
