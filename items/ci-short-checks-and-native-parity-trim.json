@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "short-checks contract-test step median falls (before/after with run IDs) with the same test count",
+    "The filter replay over the last 35 develop commits lists every commit it would still trigger and none that changed generator output is missed",
+    "native-datagen-parity passes without rustup, in two pytest processes instead of three",
+    "PR merged"
+  ],
+  "description": "## Problem\nThe short-checks step \"Corpus, submission, and explorer-pipeline contract tests\" runs 11 test paths serially and grew from 57-74 s to 196-283 s. native-datagen-parity ran in 6 of 16 sampled PR runs at 309-490 s, triggered by whole benchmark directories, installs a Rust toolchain although uv.lock pins an abi3 manylinux benchbox-datagen wheel, and runs parity and query replay as separate pytest processes.\n\n## Change\n- Add -n auto to the short-checks contract-test step.\n- Narrow the native-datagen-parity path filter to generator, query-generation and data-validation files; drop rustup from native-datagen-parity and native-datagen-pin-parity; run parity and replay in one pytest process. Try -n 2 on parity and keep it only if measured faster on both runner classes.\n\n## Decision gates\n- If narrowing the filter would have skipped any of the last 35 develop commits that changed generator or query-generation output, widen it and report.\n- Arm only after benchbox-review success (and benchbox-oracle if a soundness path is touched).\n\nOwner decisions 2026-12-02 (after the adversarial review of 2026-11-22..12-02 CI changes): drop phase 2 (medium to fast); the phase-1 PR lowers the ceiling by the seconds it removes; the usefulness rule checks only added test functions, with no whole-tree allowlist or inventory; a new fast test blocks above 3.0 s and warns at 1.0-3.0 s, the 1.0 s bucket is enforced at refresh from observed p50, and there is no re-measure step; the small phase-1 splits stay. Earlier decisions still in force: charge PRs only for their own tests, 5 s net budget per PR net of removed tests, 1.0 s fast bucket, Trunk fast on 4 workers, ceiling raises are owner-only.\n\n## Guardrails\n- Work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; check make heavy-status first; never bypass, move or signal the lock.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments; no session or tracker IDs in durable text.\n- A failed gate is never waived, re-scoped or redefined by the agent: record the measurement and report it to the owner.\n- The fast-duration ceiling never rises without an explicit owner decision; lowering it is allowed only where this plan says so.\n- Wall-time claims are reported per CPU model (or per runner class, using the pre-build step as the proxy until cpu_model is recorded), never as a pooled median alone.\n- No per-test @pytest.mark.slow or resource_heavy as a speed fix.\n- Report only results observed on the exact head or run IDs named in the evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T14:59:23Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9dfd09885a76492ab5ba09f047528f0b",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    }
+  ]
+}

@@ -26083,6 +26083,15 @@
       "status": "done",
       "title": "Measure checkout savings, document shallow checkout policy, and verify CI integrity"
     },
+    "ci-short-checks-and-native-parity-trim": {
+      "claim": null,
+      "needs": [
+        "ci-fast-baseline-jobs-gate-at-ci-paths"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Parallelize the short-checks contract tests and narrow the native datagen parity job"
+    },
     "ci-soundness-flag-stale-base": {
       "claim": null,
       "needs": [],
