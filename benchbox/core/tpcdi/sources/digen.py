@@ -400,6 +400,7 @@ def write_manifest(
     scale_factor: Any,
     row_counts: Mapping[str, int],
     source: Mapping[str, Any],
+    created_at: str | None = None,
     *,
     check: Callable[[Mapping[str, int]], None] | None = None,
 ) -> tuple[Path, str, int, int]:
@@ -424,7 +425,11 @@ def write_manifest(
         stamp=False,
         generator_backend=NATIVE_BACKEND_NAME if native else None,
         generator_backend_version=source.get("library_version") if native else None,
-        extra_metadata={"manifest_hash": manifest_hash, "source": {**source, "row_counts": dict(row_counts)}},
+        extra_metadata={
+            "manifest_hash": manifest_hash,
+            "source": {**source, "row_counts": dict(row_counts)},
+            **({} if created_at is None else {"created_at": created_at}),
+        },
     )
     for path, checksum, size, records in entries:
         relative = path.relative_to(output_dir)

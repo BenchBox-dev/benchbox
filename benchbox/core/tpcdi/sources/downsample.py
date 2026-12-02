@@ -18,6 +18,7 @@ DOWNSAMPLER_VERSION = "1"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
+COVERED_TAX_RATES = 301
 
 REFERENCE_FILES = ("Date.txt", "Time.txt", "StatusType.txt", "TaxRate.txt", "TradeType.txt", "Industry.txt")
 HISTORICAL_BATCH = 1
@@ -28,6 +29,8 @@ ACTION_BLOCK = re.compile(r"\s*<TPCDI:Action\b.*?</TPCDI:Action>", re.DOTALL)
 BLOCK_CUSTOMER = re.compile(r'<Customer\s[^>]*?\bC_ID="([^"]*)"')
 BLOCK_ACCOUNT = re.compile(r'<Account\s[^>]*?\bCA_ID="([^"]*)"')
 BLOCK_BROKER = re.compile(r"<CA_B_ID>\s*([^<\s]*)\s*</CA_B_ID>")
+BLOCK_NEW = re.compile(r'ActionType="NEW"')
+BLOCK_LOCAL_TAX = re.compile(r"<C_LCL_TX_ID>\s*([^<]*?)\s*</C_LCL_TX_ID>")
 
 TRADE = {1: (0, 5, 8), 2: (2, 7, 10), 3: (2, 7, 10)}
 CASH_ACCOUNT = {1: 0, 2: 2, 3: 2}
@@ -61,6 +64,7 @@ class DownsampleResult:
     manifest_hash: str
     source_manifest_hash: str
     customers_kept: int
+    coverage_customers: int
     customers_total: int
     file_count: int
     size_bytes: int
@@ -133,6 +137,7 @@ class _Source:
     account_owner: dict[str, str]
     trade_account: dict[str, str]
     owners: dict[tuple[str, int], set[str]]
+    tax_name: dict[str, str]
 
 
 def _batch_path(root: Path, batch: int, name: str) -> Path:
@@ -149,13 +154,17 @@ def _owner_of_account(source: _Source, account: str, path: Path) -> str:
     return owner
 
 
-def _analyse(root: Path) -> _Source:
-    source = _Source(root, set(), defaultdict(set), {}, {}, defaultdict(set))
+def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> dict[str, int]:
+    root = source.root
     xml = _batch_path(root, HISTORICAL_BATCH, recount.HISTORICAL_SOURCE)
     _, blocks, _ = _read_blocks(xml)
     first_account_batch: dict[str, int] = {}
     for block in blocks:
         customer = _block_customer(block, xml)
+        if BLOCK_NEW.search(block):
+            local = BLOCK_LOCAL_TAX.search(block)
+            if local is not None and local.group(1) in tax_names:
+                source.tax_name.setdefault(customer, tax_names[local.group(1)])
         for account in BLOCK_ACCOUNT.findall(block):
             source.account_owner[account] = customer
             first_account_batch.setdefault(customer, HISTORICAL_BATCH)
@@ -165,26 +174,46 @@ def _analyse(root: Path) -> _Source:
             source.account_owner[fields[ACCOUNT_ID]] = fields[ACCOUNT_CUSTOMER]
             source.owners[("Account", batch)].add(fields[ACCOUNT_CUSTOMER])
             first_account_batch.setdefault(fields[ACCOUNT_CUSTOMER], batch)
+        customers = _batch_path(root, batch, recount.INCREMENTAL_SOURCE)
+        for _, fields in _rows(customers, recount.INCREMENTAL_COLUMNS):
+            if fields[0] == "I" and fields[-2] in tax_names:
+                source.tax_name.setdefault(fields[CUSTOMER_ID], tax_names[fields[-2]])
+    return first_account_batch
+
+
+def _analyse_customers(source: _Source, batch: int, first_account_batch: dict[str, int]) -> None:
+    for record in recount.customer_records(source.root, batch):
+        source.universe.add(record.customer_id)
+        if record.match_key is not None:
+            source.customer_keys[record.customer_id].add(record.match_key)
+        if batch != HISTORICAL_BATCH:
+            source.owners[("Customer", batch)].add(record.customer_id)
+            if record.kind == "U" and first_account_batch.get(record.customer_id, batch) < batch:
+                source.owners[("AccountOfUpdatedCustomer", batch)].add(record.customer_id)
+
+
+def _analyse_facts(source: _Source, batch: int) -> None:
+    root = source.root
+    trade_id, _, account_column = TRADE[batch]
+    trades = _batch_path(root, batch, answer_key.TRADE_SOURCE)
+    for _, fields in _rows(trades, account_column + 1):
+        source.trade_account[fields[trade_id]] = fields[account_column]
+        source.owners[("Trade", batch)].add(_owner_of_account(source, fields[account_column], trades))
+    cash = _batch_path(root, batch, answer_key.CASH_SOURCE)
+    for _, fields in _rows(cash, CASH_ACCOUNT[batch] + 1):
+        source.owners[("Cash", batch)].add(_owner_of_account(source, fields[CASH_ACCOUNT[batch]], cash))
+    watch = _batch_path(root, batch, answer_key.WATCH_SOURCE)
+    for _, fields in _rows(watch, WATCH[batch][1] + 1):
+        source.owners[("Watch", batch)].add(fields[WATCH[batch][0]])
+
+
+def _analyse(root: Path) -> _Source:
+    source = _Source(root, set(), defaultdict(set), {}, {}, defaultdict(set), {})
+    tax_names = {fields[0]: fields[1] for _, fields in _rows(_batch_path(root, HISTORICAL_BATCH, "TaxRate.txt"), 2)}
+    first_account_batch = _analyse_accounts(source, tax_names)
     for batch in BATCH_IDS:
-        for record in recount.customer_records(root, batch):
-            source.universe.add(record.customer_id)
-            if record.match_key is not None:
-                source.customer_keys[record.customer_id].add(record.match_key)
-            if batch != HISTORICAL_BATCH:
-                source.owners[("Customer", batch)].add(record.customer_id)
-                if record.kind == "U" and first_account_batch.get(record.customer_id, batch) < batch:
-                    source.owners[("AccountOfUpdatedCustomer", batch)].add(record.customer_id)
-        trade_id, _, account_column = TRADE[batch]
-        trades = _batch_path(root, batch, answer_key.TRADE_SOURCE)
-        for _, fields in _rows(trades, account_column + 1):
-            source.trade_account[fields[trade_id]] = fields[account_column]
-            source.owners[("Trade", batch)].add(_owner_of_account(source, fields[account_column], trades))
-        cash = _batch_path(root, batch, answer_key.CASH_SOURCE)
-        for _, fields in _rows(cash, CASH_ACCOUNT[batch] + 1):
-            source.owners[("Cash", batch)].add(_owner_of_account(source, fields[CASH_ACCOUNT[batch]], cash))
-        watch = _batch_path(root, batch, answer_key.WATCH_SOURCE)
-        for _, fields in _rows(watch, WATCH[batch][1] + 1):
-            source.owners[("Watch", batch)].add(fields[WATCH[batch][0]])
+        _analyse_customers(source, batch, first_account_batch)
+        _analyse_facts(source, batch)
     for batch in BATCH_IDS:
         holdings = _batch_path(root, batch, answer_key.HOLDING_SOURCE)
         current = HOLDING[batch][1]
@@ -196,13 +225,28 @@ def _analyse(root: Path) -> _Source:
     return source
 
 
-def _choose_customers(source: _Source, fraction: float, seed: int) -> set[str]:
-    kept = _pick(source.universe, max(1, _scaled(fraction, len(source.universe))), seed, "customer")
+def _choose_customers(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> tuple[set[str], int]:
+    names = sorted(set(source.tax_name.values()))
+    if len(names) < covered_tax_rates:
+        raise DownsampleError(
+            f"the source customers use {len(names)} distinct local tax rates; {covered_tax_rates} must be covered"
+        )
+    chosen = sorted(names, key=lambda name: _rank(seed, "taxrate", name))[:covered_tax_rates]
+    candidates: dict[str, str] = {}
+    for customer, name in sorted(source.tax_name.items()):
+        best = candidates.get(name)
+        if best is None or _rank(seed, "taxcustomer", customer) < _rank(seed, "taxcustomer", best):
+            candidates[name] = customer
+    kept = {candidates[name] for name in chosen}
+    coverage = len(kept)
+    wanted = max(1, _scaled(fraction, len(source.universe)))
+    if len(kept) < wanted:
+        kept |= _pick(source.universe - kept, wanted - len(kept), seed, "customer")
     for role in sorted(source.owners):
         owners = source.owners[role]
         if not owners & kept:
             kept.add(min(owners, key=lambda customer: _rank(seed, "coverage", customer)))
-    return kept
+    return kept, coverage
 
 
 def _write_customer_xml(source: Path, target: Path, customers: set[str]) -> tuple[int, set[str], set[str]]:
@@ -333,7 +377,11 @@ def _check_source(source_dir: Path) -> dict[str, Any]:
 
 
 def downsample(
-    source_dir: Path | str, output_dir: Path | str, target_scale: float, seed: int = DEFAULT_SEED
+    source_dir: Path | str,
+    output_dir: Path | str,
+    target_scale: float,
+    seed: int = DEFAULT_SEED,
+    covered_tax_rates: int = COVERED_TAX_RATES,
 ) -> DownsampleResult:
     if target_scale not in TARGET_SCALES:
         raise DownsampleError(f"target scale {target_scale!r} is not one of {', '.join(map(str, TARGET_SCALES))}")
@@ -344,16 +392,22 @@ def downsample(
     source_manifest = _check_source(root)
     fraction = float(target_scale) / SOURCE_SCALE
     try:
-        return _downsample(root, out, float(target_scale), fraction, seed, source_manifest)
+        return _downsample(root, out, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
     except RecountError as error:
         raise DownsampleError(str(error)) from None
 
 
 def _downsample(
-    root: Path, out: Path, target_scale: float, fraction: float, seed: int, source_manifest: dict[str, Any]
+    root: Path,
+    out: Path,
+    target_scale: float,
+    fraction: float,
+    seed: int,
+    source_manifest: dict[str, Any],
+    covered_tax_rates: int,
 ) -> DownsampleResult:
     analysed = _analyse(root)
-    customers = _choose_customers(analysed, fraction, seed)
+    customers, coverage = _choose_customers(analysed, fraction, seed, covered_tax_rates)
     rows: dict[tuple[int, str], int] = {}
 
     xml_rows, accounts, brokers = _write_customer_xml(
@@ -499,10 +553,14 @@ def _downsample(
         "source_library_version": origin.get("library_version"),
         "source_tools_sha256": origin.get("tools_sha256"),
         "customers_kept": len(customers),
+        "coverage_customers": coverage,
+        "covered_tax_rates": covered_tax_rates,
         "customers_total": len(analysed.universe),
         "row_counts": row_counts,
     }
-    _, manifest_hash, file_count, size_bytes = digen.write_manifest(out, target_scale, row_counts, source)
+    _, manifest_hash, file_count, size_bytes = digen.write_manifest(
+        out, target_scale, row_counts, source, created_at=source_manifest.get("created_at")
+    )
     digen.verify_staging(out)
     return DownsampleResult(
         output_dir=out,
@@ -512,6 +570,7 @@ def _downsample(
         manifest_hash=manifest_hash,
         source_manifest_hash=str(source_manifest["manifest_hash"]),
         customers_kept=len(customers),
+        coverage_customers=coverage,
         customers_total=len(analysed.universe),
         file_count=file_count,
         size_bytes=size_bytes,

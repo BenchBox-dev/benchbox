@@ -16,6 +16,7 @@ CRLF = "\r\n"
 MANIFEST = "_datagen_manifest.json"
 CUSTOMERS = 64
 HISTORICAL_CUSTOMERS = 60
+TAX_RATES = 12
 SYMBOLS = 20
 COMPANIES = 10
 BATCH_DATES = {1: "2017-07-07", 2: "2017-07-08", 3: "2017-07-09"}
@@ -46,7 +47,9 @@ def address_of(customer: int) -> tuple[str, str, str]:
     return f"{customer} Main St", "", str(10000 + customer)
 
 
-def xml_action(kind: str, customer: int, account: int | None = None, broker: int | None = None) -> str:
+def xml_action(
+    kind: str, customer: int, account: int | None = None, broker: int | None = None, tax_count: int = 12
+) -> str:
     first, last = name_of(customer)
     line1, line2, zip_code = address_of(customer)
     body = ""
@@ -54,6 +57,7 @@ def xml_action(kind: str, customer: int, account: int | None = None, broker: int
         body += (
             f"<Name><C_L_NAME>{last}</C_L_NAME><C_F_NAME>{first}</C_F_NAME></Name>"
             f"<Address><C_ADLINE1>{line1}</C_ADLINE1><C_ADLINE2>{line2}</C_ADLINE2><C_ZIPCODE>{zip_code}</C_ZIPCODE></Address>"
+            f"<TaxInfo><C_LCL_TX_ID>T{customer % tax_count}</C_LCL_TX_ID><C_NAT_TX_ID>N1</C_NAT_TX_ID></TaxInfo>"
         )
     if account is not None:
         body += f'<Account CA_ID="{account}" CA_TAX_ST="1"><CA_B_ID>{broker}</CA_B_ID><CA_NAME>n</CA_NAME></Account>'
@@ -68,7 +72,7 @@ def customer_row(flag: str, customer: int) -> str:
     first, last = name_of(customer)
     line1, line2, zip_code = address_of(customer)
     fields = [flag, str(1000 + customer), str(customer), "123-45-6789", "ACTV", last, first, "", "F", "1", "1980-01-01"]
-    return "|".join([*fields, line1, line2, zip_code, "City"]) + "\n"
+    return "|".join([*fields, line1, line2, zip_code, "City", f"T{customer % TAX_RATES}", "N1"]) + "\n"
 
 
 def trade_row(batch: int, trade: int, account: int, flag: str = "I") -> str:
@@ -107,14 +111,15 @@ def finwire_financial(company: int, by_cik: bool) -> str:
     return "19670101-154842FIN" + pad("19671", 168) + reference + CRLF
 
 
-def build_source(root: Path) -> Path:
+def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: int = TAX_RATES) -> Path:
     for batch, text in BATCH_DATES.items():
         write(root / f"Batch{batch}" / "BatchDate.txt", text + CRLF)
     one = root / "Batch1"
     for name in ("Date.txt", "Time.txt", "StatusType.txt", "TaxRate.txt", "TradeType.txt", "Industry.txt"):
         write(one / name, "a|b\n")
+    write(one / "TaxRate.txt", "".join(f"T{rate}|Rate name {rate}|0.1\n" for rate in range(tax_count)))
     write(one / "Date.txt", "19500101|1950-01-01|x\n20201231|2020-12-31|x\n")
-    actions = [xml_action("NEW", customer, customer, 100 + customer % 10) for customer in range(HISTORICAL_CUSTOMERS)]
+    actions = [xml_action("NEW", customer, customer, 100 + customer % 10, tax_count) for customer in range(historical)]
     actions += [xml_action("ADDACCT", customer, 100 + customer, 100 + (customer + 3) % 10) for customer in range(10)]
     actions += [xml_action("UPDACCT", customer, customer, 100 + (customer + 1) % 10) for customer in range(10, 20)]
     write(one / "CustomerMgmt.xml", ACTIONS_OPEN + "".join(actions) + ACTIONS_CLOSE)
@@ -304,8 +309,15 @@ def source(tmp_path: Path) -> Path:
     return build_source(tmp_path / "source")
 
 
-def run(source: Path, tmp_path: Path, name: str, scale: float = 1.0, seed: int = downsample.DEFAULT_SEED):
-    return downsample.downsample(source, tmp_path / name, scale, seed)
+def run(
+    source: Path,
+    tmp_path: Path,
+    name: str,
+    scale: float = 1.0,
+    seed: int = downsample.DEFAULT_SEED,
+    covered_tax_rates: int = 3,
+):
+    return downsample.downsample(source, tmp_path / name, scale, seed, covered_tax_rates)
 
 
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
@@ -448,13 +460,9 @@ def test_same_seed_gives_byte_identical_staging_and_audit_files(source: Path, tm
         path.relative_to(second.output_dir).as_posix() for path in second.output_dir.rglob("*") if path.is_file()
     )
     assert any(name.endswith("_audit.csv") for name in files)
+    assert MANIFEST in files
     for name in files:
-        if name != MANIFEST:
-            assert (first.output_dir / name).read_bytes() == (second.output_dir / name).read_bytes(), name
-    manifests = [json.loads((result.output_dir / MANIFEST).read_text(encoding="utf-8")) for result in (first, second)]
-    for manifest in manifests:
-        manifest.pop("created_at")
-    assert manifests[0] == manifests[1]
+        assert (first.output_dir / name).read_bytes() == (second.output_dir / name).read_bytes(), name
     assert first.manifest_hash == second.manifest_hash
 
 
@@ -485,7 +493,7 @@ def test_the_manifest_records_provider_seed_scale_version_and_source_hash(source
 
 
 def test_the_default_seed_is_recorded_when_none_is_given(source: Path, tmp_path: Path) -> None:
-    result = downsample.downsample(source, tmp_path / "out", 0.1)
+    result = downsample.downsample(source, tmp_path / "out", 0.1, covered_tax_rates=3)
     assert digen.verify_staging(result.output_dir)["source"]["seed"] == downsample.DEFAULT_SEED
 
 
@@ -558,3 +566,42 @@ def test_each_incremental_batch_keeps_an_update_of_a_customer_whose_account_alre
         updated = {row[2] for row in lines(tmp_path / "out" / f"Batch{batch}" / "Customer.txt") if row[0] == "U"}
         assert updated & created, batch
         created |= {row[4] for row in lines(tmp_path / "out" / f"Batch{batch}" / "Account.txt") if row[0] == "I"}
+
+
+def local_tax_rates(root: Path) -> set[str]:
+    names = {row[0]: row[1] for row in lines(root / "Batch1" / "TaxRate.txt")}
+    found: set[str] = set()
+    for action in ElementTree.parse(root / "Batch1" / "CustomerMgmt.xml").getroot():
+        local = action.find("Customer/TaxInfo/C_LCL_TX_ID")
+        if action.get("ActionType") == "NEW" and local is not None:
+            found.add(names[local.text])
+    for batch in downsample.INCREMENTAL_BATCHES:
+        found |= {names[row[-2]] for row in lines(root / f"Batch{batch}" / "Customer.txt") if row[0] == "I"}
+    return found
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1])
+def test_the_kept_customers_cover_more_than_three_hundred_local_tax_rates(tmp_path: Path, scale: float) -> None:
+    source = build_source(tmp_path / "source", historical=400, tax_count=330)
+    result = downsample.downsample(source, tmp_path / "out", scale)
+    assert len(local_tax_rates(result.output_dir)) > 300
+    assert result.coverage_customers == downsample.COVERED_TAX_RATES == 301
+    assert result.customers_kept >= result.coverage_customers
+    assert_closed(result.output_dir)
+    recorded = digen.verify_staging(result.output_dir)["source"]
+    assert recorded["coverage_customers"] == 301
+
+
+def test_coverage_customers_are_chosen_from_the_seed(tmp_path: Path) -> None:
+    source = build_source(tmp_path / "source", historical=400, tax_count=330)
+    first = downsample.downsample(source, tmp_path / "a", 0.01, seed=1)
+    second = downsample.downsample(source, tmp_path / "b", 0.01, seed=2)
+    assert (
+        xml_customers(first.output_dir / "Batch1" / "CustomerMgmt.xml")[0]
+        != xml_customers(second.output_dir / "Batch1" / "CustomerMgmt.xml")[0]
+    )
+
+
+def test_fewer_distinct_tax_rates_than_the_coverage_target_is_refused(source: Path, tmp_path: Path) -> None:
+    with pytest.raises(downsample.DownsampleError, match="12 distinct local tax rates; 301 must be covered"):
+        downsample.downsample(source, tmp_path / "out", 0.01)

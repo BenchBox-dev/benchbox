@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
                 "seed": result.seed,
                 "fraction": result.fraction,
                 "customers_kept": result.customers_kept,
+                "coverage_customers": result.coverage_customers,
                 "customers_total": result.customers_total,
                 "manifest_hash": result.manifest_hash,
                 "source_manifest_hash": result.source_manifest_hash,
