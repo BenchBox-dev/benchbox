@@ -25763,9 +25763,7 @@
     },
     "ci-fast-baseline-jobs-gate-at-ci-paths": {
       "claim": null,
-      "needs": [
-        "fast-gate-charge-pr-own-tests"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Start the fast-baseline reproduction jobs only when a pull request changes the baseline"
