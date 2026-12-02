@@ -237,8 +237,8 @@ reviews and gates stop posting on `develop`.
 2. In a linked worktree:
 
    ```bash
-   make worktree-create BRANCH=revert/theseus-pin-<version> WORKTREE_PATH=../BenchBox.wt-revert-theseus-pin
-   cd ../BenchBox.wt-revert-theseus-pin
+   make worktree-create BRANCH=revert/theseus-pin-<version>
+   cd <the WORKTREE_PATH it prints>
    make agent-write-preflight
    git revert --no-commit <pin commit>
    ```

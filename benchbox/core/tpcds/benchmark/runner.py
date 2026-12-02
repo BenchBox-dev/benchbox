@@ -1225,6 +1225,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             connection=connection,
             benchmark_type="tpcds",
             scale_factor=self.scale_factor,
+            datagen_backend=getattr(self, "datagen_backend", None),
         )
 
     def validate_data_integrity(self, connection: Optional[Any] = None) -> ValidationResult:

@@ -137,6 +137,9 @@ def _service_endpoint(platform_name: str) -> tuple[str, int]:
     raise ValueError(f"Unsupported service local platform: {platform_name}")
 
 
+SERVICE_PLATFORM_SELECTORS = {"timescaledb": "timescaledb:self-hosted", "firebolt": "firebolt:core"}
+
+
 def _service_platform_options(platform_name: str) -> list[str]:
     host, port = _service_endpoint(platform_name)
 
@@ -160,7 +163,6 @@ def _service_platform_options(platform_name: str) -> list[str]:
             f"username={os.environ.get('BENCHBOX_PG_USER', 'postgres')}",
             f"database={os.environ.get('BENCHBOX_TS_DATABASE', 'benchbox')}",
             f"schema={os.environ.get('BENCHBOX_PG_SCHEMA', 'public')}",
-            "deployment_mode=self-hosted",
         ]
         password = os.environ.get("BENCHBOX_PG_PASSWORD")
         if password:
@@ -178,7 +180,6 @@ def _service_platform_options(platform_name: str) -> list[str]:
 
     if platform_name == "firebolt":
         return [
-            "deployment_mode=core",
             f"url=http://{host}:{port}",
             f"database={os.environ.get('BENCHBOX_FIREBOLT_DATABASE', 'benchbox')}",
         ]
@@ -461,6 +462,45 @@ def test_local_platform_benchmark_matrix(
     )
 
 
+def test_fresh_spark_ssb_exports_data_generation_hash(tmp_path: Path, pyspark_test_environment) -> None:
+    case_dir = tmp_path / "spark_ssb"
+    case_dir.mkdir()
+    result = run_cli_command(
+        [
+            "run",
+            "--platform",
+            "spark",
+            "--benchmark",
+            "ssb",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load,power",
+            "--queries",
+            "Q1.1",
+            "--iterations",
+            "1",
+            "--seed",
+            "42",
+            "--output",
+            str(case_dir / "datagen"),
+            "--non-interactive",
+            "--no-monitoring",
+        ],
+        cwd=case_dir,
+        timeout=MATRIX_CASE_TIMEOUT,
+    )
+    assert result.returncode == 0, f"CLI failed\nstdout:\n{result.stdout}\n\nstderr:\n{result.stderr}"
+
+    _, payload = _load_result_payload(case_dir, "ssb")
+    _validate_phase_coverage(payload, ["generate", "load", "power"])
+    _validate_completion(payload, "ssb", expected_query_count=1)
+    measured = _measurement_queries(payload)
+    assert {_canonical_query_id("ssb", query["id"]) for query in measured} == {"1.1"}
+    data_hash = payload["benchmark"].get("data_generation_hash")
+    assert isinstance(data_hash, str) and re.fullmatch(r"[0-9a-f]{64}", data_hash)
+
+
 def _load_duckdb_from_generated_files(datagen_dir: Path):
     import duckdb
     import zstandard
@@ -709,7 +749,7 @@ def test_service_local_platform_tpch_matrix(
     args = [
         "run",
         "--platform",
-        platform_name,
+        SERVICE_PLATFORM_SELECTORS.get(platform_name, platform_name),
         "--benchmark",
         benchmark_name,
         "--scale",

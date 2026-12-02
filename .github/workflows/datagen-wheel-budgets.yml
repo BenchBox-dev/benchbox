@@ -1,0 +1,201 @@
+name: Datagen wheel budgets
+
+on:
+  workflow_dispatch:
+    inputs:
+      benchmarks:
+        description: "Space-separated benchmarks to measure on the released wheel"
+        type: string
+        required: false
+        default: "tpch tpcds"
+      converter:
+        description: "Also measure the legacy TPC-H Parquet converter"
+        type: boolean
+        required: false
+        default: false
+      legacy:
+        description: "Also measure the legacy generators for the same benchmarks"
+        type: boolean
+        required: false
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/datagen-wheel-budgets.yml
+
+concurrency:
+  group: datagen-wheel-budgets-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  LIBRARY_VERSION: "0.1.0"
+  LIBRARY_TAG_COMMIT: 12f681bec0aa4b248001804d84bf0b1ad908eda3
+  WHEEL_SHA256: bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8
+  HOST_CLASS: github-hosted ubuntu-latest x86_64
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  wheel:
+    name: Released wheel budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      BENCHMARKS: ${{ inputs.benchmarks || 'tpch tpcds' }}
+    steps:
+      - name: Validate inputs
+        run: |
+          for b in $BENCHMARKS; do
+            case "$b" in
+              tpch|tpcds|ssb|h2odb|tsbs_devops|clickbench|vector_search|coffeeshop|tpch_skew|amplab|joinorder_synthetic) ;;
+              *) echo "unknown benchmark: $b" >&2; exit 2 ;;
+            esac
+          done
+      - name: Check out the tagged library harness
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: BenchBox-dev/benchbox-datagen
+          ref: ${{ env.LIBRARY_TAG_COMMIT }}
+          path: harness
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install the hash-pinned released wheel
+        run: |
+          uv venv --python 3.11 "$RUNNER_TEMP/venv"
+          printf 'benchbox-datagen==%s --hash=sha256:%s\n' "$LIBRARY_VERSION" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
+          uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
+            --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
+      - name: Record the runner
+        run: |
+          mkdir -p out
+          {
+            echo "host_class: ${HOST_CLASS}"
+            echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
+            echo "cpus: $(nproc)"
+            echo "memory_kib: $(sed -n 's/^MemTotal:[[:space:]]*//p' /proc/meminfo)"
+            echo "disk_free: $(df -h "$RUNNER_TEMP" | tail -1)"
+            echo "load_before: $(cat /proc/loadavg)"
+            "$RUNNER_TEMP/venv/bin/python" -c 'import sys, benchbox_datagen as d; print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
+          } | tee out/host.txt
+      - name: Measure
+        env:
+          PYTHONNOUSERSITE: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/scratch"
+          status=0
+          for b in $BENCHMARKS; do
+            rc=0
+            "$RUNNER_TEMP/venv/bin/python" harness/tools/bench_budgets.py --benchmark "$b" \
+              --workdir "$RUNNER_TEMP/scratch" --scales 1 10 --formats tbl parquet --threads default --runs 3 \
+              > "out/$b.json" 2> "out/$b.stderr" || rc=$?
+            printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
+            [ "$rc" -eq 0 ] || status=1
+          done
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+          exit "$status"
+      - name: Summarise
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          print("| Benchmark | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Met |")
+          print("|---|---|---|---|---|---|---|")
+          for path in sorted(pathlib.Path("out").glob("*.json")):
+              for r in json.loads(path.read_text())["results"]:
+                  rss = ", ".join(f"{v:g}" for v in r["runs_peak_rss_mib"])
+                  print(f"| {path.stem} | {r['scale']:g} | {r['format']} | {r['median_wall_s']} | {rss} | {r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g} | {r['met']} |")
+          EOF
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-wheel-budgets-${{ github.run_id }}
+          path: out/
+          retention-days: 90
+
+  converter:
+    name: Legacy Parquet converter budget
+    if: ${{ github.event_name == 'pull_request' || inputs.converter }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install dependencies
+        run: uv sync --group dev
+      - name: Measure
+        run: |
+          mkdir -p out
+          {
+            echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
+            echo "cpus: $(nproc)"
+            echo "load_before: $(cat /proc/loadavg)"
+          } | tee out/host.txt
+          uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks tpch --scales 1.0,10.0 \
+            --repeats 3 --row-group-size 122880 --out out/converter.json
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-converter-budget-${{ github.run_id }}
+          path: out/
+          retention-days: 90
+
+  legacy:
+    name: Legacy generator baseline
+    if: ${{ github.event_name == 'pull_request' || inputs.legacy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      BENCHMARKS: ${{ inputs.benchmarks || 'tpch tpcds' }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install dependencies
+        run: uv sync --group dev
+      - name: Measure
+        run: |
+          mkdir -p out
+          {
+            echo "host_class: ${HOST_CLASS}"
+            echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
+            echo "cpus: $(nproc)"
+            echo "load_before: $(cat /proc/loadavg)"
+          } | tee out/host.txt
+          uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks "${BENCHMARKS// /,}" \
+            --scales 1.0,10.0 --repeats 3 --skip-convert --sf1-timeout 1800 --sf10-timeout 3000 --out out/legacy.json
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-legacy-baseline-${{ github.run_id }}
+          path: out/
+          retention-days: 90

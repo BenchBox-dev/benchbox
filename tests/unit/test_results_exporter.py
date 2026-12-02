@@ -45,7 +45,7 @@ def _minimal_result(platform: str) -> BenchmarkResults:
                 "execution_time_ms": 1,
                 "rows_returned": 1,
                 "status": "SUCCESS",
-                **({"row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1}} if i == 1 else {}),
+                "row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1},
             }
             for i in range(1, 23)
         ],
@@ -221,8 +221,8 @@ def test_exporter_serializes_execution_phases(tmp_path):
 
     import benchbox
 
-    assert payload["result_schema_version"] == "2.7"
-    assert payload["version"] == "2.7"
+    assert payload["result_schema_version"] == "2.8"
+    assert payload["version"] == "2.8"
     assert payload["export"]["benchbox_version"] == benchbox.__version__
     assert payload["run"]["id"] == "test-run"
     assert payload["benchmark"]["id"] == "tpch"

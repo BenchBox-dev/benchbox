@@ -21,26 +21,41 @@ from benchbox.utils.format_converters.base import (
 )
 
 
+def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
+    table = pa.Table.from_batches(batches, schema=schema)
+    if len(batches) == 1:
+        return table
+    return table.combine_chunks()
+
+
 def _row_groups(batches: Iterator[pa.RecordBatch], schema: pa.Schema, size: int) -> Iterator[pa.Table]:
     buffer: list[pa.RecordBatch] = []
     buffered_rows = 0
     for batch in batches:
-        buffer.append(batch)
-        buffered_rows += batch.num_rows
-        if buffered_rows < size:
-            continue
-        table = pa.Table.from_batches(buffer, schema=schema).combine_chunks()
-        buffer = []
         offset = 0
-        while table.num_rows - offset >= size:
-            yield table.slice(offset, size)
-            offset += size
-        buffered_rows = table.num_rows - offset
-        if buffered_rows:
-            buffer = table.slice(offset).combine_chunks().to_batches()
-        del table
+        total = batch.num_rows
+        while offset < total:
+            take = min(size - buffered_rows, total - offset)
+            piece = batch if offset == 0 and take == total else batch.slice(offset, take)
+            buffer.append(piece)
+            buffered_rows += take
+            offset += take
+            if buffered_rows == size:
+                ready = buffer
+                buffer = []
+                buffered_rows = 0
+                group = _combine_group(ready, schema)
+                del ready
+                yield group
+                del group
+        del batch
     if buffered_rows:
-        yield pa.Table.from_batches(buffer, schema=schema).combine_chunks()
+        ready = buffer
+        buffer = []
+        group = _combine_group(ready, schema)
+        del ready
+        yield group
+        del group
 
 
 class ParquetConverter(BaseFormatConverter):
@@ -131,7 +146,7 @@ class ParquetConverter(BaseFormatConverter):
         opts: ConversionOptions,
         compression: str | None,
         progress_callback: Callable[[str, float], None] | None,
-        source_line_counter: list[int],
+        source_line_counter: list[int] | None,
     ) -> int:
         writer_kwargs: dict[str, Any] = {
             "compression": compression,
@@ -166,6 +181,7 @@ class ParquetConverter(BaseFormatConverter):
                         progress_callback("Writing Parquet file", 0.9)
                     writer.write_table(group, row_group_size=row_group_target)
                     rows_written += group.num_rows
+                    del group
                     pa.default_memory_pool().release_unused()
 
                 if rows_written == 0:
@@ -199,7 +215,7 @@ class ParquetConverter(BaseFormatConverter):
         output_path = output_dir / f"{table_name}.parquet"
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        source_line_counter = [0]
+        source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
         rows_read = self._write_single_file_pyarrow(
             source_files=source_files,
             output_path=output_path,
@@ -211,7 +227,9 @@ class ParquetConverter(BaseFormatConverter):
             source_line_counter=source_line_counter,
         )
         expected_source_rows = (
-            opts.expected_row_count if opts.expected_row_count is not None else source_line_counter[0]
+            opts.expected_row_count
+            if opts.expected_row_count is not None
+            else (source_line_counter[0] if source_line_counter is not None else rows_read)
         )
 
         source_size = self.calculate_file_size(source_files)
@@ -283,7 +301,7 @@ class ParquetConverter(BaseFormatConverter):
         partitioned_dir.mkdir(parents=True, exist_ok=True)
 
         rows_read = 0
-        source_line_counter = [0]
+        source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
         partition_values: dict[str, set[Any]] = {col: set() for col in opts.partition_cols}
 
         def _stream_batches() -> Iterator[pa.RecordBatch]:
@@ -346,7 +364,11 @@ class ParquetConverter(BaseFormatConverter):
 
         if opts.validate_row_count:
             written_rows = sum(pq.read_metadata(f).num_rows for f in output_files)
-            expected_rows = opts.expected_row_count if opts.expected_row_count is not None else source_line_counter[0]
+            expected_rows = (
+                opts.expected_row_count
+                if opts.expected_row_count is not None
+                else (source_line_counter[0] if source_line_counter is not None else rows_read)
+            )
             try:
                 self._verify_inline_row_count(
                     expected_rows=expected_rows,
