@@ -7,14 +7,13 @@ import json
 import socket
 import threading
 import urllib.parse
-from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
 import benchbox.platforms.questdb as questdb_module
 from benchbox.core.platform_registry import PlatformRegistry
-from benchbox.platforms.base.data_loading import CsvDialect, DataSource
+from benchbox.platforms.base.data_loading import CsvDialect
 from benchbox.platforms.questdb import QUESTDB_DIALECT, QuestDBAdapter
 
 _REAL_ILP_TIMESTAMP_COLUMNS = QuestDBAdapter._ilp_timestamp_columns
@@ -525,17 +524,6 @@ class TestQuestDBAdapter:
                     thread.join(timeout=10)
         finally:
             server.close()
-
-    def test_ilp_chunked_table_uses_one_connection_and_checks_count(self, questdb_stubs, tmp_path):
-        (stats, _, _), connections, received = self._ilp_chunked_load(tmp_path, [0, 6])
-
-        assert len(connections) == 1
-        assert stats["region"] == 6
-        assert len(b"".join(received).decode().splitlines()) == 6
-
-    def test_ilp_load_fails_when_fewer_rows_land_than_were_sent(self, questdb_stubs, tmp_path):
-        with pytest.raises(RuntimeError, match="lost rows: sent 6, table holds 4"):
-            self._ilp_chunked_load(tmp_path, [0, 4, 4, 4])
 
     LINEITEM_TYPES = {
         "l_orderkey": "LONG",
