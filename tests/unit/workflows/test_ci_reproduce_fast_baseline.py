@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,12 +15,12 @@ from ci_unit_result import evaluate
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
-DETECT = "fast-baseline-changes"
 COLLECT = "collect-fast-tier-ids"
 REPRODUCE = "reproduce-fast-baseline"
 REPRODUCE_NAME = "Reproduce the fast-tier duration baseline"
-GATED_JOBS = (DETECT, COLLECT, REPRODUCE)
-CHANGED = "needs.fast-baseline-changes.outputs.changed == 'true'"
+GATED_JOBS = (COLLECT, REPRODUCE)
+PATH_STEP = "fast-baseline-paths"
+REPOSITORY_CODE = re.compile(r"(^|[\s;&|(])(sh|bash|python3?|uv|make|node|\./)\s|scripts/|_project/")
 
 
 def jobs() -> dict[str, Any]:
@@ -43,42 +40,45 @@ def test_the_reproduce_job_has_the_exact_attested_name() -> None:
 
 
 @pytest.mark.parametrize("name", GATED_JOBS)
-def test_each_job_runs_on_every_pull_request_regardless_of_changed_paths(name: str) -> None:
-    condition = jobs()[name]["if"]
-    assert "!cancelled()" in condition
-    assert "ci-paths" not in condition
-    assert "paths" not in condition
-    assert "needs" not in jobs()[name] or "ci-paths" not in jobs()[name]["needs"]
+def test_each_job_has_a_job_level_condition_on_the_ci_paths_baseline_output(name: str) -> None:
+    job = jobs()[name]
+    assert "ci-paths" in job["needs"]
+    assert "!cancelled()" in job["if"]
+    assert "needs.ci-paths.outputs.fast-baseline-changed == 'true'" in job["if"]
+    for step in job["steps"]:
+        assert "if" not in step, step["name"]
 
 
-def test_change_detection_fails_closed_on_a_truncated_file_listing() -> None:
-    detect = steps(DETECT)[0]
-    assert detect["id"] == "changed"
-    run = detect["run"]
-    assert "pulls/$PR_NUMBER/files" in run
-    assert "previous_filename" in run
-    assert '"$total" -ge 3000' in run
-    assert "exit 1" in run.split("-ge 3000")[1].split("\nfi")[0]
+def test_the_detection_job_is_gone() -> None:
+    assert "fast-baseline-changes" not in jobs()
+
+
+def test_the_ci_paths_output_comes_from_a_step_that_precedes_every_step_running_repository_code() -> None:
+    job = jobs()["ci-paths"]
+    assert job["outputs"]["fast-baseline-changed"] == f"${{{{ steps.{PATH_STEP}.outputs.fast-baseline-changed }}}}"
+    ordered = job["steps"]
+    position = next(index for index, step in enumerate(ordered) if step.get("id") == PATH_STEP)
+    assert ordered[position - 1]["uses"].startswith("actions/checkout")
+    assert not any(
+        REPOSITORY_CODE.search(step.get("run", "")) or step.get("uses", "").startswith("./")
+        for step in ordered[: position + 1]
+    )
+    assert any(REPOSITORY_CODE.search(step.get("run", "")) for step in ordered[position + 1 :])
+    run = ordered[position]["run"]
+    assert 'git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD"' in run
     assert "tests/fixtures/fast_tier_baseline/" in run
-    assert jobs()[DETECT]["outputs"]["changed"] == "${{ steps.changed.outputs.changed }}"
+    assert "quality/fast-duration-ceiling" not in run
+    assert run.count("fast-baseline-changed=") == 2
 
 
-@pytest.mark.parametrize("name", [COLLECT, REPRODUCE])
-def test_the_expensive_steps_are_no_ops_unless_the_baseline_changed(name: str) -> None:
-    gated = [step for step in steps(name) if step.get("if") == CHANGED]
-    ungated = [step for step in steps(name) if step.get("if") != CHANGED]
-    assert gated
-    for step in ungated:
-        assert step["name"] == "Require the upstream jobs"
-
-
-def test_tooling_needs_every_job_and_requires_each_one_to_succeed() -> None:
+def test_tooling_needs_both_jobs_and_expects_them_only_when_the_baseline_changed() -> None:
     tooling = jobs()["tooling"]
     aggregate = next(step for step in tooling["steps"] if step.get("id") == "aggregate")
     for name in GATED_JOBS:
         assert name in tooling["needs"]
-        assert f"--always {name}" in aggregate["run"]
-        assert f"--expect {name}" not in aggregate["run"]
+        assert f"--always {name}" not in aggregate["run"]
+        assert f"--expect {name}=${{{{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }}}}" in aggregate["run"]
+    assert "fast-baseline-changes" not in tooling["needs"]
 
 
 def test_the_attesting_jobs_and_the_aggregate_cannot_fail_open() -> None:
@@ -93,26 +93,26 @@ def test_the_attesting_jobs_and_the_aggregate_cannot_fail_open() -> None:
             assert "|| true" not in step.get("run", ""), step.get("name")
 
 
-def test_a_skipped_or_failed_job_fails_the_tooling_aggregate() -> None:
-    for name in GATED_JOBS:
+def test_tooling_fails_when_a_changed_baseline_was_not_reproduced_and_passes_when_nothing_changed() -> None:
+    for changed in (True, False):
+        expectations = {COLLECT: changed, REPRODUCE: changed}
+        for results, ok in (
+            ({COLLECT: "success", REPRODUCE: "success"}, True),
+            ({COLLECT: "success", REPRODUCE: "failure"}, False),
+            ({COLLECT: "success", REPRODUCE: "skipped"}, not changed),
+            ({COLLECT: "skipped", REPRODUCE: "skipped"}, not changed),
+            ({COLLECT: "failure", REPRODUCE: "skipped"}, False),
+        ):
+            needs = {name: {"result": result} for name, result in results.items()}
+            problems, _cancelled = evaluate(needs, expectations, [])
+            assert (problems == []) is ok, (changed, results)
 
-        def tooling_problems(result: str, job: str = name) -> list[str]:
-            problems, _cancelled = evaluate({job: {"result": result}}, {}, [job])
-            return problems
 
-        assert tooling_problems("success") == []
-        assert tooling_problems("skipped")
-        assert tooling_problems("failure")
-
-
-def test_the_reproduce_job_fails_when_an_upstream_job_did_not_succeed() -> None:
-    guard = steps(REPRODUCE)[0]
-    assert guard["name"] == "Require the upstream jobs"
-    assert "needs.fast-baseline-changes.result != 'success'" in guard["if"]
-    assert "needs.collect-fast-tier-ids.result != 'success'" in guard["if"]
-    assert "needs.fast-baseline-changes.outputs.changed != 'true'" in guard["if"]
-    assert "needs.fast-baseline-changes.outputs.changed != 'false'" in guard["if"]
-    assert "exit 1" in guard["run"]
+def test_the_reproduce_job_runs_only_after_a_successful_collection_of_a_changed_baseline() -> None:
+    job = jobs()[REPRODUCE]
+    assert job["needs"] == ["ci-paths", COLLECT]
+    assert "needs.collect-fast-tier-ids.result == 'success'" in job["if"]
+    assert not any(step["name"] == "Require the upstream jobs" for step in job["steps"])
 
 
 def test_the_collection_job_runs_pull_request_code_without_any_token() -> None:
@@ -141,10 +141,12 @@ def test_the_reproduce_job_never_runs_pull_request_code() -> None:
             assert step["with"]["persist-credentials"] is False
     head = step_named(REPRODUCE, "Checkout the pull request head")
     assert head["with"]["path"] == "head"
-    assert head["with"]["sparse-checkout"].strip() == "tests/fixtures/fast_tier_baseline/"
+    head_paths = head["with"]["sparse-checkout"].split()
+    assert head_paths == ["tests/fixtures/fast_tier_baseline/", "quality/fast-duration-ceiling.json"]
     base = step_named(REPRODUCE, "Checkout the base commit")
     assert base["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
     assert "scripts/build_fast_duration_baseline.py" in base["with"]["sparse-checkout"]
+    assert "quality/fast-duration-ceiling.json" not in base["with"]["sparse-checkout"]
 
 
 def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() -> None:
@@ -156,7 +158,13 @@ def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() 
     assert '--previous "$BASELINE_DIR"' in run
     assert '--workdir "$RUNNER_TEMP/reproduce"' in run
     assert "--collected-ids" in run
-    assert "--ceiling quality/fast-duration-ceiling.json" in run
+    assert '--ceiling "../head/$CEILING_PATH"' in run
+    assert reproduce["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "GITHUB_REPOSITORY": "${{ github.repository }}",
+        "EVENT_UPDATED_AT": "${{ github.event.pull_request.updated_at }}",
+    }
+    assert jobs()[REPRODUCE]["env"]["CEILING_PATH"] == "quality/fast-duration-ceiling.json"
     assert '--not-after "$EVENT_UPDATED_AT"' in run
     assert reproduce["env"]["EVENT_UPDATED_AT"] == "${{ github.event.pull_request.updated_at }}"
     text = "\n".join(step.get("run", "") for step in steps(REPRODUCE))
@@ -211,107 +219,3 @@ def test_the_new_jobs_have_no_early_exit_consumer_under_pipefail() -> None:
     for job, name, run in scripts:
         if "pipefail" in run:
             assert not EARLY_EXIT_CONSUMER.search(run), f"{job}: {name}"
-
-
-EXPECTED_HEAD = "a" * 40
-OTHER_HEAD = "b" * 40
-
-
-def _run_detection(
-    tmp_path: Path,
-    listing: str,
-    gh_exit: int = 0,
-    *,
-    head_changes_at: int = 99,
-    head_lookup_fails: bool = False,
-) -> tuple[int, str]:
-    if sys.platform == "win32" or shutil.which("bash") is None:
-        pytest.skip("needs POSIX bash")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(parents=True)
-    data = tmp_path / "listing.tsv"
-    data.write_text(listing, encoding="utf-8")
-    gh = bin_dir / "gh"
-    counter = tmp_path / "head-lookups"
-    head_lookup = "exit 1" if head_lookup_fails else f'echo "$n" > "{counter}"'
-    gh.write_text(
-        "#!/bin/sh\n"
-        f"if [ {gh_exit} -ne 0 ]; then exit {gh_exit}; fi\n"
-        'case "$*" in\n'
-        "  *--jq*)\n"
-        f'    n=$(( $(cat "{counter}" 2>/dev/null || echo 0) + 1 ))\n'
-        f"    {head_lookup}\n"
-        f'    if [ "$n" -ge {head_changes_at} ]; then echo {OTHER_HEAD}; else echo {EXPECTED_HEAD}; fi\n'
-        "    exit 0;;\n"
-        "esac\n"
-        f'cat "{data}"\n',
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    output = tmp_path / "github-output"
-    output.write_text("", encoding="utf-8")
-    runner_temp = tmp_path / "runner-temp"
-    runner_temp.mkdir()
-    env = {
-        **os.environ,
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-        "RUNNER_TEMP": str(runner_temp),
-        "GITHUB_OUTPUT": str(output),
-        "PR_NUMBER": "1",
-        "REPO": "o/r",
-    }
-    env["EXPECTED_HEAD"] = EXPECTED_HEAD
-    script = tmp_path / "detect.sh"
-    script.write_text(steps(DETECT)[0]["run"], encoding="utf-8")
-    result = subprocess.run(
-        ["bash", "detect.sh"], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", check=False
-    )
-    return result.returncode, output.read_text(encoding="utf-8")
-
-
-BASELINE_ROW = "tests/fixtures/fast_tier_baseline/manifest.json\t\n"
-
-
-def listing_after(first: str, rows: int) -> str:
-    filler = "".join(f"pkg/section-{index:04d}/{'x' * 60}.md\t\n" for index in range(rows))
-    return first + filler
-
-
-def test_detection_sees_the_baseline_path_first_in_a_listing_larger_than_a_pipe_buffer(tmp_path: Path) -> None:
-    listing = listing_after(BASELINE_ROW, 2500)
-    assert len(listing) > 128 * 1024
-    code, output = _run_detection(tmp_path, listing)
-    assert code == 0
-    assert output == "changed=true\n"
-
-
-def test_detection_sees_a_baseline_path_in_the_rename_column(tmp_path: Path) -> None:
-    code, output = _run_detection(tmp_path, listing_after("pkg/new.md\ttests/fixtures/fast_tier_baseline/x.json\n", 5))
-    assert (code, output) == (0, "changed=true\n")
-
-
-def test_detection_reports_no_change_when_the_baseline_is_absent(tmp_path: Path) -> None:
-    code, output = _run_detection(tmp_path, listing_after("", 2500))
-    assert (code, output) == (0, "changed=false\n")
-
-
-def test_detection_fails_the_step_instead_of_reporting_no_change(tmp_path: Path) -> None:
-    code, output = _run_detection(tmp_path, listing_after(BASELINE_ROW, 3000))
-    assert code != 0
-    assert output == ""
-    code, output = _run_detection(tmp_path / "gh-failure", BASELINE_ROW, gh_exit=1)
-    assert code != 0
-    assert output == ""
-
-
-@pytest.mark.parametrize("changes_at", [1, 2], ids=["before-listing", "after-listing"])
-def test_detection_fails_when_the_pull_request_head_differs_from_the_run(tmp_path: Path, changes_at: int) -> None:
-    code, output = _run_detection(tmp_path, listing_after("", 5), head_changes_at=changes_at)
-    assert code != 0
-    assert output == ""
-
-
-def test_detection_fails_when_the_head_lookup_fails(tmp_path: Path) -> None:
-    code, output = _run_detection(tmp_path, listing_after("", 5), head_lookup_fails=True)
-    assert code != 0
-    assert output == ""

@@ -123,6 +123,15 @@ refreshes medium-shard weights from successful Trunk runs. Both regenerate
 the fallback `GITHUB_TOKEN` cannot trigger the normal downstream PR workflows.
 These are reviewed baseline changes, not an automatic waiver for a failing PR.
 
+In the pull request workflow, `ci-paths` flags a change under
+`tests/fixtures/fast_tier_baseline/` in its `fast-baseline-changed` output,
+computed from a `git diff` step that runs before any step that executes
+repository scripts. Only then do `collect-fast-tier-ids` and
+`reproduce-fast-baseline` start; `tooling` expects both to succeed when the
+flag is true and accepts them skipped when it is false. A change to
+`quality/fast-duration-ceiling.json` alone does not start them. When they run,
+the reproduction reads the ceiling from the pull request head.
+
 The refresh also sums the refreshed baseline over the currently collected fast
 tests and compares it with the ceiling. When the sum is over, the refresh opens
 no baseline PR, opens or updates one issue titled "Fast-tier duration is over
