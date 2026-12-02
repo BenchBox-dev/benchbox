@@ -31609,8 +31609,7 @@
         "datagen-p3-tpc-default-cutover",
         "bundle-data-generation-hash-missing-from-corpus",
         "datagen-released-wheel-budget-evidence",
-        "datagen-synthetic-ssb-wheel-budget-evidence",
-        "datagen-lib-amplab-memory-growth"
+        "datagen-synthetic-ssb-wheel-budget-evidence"
       ],
       "priority": "medium",
       "status": "open",
