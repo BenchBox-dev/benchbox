@@ -1476,6 +1476,8 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
+            if getattr(result, "tpcdi", None):
+                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)

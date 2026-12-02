@@ -242,6 +242,8 @@ def _row_count_reference_exists(result: BenchmarkResults) -> bool:
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
+    if getattr(result, "tpcdi", None):
+        return result
     status, reason = row_evidence_roll_up(
         result.query_results,
         reference_exists=_row_count_reference_exists(result),
