@@ -61427,7 +61427,9 @@
     },
     "validate-submission-parity-rejects-bundle-paths-20261117": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Validate Submission passes bundle paths to validator_parity, which rejects any path outside results-data/corpus/"
