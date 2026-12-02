@@ -36040,12 +36040,12 @@
     "fast-gate-flip-to-blocking": {
       "claim": null,
       "needs": [
-        "fast-gate-refresh-records-normalizer-and-ceiling-state",
-        "fast-gate-phase-and-fixture-timing-remeasure"
+        "fast-gate-charge-pr-own-tests",
+        "fast-gate-added-test-extensions-report-only"
       ],
       "priority": "high",
       "status": "open",
-      "title": "Turn the fast-gate bucket, fixture and net-budget rules to blocking"
+      "title": "Turn the fast-gate net budget, 3 s bucket and slow-marker credit rules to blocking"
     },
     "fast-gate-phase-and-fixture-timing-remeasure": {
       "claim": null,
