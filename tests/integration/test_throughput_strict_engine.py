@@ -226,7 +226,7 @@ class TestTPCHMaintenanceOnSQLite:
         self, tpch_refresh_sets: dict[int, TPCHRefreshUpdateSet], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def generate(
-            scale_factor: float, first_set: int, count: int, output_dir: Path
+            scale_factor: float, first_set: int, count: int, output_dir: Path, *, backend: object = None
         ) -> dict[int, TPCHRefreshUpdateSet]:
             assert scale_factor == _SCALE_FACTOR
             return {set_id: replace(tpch_refresh_sets[set_id]) for set_id in range(first_set, first_set + count)}
