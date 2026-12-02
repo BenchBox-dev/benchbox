@@ -30050,18 +30050,13 @@
       "title": "Confirm the proven money-column cause covers the DataFusion 53 TPC-H Q15 results and reconcile the open bundle item"
     },
     "crr-o1-official-power-after-load": {
-      "claim": {
-        "expires_at": "2026-12-03T13:05:20Z",
-        "generation": "29c1dd63e7a44bf0a2c387174a4c84f4",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-v4-official-runs-qualify",
         "power-warmup-zero-coerced-to-one"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Official mode: start the power test immediately after the load, with no warm-up"
     },
     "crr-o2-official-tpcds-stream-zero": {
