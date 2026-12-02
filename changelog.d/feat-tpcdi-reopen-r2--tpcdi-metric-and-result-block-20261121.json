@@ -1,4 +1,4 @@
 {
   "schema": 1,
-  "internal": "Record the TPC-DI throughput metric, phase timing, and audit evidence in result bundle schema 2.7. TPC-DI remains unavailable from the CLI."
+  "internal": "Record the TPC-DI throughput metric, phase timing, and audit evidence in result bundle schema 2.8. TPC-DI remains unavailable from the CLI."
 }
