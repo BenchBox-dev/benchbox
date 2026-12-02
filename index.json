@@ -30993,6 +30993,15 @@
       "status": "open",
       "title": "Accept tpch_skew presets, vector_search dimensions and TSBS options on the native backend"
     },
+    "datagen-bb-native-remaining-legacy-defaults": {
+      "claim": null,
+      "needs": [
+        "datagen-p3-tpc-default-cutover"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove the remaining legacy-default conditions for TPC-H and TPC-DS (data organization, compression, TPC-DS SF < 0.01)"
+    },
     "datagen-bb-nyctaxi-flightdata-native": {
       "claim": null,
       "needs": [
