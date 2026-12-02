@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
 POWER_STREAM_POLICY_FIXED_STREAM_0 = "fixed-stream-0"
 POWER_STREAM_POLICY_PER_ITERATION = "per-iteration-stream"
 POWER_STREAM_POLICY_SPEC_SEQUENCE = "spec-sequence"
+POWER_SEQUENCE_WARM = "warm"
 
 POWER_STREAM_BENCHMARK_POLICIES = {
     "tpch": POWER_STREAM_POLICY_FIXED_STREAM_0,
@@ -18,6 +20,24 @@ TPCH_FIXED_STREAM_CUTOFF = datetime(2026, 10, 7)
 def current_power_stream_policy(benchmark_id: str | None, *, official: bool = False) -> str | None:
     policy = POWER_STREAM_BENCHMARK_POLICIES.get(str(benchmark_id or "").lower())
     return POWER_STREAM_POLICY_SPEC_SEQUENCE if official and policy is not None else policy
+
+
+def power_sequence(policy: object) -> str:
+    return POWER_STREAM_POLICY_SPEC_SEQUENCE if policy == POWER_STREAM_POLICY_SPEC_SEQUENCE else POWER_SEQUENCE_WARM
+
+
+def bundle_power_sequence(bundle: Mapping[str, Any]) -> str:
+    benchmark = bundle.get("benchmark")
+    return power_sequence(benchmark.get("power_stream_policy") if isinstance(benchmark, Mapping) else None)
+
+
+def results_power_sequence(results: Any) -> str:
+    return power_sequence(getattr(results, "power_stream_policy", None))
+
+
+def cohort_power_sequence(bundle: Mapping[str, Any]) -> str | None:
+    sequence = bundle_power_sequence(bundle)
+    return None if sequence == POWER_SEQUENCE_WARM else sequence
 
 
 def _parse_timestamp(value: object) -> datetime | None:

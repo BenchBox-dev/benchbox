@@ -26,7 +26,7 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None]
 
 
 @dataclass(frozen=True)
@@ -49,9 +49,10 @@ class IdentityMedian:
 
 
 def cohort_key_text(key: _SummaryKey) -> str:
-    benchmark, scale_factor, phase, streams = key
+    benchmark, scale_factor, phase, streams, power_sequence = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    return label if streams is None else f"{label}/streams={streams}"
+    label = label if streams is None else f"{label}/streams={streams}"
+    return label if power_sequence is None else f"{label}/{power_sequence}"
 
 
 def version_order(version: str) -> tuple[tuple[int, int, str], ...]:

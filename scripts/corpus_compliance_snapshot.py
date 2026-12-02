@@ -34,6 +34,7 @@ from _project.scripts.explorer_pipeline.models import (
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
+from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.validation.bundle import discover_bundles
 
 CLI_DESCRIPTION = (
@@ -57,7 +58,7 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None]
+CohortKey = tuple[str, float, str, int | None, str | None]
 
 
 def _round(value: float | None) -> float | None:
@@ -65,9 +66,10 @@ def _round(value: float | None) -> float | None:
 
 
 def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams = key
+    benchmark, scale_factor, phase, streams, power_sequence = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    return label if streams is None else f"{label}/streams={streams}"
+    label = label if streams is None else f"{label}/streams={streams}"
+    return label if power_sequence is None else f"{label}/{power_sequence}"
 
 
 class _Loaded:
@@ -135,7 +137,7 @@ def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
 def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
     phase = RULE_LANE_PHASES[lane]
     streams = corpus_rule.throughput_stream_count(item.data) if lane == corpus_rule.LANE_THROUGHPUT else None
-    return (item.slug, item.entry.scale_factor, phase, streams)
+    return (item.slug, item.entry.scale_factor, phase, streams, cohort_power_sequence(item.data))
 
 
 def _rule_lane_reason(item: _Loaded, score: float | None) -> str | None:

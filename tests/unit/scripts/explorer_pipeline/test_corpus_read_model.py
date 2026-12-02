@@ -119,6 +119,9 @@ def test_the_emitted_read_model_matches_the_contract_fixture(tmp_path: Path) -> 
         ranking_types = _stored_types(con, checker, "benchmark_rankings")
         for column in contract["tables"]["benchmark_rankings"]["added_columns"]:
             assert ranking_types[column["name"]] == column["type"]
+        cell_types = _stored_types(con, checker, "benchmark_matrix_cells")
+        for column in contract["tables"]["benchmark_matrix_cells"]["added_columns"]:
+            assert cell_types[column["name"]] == column["type"]
         median_reasons = next(
             set(column["allowed_values"])
             for column in contract["tables"]["identity_medians"]["columns"]

@@ -27,6 +27,7 @@ from _project.scripts.explorer_pipeline.contract import (
     QPH_RESULT_COLUMNS as _QPH_RESULT_COLUMNS,
     RESULT_LANE_SCORE_COLUMNS as _RESULT_LANE_SCORE_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS as _SELECTABLE_READ_MODEL_VERSIONS,
+    SEQUENCE_COHORT_COLUMNS as _SEQUENCE_COHORT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS as _TRANSLATOR_RESULT_COLUMNS,
 )
 
@@ -450,6 +451,18 @@ TABLE_COLUMNS_V21: dict[str, dict[str, str]] = {
     "identity_medians": dict(_IDENTITY_MEDIAN_COLUMNS),
 }
 
+TABLE_COLUMNS_V22: dict[str, dict[str, str]] = {
+    **TABLE_COLUMNS_V21,
+    "benchmark_matrix_cells": {
+        **TABLE_COLUMNS_V21["benchmark_matrix_cells"],
+        **dict(_SEQUENCE_COHORT_COLUMNS),
+    },
+    "benchmark_rankings": {
+        **TABLE_COLUMNS_V21["benchmark_rankings"],
+        **dict(_SEQUENCE_COHORT_COLUMNS),
+    },
+}
+
 
 SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     9: TABLE_COLUMNS_V9,
@@ -465,6 +478,7 @@ SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     19: TABLE_COLUMNS_V19,
     20: TABLE_COLUMNS_V20,
     21: TABLE_COLUMNS_V21,
+    22: TABLE_COLUMNS_V22,
 }
 
 REQUIRED_INDEXES_V9: list[tuple[str, str, list[str]]] = [
@@ -842,6 +856,17 @@ CORPUS_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ),
 ]
 
+SEQUENCE_EXPLORER_QUERIES: list[tuple[str, str]] = [
+    (
+        "Sequence cohort rankings",
+        "SELECT benchmark, scale_factor, phase, stream_count, power_sequence, result_id, rank FROM benchmark_rankings LIMIT 50",
+    ),
+    (
+        "Sequence cohort matrix cells",
+        "SELECT benchmark, scale_factor, phase, stream_count, power_sequence, result_id, query_id FROM benchmark_matrix_cells LIMIT 50",
+    ),
+]
+
 QPH_EXPLORER_QUERIES: list[tuple[str, str]] = [
     (
         "Combined cohort results query",
@@ -861,6 +886,7 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
         CORE_EXPLORER_QUERIES
         + (QPH_EXPLORER_QUERIES if version >= 19 else [])
         + (CORPUS_EXPLORER_QUERIES if version >= 21 else [])
+        + (SEQUENCE_EXPLORER_QUERIES if version >= 22 else [])
     )
     for label, sql in queries:
         try:

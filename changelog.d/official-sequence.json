@@ -40,6 +40,15 @@
         "SQL and DataFrame official runs both perform Run 2; non-official TPC-H runs are unchanged.",
         "An official TPC-H run that requests the maintenance phase is refused, because TPC-H has no separate maintenance phase."
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results whose power test follows the specification sequence (one cold run right after the load) are no longer compared or ranked with warm results: benchbox compare, report and regression history refuse to mix the two power sequences, and the Results Explorer ranks spec-sequence results in their own cohort.",
+      "details": [
+        "Results that record no power-stream policy, or a warm one, keep their existing cohorts, keys and ranks.",
+        "Spec-sequence cohorts add \"spec sequence\" to their label and a sequence filter to their link."
+      ]
     }
   ]
 }

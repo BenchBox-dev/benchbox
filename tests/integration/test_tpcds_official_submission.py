@@ -112,6 +112,12 @@ def test_official_run_produces_a_submittable_bundle(benchmark_id: str, tmp_path:
 
     payload = json.loads(result_files[0].read_text(encoding="utf-8"))
     _assert_official_evidence(payload, plan["statements"])
+    if benchmark_id == "tpch":
+        run_two = [row for row in payload["queries"] if row.get("run") == 2]
+        assert {"power_test_2", "throughput_test_2"} <= set(payload["phases"])
+        assert payload["summary"]["tpc_metrics"]["reported_run"] in (1, 2)
+        assert {row.get("test_type") for row in run_two} >= {"power", "throughput"}
+        assert sorted({row["stream"] for row in run_two if row.get("test_type") == "throughput"}) == [3, 4]
 
     submit = run_cli_command(
         [
