@@ -718,3 +718,17 @@ def test_wrapped_native_tpcds_draws_are_not_checked_against_dsqgen_counts(query:
     assert "wraps the parameter list" in (native.warning_message or "")
     assert "wraps the parameter list" not in (unaffected.warning_message or "")
     assert "wraps the parameter list" not in (legacy.warning_message or "")
+
+
+def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -> None:
+    from benchbox.core.publishing.admission import publish_admission
+    from benchbox.core.results.exporter import ResultExporter
+    from benchbox.core.results.loader import load_result_file
+    from benchbox.core.results.submit_classification import result_public_refusal_reason
+
+    result = _native_tpcds_result("passed")
+    exported = ResultExporter(output_dir=tmp_path).export_result(result, formats=["json"])
+    reloaded, _raw = load_result_file(exported["json"])
+
+    assert result_public_refusal_reason(reloaded) == "unofficial_nonstandard"
+    assert publish_admission(reloaded, "maintainer-run").allowed is False
