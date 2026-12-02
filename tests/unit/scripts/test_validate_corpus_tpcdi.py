@@ -8,7 +8,7 @@ from types import ModuleType
 import pytest
 
 from benchbox.core.results import corpus_rule
-from tests.fixtures.tpcdi_result import complete_payload, open_rule_data
+from tests.fixtures.tpcdi_result import CLOSED_STATUS, EXPERIMENTAL_STATUS, complete_payload, rule_data_with_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -23,9 +23,13 @@ def _validator() -> ModuleType:
     return module
 
 
-def _open(validator: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    data = open_rule_data()
+def _pin(validator: ModuleType, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
+    data = rule_data_with_status(status)
     monkeypatch.setattr(validator.CORPUS_RULE, "load_data", lambda *_args, **_kwargs: data)
+
+
+def _open(validator: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    _pin(validator, monkeypatch, EXPERIMENTAL_STATUS)
 
 
 def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics() -> None:
@@ -50,6 +54,7 @@ def test_the_cohort_scale_key_is_the_float_form_whatever_the_stored_number(store
 def test_a_complete_bundle_is_rankable_only_when_the_status_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
     validator = _validator()
     payload = complete_payload()
+    _pin(validator, monkeypatch, CLOSED_STATUS)
 
     assert validator.exclusion_reason(payload) == "not_admitted_none"
     _open(validator, monkeypatch)
