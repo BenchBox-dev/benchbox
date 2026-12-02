@@ -143,19 +143,16 @@
     "tests/unit/core/tpcdi/test_tools_bundle.py"
   ],
   "benchbox/core/cost/README.md": [
-    "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py"
+    "tests/unit/cli/test_shipped_docs_urls.py"
   ],
   "benchbox/core/tpchavoc/README.md": [
     "tests/unit/scripts/test_ci_units.py"
   ],
   "benchbox/core/tuning/templates/README.md": [
-    "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py"
+    "tests/unit/cli/test_shipped_docs_urls.py"
   ],
   "benchbox/core/write_primitives/README.md": [
-    "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py"
+    "tests/unit/cli/test_shipped_docs_urls.py"
   ],
   "benchbox/utils/VERSION_MANAGEMENT.md": [
     "tests/unit/core/test_benchmark_dependency_errors.py",
@@ -187,7 +184,6 @@
     "tests/unit/scripts/test_preflight_targets.py",
     "tests/unit/scripts/test_release_flow.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_release_line_carried_tests_medium.py",
     "tests/unit/scripts/test_release_probe.py",
     "tests/unit/scripts/test_release_probe_launch.py",
     "tests/unit/scripts/test_soundness_manifest.py",
@@ -357,7 +353,6 @@
     "tests/unit/scripts/test_path_filter_decision.py",
     "tests/unit/scripts/test_preflight_targets.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_release_line_carried_tests_medium.py",
     "tests/unit/scripts/test_site_inputs_medium.py"
   ],
   "docs/publish-exclusions.txt": [
@@ -373,7 +368,6 @@
     "tests/unit/scripts/test_inert_paths.py",
     "tests/unit/scripts/test_path_filter_decision.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_release_line_carried_tests_medium.py",
     "tests/unit/scripts/test_site_inputs_medium.py"
   ],
   "docs/reference/threat-model.md": [
@@ -393,7 +387,6 @@
   ],
   "results-data/README.md": [
     "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py",
     "tests/unit/publication/test_validator_parity.py",
     "tests/unit/scripts/test_check_mirror_validator_parity.py",
     "tests/unit/scripts/test_ci_units.py",
@@ -404,7 +397,6 @@
   ],
   "results-data/SEED_CORPUS_SPEC.md": [
     "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py",
     "tests/unit/publication/test_validator_parity.py",
     "tests/unit/scripts/test_check_mirror_validator_parity.py",
     "tests/unit/scripts/test_corpus_drift.py",
