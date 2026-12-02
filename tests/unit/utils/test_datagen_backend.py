@@ -358,10 +358,12 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
         ("tpch", 1.0, "0.2.0", None, False),
-        ("tpch", 10.0, "0.1.0", None, False),
+        ("tpch", 10.0, "0.1.0", None, True),
+        ("tpch", 100.0, "0.1.0", None, False),
         ("tpch", 0.015, "0.1.0", None, False),
         ("tpcds", 1.0, "0.1.0", None, True),
-        ("tpcds", 10.0, "0.1.0", None, False),
+        ("tpcds", 10.0, "0.1.0", None, True),
+        ("tpcds", 100.0, "0.1.0", None, False),
         ("h2odb", 1.0, "vec-1.0", None, False),
     ]
     for benchmark, sf, version, parquet_writer, expect_shared in cases:
@@ -398,13 +400,13 @@ def test_orchestrator_output_root_isolates_non_identical_native_backend(tmp_path
     class _FakeBenchmark:
         output_dir = None
 
-    native_sf10 = BenchmarkConfig(
+    native_sf100 = BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
-        scale_factor=10.0,
+        scale_factor=100.0,
         options={"datagen_backend": "native", "datagen_backend_version": "0.1.0"},
     )
-    local_root = orchestrator._resolve_output_root(native_sf10, _FakeBenchmark(), None)
+    local_root = orchestrator._resolve_output_root(native_sf100, _FakeBenchmark(), None)
     assert isinstance(local_root, str)
     assert Path(local_root).name.endswith("__backend_native")
 
@@ -419,7 +421,7 @@ def test_orchestrator_output_root_isolates_non_identical_native_backend(tmp_path
     assert not Path(shared_root).name.endswith("__backend_native")
 
     orchestrator.set_custom_output_dir("s3://example-bucket/benchbox-staging")
-    cloud_root = orchestrator._resolve_custom_output_root(native_sf10, _FakeBenchmark(), {})
+    cloud_root = orchestrator._resolve_custom_output_root(native_sf100, _FakeBenchmark(), {})
     assert cloud_root.name.endswith("__backend_native")
 
 

@@ -153,7 +153,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen"): (
         "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H and TPC-DS output with the "
-        "bundled dbgen and dsdgen at SF 0.01, 0.1 and 1, so it has no Make target (the target count is capped); run it locally with "
+        "bundled dbgen and dsdgen at the scales in tests/native_parity_scales.py, where SF 10 runs only on CI runners (local runs cover up to SF 1), so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest "
         "tests/integration/test_native_datagen_backend.py -m slow -n 0'."
     ),

@@ -389,6 +389,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `0.0102 <= SF < 0.0241` (carried supplier patch, `tpcgen-rs` fork commit
      `12a75b68`, upstream pull request 679) and has a separate cache identity
      in that range.
+   - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
+     (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
+     native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
+     10 joins the byte-identical scales for `benchbox-datagen` 0.1.0 and the CI
+     parity scale lists.
    - A benchmark's default moves to `native` only after it passes every gate
      below. At the first cutover `benchbox-datagen` becomes a required
      dependency on every platform with a wheel (environment markers), so the

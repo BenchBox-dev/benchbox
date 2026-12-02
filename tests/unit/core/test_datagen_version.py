@@ -785,12 +785,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     assert compute_datagen_identity_hash(
         "tpcds",
         backend="legacy",
-        scale_factor=10.0,
+        scale_factor=100.0,
     ) != compute_datagen_identity_hash(
         "tpcds",
         backend="native",
         backend_version="0.1.0",
-        scale_factor=10.0,
+        scale_factor=100.0,
     )
 
     assert compute_datagen_identity_hash(
