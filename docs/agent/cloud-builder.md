@@ -143,6 +143,44 @@ handed a member branch, a landing, or the final PR. A cloud session builds one
 change on its own branch and PR as below. Items of a batch that are not yet
 landed are not dispatched to a cloud session.
 
+## Hand-off of a committed branch
+
+A local session whose `make pr-preflight` cannot get the host lock may hand its
+committed branch to a Claude cloud session, which runs `make pr-preflight` and
+`make pr-open` there. The receipt and the local review then live in the cloud
+session, which is where `make pr-open` reads them.
+
+```bash
+make cloud-handoff
+make cloud-handoff-wait SHA=<the SHA it printed>
+```
+
+`make cloud-handoff` refuses a detached HEAD, a protected or batch member
+branch, and uncommitted or untracked files, because only pushed commits reach
+the cloud. It pushes the current branch, checks the pushed SHA, and starts the
+session with `claude --cloud` from an ordinary clone under
+`~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
+CLI cannot attach the repository from a linked worktree. Creating a session is
+interactive only, so the target drives the CLI in a pseudo-terminal and
+answers the one-time folder trust prompt for that clone. The session runs in
+the account's default cloud environment with the prompt in
+`scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that prompt without
+pushing.
+
+The session reports through a GitHub commit status on the SHA with context
+`cloud-handoff`: `pending` while it works (the first one links the session),
+then `success` when the pull request is open, `failure` when preflight fails,
+`make pr-open` refuses, or the review reports findings, and `error` for an
+environment blocker. `make cloud-handoff-wait` polls that status and exits 0,
+1, or 3 when no final status arrives within `TIMEOUT` minutes (default 90);
+then open the linked session. Do not use `claude --teleport` to read the
+result: it moves the session to the local machine.
+
+A hand-off costs a cloud bootstrap of about three to six minutes before
+preflight starts, so it pays off only when the lock wait is longer. The
+session fixes nothing: on a failure, fix the branch locally and hand it off
+again.
+
 ## Builder procedure
 
 1. **First-minute checks.** Before any other work, confirm that the session

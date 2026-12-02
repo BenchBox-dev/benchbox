@@ -14,6 +14,14 @@ cloud-gateway:
 cloud-verify:
 	@sh scripts/cloud_verify.sh "$(or $(LEVEL),tests)"
 
+.PHONY: cloud-handoff
+cloud-handoff:
+	@uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run)
+
+.PHONY: cloud-handoff-wait
+cloud-handoff-wait:
+	@uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)")
+
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
 	for flag_word in $$MAKEFLAGS; do \
 		case "$$flag_word" in --) break ;; -*) ;; *=*) break ;; esac; \
