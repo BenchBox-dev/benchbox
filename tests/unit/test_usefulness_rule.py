@@ -43,6 +43,20 @@ def _flagged_rule(tmp_path: Path, body: str) -> str | None:
     return _violations(tmp_path, source).get("test_case")
 
 
+def test_asserting_calls_in_decorators_and_defaults_do_not_count(tmp_path: Path) -> None:
+    source = """
+        import pytest
+
+        def check_ready():
+            return True
+
+        @pytest.mark.skipif(not check_ready(), reason="x")
+        def test_decorated(value=check_ready()):
+            value
+    """
+    assert _violations(tmp_path, source) == {"test_decorated": "S1"}
+
+
 @pytest.mark.parametrize(
     "body",
     [

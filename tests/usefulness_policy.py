@@ -187,7 +187,7 @@ class UsefulnessAnalyzer:
             return self._memo[key]
         result = False
         calls: list[ast.Call] = []
-        for child in ast.walk(node):
+        for child in (descendant for statement in node.body for descendant in ast.walk(statement)):
             if isinstance(child, ast.Assert) or (isinstance(child, ast.Raise) and _raises_assertion_error(child)):
                 result = True
                 break
