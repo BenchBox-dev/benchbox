@@ -90,7 +90,7 @@ def _nearest_rank(sorted_values: Sequence[float], percentile: int) -> float:
 
 
 def runner_class(result: Mapping[str, Any]) -> str:
-    return " ".join(str(result["environment"].get("cpu_model", "unknown")).lower().split())
+    return " ".join(str(result["environment"].get("cpu_model") or "").lower().split())
 
 
 def normalize_cpu_model(cpu_model: str) -> str:
@@ -98,7 +98,7 @@ def normalize_cpu_model(cpu_model: str) -> str:
 
 
 def cpu_slug(cpu_model: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", normalize_cpu_model(cpu_model)).strip("-") or "unknown"
+    return re.sub(r"[^a-z0-9]+", "-", normalize_cpu_model(cpu_model)).strip("-")
 
 
 def _total_ms(result: Mapping[str, Any]) -> float:
@@ -138,7 +138,10 @@ def parse_since(value: str) -> datetime:
 def group_by_cpu_model(sources: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Mapping[str, Any]]]:
     groups: dict[str, dict[str, Mapping[str, Any]]] = {}
     for run_id, result in sources.items():
-        groups.setdefault(runner_class(result), {})[run_id] = result
+        model = runner_class(result)
+        if not cpu_slug(model):
+            raise BaselineError(f"source {run_id} records no CPU model, so it cannot belong to any model's baseline")
+        groups.setdefault(model, {})[run_id] = result
     return groups
 
 
@@ -238,7 +241,10 @@ def build_baselines(
 
 def select_baseline(result: Mapping[str, Any], baselines_dir: Path) -> tuple[Path | None, str]:
     model = runner_class(result)
-    path = baselines_dir / f"{cpu_slug(model)}.json"
+    slug = cpu_slug(model)
+    if not slug:
+        return None, "unrecorded"
+    path = baselines_dir / f"{slug}.json"
     return (path if path.is_file() else None), model
 
 

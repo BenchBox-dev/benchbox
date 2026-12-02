@@ -197,6 +197,23 @@ def _build(tmp_path: Path, results: list[dict[str, Any]], *extra: str) -> int:
     return baseline_tool.main([*_write_sources(tmp_path, results), "--output-dir", str(tmp_path / "out"), *extra])
 
 
+@pytest.mark.parametrize("cpu_model", [None, "", "   "])
+def test_a_source_without_a_cpu_model_is_refused(tmp_path: Path, cpu_model: str | None) -> None:
+    results = _results()
+    results[0]["environment"]["cpu_model"] = cpu_model
+
+    assert _build(tmp_path, results) == 2
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").glob("*.json"))
+
+
+def test_a_night_without_a_cpu_model_selects_no_baseline(tmp_path: Path) -> None:
+    night = _results(count=1)[0]
+    night["environment"].pop("cpu_model", None)
+    (tmp_path / "unknown.json").write_text("{}", encoding="utf-8")
+
+    assert baseline_tool.select_baseline(night, tmp_path) == (None, "unrecorded")
+
+
 def _dated(results: list[dict[str, Any]], day: int) -> list[dict[str, Any]]:
     for index, result in enumerate(results):
         result["execution"]["timestamp"] = f"2026-12-{day:02d}T0{index}:00:00"
