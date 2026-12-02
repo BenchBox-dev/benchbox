@@ -6,6 +6,7 @@ import pytest
 
 import benchbox.utils.dialect_utils as dialect_utils
 from benchbox.utils.dialect_utils import (
+    SqliteTimeDroppingIntervalError,
     SqliteVersionUnsupportedError,
     SQLTranslationError,
     UnknownSqlDialectError,
@@ -211,3 +212,28 @@ def test_schema_ddl_below_threshold_raises_for_unsafe_month_offsets(strict):
     assert outcomes[0].sqlite_version == BELOW
     with pinned_sqlite_engine_version(AT_LEAST):
         assert "floor" in translate_ddl(ddl, "sqlite", source_dialect="postgres", identify=False)[0]
+
+
+UNTYPED_INTERVAL_COMPARISON = "SELECT COUNT(*) FROM t WHERE ts + INTERVAL '1' DAY >= TIMESTAMP '2024-01-02 12:00:00'"
+TYPED_INTERVAL_COMPARISON = (
+    "SELECT COUNT(*) FROM t WHERE CAST(ts AS TIMESTAMP) + INTERVAL '1' DAY >= TIMESTAMP '2024-01-02 12:00:00'"
+)
+
+
+@pytest.mark.parametrize("source", ["postgres", "duckdb"])
+def test_untyped_interval_arithmetic_that_drops_the_time_is_refused(source):
+    with sql_translation_context() as outcomes, pytest.raises(SQLTranslationError) as raised:
+        translate_sql_query(UNTYPED_INTERVAL_COMPARISON, "sqlite", source_dialect=source)
+    assert isinstance(raised.value.__cause__, SqliteTimeDroppingIntervalError)
+    assert raised.value.outcome.error_category == "sqlite_time_dropping_interval"
+    assert outcomes[-1].status == "failed"
+
+
+@pytest.mark.parametrize("source", ["postgres", "duckdb"])
+def test_interval_arithmetic_on_a_cast_timestamp_translates(source):
+    translated = translate_sql_query(TYPED_INTERVAL_COMPARISON, "sqlite", source_dialect=source)
+    assert "DATETIME(" in translated
+
+
+def test_other_unsupported_messages_keep_the_default_behaviour():
+    assert translate_sql_query("SELECT 1", "sqlite", source_dialect="postgres")

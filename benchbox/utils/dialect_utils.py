@@ -173,8 +173,20 @@ SQLITE_VERSION_UNSUPPORTED_MARKER = "SQLite 3.46"
 SQLITE_VERSION_UNSUPPORTED_CATEGORY = "sqlite_version_unsupported"
 
 
-class SqliteVersionUnsupportedError(ValueError):
-    pass
+SQLITE_TIME_DROPPING_INTERVAL_MARKER = "SQLite DATE() may discard the time in interval arithmetic"
+SQLITE_TIME_DROPPING_INTERVAL_CATEGORY = "sqlite_time_dropping_interval"
+
+
+class SqliteUnsafeTranslationError(ValueError):
+    category = "translation_failed"
+
+
+class SqliteVersionUnsupportedError(SqliteUnsafeTranslationError):
+    category = SQLITE_VERSION_UNSUPPORTED_CATEGORY
+
+
+class SqliteTimeDroppingIntervalError(SqliteUnsafeTranslationError):
+    category = SQLITE_TIME_DROPPING_INTERVAL_CATEGORY
 
 
 def sqlite_engine_version() -> str:
@@ -190,6 +202,10 @@ def _sqlite_generation_dialect(version: str):
 
 def _version_blocking_messages(messages: Iterable[str]) -> list[str]:
     return [message for message in messages if SQLITE_VERSION_UNSUPPORTED_MARKER in message]
+
+
+def _time_dropping_interval_messages(messages: Iterable[str]) -> list[str]:
+    return [message for message in messages if SQLITE_TIME_DROPPING_INTERVAL_MARKER in message]
 
 
 def _recording_sqlite_dialect(version: str):
@@ -217,6 +233,9 @@ def _generate_sql(expression, dialect: str, sqlite_version: str | None = None, *
     blocking = _version_blocking_messages(generator.unsupported_messages)
     if blocking:
         raise SqliteVersionUnsupportedError(f"{blocking[0]} (targeting SQLite {version})")
+    time_dropping = _time_dropping_interval_messages(generator.unsupported_messages)
+    if time_dropping:
+        raise SqliteTimeDroppingIntervalError(time_dropping[0])
     return sql
 
 
@@ -532,7 +551,7 @@ def translate_sql_query(
         )
         return translated
 
-    except SqliteVersionUnsupportedError as e:
+    except SqliteUnsafeTranslationError as e:
         outcome = SqlTranslationOutcome(
             source_dialect=source_dialect,
             target_dialect=target_dialect,
@@ -541,7 +560,7 @@ def translate_sql_query(
             translator="sqlglot",
             status="failed",
             strict_mode=strict_mode,
-            error_category=SQLITE_VERSION_UNSUPPORTED_CATEGORY,
+            error_category=e.category,
             message=str(e),
             scope=scope,
             query_fingerprint=fingerprint,
@@ -657,8 +676,8 @@ def apply_rewrite(name: str, sql_or_expression, dialect: str, **args):
 def _record_rewrite_outcome(
     dialect: str, resolved: str, strict_mode: bool, status: str, error: Exception | None = None
 ) -> None:
-    version_unsupported = isinstance(error, SqliteVersionUnsupportedError)
-    if version_unsupported:
+    unsafe = isinstance(error, SqliteUnsafeTranslationError)
+    if unsafe:
         status = "failed"
     record_sql_translation_outcome(
         SqlTranslationOutcome(
@@ -669,9 +688,9 @@ def _record_rewrite_outcome(
             translator="sqlglot_rewrite",
             status=status,
             strict_mode=strict_mode,
-            warning_category=None if error is None or strict_mode or version_unsupported else "rewrite_failed",
-            error_category=SQLITE_VERSION_UNSUPPORTED_CATEGORY
-            if version_unsupported
+            warning_category=None if error is None or strict_mode or unsafe else "rewrite_failed",
+            error_category=error.category
+            if isinstance(error, SqliteUnsafeTranslationError)
             else "rewrite_failed"
             if error is not None and strict_mode
             else None,
@@ -745,7 +764,7 @@ def rewrite_sql_tree(
             result = _generate_sql(rewritten, resolved, identify=False)
     except Exception as error:
         _record_rewrite_outcome(dialect, resolved, strict_mode, "failed" if strict_mode else "fallback", error)
-        if strict_mode or isinstance(error, SqliteVersionUnsupportedError):
+        if strict_mode or isinstance(error, SqliteUnsafeTranslationError):
             raise
         return sql
     _record_rewrite_outcome(dialect, resolved, strict_mode, "success")
@@ -908,8 +927,8 @@ def translate_ddl(
                 strict_mode=strict_mode,
                 error_category=None
                 if error is None
-                else SQLITE_VERSION_UNSUPPORTED_CATEGORY
-                if isinstance(error, SqliteVersionUnsupportedError)
+                else error.category
+                if isinstance(error, SqliteUnsafeTranslationError)
                 else "translation_failed",
                 message=None if error is None else str(error),
                 scope=SCHEMA_DDL_SCOPE,
