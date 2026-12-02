@@ -11,7 +11,9 @@
       "from_item": "theseus-v025-review-convergence-20261107",
       "id": 1,
       "reason": "Owner decision D6, 2026-11-07: defer until the incident evals show whether a second family catches more. Voting is rejected.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-02T14:21:25Z",
+      "resolved_item": "theseus-first-round-recall-panel-and-step-back-20261202",
       "summary": "Decide a second-model-family union panel for gate/huge/max reviews in v0.2.6, using the v0.2.5 eval data"
     }
   ],
@@ -284,6 +286,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f5e46877875b5aa0eb35c4812a32d432",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-02T14:21:26Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "f6de4f9e06dd4fce8973fae0fd55b8ce",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
     }
   ]
