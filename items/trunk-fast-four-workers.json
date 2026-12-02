@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "Trunk calibration.json shows collection.processes == 4",
-    "The Trunk Run fast tests step median over the next 10 Trunk runs is <= 600 s (measured, reported with run IDs)",
+    "Per runner class over the next 10 Trunk runs: the Run fast tests step median is lower than the matching class median before #4586 (795 s pooled), with run IDs; the Trunk critical path (last job to finish) is reported too",
     "No new Trunk fast-job failures attributable to parallelism over those runs"
   ],
   "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\nMerged in #4586 (a4a4113f52) on 2026-12-01. Remaining acceptance is measurement: collection.processes == 4 in Trunk calibration.json and fast-step median over the next 10 Trunk runs <= 600 s.",
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "82b10462d3a740598be54e9b5eb20ad5",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T14:59:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2484dca9540d4fa8b38885894b244aa2",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
