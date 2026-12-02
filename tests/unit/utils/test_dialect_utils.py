@@ -1008,10 +1008,13 @@ def test_starrocks_order_by_alias_pass_leaves_other_queries_unchanged():
     assert "SUM(`a`)" in _order_by_clause(translated)
 
 
-def test_other_dialects_keep_grouping_expressions_in_order_by():
+def test_doris_keeps_projection_aliases_and_native_null_placement_in_order_by():
     translated = translate_sql_query(_ROLLUP_RANK_QUERY, "doris", source_dialect="netezza")
 
-    assert "GROUPING(" in _order_by_clause(translated)
+    assert _order_by_clause(translated) == (
+        " `lochierarchy` DESC NULLS FIRST, CASE WHEN `lochierarchy` = 0 THEN `g` END NULLS LAST, "
+        "`rank_within_parent` NULLS LAST LIMIT 100"
+    )
 
 
 def test_doris_aliases_unaliased_derived_tables_and_keeps_existing_aliases():
