@@ -30,6 +30,7 @@ CLAUSES = {
 INCREMENTAL_STATUS_COLUMN = 4
 INCREMENTAL_TIER_COLUMN = 9
 INCREMENTAL_DOB_COLUMN = 10
+INCREMENTAL_ID_COLUMN = 2
 INCREMENTAL_NAME_COLUMNS = (6, 5)
 INCREMENTAL_ADDRESS_COLUMNS = (11, 12, 13)
 INCREMENTAL_COLUMNS = 14
@@ -79,6 +80,7 @@ class CustomerRecord:
     too_old: bool
     too_young: bool
     match_key: tuple[str, str, str, str, str] | None
+    customer_id: str
 
 
 def check_deadline() -> None:
@@ -186,6 +188,7 @@ def _historical_records(path: Path, batch_date: date) -> Iterator[CustomerRecord
             too_old,
             too_young,
             _historical_match_key(states, action_type, customer),
+            attributes.get("C_ID", ""),
         )
 
 
@@ -218,6 +221,7 @@ def _incremental_records(path: Path, batch_date: date) -> Iterator[CustomerRecor
                     normalize_match_text(fields[line2]),
                     normalize_match_text(fields[zip_code]),
                 ),
+                fields[INCREMENTAL_ID_COLUMN],
             )
             if number % CHECK_EVERY_RECORDS == 0:
                 check_deadline()

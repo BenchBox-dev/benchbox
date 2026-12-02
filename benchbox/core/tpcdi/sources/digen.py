@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -353,21 +353,29 @@ def _staging_files(output_dir: Path) -> list[Path]:
     )
 
 
-def _provenance(provider: str, library_version: str | None) -> dict[str, Any]:
+def _scale_token(scale_factor: Any) -> int | float:
+    value = float(scale_factor)
+    return int(value) if value.is_integer() else value
+
+
+def _provenance(source: Mapping[str, Any]) -> dict[str, Any]:
+    provider = source.get("provider")
     if provider == NATIVE_PROVIDER:
-        return {"provider": provider, "library_version": library_version}
-    return {"tools_sha256": TOOLS_ARCHIVE_SHA256}
+        return {"provider": provider, "library_version": source.get("library_version")}
+    if provider == PROVIDER:
+        return {"tools_sha256": TOOLS_ARCHIVE_SHA256}
+    return {key: value for key, value in source.items() if key != "row_counts"}
 
 
 def _identity(
-    scale_factor: int,
+    scale_factor: Any,
     files: list[tuple[str, int, str, int]],
     row_counts: Mapping[str, int],
     provenance: Mapping[str, Any],
 ) -> str:
     payload = {
         "benchmark": BENCHMARK_ID,
-        "scale_factor": scale_factor,
+        "scale_factor": _scale_token(scale_factor),
         **provenance,
         "row_counts": dict(row_counts),
         "files": [list(entry) for entry in files],
@@ -387,14 +395,13 @@ def datagen_cache_key(scale_factor: Any) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def write_staging_manifest(
+def write_manifest(
     output_dir: Path,
-    report: DigenReport,
+    scale_factor: Any,
+    row_counts: Mapping[str, int],
+    source: Mapping[str, Any],
     *,
-    java: JavaRuntime | None,
-    licence_notice_shown: bool,
-    licence_notice_text: str | None,
-    library_version: str | None = None,
+    check: Callable[[Mapping[str, int]], None] | None = None,
 ) -> tuple[Path, str, int, int]:
     entries: list[tuple[Path, str, int, int]] = []
     listed: list[tuple[str, int, str, int]] = []
@@ -405,36 +412,19 @@ def write_staging_manifest(
         entries.append((path, checksum, size, lines))
         listed.append((relative, 0 if relative == REPORT_NAME else size, checksum, lines))
         size_bytes += size
-    check_payload(output_dir, report, {path.relative_to(output_dir).as_posix(): rows for path, _, _, rows in entries})
-    native = library_version is not None
-    provider = NATIVE_PROVIDER if native else PROVIDER
-    manifest_hash = _identity(report.scale_factor, listed, report.row_counts, _provenance(provider, library_version))
-    source: dict[str, Any] = {
-        "provider": provider,
-        "data_generation_version": DATA_GENERATION_VERSION,
-        "row_counts": report.row_counts,
-        "report_checksum_basis": "normalised",
-    }
-    if native:
-        source["library_version"] = library_version
-    else:
-        source.update(
-            digen_version=report.digen_version,
-            pdgf_version=report.pdgf_version,
-            tools_sha256=TOOLS_ARCHIVE_SHA256,
-            java_major=None if java is None else java.major,
-            licence_notice_shown=licence_notice_shown,
-            licence_notice=licence_notice_text,
-        )
+    if check is not None:
+        check({path.relative_to(output_dir).as_posix(): rows for path, _, _, rows in entries})
+    manifest_hash = _identity(scale_factor, listed, row_counts, _provenance(source))
+    native = source.get("provider") == NATIVE_PROVIDER
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=BENCHMARK_ID,
-        scale_factor=report.scale_factor,
+        scale_factor=scale_factor,
         formats=["csv"],
         stamp=False,
         generator_backend=NATIVE_BACKEND_NAME if native else None,
-        generator_backend_version=library_version,
-        extra_metadata={"manifest_hash": manifest_hash, "source": source},
+        generator_backend_version=source.get("library_version") if native else None,
+        extra_metadata={"manifest_hash": manifest_hash, "source": {**source, "row_counts": dict(row_counts)}},
     )
     for path, checksum, size, records in entries:
         relative = path.relative_to(output_dir)
@@ -449,6 +439,37 @@ def write_staging_manifest(
             metadata={"batch": batch} if batch else None,
         )
     return Path(manifest.write()), manifest_hash, len(entries), size_bytes
+
+
+def write_staging_manifest(
+    output_dir: Path,
+    report: DigenReport,
+    *,
+    java: JavaRuntime | None,
+    licence_notice_shown: bool,
+    licence_notice_text: str | None,
+    library_version: str | None = None,
+) -> tuple[Path, str, int, int]:
+    source: dict[str, Any] = {"data_generation_version": DATA_GENERATION_VERSION, "report_checksum_basis": "normalised"}
+    if library_version is not None:
+        source.update(provider=NATIVE_PROVIDER, library_version=library_version)
+    else:
+        source.update(
+            provider=PROVIDER,
+            digen_version=report.digen_version,
+            pdgf_version=report.pdgf_version,
+            tools_sha256=TOOLS_ARCHIVE_SHA256,
+            java_major=None if java is None else java.major,
+            licence_notice_shown=licence_notice_shown,
+            licence_notice=licence_notice_text,
+        )
+    return write_manifest(
+        output_dir,
+        report.scale_factor,
+        report.row_counts,
+        source,
+        check=lambda records: check_payload(output_dir, report, records),
+    )
 
 
 def verify_staging(output_dir: Path | str) -> dict[str, Any]:
@@ -499,8 +520,7 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
         for name, (size, checksum, records) in expected.items()
     )
     row_counts = source.get("row_counts", {})
-    provenance = _provenance(str(source.get("provider")), source.get("library_version"))
-    if _identity(int(manifest["scale_factor"]), listed, row_counts, provenance) != manifest.get("manifest_hash"):
+    if _identity(manifest["scale_factor"], listed, row_counts, _provenance(source)) != manifest.get("manifest_hash"):
         raise StagingTamperedError(f"{manifest_path} does not match its manifest_hash")
     return manifest
 
