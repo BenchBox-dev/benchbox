@@ -9,6 +9,10 @@
       "reason": "asserts the removed --polars-streaming flag is rejected"
     },
     {
+      "path": "tests/unit/mcp/test_run_surface_contract.py",
+      "reason": "asserts the removed --polars-streaming flag is rejected"
+    },
+    {
       "path": "tests/unit/test_removed_option_guard.py",
       "reason": "synthetic positives for the guard itself"
     }

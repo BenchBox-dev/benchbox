@@ -27,9 +27,12 @@ SKIPPED_PARTS = {"results-data", "__pycache__", "node_modules"}
 POLARS_STREAMING_FLAG = "--polars-streaming"
 GET_ADAPTER_NAMED_PARAMS = {"mode", "deployment"}
 PLATFORM_CONFIG_KEYWORD = "platform_config"
+PLATFORM_OPTIONS_KEYWORD = "platform_options"
 DATABASE_CONFIG_FIELDS = set(DatabaseConfig.model_fields)
 
 PLATFORM_OPTION_FLAG = re.compile(r"--platform-option(?:=|[\s\"',]+)[\"']?([A-Za-z_][\w.-]*)=")
+PLATFORM_OPTION_TAIL = re.compile(r"--platform-option[\s\"',]*$")
+LIST_MARKER = re.compile(r"^\s*-\s+")
 PLATFORM_FLAG = re.compile(r"--platform(?:=|[\s\"',]+)[\"']?([A-Za-z][\w:-]*)")
 FENCE = re.compile(r"^```(\w*)[^\n]*\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
@@ -57,7 +60,7 @@ def _adapter_class_platforms() -> dict[str, str]:
 @lru_cache(maxsize=1)
 def _python_prefilter() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     alternation = "|".join(sorted(map(re.escape, _all_removed_keys())))
-    context = re.compile(r"get_adapter|Adapter\(|DatabaseConfig|platform_config")
+    context = re.compile(r"get_adapter|Adapter\(|DatabaseConfig|platform_config|platform_options")
     dict_key = re.compile(rf"""["'](?:{alternation})["']\s*[:\]]""")
     kwarg = re.compile(rf"(?:get_adapter|\w*Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)")
     return context, dict_key, kwarg
@@ -88,6 +91,10 @@ def _text_hits(text: str, label: str) -> list[str]:
         end = number
         while logical.rstrip().endswith("\\") and end < len(lines):
             logical = logical.rstrip()[:-1] + " " + lines[end]
+            end += 1
+        while PLATFORM_OPTION_TAIL.search(logical.rstrip()) and end < len(lines):
+            continuation = LIST_MARKER.sub("", lines[end])
+            logical = f"{logical.rstrip()} {continuation.strip()}"
             end += 1
         window = logical if PLATFORM_FLAG.search(logical) else "\n".join(lines[max(0, number - 3) : number + 2])
         platforms = {match.group(1) for match in PLATFORM_FLAG.finditer(window)}
@@ -138,10 +145,13 @@ def _call_keys(call: ast.Call, named: dict[str, set[str]]) -> tuple[str | None, 
         keys = splatted | _dict_keys(_keyword(call, "options"), named)
         keys |= explicit - DATABASE_CONFIG_FIELDS
         return _const_str(_keyword(call, "type")), keys, True
+    platform = _const_str(_keyword(call, "platform"))
     keys = _dict_keys(_keyword(call, PLATFORM_CONFIG_KEYWORD), named)
+    if platform is not None:
+        keys |= _dict_keys(_keyword(call, PLATFORM_OPTIONS_KEYWORD), named)
     if not keys:
         return None
-    return _const_str(_keyword(call, "platform")), keys, True
+    return platform, keys, True
 
 
 def _calls_under_raises(tree: ast.Module) -> set[int]:
@@ -154,13 +164,23 @@ def _calls_under_raises(tree: ast.Module) -> set[int]:
     return covered
 
 
+def _unparsable_python_hits(source: str, label: str, line_offset: int) -> list[str]:
+    _, dict_key, kwarg = _python_prefilter()
+    hits: list[str] = []
+    for pattern in (dict_key, kwarg):
+        for match in pattern.finditer(source):
+            number = source.count("\n", 0, match.end()) + 1 + line_offset
+            hits.append(f"{label}:{number}: unparsable python uses a removed option")
+    return hits
+
+
 def _python_hits(source: str, label: str, line_offset: int = 0) -> list[str]:
     if not _may_use_removed_keys(source):
         return []
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return []
+        return _unparsable_python_hits(source, label, line_offset)
     named: dict[str, set[str]] = {}
     calls: list[ast.Call] = []
     for node in ast.walk(tree):
@@ -284,6 +304,8 @@ class TestDetection:
             "benchbox run --platform-option deployment_mode=local",
             "benchbox run --polars-streaming",
             '["--platform", "databend", "--platform-option", "deployment_mode=cloud"]',
+            "benchbox run --platform snowflake --platform-option\n  warehouse=X",
+            "args:\n  - --platform\n  - snowflake\n  - --platform-option\n  - warehouse=X",
         ],
     )
     def test_text_positives(self, text):
@@ -310,6 +332,8 @@ class TestDetection:
             'DatabaseConfig(type="snowflake", name="n", options={"warehouse": "W"})',
             'cfg = {"warehouse_size": "S"}\nrun(platform_config=cfg)',
             'get_adapter("clickhouse", deployment_mode="local")',
+            'run(platform="snowflake", platform_options={"warehouse": "W"})',
+            'get_adapter("snowflake", warehouse="W")\n%magic here (',
         ],
     )
     def test_python_positives(self, source):
@@ -339,6 +363,20 @@ class TestDetection:
         }
 
         assert _notebook_hits(json.dumps(notebook), "nb")
+
+    def test_notebook_with_unparsable_cell_is_still_scanned(self):
+        notebook = {
+            "cells": [
+                {"cell_type": "code", "source": ["%%bash\n", "ls ?\n", 'get_adapter("snowflake", warehouse="W")\n']},
+            ]
+        }
+
+        assert _notebook_hits(json.dumps(notebook), "nb")
+
+    def test_unparsable_markdown_python_block_is_still_scanned(self):
+        doc = '```python\nget_adapter("snowflake", warehouse="W")\n$ oops (\n```\n'
+
+        assert _markdown_hits(doc, "doc.md")
 
     def test_markdown_code_blocks_are_scanned(self):
         doc = "text\n```bash\nbenchbox run --platform snowflake --platform-option warehouse=W\n```\n"
