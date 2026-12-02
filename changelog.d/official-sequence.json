@@ -20,8 +20,9 @@
       ]
     },
     {
-      "category": "changed",
+      "category": "before-you-upgrade",
       "breaking": true,
+      "lead": "--official no longer accepts --seed",
       "text": "Official TPC-H and TPC-DS runs derive their query seed from the load end time, as the specifications require, and record it as execution.seed with execution.seed_source load_end_time; --official now refuses --seed.",
       "details": [
         "TPC-H uses the format mmddhhmmss and TPC-DS mmddhhmmsss, whose last digit is tenths of a second.",
