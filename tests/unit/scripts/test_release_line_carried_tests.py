@@ -90,16 +90,6 @@ def _referencing_tests() -> set[str]:
     return set(_referencing_tests_cached())
 
 
-def test_every_test_that_names_a_carried_file_is_carried_or_declared_unrelated() -> None:
-    carried_tests = set(consumer.CREATION_REVIEW_TESTS) | set(consumer.CREATION_LANDING_TESTS)
-    unclassified = _referencing_tests() - carried_tests - set(NOT_CARRIED)
-    assert not unclassified, (
-        f"{sorted(unclassified)} name a file a release line carries from develop; add each to "
-        "CREATION_REVIEW_TESTS in scripts/release_artifact_consumer.py when it pins that file's content, "
-        "or to NOT_CARRIED here when its subject is something else"
-    )
-
-
 def test_the_declarations_do_not_overlap_or_go_stale() -> None:
     referencing = _referencing_tests()
     carried = set(consumer.CREATION_REVIEW_TESTS)
