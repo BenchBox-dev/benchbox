@@ -6,6 +6,7 @@
   ],
   "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
   "description": "289 medium modules have every test <= 0.5 s (196.6 s). Owner capped the move at about 100 s, limited to tests/unit (modules outside it may lose the network guard). Measure candidates under the fast command first (Trunk medium seconds convert to the PR fast scale only within 0.8-1.25x). Pair with phase-1 moves or keep each PR net <= 0 s; if a PR cannot be net <= 0, it waits for fast-gate-flip-to-blocking to define budget handling and the owner is asked. Must not lengthen the PR critical path: fast job must stay <= the medium path. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "drop_reason": "Owner decision 2026-12-02: dropped. Moving medium tests into fast lengthens the PR critical path (about +22 s modelled) because medium finishes last in about half of PR runs; coverage robustness is handled by the selection-shadow guard in fast-gate-added-test-extensions-report-only.",
   "links": [
     "tests/unit/test_marker_strategy.py"
   ],
@@ -24,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bf850d4e5f6d94a4fd7ba9344b0a6a1e",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T14:59:27Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "8c6f8681646a410c9701c50c91edf6db",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]

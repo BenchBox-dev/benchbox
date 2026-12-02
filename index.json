@@ -36222,7 +36222,7 @@
         "fast-gate-flip-to-blocking"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Move up to about 100 s of quick medium modules into the fast tier"
     },
     "fast-tier-speed-up-repo-scans": {
