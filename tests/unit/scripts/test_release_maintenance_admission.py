@@ -764,15 +764,35 @@ DERIVED_POLICY = f"""evidence:
 
 def attested_ci(*, in_needs: bool = True, gate: str = "always", named: str = ATTESTING_JOB) -> str:
     needs = "[reproduce]" if in_needs else "[]"
-    flag = {
-        "always": "--always reproduce",
-        "flag": "--expect reproduce=${{ needs.ci-paths.outputs.baseline-changed == 'true' }}",
-        "literal": "--expect reproduce=false",
-        "other": "--expect reproduce=${{ github.event.pull_request.draft == 'true' }}",
-        "none": "",
+    expected = "--expect reproduce=${{ needs.ci-paths.outputs.baseline-changed == 'true' }}"
+    flag, tested_directory = {
+        "always": ("--always reproduce", "data"),
+        "flag": (expected, "data"),
+        "unrelated": ("--expect reproduce=${{ needs.ci-paths.outputs.docs-only == 'true' }}", "data"),
+        "wrong-directory": (expected, "other"),
+        "overridden": (f"{expected} --expect reproduce=false", "data"),
+        "duplicate": ("--always reproduce --always reproduce", "data"),
+        "literal": ("--expect reproduce=false", "data"),
+        "other": ("--expect reproduce=${{ github.event.pull_request.draft == 'true' }}", "data"),
+        "none": ("", "data"),
     }[gate]
     return (
         "jobs:\n"
+        "  ci-paths:\n"
+        "    outputs:\n"
+        "      baseline-changed: ${{ steps.baseline.outputs.baseline-changed }}\n"
+        "      docs-only: ${{ steps.docs.outputs.docs-only }}\n"
+        "    steps:\n"
+        "      - id: baseline\n"
+        "        run: |\n"
+        f"          if grep -q '^{tested_directory}/' changed.txt; then\n"
+        '            echo "baseline-changed=true" >> "$GITHUB_OUTPUT"\n'
+        "          fi\n"
+        "      - id: docs\n"
+        "        run: |\n"
+        "          if grep -q '^docs/' changed.txt; then\n"
+        '            echo "docs-only=true" >> "$GITHUB_OUTPUT"\n'
+        "          fi\n"
         "  reproduce:\n"
         f"    name: {named}\n"
         "    runs-on: ubuntu-latest\n"
@@ -814,6 +834,10 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
         attested_ci(gate="literal"),
         attested_ci(gate="other"),
         attested_ci(named="Another job"),
+        attested_ci(gate="unrelated"),
+        attested_ci(gate="wrong-directory"),
+        attested_ci(gate="overridden"),
+        attested_ci(gate="duplicate"),
     ],
     ids=[
         "no-ci-workflow",
@@ -822,6 +846,10 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
         "literal-expect",
         "other-expression",
         "no-job-by-that-name",
+        "unrelated-flag",
+        "step-does-not-test-the-directory",
+        "overriding-expect",
+        "duplicate-always",
     ],
 )
 def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_refused(created_line, ci):
