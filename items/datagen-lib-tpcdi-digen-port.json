@@ -4,6 +4,7 @@
     "Output is byte-identical to DIGen 1.1.0 at the smallest supported scale and one larger scale, checked in library CI against a pinned oracle corpus.",
     "The released wheel meets the ADR performance and memory budgets for TPC-DI."
   ],
+  "context": "Sizing 2026-12-02 (read-only study of TPC-DI_Tools_v1.1.0.zip): byte-identical port judged feasible. PDGF RNG (counter-based 64-bit xorshift-multiply hash, hierarchical seeds project 1234567890 -> table -> field -> update -> row) recovered and validated by decrypting PDGF's encrypted strings. PDGF builds its config from encrypted constants in Project.class whose content equals the shipped tpc-di-schema.xml (20 tables, 204 fields) and tpc-di-generation.xml plus 15 audit XMLs. TPC-DI plugin has readable source (54 files, ~9.8K lines); PDGF core (generator primitives, update engine, permutations) is compiled only, readable via javap. Estimate ~24K Rust LOC (~3K generated): RNG S, properties S, schema codegen M, PDGF primitives L, update engine XL (highest risk), plugin port L, Java date/number formatting shim M-L, writers M, audit+report M, driver M, tests+oracle M. Key byte-identity risks: compiled-only update engine and reference modes, draw order, Java number formatting (FastDoubleToString, DecimalFormat, Java 8 Double.toString), SimpleDateFormat under locale 'us', Math.log in RandomAString, Java int overflow, possible worker-count dependence; digen_report.txt cannot match (volatile lines). Oracle: DIGen SF3 output is deterministic across runs (475 files). Identity possible only at integer SF>=3; sub-scales 0.01/0.1/1 come from downsampling native SF3. Milestones: M0 oracle corpus SF3/5/10 at 10 and 1 workers; M1 Batch1/HR.csv + HR_audit.csv identical (feasibility proof); M2 Prospect batches 1-3; M3 CustomerMgmt.xml, Customer, Account; M4 FINWIRE; M5 TradeSource family, DailyMarket, WatchHistory; M6 all audit files and normalised report; M7 SF3/5/10/100 goldens, thread invariance, budgets, BenchBox switch. Awaiting owner approval of size and open questions.",
   "description": "## Problem\nTPC-DI data comes from DIGen 1.1.0 (Java 8 + PDGF), the only BenchBox generator outside benchbox-datagen. Users must install Java 8.\n\n## Change\nImplement TPC-DI source-data generation (batch 1 historical load and incremental batches 2 and 3, every file DIGen writes: CSV, pipe-delimited, CustomerMgmt XML, fixed-width FINWIRE, audit files and the DIGen report) in benchbox-datagen behind the same Python API as the other benchmarks.\n\n## Decision gates\n- Size the port first (PDGF RNG and permutation behaviour, schema XML, the tpc-di plugins) and take the size to the owner before writing more than the scaffold.\n- Byte-identical to DIGen is the target; any file that cannot match goes to the owner with the file and first differing row.\n\n## Guardrails\n- Library repo: no merges until the hosted review gate works.\n- DIGen runs only as a maintainer/CI oracle, never on users' machines.\n\nOwner decision 2026-12-02: BenchBox WILL port DIGen (TPC-DI data generation, including the PDGF behaviour it relies on) to Rust in benchbox-datagen. Users will not download anything from TPC and will not install Java. The TPC-DI spec clauses and the PDGF licence text are not treated as binding constraints on this decision. DIGen 1.1.0 stays only as a maintainer-side test oracle until the port is byte-identical, then retires with the C toolchain.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e1040990b2f04b6f82b59a6633b16fd7",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T15:11:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3a3976ba123d453c9706cef1968cc38a",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
