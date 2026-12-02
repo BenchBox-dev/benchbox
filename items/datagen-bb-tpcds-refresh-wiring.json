@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "The TPC-DS maintenance test and QphDS refresh use library write_refresh, byte-identical to dsdgen -update at SF 0.01 and 1 (set 1), with dsdgen absent in the test.",
-    "Legacy backend behaviour is unchanged (test)."
+    "Legacy backend behaviour is unchanged (test).",
+    "Merged in the TPC cutover PR; the TPC-DS maintenance phase defaults to native (test)."
   ],
   "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.\n\nImplemented on feat/native-tpc-default (3a146949a3): native generate_refresh_sets calls write_refresh('tpcds'); 46 refresh files (2 sets x 23) SHA-256 identical to dsdgen -update at SF 0.01 and 1 for default seed and seed 7 with dsdgen forbidden; legacy unchanged. Close when that PR merges.",
   "description": "## Problem\nThe TPC-DS maintenance test and QphDS take refresh data from dsdgen -update. C removal needs them on the library.\n\n## Change\nRoute `generate_refresh_set` for the native backend through library write_refresh('tpcds').\n\n## Decision gates\n- If the 23 files differ from dsdgen at any tested scale, stop and report the file and first differing row.\n\n## Guardrails\n- BenchBox work only in a linked worktree; heavy work only through make heavy-run; never kill processes by name pattern.\n- No divergent fork of tpcgen-rs; carried patches only under the 2026-11-27 rule (<= ~200 changed lines, upstream PR, SHA pin, README entry); anything larger goes to the owner with sizes first.\n- Human commit identity, no agent attribution. Report only observed results.",
@@ -28,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a300f758ab1202e55d4d8f4ba148eaf3",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:22:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "17f1dd49b6673b95d6663f30d4220f45",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
