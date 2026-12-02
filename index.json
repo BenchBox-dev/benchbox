@@ -42043,7 +42043,8 @@
     "no-manual-install-prerequisites-20261128": {
       "claim": null,
       "needs": [
-        "datagen-bb-tpcdi-native-switch"
+        "datagen-bb-tpcdi-native-switch",
+        "datagen-p3-legacy-retirement-decision"
       ],
       "priority": "medium-high",
       "status": "open",
