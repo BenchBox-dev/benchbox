@@ -18,6 +18,15 @@
       "op": "take",
       "op_id": "5c91c0231567473fb90f5c6932909282",
       "session_id": "fb19328668a447ddb4c399ea7d2f5571"
+    },
+    {
+      "actor": "joe-tractable-followups",
+      "at": "2026-12-02T20:32:19Z",
+      "client": "mcp",
+      "generation": "ac9960ac798f428e95de33c3e86b7ff4",
+      "op": "take",
+      "op_id": "dd5acfdf7b134bacbbaa15c230960084",
+      "session_id": "059ceee6d7d74224b1bfaaf4830a6bbe"
     }
   ]
 }
