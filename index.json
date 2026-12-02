@@ -31282,6 +31282,15 @@
       "status": "open",
       "title": "TPC-DI port M1: HR.csv, HR_audit.csv and the Batch1 reference tables (Date, Time, Industry, StatusType, TaxRate, TradeType) byte-identical to DIGen"
     },
+    "datagen-lib-tpcdi-m2-prospect": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-tpcdi-m1-hr-and-reference"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI port M2: Prospect.csv batches 1-3 byte-identical to DIGen"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [
