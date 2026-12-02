@@ -78,30 +78,53 @@ def test_explicit_compression_with_native_still_fails_loudly(default_config_home
     assert "--datagen-backend legacy" in output
 
 
+_OFFICIAL_FULL_SPEC_ARGS = {
+    "tpch": [
+        "--streams",
+        "2",
+        "--phases",
+        "load,power,throughput",
+        "--benchmark-option",
+        "tpch_refresh_functions=true",
+    ],
+    "tpcds": ["--streams", "4", "--phases", "load,power,throughput,maintenance"],
+}
+
+
+def _official_dry_run_backend(benchmark_name: str, backend: str | None, tmp_path: Path) -> str:
+    args = [
+        "run",
+        "--platform",
+        "duckdb",
+        "--benchmark",
+        benchmark_name,
+        "--scale",
+        "1",
+        "--official",
+        "--seed",
+        "1",
+        *_OFFICIAL_FULL_SPEC_ARGS[benchmark_name],
+        "--dry-run",
+        str(tmp_path / "dry"),
+        "--non-interactive",
+        "--no-progress",
+    ]
+    if backend is not None:
+        args += ["--datagen-backend", backend]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, result.output
+    document = json.loads(next((tmp_path / "dry").glob(f"{benchmark_name}_duckdb_2*.json")).read_text(encoding="utf-8"))
+    return document["benchmark_config"]["options"]["datagen_backend"]
+
+
 @pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
-def test_official_run_with_explicit_native_is_refused_naming_legacy(benchmark_name: str, tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        cli,
-        [
-            "run",
-            "--platform",
-            "duckdb",
-            "--benchmark",
-            benchmark_name,
-            "--scale",
-            "1",
-            "--official",
-            "--datagen-backend",
-            "native",
-            "--dry-run",
-            str(tmp_path / "dry"),
-            "--non-interactive",
-            "--no-progress",
-        ],
-    )
-    assert result.exit_code == ExitCode.USAGE
-    assert "--official" in result.output
-    assert "--datagen-backend legacy" in result.output
+@pytest.mark.parametrize("backend", ["native", "legacy"])
+def test_official_run_accepts_either_explicit_backend(benchmark_name: str, backend: str, tmp_path: Path) -> None:
+    assert _official_dry_run_backend(benchmark_name, backend, tmp_path) == backend
+
+
+def test_official_tpch_run_defaults_to_native_like_every_other_run(tmp_path: Path) -> None:
+    assert _official_dry_run_backend("tpch", None, tmp_path) == "native"
 
 
 def test_fresh_default_tpch_run_exports_non_null_data_generation_hash(

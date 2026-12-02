@@ -198,10 +198,10 @@ def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> 
 
 
 @pytest.mark.parametrize("benchmark_class", [TPCH, TPCDS])
-def test_binding_native_backend_rejects_official_tpc_benchmark(benchmark_class, tmp_path):
+def test_binding_either_backend_is_accepted_on_official_tpc_benchmark(benchmark_class, tmp_path):
     benchmark = benchmark_class(scale_factor=1.0, output_dir=tmp_path, official=True)
-    with pytest.raises(DatagenBackendError, match="not supported with --official"):
-        bind_datagen_backend(benchmark, "native", "0.1.0")
+    bind_datagen_backend(benchmark, "native", "0.1.0")
+    assert benchmark.datagen_binding == BoundDatagenBackend("native", "0.1.0")
 
     bind_datagen_backend(benchmark, "legacy", None)
     assert benchmark.datagen_binding == BoundDatagenBackend("legacy", None)

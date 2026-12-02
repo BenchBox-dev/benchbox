@@ -273,28 +273,22 @@ def test_tpch_native_dataframe_parameters_come_from_the_library(monkeypatch: pyt
         parameter_extractor.clear_cache()
 
 
-def test_bind_datagen_backend_refuses_native_on_official_tpc_benchmarks() -> None:
+def test_bind_datagen_backend_accepts_native_on_official_tpc_benchmarks() -> None:
     from benchbox.core.tpcds.compliance import TpcdsComplianceClass
     from benchbox.core.tpch.compliance import TpchComplianceClass
 
     official_tpch = SimpleNamespace(compliance_class=TpchComplianceClass.OFFICIAL, query_manager=TPCHQueries())
-    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
-        bind_datagen_backend(official_tpch, "native", "1.0.0")
+    bind_datagen_backend(official_tpch, "native", "1.0.0")
+    assert official_tpch.query_manager.uses_native_datagen is True
 
     official_tpcds = SimpleNamespace(
         _impl=SimpleNamespace(compliance_class=TpcdsComplianceClass.OFFICIAL, query_manager=TPCDSQueryManager())
     )
-    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
-        bind_datagen_backend(official_tpcds, "native", "1.0.0")
+    bind_datagen_backend(official_tpcds, "native", "1.0.0")
+    assert official_tpcds._impl.query_manager.uses_native_datagen is True
 
     bind_datagen_backend(official_tpch, "legacy", None)
     assert official_tpch.datagen_binding == BoundDatagenBackend("legacy", None)
-
-    unofficial_tpch = SimpleNamespace(
-        compliance_class=TpchComplianceClass.UNOFFICIAL_NONSTANDARD, query_manager=TPCHQueries()
-    )
-    bind_datagen_backend(unofficial_tpch, "native", "1.0.0")
-    assert unofficial_tpch.query_manager.uses_native_datagen is True
 
 
 def test_native_query_provenance_downgrades_result_compliance_and_refuses_submission() -> None:
@@ -355,6 +349,8 @@ def test_native_query_provenance_downgrades_result_compliance_and_refuses_submis
     )
     result = builder.build()
 
+    recorded = result.execution_metadata["run_config"]["query_generator"]
+    assert (recorded["backend"], recorded["name"], recorded["version"]) == ("native", "benchbox-datagen", "1.2.3")
     assert result.compliance_class == NONSTANDARD_COMPLIANCE_CLASS
     assert result_compliance_class(result) == NONSTANDARD_COMPLIANCE_CLASS
     assert result.qph_at_size is None
@@ -370,7 +366,7 @@ def test_native_query_provenance_downgrades_result_compliance_and_refuses_submis
         vr_official,
         allow_partial_validation=True,
     )
-    assert any("benchbox-datagen" in err for err in vr_official.errors)
+    assert not any("benchbox-datagen" in err for err in vr_official.errors)
 
     vr_public = ValidationResult(Path("bundle.json"))
     _validate_compliance_section(

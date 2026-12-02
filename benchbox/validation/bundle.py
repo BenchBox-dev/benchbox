@@ -1807,12 +1807,7 @@ def _validate_compliance_section(
     config = data.get("config")
     query_generator = config.get("query_generator") if isinstance(config, dict) else None
     if _SUBSCALE_POLICY.native_query_generator_used(query_generator):
-        if compliance == "official":
-            vr.error(
-                "benchmark.compliance_class='official' is not valid with native query generation "
-                "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
-            )
-        elif not (allow_partial_validation or internal_source):
+        if not (allow_partial_validation or internal_source):
             vr.error(
                 "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
                 "for public submissions; only results generated with the TPC-supplied query generators may be submitted"

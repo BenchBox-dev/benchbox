@@ -114,7 +114,6 @@ def get_default_datagen_backend(
     *,
     scale_factor: float | None = None,
     phases: Iterable[str] | None = None,
-    official: bool = False,
     data_organization: bool = False,
     compression: bool = False,
     platform_system: str | None = None,
@@ -126,7 +125,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or official or data_organization or compression:
+    if spec is None or data_organization or compression:
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -182,13 +181,6 @@ def resolve_bound_backend(target: Any = None, options: Mapping[str, Any] | None 
     if name is None:
         return BoundDatagenBackend()
     return BoundDatagenBackend(str(name), option_values.get("datagen_backend_version"))
-
-
-def require_legacy_for_official(backend: str, *, official: bool) -> None:
-    if official and manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
-        raise DatagenBackendError(
-            "--datagen-backend native is not supported with --official; pass --datagen-backend legacy."
-        )
 
 
 def resolve_installed_package_version(package_name: str) -> str | None:
@@ -290,7 +282,6 @@ def resolve_datagen_backend(
     requested: str | None = None,
     *,
     scale_factor: float | None = None,
-    official: bool = False,
     phases: Iterable[str] | None = None,
     data_organization: bool = False,
     compression: bool = False,
@@ -306,7 +297,6 @@ def resolve_datagen_backend(
             benchmark_key,
             scale_factor=scale_factor,
             phases=phases,
-            official=official,
             data_organization=data_organization,
             compression=compression,
             platform_system=platform_system,
@@ -315,7 +305,6 @@ def resolve_datagen_backend(
         if requested is None
         else normalize_datagen_backend(requested)
     )
-    require_legacy_for_official(backend, official=official)
     source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
 
     if backend == "legacy":

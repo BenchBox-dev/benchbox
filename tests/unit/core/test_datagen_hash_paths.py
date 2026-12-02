@@ -164,6 +164,8 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
 
     assert attached.data_generation_version == DATA_GENERATION_VERSION
     assert isinstance(attached.data_generation_hash, str) and len(attached.data_generation_hash) == 64
+    assert attached.data_generator_backend == (manifest.get("generator_backend") or "legacy")
+    assert build_result_payload(attached)["benchmark"]["data_generator_backend"] == attached.data_generator_backend
     if benchmark_id == "flightdata":
         assert attached.flightdata_source_provenance == manifest["source_provenance"]
 
@@ -961,3 +963,17 @@ def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> 
     assert (usable, reuse) == (True, False)
     assert wrapper.tables == {"nation": custom_file}
     assert wrapper._impl.tables == {"nation": custom_file}
+
+
+def test_official_result_payload_records_native_generator_backend_and_version(tmp_path: Path) -> None:
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, official=True, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    result.data_generator_backend = "native"
+    result.data_generator_backend_version = "0.1.0"
+
+    section = build_result_payload(result)["benchmark"]
+
+    assert section["data_generator_backend"] == "native"
+    assert section["data_generator_backend_version"] == "0.1.0"

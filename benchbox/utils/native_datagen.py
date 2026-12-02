@@ -11,7 +11,6 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
     manifest_backend_name,
-    require_legacy_for_official,
     resolve_bound_backend,
     resolve_installed_package_version,
     validate_native_scale,
@@ -111,17 +110,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
-def _has_official_compliance(target: Any) -> bool:
-    compliance = getattr(target, "compliance_class", None)
-    return str(getattr(compliance, "value", compliance)) == "official"
-
-
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
-    require_legacy_for_official(
-        backend,
-        official=any(target is not None and _has_official_compliance(target) for target in (benchmark, implementation)),
-    )
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
             generator = getattr(target, "data_generator", None)
@@ -144,7 +134,6 @@ def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
-        official=_has_official_compliance(benchmark),
         data_organization=getattr(generator, "_data_organization_config", None) is not None,
         compression=bool(getattr(generator, "should_use_compression", lambda: False)()),
     )

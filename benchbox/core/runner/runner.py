@@ -553,6 +553,9 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
+        generator_version = manifest.get("generator_backend_version")
+        result.data_generator_backend_version = str(generator_version) if generator_version is not None else None
         if str(manifest.get("benchmark", "")).lower() == "tpcdi":
             seed = manifest.get("seed")
             if isinstance(seed, int) and not isinstance(seed, bool):

@@ -27,7 +27,10 @@ the cross-reference to the recorded TPC distribution decision. The 2026-12-01
 revision records the owner's decisions of that day: the SSB order (decision
 6), the measurement hosts for the performance gate, the merge rule for library
 pull requests (decision 2), and the TPC-H scales where native output differs
-from `dbgen` because of a carried patch (decisions 2 and 5).
+from `dbgen` because of a carried patch (decisions 2 and 5). The 2026-12-02
+revision records the owner decision that `--official` runs use
+`benchbox-datagen` like every run, superseding the earlier rejection rule
+(decisions 4 and 8).
 
 ## Context
 
@@ -381,12 +384,16 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default is the same on the CLI, the MCP tools and unbound `TPCH` and
      `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
      from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
-     Linux glibc hosts), the
-     benchmark's scale floor and the requested phases, never from a failed
-     import or generation: a platform without a wheel defaults to `legacy`,
-     and explicit `native` there fails loudly. A TPC-DS run that includes the
-     `maintenance` phase defaults to `legacy` while its refresh sets are not
-     native. Owner decision 2026-12-01: the Linux wall-time-only misses on the
+     Linux glibc hosts), the benchmark's scale floor, the requested phases and
+     the data options, never from a failed import or generation. The default
+     is `legacy` only when one of these holds: the platform has no wheel; the
+     host is Linux with glibc older than 2.28; the run is TPC-DS below scale
+     factor 0.01; the run is TPC-DS and includes the `maintenance` phase,
+     because its refresh sets are not native; the run asks for data
+     organization (sorting, partitioning, clustering); or the run asks for
+     compression. Explicit `native` where the platform has no wheel fails
+     loudly. `--official` is not a condition: official runs resolve the same
+     default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the
      hosted runners do not block the cutover, because native is faster than
      legacy on the same runner class. Native TPC-H differs from `dbgen` for
      `0.0102 <= SF < 0.0241` (carried supplier patch, `tpcgen-rs` fork commit
@@ -411,15 +418,21 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      custom dimensions, and non-moderate or custom `tpch_skew` configurations —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
-   - **Official TPC runs (`--official`) and provenance guard:** Reject
-     `--official` TPC runs on `native`. An `--official` run that does not name
-     a backend resolves to `legacy`, and an explicit `--datagen-backend native`
-     with `--official` is refused. While bundled C tools still ship, the
-     error directs the user to `--datagen-backend legacy`; after C toolchain
-     retirement (decision 7), the error explains that BenchBox TPC runs are
-     TPC-derived and points to the historical release that shipped the C tools.
-     Native query provenance must never enter official or submitted results
-     under `compliance_class='official'`.
+   - **Official TPC runs (`--official`):** Official runs use
+     `benchbox-datagen` like every run. `--official` does not change backend
+     selection, an explicit `--datagen-backend native` with `--official` is
+     accepted, and explicit `--datagen-backend legacy` keeps working while the
+     bundled C tools ship. Owner decision 2026-12-02, superseding the earlier
+     guard that rejected `--official` runs on `native` and kept native
+     provenance out of results recorded under `compliance_class='official'`.
+     The evidence is byte identity with `dbgen` and `dsdgen` at the verified
+     scales and the query conformance corpus (decision 8). `official` is
+     BenchBox's run class, not a claim of a TPC audit or certification. Result
+     bundles record the data generator (`benchmark.data_generator_backend`,
+     `benchmark.data_generator_backend_version`) and, for native query
+     generation, the query generator (`config.query_generator` with backend,
+     name and version). After C toolchain retirement (decision 7) nothing
+     changes for official runs.
    - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
      generators for at least one minor release after each cutover
      (decision 7).
@@ -502,8 +515,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      are TPC-derived, not specification-compliant executions. The corpus
      proves equivalence with the official tools for every seed, stream and
      scale it covers; documentation says so. Consistent with decision 4,
-     `--official` TPC runs are rejected on `native` and native query provenance
-     never enters results recorded under `compliance_class='official'`.
+     `--official` TPC runs use `native` like every run, and results record the
+     generator that produced the data and the queries.
    - The library pins upstream `tpcdsgen` to `CompatMode::C` distributions so
      data and query parameter domains come from the same lineage as
      `tpcds.idx`.

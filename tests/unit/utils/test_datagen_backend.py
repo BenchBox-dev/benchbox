@@ -122,7 +122,7 @@ def test_default_backend_stays_legacy_with_data_organization_and_explicit_native
         assert (selection.backend, selection.source) == ("native", "explicit")
 
 
-def test_official_defaults_to_legacy_and_refuses_explicit_native() -> None:
+def test_official_follows_the_same_default_and_accepts_either_explicit_backend() -> None:
     kwargs = {
         "platform_system": "Linux",
         "platform_machine": "x86_64",
@@ -130,14 +130,11 @@ def test_official_defaults_to_legacy_and_refuses_explicit_native() -> None:
         "version_resolver": lambda _: "0.1.0",
     }
     for benchmark in ("tpch", "tpcds"):
-        selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, official=True, **kwargs)
-        assert (selection.backend, selection.source) == ("legacy", "default")
-        explicit_legacy = resolve_datagen_backend(
-            benchmark, requested="legacy", scale_factor=1.0, official=True, **kwargs
-        )
-        assert explicit_legacy.backend == "legacy"
-        with pytest.raises(DatagenBackendError, match="--official.*--datagen-backend legacy"):
-            resolve_datagen_backend(benchmark, requested="native", scale_factor=1.0, official=True, **kwargs)
+        selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, **kwargs)
+        assert (selection.backend, selection.source) == ("native", "default")
+        for backend in ("native", "legacy"):
+            explicit = resolve_datagen_backend(benchmark, requested=backend, scale_factor=1.0, **kwargs)
+            assert (explicit.backend, explicit.source) == (backend, "explicit")
 
 
 def test_pyproject_requires_the_library_on_exactly_the_wheel_platforms() -> None:

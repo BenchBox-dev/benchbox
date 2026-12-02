@@ -198,17 +198,17 @@ affected distributions stops until the library is changed.
   rather than specification-compliant official TPC executions. The frozen
   conformance corpus provides the equivalence evidence against the official
   tools (see `docs/internal/adr/adr-benchbox-datagen.md`).
-- **Native is the default for TPC-H and TPC-DS; official runs stay on the C
-  tools:** On every platform with a `benchbox-datagen` wheel, `benchbox run`,
+- **Native is the default for TPC-H and TPC-DS, official runs included:** On
+  every platform with a `benchbox-datagen` wheel, `benchbox run`,
   `benchbox datagen`, the MCP run tools and unbound `TPCH` and `TPCDS` Python
   objects use the native backend for TPC-H and TPC-DS unless
   `--datagen-backend legacy` is passed. They therefore no longer run the
   TPC-supplied QGen and `dsqgen` by default, and the output is TPC-derived.
-  A `--official` run without `--datagen-backend` resolves to `legacy`
-  automatically, so official runs keep using the TPC-supplied tools;
-  `--official` with an explicit `--datagen-backend native` is refused with a
-  message that names `--datagen-backend legacy`. Native query provenance never
-  enters results recorded under `compliance_class='official'`.
+  `--official` does not change the backend: official runs follow the same
+  default and accept an explicit `--datagen-backend native` or `legacy`
+  (owner decision 2026-12-02). `official` is BenchBox's run class, not a
+  claim of a TPC audit or certification, and the data and query generator
+  used is recorded in each result.
 - **Scope of the equivalence evidence:** The conformance corpus
   (`tests/fixtures/tpc_query_corpus`) was recorded from the bundled linux-x86_64
   `qgen` 3.0.0 and `dsqgen` 4.0.0 with BenchBox's patched templates, which the
