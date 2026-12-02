@@ -26,6 +26,7 @@ def _load_sibling(name: str) -> ModuleType:
 
 
 _QUERY_STATUS = _load_sibling("query_status")
+_SCHEMA_POLICY = _load_sibling("schema_policy")
 
 PHASE_POWER = "power"
 PHASE_THROUGHPUT = "throughput"
@@ -55,6 +56,7 @@ SCORE_POWER_FROM_TIMINGS = "power_at_size_from_timings"
 SCORE_THROUGHPUT_FROM_TIMINGS = "throughput_from_timings"
 SCORE_TIMINGS_ONLY = "timings_only"
 SCORE_OWN = "own"
+SCORE_TPC_DI_RPS = "tpc_di_rps"
 
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
@@ -76,6 +78,14 @@ MISSING_SCALE_FACTOR = "scale_factor"
 MISSING_SCALE_REGISTRY = "scale_registry_entry"
 MISSING_STREAMS = "streams"
 MISSING_TPCDI_RULE = "tpcdi_admission_rule"
+
+TPCDI_RESULT_BLOCK_MISSING = "The benchmark.tpcdi block is missing."
+TPCDI_SCALE_MISSING = "The scale factor is missing."
+TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens TPC-DI."
+TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
+TPCDI_CLOSED_STATUS = "document_only"
+TPCDI_UPDATE_LIMIT_SECONDS = 3600
+TPCDI_TIMED_ROWS = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
 
 DELEGATE_TPCDI = "tpcdi"
 
@@ -123,6 +133,7 @@ class Facts:
     row_counts_checked: bool = True
     public_validation_refused: bool = False
     measured_iterations: int | None = None
+    tpcdi_problems: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -386,8 +397,179 @@ def _undetermined(missing: tuple[str, ...], row: str | None = None) -> Outcome:
     return Outcome(CLASS_UNDETERMINED, False, False, (), None, (), None, missing, row)
 
 
-def tpcdi_default_admission(facts: Facts) -> Outcome:
-    return Outcome(CLASS_UNDETERMINED, True, False, (), None, (), None, (MISSING_TPCDI_RULE,), "tpcdi")
+def _tpcdi_scale_problem(data: Mapping[str, Any]) -> str | None:
+    benchmark = data.get("benchmark")
+    scale = _scale_value(benchmark.get("scale_factor")) if isinstance(benchmark, Mapping) else None
+    return TPCDI_SCALE_MISSING if scale is None else None
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
+def _names(value: Any) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def _tpcdi_audit_problems(audit: Mapping[str, Any]) -> list[str]:
+    problems: list[str] = []
+    total, ok = audit.get("tests_total"), audit.get("tests_ok")
+    counted = isinstance(total, int) and isinstance(ok, int)
+    if not counted:
+        problems.append("The audit test counts are missing.")
+    elif total == 0:
+        problems.append("The audit ran no tests.")
+    elif ok != total:
+        problems.append(f"The audit passed {ok} of {total} tests.")
+    failed, excluded = audit.get("failed"), audit.get("excluded")
+    if not isinstance(failed, list) or failed:
+        problems.append(f"The audit has failed tests: {', '.join(_names(failed)) or 'unreadable'}.")
+    if not isinstance(excluded, list) or excluded:
+        problems.append(f"The audit excluded tests: {', '.join(_names(excluded)) or 'unreadable'}.")
+    complete = counted and total > 0 and ok == total
+    if (audit.get("status") == "OK") != complete:
+        problems.append(f"The audit status {audit.get('status')!r} disagrees with the recorded test counts.")
+    return problems
+
+
+def _tpcdi_update_problems(block: Mapping[str, Any]) -> list[str]:
+    problems: list[str] = []
+    reported = _mapping(_mapping(block.get("timing")).get("reported_seconds"))
+    for key, label in (("ei1", "first"), ("ei2", "second")):
+        seconds = _number(reported.get(key))
+        if seconds is None:
+            problems.append(f"The reported time of the {label} incremental update is missing.")
+        elif seconds > TPCDI_UPDATE_LIMIT_SECONDS:
+            problems.append(
+                f"The {label} incremental update took {seconds:g} s, over the {TPCDI_UPDATE_LIMIT_SECONDS} s limit."
+            )
+    updates = _mapping(block.get("validity")).get("incremental_updates")
+    for update in updates if isinstance(updates, list) else ():
+        if isinstance(update, Mapping) and update.get("over_limit"):
+            problems.append(
+                f"The incremental update for BatchID {update.get('batch_id')} is over the "
+                f"{TPCDI_UPDATE_LIMIT_SECONDS} s limit."
+            )
+    return problems
+
+
+def _tpcdi_visibility_problems(visibility: Mapping[str, Any]) -> list[str]:
+    problems: list[str] = []
+    for key in ("missing", "late"):
+        entries = visibility.get(key)
+        if not isinstance(entries, list):
+            problems.append(f"The visibility {key} list is missing.")
+        elif entries:
+            problems.append(f"Visibility evidence has {len(entries)} {key} entries.")
+    interval, lateness = (
+        _number(visibility.get("interval_seconds")),
+        _number(visibility.get("allowed_lateness_seconds")),
+    )
+    gaps = visibility.get("gaps")
+    if interval is None or lateness is None or not isinstance(gaps, list):
+        problems.append("The visibility interval or gaps are missing.")
+    else:
+        for gap in gaps:
+            seconds = _number(_mapping(gap).get("seconds"))
+            if seconds is None or seconds > interval + lateness:
+                problems.append(
+                    f"The visibility gap from {_mapping(gap).get('from')} to {_mapping(gap).get('to')} "
+                    f"is over {interval + lateness:g} s."
+                )
+    raw = visibility.get("executions")
+    executions = [_mapping(item) for item in raw] if isinstance(raw, list) else []
+    if any(item.get("error") for item in executions):
+        problems.append("A visibility query failed.")
+    if not any(item.get("trigger") == "audit" for item in executions):
+        problems.append("No visibility query ran in the audit phase.")
+    return problems
+
+
+def _tpcdi_metric_problems(data: Mapping[str, Any]) -> list[str]:
+    metrics = _mapping(_mapping(data.get("summary")).get("tpc_metrics"))
+    rps = metrics.get("tpc_di_rps")
+    problems: list[str] = []
+    if isinstance(rps, bool) or not isinstance(rps, int) or rps <= 0:
+        problems.append("The metric tpc_di_rps is missing or not a positive integer.")
+    for key in ("th", "ti1", "ti2"):
+        value = _number(metrics.get(key))
+        if value is None or value <= 0:
+            problems.append(f"The metric {key} is missing or not positive.")
+    return problems
+
+
+def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
+    problems: list[str] = []
+    scale = _tpcdi_scale_problem(data)
+    if scale is not None:
+        problems.append(scale)
+    benchmark = _mapping(data.get("benchmark"))
+    block = benchmark.get("tpcdi")
+    if not isinstance(block, Mapping):
+        problems.append(TPCDI_RESULT_BLOCK_MISSING)
+        return tuple(problems)
+    if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
+        problems.append("The benchmark.tpcdi block requires result schema version 2.8 or later.")
+    audit_problems = _tpcdi_audit_problems(_mapping(block.get("audit")))
+    problems.extend(audit_problems)
+    problems.extend(_tpcdi_update_problems(block))
+    problems.extend(_tpcdi_visibility_problems(_mapping(block.get("visibility"))))
+    if _mapping(block.get("source")).get("staging_unchanged") is not True:
+        problems.append("The DIGen staging files were not shown unchanged after loading.")
+    generation_hash = benchmark.get("data_generation_hash")
+    if not isinstance(generation_hash, str) or not generation_hash:
+        problems.append("The data generation hash is missing.")
+    validity = _mapping(block.get("validity"))
+    run_valid = validity.get("valid") is True and validity.get("reasons") == []
+    if not run_valid:
+        problems.append(
+            "The run is not valid: " + ("; ".join(_names(validity.get("reasons"))) or "no validity record.")
+        )
+    if run_valid and not audit_problems:
+        problems.extend(_tpcdi_metric_problems(data))
+    queries = data.get("queries")
+    recorded = (
+        {query.get("id") for query in queries if isinstance(query, Mapping)} if isinstance(queries, list) else set()
+    )
+    absent = [row for row in TPCDI_TIMED_ROWS if row not in recorded]
+    if absent:
+        problems.append(f"The timed query rows are missing: {', '.join(absent)}.")
+    if block.get("label") != TPCDI_RESULT_LABEL:
+        problems.append("The result label is not the TPC-DI derived-result label.")
+    return tuple(problems)
+
+
+def tpcdi_open(rule_data: Mapping[str, Any] | None = None) -> bool:
+    rule_data = rule_data if rule_data is not None else load_data()
+    status = _mapping(rule_data.get("support_status")).get("tpcdi")
+    return isinstance(status, str) and status != TPCDI_CLOSED_STATUS
+
+
+def tpcdi_admission(facts: Facts, data: Mapping[str, Any] | None = None) -> Outcome:
+    data = data if data is not None else load_data()
+    problems = facts.tpcdi_problems if facts.tpcdi_problems is not None else (TPCDI_RESULT_BLOCK_MISSING,)
+    if problems or not tpcdi_open(data):
+        return Outcome(CLASS_NONE, False, False, (), None, (), None, (), "tpcdi")
+    scale = _scale_value(facts.scale_factor)
+    if scale is not None and is_standard_scale("tpcdi", scale, data):
+        return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
+    return Outcome(
+        CLASS_NONE,
+        True,
+        True,
+        (),
+        SCORE_TIMINGS_ONLY,
+        (TPCDI_RESULT_LABEL, NONSTANDARD_SCALE_LABEL),
+        None,
+        (),
+        "tpcdi",
+    )
 
 
 def _labels(row: Row, benchmark: str | None, data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -450,7 +632,7 @@ def derive_outcome(
         return _hold(outcome, held, validation_failed=facts.validation_failed) if held else outcome
     if row.delegate is not None:
         delegate = (delegates or {}).get(row.delegate)
-        outcome = delegate(facts) if delegate is not None else tpcdi_default_admission(facts)
+        outcome = delegate(facts) if delegate is not None else tpcdi_admission(facts, data)
     else:
         benchmark = normalize_benchmark_id(facts.benchmark)
         outcome = Outcome(
@@ -468,7 +650,7 @@ def derive_outcome(
         outcome = replace(outcome, public_admission=False)
     if held is not None:
         return _hold(outcome, held, validation_failed=facts.validation_failed)
-    if outcome.class_name == CLASS_UNDETERMINED:
+    if outcome.class_name == CLASS_UNDETERMINED or row.delegate == DELEGATE_TPCDI:
         return outcome
     return replace(outcome, labels=(*outcome.labels, *_evidence_labels(facts)))
 
@@ -707,6 +889,7 @@ def facts_from_result(
         public_validation_refused=status == "no_reference"
         and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor")),
         measured_iterations=len(_measured_iterations(data)) or None,
+        tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,
     )
 
 
@@ -746,23 +929,24 @@ def public_refusal(benchmark_id: str | None, scale_factor: float | None, *, gate
     return None
 
 
-def public_refusal_for_facts(facts: Facts) -> str | None:
+def public_refusal_for_facts(facts: Facts, data: Mapping[str, Any] | None = None) -> str | None:
+    if normalize_benchmark_id(facts.benchmark) == "tpcdi":
+        if facts.tpcdi_problems is None:
+            return TPCDI_RESULT_BLOCK_MISSING
+        if facts.tpcdi_problems:
+            return facts.tpcdi_problems[0]
+        if not tpcdi_open(data):
+            return TPCDI_CLOSED_REFUSAL
     if facts.phases is None:
         return CLASS_UNDETERMINED
     if facts.validation_failed or facts.public_validation_refused:
         return HELD_FAILED_VALIDATION
-    outcome = derive_outcome(facts)
+    outcome = derive_outcome(facts, data=data)
     held = _held_reason(facts)
     if held == HELD_GATEWAY_ROUTED:
         return held
     if outcome.class_name == CLASS_SUBSCALE and not outcome.public_admission:
         return CLASS_SUBSCALE
-    if (
-        normalize_benchmark_id(facts.benchmark) == "tpcdi"
-        and outcome.held_reason == HELD_NO_TIMED_PHASE
-        and held is None
-    ):
-        outcome = tpcdi_default_admission(facts)
     if outcome.held_reason not in (None, HELD_KNOWN_DEFECT) and not outcome.public_admission:
         return outcome.held_reason
     if not outcome.public_admission:

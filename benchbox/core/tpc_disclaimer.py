@@ -1,16 +1,19 @@
 from __future__ import annotations
 
-from benchbox.core.results.corpus_rule import derived_results_disclaimer
+from benchbox.core.results.corpus_rule import TPCDI_RESULT_LABEL, derived_results_disclaimer
 
 TPCH_DERIVED_DISCLAIMER = derived_results_disclaimer("TPC-H")
 TPCDS_DERIVED_DISCLAIMER = derived_results_disclaimer("TPC-DS")
 
 
-_BENCHMARK_LABELS = {"tpch": "TPC-H", "tpcds": "TPC-DS", "tpcdi": "TPC-DI"}
+_BENCHMARK_LABELS = {"tpch": "TPC-H", "tpcds": "TPC-DS"}
 
 
 def official_mode_disclaimer(benchmark: str | None) -> str:
-    label = _BENCHMARK_LABELS.get((benchmark or "").lower())
+    key = (benchmark or "").lower()
+    if key == "tpcdi":
+        return TPCDI_RESULT_LABEL
+    label = _BENCHMARK_LABELS.get(key)
     if label is None:
         return (
             "Derived from the TPC benchmark. These results do not comply with the TPC Specification "

@@ -36,11 +36,12 @@ from benchbox.core.results.result_outcome import (
     admitted_for_ranking,
     facts_describe_result,
     facts_for_result,
+    facts_from_json,
     facts_to_json,
     outcome_from_stored_facts,
 )
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.results.tpcdi_audit import audited_validation_status
+from benchbox.core.results.tpcdi_audit import audited_validation_status, is_tpcdi_id
 
 logger = logging.getLogger(__name__)
 
@@ -103,8 +104,12 @@ class StoredResult:
 
     def __post_init__(self) -> None:
         self.validation_status = audited_validation_status(
-            (self.benchmark,), self.validation_status, (self.metadata or {}).get("validation_details")
+            (self.benchmark,), self.validation_status, lambda: self._stored_tpcdi_problems()
         )
+
+    def _stored_tpcdi_problems(self) -> tuple[str, ...] | None:
+        facts = facts_from_json(self.facts_json)
+        return None if facts is None else facts.tpcdi_problems
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> StoredResult:
@@ -722,7 +727,7 @@ class ResultDatabase:
         fetch_mode: str | None = None,
         timing_method: int | None = None,
     ) -> list[PlatformRanking]:
-        if _benchmark_unavailable(benchmark):
+        if is_tpcdi_id(benchmark):
             return []
         config = config or RankingConfig()
 
@@ -1144,6 +1149,11 @@ class ResultDatabase:
             )
             conn.commit()
             return cursor.rowcount > 0
+
+    def count_tpcdi_results(self) -> int:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT benchmark FROM results").fetchall()
+        return sum(1 for row in rows if is_tpcdi_id(row["benchmark"]))
 
     def count_undetermined(self) -> int:
         with self._connection() as conn:

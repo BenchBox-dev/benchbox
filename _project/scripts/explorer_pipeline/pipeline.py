@@ -53,6 +53,7 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
 
 logger = logging.getLogger(__name__)
@@ -225,12 +226,36 @@ def _public_bundle_data(
         raise PrivacyRejectionError(f"{bundle_path}: bundle is not already pseudonymized: {exc}") from exc
 
 
+def _tpcdi_audit(bundle_data: dict[str, Any]) -> dict[str, Any] | None:
+    benchmark = bundle_data.get("benchmark")
+    block = benchmark.get("tpcdi") if isinstance(benchmark, dict) else None
+    audit = block.get("audit") if isinstance(block, dict) else None
+    return audit if isinstance(audit, dict) else None
+
+
+def _anonymize_keeping_audit_role(bundle_data: dict[str, Any], anonymizer: AnonymizationManager) -> dict[str, Any]:
+    audit = _tpcdi_audit(bundle_data)
+    role = audit.get("engine") if audit is not None else None
+    if audit is None or role not in TPCDI_AUDIT_ROLES:
+        return anonymizer.anonymize_result_payload(bundle_data)
+    audit_without_role = {key: value for key, value in audit.items() if key != "engine"}
+    benchmark = {
+        **bundle_data["benchmark"],
+        "tpcdi": {**bundle_data["benchmark"]["tpcdi"], "audit": audit_without_role},
+    }
+    public_bundle = anonymizer.anonymize_result_payload({**bundle_data, "benchmark": benchmark})
+    public_audit = _tpcdi_audit(public_bundle)
+    if public_audit is not None:
+        public_audit["engine"] = role
+    return public_bundle
+
+
 def _public_bundle_data_checked(
     bundle_path: Path,
     bundle_data: dict[str, Any],
     anonymizer: AnonymizationManager,
 ) -> tuple[dict[str, Any], str | None]:
-    public_bundle = anonymizer.anonymize_result_payload(bundle_data)
+    public_bundle = _anonymize_keeping_audit_role(bundle_data, anonymizer)
     public_platform = public_bundle.get("platform")
     if isinstance(public_platform, dict):
         public_tuning = public_platform.get("tuning")
@@ -359,6 +384,7 @@ def _build_benchmark_summaries(
                 throughput_at_size=entry.throughput_at_size,
                 qphh_at_size=entry.qphh_at_size,
                 qphds_at_size=entry.qphds_at_size,
+                tpc_di_rps=entry.tpc_di_rps,
                 load_scope=entry.load_scope,
                 transactional_steps=entry.transactional_steps,
                 display_geomean_ms=entry.display_geomean_ms,

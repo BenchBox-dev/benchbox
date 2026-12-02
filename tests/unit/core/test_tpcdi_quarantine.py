@@ -13,6 +13,7 @@ from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
+from benchbox.core.results.corpus_rule import TPCDI_RESULT_BLOCK_MISSING
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import BenchmarkResults
@@ -29,6 +30,7 @@ from benchbox.core.run_service import (
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict
+from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 from tests.uat import matrix
 from tests.unit.mcp.public_api import get_tool, get_tool_functions
 
@@ -298,7 +300,18 @@ class TestAuditRule:
 
         assert decision.allowed is False
         assert decision.code == "non_clean"
-        assert "not_validated" in str(decision.reason)
+        assert decision.reason == "The benchmark.tpcdi block is missing."
+
+    def test_a_complete_result_keeps_passed_only_with_an_open_status(self, tmp_path: Path, monkeypatch) -> None:
+        payload = complete_payload()
+        path = tmp_path / "result.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+        assert load_result_file(path)[0].validation_status == "NOT_VALIDATED"
+
+        open_tpcdi_status(monkeypatch)
+
+        assert load_result_file(path)[0].validation_status.upper() == "PASSED"
 
     def test_later_assignment_cannot_restore_passed(self) -> None:
         result = _tpcdi_result(validation_status="FAILED")
@@ -447,7 +460,7 @@ class TestLegacyBundles:
         report = report_payload(ResultIntegrityValidator().validate(payload))
 
         assert report["overall_status"] == "FAIL"
-        assert any(OWNER_MESSAGE in str(check) for check in report["checks"])
+        assert any(TPCDI_RESULT_BLOCK_MISSING in str(check) for check in report["checks"])
 
     def test_lifecycle_entry_point_refuses(self) -> None:
         from benchbox.core.runner.runner import run_benchmark_lifecycle

@@ -19,6 +19,13 @@ from benchbox.core.results.database import (
 from benchbox.core.results.fetch_mode import FETCH_MODES, env_fetch_mode
 from benchbox.core.results.regression_policy import is_meaningful_improvement
 from benchbox.core.results.result_outcome import outcome_words
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id
+
+TPCDI_UNRANKED_MESSAGE = (
+    "TPC-DI results are never ranked in the local results database: a TPC-DI run is a single platform's "
+    "evidence, not a ranking input. They stay stored, listed and comparable. The Results Explorer ranks "
+    "TPC-DI by TPC_DI_RPS: https://benchbox.dev/results/"
+)
 
 
 @click.group(
@@ -122,6 +129,9 @@ def rankings(
     include_unofficial: bool,
     db_path: Path | None,
 ) -> None:
+    if is_tpcdi_id(benchmark):
+        console.print(f"[yellow]{TPCDI_UNRANKED_MESSAGE}[/yellow]")
+        return
     db = ResultDatabase(db_path)
     config = RankingConfig(
         metric=metric,
@@ -146,7 +156,7 @@ def rankings(
 
     if not rankings_list:
         console.print(f"[yellow]No results found for {benchmark} at scale factor {scale_factor}[/yellow]")
-        _print_undetermined_note(db)
+        _print_rankings_notes(db)
         return
 
     table = Table(title=f"{benchmark} Platform Rankings (SF={scale_factor})")
@@ -186,7 +196,7 @@ def rankings(
         )
 
     console.print(table)
-    _print_undetermined_note(db)
+    _print_rankings_notes(db)
 
 
 @report.command(
@@ -494,6 +504,12 @@ def list_results(
 
     console.print(table)
     _print_undetermined_note(db)
+
+
+def _print_rankings_notes(db: ResultDatabase) -> None:
+    _print_undetermined_note(db)
+    if db.count_tpcdi_results():
+        console.print(f"[yellow]{TPCDI_UNRANKED_MESSAGE}[/yellow]")
 
 
 def _print_undetermined_note(db: ResultDatabase) -> None:

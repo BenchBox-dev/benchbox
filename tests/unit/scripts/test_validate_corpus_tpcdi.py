@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from benchbox.core.results import corpus_rule
+from tests.fixtures.tpcdi_result import complete_payload, open_rule_data
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+VALIDATOR = Path(__file__).resolve().parents[3] / "results-data" / "validate_corpus.py"
+
+
+def _validator() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("validate_corpus_tpcdi", VALIDATOR)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _open(validator: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = open_rule_data()
+    monkeypatch.setattr(validator.CORPUS_RULE, "load_data", lambda *_args, **_kwargs: data)
+
+
+def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics() -> None:
+    validator = _validator()
+    payload = complete_payload()
+
+    assert validator._primary_metric_value(payload, []) == float(payload["summary"]["tpc_metrics"]["tpc_di_rps"])
+    assert validator._primary_metric_reason(payload, []) is None
+    del payload["summary"]["tpc_metrics"]["tpc_di_rps"]
+    assert validator._primary_metric_reason(payload, []) == "missing_primary_metric"
+    payload["summary"]["tpc_metrics"]["tpc_di_rps"] = 0
+    assert validator._primary_metric_reason(payload, []) == "non_positive_primary_metric"
+
+
+@pytest.mark.parametrize("stored", [3, 3.0])
+def test_the_cohort_scale_key_is_the_float_form_whatever_the_stored_number(stored: float) -> None:
+    payload = complete_payload(stored)
+
+    assert _validator()._cohort_key(payload) == ("tpcdi", "3.0")
+
+
+def test_a_complete_bundle_is_rankable_only_when_the_status_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    validator = _validator()
+    payload = complete_payload()
+
+    assert validator.exclusion_reason(payload) == "not_admitted_none"
+    _open(validator, monkeypatch)
+    assert validator.exclusion_reason(payload) is None
+    assert validator.lane_reasons(payload) == {corpus_rule.LANE_OWN: None}
+
+
+def test_every_shallow_tpcdi_cohort_is_documented_without_a_sidecar() -> None:
+    validator = _validator()
+    one = {("tpcdi", "3.0"): {"duckdb"}}
+    two = {("tpcdi", "3.0"): {"duckdb", "datafusion"}}
+    deep = {("tpcdi", "3.0"): {"duckdb", "datafusion", "polars"}}
+    other = {("tpch", "3.0"): {"duckdb"}}
+
+    assert validator.documented_shallow_cohorts([], one) == one
+    assert validator.documented_shallow_cohorts([], two) == two
+    assert validator.documented_shallow_cohorts([], deep) == {}
+    assert validator.documented_shallow_cohorts([], other) == {}
+
+
+def test_a_single_platform_tpcdi_bundle_passes_the_corpus_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    validator = _validator()
+    _open(validator, monkeypatch)
+    payload = complete_payload()
+    payload["export"] = {"anonymized": True}
+    payload["platform"]["name"] = "DuckDB"
+    (tmp_path / "tpcdi_sf3_duckdb.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    code = validator.main(tmp_path)
+
+    output = capsys.readouterr().out
+    assert code == 0, output
+    assert "tpcdi SF=3.0" in output
+    assert "DOCUMENTED SHALLOW" in output

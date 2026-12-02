@@ -142,7 +142,7 @@ def test_tpcdi_direct_audited_result_stays_quarantined() -> None:
         validation_status="PASSED",
         tpcdi={"audit": {"status": "OK"}},
     )
-    assert classify_loaded_result(result) is SubmitTerminalState.unvalidated
+    assert classify_loaded_result(result) is SubmitTerminalState.schema_violation
     assert not publish_admission(result, "community").allowed
 
 
@@ -158,10 +158,11 @@ def test_tpcdi_file_paths_remain_refused(tmp_path) -> None:
     path = tmp_path / "result.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     loaded, _ = load_result_file(path)
-    assert classify_loaded_result(loaded) is SubmitTerminalState.unvalidated
+    assert classify_loaded_result(loaded) is SubmitTerminalState.schema_violation
     assert not publish_admission(loaded, "community").allowed
-    assert any("TPC-DI bundles are not accepted" in error for error in validate_bundles([path])[0].errors)
-    assert admission_reason(payload, path) == "not_admitted_undetermined"
+    errors = validate_bundles([path])[0].errors
+    assert any("TPC-DI bundles are not accepted" in error for error in errors)
+    assert admission_reason(payload, path) == "not_admitted_none"
     assert not stage_seed_bundle(path, tmp_path / "staged")
 
 

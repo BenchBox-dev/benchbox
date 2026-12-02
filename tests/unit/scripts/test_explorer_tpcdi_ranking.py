@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from _project.scripts.explorer_pipeline.models import get_ranking_config, primary_metric_value
+from _project.scripts.explorer_pipeline.pipeline import (
+    ExplorerPipeline,
+    PrivacyRejectionError,
+    _public_bundle_data,
+)
+from _project.scripts.explorer_pipeline.transformer import _tpc_di_rps
+from benchbox.core.results.anonymization import AnonymizationManager
+from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+
+class Row:
+    tpc_di_rps = 2501.0
+    display_geomean_ms = 9.0
+
+
+def test_tpcdi_ranks_by_tpc_di_rps_descending() -> None:
+    config = get_ranking_config("tpcdi", "power")
+
+    assert (config.primary_metric, config.primary_order) == ("tpc_di_rps", "desc")
+    assert primary_metric_value(Row(), config.primary_metric) == 2501.0
+
+
+def test_the_metric_comes_from_the_tpc_metrics_of_the_bundle() -> None:
+    payload = complete_payload()
+
+    assert _tpc_di_rps(payload) == float(payload["summary"]["tpc_metrics"]["tpc_di_rps"])
+    assert _tpc_di_rps({"summary": {}}) is None
+    assert _tpc_di_rps({"summary": {"tpc_metrics": {"tpc_di_rps": True}}}) is None
+
+
+def test_other_benchmarks_keep_their_metrics() -> None:
+    assert get_ranking_config("tpch", "power").primary_metric == "power_score"
+    assert get_ranking_config("clickbench", "power").primary_metric == "display_geomean_ms"
+
+
+def _platform_run(name: str, rps: int) -> dict:
+    payload = complete_payload()
+    payload["platform"].update(name=name, variant=name, version="1.2.0")
+    payload["run"]["id"] = f"tpcdi-{name}"
+    payload["summary"]["tpc_metrics"]["tpc_di_rps"] = rps
+    return payload
+
+
+def _tpcdi_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rates: dict[str, int]) -> Path:
+    open_tpcdi_status(monkeypatch)
+    bundles = tmp_path / "data" / "bundles"
+    bundles.mkdir(parents=True)
+    for name, rps in rates.items():
+        (bundles / f"{name}.json").write_text(json.dumps(_platform_run(name, rps)), encoding="utf-8")
+    ExplorerPipeline().run(tmp_path / "data", tmp_path / "out")
+    return tmp_path / "out" / "results.duckdb"
+
+
+def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rates = {"engine-a": 900, "engine-b": 2500, "engine-c": 1500, "engine-d": 400}
+    db = _tpcdi_database(tmp_path, monkeypatch, rates)
+
+    with duckdb.connect(str(db), read_only=True) as con:
+        lane_scores = con.execute("SELECT lane, score, score_source FROM result_lane_scores ORDER BY score").fetchall()
+        medians = con.execute("SELECT platform_id, median_score, rank FROM identity_medians ORDER BY rank").fetchall()
+
+    assert lane_scores == [("own", float(rps), "tpc_di_rps") for rps in sorted(rates.values())]
+    assert [(median, rank) for _, median, rank in medians] == [(2500.0, 1), (1500.0, 2), (900.0, 3), (400.0, 4)]
+
+
+def test_a_complete_tpcdi_bundle_passes_the_public_anonymizer_with_its_audit_role() -> None:
+    payload = complete_payload()
+    role = payload["benchmark"]["tpcdi"]["audit"]["engine"]
+
+    public, _ = _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())
+
+    assert public["benchmark"]["tpcdi"]["audit"]["engine"] == role
+
+
+def test_an_engine_key_anywhere_else_is_still_refused() -> None:
+    payload = complete_payload()
+    payload["benchmark"]["tpcdi"]["source"]["engine"] = "sut"
+
+    with pytest.raises(PrivacyRejectionError):
+        _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())
+
+    other = complete_payload()
+    other["benchmark"]["tpcdi"]["audit"]["tests"][0]["engine"] = "sut"
+    with pytest.raises(PrivacyRejectionError):
+        _public_bundle_data(Path("bundle.json"), other, AnonymizationManager.for_public_only_bundles())
+
+
+def test_an_audit_engine_that_is_not_a_known_role_is_refused() -> None:
+    payload = complete_payload()
+    payload["benchmark"]["tpcdi"]["audit"]["engine"] = "my-private-engine"
+
+    with pytest.raises(PrivacyRejectionError):
+        _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())

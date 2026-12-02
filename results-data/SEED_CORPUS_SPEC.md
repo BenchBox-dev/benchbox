@@ -124,7 +124,13 @@ by stream count, because both composite metrics already contain the stream count
   places the bundle in the lanes its remaining phases support (power-only and
   throughput, or power-only) and those lanes are scored from timings. The rule's
   maintainer admission also gates staging: an undetermined outcome or a TPC-DI bundle
-  is refused with the rule's reason (`not_admitted_<class>`).
+  is refused with the rule's reason (`not_admitted_<class>`). A TPC-DI bundle is
+  admitted only when the registry status of `tpcdi` is not `document_only` and the
+  evidence rule `tpcdi_evidence_problems` finds nothing wrong.
+- **TPC-DI.** The primary metric is `summary.tpc_metrics.tpc_di_rps` (higher is
+  better). The cohort scale key is the float form (`3.0`), as for every other
+  benchmark. A TPC-DI cohort with one platform is a documented shallow cohort and
+  needs no defect sidecar.
 - **Load time.** `summary.tpc_metrics.load_scope` records what load time includes:
   `components` lists the timed steps among `schema_creation`, `data_loading`,
   `statistics_gathering`, `post_load_maintenance` and `merge_settle`, and

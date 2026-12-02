@@ -10,8 +10,10 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from . import corpus_rule
 from .benchmark_specs import get_spec
 from .schema import SchemaV2ValidationError, SchemaV2Validator
+from .tpcdi_audit import is_tpcdi_id
 
 
 class CheckStatus(str, Enum):
@@ -171,21 +173,20 @@ class ResultIntegrityValidator:
     def __init__(self) -> None:
         self._schema_validator = SchemaV2Validator()
 
-    def _check_benchmark_available(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
-        from benchbox.core.run_service import unavailable_benchmark_message
-
+    def _check_tpcdi_evidence(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
         benchmark = raw.get("benchmark", {})
-        for candidate in (benchmark.get("id"), benchmark.get("name")):
-            message = unavailable_benchmark_message(candidate)
-            if message is not None:
-                _fail(
-                    checks,
-                    _COMPLETENESS,
-                    "benchmark_available",
-                    f"Benchmark is unavailable, so this result cannot be validated: {message}",
-                    {"benchmark": candidate},
-                )
-                return
+        if not any(is_tpcdi_id(benchmark.get(key)) for key in ("id", "name")):
+            return
+        for problem in corpus_rule.tpcdi_evidence_problems(raw):
+            _fail(checks, _COMPLETENESS, "tpcdi_evidence", problem, {"benchmark": benchmark.get("id")})
+        if not corpus_rule.tpcdi_open():
+            _fail(
+                checks,
+                _COMPLETENESS,
+                "tpcdi_evidence",
+                corpus_rule.TPCDI_BUNDLE_REFUSAL,
+                {"benchmark": benchmark.get("id")},
+            )
 
     def validate(self, raw: dict[str, Any], filepath: str = "") -> IntegrityReport:
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
@@ -194,7 +195,7 @@ class ResultIntegrityValidator:
 
         checks: list[CheckResult] = []
 
-        self._check_benchmark_available(raw, checks)
+        self._check_tpcdi_evidence(raw, checks)
         schema_ok = self._check_schema(raw, checks)
         if schema_ok:
             self._check_required_keys(raw, checks)
