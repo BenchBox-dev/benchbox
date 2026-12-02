@@ -106,6 +106,15 @@
       "op": "abort",
       "op_id": "26669da86e6d42a5ab1c1018d274a709",
       "session_id": "51a05311b8f040aabf2f02456b50b932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf",
+      "at": "2026-12-02T12:58:16Z",
+      "client": "omp-coding-agent",
+      "generation": "9a3d20c44f054131ba989367f1f77a17",
+      "op": "take",
+      "op_id": "4cba8428a0704c2dbf3a60640f43b1ee",
+      "session_id": "51a05311b8f040aabf2f02456b50b932"
     }
   ]
 }
