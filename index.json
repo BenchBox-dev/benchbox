@@ -55306,6 +55306,13 @@
       "status": "dropped",
       "title": "Theseus: a file leaving the pull request widens the next follow-up to a full review of every file"
     },
+    "theseus-forced-dispute-round-scope-mismatch-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Theseus: a forced dispute re-review counts new findings in every file while its brief says changed files only"
+    },
     "theseus-format-proposal-doc-status-note-20261113": {
       "claim": null,
       "needs": [],

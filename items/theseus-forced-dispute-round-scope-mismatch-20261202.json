@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner's choice (a, b or c) is recorded with the 12-10 figures for forced rounds.",
+    "For (a) or (b): a Theseus test pins that a forced round's brief and finding counting agree, and the change is released and promoted in BenchBox."
+  ],
+  "context": "Filed 2026-12-02 from the adversarial review of the follow-up scope fixes (finding 9). Held until the convergence re-measurement window closes.",
+  "description": "#### Problem\n`_forced_round` in `src/theseus_reviewer/protocol.py` (lines 516-534 at `409f610`) plans a same-head dispute re-review over every path. The brief still carries `FOLLOW_UP_SCOPE_RULE` (render.py:181-184): \"only in the files changed since that review\", and at the same head no file has changed. So the reviewer is told one scope while every new finding counts.\n\nMeasured on BenchBox #4522-#4591: these rounds raised 4 late findings on unchanged code (#4538 D7, #4554 D2, #4534 D14 and D15); 3 were later fixed.\n\n#### Decision gate (owner, after 2026-12-10)\nPresent the 12-10 re-measurement figures for forced rounds, then the options:\n- **(a)** A forced round re-judges only the disputed finding and counts no new findings.\n- **(b)** Keep counting new findings everywhere, but make the brief say so.\n- **(c)** Leave it unchanged.\n\nNo code before the owner chooses.\n\n#### Guardrails\n- Any change is a Theseus release under the release procedure.\n- BenchBox adopts it by lock promotion.\n- No change to dispute keying or escalation.\n\n#### Verification rubric\n- **Pass:** the owner's choice is recorded. For (a) or (b), a deterministic test shows a forced round's brief and counting agree, and the replay on the next 30 merged BenchBox pull requests shows the effect.\n- **Fail:** the brief and the counting disagree.",
+  "not_before": "2026-12-10T00:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-02T01:51:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d08350b67ea232c72ecc2be0d26f9f8c",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    }
+  ]
+}
