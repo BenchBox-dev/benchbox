@@ -34,6 +34,7 @@ from benchbox.core.results.schema_policy import (
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
     is_loader_supported_result_schema,
     result_schema_version_value,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_stream_checks,
@@ -162,6 +163,9 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
+        if not supports_qualification_receipt(version):
+            raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
     if not supports_stream_checks(version):
         if "validation" in data:
             raise ValueError(f"validation requires schema version 2.7 or later, got {version!r}")
@@ -364,6 +368,9 @@ def _extract_validation_details(execution_section: dict[str, Any], validation: A
     stream_checks = validation.get("stream_checks") if isinstance(validation, dict) else None
     if isinstance(stream_checks, dict):
         details["stream_checks"] = dict(stream_checks)
+    qualification = validation.get("qualification") if isinstance(validation, dict) else None
+    if isinstance(qualification, dict):
+        details["qualification"] = dict(qualification)
     return details or None
 
 

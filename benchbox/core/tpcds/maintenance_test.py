@@ -23,6 +23,7 @@ from benchbox.core.tpcds.refresh_data import (
     inline_staging_sql,
     load_refresh_file,
 )
+from benchbox.core.tpch.refresh import record_refresh_applied
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
@@ -271,6 +272,7 @@ class TPCDSMaintenanceTest:
             if self.verbose:
                 self.logger.info(f"Executing {function.name} on refresh set {refresh_set.set_id}")
             connection = self.connection_factory()
+            record_refresh_applied(connection)
             operation.transactional = refresh_is_transactional(getattr(connection, "platform_adapter", None))
             before = {table: self._count_rows(connection, table) for table in function.target_tables}
             expected_removals = self._expected_removals(connection, function, refresh_set)

@@ -99,8 +99,8 @@ def test_benchmark_without_a_provider_is_unvalidated():
 def test_scale_without_reference_answers_is_unvalidated():
     validator = QueryValidator()
 
-    result = validator.validate_query_result("tpch", "2", 4, 10.0)
-    miss_at_unreferenced_scale = validator.validate_query_result("tpch", "999", 4, 10.0)
+    result = validator.validate_query_result("tpch", "2", 4, 100.0)
+    miss_at_unreferenced_scale = validator.validate_query_result("tpch", "999", 4, 100.0)
 
     assert result.is_valid
     assert miss_at_unreferenced_scale.is_valid

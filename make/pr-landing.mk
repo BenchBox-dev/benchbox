@@ -14,6 +14,14 @@ cloud-gateway:
 cloud-verify:
 	@sh scripts/cloud_verify.sh "$(or $(LEVEL),tests)"
 
+.PHONY: cloud-handoff
+cloud-handoff:
+	@case "$(or $(ACTION),start)" in \
+		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) ;; \
+		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)") ;; \
+		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
+	esac
+
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
 	for flag_word in $$MAKEFLAGS; do \
 		case "$$flag_word" in --) break ;; -*) ;; *=*) break ;; esac; \
@@ -81,6 +89,7 @@ pr-preflight:
 				echo "==> lint-markers (changed test modules)"; \
 				$$RECORD --name lint-markers --ok-codes 0,5 -- uv run -- python -m pytest --collect-only -q -p no:warnings --assert=plain -p tests.utilities.marker_manifest $$MARKER_FILES || [ "$$?" -eq 5 ] ;; \
 			lint-markers-strategy) echo "==> lint-markers (tree-wide marker strategy)"; $$RECORD --name lint-markers-strategy -- uv run -- python -m pytest tests/unit/test_marker_strategy.py -q ;; \
+			added-test-usefulness) echo "==> added tests (assertion-free or tautological bodies)"; $$RECORD --name added-test-usefulness -- uv run -- python scripts/check_added_test_usefulness.py --base-ref "$$PREFLIGHT_BASE" ;; \
 			*) echo "pr-preflight: unknown lint step $$STEP" >&2; exit 2 ;; \
 		esac; \
 	done; \

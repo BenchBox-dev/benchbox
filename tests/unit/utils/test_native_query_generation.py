@@ -444,7 +444,7 @@ def test_dataframe_load_only_and_failed_load_never_construct_native_query_genera
             }
 
     monkeypatch.setattr(
-        "benchbox.platforms.dataframe.benchmark_mixin.validate_dataframe_loaded_tables", lambda *a, **k: None
+        sys.modules[BenchmarkExecutionMixin.__module__], "validate_dataframe_loaded_tables", lambda *a, **k: None
     )
 
     load_only_result = _DummyAdapter(fail_load=False).run_benchmark(

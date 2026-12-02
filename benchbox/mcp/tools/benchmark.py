@@ -30,6 +30,7 @@ from benchbox.core.results.schema import build_result_payload
 from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.run_selection import RunSelection, resolve_run_selection
 from benchbox.core.run_service import unavailable_benchmark_message
+from benchbox.core.runner.qualification import assign_execution_id
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.mcp.errors import (
     ErrorCode,
@@ -428,7 +429,7 @@ def _export_and_build_payload(
     result_payload: dict[str, Any] | None = None
     export_error: Exception | None = None
     try:
-        result.execution_id = execution_id
+        assign_execution_id(result, execution_id)
         exporter = ResultExporter(
             output_dir=results_dir,
             anonymize=anonymize,
@@ -625,7 +626,7 @@ def _execute_mcp_run_via_core(
     def adapter_factory(*, execution_mode, output_root, phases):
         if database_config is None:
             return None
-        if not (phases.load or phases.execute):
+        if not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             registered = PlatformHookRegistry.list_option_specs(database_config.type)

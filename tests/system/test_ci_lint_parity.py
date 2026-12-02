@@ -110,6 +110,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Dependency inventory drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Untracked skill-mirror drift guard (cloud parity)"): "ci-lint",
     ("ci.yml", "code-lint", "Check for unsafe patch() string paths in tests"): "ci-lint",
+    ("ci.yml", "code-lint", "Check added tests for assertion-free and tautological bodies"): "ci-lint",
     ("ci.yml", "correctness-gate", "Run the required local-engine cases"): "test-required-local-cases",
     ("ci.yml", "correctness-gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"): (
         "polars-df-compat-check"
@@ -230,6 +231,11 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "collect-fast-tier-ids", "Collect the current fast tier"): (
         "Hosted collection whose ids are handed to the reproduce job as an artifact; reproducing a baseline needs "
         "the source-run artifacts through the hosted API, and local test-fast collects the same selector."
+    ),
+    ("ci.yml", "collect-fast-tier-base-ids", "Collect the base tree markers once in a clean worktree"): (
+        "Hosted collection at the pull request's first parent in a clean worktree, handed to verify-fast-duration "
+        "as an artifact before any pull-request code runs; the attribution logic is pinned by "
+        "tests/unit/scripts/test_verify_fast_duration.py."
     ),
     ("ci.yml", "medium-test", "Partition the complete medium tier"): (
         "Hosted partitioning binds the shared collection artifact to this SHA; local test-medium runs the full set."

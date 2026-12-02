@@ -700,6 +700,7 @@ def facts_from_result(
             status in NON_CLEAN_VALIDATION_STATUSES
             or failed > 0
             or _QUERY_STATUS.has_failed_query_validation(data.get("queries"))
+            or _QUERY_STATUS.qualification_failed(data.get("validation"))
             or _translation_non_clean(data)
         ),
         row_counts_checked=row_counts_checked(data),

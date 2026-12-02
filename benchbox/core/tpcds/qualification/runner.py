@@ -5,417 +5,32 @@ import hashlib
 import importlib
 import importlib.metadata
 import json
-import math
 import os
-import re
 import subprocess
 import sys
 import time
-from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 from benchbox._vendor import sqlglot
-from benchbox.core.expected_results.loader import TpcdsAnswerBlock, parse_tpcds_answer_values
-from benchbox.core.tpcds.qualification.classification import (
-    CHAR_PADDING,
-    DISPLAY_PRECISION,
-    FLOAT_DETAIL,
-    HALF_BOUNDARY_ROUNDING,
-    KNOWN,
-    MALFORMED_OFFICIAL_ANSWER,
-    NULL_ORDER_VARIANT,
-    RETURNS_DIFFERENCE,
-    TIED_ORDER,
-    KnownDifference,
-    gate,
-    printed_classification,
-    rows_digest,
+from benchbox.core.qualification.execution import cursor_executor
+from benchbox.core.tpcds.qualification.classification import gate
+from benchbox.core.tpcds.qualification.library import (
+    STATEMENTS,
+    evaluate_statement,
+    parameter_hash,
+    prepare_inputs,
+    sha256,
+    statement_number,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_group import kill_process_group
 
-_INPUTS = Path(__file__).with_name("inputs.json")
-_PARAMETERS = Path(__file__).parents[1] / "dataframe_queries" / "qualification_values.json"
-_MULTIPART = {14, 23, 24, 39}
-STATEMENTS = tuple(str(n) + suffix for n in range(1, 100) for suffix in (("a", "b") if n in _MULTIPART else ("",)))
 _ENGINES = {
     "polars": ("benchbox.platforms.dataframe.polars_df", "PolarsDataFrameAdapter", "expression"),
     "pandas": ("benchbox.platforms.dataframe.pandas_df", "PandasDataFrameAdapter", "pandas"),
     "datafusion": ("benchbox.platforms.dataframe.datafusion_df", "DataFusionDataFrameAdapter", "expression"),
 }
-
-
-def sha256(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def parameter_hash(values: dict[str, Any]) -> str:
-    return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
-def qualification_parameters(path: Path = _PARAMETERS, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
-    inputs = manifest if manifest is not None else json.loads(_INPUTS.read_text(encoding="utf-8"))
-    if sha256(path) != inputs["parameters_sha256"]:
-        raise ValueError("Qualification parameter file differs from the pinned specification values")
-    document = json.loads(path.read_text(encoding="utf-8"))
-    if set(document["values"]) != {str(n) for n in range(1, 100)}:
-        raise ValueError("Qualification parameter inventory must contain exactly queries 1 through 99")
-    if document["not_in_template"] != {"71": ["MANAGER.01"]}:
-        raise ValueError("Unknown qualification template exception")
-    receipt = inputs["specification_audit"]
-    if receipt["queries"] != 99 or receipt["canonical_values_sha256"] != parameter_hash(document["values"]):
-        raise ValueError("Qualification values differ from the complete Appendix B audit")
-    if set(receipt["query_pdf_pages"]) != set(document["values"]):
-        raise ValueError("Incomplete specification audit provenance")
-    return document
-
-
-def mapped_blocks(
-    query: int, blocks: tuple[TpcdsAnswerBlock, ...], inputs: dict[str, Any]
-) -> tuple[TpcdsAnswerBlock, ...]:
-    if str(query) in inputs["block_rows"]:
-        if [len(block.rows) for block in blocks] != inputs["block_rows"][str(query)]:
-            raise ValueError(f"Q{query}: unknown official block shape")
-        if len({block.columns for block in blocks}) != 1:
-            raise ValueError(f"Q{query}: inconsistent columns across official blocks")
-    if query == 98:
-        blocks = (TpcdsAnswerBlock(blocks[0].columns, tuple(row for block in blocks for row in block.rows)),)
-    expected = 2 if query in _MULTIPART else 1
-    if len(blocks) != expected:
-        raise ValueError(f"Q{query}: expected {expected} statement blocks, found {len(blocks)}")
-    return blocks
-
-
-def official_inventory(directory: Path, inputs: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    names = {path.name for path in directory.glob("*.ans")}
-    if names != set(inputs["answers"]):
-        raise ValueError(
-            f"Official answer inventory differs: missing={sorted(set(inputs['answers']) - names)}, extra={sorted(names - set(inputs['answers']))}"
-        )
-    result: dict[str, list[dict[str, Any]]] = {query: [] for query in STATEMENTS}
-    for number in range(1, 100):
-        available = [
-            name for name in (f"{number}.ans", f"{number}_NULLS_FIRST.ans", f"{number}_NULLS_LAST.ans") if name in names
-        ]
-        if not available:
-            raise ValueError(f"Q{number}: missing official answer")
-        for name in available:
-            pin = inputs["answers"][name]
-            if sha256(directory / name) != pin["sha256"]:
-                raise ValueError(f"Official answer hash differs: {name}")
-            raw = parse_tpcds_answer_values(directory / name)
-            blocks = mapped_blocks(number, raw, inputs)
-            for index, block in enumerate(blocks):
-                query = str(number) + ("ab"[index] if number in _MULTIPART else "")
-                result[query].append(
-                    {
-                        "file": name,
-                        "sha256": pin["sha256"],
-                        "null_tokens": pin["null_tokens"],
-                        "raw_blocks": len(raw),
-                        "columns": block.columns,
-                        "rows": block.rows,
-                        "null_order": "first" if "FIRST" in name else "last" if "LAST" in name else "unspecified",
-                    }
-                )
-    if set(result) != set(STATEMENTS) or any(not values for values in result.values()):
-        raise ValueError("Official answers do not cover all 103 statements")
-    return result
-
-
-def convert_cell(text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
-    if text is None or text in null_tokens:
-        return None
-    kind = sql_type.upper()
-    if kind in {"VARCHAR", "CHAR", "TEXT", "STRING"}:
-        return text
-    if kind.startswith("DECIMAL("):
-        value = Decimal(text)
-        if not value.is_finite():
-            raise ValueError(f"Nonfinite DECIMAL answer: {text!r}")
-        return value
-    if kind in {
-        "TINYINT",
-        "SMALLINT",
-        "INTEGER",
-        "BIGINT",
-        "HUGEINT",
-        "UTINYINT",
-        "USMALLINT",
-        "UINTEGER",
-        "UBIGINT",
-        "UHUGEINT",
-    }:
-        if not re.fullmatch(r"[+-]?\d+", text):
-            raise ValueError(f"Invalid integer answer: {text!r}")
-        return int(text)
-    if kind in {"FLOAT", "DOUBLE", "REAL"}:
-        return float(text)
-    if kind == "DATE":
-        return date.fromisoformat(text)
-    if kind.startswith("TIMESTAMP"):
-        return datetime.fromisoformat(text)
-    if kind == "BOOLEAN" and text.lower() in {"true", "false"}:
-        return text.lower() == "true"
-    raise ValueError(f"Unsupported official answer conversion: {sql_type!r}, {text!r}")
-
-
-def convert_rows(answer: dict[str, Any], sql_types: list[str]) -> list[tuple[Any, ...]]:
-    if len(answer["columns"]) != len(sql_types):
-        raise ValueError("Official columns differ from SQL reference width")
-    if any(len(row) != len(sql_types) for row in answer["rows"]):
-        raise ValueError("Malformed official row width")
-    return [
-        tuple(convert_cell(cell, kind, answer["null_tokens"]) for cell, kind in zip(row, sql_types))
-        for row in answer["rows"]
-    ]
-
-
-def display_rounded(
-    actual: list[tuple[Any, ...]], answer: dict[str, Any], sql_types: list[str]
-) -> list[tuple[Any, ...]]:
-    if len(actual) != len(answer["rows"]):
-        return actual
-    return [
-        tuple(
-            _display_cell(value, text, kind, answer["null_tokens"])
-            for value, text, kind in zip(row, printed, sql_types, strict=True)
-        )
-        for row, printed in zip(actual, answer["rows"], strict=True)
-    ]
-
-
-def _display_cell(value: Any, text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
-    if text is None or text in null_tokens or isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
-        return value
-    if not sql_type.upper().startswith(("DECIMAL(", "DOUBLE", "FLOAT", "REAL")):
-        return value
-    if isinstance(value, float) and not math.isfinite(value):
-        return value
-    try:
-        printed = Decimal(text)
-    except InvalidOperation:
-        return value
-    if not printed.is_finite():
-        return value
-    exponent = printed.as_tuple().exponent
-    if not isinstance(exponent, int):
-        return value
-    step = Decimal(1).scaleb(exponent)
-    actual = Decimal(str(value))
-    if printed in {actual.quantize(step, ROUND_HALF_UP), actual.quantize(step, ROUND_HALF_EVEN)}:
-        return convert_cell(text, sql_type, null_tokens)
-    return value
-
-
-_HALF_BOUNDARY_RELATIVE = Decimal("1e-12")
-_FLOAT_DETAIL_RELATIVE = Decimal("1e-8")
-_CHAR_PADDING_WIDTH = 30
-
-
-def _printed_step(text: str) -> tuple[Decimal, Decimal] | None:
-    try:
-        printed = Decimal(text)
-    except InvalidOperation:
-        return None
-    exponent = printed.as_tuple().exponent
-    if not printed.is_finite() or not isinstance(exponent, int):
-        return None
-    return printed, Decimal(1).scaleb(exponent)
-
-
-def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _half_boundary_cell(value: Any, text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
-    if (
-        text is None
-        or text in null_tokens
-        or not _is_number(value)
-        or not sql_type.upper().startswith(("DECIMAL(", "DOUBLE"))
-    ):
-        return value
-    parsed = _printed_step(text)
-    if parsed is None:
-        return value
-    printed, step = parsed
-    actual = Decimal(str(value))
-    if abs(abs(actual - printed) - step / 2) <= _HALF_BOUNDARY_RELATIVE * max(abs(actual), Decimal(1)):
-        return convert_cell(text, sql_type, null_tokens)
-    return value
-
-
-def _float_detail_cell(value: Any, text: str | None, sql_type: str, null_tokens: list[str]) -> Any:
-    if text is None or text in null_tokens or not _is_number(value) or not sql_type.upper().startswith("DOUBLE"):
-        return value
-    parsed = _printed_step(text)
-    if parsed is None or parsed[0] == 0:
-        return value
-    printed = parsed[0]
-    if abs(Decimal(str(value)) - printed) <= _FLOAT_DETAIL_RELATIVE * abs(printed):
-        return convert_cell(text, sql_type, null_tokens)
-    return value
-
-
-def _char_padding_cell(value: Any, text: str | None) -> Any:
-    if not isinstance(value, str) or text is None or ", " not in value:
-        return value
-    last, first = value.split(", ", 1)
-    if text.rstrip() == f"{last.ljust(_CHAR_PADDING_WIDTH)}, {first}".rstrip():
-        return text
-    return value
-
-
-def _half_up_ratio_cell(row: tuple[Any, ...], text: str | None, ratio: tuple[int, int, int, int]) -> Any:
-    target, numerator, denominator, places = ratio
-    if text is None or not (_is_number(row[numerator]) and _is_number(row[denominator])) or not row[denominator]:
-        return row[target]
-    exact = (Decimal(str(row[numerator])) / Decimal(str(row[denominator]))).quantize(
-        Decimal(1).scaleb(-places), ROUND_HALF_UP
-    )
-    parsed = _printed_step(text)
-    if parsed is not None and parsed[0] == exact:
-        return float(exact)
-    return row[target]
-
-
-def _tie_distance(actual: tuple[Any, ...], expected: tuple[Any, ...], key: tuple[int, ...]) -> float:
-    total = 0.0
-    for index, (left, right) in enumerate(zip(actual, expected, strict=True)):
-        if index in key:
-            continue
-        if _is_number(left) and _is_number(right):
-            total += abs(float(left) - float(right)) / (1 + abs(float(right)))
-        elif left != right:
-            total += 1.0
-    return total
-
-
-def _align_tied_runs(
-    rows: list[tuple[Any, ...]], expected: list[tuple[Any, ...]], key: tuple[int, ...]
-) -> list[tuple[Any, ...]]:
-    aligned = list(rows)
-    start = 0
-    while start < len(expected):
-        end = start + 1
-        while end < len(expected) and all(expected[end][i] == expected[start][i] for i in key):
-            end += 1
-        if end - start > 1 and all(rows[p][i] == expected[start][i] for p in range(start, end) for i in key):
-            pool = list(range(start, end))
-            for target in range(start, end):
-                best = min(pool, key=lambda p: _tie_distance(rows[p], expected[target], key))
-                pool.remove(best)
-                aligned[target] = rows[best]
-        start = end
-    return aligned
-
-
-def classified_rows(
-    rows: list[tuple[Any, ...]],
-    expected: list[tuple[Any, ...]],
-    answer: dict[str, Any],
-    sql_types: list[str],
-    entry: KnownDifference,
-    classes: tuple[str, ...],
-) -> list[tuple[Any, ...]]:
-    if len(rows) != len(answer["rows"]):
-        return rows
-    if TIED_ORDER in classes:
-        rows = _align_tied_runs(rows, expected, entry.tie_key)
-    null_tokens = answer["null_tokens"]
-    result = []
-    for row, printed in zip(rows, answer["rows"], strict=True):
-        cells = []
-        for index, (value, text, kind) in enumerate(zip(row, printed, sql_types, strict=True)):
-            replaced = value
-            if DISPLAY_PRECISION in classes:
-                replaced = _display_cell(replaced, text, kind, null_tokens)
-            if replaced is value and index in entry.columns:
-                if HALF_BOUNDARY_ROUNDING in classes:
-                    replaced = _half_boundary_cell(replaced, text, kind, null_tokens)
-                if FLOAT_DETAIL in classes and replaced is value:
-                    replaced = _float_detail_cell(replaced, text, kind, null_tokens)
-                if CHAR_PADDING in classes and replaced is value:
-                    replaced = _char_padding_cell(replaced, text)
-            if replaced is value and HALF_BOUNDARY_ROUNDING in classes and entry.ratio and index == entry.ratio[0]:
-                replaced = _half_up_ratio_cell(row, text, entry.ratio)
-            cells.append(replaced)
-        result.append(tuple(cells))
-    return result
-
-
-def side_classification(
-    entry: KnownDifference | None,
-    item: dict[str, Any],
-    side: str,
-    rows: list[tuple[Any, ...]],
-    expected: list[tuple[Any, ...]],
-    answer: dict[str, Any],
-    sql_types: list[str],
-    query: str,
-    sql: str,
-    columns: list[tuple[str, str]],
-) -> dict[str, str] | None:
-    if entry is None or item[f"{side}_to_printed"]["status"] == "match":
-        return None
-    if entry.result_digest is not None and answer["null_order"] != "first" and rows_digest(rows) == entry.result_digest:
-        return {"class": RETURNS_DIFFERENCE}
-    if item[f"{side}_to_printed_display"]["status"] == "match" and DISPLAY_PRECISION in entry.classes:
-        return {"class": DISPLAY_PRECISION}
-    for count in range(1, len(entry.classes) + 1):
-        classes = entry.classes[:count]
-        if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
-            break
-        transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
-        if compare_rows(expected, transformed, query, sql, columns)["status"] == "match":
-            return {"class": classes[-1]}
-    if answer["file"] in entry.variant_files and answer["null_order"] == "first":
-        return {"class": NULL_ORDER_VARIANT}
-    return None
-
-
-def compare_rows(
-    expected: list[tuple[Any, ...]],
-    actual: list[tuple[Any, ...]],
-    query: str,
-    sql: str,
-    columns: list[tuple[str, str]] | None = None,
-) -> dict[str, Any]:
-    from benchbox.core.equivalence.cross_surface import (
-        _derived_order_violation,
-        _is_truncated_top_n,
-        _order_by_result_key,
-    )
-    from benchbox.core.equivalence.dataframe_surface import _normalize_value
-    from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
-
-    order_by = _order_by_result_key(sql)
-    try:
-        ResultValidator(strip_strings=True).validate_results_exact(
-            [tuple(_normalize_value(value) for value in row) for row in expected],
-            [tuple(_normalize_value(value) for value in row) for row in actual],
-            int(re.sub(r"\D", "", query)),
-            0,
-            order_aware=bool(order_by),
-            order_by=order_by,
-            tie_aware=_is_truncated_top_n(sql),
-        )
-        violation = _derived_order_violation(sql, columns, actual) if order_by is None and columns else None
-        if violation is not None:
-            raise ValidationError(f"Q{query}: {violation}")
-        return {"status": "match", "rows": len(actual), "order_by": order_by}
-    except ValidationError as exc:
-        return {
-            "status": "mismatch",
-            "rows": len(actual),
-            "expected_rows": len(expected),
-            "detail": str(exc),
-            "order_by": order_by,
-        }
 
 
 def emit(path: Path, event: dict[str, Any]) -> None:
@@ -432,59 +47,12 @@ def _bundled_sqlglot_identity() -> str:
 
 
 def prepare(answers_dir: Path) -> dict[str, Any]:
-    from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
-    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, dsqgen_for_backend
-    from benchbox.tpcds import TPCDS
-
-    inputs = json.loads(_INPUTS.read_text(encoding="utf-8"))
-    if set(inputs["templates"]) != {f"query{number}.tpl" for number in range(1, 100)}:
-        raise ValueError("Qualification template inventory must contain exactly queries 1 through 99")
+    prepared = prepare_inputs(answers_dir, "duckdb")
     specification = Path(__file__).parents[4] / "_sources/tpc-ds/specification/specification_4.0.0.pdf"
-    if sha256(specification) != inputs["specification_audit"]["pdf_sha256"]:
+    if sha256(specification) != prepared["specification_audit"]["pdf_sha256"]:
         raise ValueError("Qualification specification hash differs")
-    document = qualification_parameters(manifest=inputs)
-    answers = official_inventory(answers_dir, inputs)
-    if set(ADAPTERS) != set(range(1, 100)):
-        raise ValueError("Qualification adapters must cover all 99 queries")
-    dsqgen = dsqgen_for_backend("legacy")
-    benchmark = TPCDS(scale_factor=1.0)
-    dsdgen = benchmark.generator.dsdgen_exe
-    if dsdgen is None:
-        raise ValueError("Missing dsdgen binary")
-    binaries = {
-        "dsqgen": {"path": str(dsqgen.dsqgen_path), "sha256": sha256(dsqgen.dsqgen_path)},
-        "dsdgen": {"path": str(dsdgen), "sha256": sha256(dsdgen)},
-    }
-    for name, digest in inputs["templates"].items():
-        if sha256(dsqgen.templates_dir / name) != digest:
-            raise ValueError(f"Qualification template hash differs: {name}")
-    sqls: dict[str, str] = {}
-    for query in STATEMENTS:
-        number = int(re.sub(r"\D", "", query))
-        registry_id = f"Q{number}" + ("b" if query.endswith("b") else "")
-        definition = TPCDS_DATAFRAME_QUERIES.get_or_raise(registry_id)
-        if definition.expression_impl is None or definition.pandas_impl is None:
-            raise ValueError(f"Missing qualification implementation: {registry_id}")
-        ADAPTERS[number](document["values"][str(number)])
-        raw = dsqgen.generate_with_parameters(query, document["values"][str(number)], scale_factor=1.0, seed=1)
-        translated = benchmark._impl.translate_query_text(raw, "netezza", "duckdb")
-        sqls[query] = benchmark._impl._apply_target_dialect_overrides(
-            number, translated, "duckdb", variant="b" if query.endswith("b") else None
-        )
-    if len(sqls) != 103:
-        raise ValueError("Qualification SQL inventory must contain all 103 statements")
     return {
-        "specification": inputs["specification"],
-        "specification_audit": inputs["specification_audit"],
-        "specification_url": inputs["specification_url"],
-        "parameters": document,
-        "parameters_sha256": sha256(_PARAMETERS),
-        "parameter_values_hash": parameter_hash(document["values"]),
-        "sql": sqls,
-        "answers": answers,
-        "binaries": binaries,
-        "templates": inputs["templates"],
-        "answer_manifest_sha256": sha256(_INPUTS),
+        **prepared,
         "source_head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "dependencies": {
             **{
@@ -540,6 +108,7 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
     connection = _load_duckdb_cell(benchmark, data_dir, [table.name for table in TABLES], label="TPC-DS qualification")
     connection.execute("SET threads = 2")
     connection.execute("SET memory_limit = '2GB'")
+    execute = cursor_executor(connection)
     module, name, family = _ENGINES[engine]
     adapter = getattr(importlib.import_module(module), name)()
     context = adapter.load_benchmark_into_context(benchmark, data_dir, scale_factor=1.0)
@@ -560,7 +129,7 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
             emit(events, {"event": "query_start", "engine": engine, "query": query})
             started = mono_time()
             try:
-                number = int(re.sub(r"\D", "", query))
+                number = statement_number(query)
                 values = prepared["parameters"]["values"][str(number)]
                 binding = ParameterBinding(
                     number, 1.0, None, 0, prepared["binaries"]["dsqgen"]["sha256"], values, ADAPTERS[number](values)
@@ -568,63 +137,15 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
                 registry_id = f"Q{number}" + ("b" if query.endswith("b") else "")
                 definition = bind_queries([TPCDS_DATAFRAME_QUERIES.get_or_raise(registry_id)], {number: binding})[0]
                 sql = prepared["sql"][query]
-                cursor = connection.execute(sql)
-                types = [str(column[1]) for column in cursor.description]
-                columns = [(str(column[0]), str(column[1])) for column in cursor.description]
-                reference = cursor.fetchall()
-                result = definition.get_impl_for_family(family)(context)
-                candidate = materialize_rows(result)
-                parity = compare_rows(reference, candidate, query, sql, columns)
-                comparisons = []
-                answer_error = False
-                entry = KNOWN.get(query)
-                for answer in prepared["answers"][query]:
-                    try:
-                        expected = convert_rows(answer, types)
-                    except (ValueError, ArithmeticError) as exc:
-                        answer_error = True
-                        comparisons.append(
-                            {
-                                "file": answer["file"],
-                                "sha256": answer["sha256"],
-                                "null_order": answer["null_order"],
-                                "status": "error",
-                                "detail": str(exc),
-                                "official_columns": len(answer["columns"]),
-                                "sql_columns": len(types),
-                            }
-                        )
-                        continue
-                    item = {
-                        "file": answer["file"],
-                        "sha256": answer["sha256"],
-                        "null_order": answer["null_order"],
-                        "sql_to_printed": compare_rows(expected, reference, query, sql, columns),
-                        "dataframe_to_printed": compare_rows(expected, candidate, query, sql, columns),
-                    }
-                    for side, rows in (("sql", reference), ("dataframe", candidate)):
-                        if item[f"{side}_to_printed"]["status"] != "match":
-                            item[f"{side}_to_printed_display"] = compare_rows(
-                                expected, display_rounded(rows, answer, types), query, sql, columns
-                            )
-                            label = side_classification(
-                                entry, item, side, rows, expected, answer, types, query, sql, columns
-                            )
-                            if label is not None:
-                                item[f"{side}_classification"] = label
-                    comparisons.append(item)
-                matched = (
-                    not answer_error
-                    and parity["status"] == "match"
-                    and any(
-                        item["sql_to_printed"]["status"] == "match"
-                        and item["dataframe_to_printed"]["status"] == "match"
-                        for item in comparisons
-                    )
-                )
-                status = "error" if answer_error else "match" if matched else "mismatch"
-                classification = printed_classification(query, status, comparisons)
-                nonempty = any(value is not None for row in reference for value in row)
+                columns, reference = execute(sql)
+                candidate = materialize_rows(definition.get_impl_for_family(family)(context))
+                evaluation = evaluate_statement(query, sql, columns, reference, prepared["answers"][query], candidate)
+                parity = evaluation["parity"]
+                comparisons = evaluation["comparisons"]
+                status = evaluation["status"]
+                classification = evaluation["classification"]
+                nonempty = evaluation["nonempty"]
+                types = evaluation["sql_types"]
                 verdict = gate(query, status, parity, classification, nonempty)
                 failed |= verdict["status"] == "fail"
                 emit(

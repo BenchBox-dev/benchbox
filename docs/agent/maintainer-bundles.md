@@ -112,6 +112,21 @@ per check kind) and, on each row, `check`, `bound`, `seed` and `streams_index`.
 A violation makes the row `FAILED`, so the run is `failed`, refused and never official. The checks
 run at write time on new runs only; they are never applied to the outcomes of stored files.
 
+### Qualification receipt (schema 2.8)
+
+Every official TPC-H and TPC-DS run that executes query phases runs the `qualify` phase after
+generate and before load; elsewhere it is opt-in (`--phases qualify,...`). It loads a separate scale
+factor 1 database and records `validation.qualification` (shared rules in
+`benchbox/core/results/query_status.py`). The writer stamps `official` only when the mode is official,
+the derived class is `full_spec`, no query or row evidence failed, the receipt status is `passed`, and
+`summary.validation` is `passed` or `no_reference` at a scale without a reference. Every run
+executes its own qualification; a receipt from another run is refused because its run id and
+times must match.
+
+Qualification refuses an existing scratch database. After the check it closes and removes
+the scratch database, or clears the separate DataFrame context, even if qualification failed.
+Server platforms may require additional privileges to create and drop that database.
+
 ### Settling a disputed stream check
 
 A false failure from an invariant or must-return-rows check is possible when a count varies less
@@ -135,6 +150,12 @@ reference is regenerated, never edited:
 (run it only through `make heavy-run`), then
 `uv run -- python scripts/generate_corpus_rule_data.py --write`. The generator stops and reports
 the statement and draw when DuckDB and DataFusion disagree; it never omits a query.
+
+The reference counters use two execution threads or partitions per engine,
+with a 3 GiB DuckDB buffer limit and a 4 GiB DataFusion spill pool. Allow space
+beside each generated database for spilled data. Completed query counts can
+be reused from the same work directory only when the engine version, data
+checksum, and SQL text match.
 
 DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale with a reference,
 seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records

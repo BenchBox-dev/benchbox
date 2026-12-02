@@ -42,6 +42,7 @@ from benchbox.core.results.platform_options import build_platform_options_captur
 from benchbox.core.results.query_status import (
     NO_REFERENCE_VALIDATION_STATUS,
     NOT_VALIDATED_VALIDATION_STATUS,
+    qualification_failed,
     row_evidence_roll_up,
 )
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
@@ -246,7 +247,11 @@ def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
     status, reason = row_evidence_roll_up(
         result.query_results,
         reference_exists=_row_count_reference_exists(result),
+        validation=result.validation_details,
     )
+    if qualification_failed(result.validation_details):
+        result.validation_status = status
+        return result
     if status not in {NO_REFERENCE_VALIDATION_STATUS, NOT_VALIDATED_VALIDATION_STATUS}:
         return result
     if (result.validation_status or "").upper() not in {"PASSED", "WARNINGS"}:
@@ -259,6 +264,70 @@ def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
     if isinstance(warnings, list):
         warnings.append(f"{reason}; row counts were not checked and are not counted as passed.")
     return result
+
+
+def _attach_qualification(
+    result: BenchmarkResults, receipt: dict[str, Any] | None, load_started_at: datetime
+) -> BenchmarkResults:
+    if receipt is None:
+        return result
+    from benchbox.core.runner.qualification import attach_qualification
+
+    return _mark_unvalidated_queries(attach_qualification(result, receipt, load_started_at))
+
+
+def _run_qualification_phase(
+    *,
+    benchmark: Any,
+    benchmark_config: BenchmarkConfig,
+    database_config: DatabaseConfig | None,
+    system_profile: SystemProfile | None,
+    platform_config: dict[str, Any] | None,
+    adapter: Any | None,
+    is_dataframe_adapter: bool,
+    validation_opts: ValidationOptions,
+    verbosity_settings: VerbositySettings,
+    table_mode: str,
+) -> dict[str, Any]:
+    from benchbox.core.runner import qualification
+
+    benchmark_id = qualification.qualification_benchmark_id(benchmark_config.name)
+    qualification_config = qualification.qualification_benchmark_config(benchmark_config)
+    if benchmark_config.scale_factor == qualification_config.scale_factor:
+        qualification_benchmark, data_directory = benchmark, Path(benchmark.output_dir)
+    else:
+        data_directory = qualification.qualification_data_directory(benchmark, benchmark_config.name)
+        qualification_benchmark = get_benchmark_instance(
+            qualification_config, system_profile, output_dir=data_directory
+        )
+        _ensure_data_generated(qualification_benchmark, qualification_config)
+    if is_dataframe_adapter:
+        return qualification.qualify_dataframe(
+            benchmark_id=benchmark_id,
+            adapter=adapter,
+            benchmark=qualification_benchmark,
+            data_directory=data_directory,
+        )
+    if database_config is None:
+        raise ValueError("The qualify phase needs a platform to load the qualification database into")
+    scratch_config = qualification.qualification_platform_config(platform_config, benchmark_id)
+    scratch_adapter, _ = _configure_lifecycle_adapter(
+        None,
+        database_config,
+        scratch_config,
+        qualification_benchmark,
+        qualification_config,
+        validation_opts,
+        verbosity_settings,
+        table_mode,
+    )
+    return qualification.qualify_sql(
+        benchmark_id=benchmark_id,
+        adapter=scratch_adapter,
+        benchmark=qualification_benchmark,
+        main_identity=qualification.database_identity(adapter),
+        connection_config={"database_path": scratch_config.get("database_path")},
+    )
 
 
 def _finalize_validation_metadata(
@@ -1062,6 +1131,7 @@ class LifecyclePhases:
     load: bool = True
     execute: bool = True
     statistics: bool = False
+    qualify: bool = False
 
 
 @dataclass
@@ -1767,6 +1837,24 @@ def run_benchmark_lifecycle(
         table_mode,
     )
 
+    qualification = None
+    if phases.qualify:
+        enter_run_phase("qualify")
+        qualification = _run_qualification_phase(
+            benchmark=benchmark,
+            benchmark_config=benchmark_config,
+            database_config=database_config,
+            system_profile=system_profile,
+            platform_config=platform_config,
+            adapter=adapter,
+            is_dataframe_adapter=is_dataframe_adapter,
+            validation_opts=validation_opts,
+            verbosity_settings=verbosity_settings,
+            table_mode=table_mode,
+        )
+
+    load_started_at = datetime.now().astimezone()
+
     def identity_established() -> bool:
         return (
             dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
@@ -1806,6 +1894,7 @@ def run_benchmark_lifecycle(
                     execution_context=execution_context,
                 )
             raise
+        result_obj = _attach_qualification(result_obj, qualification, load_started_at)
         result_obj = _finalize_validation_metadata(result_obj, validation_records)
         result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
         result_obj = _enrich_normalized_runtime_metadata(
@@ -1827,16 +1916,20 @@ def run_benchmark_lifecycle(
         )
 
     if adapter is None or (not phases.execute and not phases.load):
-        return _build_setup_only_result(
-            benchmark=benchmark,
-            benchmark_config=benchmark_config,
-            adapter=adapter,
-            database_config=database_config,
-            platform_config=platform_config,
-            phases=phases,
-            validation_records=validation_records,
-            execution_context=execution_context,
-            dataset_identity_established=freshly_generated or manifest_reused,
+        return _attach_qualification(
+            _build_setup_only_result(
+                benchmark=benchmark,
+                benchmark_config=benchmark_config,
+                adapter=adapter,
+                database_config=database_config,
+                platform_config=platform_config,
+                phases=phases,
+                validation_records=validation_records,
+                execution_context=execution_context,
+                dataset_identity_established=freshly_generated or manifest_reused,
+            ),
+            qualification,
+            load_started_at,
         )
 
     table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
@@ -1903,6 +1996,7 @@ def run_benchmark_lifecycle(
             )
         raise
 
+    result_obj = _attach_qualification(result_obj, qualification, load_started_at)
     if validation_opts.enable_postload_validation and not is_dataframe_adapter:
         postload_result = _run_postload_validation(adapter, benchmark_config, platform_config, benchmark)
         if postload_result is not None:

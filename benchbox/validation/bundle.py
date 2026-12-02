@@ -22,16 +22,20 @@ def _load_schema_policy_helpers():
     try:
         from benchbox.core.results.schema_policy import (
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
+            predates_qualification_receipt,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
         )
 
         return (
+            predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
         )
@@ -45,18 +49,22 @@ def _load_schema_policy_helpers():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return (
+        module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
         module.supports_capture_and_vendor_fields,
+        module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
     )
 
 
 (
+    predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_run_timeout_marker,
     supports_stream_checks,
 ) = _load_schema_policy_helpers()
@@ -1809,6 +1817,12 @@ def _validate_compliance_section(
     facts = _corpus_rule.facts_from_result(data)
     outcome = _corpus_rule.derive_outcome(facts)
     refusal = _corpus_rule.public_refusal_for_facts(facts)
+    if (
+        compliance == "official"
+        and not predates_qualification_receipt(result_schema_version_value(data))
+        and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
+    ):
+        vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:
@@ -2589,6 +2603,26 @@ def _validate_stream_check_evidence(index: int, evidence: dict[str, Any], versio
             vr.error(f"queries[{index}].row_count_validation.{field} must be a non-negative integer or null")
 
 
+def _validate_qualification_receipt(data: dict, version: Any, vr: ValidationResult) -> None:
+    validation = data["validation"]
+    if "qualification" not in validation:
+        return
+    if not supports_qualification_receipt(version):
+        vr.error("validation.qualification requires schema version 2.8 or later")
+        return
+    run = data.get("run") if isinstance(data.get("run"), dict) else {}
+    benchmark = data.get("benchmark") if isinstance(data.get("benchmark"), dict) else {}
+    platform = data.get("platform") if isinstance(data.get("platform"), dict) else {}
+    for problem in _query_status.qualification_receipt_problems(
+        validation["qualification"],
+        benchmark_id=benchmark.get("id"),
+        run_id=run.get("id"),
+        run_timestamp=run.get("timestamp"),
+        platform=platform.get("name"),
+    ):
+        vr.error(problem)
+
+
 def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResult) -> None:
     if "validation" not in data:
         return
@@ -2596,8 +2630,12 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation requires schema version 2.7 or later")
         return
     validation = data["validation"]
-    if not isinstance(validation, dict) or set(validation) != {"stream_checks"}:
-        vr.error("validation must hold exactly stream_checks")
+    allowed = sorted(_query_status.VALIDATION_BLOCK_KEYS)
+    if not isinstance(validation, dict) or not validation or set(validation) - set(allowed):
+        vr.error(f"validation must hold only {allowed}")
+        return
+    _validate_qualification_receipt(data, version, vr)
+    if "stream_checks" not in validation:
         return
     stream_checks = validation["stream_checks"]
     if not isinstance(stream_checks, dict) or set(stream_checks) != {"references", "checks"}:
@@ -3212,6 +3250,7 @@ def _validate_execution_consistency(
             _bundle_benchmark_id(data), _bundle_scale_factor(data)
         ),
         failed_queries=failed,
+        validation=data.get("validation"),
     )
     recorded = _query_status.NO_REFERENCE_VALIDATION_STATUS if no_reference else _query_status.PASSED_VALIDATION_STATUS
     carries_evidence = isinstance(queries, list) and any(

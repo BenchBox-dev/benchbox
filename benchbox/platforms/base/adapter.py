@@ -1115,6 +1115,22 @@ class PlatformAdapter(
     def cancel_remote_work(self) -> None:
         return None
 
+    def open_loaded_database(self, benchmark, **connection_config) -> Any:
+        self._reset_run_scoped_state()
+        self.benchmark = benchmark
+        connection = self.create_connection(**connection_config)
+        self.connection = connection
+        try:
+            if self.database_was_reused:
+                raise RuntimeError(f"{self.platform_name} reused an existing database where a fresh load is required")
+            self._start_applied_tuning_ledger()
+            self._setup_fresh_database_phases(benchmark, connection, self.get_effective_tuning_configuration())
+            self.configure_for_benchmark(self._session_recording_connection(connection), "olap")
+        except BaseException:
+            self.close_connection(connection)
+            raise
+        return connection
+
     def run_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         with own_run_deadline(run_config.pop(RUN_TIMEOUT_OPTION_KEY, None)) as deadline:
             if deadline is not None:
