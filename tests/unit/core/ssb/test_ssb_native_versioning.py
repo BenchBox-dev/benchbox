@@ -15,7 +15,10 @@ from benchbox.utils.datagen_version import (
     manifest_datagen_is_current,
 )
 
-pytestmark = pytest.mark.fast
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.fast,
+]
 
 
 def test_native_ssb_has_its_own_generator_version_and_legacy_keeps_version_one() -> None:

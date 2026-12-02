@@ -20,7 +20,10 @@ from benchbox.core.validation.query_validation import QueryValidator
 from benchbox.core.validation.stream_checks import run_query_backend_context
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 
-pytestmark = pytest.mark.fast
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.fast,
+]
 
 SCALES = (0.01, 0.1, 1.0, 10.0)
 NATIVE = BoundDatagenBackend("native", "0.1.0")
