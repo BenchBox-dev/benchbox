@@ -26155,7 +26155,8 @@
     "ci-short-checks-and-native-parity-trim": {
       "claim": null,
       "needs": [
-        "ci-fast-baseline-jobs-gate-at-ci-paths"
+        "ci-fast-baseline-jobs-gate-at-ci-paths",
+        "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
       "status": "open",
