@@ -57441,9 +57441,9 @@
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
       "claim": {
-        "expires_at": "2026-12-03T02:08:36Z",
-        "generation": "e5b6d0e583a842ef8829ea4effb9cf68",
-        "renewals": 0,
+        "expires_at": "2026-12-03T02:08:48Z",
+        "generation": "b51a1a3dc40d484db0fa0dc899728470",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
       },
       "needs": [

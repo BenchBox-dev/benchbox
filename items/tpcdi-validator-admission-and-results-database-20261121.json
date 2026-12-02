@@ -107,6 +107,15 @@
       "op_id": "e2e46a7c575641a2a8dcc6e7a1f5c304",
       "reason": "The holding leader session was stopped by the owner and is not running; the recovered batch owner takes the claim over to release it while the member resumes.",
       "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+      "at": "2026-12-02T02:08:49Z",
+      "client": "omp-coding-agent",
+      "generation": "b51a1a3dc40d484db0fa0dc899728470",
+      "op": "take",
+      "op_id": "f34f16de06bd4e45ba99898264c2fb0b",
+      "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
     }
   ]
 }
