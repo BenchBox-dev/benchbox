@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -303,7 +304,7 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
         except Exception as exc:
             errors.append(str(exc))
         dt = elapsed_seconds(t0)
-        pq_files = [p for p in pq_dir.rglob("*.parquet") if p.is_file()]
+        pq_files = sorted(p for p in pq_dir.rglob("*.parquet") if p.is_file())
         pq_bytes = sum(p.stat().st_size for p in pq_files)
         print(
             "RESULT:"
@@ -311,6 +312,7 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
                 {
                     "wall_s": round(dt, 4),
                     "parquet_bytes": pq_bytes,
+                    "parquet_sha256": {str(p.relative_to(pq_dir)): _sha256(p) for p in pq_files},
                     "converted_tables": converted,
                     "row_counts": row_counts,
                     "row_groups": row_groups,
@@ -325,6 +327,11 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
         return
 
     raise ValueError(f"Unknown worker mode: {mode}")
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def _parse_peak_rss_mib(stderr_text: str) -> float | None:
