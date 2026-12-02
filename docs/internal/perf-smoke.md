@@ -18,7 +18,7 @@ benchmark DuckDB itself.
 3. With a baseline, CI calls `benchbox compare` against it with
    `--fail-on-regression 10% --min-regression-delta 5ms --min-aggregate-regression-delta 31ms`.
    Without one, the step writes a **neutral** verdict with the reason to the step summary
-   (and a `::notice::`), runs no comparison and exits 0. A model never falls back to
+   (and a `::warning::` annotation naming the model), runs no comparison and exits 0. A model never falls back to
    another model's baseline or to a pooled one.
 4. Result JSON (baselines + current) is uploaded as a 14-day artifact.
 

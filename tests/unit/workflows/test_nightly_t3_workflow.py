@@ -607,7 +607,9 @@ def test_perf_comparison_is_neutral_when_the_runners_cpu_has_no_baseline(
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert not arguments.exists()
-    assert "::notice::perf smoke neutral" in result.stdout
+    warning = next(line for line in (result.stdout + result.stderr).splitlines() if line.startswith("::warning::"))
+    assert "amd epyc 7763" in warning
+    assert "docs/internal/perf-smoke.md" in warning
     assert "**neutral**" in summary.read_text(encoding="utf-8")
     assert "amd epyc 7763" in summary.read_text(encoding="utf-8")
 

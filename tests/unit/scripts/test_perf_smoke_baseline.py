@@ -257,13 +257,16 @@ def test_since_excludes_earlier_results(tmp_path: Path) -> None:
 
 
 def test_since_accepts_a_commit(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Completed:
-        returncode = 0
-        stdout = "2026-12-01T23:59:00+00:00\n"
-
-    monkeypatch.setattr(baseline_tool.subprocess, "run", lambda *args, **kwargs: Completed())
+    monkeypatch.setattr(baseline_tool, "_commit_time", lambda ref: "2026-12-01T23:59:00+00:00")
 
     assert baseline_tool.parse_since("3a7da43a9d") == baseline_tool.parse_since("2026-12-01T23:59Z")
+
+
+def test_since_refuses_an_unknown_ref(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(baseline_tool, "_commit_time", lambda ref: None)
+
+    with pytest.raises(baseline_tool.BaselineError, match="neither an ISO timestamp"):
+        baseline_tool.parse_since("nonsense")
 
 
 def test_timing_method_mismatch_within_a_model_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -343,31 +346,46 @@ def test_an_unreadable_current_result_is_an_error(tmp_path: Path) -> None:
     assert code == 2
 
 
-def _checked_in_baselines() -> list[Path]:
-    return sorted(path for path in BASELINES.glob("*.json") if not path.name.endswith(".sources.json"))
+def _committed(suffix: str) -> set[str]:
+    return {path.name.removesuffix(suffix) for path in BASELINES.glob(f"*{suffix}")}
 
 
-@pytest.mark.parametrize("baseline", _checked_in_baselines(), ids=lambda path: path.stem)
-def test_checked_in_baselines_have_a_sources_record_with_enough_runs_of_their_model(baseline: Path) -> None:
-    record = json.loads(baseline.with_suffix(".sources.json").read_text(encoding="utf-8"))
-    document = json.loads(baseline.read_text(encoding="utf-8"))
+def test_committed_baselines_and_sources_records_come_in_pairs() -> None:
+    sources = _committed(".sources.json")
+    baselines = _committed(".json") - {f"{name}.sources" for name in sources}
 
-    assert len(record["source_runs"]) >= baseline_tool.MIN_SOURCE_RESULTS
-    assert {run["cpu_model"] for run in record["source_runs"]} == {record["baseline_cpu_model"]}
-    assert baseline_tool.cpu_slug(record["baseline_cpu_model"]) == baseline.stem
-    assert document["run"]["timing_method"] == record["timing_method"]
-    assert record["since"]
-    assert len({run["workflow_run_id"] for run in record["source_runs"]}) == len(record["source_runs"])
-    assert document["queries"]
+    assert baselines == sources
 
 
-@pytest.mark.parametrize("baseline", _checked_in_baselines(), ids=lambda path: path.stem)
-@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda path: path.name)
-def test_the_gate_floor_matches_the_one_recorded_with_each_baseline(workflow: Path, baseline: Path) -> None:
-    record = json.loads(baseline.with_suffix(".sources.json").read_text(encoding="utf-8"))
-    used = re.findall(r"--min-regression-delta (\d+)ms", workflow.read_text(encoding="utf-8"))
+def test_committed_baselines_are_built_from_enough_runs_of_their_own_model() -> None:
+    floors = set()
+    for slug in sorted(_committed(".sources.json")):
+        record = json.loads((BASELINES / f"{slug}.sources.json").read_text(encoding="utf-8"))
+        document = json.loads((BASELINES / f"{slug}.json").read_text(encoding="utf-8"))
 
-    assert used == [str(record["regression_floor"]["floor_ms"])]
+        assert len(record["source_runs"]) >= baseline_tool.MIN_SOURCE_RESULTS, slug
+        assert {run["cpu_model"] for run in record["source_runs"]} == {record["baseline_cpu_model"]}, slug
+        assert baseline_tool.cpu_slug(record["baseline_cpu_model"]) == slug
+        assert document["run"]["timing_method"] == record["timing_method"], slug
+        assert record["since"], slug
+        assert len({run["workflow_run_id"] for run in record["source_runs"]}) == len(record["source_runs"]), slug
+        assert document["queries"], slug
+        floors.add(record["regression_floor"]["floor_ms"])
+    assert floors <= {_workflow_query_floor()}
+
+
+def _workflow_query_floor() -> int:
+    used = {
+        int(value)
+        for workflow in WORKFLOWS
+        for value in re.findall(r"--min-regression-delta (\d+)ms", workflow.read_text(encoding="utf-8"))
+    }
+    assert len(used) == 1
+    return used.pop()
+
+
+def test_the_workflow_floor_is_the_builders_flat_floor() -> None:
+    assert _workflow_query_floor() == baseline_tool.FLAT_FLOOR_MS == baseline_tool.regression_floor_ms(0.0)
 
 
 FIXTURE = ROOT / "tests" / "fixtures" / "ci_perf_example" / "baseline.json"

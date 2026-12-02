@@ -280,7 +280,6 @@ jobs:
             --baselines-dir _project/baselines/perf_smoke_duckdb_tpch_001 \
             --summary "${GITHUB_STEP_SUMMARY:-/dev/null}")"
           if [[ -z "$baseline" ]]; then
-            echo "::notice::perf smoke neutral: no baseline for this runner's CPU model; not compared"
             exit 0
           fi
           uv run benchbox compare \

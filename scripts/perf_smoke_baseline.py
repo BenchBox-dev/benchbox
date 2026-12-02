@@ -112,21 +112,26 @@ def result_time(result: Mapping[str, Any]) -> datetime:
     return _as_utc(datetime.fromisoformat(str(result["execution"]["timestamp"])))
 
 
-def parse_since(value: str) -> datetime:
-    try:
-        return _as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
-    except ValueError:
-        pass
+def _commit_time(ref: str) -> str | None:
     completed = subprocess.run(
-        ["git", "show", "-s", "--format=%cI", value],
+        ["git", "show", "-s", "--format=%cI", ref],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         check=False,
     )
-    if completed.returncode != 0 or not completed.stdout.strip():
+    return completed.stdout.strip() if completed.returncode == 0 and completed.stdout.strip() else None
+
+
+def parse_since(value: str) -> datetime:
+    try:
+        return _as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        pass
+    committed = _commit_time(value)
+    if committed is None:
         raise BaselineError(f"--since {value!r} is neither an ISO timestamp nor a commit this clone knows")
-    return _as_utc(datetime.fromisoformat(completed.stdout.strip()))
+    return _as_utc(datetime.fromisoformat(committed))
 
 
 def group_by_cpu_model(sources: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Mapping[str, Any]]]:
@@ -265,10 +270,11 @@ def _select_main(args: argparse.Namespace) -> int:
         verdict = (
             f"Perf smoke verdict: **neutral**. No baseline exists for CPU model `{model}` "
             f"(`{cpu_slug(model)}.json` is absent from `{args.baselines_dir}`), so this night was not compared. "
-            f"A model needs at least {MIN_SOURCE_RESULTS} post-fix results to get a baseline; see docs/internal/perf-smoke.md.\n"
+            f"A model needs at least {MIN_SOURCE_RESULTS} post-fix results to get a baseline; "
+            f"rebuild with the procedure in docs/internal/perf-smoke.md (Refreshing the baselines).\n"
         )
         _append_summary(args.summary, verdict)
-        print(verdict.strip(), file=sys.stderr)
+        print(f"::warning::{verdict.strip()}".replace("**", "").replace("`", ""), file=sys.stderr)
         return 0
     _append_summary(args.summary, f"Perf smoke compares against the baseline for CPU model `{model}`.\n")
     print(path)
