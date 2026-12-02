@@ -8,7 +8,7 @@ import pytest
 from benchbox.core.results.schema import build_result_payload
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
-from tests.unit.core.results._tpcdi_closed import pin_tpcdi_closed
+from tests.fixtures.tpcdi_result import close_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -26,7 +26,7 @@ WITHDRAWAL_HEADING = "## TPC-DI results withdrawn (2026-11-21)"
 def test_current_format_tpcdi_bundle_is_refused(
     tmp_path: Path, benchmark_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
     payload = build_result_payload(make_benchmark_results(platform="duckdb"))
     payload["benchmark"]["id"] = benchmark_id
     bundle = tmp_path / "tpcdi_sf001_duckdb_sql_20261121_000000_00000000.json"

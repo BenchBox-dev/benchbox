@@ -16,8 +16,7 @@ from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
 from benchbox.validation.bundle import validate_bundles
-from tests.fixtures.tpcdi_result import complete_payload, open_rule_data, open_tpcdi_status
-from tests.unit.core.results._tpcdi_closed import pin_tpcdi_closed
+from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload, open_rule_data, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -225,7 +224,7 @@ def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
 def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
     path = _write(tmp_path, complete_payload())
 
     (closed,) = validate_bundles([path])
@@ -245,7 +244,7 @@ def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
 
 
 def test_the_closed_data_keeps_tpcdi_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
     assert corpus_rule.load_data()["support_status"]["tpcdi"] == "document_only"
     assert corpus_rule.tpcdi_open() is False
     assert corpus_rule.tpcdi_open(open_rule_data()) is True
@@ -291,7 +290,7 @@ def test_a_nonstandard_scale_is_admitted_unranked_and_labelled_nonstandard(
 
 
 def test_closed_data_refuses_every_outcome_even_for_a_complete_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
     facts = corpus_rule.facts_from_result(complete_payload())
 
     outcome = corpus_rule.derive_outcome(facts)
@@ -352,7 +351,7 @@ def test_the_database_stores_a_tpcdi_row_never_ranks_it_and_never_trusts_a_stale
         assert database.calculate_rankings("tpcdi", 3.0, include_unofficial=include_unofficial) == []
         assert database.calculate_rankings("TPC-DI", 3, include_unofficial=include_unofficial) == []
 
-    pin_tpcdi_closed(monkeypatch)
+    close_tpcdi_status(monkeypatch)
     reopened = database.get_result(result.execution_id)
 
     assert reopened is not None
