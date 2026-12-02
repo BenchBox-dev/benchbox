@@ -31014,7 +31014,12 @@
       "title": "Publish benchbox-datagen to PyPI through Trusted Publishing"
     },
     "datagen-lib-query-integration": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T05:50:27Z",
+        "generation": "75115b0fee0d4e7abc03c87129155465",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-tpch-qgen",
         "datagen-lib-tpcds-dsqgen",
@@ -31022,7 +31027,7 @@
         "datagen-lib-query-tests-in-ci"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Switch BenchBox TPC query managers to benchbox-datagen and make them lazy"
     },
     "datagen-lib-query-tests-in-ci": {
