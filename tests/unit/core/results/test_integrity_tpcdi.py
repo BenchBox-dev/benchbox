@@ -40,3 +40,22 @@ def test_an_incomplete_bundle_reports_its_problems() -> None:
     del payload["benchmark"]["tpcdi"]["visibility"]
 
     assert _evidence_failures(payload)
+
+
+def _row_count_check(payload: dict) -> object:
+    report = ResultIntegrityValidator().validate(payload)
+    return next(check for check in report.checks if check.name == "sf1_row_counts")
+
+
+@pytest.mark.parametrize("scale", [3, 5])
+def test_measured_reference_counts_are_checked_at_scale_three_and_five(scale: int) -> None:
+    from benchbox.core.tpcdi.reference_counts import REFERENCE_ROW_COUNTS
+
+    payload = complete_payload(scale)
+    payload["tables"] = {name: {"rows": rows} for name, rows in REFERENCE_ROW_COUNTS[scale].items()}
+
+    assert _row_count_check(payload).status == CheckStatus.PASS
+
+    payload["tables"]["DimTrade"] = {"rows": REFERENCE_ROW_COUNTS[scale]["DimTrade"] * 2}
+
+    assert _row_count_check(payload).status == CheckStatus.FAIL
