@@ -162,10 +162,14 @@ session with `claude --cloud` from an ordinary clone under
 `~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
 CLI cannot attach the repository from a linked worktree. Creating a session is
 interactive only, so the target drives the CLI in a pseudo-terminal and
-answers the one-time folder trust prompt for that clone. The session runs in
-the account's default cloud environment with the prompt in
-`scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that prompt without
-pushing.
+answers the one-time folder trust prompt for that clone. The session starts
+from the pushed branch and runs in the account's default cloud environment
+with the prompt in `scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that
+prompt without pushing. `MODEL=` and `EFFORT=` pass `--model` and `--effort`
+to the CLI; otherwise the account defaults apply. The review inside
+`make pr-open` uses its own pinned models, so these settings do not change
+review quality. A session reports the model it runs on, but not its effort
+level.
 
 The session reports on the branch `cloud-handoff/<sha>`, each report a commit
 with an empty tree whose message starts with `<state>: <description>`:

@@ -23,8 +23,10 @@ refuses to start it while the host is already under pressure.
   leaf steps already take the lock themselves, and a wrapper (`sh -c 'make pr-preflight'`, `make -C ... pr-preflight`,
   any goal list naming it) is refused with exit 2 before the lock is requested. `make pr-preflight` also exits 2 when
   started inside a process that already holds the host lock.
-- When the lock stays busy and the change is committed, `make cloud-handoff` runs `make pr-preflight` and
-  `make pr-open` in a Claude cloud session instead (`docs/agent/cloud-builder.md`, Hand-off of a committed branch).
+- Hand off with `make cloud-handoff` when all of these hold: the change is committed on a feature branch that is
+  not a batch member, `make heavy-status` shows another holder with more than about 10 minutes of expected wait, and
+  the `claude` CLI is logged in. The cloud session then runs `make pr-preflight` and `make pr-open`, about 6 to
+  14 minutes in all (`docs/agent/cloud-builder.md`, Hand-off of a committed branch). Otherwise wait.
 - Run `make heavy-status` before starting heavy work and before assuming a
   lock refusal is stale.
 - Never move, delete, or recreate the lock file; `make test-unlock` clears

@@ -24,6 +24,13 @@ OWNER_ENV = "BENCHBOX_TEST_SESSION_OWNER"
 DEFAULT_WAIT_SECONDS = 3600.0
 LOCK_POLL_SECONDS = 0.25
 WAIT_PROGRESS_SECONDS = 5.0
+HANDOFF_HINT_SECONDS = 600.0
+HANDOFF_HINT_WAITERS = 3
+HANDOFF_GATES = frozenset({"pr-preflight", "linux-preflight"})
+HANDOFF_HINT = (
+    "a committed branch can run pr-preflight and pr-open in a Claude cloud session instead: "
+    "make cloud-handoff (docs/agent/cloud-builder.md, Hand-off of a committed branch)"
+)
 LOCK_OFFSET = 1 << 30
 EXIT_REFUSED = 75
 EXIT_OWNERSHIP = 78
@@ -459,11 +466,12 @@ def live_waiter_count(lock_path: Path) -> int:
     return count
 
 
-def wait_on_fd(fd: int, lock_path: Path, timeout_seconds: float) -> int:
+def wait_on_fd(fd: int, lock_path: Path, timeout_seconds: float, *, handoff_hint: bool = False) -> int:
     started = _now()
     deadline = started + max(0.0, timeout_seconds)
     last_report = 0.0
     reported_wait = False
+    hinted = not handoff_hint
     marker: Path | None = None
     try:
         while True:
@@ -486,6 +494,9 @@ def wait_on_fd(fd: int, lock_path: Path, timeout_seconds: float) -> int:
                 _log(f"waiting for lock {lock_path} (holder: {holder}; live waiters: {waiters})")
                 reported_wait = True
                 last_report = now
+            if not hinted and (now - started >= HANDOFF_HINT_SECONDS or waiters >= HANDOFF_HINT_WAITERS):
+                _log(HANDOFF_HINT)
+                hinted = True
             if now >= deadline:
                 raise LockUnavailable(
                     f"timed out waiting for {lock_path} (holder: {holder}; live waiters: {waiters})"
@@ -502,11 +513,11 @@ def elapsed_since(start: float) -> float:
     return _now() - start
 
 
-def wait_for_lock(lock_path: Path, timeout_seconds: float) -> int:
+def wait_for_lock(lock_path: Path, timeout_seconds: float, *, handoff_hint: bool = False) -> int:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = _open_lock_file(lock_path)
     try:
-        return wait_on_fd(fd, lock_path, timeout_seconds)
+        return wait_on_fd(fd, lock_path, timeout_seconds, handoff_hint=handoff_hint)
     except KeyboardInterrupt:
         _log(f"lock wait cancelled: {lock_path}")
         raise
@@ -712,7 +723,7 @@ def _acquire_handle(
         if _inherits_lock(path, env):
             handle = HostLock(path, None, pid, inherited=True, run=run)
         else:
-            fd = wait_for_lock(path, timeout)
+            fd = wait_for_lock(path, timeout, handoff_hint=gate in HANDOFF_GATES)
             write_holder(fd, path, phase=phase, gate=gate, command=command)
             handle = HostLock(path, fd, pid, run=run)
     except BaseException as exc:
