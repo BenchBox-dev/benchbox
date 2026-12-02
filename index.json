@@ -61155,10 +61155,15 @@
       "title": "validate-submission.yml injects empty path args for deleted bundle+manifest pairs, making the validator scan the whole live corpus"
     },
     "validate-submission-parity-rejects-bundle-paths-20261117": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T14:38:38Z",
+        "generation": "b3d45932eaa94187b8be6a2ba077fd9c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8b535623b81f55e719876a37"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Validate Submission passes bundle paths to validator_parity, which rejects any path outside results-data/corpus/"
     },
     "validation-missing-count-unvalidated-status-20261111": {
