@@ -37303,7 +37303,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "A fresh DuckDB TPC-H run records an empty data stamp, so every row-count check is skipped and benchbox submit refuses the result"
+      "title": "Runs without a load phase (the CLI default) record an empty data stamp, so row-count validation is skipped and benchbox submit refuses the result"
     },
     "full-public-site-visual-regression-suite": {
       "claim": null,
