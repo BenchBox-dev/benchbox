@@ -156,7 +156,6 @@ def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() 
     assert '--previous "$BASELINE_DIR"' in run
     assert '--workdir "$RUNNER_TEMP/reproduce"' in run
     assert "--collected-ids" in run
-    assert "--ceiling quality/fast-duration-ceiling.json" in run
     assert '--not-after "$EVENT_UPDATED_AT"' in run
     assert reproduce["env"]["EVENT_UPDATED_AT"] == "${{ github.event.pull_request.updated_at }}"
     text = "\n".join(step.get("run", "") for step in steps(REPRODUCE))

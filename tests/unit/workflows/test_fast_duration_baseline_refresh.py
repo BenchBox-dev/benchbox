@@ -7,6 +7,8 @@ from typing import Any
 import pytest
 import yaml
 
+from scripts.build_fast_duration_baseline import MAX_SOURCE_RUNS
+
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "fast-duration-baseline-refresh.yml"
@@ -86,7 +88,8 @@ def test_refresh_rebuilds_and_gate_checks_the_baseline() -> None:
 
 def test_refresh_job_no_longer_touches_the_medium_durations() -> None:
     text = all_run_text()
-    assert "medium" not in text
+    assert "medium-refresh" not in text
+    assert "t2-medium" not in text
     assert "tests/fixtures/medium_shard_durations.json" not in text
 
 
@@ -239,8 +242,8 @@ CEILING_PATH = "quality/fast-duration-ceiling.json"
 OVER_TITLE = "Fast-tier duration is over its ceiling"
 
 
-def test_refresh_pr_is_gated_on_the_ceiling_output() -> None:
-    assert "steps.ceiling.outputs.over != 'true'" in step_named("Create refresh PR")["if"]
+def test_refresh_pr_is_not_blocked_by_the_ceiling_output() -> None:
+    assert step_named("Create refresh PR")["if"] == "steps.check.outputs.changed == 'true'"
     ceiling = step_named("Check the refreshed baseline against the ceiling")
     assert ceiling["id"] == "ceiling"
     assert step_index("Gate-check the refreshed baseline") < step_index(
@@ -257,8 +260,9 @@ def test_previous_baseline_is_copied_before_the_build_overwrites_it() -> None:
     assert build.index("fast-refresh/previous-baseline") < build.index("scripts.build_fast_duration_baseline build")
 
 
-def test_over_ceiling_opens_or_updates_one_issue_then_fails() -> None:
-    step = step_named("Report the over-ceiling baseline")
+def test_over_ceiling_opens_or_updates_one_issue_and_still_commits_the_baseline() -> None:
+    step = step_named("Open or update the over-ceiling issue")
+    assert step["id"] == "issue"
     assert step["if"] == "steps.ceiling.outputs.over == 'true'"
     assert step["env"]["GH_TOKEN"] == "${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}"
     text = step["run"]
@@ -266,11 +270,76 @@ def test_over_ceiling_opens_or_updates_one_issue_then_fails() -> None:
     assert "gh issue edit" in text
     assert f'select(.title == "{OVER_TITLE}")' in text
     assert OVER_TITLE in step["env"]["ISSUE_TITLE"]
-    assert "::error::" in text
-    assert "exit 1" in text
+    assert "scripts.duration_refresh_report over-ceiling-issue" in text
+    assert "--previous fast-refresh/previous-baseline" in text
+    assert "number=$NUMBER" in text
+    assert "exit 1" not in text
+    assert "::error::" not in text
     assert step_index("Check the refreshed baseline against the ceiling") < step_index(
-        "Report the over-ceiling baseline"
+        "Open or update the over-ceiling issue"
     )
+
+
+def test_ceiling_state_is_recorded_after_the_issue_and_before_the_change_check() -> None:
+    step = step_named("Record the ceiling state in the baseline manifest")
+    assert step["env"]["ISSUE_NUMBER"] == "${{ steps.issue.outputs.number }}"
+    assert "scripts.build_fast_duration_baseline ceiling-state" in step["run"]
+    assert '--issue "$ISSUE_NUMBER"' in step["run"]
+    assert "--ceiling quality/fast-duration-ceiling.json" in step["run"]
+    assert step_index("Open or update the over-ceiling issue") < step_index("Record the ceiling state")
+    assert step_index("Record the ceiling state") < step_index("Check for baseline changes")
+
+
+def test_refresh_pr_body_carries_the_report_and_the_over_ceiling_issue() -> None:
+    step = step_named("Create refresh PR")
+    assert step["env"]["ISSUE_NUMBER"] == "${{ steps.issue.outputs.number }}"
+    assert "cat fast-refresh/report.md" in step["run"]
+    assert "see issue #$ISSUE_NUMBER" in step["run"]
+
+
+def test_refresh_budget_covers_the_jobs_calls_added_for_the_step_medians() -> None:
+    fetch = step_named("Fetch recent merged-PR fast-junit artifacts")
+    env = fetch["env"]
+    added = MAX_SOURCE_RUNS + 1 + 2 * int(env["TRUNK_RUNS"])
+    assert int(env["API_CALL_BUDGET"]) == 160 + added
+    run = fetch["run"]
+    assert 'api_call "run $run_id jobs"' in run
+    assert "gh run list --workflow trunk.yml --branch develop --event push --status success" in run
+    assert 'api_call "run $trunk_id jobs"' in run
+    assert "fast-junit-trunk-$trunk_sha" in run
+
+
+def test_refresh_summary_reports_medians_trends_and_alarm_state() -> None:
+    step = step_named("Report CPU-model medians")
+    assert "scripts.duration_refresh_report fast-report" in step["run"]
+    assert "--jobs-dir fast-refresh/jobs" in step["run"]
+    assert "--trunk-dir fast-refresh/trunk" in step["run"]
+    assert "$GITHUB_STEP_SUMMARY" in step["run"]
+    assert step_index("Record the ceiling state") < step_index("Report CPU-model medians")
+    assert step_index("Report CPU-model medians") < step_index("Create refresh PR")
+
+
+def test_trend_alarm_replaces_the_raw_median_workflow_with_one_issue() -> None:
+    step = step_named("Open, update or close the normalized trend issue")
+    text = step["run"]
+    assert step["env"]["ALARM"] == "${{ steps.report.outputs.alarm }}"
+    assert text.count("gh issue create") == 1
+    assert "gh issue edit" in text
+    assert "gh issue close" in text
+    assert not (WORKFLOW.parent / "trunk-duration-trend.yml").exists()
+
+
+def test_medium_job_reports_path_growth_and_trend_into_the_summary_and_pr_body() -> None:
+    text = all_run_text("medium")
+    step = step_named("Report the medium path", "medium")
+    assert "scripts.duration_refresh_report medium-report" in step["run"]
+    assert "$GITHUB_STEP_SUMMARY" in step["run"]
+    assert step_index("Rebuild the medium-shard durations", "medium") < step_index("Report the medium path", "medium")
+    assert step_index("Report the medium path", "medium") < step_index("Create medium durations PR", "medium")
+    assert "cat fast-refresh/medium-report.md" in text
+    assert 'gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100"' in text
+    assert 'name=$(printf \'%s\\n\' "$names" | grep "^t2-medium-nodeids-" | sed -n 1p)' in text
+    assert "sha.txt" in text
 
 
 def test_refresh_never_writes_the_ceiling_file() -> None:

@@ -27,6 +27,7 @@ def write_run(
     best_seconds: object = 0.5,
     cases: tuple[tuple[str, float], ...] = (("test_alpha", 1.0), ("test_beta", 3.0)),
     calibration: bool = True,
+    cpu_model: str | None = None,
 ) -> Path:
     run_dir = tmp_path / name
     run_dir.mkdir()
@@ -46,6 +47,7 @@ def write_run(
                     "workload": {"best_seconds": best_seconds},
                     "python": "3.12.0",
                     "cpu_count": 4,
+                    **({"cpu_model": cpu_model} if cpu_model else {}),
                 }
             ),
             encoding="utf-8",
@@ -824,7 +826,7 @@ def test_ceiling_growth_counts_absent_files_from_zero_and_keeps_fifteen() -> Non
 
 
 SHA = [f"{index:040x}" for index in range(1, 11)]
-CEILING_PAYLOAD = {"schema": 1, "ceiling_seconds": 1000, "reference_calibration_best_seconds": 0.75, "reason": "x"}
+CEILING_STATE = {"over": False, "total_seconds": 1.0, "ceiling_seconds": 1000.0, "issue": None}
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
 NOT_AFTER = datetime(2026, 11, 1, tzinfo=timezone.utc)
 RUN_PATH = "repos/o/r/actions/runs/100"
@@ -865,6 +867,7 @@ class ReproduceFixture:
                 f"source/run-{100 + index}",
                 best_seconds=0.5 * (index % 3 + 1),
                 cases=(("test_alpha", 1.0 * (index % 3 + 1)), ("test_beta", 3.0 * (index % 3 + 1))),
+                cpu_model=f"Model {index % 2}",
             )
             for index in range(10)
         ]
@@ -891,11 +894,10 @@ class ReproduceFixture:
         self.repo = tmp_path / "repo"
         self.directory = self.repo / "tests" / "fixtures" / "fast_tier_baseline"
         built, _ = baseline.build_baseline(self.entries, GENERATED_AT)
+        built["ceiling_state"] = dict(CEILING_STATE)
         baseline.write_sharded_baseline(self.directory, built)
         baseline.write_summary(self.previous, self.directory)
         self.ids = {record["id"] for record in built["tests"]}
-        self.ceiling = tmp_path / "ceiling.json"
-        self.ceiling.write_text(json.dumps(CEILING_PAYLOAD), encoding="utf-8")
         git(self.repo, "init", "-q")
         self.commit()
         self.attempts = 0
@@ -962,7 +964,6 @@ class ReproduceFixture:
             api=api or self.api(),
             fetch=fetch or self.fetch,
             collected_ids=self.ids,
-            ceiling_path=self.ceiling,
             not_after=not_after,
         )
 
@@ -1085,6 +1086,7 @@ def test_reproduce_counts_only_usable_runs_toward_the_minimum(reproduce: Reprodu
     entries = [{**reproduce.entries[0], "dir": str(unusable)}, *reproduce.entries[1:]]
     built, rejected = baseline.build_baseline(entries, GENERATED_AT)
     assert len(rejected) == 1
+    built["ceiling_state"] = dict(CEILING_STATE)
     baseline.write_sharded_baseline(reproduce.directory, built)
     baseline.write_summary(reproduce.previous, reproduce.directory)
     reproduce.commit()
@@ -1099,7 +1101,6 @@ def test_reproduce_requires_a_fresh_working_directory_outside_the_checkout(repro
         "api": reproduce.api(),
         "fetch": reproduce.fetch,
         "collected_ids": reproduce.ids,
-        "ceiling_path": reproduce.ceiling,
         "not_after": NOT_AFTER,
     }
     with pytest.raises(baseline.BaselineError, match="outside the current directory"):
@@ -1176,9 +1177,95 @@ def test_extract_artifact_enforces_the_size_limit(tmp_path: Path, monkeypatch: p
         baseline.extract_artifact(zip_bytes({"junit.xml": b"1234"}), tmp_path / "big")
 
 
-def test_reproduce_enforces_the_ceiling_against_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
-    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
-    assert reproduce.problems() == ["ceiling check: the baseline is over the fast-duration ceiling"]
+def commit_state(reproduce: ReproduceFixture, state: object) -> None:
+    path = reproduce.directory / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["ceiling_state"] = state
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    reproduce.commit()
+
+
+def test_reproduce_accepts_an_over_ceiling_state_that_names_its_issue(reproduce: ReproduceFixture) -> None:
+    commit_state(reproduce, {**CEILING_STATE, "over": True, "ceiling_seconds": 0.5, "issue": 4700})
+    assert reproduce.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "manifest: ceiling_state is missing"),
+        ({"over": False}, "ceiling_state must hold exactly"),
+        ({**CEILING_STATE, "over": True, "issue": 5}, "disagrees"),
+        ({**CEILING_STATE, "over": True, "ceiling_seconds": 0.5}, "must record its issue"),
+        ({**CEILING_STATE, "issue": 12}, "must be null when the baseline is within"),
+        ({**CEILING_STATE, "total_seconds": 1.0e9, "ceiling_seconds": 2.0e9}, "exceeds the sum"),
+        ({**CEILING_STATE, "issue": 0}, "positive issue number"),
+        ({**CEILING_STATE, "total_seconds": "x"}, "finite positive number"),
+    ],
+)
+def test_reproduce_rejects_a_malformed_ceiling_state(reproduce: ReproduceFixture, state: object, message: str) -> None:
+    commit_state(reproduce, state)
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert message in problems[0]
+
+
+def test_reproduce_carries_the_committed_ceiling_state_byte_for_byte(reproduce: ReproduceFixture) -> None:
+    commit_state(reproduce, {**CEILING_STATE, "total_seconds": 2.5})
+    assert reproduce.problems() == []
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+
+
+def test_manifest_records_cpu_model_per_source_run_and_the_summary_counts_them(
+    reproduce: ReproduceFixture,
+) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert [run["cpu_model"] for run in manifest["runs"]] == [f"Model {index % 2}" for index in range(10)]
+    summary = (reproduce.directory / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "## Runner CPU models" in summary
+    assert "| `Model 0` | 5 |" in summary
+
+
+def test_runs_without_a_cpu_model_leave_the_manifest_and_summary_unchanged(tmp_path: Path) -> None:
+    runs = [write_run(tmp_path, f"plain-{index}", cases=(("test_alpha", 1.0),)) for index in range(2)]
+    built, _ = baseline.build_baseline(
+        [
+            {"run_id": 10 + i, "pr": 20 + i, "sha": f"{i:040x}", "artifact_id": 30 + i, "dir": str(run)}
+            for i, run in enumerate(runs)
+        ],
+        GENERATED_AT,
+    )
+    assert all("cpu_model" not in run for run in built["runs"])
+    assert "Runner CPU models" not in baseline.summary_markdown(built, built)
+
+
+def ceiling_state_args(tmp_path: Path, ceiling_seconds: float, *extra: str) -> list[str]:
+    args = ceiling_check_args(tmp_path, ceiling_seconds)
+    return ["ceiling-state", *args[1:7], *extra]
+
+
+def test_ceiling_state_command_records_the_state_in_the_manifest(tmp_path: Path) -> None:
+    args = ceiling_state_args(tmp_path, 10.0, "--issue", "4711")
+    assert baseline.main(args) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    state = manifest["ceiling_state"]
+    assert state["over"] is True
+    assert state["issue"] == 4711
+    assert state["total_seconds"] > state["ceiling_seconds"]
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+    assert baseline.read_sharded_baseline(tmp_path / "baseline")["ceiling_state"] == manifest["ceiling_state"]
+
+
+def test_ceiling_state_command_records_a_within_ceiling_state_without_an_issue(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6)) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["ceiling_state"]["over"] is False
+    assert manifest["ceiling_state"]["issue"] is None
+
+
+def test_ceiling_state_command_refuses_an_issue_for_a_within_ceiling_baseline(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6, "--issue", "9")) == 1
 
 
 def test_reproduce_gate_check_needs_the_collected_fast_tier_covered(reproduce: ReproduceFixture) -> None:
@@ -1203,8 +1290,6 @@ def test_reproduce_command_reports_problems_and_exit_codes(
             str(reproduce.tmp_path / workdir),
             "--collected-ids",
             str(collected),
-            "--ceiling",
-            str(reproduce.ceiling),
             "--repo",
             "o/r",
             "--not-after",

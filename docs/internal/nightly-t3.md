@@ -176,11 +176,31 @@ the fallback `GITHUB_TOKEN` cannot trigger the normal downstream PR workflows.
 These are reviewed baseline changes, not an automatic waiver for a failing PR.
 
 The refresh also sums the refreshed baseline over the currently collected fast
-tests and compares it with the ceiling. When the sum is over, the refresh opens
-no baseline PR, opens or updates one issue titled "Fast-tier duration is over
-its ceiling" with the test files that grew most against the previous baseline,
-and fails the job. The workflow never edits the ceiling: it changes only by
-hand, as a soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+tests and compares it with the ceiling, then records `ceiling_state` (`over`,
+`total_seconds`, `ceiling_seconds`, `issue`) in the baseline `manifest.json`;
+`reproduce-fast-baseline` rejects a malformed state, an over-ceiling state without
+an issue number, and a state inconsistent with the baseline. The manifest also
+records each source run's `cpu_model` from `calibration.json`. When the sum is
+over, the refresh still commits the baseline and opens or updates one issue
+titled "Fast-tier duration is over its ceiling" that lists the collected tests
+over 1.0 s p50 by seconds and attributes growth, including slowdowns of
+existing tests, to the pull requests merged since the previous baseline. The
+workflow never edits the ceiling: it changes only by hand, as a
+soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+
+Each refresh summary (job summary and pull-request body, produced by
+`scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
+per CPU model for source pull-request runs and recent Trunk runs, the collection
+time trend from `calibration.json`, and the normalized fast and medium sum trend
+(sum of per-test seconds over the reference runner calibration, read from the
+committed baseline history). The medium job adds the medium path median (the
+`medium-collect` job plus the slowest `medium-test` shard) and the medium growth
+per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
+removed tests priced by their Trunk shard p50. The fast refresh opens, updates or
+closes one issue titled "Normalized fast and medium duration sums are rising"
+when the latest normalized sum is more than 15% above the median of the earlier
+points; it stays silent until 4 weeks of normalized history (manifests that carry
+`ceiling_state`) exist. This replaces the raw-median `trunk-duration-trend.yml`.
 
 The earlier 0.5-second per-test budget and `duration_exempt` marker are retired.
 Collection enforces the quarantine marker contract (owner, issue and unexpired
