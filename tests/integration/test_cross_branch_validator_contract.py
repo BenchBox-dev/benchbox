@@ -54,11 +54,8 @@ def _minimal_schema_v2_bundle() -> dict:
             {
                 "id": f"Q{i}",
                 "ms": 100.0,
-                **(
-                    {"rows": 5, "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5}}
-                    if i == 1
-                    else {}
-                ),
+                "rows": 5,
+                "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5},
             }
             for i in range(1, 23)
         ],

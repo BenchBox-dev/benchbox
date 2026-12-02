@@ -168,7 +168,9 @@ class BenchmarkResultValidationMixin:
 
         engine = DatabaseValidationEngine()
         benchmark_id = self._validation_benchmark_id(benchmark_name)
-        return engine.validate_loaded_data(connection, benchmark_id, self.scale_factor)
+        return engine.validate_loaded_data(
+            connection, benchmark_id, self.scale_factor, datagen_backend=getattr(self, "datagen_backend", None)
+        )
 
     def _validation_benchmark_id(self, benchmark_name: Optional[str]) -> str:
         if benchmark_name:

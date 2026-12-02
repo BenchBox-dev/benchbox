@@ -36,11 +36,8 @@ def _minimal_bundle(
             {
                 "id": f"Q{i}",
                 "ms": 1.0,
-                **(
-                    {"rows": 5, "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5}}
-                    if i == 1
-                    else {}
-                ),
+                "rows": 5,
+                "row_count_validation": {"status": "PASSED", "expected": 5, "actual": 5},
             }
             for i in range(1, 23)
         ],
