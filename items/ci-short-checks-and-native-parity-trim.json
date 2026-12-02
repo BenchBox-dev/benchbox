@@ -3,6 +3,7 @@
     "short-checks contract-test step median falls per runner class (before/after with run IDs) with the same test count",
     "The filter replay over the last 35 develop commits lists every commit it would still trigger and none that changed generator output is missed",
     "native-datagen-parity and native-datagen-pin-parity have no rustup step; native-datagen-parity passes with two pytest processes instead of three",
+    "Churn check: native-datagen-parity trigger rate and runner-seconds over 10 PR runs after merge versus the 6/16 runs and 309-490 s sampled before, with run IDs",
     "PR merged"
   ],
   "context": "Superseding note 2026-12-02 (after the sequence review): the item description is authoritative. quality/fast-duration-ceiling.json may be lowered only by fast-tier-reallocate-phase1-slow-to-medium (by the removed seconds) and set only by fast-tier-ceiling-reset-schema2; it is never raised without the owner. Static source rules (the added-test usefulness lint step and the per-test slow/resource_heavy decorator guard) block on merge; their evidence is a look-back check over recent develop history instead of a report-only period. Earlier notes about a re-measure step, a collection-time normalizer or collection delta (F6, withdrawn), phase 2 (dropped), a required filled exemption registry, or a whole-tree usefulness allowlist are superseded.",
@@ -30,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "92ba05a847c1496d898ccb7959018476",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T17:07:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6cef2752e1c74e5aaff097e5ba2c2a30",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
