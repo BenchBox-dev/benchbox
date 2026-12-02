@@ -15,10 +15,13 @@ handling are in [nightly-t3.md](nightly-t3.md).
 ## What the gate checks
 
 `.github/workflows/nightly-v2.yml` (`perf` job) runs one DuckDB TPC-H SF=0.01 power phase
-(3 measured iterations after one warmup) and then:
+(3 measured iterations after one warmup) and then compares the result with the
+baseline for the runner's CPU model. At the time of this review there was one
+pooled baseline; per-model baselines now live in
+`_project/baselines/perf_smoke_duckdb_tpch_001/<cpu-model>.json`:
 
 ```
-benchbox compare _project/baselines/perf_smoke_duckdb_tpch_001.json <result> \
+benchbox compare _project/baselines/perf_smoke_duckdb_tpch_001/<cpu-model>.json <result> \
   --fail-on-regression 10% --min-regression-delta 7ms --min-aggregate-regression-delta 82ms
 ```
 
@@ -52,7 +55,8 @@ Exit code 1 means the gate fired; 0 means it passed.
 
 ```python
 import copy, json, subprocess
-base = json.load(open("_project/baselines/perf_smoke_duckdb_tpch_001.json"))
+BASELINE = "_project/baselines/perf_smoke_duckdb_tpch_001/<cpu-model>.json"
+base = json.load(open(BASELINE))
 
 def gate(mutate):
     doc = copy.deepcopy(base)
@@ -62,7 +66,7 @@ def gate(mutate):
     doc["summary"]["timing"].update(total_ms=round(total, 1), avg_ms=round(total / len(measured), 1))
     json.dump(doc, open("/tmp/current.json", "w"))
     return subprocess.run(
-        ["uv", "run", "--", "benchbox", "compare", "_project/baselines/perf_smoke_duckdb_tpch_001.json",
+        ["uv", "run", "--", "benchbox", "compare", BASELINE,
          "/tmp/current.json", "--fail-on-regression", "10%",
          "--min-regression-delta", "7ms", "--min-aggregate-regression-delta", "82ms"],
     ).returncode

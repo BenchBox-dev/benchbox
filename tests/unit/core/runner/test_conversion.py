@@ -121,6 +121,48 @@ def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
     assert captured["written"] is True
 
 
+def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists(monkeypatch, tmp_path):
+    source_file = tmp_path / "title.parquet"
+    source_file.write_text("parquet")
+    output_dir = tmp_path / "title_delta"
+    output_dir.mkdir()
+    manifest = ManifestV2(
+        benchmark="joinorder",
+        scale_factor=1.0,
+        tables={
+            "title": TableFormats(
+                formats={
+                    "delta": [ConvertedFileEntry(path="title_delta", size_bytes=0, row_count=3)],
+                    "parquet": [ConvertedFileEntry(path="title.parquet", size_bytes=7, row_count=3)],
+                }
+            )
+        },
+        format_preference=["delta", "parquet"],
+    )
+    sources: list[list[Path]] = []
+
+    class _RecordingConverter(_FakeConverter):
+        def convert(self, source_files, table_name, schema, options):
+            sources.append(list(source_files))
+            return super().convert(source_files, table_name, schema, options)
+
+    orchestrator = FormatConversionOrchestrator()
+    orchestrator._converters = {"delta": _RecordingConverter(output_dir)}
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(conv_module, "write_manifest", lambda *_args: None)
+
+    results = orchestrator.convert_benchmark_tables(
+        manifest_path=tmp_path / "_datagen_manifest.json",
+        output_dir=tmp_path,
+        target_format="delta",
+        schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        options=ConversionOptions(compression="snappy"),
+    )
+
+    assert "title" in results
+    assert sources == [[source_file]]
+
+
 def test_format_preference_moves_existing_format_to_position_zero(tmp_path):
     orchestrator = FormatConversionOrchestrator()
     manifest = _build_manifest_with_tbl()
@@ -191,3 +233,78 @@ def test_source_entries_are_ordered_numerically_by_chunk_index():
     ordered = [entry.path for entry in orchestrator._get_source_entries(manifest, "lineitem")]
 
     assert ordered == [f"lineitem.tbl.{index}" for index in range(1, 12)]
+
+
+@pytest.mark.parametrize("earlier_formats", [(), ("delta", "vortex")], ids=["parquet-only", "after-directory-formats"])
+def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch, tmp_path, earlier_formats):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    canonical_file = tmp_path / "title.parquet"
+    pq.write_table(pa.table({"id": list(range(10))}), canonical_file)
+    original_bytes = canonical_file.read_bytes()
+    manifest = ManifestV2(
+        benchmark="joinorder",
+        scale_factor=1.0,
+        tables={
+            "title": TableFormats(
+                formats={
+                    **{
+                        name: [ConvertedFileEntry(path=f"title_{name}", size_bytes=0, row_count=10)]
+                        for name in earlier_formats
+                    },
+                    "parquet": [
+                        ConvertedFileEntry(path="title.parquet", size_bytes=len(original_bytes), row_count=10),
+                    ],
+                }
+            )
+        },
+        format_preference=["parquet"],
+    )
+
+    orchestrator = FormatConversionOrchestrator()
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    wrote = {"called": False}
+    monkeypatch.setattr(conv_module, "write_manifest", lambda *_args: wrote.__setitem__("called", True))
+
+    results = orchestrator.convert_benchmark_tables(
+        manifest_path=tmp_path / "_datagen_manifest.json",
+        output_dir=tmp_path,
+        target_format="parquet",
+        schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        options=ConversionOptions(compression="snappy"),
+    )
+
+    assert results == {}
+    assert wrote["called"] is False
+    assert canonical_file.read_bytes() == original_bytes
+
+    with pytest.raises(RuntimeError, match="without delimited source files"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+            options=ConversionOptions(compression="snappy", partition_cols=["id"]),
+        )
+    assert canonical_file.read_bytes() == original_bytes
+
+    pq.write_table(pa.table({"id": list(range(4))}), canonical_file)
+    with pytest.raises(RuntimeError, match="row count mismatch"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+            options=ConversionOptions(compression="snappy"),
+        )
+
+    canonical_file.write_bytes(b"not-a-parquet-file")
+    with pytest.raises(RuntimeError, match="Failed to validate"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+            options=ConversionOptions(compression="snappy"),
+        )

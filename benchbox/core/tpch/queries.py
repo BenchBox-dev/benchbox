@@ -6,11 +6,13 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import atexit
+import re
 import threading
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
+from benchbox.utils.query_generation import QueryGeneratorHost
 from benchbox.utils.run_deadline import current_run_deadline, run_child
 from benchbox.utils.tpc_compilation import CompilationStatus, ensure_tpc_binaries
 
@@ -25,6 +27,54 @@ def reject_nonterminating_qgen_seed(seed: Optional[int], query_ids: Iterable[int
     if affected:
         names = ", ".join(f"Q{query_id}" for query_id in affected)
         raise ValueError(f"The TPC-H qgen does not terminate for seed {seed} on {names}; use a non-zero seed.")
+
+
+def _extract_rowcount(sql: str) -> Optional[int]:
+    if match := re.search(r"where\s+rownum\s*<=\s*(\d+)", sql, re.IGNORECASE):
+        return int(match.group(1))
+
+    if match := re.search(r"set\s+rowcount\s+(\d+)", sql, re.IGNORECASE):
+        return int(match.group(1))
+
+    if match := re.search(r"\bFIRST\s+(\d+)\b", sql, re.IGNORECASE):
+        return int(match.group(1))
+
+    return None
+
+
+def clean_qgen_sql(sql: str) -> str:
+    rowcount = _extract_rowcount(sql)
+
+    lines = []
+    for line in sql.split("\n"):
+        line = line.strip()
+        if line and not line.startswith("--") and line.lower() not in ("go", ""):
+            if line.lower().startswith("set rowcount") or line.lower().startswith("where rownum"):
+                continue
+            lines.append(line)
+
+    cleaned_sql = "\n".join(lines)
+
+    cleaned_sql = re.sub(
+        r"interval\s+'([^']+)'\s+(day|month|year)\s*\(\d+\)",
+        r"interval '\1' \2",
+        cleaned_sql,
+    )
+
+    cleaned_sql = re.sub(r"date\s+'([^']+)'\s*-\s*interval", r"date '\1' - interval", cleaned_sql)
+
+    cleaned_sql = re.sub(
+        r";\s*where\s+rownum\s*<=\s*-?\d+;?\s*$",
+        ";",
+        cleaned_sql,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+
+    if rowcount and rowcount > 0:
+        cleaned_sql = cleaned_sql.rstrip(";").rstrip()
+        cleaned_sql = f"{cleaned_sql}\nLIMIT {rowcount};"
+
+    return cleaned_sql
 
 
 class QGenBinary:
@@ -87,7 +137,7 @@ class QGenBinary:
             text=True,
             check=True,
         )
-        return self._clean_sql(result.stdout)
+        return clean_qgen_sql(result.stdout)
 
     def _find_qgen_or_fail(self) -> str:
         import logging
@@ -143,60 +193,18 @@ class QGenBinary:
 
         return templates_dir
 
-    def _extract_rowcount(self, sql: str) -> Optional[int]:
-        import re
 
-        if match := re.search(r"where\s+rownum\s*<=\s*(\d+)", sql, re.IGNORECASE):
-            return int(match.group(1))
+class TPCHQueries(QueryGeneratorHost):
+    @property
+    def qgen(self) -> Any:
+        return self.selected_query_generator()
 
-        if match := re.search(r"set\s+rowcount\s+(\d+)", sql, re.IGNORECASE):
-            return int(match.group(1))
+    def _build_query_generator(self, native: bool) -> Any:
+        if native:
+            from benchbox.core.tpch.native_qgen import NativeQGen
 
-        if match := re.search(r"\bFIRST\s+(\d+)\b", sql, re.IGNORECASE):
-            return int(match.group(1))
-
-        return None
-
-    def _clean_sql(self, sql: str) -> str:
-        import re
-
-        rowcount = self._extract_rowcount(sql)
-
-        lines = []
-        for line in sql.split("\n"):
-            line = line.strip()
-            if line and not line.startswith("--") and line.lower() not in ("go", ""):
-                if line.lower().startswith("set rowcount") or line.lower().startswith("where rownum"):
-                    continue
-                lines.append(line)
-
-        cleaned_sql = "\n".join(lines)
-
-        cleaned_sql = re.sub(
-            r"interval\s+'([^']+)'\s+(day|month|year)\s*\(\d+\)",
-            r"interval '\1' \2",
-            cleaned_sql,
-        )
-
-        cleaned_sql = re.sub(r"date\s+'([^']+)'\s*-\s*interval", r"date '\1' - interval", cleaned_sql)
-
-        cleaned_sql = re.sub(
-            r";\s*where\s+rownum\s*<=\s*-?\d+;?\s*$",
-            ";",
-            cleaned_sql,
-            flags=re.IGNORECASE | re.MULTILINE,
-        )
-
-        if rowcount and rowcount > 0:
-            cleaned_sql = cleaned_sql.rstrip(";").rstrip()
-            cleaned_sql = f"{cleaned_sql}\nLIMIT {rowcount};"
-
-        return cleaned_sql
-
-
-class TPCHQueries:
-    def __init__(self) -> None:
-        self.qgen = QGenBinary()
+            return NativeQGen()
+        return QGenBinary()
 
     def get_query(self, query_id: int, *, seed: Optional[int] = None, scale_factor: float = 1.0) -> str:
         if not isinstance(query_id, int):

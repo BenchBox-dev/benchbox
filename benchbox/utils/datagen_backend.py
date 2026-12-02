@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
@@ -29,7 +29,6 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
-    require_integer_scale: bool = False
     unsupported_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -40,6 +39,16 @@ class DatagenBackendSelection:
     source: Literal["default", "explicit"]
     mechanism: str | None = None
     backend_version: str | None = None
+
+
+@dataclass(frozen=True)
+class BoundDatagenBackend:
+    name: str | None = None
+    version: str | None = None
+
+    @property
+    def is_native(self) -> bool:
+        return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
 
 
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType({})
@@ -61,8 +70,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_extra="native-datagen",
             required_module="benchbox_datagen",
             required_package="benchbox-datagen",
-            min_scale_factor=1.0,
-            require_integer_scale=True,
+            min_scale_factor=0.01,
         ),
     }
 )
@@ -94,6 +102,17 @@ def manifest_backend_name(backend: str | None) -> str | None:
         return None
     normalized = str(backend).strip().lower()
     return NATIVE_BACKEND_NAME if normalized == "native" else normalized
+
+
+def resolve_bound_backend(target: Any = None, options: Mapping[str, Any] | None = None) -> BoundDatagenBackend:
+    bound = getattr(target, "datagen_binding", None)
+    if isinstance(bound, BoundDatagenBackend) and bound.name is not None:
+        return bound
+    option_values = options or {}
+    name = option_values.get("datagen_backend")
+    if name is None:
+        return BoundDatagenBackend()
+    return BoundDatagenBackend(str(name), option_values.get("datagen_backend_version"))
 
 
 def require_legacy_for_official(backend: str, *, official: bool) -> None:
@@ -148,12 +167,7 @@ def validate_native_scale(benchmark_key: str, scale_factor: float | None) -> Nat
         raise DatagenBackendError(
             f"Benchmark '{benchmark_key}' with --datagen-backend native requires "
             f"scale_factor >= {spec.min_scale_factor:g} (got {sf:g}). "
-            "Use --datagen-backend legacy for sub-scale generation."
-        )
-    if spec.require_integer_scale and not sf.is_integer():
-        raise DatagenBackendError(
-            f"Benchmark '{benchmark_key}' with --datagen-backend native requires an integer scale factor "
-            f"(got {sf:g}). Use --datagen-backend legacy for non-integer scales."
+            "Use --datagen-backend legacy."
         )
     return spec
 
@@ -282,6 +296,7 @@ __all__ = [
     "VALID_DATAGEN_BACKENDS",
     "DatagenBackend",
     "DatagenBackendError",
+    "BoundDatagenBackend",
     "DatagenBackendSelection",
     "NativeBackendSpec",
     "get_default_datagen_backend",
@@ -289,6 +304,7 @@ __all__ = [
     "manifest_backend_name",
     "normalize_datagen_backend",
     "resolve_backend_output_dir",
+    "resolve_bound_backend",
     "resolve_datagen_backend",
     "resolve_installed_package_version",
 ]

@@ -37,6 +37,8 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARRO
 
 
 class TPCHavocBenchmark(TPCHBenchmark):
+    DATA_SOURCE_BENCHMARK = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 1.0,

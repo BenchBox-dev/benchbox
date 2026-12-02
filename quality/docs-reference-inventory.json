@@ -2645,13 +2645,14 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "pattern": 7,
+    "extra": 1,
+    "pattern": 10,
     "unresolved": 8
    },
-   "occurrences": 15,
+   "occurrences": 20,
    "path": "tests/fixtures/medium_shard_durations.json",
    "rule": "test-sample-data",
-   "target_count": 15,
+   "target_count": 19,
    "targets": [
     {
      "kind": "unresolved",
@@ -2703,6 +2704,10 @@
     },
     {
      "kind": "pattern",
+     "target": "docs/internal/dev-loop-property-ledger.md]"
+    },
+    {
+     "kind": "pattern",
      "target": "docs/internal/pr-triage.md]"
     },
     {
@@ -2711,7 +2716,19 @@
     },
     {
      "kind": "pattern",
+     "target": "docs/notes/a.md]"
+    },
+    {
+     "kind": "pattern",
      "target": "docs/operations/key.pem]"
+    },
+    {
+     "kind": "pattern",
+     "target": "docs/publish-allowlist.txt]"
+    },
+    {
+     "kind": "extra",
+     "target": "quality/docs-ownership.json"
     }
    ]
   },
@@ -4004,6 +4021,22 @@
    ]
   },
   {
+   "disposition": "governance-stays",
+   "kinds": {
+    "unresolved": 1
+   },
+   "occurrences": 1,
+   "path": "tests/unit/test_removed_option_guard.py",
+   "rule": "doc-link-and-example-checkers",
+   "target_count": 1,
+   "targets": [
+    {
+     "kind": "unresolved",
+     "target": "docs/.github/workflows"
+    }
+   ]
+  },
+  {
    "disposition": "fixture-data",
    "kinds": {
     "unresolved": 1
@@ -4090,25 +4123,25 @@
    "contract-replaced": 1,
    "contract-tooling": 6,
    "fixture-data": 34,
-   "governance-stays": 11,
+   "governance-stays": 12,
    "historical-record": 118,
    "lock-test": 4,
    "prose-link-pinned": 11,
    "site-pipeline-cutover": 4,
    "wiring-updated": 35
   },
-  "files": 224,
+  "files": 225,
   "kinds": {
    "built-url": 29037,
    "dir": 163,
-   "extra": 41,
+   "extra": 42,
    "file": 1371,
    "generated": 3,
-   "pattern": 296,
+   "pattern": 300,
    "root": 202,
-   "unresolved": 2081
+   "unresolved": 2082
   },
-  "references": 33194,
+  "references": 33200,
   "unclassified": 0
  }
 }

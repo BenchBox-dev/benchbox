@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+
 TPCH_MIN_STREAMS: Mapping[float, int] = {
     1.0: 2,
     10.0: 3,
@@ -47,12 +49,19 @@ def full_spec_violations(
     streams: int | None,
     query_subset: Sequence[str] | None,
     refresh_functions: bool | None = None,
+    datagen_backend: str | None = None,
 ) -> list[str]:
     name = (benchmark or "").lower()
     if name not in FULL_SPEC_BENCHMARKS:
         return []
     label = _LABELS[name]
     violations: list[str] = []
+
+    if manifest_backend_name(datagen_backend) == NATIVE_BACKEND_NAME:
+        violations.append(
+            f"--datagen-backend native uses benchbox-datagen instead of the TPC-supplied {label} query generator; "
+            "pass --datagen-backend legacy for --official runs"
+        )
 
     if seed is None:
         violations.append("a --seed is required so the run is reproducible")
@@ -99,6 +108,7 @@ def require_full_spec(
     streams: int | None,
     query_subset: Sequence[str] | None,
     refresh_functions: bool | None = None,
+    datagen_backend: str | None = None,
 ) -> None:
     violations = full_spec_violations(
         benchmark,
@@ -108,11 +118,24 @@ def require_full_spec(
         streams=streams,
         query_subset=query_subset,
         refresh_functions=refresh_functions,
+        datagen_backend=datagen_backend,
     )
     if violations:
         label = _LABELS.get((benchmark or "").lower(), "TPC")
         details = "\n".join(f"  - {item}" for item in violations)
         raise ValueError(f"--official requires the full {label} specification; this run does not meet it:\n{details}")
+
+
+def require_official_datagen_backend(benchmark: str | None, datagen_backend: str | None) -> None:
+    name = (benchmark or "").lower()
+    if name not in FULL_SPEC_BENCHMARKS:
+        return
+    if manifest_backend_name(datagen_backend) == NATIVE_BACKEND_NAME:
+        label = _LABELS[name]
+        raise ValueError(
+            f"--official {label} runs cannot use --datagen-backend native because benchbox-datagen replaces the "
+            "TPC-supplied query generator; pass --datagen-backend legacy instead."
+        )
 
 
 def refresh_functions_enabled(config_options: Mapping[str, Any] | None, benchmark_instance: Any = None) -> bool:

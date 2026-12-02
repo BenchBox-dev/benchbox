@@ -10,7 +10,7 @@ from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import _build_phases_block, _build_query_results_section
 from benchbox.core.results.status import result_failed_query_count, result_non_clean_reason
-from benchbox.core.results.subscale_policy import result_gateway_routed
+from benchbox.core.results.subscale_policy import result_gateway_routed, result_native_query_generator
 
 
 def facts_for_result(result: Any) -> corpus_rule.Facts:
@@ -26,6 +26,7 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
     data = {
         "benchmark": {"id": benchmark, "scale_factor": getattr(result, "scale_factor", None)},
         "platform": {"gateway": {"routed": result_gateway_routed(result)}},
+        "config": {"query_generator": {"backend": "native"}} if result_native_query_generator(result) else {},
         "phases": phases,
         "summary": {"validation": getattr(result, "validation_status", None)},
         "queries": queries,
@@ -48,6 +49,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "phases": None if facts.phases is None else sorted(facts.phases),
             "streams": facts.streams,
             "gateway_routed": facts.gateway_routed,
+            "native_query_generator": facts.native_query_generator,
             "known_defect": facts.known_defect,
             "validation_failed": facts.validation_failed,
             "public_validation_refused": facts.public_validation_refused,
@@ -73,6 +75,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         phases=frozenset(str(phase) for phase in payload["phases"]),
         streams=payload.get("streams"),
         gateway_routed=bool(payload.get("gateway_routed")),
+        native_query_generator=bool(payload.get("native_query_generator")),
         known_defect=bool(payload.get("known_defect")),
         validation_failed=bool(payload.get("validation_failed")),
         public_validation_refused=bool(payload.get("public_validation_refused")),

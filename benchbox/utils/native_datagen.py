@@ -7,9 +7,11 @@ from typing import Any
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
     DatagenBackendError,
     manifest_backend_name,
     require_legacy_for_official,
+    resolve_bound_backend,
     validate_native_scale,
 )
 
@@ -85,14 +87,15 @@ def read_parquet_writer(path: Path) -> str:
     return value.decode("utf-8")
 
 
-class NativeDatagenMixin:
-    datagen_backend: str | None = None
-    datagen_backend_version: str | None = None
+class DatagenBackendBinding:
+    datagen_binding: BoundDatagenBackend | None = None
 
     @property
     def uses_native_datagen(self) -> bool:
-        return manifest_backend_name(self.datagen_backend) == NATIVE_BACKEND_NAME
+        return resolve_bound_backend(self).is_native
 
+
+class NativeDatagenMixin(DatagenBackendBinding):
     def require_native_compatible_options(self) -> None:
         if self.should_use_compression():
             raise DatagenBackendError(
@@ -106,11 +109,16 @@ class NativeDatagenMixin:
             )
 
 
+def _has_official_compliance(target: Any) -> bool:
+    compliance = getattr(target, "compliance_class", None)
+    return str(getattr(compliance, "value", compliance)) == "official"
+
+
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
     require_legacy_for_official(
         backend,
-        official=any(getattr(target, "compliance_class", None) == "official" for target in (benchmark, implementation)),
+        official=any(target is not None and _has_official_compliance(target) for target in (benchmark, implementation)),
     )
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
@@ -118,18 +126,19 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
             check_options = getattr(generator, "require_native_compatible_options", None)
             if callable(check_options):
                 check_options()
+    bound = BoundDatagenBackend(backend, version)
     for target in (benchmark, implementation):
         if target is None:
             continue
-        target.datagen_backend = backend
-        target.datagen_backend_version = version
-        generator = getattr(target, "data_generator", None)
-        if generator is not None:
-            generator.datagen_backend = backend
-            generator.datagen_backend_version = version
+        target.datagen_binding = bound
+        for component in ("data_generator", "query_manager"):
+            holder = getattr(target, component, None)
+            if holder is not None:
+                holder.datagen_binding = bound
 
 
 __all__ = [
+    "DatagenBackendBinding",
     "bind_datagen_backend",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",

@@ -13,9 +13,11 @@ BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
         ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0}),
-        ("tpcds", "0.1.0"): frozenset({1.0}),
+        ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0}),
     }
 )
+
+VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0"})
 
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
