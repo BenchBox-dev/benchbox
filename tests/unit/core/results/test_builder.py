@@ -69,7 +69,7 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
     from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
     builder = ResultBuilder(
-        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=10.0),
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=100.0),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
     builder.add_query_results(
@@ -108,7 +108,7 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
 
 
 @pytest.mark.parametrize(
-    ("scale_factor", "expected"), [(0.01, "NOT_VALIDATED"), (1.0, "NOT_VALIDATED"), (10.0, "NO_REFERENCE")]
+    ("scale_factor", "expected"), [(0.01, "NOT_VALIDATED"), (1.0, "NOT_VALIDATED"), (100.0, "NO_REFERENCE")]
 )
 def test_builder_records_no_reference_only_where_the_reference_data_records_none(scale_factor, expected):
     builder = ResultBuilder(

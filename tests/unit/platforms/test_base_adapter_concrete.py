@@ -582,7 +582,7 @@ class TestBuildQueryResultWithValidation:
     def test_unvalidated_result_is_labelled_and_not_passed(self, duckdb_adapter):
         from benchbox.core.validation.query_validation import QueryValidator
 
-        validation = QueryValidator().validate_query_result("tpch", "2", 42, 10.0)
+        validation = QueryValidator().validate_query_result("tpch", "2", 42, 100.0)
         result = duckdb_adapter._build_query_result_with_validation(
             query_id="Q1",
             execution_time=0.05,
