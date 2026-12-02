@@ -869,7 +869,7 @@
     ]
    },
    "qualification": {
-    "caller": "benchbox/core/tpcds/qualification/runner.py prepare",
+    "caller": "benchbox/core/tpcds/qualification/library.py render_statements",
     "parameters_file": "benchbox/core/tpcds/dataframe_queries/qualification_values.json",
     "parameters_sha256": "c6f15da0a0a67cc3f6e8d150ad1b67e4f01d83e98528d12e03f74a1afb7f0808",
     "scale_factor": 1.0,
@@ -970,7 +970,7 @@
      "calls": []
     },
     {
-     "file": "benchbox/core/tpcds/qualification/runner.py",
+     "file": "benchbox/core/tpcds/qualification/library.py",
      "role": "qualification calls omit dialect, so the netezza default applies",
      "anchors": [],
      "calls": [

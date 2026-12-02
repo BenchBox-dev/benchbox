@@ -31,8 +31,8 @@ def qualification_benchmark_id(benchmark_name: str) -> str:
 
 
 def _suffixed(identity: str) -> str:
-    path = Path(identity)
-    return str(path.with_name(f"{path.stem}{QUALIFICATION_DATABASE_SUFFIX}{path.suffix}"))
+    root, extension = os.path.splitext(identity)
+    return f"{root}{QUALIFICATION_DATABASE_SUFFIX}{extension}"
 
 
 def qualification_platform_config(platform_config: Mapping[str, Any] | None, benchmark_id: str) -> dict[str, Any]:

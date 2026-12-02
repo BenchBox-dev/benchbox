@@ -36,6 +36,7 @@ from benchbox.core.tpcds.qualification.classification import (
     rows_digest,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.dialect_utils import translate_sql_query, translate_sql_type
 
 _INPUTS = Path(__file__).with_name("inputs.json")
 _PARAMETERS = Path(__file__).parents[1] / "dataframe_queries" / "qualification_values.json"
@@ -523,13 +524,9 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
 
 
 def _comparison_type(declared: str, values: list[tuple[Any, ...]], index: int, dialect: str) -> str:
-    from benchbox._vendor.sqlglot import exp
-    from benchbox._vendor.sqlglot.errors import ParseError
-
-    try:
-        return exp.DataType.build(declared, dialect=dialect).sql(dialect="duckdb")
-    except ParseError:
-        return infer_result_type(row[index] for row in values if index < len(row))
+    return translate_sql_type(declared, "duckdb", dialect) or infer_result_type(
+        row[index] for row in values if index < len(row)
+    )
 
 
 def evaluate_statement(
@@ -543,14 +540,9 @@ def evaluate_statement(
     dialect: str = "duckdb",
 ) -> dict[str, Any]:
     if dialect != "duckdb":
-        from benchbox._vendor import sqlglot
-        from benchbox.utils.dialect_utils import resolve_sql_dialect
-
-        resolved_dialect = resolve_sql_dialect(dialect)
-        sql = sqlglot.parse_one(sql, read=resolved_dialect).sql(dialect="duckdb")
+        sql = translate_sql_query(sql, "duckdb", source_dialect=dialect, identify=False, strict=True)
         columns = [
-            (name, _comparison_type(kind, reference, index, resolved_dialect))
-            for index, (name, kind) in enumerate(columns)
+            (name, _comparison_type(kind, reference, index, dialect)) for index, (name, kind) in enumerate(columns)
         ]
     types = [kind for _, kind in columns]
     sides = ("sql", "dataframe") if candidate is not None else ("sql",)

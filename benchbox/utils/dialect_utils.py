@@ -433,6 +433,17 @@ def expand_multi_statement_queries(queries: Mapping[Any, Any], source_dialect: s
     return expanded
 
 
+def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) -> str | None:
+    from benchbox._vendor.sqlglot import exp
+    from benchbox._vendor.sqlglot.errors import ParseError
+
+    try:
+        built = exp.DataType.build(type_sql, dialect=resolve_sql_dialect(source_dialect))
+    except ParseError:
+        return None
+    return built.sql(dialect=resolve_sql_dialect(target_dialect))
+
+
 STATEMENT_SEPARATOR = ";\n"
 
 
