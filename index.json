@@ -55726,10 +55726,15 @@
       "title": "Stop test_no_benchmark_bypasses_translation_without_an_allowlisted_reason hitting the 60s timeout in CI"
     },
     "test-usefulness-static-rule": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T23:04:53Z",
+        "generation": "2314f83f261b4521a30d0f6c982a9c98",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Block assertion-free and tautological tests among the test functions a pull request adds"
     },
     "testing-approach-correctness-gates": {
