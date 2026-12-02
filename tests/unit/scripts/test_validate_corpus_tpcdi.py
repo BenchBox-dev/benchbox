@@ -57,14 +57,16 @@ def test_a_complete_bundle_is_rankable_only_when_the_status_is_open(monkeypatch:
     assert validator.lane_reasons(payload) == {corpus_rule.LANE_OWN: None}
 
 
-def test_a_single_platform_tpcdi_cohort_is_a_documented_shallow_cohort_without_a_sidecar() -> None:
+def test_every_shallow_tpcdi_cohort_is_documented_without_a_sidecar() -> None:
     validator = _validator()
     one = {("tpcdi", "3.0"): {"duckdb"}}
     two = {("tpcdi", "3.0"): {"duckdb", "datafusion"}}
+    deep = {("tpcdi", "3.0"): {"duckdb", "datafusion", "polars"}}
     other = {("tpch", "3.0"): {"duckdb"}}
 
     assert validator.documented_shallow_cohorts([], one) == one
-    assert validator.documented_shallow_cohorts([], two) == {}
+    assert validator.documented_shallow_cohorts([], two) == two
+    assert validator.documented_shallow_cohorts([], deep) == {}
     assert validator.documented_shallow_cohorts([], other) == {}
 
 

@@ -913,7 +913,7 @@ def documented_shallow_cohorts(
 ) -> dict[CohortKey, set[str]]:
     shallow = shallow_cohorts(cohorts)
     documented: dict[CohortKey, set[str]] = {
-        key: platforms for key, platforms in shallow.items() if key[0] == TPCDI_BENCHMARK_ID and len(platforms) == 1
+        key: platforms for key, platforms in shallow.items() if key[0] == TPCDI_BENCHMARK_ID
     }
     for bundle in bundles:
         if not sidecar_known_defects(bundle):

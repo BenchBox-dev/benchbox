@@ -46,6 +46,7 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
     UnpseudonymizedPublicValueError,
@@ -235,7 +236,7 @@ def _tpcdi_audit(bundle_data: dict[str, Any]) -> dict[str, Any] | None:
 def _anonymize_keeping_audit_role(bundle_data: dict[str, Any], anonymizer: AnonymizationManager) -> dict[str, Any]:
     audit = _tpcdi_audit(bundle_data)
     role = audit.get("engine") if audit is not None else None
-    if not isinstance(role, str):
+    if audit is None or role not in corpus_rule.TPCDI_AUDIT_ROLES:
         return anonymizer.anonymize_result_payload(bundle_data)
     audit_without_role = {key: value for key, value in audit.items() if key != "engine"}
     benchmark = {

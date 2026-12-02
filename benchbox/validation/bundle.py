@@ -457,7 +457,6 @@ PUBLIC_ADMITTED_VALIDATION_STATUSES = frozenset({PUBLIC_CLEAN_VALIDATION_STATUS,
 PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES = PUBLIC_ADMITTED_VALIDATION_STATUSES | frozenset({"partial", "not_run"})
 PUBLIC_NON_CLEAN_TRANSLATION_STATUSES = {"fallback", "failed"}
 TPCDI_BENCHMARK_ID = "tpcdi"
-TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 
 
 def _load_subscale_policy_module():
@@ -1381,7 +1380,7 @@ def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
     if not _corpus_rule.tpcdi_open():
-        vr.error(TPCDI_BUNDLE_REFUSAL)
+        vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 
 
 def _tpcdi_evidence_refusal(facts: Any) -> bool:

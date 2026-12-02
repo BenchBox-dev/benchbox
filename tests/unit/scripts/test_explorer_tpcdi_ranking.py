@@ -96,3 +96,11 @@ def test_an_engine_key_anywhere_else_is_still_refused() -> None:
     other["benchmark"]["tpcdi"]["audit"]["tests"][0]["engine"] = "sut"
     with pytest.raises(PrivacyRejectionError):
         _public_bundle_data(Path("bundle.json"), other, AnonymizationManager.for_public_only_bundles())
+
+
+def test_an_audit_engine_that_is_not_a_known_role_is_refused() -> None:
+    payload = complete_payload()
+    payload["benchmark"]["tpcdi"]["audit"]["engine"] = "my-private-engine"
+
+    with pytest.raises(PrivacyRejectionError):
+        _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())

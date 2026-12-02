@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from benchbox.core.results.corpus_rule import TPCDI_RESULT_LABEL
+from benchbox.core.results.corpus_rule import TPCDI_AUDIT_ROLE_SUT, TPCDI_RESULT_LABEL
 from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
 from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT
 from benchbox.core.tpcdi.metric import compute_metric
@@ -91,7 +91,7 @@ def build_tpcdi_evidence(
         },
         "etl": _etl_evidence(),
         "audit": {
-            "engine": "sut",
+            "engine": TPCDI_AUDIT_ROLE_SUT,
             "sql_sha256": outcome.appendix_sha256,
             "substitutions": list(outcome.pre_steps),
             "approved_modifications": [],
