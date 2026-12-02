@@ -57441,10 +57441,10 @@
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
       "claim": {
-        "expires_at": "2026-12-02T14:23:45Z",
-        "generation": "ed5a4c4e892f4e078a038c48a09d2533",
+        "expires_at": "2026-12-03T02:08:36Z",
+        "generation": "e5b6d0e583a842ef8829ea4effb9cf68",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
       },
       "needs": [
         "tpcdi-metric-and-result-block-20261121"
