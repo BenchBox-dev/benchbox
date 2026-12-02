@@ -92,6 +92,14 @@ class TestFullSpecViolations:
     def test_tpch_missing_power_phase_refused(self):
         assert any("power" in item for item in _tpch(phases=("load", "throughput")))
 
+    def test_tpch_maintenance_phase_refused(self):
+        violations = _tpch(phases=(*TPCH_PHASES, "maintenance"))
+
+        assert any("no separate maintenance phase" in item for item in violations)
+
+    def test_tpch_without_maintenance_has_no_maintenance_violation(self):
+        assert not any("maintenance" in item for item in _tpch())
+
     def test_tpcds_missing_maintenance_phase_refused(self):
         assert any("maintenance" in item for item in _tpcds(phases=("load", "power", "throughput")))
 

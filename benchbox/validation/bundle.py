@@ -28,6 +28,7 @@ def _load_schema_policy_helpers():
             supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
+            two_run_field_problem,
         )
 
         return (
@@ -38,6 +39,7 @@ def _load_schema_policy_helpers():
             supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
+            two_run_field_problem,
         )
     except ImportError:
         pass
@@ -56,6 +58,7 @@ def _load_schema_policy_helpers():
         module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
+        module.two_run_field_problem,
     )
 
 
@@ -67,6 +70,7 @@ def _load_schema_policy_helpers():
     supports_qualification_receipt,
     supports_run_timeout_marker,
     supports_stream_checks,
+    two_run_field_problem,
 ) = _load_schema_policy_helpers()
 
 
@@ -1309,6 +1313,9 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    two_run_problem = two_run_field_problem(data, version)
+    if two_run_problem:
+        vr.error(two_run_problem)
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
@@ -2944,9 +2951,53 @@ def _validate_throughput_stream_coverage(
         )
 
 
+def _refresh_sets_of_run(power: Any, throughput: Any) -> set[int]:
+    sets: set[int] = set()
+    first_set = power.get("refresh_first_set") if isinstance(power, dict) else None
+    if isinstance(first_set, int) and not isinstance(first_set, bool):
+        sets.add(first_set)
+    refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, dict) else None
+    pairs = refresh_stream.get("pairs") if isinstance(refresh_stream, dict) else None
+    for pair in pairs if isinstance(pairs, list) else []:
+        update_set = pair.get("update_set") if isinstance(pair, dict) else None
+        if isinstance(update_set, int) and not isinstance(update_set, bool):
+            sets.add(update_set)
+    return sets
+
+
+def _validate_tpch_second_run(phases: dict[str, Any], vr: ValidationResult) -> None:
+    second_power = phases.get("power_test_2")
+    second_throughput = phases.get("throughput_test_2")
+    if second_power is None and second_throughput is None:
+        return
+    if not isinstance(second_power, dict) or not isinstance(second_throughput, dict):
+        vr.error("phases.power_test_2 and phases.throughput_test_2 must be recorded together")
+        return
+    first_power = phases.get("power_test")
+    first_throughput = phases.get("throughput_test")
+    if not isinstance(first_power, dict) or not isinstance(first_throughput, dict):
+        vr.error("phases.power_test_2 and phases.throughput_test_2 require the first run's phases")
+        return
+    first_streams = first_throughput.get("stream_results")
+    second_streams = second_throughput.get("stream_results")
+    if (
+        isinstance(first_streams, list)
+        and isinstance(second_streams, list)
+        and len(first_streams) != len(second_streams)
+    ):
+        vr.error(f"throughput_test_2 ran {len(second_streams)} streams but throughput_test ran {len(first_streams)}")
+    first_sets = _refresh_sets_of_run(first_power, first_throughput)
+    second_sets = _refresh_sets_of_run(second_power, second_throughput)
+    if first_sets and second_sets and min(second_sets) <= max(first_sets):
+        vr.error("power_test_2 and throughput_test_2 must use refresh sets that follow the first run")
+
+
 def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) -> None:
     phases = data.get("phases")
     if not isinstance(phases, dict):
+        return
+    if _bundle_benchmark_id(data) == "tpch":
+        _validate_tpch_second_run(phases, vr)
         return
     second_throughput = phases.get("throughput_test_2")
     second_maintenance = phases.get("maintenance_test_2")
@@ -3024,6 +3075,11 @@ def throughput_stream_defects(data: dict[str, Any]) -> list[str]:
 COMBINED_THROUGHPUT_NOT_CLEAN = "combined_throughput_not_clean"
 COMBINED_REFRESH_NOT_CLEAN = "combined_refresh_not_clean"
 _COMBINED_THROUGHPUT_PHASES = {"tpch": ("throughput_test",), "tpcds": ("throughput_test", "throughput_test_2")}
+_TPCH_RUN_PHASES = (("power_test", "throughput_test"), ("power_test_2", "throughput_test_2"))
+
+
+def _tpch_second_run_recorded(phases: dict[str, Any]) -> bool:
+    return any(name in phases for name in _TPCH_RUN_PHASES[1])
 
 
 def _configured_streams(data: dict[str, Any]) -> int | None:
@@ -3048,8 +3104,8 @@ def _combined_throughput_block_clean(block: Any, configured: int | None) -> bool
     return not block.get("errors") and not block.get("outstanding_work")
 
 
-def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
-    power = phases.get("power_test")
+def _tpch_run_refresh_clean(phases: dict[str, Any], power_name: str, throughput_name: str) -> bool:
+    power = phases.get(power_name)
     functions = power.get("refresh_functions") if isinstance(power, dict) else None
     if (
         not isinstance(functions, list)
@@ -3057,7 +3113,7 @@ def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
         or not all(isinstance(function, dict) and function.get("status") == "SUCCESS" for function in functions)
     ):
         return False
-    throughput = phases.get("throughput_test")
+    throughput = phases.get(throughput_name)
     refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, dict) else None
     if not isinstance(refresh_stream, dict) or refresh_stream.get("status") != "COMPLETED":
         return False
@@ -3067,6 +3123,11 @@ def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
         and bool(pairs)
         and all(isinstance(pair, dict) and pair.get("status") == "SUCCESS" for pair in pairs)
     )
+
+
+def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
+    runs = _TPCH_RUN_PHASES if _tpch_second_run_recorded(phases) else _TPCH_RUN_PHASES[:1]
+    return all(_tpch_run_refresh_clean(phases, power_name, throughput_name) for power_name, throughput_name in runs)
 
 
 def _tpcds_maintenance_clean(phases: dict[str, Any]) -> bool:
@@ -3092,6 +3153,8 @@ def combined_evidence_defects(data: dict[str, Any]) -> list[str]:
         phases = {}
     configured = _configured_streams(data)
     defects: list[str] = []
+    if benchmark_id == "tpch" and _tpch_second_run_recorded(phases):
+        phase_names = _TPCH_RUN_PHASES[0][1:] + _TPCH_RUN_PHASES[1][1:]
     if not all(_combined_throughput_block_clean(phases.get(name), configured) for name in phase_names) or (
         throughput_stream_defects(data)
     ):

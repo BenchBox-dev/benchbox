@@ -29,6 +29,17 @@
         "To replay an official run, run without --official and pass --seed with the recorded seed.",
         "Non-official runs keep their seeds and query parameters."
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-H runs perform the two performance runs the specification requires (Run 1 and Run 2, each a power test then a throughput test) and report the run with the lower QphH@Size, recorded as summary.tpc_metrics.reported_run; the result schema is now 2.9.",
+      "details": [
+        "Run 2 is stored as phases.power_test_2 and phases.throughput_test_2; its query rows carry run: 2 and its throughput streams are numbered S+1 to 2S.",
+        "The power and throughput lanes, Power@Size and Throughput@Size come from the reported run.",
+        "SQL and DataFrame official runs both perform Run 2; non-official TPC-H runs are unchanged.",
+        "An official TPC-H run that requests the maintenance phase is refused, because TPC-H has no separate maintenance phase."
+      ]
     }
   ]
 }

@@ -37,6 +37,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_run_timeout_marker,
     supports_stream_checks,
+    supports_two_run_tpch,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -282,6 +283,7 @@ def _query_schema() -> dict[str, Any]:
             "result_bytes": _nullable(_NON_NEGATIVE_INT),
             "platform_timing": _nullable(_platform_timing_schema()),
             "row_count_validation": _nullable(_row_count_validation_schema()),
+            "run": {"const": 2},
         },
     )
 
@@ -422,6 +424,20 @@ def _version_gates() -> list[dict[str, Any]]:
             {
                 "if": _version_in(without_qualification),
                 "then": _forbid_keys(("qualification",), under="validation"),
+            }
+        )
+    without_two_run = _versions_where(lambda v: not supports_two_run_tpch(v))
+    if without_two_run:
+        gates.append(
+            {
+                "if": _version_in(without_two_run),
+                "then": {
+                    "properties": {
+                        "queries": {"items": _forbid_keys(("run",))},
+                        "phases": _forbid_keys(("power_test_2",)),
+                        "summary": _forbid_keys(("reported_run",), under="tpc_metrics"),
+                    }
+                },
             }
         )
     without_timeout_marker = _versions_where(lambda v: not supports_run_timeout_marker(v))
@@ -566,7 +582,10 @@ def build_result_bundle_schema() -> dict[str, Any]:
     properties["run"] = _run_schema(validator)
     properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {})
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
-    properties["summary"] = _object(validator.SUMMARY_REQUIRED, {})
+    properties["summary"] = _object(
+        validator.SUMMARY_REQUIRED,
+        {"tpc_metrics": _object((), {"reported_run": {"enum": [1, 2]}})},
+    )
     properties["queries"] = {"type": "array", "items": _query_schema()}
     properties["environment"] = _environment_schema()
     properties["execution"] = _execution_schema()

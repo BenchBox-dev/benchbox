@@ -113,6 +113,12 @@ def full_spec_violations(
             "(--benchmark-option tpch_refresh_functions=true)"
         )
 
+    if name == "tpch" and "maintenance" in phase_set:
+        violations.append(
+            "TPC-H has no separate maintenance phase; its refresh functions run inside the power and "
+            "throughput tests (remove maintenance from --phases)"
+        )
+
     for key, required in OFFICIAL_POWER_OPTIONS.items():
         value = (power_options or {}).get(key)
         if value is not None and int(value) != required:

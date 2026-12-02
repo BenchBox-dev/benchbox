@@ -16,7 +16,12 @@ from benchbox.core.plan_capture_phase import (
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.platform_timing import throughput_stream_context
-from benchbox.core.throughput.result import ThroughputResult, ThroughputStreamResult, throughput_stream_ids
+from benchbox.core.throughput.result import (
+    ThroughputResult,
+    ThroughputStreamResult,
+    throughput_stream_ids,
+    throughput_stream_numbering,
+)
 from benchbox.core.throughput.runner import (
     StreamRunner,
     clear_query_in_flight,
@@ -66,6 +71,8 @@ class TPCHThroughputTestConfig:
     refresh_functions: bool = False
     refresh_first_set: int = 1
     official: bool = False
+    first_stream_id: int = 1
+    run: int = 1
 
 
 TPCHThroughputStreamResult = ThroughputStreamResult
@@ -113,6 +120,11 @@ def _stream_permutation(stream_id: int, query_subset: Optional[list[str]]) -> li
     if unknown:
         raise ValueError(f"Invalid TPC-H query ids in query_subset: {unknown} (expected 1-22)")
     return [query_id for query_id in permutation if query_id in wanted]
+
+
+def _logical_stream_id(config: "TPCHThroughputTestConfig", stream_id: int) -> int:
+    first_stream_id = config.first_stream_id if isinstance(config.first_stream_id, int) else 1
+    return stream_id - first_stream_id + 1
 
 
 @dataclass
@@ -173,6 +185,7 @@ class TPCHThroughputTest:
             streams_executed=0,
             streams_successful=0,
             query_throughput=0.0,
+            stream_numbering=throughput_stream_numbering(config.first_stream_id),
         )
         refresh_temp_directory = None
 
@@ -493,13 +506,14 @@ class TPCHThroughputTest:
     def _pregenerate_stream_queries(self, config: TPCHThroughputTestConfig) -> dict[int, list[Any]]:
 
         def _generate_one_stream(stream_id: int) -> tuple[int, list[Any]]:
-            seed = config.base_seed + stream_id
-            query_permutation = _stream_permutation(stream_id, config.query_subset)
+            logical_id = _logical_stream_id(config, stream_id)
+            seed = config.base_seed + logical_id
+            query_permutation = _stream_permutation(logical_id, config.query_subset)
             sql_list: list[Any] = []
             for position, query_id in enumerate(query_permutation):
-                stream_seed = _derive_query_seed(seed, stream_id, position, official=config.official)
+                stream_seed = _derive_query_seed(seed, logical_id, position, official=config.official)
                 try:
-                    sql_list.append(self._get_stream_query(query_id, stream_seed, stream_id, config.scale_factor))
+                    sql_list.append(self._get_stream_query(query_id, stream_seed, logical_id, config.scale_factor))
                 except Exception as exc:
                     sql_list.append(exc)
             return stream_id, sql_list
@@ -512,7 +526,7 @@ class TPCHThroughputTest:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures: list[concurrent.futures.Future[tuple[int, list[Any]]]] = [
                 executor.submit(contextvars.copy_context().run, _generate_one_stream, sid)
-                for sid in throughput_stream_ids(config.num_streams)
+                for sid in throughput_stream_ids(config.num_streams, config.first_stream_id)
             ]
             for future in concurrent.futures.as_completed(futures):
                 stream_id, sql_list = future.result()
@@ -589,6 +603,8 @@ class TPCHThroughputTest:
     def _execute_stream_body(
         self, stream_id: int, seed: int, config: TPCHThroughputTestConfig
     ) -> TPCHThroughputStreamResult:
+        logical_id = _logical_stream_id(config, stream_id)
+        seed = config.base_seed + logical_id
         start_time = mono_time()
 
         stream_result = TPCHThroughputStreamResult(
@@ -610,7 +626,7 @@ class TPCHThroughputTest:
             stream_result.start_time = mono_time()
             stream_result.start_wall_time = datetime.now().isoformat()
 
-            query_permutation = _stream_permutation(stream_id, config.query_subset)
+            query_permutation = _stream_permutation(logical_id, config.query_subset)
 
             if config.verbose:
                 self.logger.info(f"Stream {stream_id} using TPC-H permutation: {query_permutation}")
@@ -641,7 +657,7 @@ class TPCHThroughputTest:
                 }
 
                 try:
-                    query_text = self._resolve_query_text(pregenerated, position, stream_id, seed, query_id, config)
+                    query_text = self._resolve_query_text(pregenerated, position, logical_id, seed, query_id, config)
 
                     label = f"Stream_{stream_id}_Position_{position + 1}_Query_{query_id}"
                     try:
@@ -649,7 +665,7 @@ class TPCHThroughputTest:
                             connection.set_query_context(
                                 query_id,
                                 generation=QueryGeneration(
-                                    seed=_derive_query_seed(seed, stream_id, position, official=config.official)
+                                    seed=_derive_query_seed(seed, logical_id, position, official=config.official)
                                 ),
                             )
                         set_data_refreshed_context(config.refresh_functions)
@@ -751,6 +767,10 @@ class TPCHThroughputTest:
 
         return all(
             stream_result.queries_executed
-            == len(_stream_permutation(stream_result.stream_id, result.config.query_subset))
+            == len(
+                _stream_permutation(
+                    _logical_stream_id(result.config, stream_result.stream_id), result.config.query_subset
+                )
+            )
             for stream_result in result.stream_results
         )

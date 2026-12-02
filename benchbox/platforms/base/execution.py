@@ -64,10 +64,15 @@ _COMBINED_BASE_SEQUENCE = ("power", "throughput", "maintenance")
 
 
 def _combined_phase_plan(
-    combined: Any, requested_phases: set[str], *, spec_order: bool
+    combined: Any, requested_phases: set[str], *, spec_order: bool, official: bool = False
 ) -> list[tuple[str, int | None]]:
     spec_sequence = tuple(getattr(combined, "spec_sequence", ()) or ())
-    if spec_order and spec_sequence and set(spec_sequence) <= requested_phases:
+    official_sequence = tuple(getattr(combined, "official_sequence", ()) or ())
+    if official and official_sequence and set(official_sequence) <= requested_phases:
+        spec_sequence = official_sequence
+    elif spec_sequence and not (spec_order and set(spec_sequence) <= requested_phases):
+        spec_sequence = ()
+    if spec_order and spec_sequence:
         counts: dict[str, int] = {}
         plan: list[tuple[str, int | None]] = []
         for phase_key in spec_sequence:
@@ -75,6 +80,37 @@ def _combined_phase_plan(
             plan.append((phase_key, counts[phase_key]))
         return plan
     return [(phase_key, None) for phase_key in _COMBINED_BASE_SEQUENCE if phase_key in requested_phases]
+
+
+def _official_combined_plan(combined: Any, run_config: dict, requested_phases: set[str], *, spec_order: bool) -> bool:
+    official_sequence = tuple(getattr(combined, "official_sequence", ()) or ())
+    if not (spec_order and official_sequence and run_config.get("official")):
+        return False
+    if (run_config.get("options") or {}).get("requested_phases") and "maintenance" in requested_phases:
+        raise ValueError(
+            f"Official {combined.label} runs have no separate maintenance phase; "
+            "refresh functions run inside the power and throughput tests"
+        )
+    return set(official_sequence) <= requested_phases
+
+
+def _tpch_run_refresh_first_set(run_config: dict, benchmark: Any, run_number: int) -> int:
+    first_set = run_config.get("tpch_refresh_first_set", getattr(benchmark, "tpch_refresh_first_set", 1))
+    return first_set + (run_number - 1) * (requested_stream_count(run_config) + 1)
+
+
+def _round_phase_config(run_config: dict, benchmark: Any, phase_round: int, official_plan: bool) -> dict:
+    phase_config = {**run_config, "_phase_round": phase_round}
+    if official_plan:
+        phase_config["_tpch_run"] = phase_round
+    if official_plan and phase_round > 1:
+        phase_config["tpch_refresh_first_set"] = _tpch_run_refresh_first_set(run_config, benchmark, phase_round)
+    return phase_config
+
+
+def _phase_waits_for_throughput(phase_key: str, phase_round: int | None, official_plan: bool) -> bool:
+    later_round = bool(phase_round and phase_round > 1)
+    return phase_key == "maintenance" or (later_round and (phase_key == "throughput" or official_plan))
 
 
 def _refresh_window(run_config: dict, benchmark: Any) -> tuple[int, int]:
@@ -413,6 +449,7 @@ class TestDriversMixin:
 
         try:
             scale_factor = run_config.get("scale_factor", 1.0)
+            tpch_run = run_config.get("_tpch_run", 1)
             num_streams = requested_stream_count(run_config)
             verbose = run_config.get("verbose", False)
 
@@ -473,6 +510,8 @@ class TestDriversMixin:
                     "tpch_refresh_first_set", getattr(benchmark, "tpch_refresh_first_set", 1)
                 ),
                 official=bool(run_config.get("official")),
+                first_stream_id=throughput_round_stream_ids(num_streams, tpch_run).start,
+                run=tpch_run,
                 **_throughput_config_options(run_config),
             )
             console.print(f"[dim]{_describe_stream_timeout(cfg, run_config)}[/dim]")
@@ -511,6 +550,9 @@ class TestDriversMixin:
                     query_results.append(platform_result)
 
             query_results.extend(timed_out_query_rows(throughput_test_result))
+            if tpch_run == 2:
+                for row in query_results:
+                    row["run"] = 2
             return query_results
 
         except Exception as e:
@@ -524,6 +566,7 @@ class TestDriversMixin:
                     "rows_returned": 0,
                     "error": str(e),
                     "test_type": "throughput",
+                    **({"run": 2} if run_config.get("_tpch_run", 1) == 2 else {}),
                 }
             ]
 
@@ -941,10 +984,12 @@ class TestDriversMixin:
             "throughput": ("Throughput Test", combined.throughput_method),
             "maintenance": ("Maintenance Test", combined.maintenance_method),
         }
-        plan = _combined_phase_plan(combined, requested_phases, spec_order=not skip_maintenance)
+        official_plan = _official_combined_plan(combined, run_config, requested_phases, spec_order=not skip_maintenance)
+        plan = _combined_phase_plan(combined, requested_phases, spec_order=not skip_maintenance, official=official_plan)
         result_attrs = {
             "throughput": "_last_throughput_test_result",
             "maintenance": "_last_maintenance_test_result",
+            **({"power": "_last_power_test_result"} if official_plan else {}),
         }
         recorded: dict[tuple[str, int], Any] = {}
         data_refreshed = False
@@ -955,7 +1000,7 @@ class TestDriversMixin:
             phase_config = run_config
             if phase_round is not None:
                 phase_label = f"{phase_label} {phase_round}"
-                phase_config = {**run_config, "_phase_round": phase_round}
+                phase_config = _round_phase_config(run_config, benchmark, phase_round, official_plan)
             if data_refreshed:
                 phase_config = {**phase_config, "_data_refreshed": True}
             if phase_key == "maintenance" and skip_maintenance:
@@ -977,7 +1022,7 @@ class TestDriversMixin:
                     }
                 )
                 continue
-            gated = phase_key == "maintenance" or (phase_key == "throughput" and bool(phase_round and phase_round > 1))
+            gated = _phase_waits_for_throughput(phase_key, phase_round, official_plan)
             if gated:
                 prior = [
                     recorded[key] for key in sorted(recorded) if key[0] == "throughput" and recorded[key] is not None
@@ -990,7 +1035,7 @@ class TestDriversMixin:
                     check_phase_boundary(None),
                 )
                 if not boundary.proceed:
-                    phase_name = "Maintenance Test" if phase_key == "maintenance" else "Throughput Test"
+                    phase_name = labels[phase_key][0]
                     refusal = f"{phase_name} refused: {boundary.reason}"
                     console.print(f"[red]❌ {refusal}[/red]")
                     all_results.append(
@@ -1003,6 +1048,7 @@ class TestDriversMixin:
                             "test_type": phase_key,
                             "contained": True,
                             "outstanding_stream_ids": list(boundary.outstanding_stream_ids),
+                            **({"run": 2} if official_plan and phase_round == 2 else {}),
                         }
                     )
                     continue
@@ -1023,6 +1069,10 @@ class TestDriversMixin:
             self._second_maintenance_test_result = recorded.get(("maintenance", 2))
             self._last_throughput_test_result = recorded.get(("throughput", 1))
             self._last_maintenance_test_result = recorded.get(("maintenance", 1))
+            self._second_power_test_result = recorded.get(
+                ("power", 2), getattr(self, "_second_power_test_result", None)
+            )
+            self._last_power_test_result = recorded.get(("power", 1), getattr(self, "_last_power_test_result", None))
         return all_results
 
     def _get_runtime_platform_version(self, connection: Any | None) -> str | None:

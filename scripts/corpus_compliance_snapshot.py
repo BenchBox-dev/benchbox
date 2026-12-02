@@ -360,11 +360,11 @@ def _final_iteration_queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]
         except (TypeError, ValueError):
             return 0
 
-    by_type: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    by_type: dict[tuple[str, int], list[Mapping[str, Any]]] = defaultdict(list)
     for query in data.get("queries") or []:
         if isinstance(query, Mapping) and query.get("run_type", "measurement" if legacy else None) == "measurement":
             if iteration(query) > 0:
-                by_type[str(query.get("test_type") or "power").lower()].append(query)
+                by_type[(str(query.get("test_type") or "power").lower(), corpus_rule.row_run(query))].append(query)
     return [
         query
         for queries in by_type.values()
@@ -394,11 +394,12 @@ def _median_nodes(nodes: list[Any]) -> Any:
 
 def _median_data(runs: list[Mapping[str, Any]]) -> dict[str, Any]:
     merged = _median_nodes([{key: value for key, value in run.items() if key != "queries"} for run in runs])
-    peers: dict[tuple[str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    peers: dict[tuple[str, int, str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for run in runs:
         for query in _final_iteration_queries(run):
             test_type = str(query.get("test_type") or "power").lower()
-            peers[(test_type, str(query.get("stream")), str(query.get("id", query.get("query_id"))))].append(query)
+            key = (test_type, corpus_rule.row_run(query), str(query.get("stream")))
+            peers[(*key, str(query.get("id", query.get("query_id"))))].append(query)
     queries = []
     for members in peers.values():
         query = dict(members[0])
