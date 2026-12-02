@@ -18632,7 +18632,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "68f78a1db25e54898f7b920e505985d8078a3e12",
+      "integration_head": "467ef7ef8f423e89b6c7abd834d0a4cfa5975e88",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -18998,6 +18998,21 @@
             "tpcdi-validator-admission-and-results-database-20261121"
           ],
           "seq": 5
+        },
+        {
+          "at": "2026-12-02T23:19:09Z",
+          "changed_files": [
+            "tests/unit/scripts/test_validate_corpus_tpcdi.py",
+            "tests/unit/scripts/test_validate_submission.py"
+          ],
+          "head": "467ef7ef8f423e89b6c7abd834d0a4cfa5975e88",
+          "kind": "fix",
+          "op_id": "b65785806ac143a6ba4db9d03e3af35c",
+          "previous_head": "68f78a1db25e54898f7b920e505985d8078a3e12",
+          "requires_acceptance": [
+            "tpcdi-validator-admission-and-results-database-20261121"
+          ],
+          "seq": 6
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
