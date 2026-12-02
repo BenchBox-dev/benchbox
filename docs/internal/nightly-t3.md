@@ -109,8 +109,13 @@ test is compared as a shared test, its PR time against the baseline time of the
 old ID. Tests merged by other pull requests since the last baseline refresh are
 present in base, so they are never charged to this PR. Added tests take their
 time from the PR JUnit; an added ID with no JUnit record is listed and charged
-0 s (a paired new ID with no JUnit record is listed the same way). Added-test time above 0.5 normalized seconds per ID enters the effective
-sum of the ratio rule, so a large added test can block through that rule.
+0 s. A test measured in the PR JUnit that is in neither the baseline, the base
+IDs nor the head IDs (for example collected only in the measuring environment)
+is charged like an added test and listed separately as measured but not in the
+collected head IDs; base IDs absent from the baseline stay uncharged because
+they belong to other PRs. A paired new ID with no JUnit record is listed like an
+added ID without one. Added-test time above 0.5 normalized seconds per ID enters
+the effective sum of the ratio rule, so a large added test can block through that rule.
 
 Two report-only rules cover added tests and never change the job outcome: the
 per-test bucket (an added fast test over 1.0 normalized seconds would block;
@@ -127,10 +132,12 @@ this run's normalized time for base IDs absent from the baseline (tests other PR
 merged since the refresh, measured because they are also in head); base IDs
 absent from the baseline and not measured count 0 s and are reported by count.
 The summary shows the three parts separately.
-While that total is over the effective ceiling, a PR whose net added seconds (the
-net above) are greater than zero would block; the ceiling never blocks a PR that
-adds no net fast time, and a PR with no added tests passes. The report and step
-summary show the tier total, the effective ceiling, the over flag and the net.
+A PR would block when its net added seconds (the net above) are greater than zero
+and the tier total plus that net exceeds the effective ceiling, which covers a
+tier that is already over and a PR that crosses the ceiling itself. The ceiling
+never blocks a PR whose net is zero or negative, and a PR with no added tests
+passes. The report and step summary show the tier total, the tier total plus the
+net, the effective ceiling, the over flag and the net.
 The refresh also uses the ceiling. Baseline seconds are
 normalized to a reference runner speed, and each refresh picks that reference as
 the median calibration of its source runs. The ceiling file records the reference

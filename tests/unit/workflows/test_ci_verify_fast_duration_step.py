@@ -88,6 +88,15 @@ def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_each_id_list_
     assert "fast and not (slow or stress or resource_heavy or live_integration)" in base_run
     checkout = next(step for step in steps if "checkout" in step.get("uses", ""))
     assert checkout["with"]["fetch-depth"] == 2
+    code_test = jobs["code-test"]["steps"]
+
+    def setup(job_steps: list[dict[str, Any]], action: str) -> dict[str, Any]:
+        return next(step for step in job_steps if action in step.get("uses", ""))
+
+    for action in ("setup-python", "setup-java"):
+        assert setup(steps, action)["uses"] == setup(code_test, action)["uses"]
+        assert setup(steps, action)["with"] == setup(code_test, action)["with"]
+    assert names.index("Set up Java") < base_collect
 
 
 def test_the_core_aggregate_expects_the_collect_job_exactly_when_the_fast_suite_runs() -> None:

@@ -880,13 +880,30 @@ def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ..
     return baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr), ceiling_seconds=ceiling)
 
 
-def test_under_the_ceiling_a_large_net_addition_is_not_blocked_by_the_ceiling() -> None:
-    report = ceiling_case(5000.0, {"tests/new.py::test_big": 20.0})
+def test_a_pull_request_that_crosses_the_ceiling_would_block() -> None:
+    report = ceiling_case(1010.0, {"tests/new.py::test_big": 20.0})
 
     assert report["tier_total_seconds"] == pytest.approx(1000.0)
     assert report["over_ceiling"] is False
+    assert report["tier_after_seconds"] == pytest.approx(1020.0)
+    assert report["ratio_rule_fired"] is False
+    assert report["ceiling_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_a_pull_request_that_stays_under_the_ceiling_passes() -> None:
+    report = ceiling_case(1030.0, {"tests/new.py::test_big": 20.0})
+
     assert report["ceiling_rule_fired"] is False
     assert report["verdict"] == "pass"
+
+
+def test_a_non_positive_net_never_trips_the_ceiling() -> None:
+    removed = ("tests/test_sample.py::test_0000",)
+
+    for ceiling in (10.0, 500.0, 5000.0):
+        assert ceiling_case(ceiling, {})["ceiling_rule_fired"] is False
+        assert ceiling_case(ceiling, {}, removed=removed)["ceiling_rule_fired"] is False
 
 
 def test_over_the_ceiling_a_pull_request_adding_nothing_passes() -> None:
@@ -1036,3 +1053,39 @@ def test_base_ids_missing_from_the_baseline_and_not_measured_count_zero_and_are_
     assert report["tier_measured_seconds"] == 0.0
     assert report["tier_unmeasured_count"] == 2
     assert "not measured" in baseline.verify_markdown(report | {"speed_factor": 1.0, "collection_max_seconds": None})
+
+
+def test_a_measured_test_missing_from_the_collected_ids_is_charged_like_an_added_test() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
+    pr = {
+        "tests/a.py::test_keep": 1000.0,
+        "tests/other.py::test_merged_elsewhere": 700.0,
+        "tests/env.py::test_only_measured": 5000.0,
+    }
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
+
+    assert report["uncollected_measured_count"] == 1
+    assert report["uncollected_measured"] == ["tests/env.py::test_only_measured"]
+    assert report["added_test_count"] == 1
+    assert report["added_seconds"] == pytest.approx(5000.0)
+    assert report["new_test_excess_seconds"] == pytest.approx(4999.5)
+    assert report["bucket_would_block"] is True
+    assert report["net_budget_would_block"] is True
+    assert report["verdict"] == "would-block"
+    text = baseline.verify_markdown(report | {"speed_factor": 1.0, "collection_max_seconds": None})
+    assert "measured but not in the collected head ids" in text
+    assert "tests/env.py::test_only_measured" in text
+
+
+def test_base_ids_absent_from_the_baseline_are_not_reported_as_uncollected() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
+    pr = {**baseline_tests, "tests/other.py::test_merged_elsewhere": 700.0}
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
+
+    assert report["uncollected_measured_count"] == 0
+    assert report["added_test_count"] == 0
+    assert report["verdict"] == "pass"

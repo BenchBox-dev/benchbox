@@ -1059,6 +1059,12 @@ def split_added_removed(
     )
 
 
+def uncollected_measured_ids(
+    baseline_tests: dict[str, float], pr_tests: dict[str, float], base_ids: set[str], head_ids: set[str]
+) -> list[str]:
+    return sorted(set(pr_tests) - set(baseline_tests) - base_ids - head_ids)
+
+
 def added_test_report(
     baseline_tests: dict[str, float],
     pr_tests: dict[str, float],
@@ -1069,6 +1075,8 @@ def added_test_report(
     warn_seconds: float,
     net_budget_seconds: float,
 ) -> dict[str, object]:
+    uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids)
+    head_ids = head_ids | set(uncollected)
     added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
@@ -1087,6 +1095,9 @@ def added_test_report(
     budget_would_block = net > net_budget_seconds
     return {
         "added_test_count": len(added),
+        "uncollected_measured_count": len(uncollected),
+        "uncollected_measured": uncollected[:VERIFY_LISTED_ID_LIMIT],
+        "uncollected_measured_seconds": float(sum(pr_tests[nodeid] for nodeid in uncollected)),
         "removed_test_count": len(removed),
         "moved_test_count": len(pairs),
         "added_seconds": added_total,
@@ -1120,7 +1131,8 @@ def verify_durations(
     new_test_allowance: float = VERIFY_NEW_TEST_ALLOWANCE_SECONDS,
     ceiling_seconds: float | None = None,
 ) -> dict[str, object]:
-    added, _removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests))
+    charged_head_ids = head_ids | set(uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids))
+    added, _removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
     moved_pairs = [(new, old) for new, old in pairs if new in pr_tests and old in baseline_tests]
@@ -1154,7 +1166,8 @@ def verify_durations(
     tier_unmeasured = [nodeid for nodeid in unrecorded if not (nodeid in head_ids and nodeid in pr_tests)]
     tier_total = tier_baseline + tier_measured
     over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
-    ceiling_blocks = over_ceiling and float(added_report["net_added_seconds"]) > 0
+    net_added = float(added_report["net_added_seconds"])
+    ceiling_blocks = ceiling_seconds is not None and net_added > 0 and tier_total + net_added > ceiling_seconds
     return {
         "verdict": "would-block" if slower or ceiling_blocks else ("pass" if ratio is not None else "neutral"),
         **(
@@ -1183,6 +1196,7 @@ def verify_durations(
         "tier_unmeasured_count": len(tier_unmeasured),
         "ceiling_seconds": ceiling_seconds,
         "over_ceiling": over_ceiling,
+        "tier_after_seconds": tier_total + net_added,
         "ceiling_rule_fired": ceiling_blocks,
         **added_report,
     }
@@ -1346,9 +1360,10 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         "metric)."
     )
     lines.append(
-        f"While the tier total is over the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s, a pull request "
-        f"{verb.lower()} when it adds net fast time (net added {float(report['net_added_seconds']):+.2f} s); the "
-        "ceiling never blocks a pull request that adds no net fast time."
+        f"A pull request {verb.lower()} when it adds net fast time (net added "
+        f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
+        f"({fmt(report['tier_after_seconds'], '.1f')} s) exceeds the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s; "
+        "the ceiling never blocks a pull request that adds no net fast time."
     )
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")
@@ -1385,6 +1400,14 @@ def added_markdown(report: dict[str, object]) -> list[str]:
     if slowest:
         lines += ["", "Slowest added tests:", ""]
         lines += [f"- `{item['id']}` {seconds(item['seconds'])}" for item in slowest]
+    if report.get("uncollected_measured_count"):
+        lines += [
+            "",
+            f"{report['uncollected_measured_count']} test(s) measured but not in the collected head ids are charged "
+            f"like added tests ({seconds(report['uncollected_measured_seconds'])}):",
+            "",
+        ]
+        lines += [f"- `{nodeid}`" for nodeid in report["uncollected_measured"]]
     if report["added_without_junit_count"]:
         lines += [
             "",
@@ -1420,7 +1443,7 @@ def verify_command(args: argparse.Namespace) -> int:
             reasons = []
             if report.get("ceiling_rule_fired"):
                 reasons.append(
-                    f"fast tier {float(report['tier_total_seconds']):.1f} s is over the ceiling "
+                    f"fast tier {float(report['tier_total_seconds']):.1f} s plus the PR's net would exceed the ceiling "
                     f"{float(report['ceiling_seconds']):.1f} s and the PR adds {float(report['net_added_seconds']):+.1f} s"
                 )
             if report.get("ratio_rule_fired"):
