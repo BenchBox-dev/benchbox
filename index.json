@@ -31291,6 +31291,15 @@
       "status": "open",
       "title": "TPC-DI port M2: Prospect.csv batches 1-3 byte-identical to DIGen"
     },
+    "datagen-lib-tpcdi-m3-customermgmt": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-tpcdi-m2-prospect"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI port M3: CustomerMgmt.xml, Customer.txt and Account.txt batches 1-3 byte-identical to DIGen"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [
