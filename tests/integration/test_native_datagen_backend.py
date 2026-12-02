@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -16,12 +18,15 @@ else:
 duckdb = pytest.importorskip("duckdb", reason="DuckDB not installed")
 
 from benchbox import TPCDS, TPCH
+from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.tpch.refresh import generate_refresh_update_sets
 from benchbox.core.validation.engines import DataValidationEngine
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
 pytestmark = [
     pytest.mark.integration,
@@ -29,8 +34,25 @@ pytestmark = [
     pytest.mark.data_generation,
 ]
 
-TPCH_PARITY_SCALES = (0.01, 0.1, 1.0)
+LARGEST_LOCAL_SCALE = 1.0
+REFRESH_PARITY_SCALES = (0.01, 1.0)
 CHUNK = 1 << 22
+
+
+def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
+    override = os.environ.get("BENCHBOX_NATIVE_PARITY_SCALES", "").strip()
+    if not override:
+        return default
+    return tuple(float(value) for value in override.split(",") if value.strip())
+
+
+TPCH_SCALES = _parity_scales(TPCH_PARITY_SCALES)
+TPCDS_SCALES = _parity_scales(TPCDS_PARITY_SCALES)
+
+
+def _require_runner_for_large_scale(scale: float) -> None:
+    if scale > LARGEST_LOCAL_SCALE and os.environ.get("GITHUB_ACTIONS") != "true":
+        pytest.skip(f"SF {scale:g} parity runs only on CI runners")
 
 
 def _sha256(path: Path) -> str:
@@ -71,64 +93,58 @@ def _row_counts(manifest: dict) -> dict[str, int]:
     return {table: sum(entry["row_count"] for entry in entries) for table, entries in _manifest_files(manifest).items()}
 
 
-@pytest.mark.tpch
-@pytest.mark.parametrize("scale", TPCH_PARITY_SCALES)
-def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tmp_path: Path, scale: float) -> None:
-    legacy_dir = tmp_path / "legacy"
-    native_dir = tmp_path / "native"
-    _generate(TPCH, scale, legacy_dir, native=False)
-    _generate(TPCH, scale, native_dir, native=True)
+@dataclass
+class ParityPair:
+    legacy: object
+    native: object
+    legacy_dir: Path
+    native_dir: Path
+    scale: float
+    _parquet: dict = field(default_factory=dict)
 
-    legacy_manifest = _manifest(legacy_dir)
-    native_manifest = _manifest(native_dir)
-    assert "generator_backend" not in legacy_manifest
-    assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
-    assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
-    assert _table_hashes(native_dir, native_manifest) == _table_hashes(legacy_dir, legacy_manifest)
-
-
-@pytest.mark.tpch
-@pytest.mark.parametrize("scale", TPCH_PARITY_SCALES)
-def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(tmp_path: Path, scale: float) -> None:
-    legacy_dir = tmp_path / "legacy"
-    _generate(TPCH, scale, legacy_dir, native=False)
-    expected = {
-        table: _sha256(legacy_dir / entries[0]["path"])
-        for table, entries in _manifest_files(_manifest(legacy_dir)).items()
-    }
-    for threads in (1, None):
-        generation = write_native_tables("tpch", scale, tmp_path / f"threads-{threads}", threads=threads)
-        assert {table: _sha256(file.path) for table, file in generation.files.items()} == expected
+    def parquet(self) -> tuple[dict, dict]:
+        if not self._parquet:
+            schemas = get_table_schemas_from_benchmark(self.legacy)
+            orchestrator = FormatConversionOrchestrator()
+            options = ConversionOptions(compression="zstd")
+            for label, directory in (("legacy", self.legacy_dir), ("native", self.native_dir)):
+                self._parquet[label] = orchestrator.convert_benchmark_tables(
+                    directory / "_datagen_manifest.json", directory, "parquet", schemas, options
+                )
+        return self._parquet["legacy"], self._parquet["native"]
 
 
-@pytest.mark.tpch
-@pytest.mark.parametrize("scale", TPCH_PARITY_SCALES)
-def test_tpch_native_parquet_values_match_legacy_converter_both_directions(tmp_path: Path, scale: float) -> None:
-    legacy = _generate(TPCH, scale, tmp_path / "legacy", native=False)
-    _generate(TPCH, scale, tmp_path / "native", native=True)
-    schemas = get_table_schemas_from_benchmark(legacy)
-    orchestrator = FormatConversionOrchestrator()
-    options = ConversionOptions(compression="zstd")
-    legacy_results = orchestrator.convert_benchmark_tables(
-        tmp_path / "legacy" / "_datagen_manifest.json", tmp_path / "legacy", "parquet", schemas, options
-    )
-    native_results = orchestrator.convert_benchmark_tables(
-        tmp_path / "native" / "_datagen_manifest.json", tmp_path / "native", "parquet", schemas, options
-    )
+def _build_pair(cls, scale: float, tmp_path_factory: pytest.TempPathFactory) -> tuple[ParityPair, Path]:
+    _require_runner_for_large_scale(scale)
+    root = tmp_path_factory.mktemp(f"{cls.__name__.lower()}-{scale:g}")
+    legacy_dir = root / "legacy"
+    native_dir = root / "native"
+    legacy = _generate(cls, scale, legacy_dir, native=False)
+    native = _generate(cls, scale, native_dir, native=True)
+    return ParityPair(legacy, native, legacy_dir, native_dir, scale), root
 
-    native_manifest = _manifest(tmp_path / "native")
-    assert native_manifest["parquet_writer"] == "benchbox-datagen-0"
-    assert native_manifest["parquet_row_group_size"] == 122_880
-    assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert sorted(native_results) == sorted(legacy_results)
 
+@pytest.fixture(scope="module", params=TPCH_SCALES, ids=lambda scale: f"sf{scale:g}")
+def tpch_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
+    pair, root = _build_pair(TPCH, request.param, tmp_path_factory)
+    yield pair
+    shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture(scope="module", params=TPCDS_SCALES, ids=lambda scale: f"sf{scale:g}")
+def tpcds_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
+    pair, root = _build_pair(TPCDS, request.param, tmp_path_factory)
+    yield pair
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def _assert_parquet_values_match(legacy_results: dict, native_results: dict, tables: list[str]) -> None:
     connection = duckdb.connect()
     try:
-        for table, legacy_result in legacy_results.items():
-            legacy_file = str(legacy_result.output_files[0])
+        for table in tables:
+            legacy_file = str(legacy_results[table].output_files[0])
             native_file = str(native_results[table].output_files[0])
-            assert native_results[table].row_count == legacy_result.row_count
+            assert native_results[table].row_count == legacy_results[table].row_count, table
             legacy_schema = [(field.name, str(field.type)) for field in pq.read_schema(legacy_file)]
             native_schema = [(field.name, str(field.type)) for field in pq.read_schema(native_file)]
             assert native_schema == legacy_schema, table
@@ -143,15 +159,71 @@ def test_tpch_native_parquet_values_match_legacy_converter_both_directions(tmp_p
         connection.close()
 
 
-@pytest.mark.tpcds
-def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tmp_path: Path) -> None:
-    legacy_dir = tmp_path / "legacy"
-    native_dir = tmp_path / "native"
-    _generate(TPCDS, 1.0, legacy_dir, native=False)
-    _generate(TPCDS, 1.0, native_dir, native=True)
+@pytest.mark.tpch
+def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tpch_pair: ParityPair) -> None:
+    legacy_manifest = _manifest(tpch_pair.legacy_dir)
+    native_manifest = _manifest(tpch_pair.native_dir)
+    assert "generator_backend" not in legacy_manifest
+    assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
+    assert _table_hashes(tpch_pair.native_dir, native_manifest) == _table_hashes(tpch_pair.legacy_dir, legacy_manifest)
 
-    legacy_manifest = _manifest(legacy_dir)
-    native_manifest = _manifest(native_dir)
+
+@pytest.mark.tpch
+def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(
+    tpch_pair: ParityPair, tmp_path: Path
+) -> None:
+    expected = {
+        table: _sha256(tpch_pair.legacy_dir / entries[0]["path"])
+        for table, entries in _manifest_files(_manifest(tpch_pair.legacy_dir)).items()
+    }
+    for threads in (1, None):
+        generation = write_native_tables("tpch", tpch_pair.scale, tmp_path / f"threads-{threads}", threads=threads)
+        assert {table: _sha256(file.path) for table, file in generation.files.items()} == expected
+        shutil.rmtree(tmp_path / f"threads-{threads}")
+
+
+@pytest.mark.tpch
+def test_tpch_native_parquet_values_match_legacy_converter_both_directions(tpch_pair: ParityPair) -> None:
+    legacy_results, native_results = tpch_pair.parquet()
+    native_manifest = _manifest(tpch_pair.native_dir)
+    assert native_manifest["parquet_writer"] == "benchbox-datagen-0"
+    assert native_manifest["parquet_row_group_size"] == 122_880
+    assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert sorted(native_results) == sorted(legacy_results)
+    _assert_parquet_values_match(legacy_results, native_results, sorted(legacy_results))
+
+
+@pytest.mark.tpch
+def test_tpch_native_query_result_digests_match_legacy(tpch_pair: ParityPair) -> None:
+    legacy_results, native_results = tpch_pair.parquet()
+    digests = []
+    for results in (legacy_results, native_results):
+        connection = duckdb.connect()
+        try:
+            for table, result in results.items():
+                connection.execute(f"CREATE VIEW \"{table}\" AS SELECT * FROM read_parquet('{result.output_files[0]}')")
+            per_query = {}
+            for query_id in range(1, 23):
+                sql = tpch_pair.legacy.get_query(query_id, seed=1, scale_factor=tpch_pair.scale, dialect="duckdb")
+                rows = None
+                for statement in (part.strip() for part in sql.split(";")):
+                    if statement:
+                        cursor = connection.execute(statement)
+                        if cursor.description is not None:
+                            rows = cursor.fetchall()
+                per_query[query_id] = compute_result_digest(rows or [])
+            digests.append(per_query)
+        finally:
+            connection.close()
+    assert digests[1] == digests[0]
+
+
+@pytest.mark.tpcds
+def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair: ParityPair) -> None:
+    legacy_manifest = _manifest(tpcds_pair.legacy_dir)
+    native_manifest = _manifest(tpcds_pair.native_dir)
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
@@ -163,7 +235,7 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tmp_path: P
     assert native_manifest["excluded_tables"] == ["dbgen_version"]
     assert native_manifest["table_count"] == 24
     assert native_manifest["row_counts_source"] == "measured"
-    validation = DataValidationEngine().validate_generated_data(native_dir / "_datagen_manifest.json")
+    validation = DataValidationEngine().validate_generated_data(tpcds_pair.native_dir / "_datagen_manifest.json")
     assert validation.errors == []
 
     legacy_files = _manifest_files(legacy_manifest)
@@ -172,19 +244,35 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tmp_path: P
         legacy_rows = sum(entry["row_count"] for entry in legacy_files[table])
         native_rows = sum(entry["row_count"] for entry in native_files[table])
         assert native_rows == legacy_rows, table
-        legacy_hash = _sha256(legacy_dir / legacy_files[table][0]["path"])
-        native_hash = _sha256(native_dir / native_files[table][0]["path"])
+        legacy_hash = _sha256(tpcds_pair.legacy_dir / legacy_files[table][0]["path"])
+        native_hash = _sha256(tpcds_pair.native_dir / native_files[table][0]["path"])
         assert native_hash == legacy_hash, table
 
-    native_benchmark = TPCDS(scale_factor=1.0, output_dir=native_dir)
-    results = FormatConversionOrchestrator().convert_benchmark_tables(
-        native_dir / "_datagen_manifest.json",
-        native_dir,
-        "parquet",
-        get_table_schemas_from_benchmark(native_benchmark),
-        ConversionOptions(compression="snappy"),
+
+@pytest.mark.tpcds
+def test_tpcds_native_parquet_values_match_legacy_converter_both_directions(tpcds_pair: ParityPair) -> None:
+    legacy_results, native_results = tpcds_pair.parquet()
+    native_manifest = _manifest(tpcds_pair.native_dir)
+    assert native_manifest["parquet_writer"] == "benchbox-datagen-0"
+    native_tables = sorted(native_manifest["tables"])
+    assert len(native_tables) == 24
+    assert set(native_tables) <= set(native_results)
+    _assert_parquet_values_match(legacy_results, native_results, native_tables)
+    assert {table: native_results[table].row_count for table in native_tables} == _row_counts(native_manifest)
+
+
+@pytest.mark.tpch
+@pytest.mark.parametrize("scale", REFRESH_PARITY_SCALES, ids=lambda scale: f"sf{scale:g}")
+def test_tpch_native_refresh_matches_dbgen_update_files(tmp_path: Path, scale: float) -> None:
+    sets = 2
+    legacy = generate_refresh_update_sets(scale, 1, sets, tmp_path / "legacy")
+    native = generate_refresh_update_sets(
+        scale, 1, sets, tmp_path / "native", backend=BoundDatagenBackend("native", benchbox_datagen.__version__)
     )
-    assert {table: result.row_count for table, result in results.items()} == {
-        table: sum(entry["row_count"] for entry in entries) for table, entries in native_files.items()
-    }
-    assert _manifest(native_dir)["parquet_writer"] == "benchbox-datagen-0"
+    assert sorted(native) == sorted(legacy) == [1, 2]
+    for set_id in legacy:
+        for attribute in ("orders_path", "lineitem_path", "delete_path"):
+            legacy_path = getattr(legacy[set_id], attribute)
+            native_path = getattr(native[set_id], attribute)
+            assert native_path.name == legacy_path.name
+            assert _sha256(native_path) == _sha256(legacy_path), native_path.name

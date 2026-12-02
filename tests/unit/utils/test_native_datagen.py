@@ -70,10 +70,8 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
 ) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 1"):
-        write_native_tables("tpcds", 0.1, tmp_path)
-    with pytest.raises(DatagenBackendError, match="integer scale factor"):
-        write_native_tables("tpcds", 1.5, tmp_path)
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+        write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
         write_native_tables("ssb", 1.0, tmp_path)
     assert calls == []
@@ -179,14 +177,14 @@ def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
     assert manifest["tables"]["item"]["formats"]["tbl"][0]["row_count"] == 18_000
 
 
-def test_tpcds_native_subscale_is_an_error_not_a_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_tpcds_native_subscale_generates_through_the_library(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     generator = TPCDSDataGenerator(scale_factor=0.1, output_dir=tmp_path, force_regenerate=True)
     generator.datagen_binding = BoundDatagenBackend("native", None)
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 1"):
-        generator.generate()
-    assert calls == []
+    generator.generate()
+    assert [call["benchmark"] for call in calls] == ["tpcds"]
+    assert sorted(path.name for path in tmp_path.glob("*.dat")) == ["item.dat", "store.dat"]
 
 
 def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> None:
@@ -268,6 +266,14 @@ def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi(
     }
     sources = project.get("tool", {}).get("uv", {}).get("sources", {})
     assert "benchbox-datagen" not in sources
+
+
+def test_tpcds_native_subscales_are_registered_as_byte_identical() -> None:
+    from benchbox.utils.datagen_version import is_byte_identical_source_data
+
+    for scale in (0.01, 0.05, 0.1, 0.25, 0.5, 1.0):
+        assert is_byte_identical_source_data("tpcds", backend_version="0.1.0", scale_factor=scale)
+    assert not is_byte_identical_source_data("tpcds", backend_version="0.1.0", scale_factor=2.0)
 
 
 def test_native_parquet_runs_need_native_written_data_while_delimited_data_is_shared() -> None:
@@ -436,3 +442,11 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
     assert manifest["table_count"] == len(TPCDS_ROWS)
     errors = DataValidationEngine().validate_generated_data(tmp_path / "_datagen_manifest.json").errors
     assert not any("dbgen_version" in error for error in errors)
+
+
+def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> None:
+    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
+
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.1.0")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.1.0")]

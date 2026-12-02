@@ -223,6 +223,13 @@ def test_the_orchestrator_returns_the_timed_out_result_not_a_failed_one(monkeypa
     assert result.validation_details["timeout"]["phase"] == "load"
 
 
+def _has_exited(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+
+
 def test_a_run_that_ignores_the_stop_request_is_ended_with_a_marked_partial_result(tmp_path) -> None:
     completed = subprocess.run(
         [sys.executable, "-c", HARD_STOP_SCRIPT, str(tmp_path)],
@@ -243,7 +250,7 @@ def test_a_run_that_ignores_the_stop_request_is_ended_with_a_marked_partial_resu
     untracked = int((tmp_path / "untracked.pid").read_text(encoding="utf-8"))
     gone = threading.Event()
     for _ in range(100):
-        if not psutil.pid_exists(untracked) or psutil.Process(untracked).status() == psutil.STATUS_ZOMBIE:
+        if _has_exited(untracked):
             gone.set()
             break
         gone.wait(0.1)

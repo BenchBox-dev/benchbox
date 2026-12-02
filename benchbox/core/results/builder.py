@@ -459,6 +459,7 @@ class ResultBuilder:
                 normalize_benchmark_id(self._benchmark.name), self._benchmark.scale_factor
             ),
             failed_queries=len(failed_queries),
+            validation=self._validation_details,
         )
         from benchbox.core.validation.stream_checks import stream_checks_record
 

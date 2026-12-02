@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from benchbox.core.dataframe.query_validation import validate_dataframe_query_results
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.registry import LoadOutcome, get_registry
 from benchbox.core.validation.query_validation import QueryValidator
@@ -32,8 +33,8 @@ def _payload(benchmark: str = "ssb", scale: float = 0.01) -> dict:
 
 
 @pytest.mark.parametrize("benchmark_id", references.REFERENCE_BENCHMARKS)
-def test_every_benchmark_has_references_at_the_small_standard_scales(benchmark_id: str) -> None:
-    assert {0.01, 0.1, 1.0} <= set(references.reference_scales(benchmark_id))
+def test_every_benchmark_has_references_at_the_ranked_standard_scales(benchmark_id: str) -> None:
+    assert {0.01, 0.1, 1.0, 10.0} <= set(references.reference_scales(benchmark_id))
 
 
 @pytest.mark.parametrize(("benchmark_id", "scale"), ALL_REFERENCES)
@@ -53,7 +54,7 @@ def test_every_reference_lists_every_query_on_every_stream_with_provenance(bench
     assert provenance["generated_on"]
 
 
-@pytest.mark.parametrize("scale", [1.0])
+@pytest.mark.parametrize("scale", [1.0, 10.0])
 def test_tpc_streams_cover_the_minimum_stream_counts(scale: float) -> None:
     assert set(references.load_row_count_reference("tpch", scale).streams) >= {0, 1, 2}
     assert set(references.load_row_count_reference("tpcds", scale).streams) >= {0, 1, 2, 3}
@@ -188,3 +189,62 @@ def test_loader_refuses_a_reference_with_no_data_stamp(tmp_path, monkeypatch) ->
 def test_no_reference_carries_a_parameter_sensitivity_list(benchmark_id: str, scale: float) -> None:
     assert "parameter_sensitive_query_ids" not in _payload(benchmark_id, scale)
     assert not hasattr(references.load_row_count_reference(benchmark_id, scale), "parameter_sensitive_query_ids")
+
+
+def test_scale_ten_ssb_reference_records_fixed_query_agreement() -> None:
+    reference = references.load_row_count_reference("ssb", 10.0)
+    assert reference.integrity is None
+    assert set(reference.streams) == {0}
+    assert len(reference.streams[0].row_counts) == 13
+    agreement = reference.provenance["agreement"]
+    assert agreement["result"] == "identical"
+    assert set(agreement["engines"]) == {"duckdb", "datafusion"}
+    assert agreement["queries_per_stream"] == 13
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
+def test_scale_ten_integrity_records_draws_and_agreement(benchmark_id: str) -> None:
+    reference = references.load_row_count_reference(benchmark_id, 10.0)
+    sample = reference.integrity.sample
+    assert reference.integrity.draws >= 256
+    assert sample["agreement"]["result"] == "identical"
+    assert sample["agreement"]["draws"] >= references.MIN_AGREEMENT_DRAWS
+    assert set(sample["engines"]) == {"duckdb", "datafusion"}
+    assert sample["data_stamp"] == reference.provenance["generator"]["data_stamp"]
+    if benchmark_id == "tpcds":
+        assert {group["path"] for group in sample["groups"]} == {"per_template", "streams"}
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
+def test_scale_ten_validators_check_every_recorded_seed(benchmark_id: str) -> None:
+    reference = references.load_row_count_reference(benchmark_id, 10.0)
+    validator = QueryValidator()
+    for stream in reference.streams.values():
+        generation = QueryGeneration(seed=stream.seed, streams_index=stream.streams_index)
+        measurements = [
+            {
+                "query_id": query_id,
+                "status": "SUCCESS",
+                "run_type": "measurement",
+                "generation": generation,
+                "rows_returned": count,
+            }
+            for query_id, count in stream.row_counts.items()
+        ]
+        with query_generation_context(generation):
+            for query_id, count in stream.row_counts.items():
+                passed = validator.validate_query_result(benchmark_id, query_id, count, scale_factor=10.0)
+                failed = validator.validate_query_result(benchmark_id, query_id, count + 1, scale_factor=10.0)
+                assert passed.is_valid and passed.expected_row_count == count
+                assert passed.reference_kind == references.KIND_ENGINE_AGREEMENT
+                assert not failed.is_valid
+        summary = validate_dataframe_query_results(measurements, benchmark_name=benchmark_id, scale_factor=10.0)
+        assert summary.status == "PASSED"
+        assert summary.details["checked"] == len(measurements)
+        assert summary.details["reference_kinds"][references.KIND_ENGINE_AGREEMENT]["rows"] == len(measurements)
+        assert all(row["row_count_validation"]["status"] == "PASSED" for row in measurements)
+        wrong = dict(measurements[0])
+        wrong["rows_returned"] += 1
+        failing = validate_dataframe_query_results([wrong], benchmark_name=benchmark_id, scale_factor=10.0)
+        assert failing.status == "FAILED"
+        assert wrong["row_count_validation"]["status"] == "FAILED"

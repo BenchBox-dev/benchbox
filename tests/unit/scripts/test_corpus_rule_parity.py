@@ -298,7 +298,7 @@ def test_failed_validation_is_refused_on_every_path(tmp_path, monkeypatch):
     assert "Not ranked: validation did not pass" in validator.rule_outcome(data, path).labels
 
 
-@pytest.mark.parametrize("scale,shape,admitted", [(1.0, "power", False), (10.0, "throughput", True)])
+@pytest.mark.parametrize("scale,shape,admitted", [(1.0, "power", False), (100.0, "throughput", True)])
 def test_no_reference_claims_match_every_path(tmp_path, monkeypatch, scale, shape, admitted):
     data = _bundle(Case("no-reference", "tpch", scale, shape, admitted, (), None))
     data["summary"]["validation"] = "no_reference"

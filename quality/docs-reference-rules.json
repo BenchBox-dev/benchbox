@@ -102,10 +102,11 @@
       "match": [
         "scripts/validate_example_references.py",
         "scripts/check_make_targets.py",
-        "tests/unit/scripts/test_check_make_targets.py"
+        "tests/unit/scripts/test_check_make_targets.py",
+        "tests/unit/test_removed_option_guard.py"
       ],
       "disposition": "governance-stays",
-      "reason": "Validates file references in the retained docs tree against retained example files, and that every make target the retained docs name exists; relative and external link checking moved to site CI."
+      "reason": "Validates file references in the retained docs tree against retained example files, that every make target the retained docs name exists, and that the docs and examples use no removed option spellings; relative and external link checking moved to site CI."
     },
     {
       "id": "publication-policy-readers",
