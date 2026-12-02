@@ -159,6 +159,9 @@ def _median_score(
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
 ) -> float | None:
+    if canonical_benchmark_slug(key[0]) == "tpcdi":
+        rates = [row.tpc_di_rps for row in rows if row.tpc_di_rps is not None]
+        return statistics.median(rates) if rates else None
     if lane == corpus_rule.LANE_OWN or canonical_benchmark_slug(key[0]) not in corpus_score.POWER_QUERY_COUNTS:
         return _own_lane_score([details_by_result[row.result_id] for row in rows])
     return _lane_score(lane, median_result([data_by_result[row.result_id] for row in rows]))

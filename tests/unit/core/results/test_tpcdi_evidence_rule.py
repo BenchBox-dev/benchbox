@@ -149,7 +149,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "zero throughput": (_zero_throughput, "The metric th is missing or not positive."),
     "missing timed row": (_missing_timed_row, "The timed query rows are missing: TDI_INCREMENTAL_2."),
     "altered label": (_altered_label, "The result label is not the TPC-DI derived-result label."),
-    "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.7 or later."),
+    "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.8 or later."),
 }
 
 
@@ -207,7 +207,7 @@ def test_a_broken_result_never_reads_passed_and_is_not_admitted(
     try:
         result = _load(tmp_path, payload)
     except Exception as error:
-        assert "requires schema version 2.7" in str(error)
+        assert "requires schema version 2.8" in str(error)
         return
 
     assert result.validation_status == "NOT_VALIDATED"
@@ -264,10 +264,11 @@ def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
     assert corpus_rule.public_refusal_for_facts(facts, data) is None
 
 
-def test_scale_four_is_admitted_unranked_and_labelled_nonstandard(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("scale", [4, 7])
+def test_a_nonstandard_scale_is_admitted_unranked_and_labelled_nonstandard(
+    scale: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    payload = complete_payload(4)
+    payload = complete_payload(scale)
     facts = corpus_rule.facts_from_result(payload)
     data = open_rule_data()
 
@@ -383,4 +384,20 @@ def test_the_rankings_command_says_why_nothing_is_ranked(spelling: str, tmp_path
     flat = " ".join(output.split())
     assert "never ranked in the local results database" in flat
     assert "TPC_DI_RPS" in flat
+    assert "https://benchbox.dev/results/" in flat
+
+
+@pytest.mark.parametrize("ranked", ["TPC-H", "TPC-DS"])
+def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_ranks(
+    ranked: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    result, payload = load_result_file(_write(tmp_path, complete_payload()))
+    db_path = tmp_path / "results.db"
+    ResultDatabase(db_path).store_result(result, data=payload)
+
+    output = CliRunner().invoke(cli, ["report", "rankings", "-b", ranked, "-s", "1", "--db-path", str(db_path)]).output
+
+    flat = " ".join(output.split())
+    assert "never ranked in the local results database" in flat
     assert "https://benchbox.dev/results/" in flat

@@ -56,6 +56,7 @@ SCORE_POWER_FROM_TIMINGS = "power_at_size_from_timings"
 SCORE_THROUGHPUT_FROM_TIMINGS = "throughput_from_timings"
 SCORE_TIMINGS_ONLY = "timings_only"
 SCORE_OWN = "own"
+SCORE_TPC_DI_RPS = "tpc_di_rps"
 
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
@@ -513,8 +514,9 @@ def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
         problems.append(TPCDI_RESULT_BLOCK_MISSING)
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
-        problems.append("The benchmark.tpcdi block requires result schema version 2.7 or later.")
-    problems.extend(_tpcdi_audit_problems(_mapping(block.get("audit"))))
+        problems.append("The benchmark.tpcdi block requires result schema version 2.8 or later.")
+    audit_problems = _tpcdi_audit_problems(_mapping(block.get("audit")))
+    problems.extend(audit_problems)
     problems.extend(_tpcdi_update_problems(block))
     problems.extend(_tpcdi_visibility_problems(_mapping(block.get("visibility"))))
     if _mapping(block.get("source")).get("staging_unchanged") is not True:
@@ -523,11 +525,13 @@ def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(generation_hash, str) or not generation_hash:
         problems.append("The data generation hash is missing.")
     validity = _mapping(block.get("validity"))
-    if validity.get("valid") is not True or validity.get("reasons") != []:
+    run_valid = validity.get("valid") is True and validity.get("reasons") == []
+    if not run_valid:
         problems.append(
             "The run is not valid: " + ("; ".join(_names(validity.get("reasons"))) or "no validity record.")
         )
-    problems.extend(_tpcdi_metric_problems(data))
+    if run_valid and not audit_problems:
+        problems.extend(_tpcdi_metric_problems(data))
     queries = data.get("queries")
     recorded = (
         {query.get("id") for query in queries if isinstance(query, Mapping)} if isinstance(queries, list) else set()
@@ -553,7 +557,7 @@ def tpcdi_admission(facts: Facts, data: Mapping[str, Any] | None = None) -> Outc
         return Outcome(CLASS_NONE, False, False, (), None, (), None, (), "tpcdi")
     scale = _scale_value(facts.scale_factor)
     if scale is not None and is_standard_scale("tpcdi", scale, data):
-        return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_OWN, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
+        return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
     return Outcome(
         CLASS_NONE,
         True,

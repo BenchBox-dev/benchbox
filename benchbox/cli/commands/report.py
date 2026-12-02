@@ -156,7 +156,7 @@ def rankings(
 
     if not rankings_list:
         console.print(f"[yellow]No results found for {benchmark} at scale factor {scale_factor}[/yellow]")
-        _print_undetermined_note(db)
+        _print_rankings_notes(db)
         return
 
     table = Table(title=f"{benchmark} Platform Rankings (SF={scale_factor})")
@@ -196,7 +196,7 @@ def rankings(
         )
 
     console.print(table)
-    _print_undetermined_note(db)
+    _print_rankings_notes(db)
 
 
 @report.command(
@@ -504,6 +504,12 @@ def list_results(
 
     console.print(table)
     _print_undetermined_note(db)
+
+
+def _print_rankings_notes(db: ResultDatabase) -> None:
+    _print_undetermined_note(db)
+    if db.count_tpcdi_results():
+        console.print(f"[yellow]{TPCDI_UNRANKED_MESSAGE}[/yellow]")
 
 
 def _print_undetermined_note(db: ResultDatabase) -> None:

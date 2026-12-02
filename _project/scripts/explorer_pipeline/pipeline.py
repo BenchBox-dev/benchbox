@@ -225,12 +225,36 @@ def _public_bundle_data(
         raise PrivacyRejectionError(f"{bundle_path}: bundle is not already pseudonymized: {exc}") from exc
 
 
+def _tpcdi_audit(bundle_data: dict[str, Any]) -> dict[str, Any] | None:
+    benchmark = bundle_data.get("benchmark")
+    block = benchmark.get("tpcdi") if isinstance(benchmark, dict) else None
+    audit = block.get("audit") if isinstance(block, dict) else None
+    return audit if isinstance(audit, dict) else None
+
+
+def _anonymize_keeping_audit_role(bundle_data: dict[str, Any], anonymizer: AnonymizationManager) -> dict[str, Any]:
+    audit = _tpcdi_audit(bundle_data)
+    role = audit.get("engine") if audit is not None else None
+    if not isinstance(role, str):
+        return anonymizer.anonymize_result_payload(bundle_data)
+    audit_without_role = {key: value for key, value in audit.items() if key != "engine"}
+    benchmark = {
+        **bundle_data["benchmark"],
+        "tpcdi": {**bundle_data["benchmark"]["tpcdi"], "audit": audit_without_role},
+    }
+    public_bundle = anonymizer.anonymize_result_payload({**bundle_data, "benchmark": benchmark})
+    public_audit = _tpcdi_audit(public_bundle)
+    if public_audit is not None:
+        public_audit["engine"] = role
+    return public_bundle
+
+
 def _public_bundle_data_checked(
     bundle_path: Path,
     bundle_data: dict[str, Any],
     anonymizer: AnonymizationManager,
 ) -> tuple[dict[str, Any], str | None]:
-    public_bundle = anonymizer.anonymize_result_payload(bundle_data)
+    public_bundle = _anonymize_keeping_audit_role(bundle_data, anonymizer)
     public_platform = public_bundle.get("platform")
     if isinstance(public_platform, dict):
         public_tuning = public_platform.get("tuning")

@@ -1150,6 +1150,11 @@ class ResultDatabase:
             conn.commit()
             return cursor.rowcount > 0
 
+    def count_tpcdi_results(self) -> int:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT benchmark FROM results").fetchall()
+        return sum(1 for row in rows if is_tpcdi_id(row["benchmark"]))
+
     def count_undetermined(self) -> int:
         with self._connection() as conn:
             rows = conn.execute("SELECT facts_json FROM results").fetchall()
