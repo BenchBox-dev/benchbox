@@ -5,7 +5,7 @@
     "Docker integration firebolt job and the ClickHouse e2e canary tests pass on a run that includes #4584 (run IDs recorded)",
     "PR merged"
   ],
-  "context": "Guardrails: the guard reads source text only; no network.\n\n#4584 confirmed on develop f65704c069: Docker integration run 46709775036 succeeded (Firebolt Core included); Release Canary run 46709783459 no longer fails the ClickHouse e2e or Snowflake tests (only the three canary-item failures remained, fixed by #4588).",
+  "context": "Guardrails: the guard reads source text only; no network.\n\n#4584 confirmed on develop f65704c069: Docker integration run 46709775036 succeeded (Firebolt Core included); Release Canary run 46709783459 no longer fails the ClickHouse e2e or Snowflake tests (only the three canary-item failures remained, fixed by #4588).\n\nMerged in #4593 (17432afa52) 2026-12-02: Snowflake notebook uses compute_resource/compute_size; --polars-streaming recorded as a removed CLI option with a contract test proving rejection; fast guard tests/unit/test_removed_option_guard.py scans tests/, examples/ (incl. notebook cells), docs/ (any fenced Python/text block) and workflow YAML for removed keys via --platform-option, get_adapter, create_adapter, from_config, adapter constructors, DatabaseConfig, platform_config/platform_options; exclusions are data with stale checks. #4584 confirmed by Docker integration run 46709775036 and canary runs 46709783459 / 46780561263.",
   "description": "After #4534 removed deprecated option spellings, non-default-tier callers kept them (fixed in #4584) and more remain: examples/notebooks/snowflake_benchmarking.ipynb passes warehouse and warehouse_size in platform configs (rejected by adapters), and quality/mcp-run-surface.json still lists --polars-streaming. Owner decision: include examples (including .ipynb), docs, tests and YAML in a fast static guard driven by benchbox.core.removed_options.removed_option_pairs(), with exclusions only for the removal tests themselves and recorded result bundles. Confirm #4584 through the dispatched Docker integration (run 46709775036) and Release Canary (run 46709783459).",
   "links": [
     "benchbox/core/removed_options.py",
@@ -36,6 +36,14 @@
       "generation": "332d8b6920f64ca8ac4db31db1d4c6d7",
       "op": "take",
       "op_id": "1bf972fdedd0813a4bd3922938a187fb",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T10:25:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f19210860ae4f32fbfe91e71076ad4ad",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
