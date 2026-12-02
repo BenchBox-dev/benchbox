@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome
 from benchbox.core.tpcdi.metric import INCREMENTAL_TARGET_SECONDS, reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
@@ -13,6 +12,7 @@ from benchbox.utils.clock import elapsed_seconds
 
 INCREMENTAL_LIMIT_SECONDS = 3600.0
 FIRST_INCREMENTAL_BATCH = 2
+PASSED_STATUS = "PASSED"
 
 
 @dataclass(frozen=True)
@@ -92,4 +92,4 @@ def evaluate_validity(phases: Sequence[PhaseRecord], visibility: VisibilityEvide
 def combined_status(outcome: AuditOutcome, validity: Validity) -> str:
     if outcome.failures or not validity.valid:
         return FAILED_STATUS
-    return UNAUDITED_VALIDATION_STATUS
+    return PASSED_STATUS

@@ -7,10 +7,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from benchbox import TPCDI
 from benchbox.cli.app import cli
-from benchbox.core.benchmark_registry import get_all_benchmarks
-from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.corpus_rule import TPCDI_RESULT_BLOCK_MISSING
@@ -20,29 +17,13 @@ from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_NOTE
-from benchbox.core.run_service import (
-    TPCDI_UNAVAILABLE_MESSAGE,
-    BenchmarkUnavailableError,
-    build_unfinished_result,
-    refuse_unavailable_benchmark,
-    unavailable_benchmark_message,
-)
+from benchbox.core.run_service import build_unfinished_result
 from benchbox.core.schemas import BenchmarkConfig
-from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict
-from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
-from tests.uat import matrix
-from tests.unit.mcp.public_api import get_tool, get_tool_functions
+from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-OWNER_MESSAGE = (
-    "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
-    "(historical load, two incremental updates, automated audit). Earlier BenchBox TPC-DI results were withdrawn."
-)
-OWNER_REGISTRY_DESCRIPTION = (
-    "TPC-DI data integration benchmark. Unavailable while BenchBox reworks it to run the specification's workload."
-)
 OWNER_LEGACY_WORDING = "Legacy TPC-DI result from a withdrawn workload; not validated."
 
 
@@ -69,222 +50,6 @@ def _legacy_bundle(tmp_path: Path, name: str = "legacy.json") -> Path:
     return path
 
 
-def test_owner_message_is_the_shared_constant() -> None:
-    assert TPCDI_UNAVAILABLE_MESSAGE == OWNER_MESSAGE
-
-
-@pytest.mark.parametrize("name", ["tpcdi", "TPCDI", "TPC-DI", "tpc_di", " tpcdi "])
-def test_refusal_check_accepts_every_spelling_of_the_name(name: str) -> None:
-    with pytest.raises(BenchmarkUnavailableError, match="TPC-DI is unavailable"):
-        refuse_unavailable_benchmark(name)
-
-
-@pytest.mark.parametrize("name", ["tpch", "tpcds", None, ""])
-def test_refusal_check_leaves_other_benchmarks_alone(name) -> None:
-    refuse_unavailable_benchmark(name)
-
-
-class TestCliRefusal:
-    @pytest.mark.parametrize(
-        "args",
-        [
-            ["run", "--benchmark", "tpcdi", "--platform", "duckdb"],
-            ["run", "--benchmark", "tpcdi", "--platform", "duckdb", "--official", "--scale", "1", "--seed", "1"],
-            ["run", "--benchmark", "TPC-DI", "--platform", "duckdb", "--phases", "generate"],
-            ["datagen", "--benchmark", "tpcdi", "--scale", "0.01"],
-        ],
-        ids=["run", "official", "other-spelling-and-phase", "datagen"],
-    )
-    def test_entry_point_exits_2_with_the_owner_message(self, args: list[str]) -> None:
-        result = CliRunner().invoke(cli, args)
-
-        assert result.exit_code == 2
-        assert OWNER_MESSAGE in result.output
-
-    def test_dry_run_exits_2_with_the_owner_message(self, tmp_path: Path) -> None:
-        result = CliRunner().invoke(
-            cli, ["run", "--benchmark", "tpcdi", "--platform", "duckdb", "--dry-run", str(tmp_path / "preview")]
-        )
-
-        assert result.exit_code == 2
-        assert OWNER_MESSAGE in result.output
-        assert not (tmp_path / "preview").exists() or not any((tmp_path / "preview").iterdir())
-
-    def test_other_benchmarks_are_not_refused(self, tmp_path: Path) -> None:
-        result = CliRunner().invoke(
-            cli, ["run", "--benchmark", "tpch", "--platform", "duckdb", "--dry-run", str(tmp_path / "preview")]
-        )
-
-        assert OWNER_MESSAGE not in result.output
-
-
-class TestPythonEntryPoints:
-    @pytest.fixture
-    def core(self, tmp_path: Path) -> TPCDIBenchmark:
-        return TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path / "data")
-
-    @pytest.fixture
-    def facade(self, tmp_path: Path) -> TPCDI:
-        return TPCDI(scale_factor=0.01, output_dir=tmp_path / "data")
-
-    @pytest.mark.parametrize(
-        ("method", "args"),
-        [
-            ("generate_data", ()),
-            ("get_query", ("Q1",)),
-            ("run_benchmark", (object(),)),
-            ("run_benchmark", (object(), [])),
-            ("run_benchmark", (object(), ["Q1"], False, False)),
-        ],
-    )
-    def test_core_class_refuses(self, core: TPCDIBenchmark, method: str, args: tuple) -> None:
-        with pytest.raises(BenchmarkUnavailableError) as raised:
-            getattr(core, method)(*args)
-
-        assert str(raised.value) == OWNER_MESSAGE
-
-    @pytest.mark.parametrize(
-        ("method", "args"),
-        [
-            ("generate_data", ()),
-            ("get_queries", ()),
-            ("get_query", ("Q1",)),
-            ("run_benchmark", (object(),)),
-            ("run_benchmark", (object(), [])),
-            ("run_benchmark", (object(), ["Q1"], False, False)),
-        ],
-    )
-    def test_facade_refuses(self, facade: TPCDI, method: str, args: tuple) -> None:
-        with pytest.raises(BenchmarkUnavailableError) as raised:
-            getattr(facade, method)(*args)
-
-        assert str(raised.value) == OWNER_MESSAGE
-
-    def test_lifecycle_refuses_before_touching_the_benchmark(self) -> None:
-        from benchbox.core.run_service import execute_run
-
-        config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=0.01)
-
-        with pytest.raises(BenchmarkUnavailableError):
-            execute_run(
-                config=config,
-                benchmark_instance=object(),
-                database_config=None,
-                system_profile=None,
-                platform_config=None,
-                output_root=None,
-                phases_to_run=["generate"],
-                adapter_factory=lambda **_: None,
-                verbosity=None,
-            )
-
-    def test_dry_run_executor_refuses(self, tmp_path: Path) -> None:
-        config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=0.01)
-
-        with pytest.raises(BenchmarkUnavailableError):
-            DryRunExecutor(output_dir=tmp_path).execute_dry_run(config, None, None)
-
-
-@pytest.fixture(scope="module")
-def tools():
-    from benchbox.mcp import create_server
-
-    return get_tool_functions(create_server())
-
-
-class TestMcpSurface:
-    @pytest.mark.parametrize("extra", [{}, {"dry_run": True}, {"validate_only": True}, {"mode": "data_only"}])
-    def test_run_tool_refuses(self, tools, extra) -> None:
-        response = tools["run_benchmark"](platform="duckdb", benchmark="tpcdi", scale_factor=0.01, **extra)
-
-        assert response["status"] == "failed"
-        assert OWNER_MESSAGE in json.dumps(response)
-
-    def test_run_tool_description_no_longer_advertises_tpcdi(self) -> None:
-        from benchbox.mcp import create_server
-
-        description = get_tool(create_server(), "run_benchmark").description
-
-        assert description
-        assert "tpcdi" not in description.lower()
-        assert "tpc-di" not in description.lower()
-
-    def test_query_detail_tool_returns_no_query_and_states_status(self, tools) -> None:
-        response = tools["get_query_details"](benchmark="tpcdi", query_id="Q1")
-
-        assert "sql" not in response
-        assert OWNER_MESSAGE in json.dumps(response)
-        assert response["details"]["support_status"] == "document_only"
-        assert response["details"]["query_count"] == 0
-
-    def test_discovery_reports_zero_queries_and_the_status(self) -> None:
-        from benchbox.mcp.tools.discovery import _get_benchmark_info_impl, build_benchmark_payload
-
-        payload = build_benchmark_payload("tpcdi")
-        info = _get_benchmark_info_impl("tpcdi")
-
-        assert payload["query_ids"] == []
-        assert payload["query_count"] == 0
-        assert payload["support_status"] == "document_only"
-        assert payload["unavailable"] == OWNER_MESSAGE
-        assert info["queries"]["count"] == 0
-        assert info["queries"]["ids"] == []
-        assert info["unavailable"] == OWNER_MESSAGE
-
-    def test_discovery_does_not_flag_other_benchmarks(self) -> None:
-        from benchbox.mcp.tools.discovery import build_benchmark_payload
-
-        assert "unavailable" not in build_benchmark_payload("tpch")
-
-
-class TestRegistry:
-    def test_status_description_and_query_count(self) -> None:
-        entry = get_all_benchmarks()["tpcdi"]
-
-        assert entry["support_status"] == "document_only"
-        assert entry["description"] == OWNER_REGISTRY_DESCRIPTION
-        assert entry["num_queries"] == 0
-
-    def test_refused_benchmarks_are_exactly_the_document_only_ones(self) -> None:
-        registry = get_all_benchmarks()
-
-        refused = {benchmark_id for benchmark_id in registry if unavailable_benchmark_message(benchmark_id)}
-        document_only = {
-            benchmark_id for benchmark_id, entry in registry.items() if entry["support_status"] == "document_only"
-        }
-
-        assert refused == document_only == {"tpcdi"}
-
-    def test_group_selected_unavailable_benchmark_is_recorded_as_pruned(self) -> None:
-        from tests.uat.config import validate_config
-        from tests.uat.phases import enumerate as enum_phase
-
-        config = validate_config(
-            {
-                "name": "group-accounting",
-                "platforms": {"include": ["duckdb"]},
-                "benchmarks": {"groups": ["tpc"]},
-                "scales": {"rungs": [0.01]},
-            }
-        )
-
-        result = enum_phase.enumerate_cells_with_pruning(config)
-
-        assert "tpcdi" not in {cell.benchmark for cell in result.cells}
-        rows = [row for row in result.compatibility_pruned if row.benchmark == "tpcdi"]
-        assert rows
-        assert {row.rule_id for row in rows} == {"benchmark-unavailable"}
-        assert all(row.reason == OWNER_MESSAGE for row in rows)
-
-    def test_uat_resolver_omits_tpcdi(self) -> None:
-        benchmarks = matrix.load_benchmarks()
-
-        assert "tpcdi" in benchmarks
-        assert "tpcdi" not in matrix.resolve_benchmarks(groups=["all"], benchmarks=benchmarks)
-        assert "tpcdi" not in matrix.resolve_benchmarks(groups=["tpc"], include=["tpcdi"], benchmarks=benchmarks)
-        assert "tpch" in matrix.resolve_benchmarks(groups=["tpc"], benchmarks=benchmarks)
-
-
 class TestAuditRule:
     def test_direct_construction_without_audit_block_is_not_validated(self) -> None:
         assert _tpcdi_result().validation_status == "NOT_VALIDATED"
@@ -302,16 +67,16 @@ class TestAuditRule:
         assert decision.code == "non_clean"
         assert decision.reason == "The benchmark.tpcdi block is missing."
 
-    def test_a_complete_result_keeps_passed_only_with_an_open_status(self, tmp_path: Path, monkeypatch) -> None:
+    def test_a_complete_result_keeps_passed_only_while_tpcdi_is_open(self, tmp_path: Path, monkeypatch) -> None:
         payload = complete_payload()
         path = tmp_path / "result.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
 
-        assert load_result_file(path)[0].validation_status == "NOT_VALIDATED"
-
-        open_tpcdi_status(monkeypatch)
-
         assert load_result_file(path)[0].validation_status.upper() == "PASSED"
+
+        close_tpcdi_status(monkeypatch)
+
+        assert load_result_file(path)[0].validation_status == "NOT_VALIDATED"
 
     def test_later_assignment_cannot_restore_passed(self) -> None:
         result = _tpcdi_result(validation_status="FAILED")
@@ -461,14 +226,6 @@ class TestLegacyBundles:
 
         assert report["overall_status"] == "FAIL"
         assert any(TPCDI_RESULT_BLOCK_MISSING in str(check) for check in report["checks"])
-
-    def test_lifecycle_entry_point_refuses(self) -> None:
-        from benchbox.core.runner.runner import run_benchmark_lifecycle
-
-        config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=0.01)
-
-        with pytest.raises(BenchmarkUnavailableError):
-            run_benchmark_lifecycle(config, None, None)
 
     def test_publish_refuses(self, tmp_path: Path) -> None:
         bundle = _legacy_bundle(tmp_path)

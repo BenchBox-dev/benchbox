@@ -55,6 +55,14 @@ def open_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
     return data
 
 
+def close_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
+    data = dict(corpus_rule.load_data())
+    data["support_status"] = {**data["support_status"], "tpcdi": corpus_rule.TPCDI_CLOSED_STATUS}
+    for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule):
+        monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
+    return data
+
+
 def _record(name: str, batch: int, second: int) -> PhaseRecord:
     return PhaseRecord(name, batch, datetime(2026, 11, 25, 12, 0, second), float(second))
 

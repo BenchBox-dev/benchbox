@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
 
 
@@ -104,6 +105,10 @@ _AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE = (
     "benchbox/core/ai_primitives/specs.yaml supported_platforms; "
     "benchbox/platforms/base/execution.py zero-query run failure"
 )
+
+_TPCDI_JAVA_DIGEN_REASON = "needs Java 8 and DIGen; run it through make heavy-run"
+_TPCDI_JAVA_DIGEN_EVIDENCE = "benchbox/core/tpcdi/sources/digen.py; make heavy-run"
+_TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
     "transaction_primitives": (
@@ -599,6 +604,8 @@ def compatibility_rule_for(
             reason=_AI_PRIMITIVES_NO_AI_FUNCTIONS_REASON,
             evidence=_AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE,
         )
+    if benchmark == "tpcdi":
+        return _tpcdi_rule(platform)
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:
@@ -647,6 +654,13 @@ def compatibility_rule_for(
             evidence="benchbox.sql_compat benchmark_gate registry via PlatformRegistry.unsupported_benchmarks",
         )
     return None
+
+
+def _tpcdi_rule(platform: str) -> CompatibilityRule:
+    platform_reason = tpcdi_refusal(platform=platform)
+    if platform_reason is not None:
+        return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)
+    return _benchmark_gate_rule(platform, "tpcdi", reason=_TPCDI_JAVA_DIGEN_REASON, evidence=_TPCDI_JAVA_DIGEN_EVIDENCE)
 
 
 def _benchmark_gate_rule(platform: str, benchmark: str, *, reason: str, evidence: str) -> CompatibilityRule:
