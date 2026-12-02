@@ -2499,6 +2499,7 @@ jobs:
           path: ${{ runner.temp }}/fast-tier-base/
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
 
       - name: Collect the fast tier at the merge commit
         shell: bash
@@ -2521,6 +2522,7 @@ jobs:
           path: ${{ runner.temp }}/fast-tier-head/
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
 
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline
