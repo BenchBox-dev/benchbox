@@ -4,7 +4,7 @@
     "Per runner class over the next 10 Trunk runs: the Run fast tests step median is lower than the matching class median before #4586 (795 s pooled), with run IDs; the Trunk critical path (last job to finish) is reported too",
     "No new Trunk fast-job failures attributable to parallelism over those runs"
   ],
-  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\nMerged in #4586 (a4a4113f52) on 2026-12-01. Remaining acceptance is measurement: collection.processes == 4 in Trunk calibration.json and fast-step median over the next 10 Trunk runs <= 600 s.",
+  "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\nMerged in #4586 (a4a4113f52) on 2026-12-01. Remaining acceptance is measurement: collection.processes == 4 in Trunk calibration.json and fast-step median over the next 10 Trunk runs <= 600 s.\n\nSuperseding note 2026-12-02 (after the sequence review): the item description is authoritative. quality/fast-duration-ceiling.json may be lowered only by fast-tier-reallocate-phase1-slow-to-medium (by the removed seconds) and set only by fast-tier-ceiling-reset-schema2; it is never raised without the owner. Static source rules (the added-test usefulness lint step and the per-test slow/resource_heavy decorator guard) block on merge; their evidence is a look-back check over recent develop history instead of a report-only period. Earlier notes about a re-measure step, a collection-time normalizer or collection delta (F6, withdrawn), phase 2 (dropped), a required filled exemption registry, or a whole-tree usefulness allowlist are superseded.",
   "description": "The Trunk fast job does not set BENCHBOX_MAX_XDIST_WORKERS, so _safe_worker_count caps it at 2 workers; its Run fast tests step median is 924 s against 634 s on PRs with 4 workers on the same runner class. Add BENCHBOX_MAX_XDIST_WORKERS: \"4\" to the trunk.yml fast job. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
   "links": [
     ".github/workflows/trunk.yml"
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2484dca9540d4fa8b38885894b244aa2",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T15:05:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e5e2c185b01468685dea00e75bd40d4",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
