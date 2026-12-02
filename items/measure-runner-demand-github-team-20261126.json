@@ -1,4 +1,5 @@
 {
+  "closing_note": "Measured 2026-12-02 (read-only). Recommendation: stay on GitHub Free.\n- Before (11-11..11-18) vs after (11-20..11-27): job queue wait p50/p90/p99 84 s/25.9 min/60.3 min -> 3 s/2.6 min/10.1 min; PR CI p90 28.5 -> 3.3 min; total wait 4,178 h -> 328 h; time at 20 concurrent jobs 17.3% -> 5.6%; probe timeout failures 59 -> 0. Latest days (11-28..12-01): p90 4.1 min, 3.9% at the limit.\n- About 90% of the remaining wait is still the 20-job limit; a 60-job simulation would cut it to about 5 h a week, but the remainder is short bursts (median 1.4 min). macOS (limit 5 on both plans) is a growing share (7% of wait lately) that Team would not fix.\n- Caveats: part of the drop is lower activity (only about 14k of 37k fewer runner-minutes come from the UAT caps and probe change); benchbox-datagen started using Actions on 11-26 and already holds 47% of runner time at the limit; all jobs are GitHub-hosted.\n- Team costs $4 per user per month ($48 a year for one member); included minutes and storage don't matter because the repos are public.\n- Revisit: move to Team if time at 20 concurrent jobs exceeds about 10% in a week, or PR CI p90 wait exceeds about 10 minutes.\n- The 5 probe failures after the change were HTTP 403 permission errors on 11-20 between 00:32 and 02:59Z, right after #4390; they did not recur.",
   "context": "Measured 2026-12-02 (read-only). Recommendation: stay on GitHub Free.\n- Before (11-11..11-18) vs after (11-20..11-27): job queue wait p50/p90/p99 84 s/25.9 min/60.3 min -> 3 s/2.6 min/10.1 min; PR CI p90 28.5 -> 3.3 min; total wait 4,178 h -> 328 h; time at 20 concurrent jobs 17.3% -> 5.6%; probe timeout failures 59 -> 0. Latest days (11-28..12-01): p90 4.1 min, 3.9% at the limit.\n- About 90% of the remaining wait is still the 20-job limit; a 60-job simulation would cut it to about 5 h a week, but the remainder is short bursts (median 1.4 min). macOS (limit 5 on both plans) is a growing share (7% of wait lately) that Team would not fix.\n- Caveats: part of the drop is lower activity (only about 14k of 37k fewer runner-minutes come from the UAT caps and probe change); benchbox-datagen started using Actions on 11-26 and already holds 47% of runner time at the limit; all jobs are GitHub-hosted.\n- Team costs $4 per user per month ($48 a year for one member); included minutes and storage don't matter because the repos are public.\n- Revisit: move to Team if time at 20 concurrent jobs exceeds about 10% in a week, or PR CI p90 wait exceeds about 10 minutes.\n- The 5 probe failures after the change were HTTP 403 permission errors on 11-20 between 00:32 and 02:59Z, right after #4390; they did not recur.\n",
   "description": "The BenchBox org is on GitHub Free (20 concurrent jobs). UAT matrices are capped at max-parallel 4/2/3 since #4354 (2026-11-18). Compare one week of queue wait and runner-minutes against the week before, excluding the 15 stuck runs from 2026-11-11 (ids 43098737295, 43098738293, 43098738246, 43098737276, 43098737527, 43098581715, 43098581550, 43098581399, 43098581488, 43098580766, 43098581127, 43098580922, 43098580817, 43098580996, 43098580935), and recommend staying on Free or moving to Team (60 concurrent jobs).",
   "not_before": "2026-11-26T00:00:00Z",
@@ -44,6 +45,15 @@
       "client": "mcp",
       "op": "update",
       "op_id": "b198d654fbd9443a948a33cf2573499d",
+      "session_id": "1bc5f10e680b470580e6e9c94a619bf5"
+    },
+    {
+      "actor": "joe-tractable-followups",
+      "at": "2026-12-02T20:32:38Z",
+      "client": "mcp",
+      "generation": "e9e423092ce64a938afb1ad8ee565eba",
+      "op": "finish",
+      "op_id": "22169ff807ee4641b1f647ecf19c5513",
       "session_id": "1bc5f10e680b470580e6e9c94a619bf5"
     }
   ]
