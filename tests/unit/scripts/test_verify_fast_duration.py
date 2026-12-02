@@ -1352,14 +1352,30 @@ def test_tight_ratio_rule_would_block_without_changing_the_verdict() -> None:
     assert report["tight_ratio_would_block"] is True
 
 
-def test_tight_ratio_rule_uses_the_control_normalization() -> None:
+def test_tight_ratio_rule_reports_calibration_only_and_control_normalized_variants() -> None:
     base = module_ids(100, 10, 4.0)
     slowed = {nodeid: seconds * 1.12 for nodeid, seconds in base.items()}
 
     report = check(base, slowed, touched_paths=["tests/test_mod_00.py"])
 
     assert report["ratio_divisor"] == pytest.approx(1.12)
-    assert report["tight_ratio_would_block"] is False
+    assert report["tight_ratio_would_block"] is True
+    assert report["tight_ratio_control_would_block"] is False
+    assert report["control_sum_ratio"] == pytest.approx(1.0)
+    assert report["sum_ratio"] == pytest.approx(1.12)
+
+
+def test_product_only_slowdown_of_all_shared_tests_still_blocks_with_touched_paths_known() -> None:
+    base = module_ids(100, 10, 4.0)
+    slowed = {nodeid: seconds * 1.35 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed, touched_paths=["benchbox/core/engine.py"])
+
+    assert report["delta_seconds"] > 360.0
+    assert report["sum_ratio"] == pytest.approx(1.35)
+    assert report["ratio_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+    assert report["control_sum_ratio"] == pytest.approx(1.0)
 
 
 def test_removed_test_still_collected_under_deselected_markers_gets_no_marker_credit() -> None:

@@ -1260,7 +1260,10 @@ def verify_durations(
     merged_excess = float(sum(max(0.0, pr_tests[nodeid] - new_test_allowance) for nodeid in merged_since_refresh))
     growth_report = shared_growth_report(baseline_tests, pr_tests, shared, touched_paths)
     ratio_divisor = float(growth_report["shared_growth_divisor"])
-    effective_sum = (pr_sum + new_excess + merged_excess) / ratio_divisor
+    effective_sum = pr_sum + new_excess + merged_excess
+    control_effective_sum = effective_sum / ratio_divisor
+    control_delta = control_effective_sum - baseline_sum
+    control_ratio = control_effective_sum / baseline_sum if baseline_sum > 0 else None
     delta = effective_sum - baseline_sum
     ratio = effective_sum / baseline_sum if baseline_sum > 0 else None
     per_test = [pr_tests[nodeid] / baseline_tests[nodeid] for nodeid in shared if baseline_tests[nodeid] > 0] + [
@@ -1271,6 +1274,11 @@ def verify_durations(
     slower = ratio is not None and ratio > 1 + ratio_threshold and delta > delta_seconds
     tight_would_block = (
         ratio is not None and ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD and delta > VERIFY_TIGHT_DELTA_SECONDS
+    )
+    tight_control_would_block = (
+        control_ratio is not None
+        and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
+        and control_delta > VERIFY_TIGHT_DELTA_SECONDS
     )
     added_report = added_test_report(
         baseline_tests,
@@ -1329,6 +1337,9 @@ def verify_durations(
         "tier_after_seconds": tier_total + net_added,
         "ceiling_rule_fired": ceiling_blocks,
         "ratio_divisor": ratio_divisor,
+        "control_sum_ratio": control_ratio,
+        "control_delta_seconds": control_delta,
+        "tight_ratio_control_would_block": tight_control_would_block,
         "tight_ratio_threshold": VERIFY_TIGHT_RATIO_THRESHOLD,
         "tight_delta_threshold_seconds": VERIFY_TIGHT_DELTA_SECONDS,
         "tight_ratio_would_block": tight_would_block,
@@ -1553,8 +1564,12 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
         f"{'would block' if report['shared_growth_would_block'] else 'within budget'} at "
         f"{seconds(report['net_budget_seconds'])} |",
         f"| Ratio rule at {1 + float(report['tight_ratio_threshold']):.2f} and "
-        f"{float(report['tight_delta_threshold_seconds']):.0f} s (same normalization, divisor "
-        f"{float(report['ratio_divisor']):.3f}) | {'would block' if report['tight_ratio_would_block'] else 'pass'} |",
+        f"{float(report['tight_delta_threshold_seconds']):.0f} s, calibration normalization only (as the blocking "
+        f"rule) | {'would block' if report['tight_ratio_would_block'] else 'pass'} |",
+        f"| Same rule, control-normalized (divisor {float(report['ratio_divisor']):.3f}, ratio "
+        f"{'n/a' if report['control_sum_ratio'] is None else format(report['control_sum_ratio'], '.3f')}, delta "
+        f"{float(report['control_delta_seconds']):+.1f} s) | "
+        f"{'would block' if report['tight_ratio_control_would_block'] else 'pass'} |",
         f"| Removed tests still in the head manifest under deselected markers (no credit) | "
         f"{report['marker_credit_refused_count']} ({seconds(report['marker_credit_refused_seconds'])}) |",
         f"| Net added without marker credit | {seconds(report['net_added_without_marker_credit_seconds'])}: "
