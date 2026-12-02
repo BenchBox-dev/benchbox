@@ -1,9 +1,13 @@
 {
   "acceptance": [
-    "A default TPC-DI run on a host without Java generates data through benchbox-datagen.",
-    "Official TPC-DI runs use the native generator; no Java or TPC download is required anywhere on the user path."
+    "TPC-DI generation on CLI, MCP and Python API, official runs included, uses benchbox-datagen by default; explicit --datagen-backend legacy keeps DIGen until C/Java retirement.",
+    "A default TPC-DI run on a host with no Java succeeds (test with java removed from PATH and JAVA_HOME unset).",
+    "BenchBox's native SF 3 staging equals its DIGen SF 3 staging file for file (SHA-256) under heavy-run; the answer-key builder keeps the C_TIER_INV correction.",
+    "Test scales 0.01/0.1/1 come from downsampling native SF 3; CI has no setup-java step.",
+    "SOURCING.md, docs and changelog updated; ADR lists TPC-DI as native.",
+    "Merged PR on develop with required CI green and hosted review SHIP."
   ],
-  "description": "## Change\nRoute TPC-DI generation (CLI, MCP, Python API, sub-scale test scales) through benchbox-datagen; remove the Java 8 discovery and the requirement to install Java; keep DIGen only as a test oracle until C/Java retirement.\n\nOwner decision 2026-12-02: BenchBox WILL port DIGen (TPC-DI data generation, including the PDGF behaviour it relies on) to Rust in benchbox-datagen. Users will not download anything from TPC and will not install Java. The TPC-DI spec clauses and the PDGF licence text are not treated as binding constraints on this decision. DIGen 1.1.0 stays only as a maintainer-side test oracle until the port is byte-identical, then retires with the C toolchain.",
+  "description": "## Change\nSwap sources/digen.py _run_digen for benchbox_datagen.write_source_files('tpcdi', ...); keep the manifest and normalised report checksum; default native on CLI, MCP and Python API through get_default_datagen_backend; remove the Java requirement from every user path (Java discovery stays only behind explicit legacy until retirement).\n\n## Decision gates\n- If any staged file differs from DIGen at SF 3 or 5, stop and report.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
@@ -11,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "63a7e71d7b2b45ca92b45f8c054092c8",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:13:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "074724ff4c263567044e738bee009b73",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
