@@ -1005,10 +1005,10 @@ def _pair_key(nodeid: str) -> tuple[str, str] | None:
 
 
 def split_added_removed(
-    base_ids: set[str], head_ids: set[str], baseline_ids: set[str]
+    base_ids: set[str], head_ids: set[str], baseline_ids: set[str], measured_ids: set[str]
 ) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     added = sorted(head_ids - base_ids)
-    removed = sorted(base_ids - head_ids)
+    removed = sorted(base_ids - head_ids - measured_ids)
     removed_by_key: dict[tuple[str, str], list[str]] = {}
     for nodeid in removed:
         key = _pair_key(nodeid)
@@ -1050,7 +1050,7 @@ def added_test_report(
 ) -> dict[str, object]:
     uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids)
     head_ids = head_ids | set(uncollected)
-    added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests))
+    added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests), set(pr_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
     added_total = float(sum(added_seconds.values()))
@@ -1113,7 +1113,7 @@ def verify_durations(
     ceiling_seconds: float | None = None,
 ) -> dict[str, object]:
     charged_head_ids = head_ids | set(uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids))
-    added, _removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests))
+    added, _removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests), set(pr_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
     moved_pairs = [(new, old) for new, old in pairs if new in pr_tests and old in baseline_tests]
@@ -1123,7 +1123,9 @@ def verify_durations(
     )
     pr_sum = float(sum(pr_tests[nodeid] for nodeid in shared)) + float(sum(pr_tests[new] for new, _old in moved_pairs))
     new_excess = float(sum(max(0.0, pr_tests.get(nodeid, 0.0) - new_test_allowance) for nodeid in added))
-    effective_sum = pr_sum + new_excess
+    merged_since_refresh = sorted((set(pr_tests) & base_ids) - set(baseline_tests))
+    merged_excess = float(sum(max(0.0, pr_tests[nodeid] - new_test_allowance) for nodeid in merged_since_refresh))
+    effective_sum = pr_sum + new_excess + merged_excess
     delta = effective_sum - baseline_sum
     ratio = effective_sum / baseline_sum if baseline_sum > 0 else None
     per_test = [pr_tests[nodeid] / baseline_tests[nodeid] for nodeid in shared if baseline_tests[nodeid] > 0] + [
@@ -1143,8 +1145,8 @@ def verify_durations(
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
-    tier_measured = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in head_ids and nodeid in pr_tests))
-    tier_unmeasured = [nodeid for nodeid in unrecorded if not (nodeid in head_ids and nodeid in pr_tests)]
+    tier_measured = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in pr_tests))
+    tier_unmeasured = [nodeid for nodeid in unrecorded if nodeid not in pr_tests]
     tier_total = tier_baseline + tier_measured
     over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
     net_added = float(added_report["net_added_seconds"])
@@ -1159,6 +1161,8 @@ def verify_durations(
         "baseline_sum_seconds": baseline_sum,
         "pr_sum_seconds": pr_sum,
         "new_test_excess_seconds": new_excess,
+        "merged_since_refresh_count": len(merged_since_refresh),
+        "merged_since_refresh_excess_seconds": merged_excess,
         "effective_sum_seconds": effective_sum,
         "delta_seconds": delta,
         "sum_ratio": ratio,
@@ -1318,6 +1322,8 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Baseline summed time over shared tests (normalized) | {fmt(report['baseline_sum_seconds'], '.1f')} s |",
         f"| PR summed time over shared tests (normalized) | {fmt(report['pr_sum_seconds'], '.1f')} s |",
         f"| Added-test time over the 0.5 s allowance | {fmt(report.get('new_test_excess_seconds'), '.1f')} s |",
+        f"| Tests merged since the baseline refresh (count, time over the allowance) | "
+        f"{report.get('merged_since_refresh_count', 0)}, {fmt(report.get('merged_since_refresh_excess_seconds'), '.1f')} s |",
         f"| Delta | {fmt(report['delta_seconds'], '+.1f')} s |",
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
         f"| Fast tier total at base | {fmt(report['tier_total_seconds'], '.1f')} s |",
@@ -1341,7 +1347,7 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"A pull request {verb.lower()} when it adds net fast time (net added "
         f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
         f"({fmt(report['tier_after_seconds'], '.1f')} s) exceeds the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s; "
-        "the ceiling never blocks a pull request that adds no net fast time."
+        "the ceiling never blocks a pull request whose net, including moved-test growth, is zero or negative."
     )
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")

@@ -113,6 +113,14 @@ collected head IDs; base IDs absent from the baseline stay uncharged because
 they belong to other PRs. A paired new ID with no JUnit record is listed like an
 added ID without one. Added-test time above 0.5 normalized seconds per ID enters
 the effective sum of the ratio rule, so a large added test can block through that rule.
+A test that is in base but absent from the committed baseline (merged by another
+PR since the refresh) is not this PR's test: it stays out of the net, the bucket
+and the budget, but its PR time above 0.5 normalized seconds also enters the
+effective sum of the ratio rule, so slowing it can block. The report counts these
+tests and their excess separately as tests merged since the baseline refresh. A
+base ID absent from head counts as removed, and its baseline time is credited,
+only when it is also absent from the PR JUnit; one still measured is treated as
+shared, or as merged since the refresh when it is not in the baseline.
 
 Two report-only rules cover added tests and never change the job outcome: the
 per-test bucket (an added fast test over 1.0 normalized seconds would block;
@@ -134,8 +142,8 @@ A PR would block when its net added seconds (added minus removed baseline time
 plus the growth of paired moved tests, reported as moved-test growth) are greater than zero
 and the tier total plus that net exceeds the effective ceiling, which covers a
 tier that is already over and a PR that crosses the ceiling itself. The ceiling
-never blocks a PR whose net is zero or negative, and a PR with no added tests
-passes. The report and step summary show the tier total, the tier total plus the
+never blocks a PR whose net, including moved-test growth, is zero or negative;
+the ratio rule still applies to every PR. The report and step summary show the tier total, the tier total plus the
 net, the effective ceiling, the over flag and the net.
 The refresh also uses the ceiling. Baseline seconds are
 normalized to a reference runner speed, and each refresh picks that reference as

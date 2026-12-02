@@ -636,7 +636,7 @@ def test_a_slow_moved_test_blocks_through_the_ratio_rule() -> None:
 def test_pairing_requires_the_same_file_name_and_the_same_test_name() -> None:
     base_ids = {"tests/a/test_x.py::test_basic", "tests/a/test_y.py::test_other"}
     head_ids = {"tests/b/test_z.py::test_basic", "tests/b/test_y.py::test_basic"}
-    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids))
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids), set())
 
     assert pairs == []
     assert len(added) == 2
@@ -647,7 +647,7 @@ def test_a_moved_directory_pairs_on_file_name_and_test_name() -> None:
     base_ids = {"tests/a/test_x.py::test_basic"}
     head_ids = {"tests/b/test_x.py::test_basic"}
 
-    assert baseline.split_added_removed(base_ids, head_ids, set(base_ids)) == (
+    assert baseline.split_added_removed(base_ids, head_ids, set(base_ids), set()) == (
         [],
         [],
         [("tests/b/test_x.py::test_basic", "tests/a/test_x.py::test_basic")],
@@ -657,7 +657,7 @@ def test_a_moved_directory_pairs_on_file_name_and_test_name() -> None:
 def test_pairing_is_one_to_one() -> None:
     base_ids = {"tests/a/test_m.py::test_x"}
     head_ids = {"tests/b/test_m.py::test_x", "tests/c/test_m.py::test_x"}
-    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids))
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(base_ids), set())
 
     assert len(added) == 1
     assert removed == []
@@ -714,7 +714,7 @@ def test_an_added_test_without_junit_is_reported_and_charged_zero() -> None:
 def test_a_test_added_by_another_pull_request_is_not_charged() -> None:
     base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
     baseline_tests = {"tests/a.py::test_keep": 1.0}
-    pr = {"tests/a.py::test_keep": 1.0, "tests/other.py::test_merged_elsewhere": 700.0}
+    pr = {"tests/a.py::test_keep": 1.0, "tests/other.py::test_merged_elsewhere": 5.0}
 
     report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
 
@@ -939,7 +939,7 @@ def test_a_move_whose_old_id_is_not_in_the_baseline_stays_an_added_test() -> Non
     head_ids = {"tests/a.py::test_keep", "tests/new/test_m.py::test_x"}
     pr = {"tests/a.py::test_keep": 1000.0, "tests/new/test_m.py::test_x": 5000.0}
 
-    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(baseline_tests))
+    added, removed, pairs = baseline.split_added_removed(base_ids, head_ids, set(baseline_tests), set())
     assert added == ["tests/new/test_m.py::test_x"]
     assert removed == ["tests/old/test_m.py::test_x"]
     assert pairs == []
@@ -966,9 +966,11 @@ def test_a_paired_new_id_without_junit_is_reported_like_an_added_one() -> None:
 
 
 def measured_tier_case(extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
-    baseline_tests = {"tests/a.py::test_recorded": 100.0}
+    recorded = {"tests/a.py::test_recorded": 100.0}
+    padding = {"tests/pad.py::test_pad": 10000.0}
+    baseline_tests = {**recorded, **padding}
     merged_elsewhere = {"tests/m.py::test_one": 300.0, "tests/m.py::test_two": 300.0}
-    base_ids = {*baseline_tests, *merged_elsewhere}
+    base_ids = {*recorded, *merged_elsewhere}
     pr = {**baseline_tests, **merged_elsewhere, **extra}
     head_ids = (base_ids - set(removed)) | set(extra)
     return baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=head_ids, ceiling_seconds=500.0)
@@ -1040,7 +1042,7 @@ def test_a_measured_test_missing_from_the_collected_ids_is_charged_like_an_added
 def test_base_ids_absent_from_the_baseline_are_not_reported_as_uncollected() -> None:
     baseline_tests = {"tests/a.py::test_keep": 1000.0}
     base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
-    pr = {**baseline_tests, "tests/other.py::test_merged_elsewhere": 700.0}
+    pr = {**baseline_tests, "tests/other.py::test_merged_elsewhere": 5.0}
 
     report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
 
@@ -1080,3 +1082,63 @@ def test_a_paired_move_that_shrinks_adds_nothing() -> None:
     assert report["moved_growth_seconds"] == 0.0
     assert report["net_added_seconds"] == 0.0
     assert report["ceiling_rule_fired"] is False
+
+
+def test_a_test_merged_since_the_refresh_that_this_pr_slows_trips_the_ratio_rule() -> None:
+    baseline_tests = ids(100, 10.0)
+    merged = "tests/other.py::test_merged_elsewhere"
+    base_ids = {*baseline_tests, merged}
+    pr = {**baseline_tests, merged: 600.0}
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
+
+    assert report["merged_since_refresh_count"] == 1
+    assert report["merged_since_refresh_excess_seconds"] == pytest.approx(599.5)
+    assert report["added_test_count"] == 0
+    assert report["net_added_seconds"] == 0.0
+    assert report["bucket_would_block"] is False
+    assert report["ratio_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_modest_tests_merged_since_the_refresh_do_not_block_an_unrelated_pr() -> None:
+    baseline_tests = ids(1000, 1.0)
+    merged = {f"tests/other.py::test_merged_{index}": 1.5 for index in range(20)}
+    base_ids = {*baseline_tests, *merged}
+    pr = {**baseline_tests, **merged}
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids))
+
+    assert report["merged_since_refresh_count"] == 20
+    assert report["merged_since_refresh_excess_seconds"] == pytest.approx(20.0)
+    assert report["verdict"] == "pass"
+    assert "Tests merged since the baseline refresh" in baseline.verify_markdown(
+        report | {"speed_factor": 1.0, "collection_max_seconds": None}
+    )
+
+
+def test_a_base_id_missing_from_head_but_still_measured_is_not_a_removal() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1.0, "tests/gone.py::test_phantom": 50.0}
+    base_ids = set(baseline_tests)
+    head_ids = {"tests/a.py::test_keep"}
+    pr = dict(baseline_tests)
+
+    report = baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=head_ids)
+
+    assert report["removed_test_count"] == 0
+    assert report["removed_baseline_seconds"] == 0.0
+    assert report["net_added_seconds"] == 0.0
+    assert report["shared_test_count"] == 2
+
+
+def test_a_base_id_absent_from_head_and_the_junit_is_a_removal() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1.0, "tests/gone.py::test_real": 50.0}
+    report = baseline.verify_durations(
+        baseline_tests,
+        {"tests/a.py::test_keep": 1.0},
+        base_ids=set(baseline_tests),
+        head_ids={"tests/a.py::test_keep"},
+    )
+
+    assert report["removed_test_count"] == 1
+    assert report["removed_baseline_seconds"] == pytest.approx(50.0)
