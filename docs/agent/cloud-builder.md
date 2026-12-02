@@ -63,8 +63,8 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
    (`<git dir>/benchbox-cloud-gateway/`) and survives daemon cleanup, including a
    failed bring-up; it is removed only by `ACTION=stop`, or when the install did
    not succeed. A checksum mismatch, or a platform with
-   no pinned build, refuses the install. The download goes straight to the host in the pin, so
-   the environment network allowlist needs that host;
+   no pinned build, refuses the install. The download goes to the host in the pin, which
+   redirects to `dl.stencil.so`, so the environment network allowlist needs both hosts;
 2. starts `tailscaled` in userspace-networking mode with in-memory state, so
    nothing touches disk and no TUN device or root is needed. The tailnet DNS
    and routes are unavailable outside it, so the join goes through the
