@@ -108,7 +108,7 @@ gh run download <run-id> -n t3-perf-result -D <empty-dir>/<run-id>
 #    Pass each result as <run-id>=<path to the tpch_sf001_duckdb_sql_*.json file>.
 uv run -- python scripts/perf_smoke_baseline.py \
   <run-id>=<path> <run-id>=<path> ... \
-  --since 2026-12-01T23:59Z \
+  --since 3a7da43a9d \
   --output-dir _project/baselines/perf_smoke_duckdb_tpch_001
 
 # 3. Replay every source result against its own model's baseline with the gate
