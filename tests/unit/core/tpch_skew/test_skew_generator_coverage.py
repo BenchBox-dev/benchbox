@@ -131,12 +131,12 @@ def test_changed_skew_configuration_rejects_manifest_reuse(tmp_path: Path):
     changed = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=changed_config)
     assert changed._check_existing_data() is False
 
-    valid, manifest, found = _validate_manifest_if_present(
+    valid, manifest, presence = _validate_manifest_if_present(
         changed,
         SimpleNamespace(name="tpch_skew", scale_factor=0.01),
         quiet=True,
     )
-    assert found is True
+    assert presence == "present"
     assert valid is False
     assert manifest is None
 

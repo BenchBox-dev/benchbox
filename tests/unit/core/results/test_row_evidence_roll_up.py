@@ -131,3 +131,41 @@ def test_failed_queries_without_failed_evidence_keep_partial():
     rows = [_query(1, "PASSED", "measurement")]
 
     assert row_evidence_roll_up(rows, reference_exists=True, failed_queries=1)[0] == "PARTIAL"
+
+
+def _maintenance(operation: str, status: str = "SUCCESS") -> dict:
+    return {
+        "query_id": operation,
+        "status": status,
+        "execution_time_seconds": 0.1,
+        "rows_returned": 10,
+        "test_type": "maintenance",
+    }
+
+
+def test_evidence_free_maintenance_rows_do_not_block_a_pass():
+    rows = [_query(1, "PASSED", "measurement"), _maintenance("RF1"), _maintenance("RF2")]
+
+    assert row_counts_checked(rows)
+    assert row_evidence_roll_up(rows, reference_exists=True)[0] == "PASSED"
+
+
+def test_a_tpch_shaped_bundle_with_maintenance_rows_records_passed():
+    queries = [normalize_query_result(_query(index, "PASSED", "measurement")) for index in range(1, 4)]
+    queries += [normalize_query_result(_maintenance(operation)) for operation in ("INSERT", "DELETE")]
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=1.0),
+        platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
+    )
+    builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
+    builder.add_query_results(queries)
+
+    payload = build_result_payload(builder.build())
+
+    assert payload["summary"]["validation"] == "passed"
+
+
+def test_a_failed_maintenance_row_still_fails_the_roll_up():
+    rows = [_query(1, "PASSED", "measurement"), _maintenance("RF1", "FAILED")]
+
+    assert row_evidence_roll_up(rows, reference_exists=True, failed_queries=1)[0] == "PARTIAL"

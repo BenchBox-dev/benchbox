@@ -12,6 +12,8 @@ from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 
 
 class TPCHavoc(BaseBenchmark):
+    DATA_SOURCE_BENCHMARK = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 1.0,

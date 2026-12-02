@@ -93,8 +93,8 @@ def test_stale_manifest_fails_reuse_validation(tmp_path: Path) -> None:
         scale_factor = 1.0
         options = {}
 
-    valid, _data, found = _validate_manifest_if_present(_Benchmark(), _Config())
-    assert found is True
+    valid, _data, presence = _validate_manifest_if_present(_Benchmark(), _Config())
+    assert presence == "present"
     assert valid is False
 
 
@@ -548,10 +548,10 @@ def test_binary_defect_forces_regeneration_on_reuse_check(generator_binaries, tm
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
 
     _write()
-    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (True, True)
+    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (True, "present")
 
     _write(generator_binary_sha256=DEFECTIVE_DBGEN_SHA256[1])
-    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (False, True)
+    assert _validate_manifest_if_present(_Benchmark(), config)[::2] == (False, "present")
 
 
 def test_tpcdi_result_records_generation_seed_from_manifest(tmp_path) -> None:
@@ -871,9 +871,9 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     cfg_native = BenchmarkConfig(
         name="h2odb", display_name="H2ODB", scale_factor=1.0, options={"datagen_backend": "native"}
     )
-    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (True, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (True, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (False, True)
+    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (False, "present")
 
     native_h2o_manifest = {
         "benchmark": "h2odb",
@@ -891,9 +891,9 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         **current_datagen_stamp("h2odb", backend="native", backend_version="vec-1.0"),
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(native_h2o_manifest))
-    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (False, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (False, True)
-    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (True, True)
+    assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (False, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (False, "present")
+    assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (True, "present")
 
     result_native = _attach_datagen_version(
         make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=1.0),
@@ -938,8 +938,8 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         scale_factor=1.0,
         options={"datagen_backend": "native", "datagen_backend_version": "5.0.0"},
     )
-    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_verified)[::2] == (True, True)
-    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_unverified)[::2] == (False, True)
+    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_verified)[::2] == (True, "present")
+    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_unverified)[::2] == (False, "present")
     tpch_result = _attach_datagen_version(
         make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", scale_factor=1.0),
         _TpchBenchmark(),
