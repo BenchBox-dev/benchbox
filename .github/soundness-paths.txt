@@ -26,7 +26,9 @@ file	scripts/build_fast_duration_baseline.py
 file	scripts/fast_tier_calibration.py
 file	tests/duration_policy.py
 file	tests/usefulness_policy.py
+file	tests/unit/test_usefulness_rule.py
 file	quality/test-assertion-allowlist.json
+file	quality/test-assertion-inventory.json
 file	tests/__init__.py
 prefix	tests/fixtures/fast_tier_baseline/
 file	quality/fast-duration-ceiling.json

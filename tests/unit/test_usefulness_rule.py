@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import textwrap
 from datetime import date
 from pathlib import Path
@@ -12,13 +13,19 @@ from tests.usefulness_policy import (
     UsefulnessAnalyzer,
     allowlist_errors,
     find_violations,
-    inventory_size_errors,
+    inventory_errors,
+    load_frozen_inventory,
     parse_tree,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-WHERE = "quality/test-assertion-allowlist.json"
+ROOT = Path(__file__).resolve().parents[2]
+TESTS_ROOT = ROOT / "tests"
+ALLOWLIST = ROOT / "quality" / "test-assertion-allowlist.json"
+FROZEN_INVENTORY = ROOT / "quality" / "test-assertion-inventory.json"
+WHERE = ALLOWLIST.relative_to(ROOT).as_posix()
+FROZEN_WHERE = FROZEN_INVENTORY.relative_to(ROOT).as_posix()
 TODAY = date(2026, 1, 1)
 
 
@@ -311,14 +318,19 @@ def test_new_entry_without_expiry_fails() -> None:
     assert "needs an expiry" in errors[0]
 
 
-def test_new_entry_copying_the_inventory_rationale_breaks_the_inventory_size() -> None:
+def test_new_entry_copying_the_inventory_rationale_is_not_in_the_frozen_inventory() -> None:
+    frozen = {("tests/unit/test_x.py::test_a", "S1")}
     inventory = [_entry("tests/unit/test_x.py::test_a")]
-    copied = [*inventory, _entry("tests/unit/test_x.py::test_new")]
+    swapped = [_entry("tests/unit/test_x.py::test_new")]
+    dated = [*inventory, _entry("tests/unit/test_x.py::test_new", expiry="2026-06-01")]
 
-    assert inventory_size_errors(inventory, WHERE, expected=1) == []
-    errors = inventory_size_errors(copied, WHERE, expected=1)
+    assert inventory_errors(inventory, frozen, WHERE, FROZEN_WHERE) == []
+    assert inventory_errors(dated, frozen, WHERE, FROZEN_WHERE) == []
+    assert inventory_errors([], frozen, WHERE, FROZEN_WHERE) == []
+    errors = inventory_errors(swapped, frozen, WHERE, FROZEN_WHERE)
     assert len(errors) == 1
-    assert "only shrinks" in errors[0]
+    assert "tests/unit/test_x.py::test_new" in errors[0]
+    assert "not in the pre-rule inventory" in errors[0]
 
 
 def test_new_entry_with_future_expiry_passes_and_past_expiry_fails() -> None:
@@ -359,3 +371,58 @@ def test_fixtures_named_like_benchmarks_are_not_tests(tmp_path: Path) -> None:
             pass
     """
     assert _violations(tmp_path, source) == {"benchmark_real": "S1"}
+
+
+def test_inherited_test_methods_are_checked_under_the_subclass(tmp_path: Path) -> None:
+    source = """
+        from tests.mixins import SharedMixin
+
+        class LocalBase:
+            def test_local_inherited(self):
+                pass
+
+            def test_overridden(self):
+                pass
+
+        class TestSub(SharedMixin, LocalBase):
+            def test_overridden(self):
+                assert True is not False
+
+            def _confirm(self):
+                assert 1 == 1
+
+        class Helper:
+            def test_not_collected(self):
+                pass
+    """
+    mixins = """
+        class SharedMixin:
+            def test_mixin_inherited(self):
+                pass
+
+            def test_mixin_asserting(self):
+                self._confirm()
+    """
+    assert _violations(tmp_path, source, {"mixins.py": mixins}) == {
+        "TestSub::test_mixin_inherited": "S1",
+        "TestSub::test_local_inherited": "S1",
+    }
+
+
+def discover_usefulness_violations() -> set[tuple[str, str]]:
+    analyzer = UsefulnessAnalyzer(ROOT)
+    found: set[tuple[str, str]] = set()
+    for path in sorted(set(TESTS_ROOT.rglob("test_*.py")) | set(TESTS_ROOT.rglob("*_test.py"))):
+        tree = parse_tree(path)
+        if tree is not None:
+            found.update(find_violations(path, tree, analyzer, ROOT))
+    return found
+
+
+def test_tests_are_not_assertion_free_or_tautological_beyond_the_allowlist() -> None:
+    entries = json.loads(ALLOWLIST.read_text(encoding="utf-8"))["tests"]
+
+    errors = allowlist_errors(discover_usefulness_violations(), entries, date.today(), WHERE)
+    errors += inventory_errors(entries, load_frozen_inventory(FROZEN_INVENTORY), WHERE, FROZEN_WHERE)
+
+    assert not errors, "\n".join(errors[:50]) + (f"\n... {len(errors) - 50} more" if len(errors) > 50 else "")

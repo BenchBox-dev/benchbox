@@ -709,12 +709,12 @@ Global test configuration including:
 
 ### Assertion Usefulness Rule
 
-`tests/unit/test_marker_strategy.py` scans every test function under `tests/` and blocks two shapes (helpers in `tests/usefulness_policy.py`):
+`tests/unit/test_usefulness_rule.py` scans every test function under `tests/`, including methods inherited from base classes and mixins, and blocks two shapes (helpers in `tests/usefulness_policy.py`):
 
 - **S1, assertion-free**: no `assert`, `pytest.raises/warns/fail/deprecated_call`, `raise AssertionError`, or call whose name contains `assert` or starts with `check`, `verify`, `validate`, `ensure`, `expect` or `require`. Same-module functions, `self.` methods and functions imported from `tests.*` are followed up to four calls deep.
 - **S2, tautology**: `assert True` or another non-empty literal, `X or <truthy constant>`, identical call-free operands under `==`, `is`, `>=`, `<=`, `len(x) >= 0`, `isinstance(C(...), C)`, `C(...) is not None`, and a test whose only assertions are `x is not None`, `isinstance(x, C)` or bare `x` for an `x = C(...)` that is its only binding of `x`. Identical operands that contain calls (determinism and caching checks) are not flagged.
 
-Fix the test by asserting the outcome. Violations that predate the rule are listed in `quality/test-assertion-allowlist.json` (`name` as `path::Class::func`, `rule`, `owner`, `rationale`, optional `expiry`). Only those entries, carrying the standard inventory rationale, may omit `expiry`, and their count must equal `PRE_RULE_INVENTORY_SIZE` in `tests/usefulness_policy.py`, so the inventory can only shrink. Any new entry needs an `expiry` and a specific rationale. The check also fails on stale entries: when you fix a test, delete its entry and lower `PRE_RULE_INVENTORY_SIZE` by one. Both files are soundness paths.
+Fix the test by asserting the outcome. Violations that predate the rule are listed in `quality/test-assertion-allowlist.json` (`name` as `path::Class::func`, `rule`, `owner`, `rationale`, optional `expiry`). Only entries named in the frozen pre-rule inventory `quality/test-assertion-inventory.json` may omit `expiry`, so the inventory can only shrink; any other entry needs an `expiry` and a specific rationale. The check also fails on stale entries: when you fix a test, delete its entry from the allowlist (and its name from the inventory). Adding a name to the inventory needs soundness review. The rule, its tests and both JSON files are soundness paths.
 
 ### Faking External Effects and the Network Guard
 

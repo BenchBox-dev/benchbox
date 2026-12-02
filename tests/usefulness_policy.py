@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
@@ -14,7 +15,6 @@ RULES = (RULE_ASSERTION_FREE, RULE_TAUTOLOGY)
 HELPER_DEPTH = 4
 OWNER = "CI maintainer"
 REQUIRED_FIELDS = ("name", "rule", "owner", "rationale")
-PRE_RULE_INVENTORY_SIZE = 254
 INVENTORY_RATIONALE = {
     RULE_ASSERTION_FREE: "assertion-free before the rule; convert to an asserted outcome",
     RULE_TAUTOLOGY: "tautological before the rule; replace with a real assertion",
@@ -46,22 +46,6 @@ def is_test_function(node: ast.AST) -> TypeGuard[FunctionNode]:
 
 def is_test_class(node: ast.AST) -> TypeGuard[ast.ClassDef]:
     return isinstance(node, ast.ClassDef) and (node.name.startswith("Test") or node.name.endswith("Tests"))
-
-
-def iter_test_functions(tree: ast.Module) -> Iterator[tuple[str, FunctionNode, ast.ClassDef | None]]:
-    for node in tree.body:
-        if is_test_function(node):
-            yield node.name, node, None
-        elif is_test_class(node):
-            yield from _iter_class_tests(node, node.name)
-
-
-def _iter_class_tests(class_node: ast.ClassDef, prefix: str) -> Iterator[tuple[str, FunctionNode, ast.ClassDef | None]]:
-    for child in class_node.body:
-        if is_test_function(child):
-            yield f"{prefix}::{child.name}", child, class_node
-        elif is_test_class(child):
-            yield from _iter_class_tests(child, f"{prefix}::{child.name}")
 
 
 def parse_tree(path: Path) -> ast.Module | None:
@@ -128,12 +112,16 @@ class _ModuleIndex:
         return None
 
 
+ClassRef = tuple[_ModuleIndex, ast.ClassDef]
+TestNode = tuple[str, FunctionNode, _ModuleIndex, ClassRef | None]
+
+
 class UsefulnessAnalyzer:
     def __init__(self, root: Path, load_tree: TreeLoader = parse_tree) -> None:
         self.root = root
         self._load_tree = load_tree
         self._indexes: dict[Path, _ModuleIndex | None] = {}
-        self._memo: dict[tuple[Path, str, int], bool] = {}
+        self._memo: dict[tuple[Path, tuple[Path, str] | None, str, int, int], bool] = {}
 
     def index(self, path: Path, tree: ast.Module | None = None) -> _ModuleIndex | None:
         if path not in self._indexes:
@@ -148,25 +136,81 @@ class UsefulnessAnalyzer:
                 return path
         return None
 
-    def _method(
-        self, index: _ModuleIndex, class_node: ast.ClassDef | None, name: str, seen: set[str]
-    ) -> FunctionNode | None:
-        if class_node is None or class_node.name in seen:
+    def _class_ref(self, index: _ModuleIndex, expr: ast.expr) -> ClassRef | None:
+        if not isinstance(expr, ast.Name):
             return None
-        seen.add(class_node.name)
-        for child in class_node.body:
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name == name:
-                return child
-        for base in class_node.bases:
-            if isinstance(base, ast.Name) and base.id in index.classes:
-                found = self._method(index, index.classes[base.id], name, seen)
-                if found is not None:
-                    return found
+        if expr.id in index.classes:
+            return index, index.classes[expr.id]
+        imported = index.imports.get(expr.id)
+        if imported is None:
+            return None
+        module_path = self._resolve_module(imported[0])
+        target = self.index(module_path) if module_path is not None else None
+        if target is not None and imported[1] in target.classes:
+            return target, target.classes[imported[1]]
         return None
 
+    def _bases(self, ref: ClassRef) -> list[ClassRef]:
+        index, class_node = ref
+        return [base_ref for base in class_node.bases if (base_ref := self._class_ref(index, base)) is not None]
+
+    def _lookup_method(
+        self, ref: ClassRef, name: str, seen: set[tuple[Path, str]]
+    ) -> tuple[_ModuleIndex, FunctionNode] | None:
+        index, class_node = ref
+        key = (index.path, class_node.name)
+        if key in seen:
+            return None
+        seen.add(key)
+        for child in class_node.body:
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name == name:
+                return index, child
+        for base in self._bases(ref):
+            found = self._lookup_method(base, name, seen)
+            if found is not None:
+                return found
+        return None
+
+    def _inherited_tests(
+        self, ref: ClassRef, taken: set[str], seen: set[tuple[Path, str]]
+    ) -> Iterator[tuple[_ModuleIndex, FunctionNode]]:
+        for base in self._bases(ref):
+            base_index, base_node = base
+            key = (base_index.path, base_node.name)
+            if key in seen:
+                continue
+            seen.add(key)
+            for child in base_node.body:
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name not in taken:
+                    taken.add(child.name)
+                    if is_test_function(child):
+                        yield base_index, child
+            yield from self._inherited_tests(base, taken, seen)
+
+    def _class_tests(self, ref: ClassRef, prefix: str, receiver: ClassRef | None = None) -> Iterator[TestNode]:
+        index, class_node = ref
+        receiver = receiver or ref
+        taken: set[str] = set()
+        for child in class_node.body:
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                taken.add(child.name)
+                if is_test_function(child):
+                    yield f"{prefix}::{child.name}", child, index, receiver
+            elif is_test_class(child):
+                yield from self._class_tests((index, child), f"{prefix}::{child.name}")
+        for owner, function in self._inherited_tests(ref, taken, {(index.path, class_node.name)}):
+            yield f"{prefix}::{function.name}", function, owner, receiver
+
+    def iter_tests(self, index: _ModuleIndex, tree: ast.Module) -> Iterator[TestNode]:
+        for node in tree.body:
+            if is_test_function(node):
+                yield node.name, node, index, None
+            elif is_test_class(node):
+                yield from self._class_tests((index, node), node.name)
+
     def _callees(
-        self, index: _ModuleIndex, class_node: ast.ClassDef | None, call: ast.Call
-    ) -> list[tuple[_ModuleIndex, FunctionNode, ast.ClassDef | None]]:
+        self, index: _ModuleIndex, receiver: ClassRef | None, call: ast.Call
+    ) -> list[tuple[_ModuleIndex, FunctionNode, ClassRef | None]]:
         func = call.func
         if isinstance(func, ast.Name):
             if func.id in index.functions:
@@ -179,16 +223,22 @@ class UsefulnessAnalyzer:
             if target is not None and imported[1] in target.functions:
                 return [(target, target.functions[imported[1]], None)]
             return []
-        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in {"self", "cls"}:
-            method = self._method(index, class_node, func.attr, set())
-            if method is not None:
-                return [(index, method, class_node)]
+        if (
+            receiver is not None
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id in {"self", "cls"}
+        ):
+            found = self._lookup_method(receiver, func.attr, set())
+            if found is not None:
+                return [(found[0], found[1], receiver)]
         return []
 
     def has_assertion(
-        self, index: _ModuleIndex, node: FunctionNode, class_node: ast.ClassDef | None, depth: int = HELPER_DEPTH
+        self, index: _ModuleIndex, node: FunctionNode, receiver: ClassRef | None, depth: int = HELPER_DEPTH
     ) -> bool:
-        key = (index.path, f"{class_node.name if class_node else ''}::{node.name}:{node.lineno}", depth)
+        receiver_key = (receiver[0].path, receiver[1].name) if receiver else None
+        key = (index.path, receiver_key, node.name, node.lineno, depth)
         if key in self._memo:
             return self._memo[key]
         result = False
@@ -205,8 +255,8 @@ class UsefulnessAnalyzer:
         if not result and depth > 0:
             for call in calls:
                 if any(
-                    self.has_assertion(target, helper, helper_class, depth - 1)
-                    for target, helper, helper_class in self._callees(index, class_node, call)
+                    self.has_assertion(target, helper, helper_receiver, depth - 1)
+                    for target, helper, helper_receiver in self._callees(index, receiver, call)
                 ):
                     result = True
                     break
@@ -330,9 +380,9 @@ def find_violations(path: Path, tree: ast.Module, analyzer: UsefulnessAnalyzer, 
         return []
     relative = path.relative_to(root).as_posix()
     found: list[tuple[str, str]] = []
-    for qualname, node, class_node in iter_test_functions(tree):
+    for qualname, node, owner, receiver in analyzer.iter_tests(index, tree):
         name = f"{relative}::{qualname}"
-        if not analyzer.has_assertion(index, node, class_node):
+        if not analyzer.has_assertion(owner, node, receiver):
             found.append((name, RULE_ASSERTION_FREE))
         elif is_tautological(node):
             found.append((name, RULE_TAUTOLOGY))
@@ -372,17 +422,25 @@ def allowlist_errors(found: set[tuple[str, str]], entries: list[dict[str, Any]],
     return errors
 
 
-def inventory_size_errors(
-    entries: list[dict[str, Any]], where: str, expected: int = PRE_RULE_INVENTORY_SIZE
+def load_frozen_inventory(path: Path) -> set[tuple[str, str]]:
+    entries = json.loads(path.read_text(encoding="utf-8"))["inventory"]
+    return {(entry["name"], entry["rule"]) for entry in entries}
+
+
+def inventory_errors(
+    entries: list[dict[str, Any]], frozen: set[tuple[str, str]], where: str, frozen_where: str
 ) -> list[str]:
-    inventory = sum(1 for entry in entries if not str(entry.get("expiry", "")).strip())
-    if inventory == expected:
-        return []
-    return [
-        f"{where} has {inventory} entries without an expiry but the pre-rule inventory size is {expected}; "
-        "the inventory only shrinks, so lower PRE_RULE_INVENTORY_SIZE when you fix an entry, "
-        "and give every new entry an expiry"
-    ]
+    errors: list[str] = []
+    for entry in entries:
+        if str(entry.get("expiry", "")).strip():
+            continue
+        key = (entry.get("name", ""), entry.get("rule", ""))
+        if key not in frozen:
+            errors.append(
+                f"{where} entry {key[0]} ({key[1]}) has no expiry but is not in the pre-rule inventory "
+                f"{frozen_where}; give it an expiry, or fix the test"
+            )
+    return errors
 
 
 _RULE_TEXT = {

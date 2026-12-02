@@ -11,13 +11,6 @@ import pytest
 
 from tests import conftest as benchbox_conftest
 from tests.duration_policy import validate_markers
-from tests.usefulness_policy import (
-    UsefulnessAnalyzer,
-    allowlist_errors,
-    find_violations,
-    inventory_size_errors,
-    parse_tree,
-)
 
 pytestmark = [
     pytest.mark.unit,
@@ -29,7 +22,6 @@ _TESTS_ROOT = _REPO_ROOT / "tests"
 _FAST_MEDIUM_DECORATOR_RE = re.compile(r"(?m)^\s*@pytest\.mark\.(fast|medium)\b")
 _SPEED_MARKERS = {"fast", "medium", "slow"}
 _E2E_QUICK_INCOMPATIBLE = {"stress", "resource_heavy", "live_integration"}
-_ASSERTION_ALLOWLIST = _REPO_ROOT / "quality" / "test-assertion-allowlist.json"
 _PERSISTENT_DATABASE_FIXTURES = {
     "basic_test_db",
     "tpch_test_db",
@@ -265,32 +257,3 @@ def test_starrocks_resource_heavy_smoke_stays_in_integration_smoke_lane():
 
     assert path.exists()
     assert "platform_smoke" in _top_level_marker_names(path)
-
-
-def discover_usefulness_violations() -> set[tuple[str, str]]:
-    cache = _get_module_cache()
-
-    def load_tree(path: Path) -> ast.Module | None:
-        data = cache.get(path)
-        return data.tree if data is not None else parse_tree(path)
-
-    analyzer = UsefulnessAnalyzer(_REPO_ROOT, load_tree)
-    found: set[tuple[str, str]] = set()
-    for path, data in cache.items():
-        found.update(find_violations(path, data.tree, analyzer, _REPO_ROOT))
-    collectable = set(_TESTS_ROOT.rglob("test_*.py")) | set(_TESTS_ROOT.rglob("*_test.py"))
-    for path in sorted(collectable - set(cache)):
-        tree = parse_tree(path)
-        if tree is not None:
-            found.update(find_violations(path, tree, analyzer, _REPO_ROOT))
-    return found
-
-
-def test_tests_are_not_assertion_free_or_tautological_beyond_the_allowlist():
-    entries = json.loads(_ASSERTION_ALLOWLIST.read_text(encoding="utf-8"))["tests"]
-    where = _ASSERTION_ALLOWLIST.relative_to(_REPO_ROOT).as_posix()
-
-    errors = allowlist_errors(discover_usefulness_violations(), entries, date.today(), where)
-    errors += inventory_size_errors(entries, where)
-
-    assert not errors, "\n".join(errors[:50]) + (f"\n... {len(errors) - 50} more" if len(errors) > 50 else "")
