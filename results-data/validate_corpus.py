@@ -61,9 +61,24 @@ TPCDS_VARIANT_BASES = ("14", "23", "24", "39")
 THROUGHPUT_USABLE_STATUSES = frozenset({"SUCCESS", "PASS"})
 UTC = _dt.timezone.utc
 DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+EMPTY_EVIDENCE_EXEMPTIONS_PATH = pathlib.Path(__file__).parent / "empty-evidence-exemptions.json"
+WILDCARD_QUERY = "*"
+VALIDATION_CHECK_STATUSES = frozenset({"PASSED", "FAILED"})
 TIMESTAMP_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$")
 
 CohortKey = tuple[str, str]
+
+
+class EmptyEvidenceExemptions(NamedTuple):
+    queries: dict[tuple[str, str], str]
+    validators: dict[str, str]
+
+
+class EmptyEvidenceFindings(NamedTuple):
+    empty_queries: dict[str, list[str]]
+    exempt_queries: dict[str, list[str]]
+    zero_validators: dict[str, list[str]]
+    exempt_validators: dict[str, list[str]]
 
 
 class CorpusReadError(Exception):
@@ -928,6 +943,124 @@ def unranked_cohorts(cohorts: dict[CohortKey, set[str]]) -> list[CohortKey]:
     return sorted(key for key, platforms in cohorts.items() if not platforms)
 
 
+def _exemption_entries(path: pathlib.Path, raw: object, section: str, *keys: str) -> list[tuple[str, ...]]:
+    entries = _mapping(raw).get(section)
+    if not isinstance(entries, list):
+        raise CorpusReadError(f"ERROR reading {path}: {section} must be a list")
+    fields = (*keys, "reason")
+    parsed = []
+    for entry in entries:
+        values = tuple(_mapping(entry).get(field) for field in fields)
+        if not all(isinstance(value, str) and value.strip() for value in values):
+            raise CorpusReadError(f"ERROR reading {path}: every {section} entry needs {', '.join(fields)}")
+        parsed.append(values)
+    return parsed
+
+
+def load_empty_evidence_exemptions(path: pathlib.Path | None = None) -> EmptyEvidenceExemptions:
+    path = path or EMPTY_EVIDENCE_EXEMPTIONS_PATH
+    raw = _load_bundle(path)
+    queries = {
+        (benchmark, query): reason
+        for benchmark, query, reason in _exemption_entries(path, raw, "queries", "benchmark", "query")
+    }
+    validators = dict(_exemption_entries(path, raw, "validators", "result"))
+    return EmptyEvidenceExemptions(queries, validators)
+
+
+def _benchmark_id(payload: dict) -> str:
+    benchmark = payload.get("benchmark")
+    raw = benchmark.get("id") if isinstance(benchmark, dict) else benchmark
+    return str(raw) if raw else "unknown"
+
+
+def _validator_finding(payload: dict) -> str | None:
+    rows = payload.get("queries")
+    evidence = [
+        _mapping(row["row_count_validation"])
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and "row_count_validation" in row
+    ]
+    if not evidence:
+        return None
+    if not any(str(item.get("status")).upper() in VALIDATION_CHECK_STATUSES for item in evidence):
+        return "zero checks"
+    counts = [_int_or_none(item.get(field)) for item in evidence for field in ("expected", "actual")]
+    recorded = [count for count in counts if count is not None]
+    if recorded and not any(recorded):
+        return "all-zero counts"
+    return None
+
+
+def _query_has_rows(payload: dict) -> dict[str, bool]:
+    has_rows: dict[str, bool] = {}
+    rows = payload.get("queries")
+    for row in rows if isinstance(rows, list) else []:
+        data = _mapping(row)
+        run_type = data.get("run_type")
+        if run_type is not None and str(run_type) not in EXECUTION_RUN_TYPES:
+            continue
+        count = _int_or_none(data.get("rows"))
+        query_id = str(data.get("id") or data.get("query_id") or "")
+        if count is None or not query_id or data.get("status") not in PASS_STATUSES:
+            continue
+        has_rows[query_id] = has_rows.get(query_id, False) or count != 0
+    return has_rows
+
+
+def empty_evidence_findings(bundles: list[pathlib.Path], exemptions: EmptyEvidenceExemptions) -> EmptyEvidenceFindings:
+    query_has_rows: dict[tuple[str, str], bool] = {}
+    validators: dict[str, list[str]] = collections.defaultdict(list)
+    exempt_validators: dict[str, list[str]] = collections.defaultdict(list)
+    for bundle in bundles:
+        payload = _load_bundle(bundle)
+        benchmark = _benchmark_id(payload)
+        for query_id, has_rows in _query_has_rows(payload).items():
+            key = (benchmark, query_id)
+            query_has_rows[key] = query_has_rows.get(key, False) or has_rows
+        finding = _validator_finding(payload)
+        if finding is not None:
+            target = exempt_validators if bundle.name in exemptions.validators else validators
+            target[benchmark].append(f"{bundle.name}: {finding}")
+    queries: dict[str, list[str]] = collections.defaultdict(list)
+    exempt_queries: dict[str, list[str]] = collections.defaultdict(list)
+    for (benchmark, query_id), has_rows in sorted(query_has_rows.items()):
+        if has_rows:
+            continue
+        exempt = (benchmark, query_id) in exemptions.queries or (benchmark, WILDCARD_QUERY) in exemptions.queries
+        (exempt_queries if exempt else queries)[benchmark].append(query_id)
+    return EmptyEvidenceFindings(dict(queries), dict(exempt_queries), dict(validators), dict(exempt_validators))
+
+
+def _format_findings_by_benchmark(findings: dict[str, list[str]]) -> list[str]:
+    return [f"    {benchmark} ({len(items)}): {', '.join(items)}" for benchmark, items in sorted(findings.items())]
+
+
+def _total(findings: dict[str, list[str]]) -> int:
+    return sum(len(items) for items in findings.values())
+
+
+def format_empty_evidence_report(findings: EmptyEvidenceFindings) -> str:
+    lines = [
+        "EMPTY EVIDENCE (warn-only; never changes the exit status):",
+        f"  Queries returning zero rows in every result: {_total(findings.empty_queries)} flagged, "
+        f"{_total(findings.exempt_queries)} exempt",
+        *_format_findings_by_benchmark(findings.empty_queries),
+        f"  Results whose validation evidence has zero checks or all-zero counts: "
+        f"{_total(findings.zero_validators)} flagged, {_total(findings.exempt_validators)} exempt",
+        *_format_findings_by_benchmark(findings.zero_validators),
+    ]
+    if findings.exempt_queries or findings.exempt_validators:
+        exempt_counts = collections.Counter(
+            {benchmark: len(items) for benchmark, items in findings.exempt_queries.items()}
+        )
+        for benchmark, items in findings.exempt_validators.items():
+            exempt_counts[benchmark] += len(items)
+        exempt_counts = dict(sorted(exempt_counts.items()))
+        lines.append(f"  Exempt per benchmark (reasons in {EMPTY_EVIDENCE_EXEMPTIONS_PATH.name}): {exempt_counts}")
+    return "\n".join(lines)
+
+
 def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = None) -> int:
     bundles_dir = bundles_dir or pathlib.Path(__file__).parent / "bundles"
     as_of = as_of or utc_today()
@@ -971,6 +1104,12 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
 
     print()
     print(format_recency_report(overall, per_cohort, as_of=as_of))
+
+    try:
+        print()
+        print(format_empty_evidence_report(empty_evidence_findings(bundles, load_empty_evidence_exemptions())))
+    except CorpusReadError as exc:
+        print(f"WARN empty-evidence report skipped: {exc}")
 
     low = shallow_cohorts(cohorts)
     documented_low = documented_shallow_cohorts(bundles, cohorts)
