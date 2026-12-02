@@ -6,7 +6,7 @@
     "The next scheduled t3:perf on any CPU model passes or is within 5% of its per-model baseline",
     "PR merged"
   ],
-  "context": "Guardrails: do not revert #4212 wholesale; do not rebuild the perf baseline from post-#4212 7763 nights.\n\nPaired probe confirmed #4212 (+7-14% total). Acceptance addendum: if after the fix develop remains > 5% slower than the #4212 parent on a paired run, open a follow-up bisect item for the residual (9V74 showed develop +6.3% over #4212).",
+  "context": "Guardrails: do not revert #4212 wholesale; do not rebuild the perf baseline from post-#4212 7763 nights.\n\nPaired probe confirmed #4212 (+7-14% total). Acceptance addendum: if after the fix develop remains > 5% slower than the #4212 parent on a paired run, open a follow-up bisect item for the residual (9V74 showed develop +6.3% over #4212).\n\nMerged in #4591 (3a7da43a9d) 2026-12-01. Evidence: #4212 tests and all DuckDB unit tests pass (3528 passed); new tests pin execute-not-sql in the timed section and Arrow for RETURNING/SHOW/PRAGMA/SELECT; local paired heavy-run 12 rounds: sum of per-query minimums parent 33.99 ms, fix 33.96 ms, #4212 39.52 ms. timing_method unchanged (query-only scope restored). The residual develop-vs-#4212 +6.3% seen on 9V74 is not present locally (fix == parent within 0.1%), so no residual bisect item. Remaining acceptance (next scheduled t3:perf within 5% of its per-model baseline) is carried by perf-smoke-gate-verdict-follows-runner-cpu-model-20261124 and nightly-perf-smoke-first-real-comparison-20261118.",
   "description": "Owner decision: building the DuckDB relation is not query time. Restore execute(query) plus Arrow fetch inside the timer in DuckDBAdapter (benchbox/platforms/duckdb.py timed section), keeping #4212 goals: DuckDB 2.0 blocks register() and relation calls while an earlier result is unfinished, and Arrow output must still work for INSERT ... RETURNING, SHOW, PRAGMA and similar statements. Keep complete() outside the timer. Add a regression test that the timed path does not build a relation. Decide with evidence whether timing_method must change (perf-smoke doc: a timing-method change requires a new baseline).",
   "links": [
     "benchbox/platforms/duckdb.py",
@@ -36,6 +36,14 @@
       "generation": "1ff8fd3d65904923979d1380cc245a3e",
       "op": "take",
       "op_id": "6d95084084623332b963eb6b9590a94b",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T00:37:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7657dd5c8c7bc05f1b0cafcea1a1dd0b",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
