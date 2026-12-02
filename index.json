@@ -55503,6 +55503,13 @@
       "status": "open",
       "title": "Theseus: owner full-diff review of PR #46, which was merged without it"
     },
+    "theseus-promotion-pr-review-scope-decision-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide how lock-promotion pull requests are scoped in follow-up rounds and after a base merge"
+    },
     "theseus-promotion-review-path-benchbox-20261102": {
       "claim": null,
       "needs": [
