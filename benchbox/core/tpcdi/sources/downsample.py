@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import itertools
 import re
 import shutil
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 
 PROVIDERS = {digen.NATIVE_PROVIDER: "benchbox-datagen-downsampled", digen.PROVIDER: "digen-downsampled"}
-DOWNSAMPLER_VERSION = "1"
+DOWNSAMPLER_VERSION = "2"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
@@ -30,6 +31,10 @@ BLOCK_CUSTOMER = re.compile(r'<Customer\s[^>]*?\bC_ID="([^"]*)"')
 BLOCK_ACCOUNT = re.compile(r'<Account\s[^>]*?\bCA_ID="([^"]*)"')
 BLOCK_BROKER = re.compile(r"<CA_B_ID>\s*([^<\s]*)\s*</CA_B_ID>")
 BLOCK_NEW = re.compile(r'ActionType="NEW"')
+BLOCK_KIND = re.compile(r'ActionType="(\w+)"')
+NEW_ACTION, ADD_ACTION, CLOSE_ACTION = "NEW", "ADDACCT", "CLOSEACCT"
+UPDATE_ACTION, INACTIVE_ACTION = "UPDCUST", "INACT"
+CASCADE_ACCOUNTS = 2
 BLOCK_LOCAL_TAX = re.compile(r"<C_LCL_TX_ID>\s*([^<]*?)\s*</C_LCL_TX_ID>")
 
 TRADE = {1: (0, 5, 8), 2: (2, 7, 10), 3: (2, 7, 10)}
@@ -49,6 +54,7 @@ SECURITY_REFERENCE = 160
 FINANCIAL_REFERENCE = 186
 CIK_WIDTH = 10
 DELIMITER = "|"
+SHARE_BITS = 64
 
 
 class DownsampleError(RuntimeError):
@@ -66,6 +72,8 @@ class DownsampleResult:
     customers_kept: int
     coverage_customers: int
     customers_total: int
+    accounts_kept: int
+    trades_kept: int
     file_count: int
     size_bytes: int
     row_counts: dict[str, int]
@@ -73,6 +81,15 @@ class DownsampleResult:
 
 def _rank(seed: int, stream: str, identifier: str) -> bytes:
     return hashlib.sha256(f"{seed}:{stream}:{identifier}".encode()).digest()
+
+
+def _share(seed: int, stream: str, identifier: str, fraction: float) -> bool:
+    value = int.from_bytes(_rank(seed, stream, identifier)[: SHARE_BITS // 8], "big")
+    return value < fraction * (1 << SHARE_BITS)
+
+
+def _first(identifiers: Iterable[str], seed: int, stream: str) -> str:
+    return min(identifiers, key=lambda identifier: _rank(seed, stream, identifier))
 
 
 def _pick(identifiers: Iterable[str], count: int, seed: int, stream: str) -> set[str]:
@@ -129,22 +146,32 @@ def _block_customer(block: str, path: Path) -> str:
     return match.group(1)
 
 
-@dataclass
-class _Source:
-    root: Path
-    universe: set[str]
-    customer_keys: dict[str, set[tuple[str, ...]]]
-    account_owner: dict[str, str]
-    trade_account: dict[str, str]
-    owners: dict[tuple[str, int], set[str]]
-    tax_name: dict[str, str]
-
-
 def _batch_path(root: Path, batch: int, name: str) -> Path:
     path = root / f"Batch{batch}" / name
     if not path.is_file():
         raise DownsampleError(f"{path} does not exist")
     return path
+
+
+@dataclass
+class _Source:
+    root: Path
+    universe: set[str] = field(default_factory=set)
+    customer_keys: dict[str, set[tuple[str, ...]]] = field(default_factory=lambda: defaultdict(set))
+    tax_name: dict[str, str] = field(default_factory=dict)
+    account_owner: dict[str, str] = field(default_factory=dict)
+    new_accounts: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    accounts_of: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    owners: dict[tuple[str, int], set[str]] = field(default_factory=lambda: defaultdict(set))
+    account_rows: dict[int, list[tuple[str, str]]] = field(default_factory=lambda: defaultdict(list))
+    trade_account: dict[str, str] = field(default_factory=dict)
+    trade_symbol: dict[str, str] = field(default_factory=dict)
+    trade_batches: dict[int, list[str]] = field(default_factory=lambda: defaultdict(list))
+    holdings: dict[int, list[tuple[str, str]]] = field(default_factory=lambda: defaultdict(list))
+    cash_accounts: dict[int, list[str]] = field(default_factory=lambda: defaultdict(list))
+    watch_pairs: dict[int, set[tuple[str, str]]] = field(default_factory=lambda: defaultdict(set))
+    first_account_batch: dict[str, int] = field(default_factory=dict)
+    cascade: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _owner_of_account(source: _Source, account: str, path: Path) -> str:
@@ -154,75 +181,120 @@ def _owner_of_account(source: _Source, account: str, path: Path) -> str:
     return owner
 
 
-def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> dict[str, int]:
+def _register_account(source: _Source, account: str, customer: str, batch: int) -> None:
+    if account not in source.account_owner:
+        source.accounts_of[customer].append(account)
+    source.account_owner[account] = customer
+    source.first_account_batch.setdefault(customer, batch)
+
+
+def _track_cascade(
+    source: _Source, open_accounts: dict[str, list[str]], kind: str, customer: str, ids: list[str]
+) -> None:
+    if kind in (NEW_ACTION, ADD_ACTION):
+        open_accounts[customer].extend(ids)
+    elif kind == CLOSE_ACTION:
+        open_accounts[customer] = [a for a in open_accounts[customer] if a not in ids]
+    elif kind in (UPDATE_ACTION, INACTIVE_ACTION) and len(open_accounts[customer]) >= CASCADE_ACCOUNTS:
+        source.cascade.setdefault(customer, tuple(open_accounts[customer][:CASCADE_ACCOUNTS]))
+
+
+def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> None:
     root = source.root
     xml = _batch_path(root, HISTORICAL_BATCH, recount.HISTORICAL_SOURCE)
     _, blocks, _ = _read_blocks(xml)
-    first_account_batch: dict[str, int] = {}
+    open_accounts: dict[str, list[str]] = defaultdict(list)
     for block in blocks:
         customer = _block_customer(block, xml)
-        if BLOCK_NEW.search(block):
+        is_new = bool(BLOCK_NEW.search(block))
+        if is_new:
             local = BLOCK_LOCAL_TAX.search(block)
             if local is not None and local.group(1) in tax_names:
                 source.tax_name.setdefault(customer, tax_names[local.group(1)])
-        for account in BLOCK_ACCOUNT.findall(block):
-            source.account_owner[account] = customer
-            first_account_batch.setdefault(customer, HISTORICAL_BATCH)
+        ids = BLOCK_ACCOUNT.findall(block)
+        for account in ids:
+            _register_account(source, account, customer, HISTORICAL_BATCH)
+            if is_new:
+                source.new_accounts[customer].add(account)
+        kind = BLOCK_KIND.search(block)
+        _track_cascade(source, open_accounts, kind.group(1) if kind else "", customer, ids)
     for batch in INCREMENTAL_BATCHES:
         path = _batch_path(root, batch, answer_key.ACCOUNT_SOURCE)
         for _, fields in _rows(path, answer_key.ACCOUNT_COLUMNS):
-            source.account_owner[fields[ACCOUNT_ID]] = fields[ACCOUNT_CUSTOMER]
-            source.owners[("Account", batch)].add(fields[ACCOUNT_CUSTOMER])
-            first_account_batch.setdefault(fields[ACCOUNT_CUSTOMER], batch)
+            account, customer = fields[ACCOUNT_ID], fields[ACCOUNT_CUSTOMER]
+            _register_account(source, account, customer, batch)
+            source.owners[("Account", batch)].add(customer)
+            source.account_rows[batch].append((account, customer))
         customers = _batch_path(root, batch, recount.INCREMENTAL_SOURCE)
         for _, fields in _rows(customers, recount.INCREMENTAL_COLUMNS):
             if fields[0] == "I" and fields[-2] in tax_names:
                 source.tax_name.setdefault(fields[CUSTOMER_ID], tax_names[fields[-2]])
-    return first_account_batch
 
 
-def _analyse_customers(source: _Source, batch: int, first_account_batch: dict[str, int]) -> None:
+def _analyse_customers(source: _Source, batch: int) -> None:
     for record in recount.customer_records(source.root, batch):
         source.universe.add(record.customer_id)
         if record.match_key is not None:
             source.customer_keys[record.customer_id].add(record.match_key)
         if batch != HISTORICAL_BATCH:
             source.owners[("Customer", batch)].add(record.customer_id)
-            if record.kind == "U" and first_account_batch.get(record.customer_id, batch) < batch:
+            if record.kind == "U" and source.first_account_batch.get(record.customer_id) == HISTORICAL_BATCH:
                 source.owners[("AccountOfUpdatedCustomer", batch)].add(record.customer_id)
 
 
 def _analyse_facts(source: _Source, batch: int) -> None:
     root = source.root
-    trade_id, _, account_column = TRADE[batch]
+    trade_id, symbol, account_column = TRADE[batch]
     trades = _batch_path(root, batch, answer_key.TRADE_SOURCE)
+    seen: set[str] = set()
     for _, fields in _rows(trades, account_column + 1):
-        source.trade_account[fields[trade_id]] = fields[account_column]
-        source.owners[("Trade", batch)].add(_owner_of_account(source, fields[account_column], trades))
+        tid = fields[trade_id]
+        _owner_of_account(source, fields[account_column], trades)
+        source.trade_account[tid] = fields[account_column]
+        source.trade_symbol[tid] = fields[symbol]
+        if tid not in seen:
+            seen.add(tid)
+            source.trade_batches[batch].append(tid)
     cash = _batch_path(root, batch, answer_key.CASH_SOURCE)
     for _, fields in _rows(cash, CASH_ACCOUNT[batch] + 1):
-        source.owners[("Cash", batch)].add(_owner_of_account(source, fields[CASH_ACCOUNT[batch]], cash))
+        _owner_of_account(source, fields[CASH_ACCOUNT[batch]], cash)
+        source.cash_accounts[batch].append(fields[CASH_ACCOUNT[batch]])
+    holdings = _batch_path(root, batch, answer_key.HOLDING_SOURCE)
+    held, current = HOLDING[batch]
+    for _, fields in _rows(holdings, current + 1):
+        source.holdings[batch].append((fields[held], fields[current]))
+    owner, watched = WATCH[batch]
     watch = _batch_path(root, batch, answer_key.WATCH_SOURCE)
-    for _, fields in _rows(watch, WATCH[batch][1] + 1):
-        source.owners[("Watch", batch)].add(fields[WATCH[batch][0]])
+    for _, fields in _rows(watch, watched + 1):
+        source.watch_pairs[batch].add((fields[owner], fields[watched]))
 
 
 def _analyse(root: Path) -> _Source:
-    source = _Source(root, set(), defaultdict(set), {}, {}, defaultdict(set), {})
+    source = _Source(root)
     tax_names = {fields[0]: fields[1] for _, fields in _rows(_batch_path(root, HISTORICAL_BATCH, "TaxRate.txt"), 2)}
-    first_account_batch = _analyse_accounts(source, tax_names)
+    _analyse_accounts(source, tax_names)
     for batch in BATCH_IDS:
-        _analyse_customers(source, batch, first_account_batch)
+        _analyse_customers(source, batch)
         _analyse_facts(source, batch)
     for batch in BATCH_IDS:
-        holdings = _batch_path(root, batch, answer_key.HOLDING_SOURCE)
-        current = HOLDING[batch][1]
-        for _, fields in _rows(holdings, current + 1):
-            trade = source.trade_account.get(fields[current])
-            if trade is None:
-                raise DownsampleError(f"{holdings} names trade {fields[current]}, which no trade file holds")
-            source.owners[("Holding", batch)].add(_owner_of_account(source, trade, holdings))
+        for held, current in source.holdings[batch]:
+            for tid in (held, current):
+                if tid not in source.trade_account:
+                    raise DownsampleError(f"Batch{batch} holding names trade {tid}, which no trade file holds")
     return source
+
+
+@dataclass
+class _Plan:
+    customers: set[str]
+    coverage: int
+    accounts: set[str] = field(default_factory=set)
+    trades: set[str] = field(default_factory=set)
+    cash: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+    watches: set[tuple[str, str]] = field(default_factory=set)
+
+    def symbols(self, source: _Source) -> set[str]:
+        return {source.trade_symbol[tid] for tid in self.trades} | {symbol for _, symbol in self.watches}
 
 
 def _choose_customers(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> tuple[set[str], int]:
@@ -245,22 +317,139 @@ def _choose_customers(source: _Source, fraction: float, seed: int, covered_tax_r
     for role in sorted(source.owners):
         owners = source.owners[role]
         if not owners & kept:
-            kept.add(min(owners, key=lambda customer: _rank(seed, "coverage", customer)))
+            kept.add(_first(owners, seed, "coverage"))
     return kept, coverage
 
 
-def _write_customer_xml(source: Path, target: Path, customers: set[str]) -> tuple[int, set[str], set[str]]:
+class _Planner:
+    def __init__(self, source: _Source, fraction: float, seed: int, customers: set[str], coverage: int) -> None:
+        self.source = source
+        self.fraction = fraction
+        self.seed = seed
+        self.plan = _Plan(set(), coverage)
+        for customer in sorted(customers):
+            self.add_customer(customer)
+
+    def add_customer(self, customer: str) -> None:
+        plan, source = self.plan, self.source
+        if customer in plan.customers:
+            return
+        plan.customers.add(customer)
+        plan.accounts |= source.new_accounts.get(customer, set())
+        owned = source.accounts_of.get(customer, [])
+        plan.accounts |= {a for a in owned if _share(self.seed, "account", a, self.fraction)}
+        if owned and not plan.accounts & set(owned):
+            plan.accounts.add(_first(owned, self.seed, "account-minimum"))
+
+    def require_account(self, account: str) -> None:
+        self.add_customer(self.source.account_owner[account])
+        self.plan.accounts.add(account)
+
+    def require_trade(self, trade: str) -> None:
+        self.require_account(self.source.trade_account[trade])
+        self.plan.trades.add(trade)
+
+    def require_pair(self, pair: tuple[str, str]) -> None:
+        self.add_customer(pair[0])
+        self.plan.watches.add(pair)
+
+    def thin_accounts(self) -> None:
+        for batch in INCREMENTAL_BATCHES:
+            rows = self.source.account_rows[batch]
+            if not any(account in self.plan.accounts for account, _ in rows):
+                kept_owner = [account for account, owner in rows if owner in self.plan.customers]
+                self.require_account(_first(kept_owner or [a for a, _ in rows], self.seed, "account-batch"))
+
+    def thin_cascade(self) -> None:
+        plan, cascade = self.plan, self.source.cascade
+        if not cascade or any(c in plan.customers and set(a) <= plan.accounts for c, a in cascade.items()):
+            return
+        customer = _first(cascade, self.seed, "cascade")
+        self.add_customer(customer)
+        plan.accounts.update(cascade[customer])
+
+    def thin_trades(self) -> None:
+        source, plan = self.source, self.plan
+        for batch in BATCH_IDS:
+            for tid in source.trade_batches[batch]:
+                if source.trade_account[tid] in plan.accounts and _share(self.seed, "trade", tid, self.fraction):
+                    plan.trades.add(tid)
+        for batch in BATCH_IDS:
+            tids = source.trade_batches[batch]
+            if not plan.trades.intersection(tids):
+                reachable = [tid for tid in tids if source.trade_account[tid] in plan.accounts]
+                self.require_trade(_first(reachable or tids, self.seed, "trade-batch"))
+
+    def thin_holdings(self) -> None:
+        for batch in BATCH_IDS:
+            rows = self.source.holdings[batch]
+            if not any(held in self.plan.trades and current in self.plan.trades for held, current in rows):
+                held, current = min(rows, key=lambda row: _rank(self.seed, "holding-batch", f"{row[0]}:{row[1]}"))
+                self.require_trade(held)
+                self.require_trade(current)
+
+    def thin_cash(self) -> None:
+        source, plan = self.source, self.plan
+        for batch in BATCH_IDS:
+            accounts = source.cash_accounts[batch]
+            for number, account in enumerate(accounts, start=1):
+                if account in plan.accounts and _share(self.seed, "cash", f"{batch}:{number}", self.fraction):
+                    plan.cash[batch].add(number)
+            if not plan.cash[batch]:
+                reachable = [n for n, account in enumerate(accounts, start=1) if account in plan.accounts]
+                number = min(
+                    reachable or range(1, len(accounts) + 1),
+                    key=lambda n: _rank(self.seed, "cash-batch", f"{batch}:{n}"),
+                )
+                self.require_account(accounts[number - 1])
+                plan.cash[batch].add(number)
+
+    def thin_watches(self) -> None:
+        plan = self.plan
+        for batch in BATCH_IDS:
+            for pair in self.source.watch_pairs[batch]:
+                if pair[0] in plan.customers and _share(self.seed, "watch", f"{pair[0]}:{pair[1]}", self.fraction):
+                    plan.watches.add(pair)
+        for batch in BATCH_IDS:
+            pairs = self.source.watch_pairs[batch]
+            if not plan.watches & pairs:
+                reachable = [pair for pair in pairs if pair[0] in plan.customers]
+                self.require_pair(
+                    min(
+                        reachable or pairs,
+                        key=lambda pair: _rank(self.seed, "watch-batch", f"{pair[0]}:{pair[1]}"),
+                    )
+                )
+
+
+def _plan(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> _Plan:
+    customers, coverage = _choose_customers(source, fraction, seed, covered_tax_rates)
+    planner = _Planner(source, fraction, seed, customers, coverage)
+    planner.thin_accounts()
+    planner.thin_cascade()
+    planner.thin_trades()
+    planner.thin_holdings()
+    planner.thin_cash()
+    planner.thin_watches()
+    return planner.plan
+
+
+def _write_customer_xml(source: Path, target: Path, plan: _Plan) -> tuple[int, set[str]]:
     head, blocks, tail = _read_blocks(source)
-    kept = [block for block in blocks if _block_customer(block, source) in customers]
-    accounts: set[str] = set()
+    kept: list[str] = []
     brokers: set[str] = set()
-    for block in kept:
-        accounts.update(BLOCK_ACCOUNT.findall(block))
+    for block in blocks:
+        if _block_customer(block, source) not in plan.customers:
+            continue
+        accounts = BLOCK_ACCOUNT.findall(block)
+        if accounts and not BLOCK_NEW.search(block) and not all(account in plan.accounts for account in accounts):
+            continue
+        kept.append(block)
         brokers.update(BLOCK_BROKER.findall(block))
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8", newline="") as writer:
         writer.write(head + "".join(kept) + tail)
-    return len(kept), accounts, brokers
+    return len(kept), brokers
 
 
 def _company_reference(line: str, offset: int, names: dict[str, str], path: Path) -> str:
@@ -397,6 +586,79 @@ def downsample(
         raise DownsampleError(str(error)) from None
 
 
+def _write_facts(
+    root: Path, out: Path, plan: _Plan, symbols: set[str], brokers: set[str]
+) -> dict[tuple[int, str], int]:
+    rows: dict[tuple[int, str], int] = {}
+    for batch in INCREMENTAL_BATCHES:
+
+        def keep_account(fields: list[str]) -> bool:
+            if fields[ACCOUNT_ID] not in plan.accounts:
+                return False
+            brokers.add(fields[ACCOUNT_BROKER])
+            return True
+
+        rows[(batch, recount.INCREMENTAL_SOURCE)] = _filter(
+            _batch_path(root, batch, recount.INCREMENTAL_SOURCE),
+            out / f"Batch{batch}" / recount.INCREMENTAL_SOURCE,
+            recount.INCREMENTAL_COLUMNS,
+            lambda fields: fields[CUSTOMER_ID] in plan.customers,
+        )
+        rows[(batch, answer_key.ACCOUNT_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.ACCOUNT_SOURCE),
+            out / f"Batch{batch}" / answer_key.ACCOUNT_SOURCE,
+            answer_key.ACCOUNT_COLUMNS,
+            keep_account,
+        )
+    for batch in BATCH_IDS:
+        directory = out / f"Batch{batch}"
+        trade_id, _, account = TRADE[batch]
+        rows[(batch, answer_key.TRADE_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.TRADE_SOURCE),
+            directory / answer_key.TRADE_SOURCE,
+            account + 1,
+            lambda fields, trade_id=trade_id: fields[trade_id] in plan.trades,
+        )
+        counter = itertools.count(1)
+        kept_lines = plan.cash[batch]
+        rows[(batch, answer_key.CASH_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.CASH_SOURCE),
+            directory / answer_key.CASH_SOURCE,
+            CASH_ACCOUNT[batch] + 1,
+            lambda fields, counter=counter, kept_lines=kept_lines: next(counter) in kept_lines,
+        )
+        owner, watched = WATCH[batch]
+        rows[(batch, answer_key.WATCH_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.WATCH_SOURCE),
+            directory / answer_key.WATCH_SOURCE,
+            watched + 1,
+            lambda fields, owner=owner, watched=watched: (fields[owner], fields[watched]) in plan.watches,
+        )
+        held, current = HOLDING[batch]
+        rows[(batch, answer_key.HOLDING_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.HOLDING_SOURCE),
+            directory / answer_key.HOLDING_SOURCE,
+            current + 1,
+            lambda fields, held=held, current=current: fields[held] in plan.trades and fields[current] in plan.trades,
+        )
+        market = MARKET_SYMBOL[batch]
+        rows[(batch, answer_key.MARKET_SOURCE)] = _filter(
+            _batch_path(root, batch, answer_key.MARKET_SOURCE),
+            directory / answer_key.MARKET_SOURCE,
+            market + 1,
+            lambda fields, column=market: fields[column] in symbols,
+        )
+        if not rows[(batch, answer_key.MARKET_SOURCE)]:
+            raise DownsampleError(f"Batch{batch} {answer_key.MARKET_SOURCE} holds no row for a kept security")
+    rows[(HISTORICAL_BATCH, answer_key.TRADE_HISTORY_SOURCE)] = _filter(
+        _batch_path(root, HISTORICAL_BATCH, answer_key.TRADE_HISTORY_SOURCE),
+        out / "Batch1" / answer_key.TRADE_HISTORY_SOURCE,
+        TRADE_HISTORY_ID + 1,
+        lambda fields: fields[TRADE_HISTORY_ID] in plan.trades,
+    )
+    return rows
+
+
 def _downsample(
     root: Path,
     out: Path,
@@ -407,109 +669,15 @@ def _downsample(
     covered_tax_rates: int,
 ) -> DownsampleResult:
     analysed = _analyse(root)
-    customers, coverage = _choose_customers(analysed, fraction, seed, covered_tax_rates)
-    rows: dict[tuple[int, str], int] = {}
-
-    xml_rows, accounts, brokers = _write_customer_xml(
+    plan = _plan(analysed, fraction, seed, covered_tax_rates)
+    symbols = plan.symbols(analysed)
+    xml_rows, brokers = _write_customer_xml(
         _batch_path(root, HISTORICAL_BATCH, recount.HISTORICAL_SOURCE),
         out / "Batch1" / recount.HISTORICAL_SOURCE,
-        customers,
+        plan,
     )
+    rows = _write_facts(root, out, plan, symbols, brokers)
     rows[(HISTORICAL_BATCH, recount.HISTORICAL_SOURCE)] = xml_rows
-    for batch in INCREMENTAL_BATCHES:
-        rows[(batch, recount.INCREMENTAL_SOURCE)] = _filter(
-            _batch_path(root, batch, recount.INCREMENTAL_SOURCE),
-            out / f"Batch{batch}" / recount.INCREMENTAL_SOURCE,
-            recount.INCREMENTAL_COLUMNS,
-            lambda fields: fields[CUSTOMER_ID] in customers,
-        )
-
-        def keep_account(fields: list[str]) -> bool:
-            if fields[ACCOUNT_CUSTOMER] not in customers:
-                return False
-            accounts.add(fields[ACCOUNT_ID])
-            brokers.add(fields[ACCOUNT_BROKER])
-            return True
-
-        rows[(batch, answer_key.ACCOUNT_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.ACCOUNT_SOURCE),
-            out / f"Batch{batch}" / answer_key.ACCOUNT_SOURCE,
-            answer_key.ACCOUNT_COLUMNS,
-            keep_account,
-        )
-
-    trades: set[str] = set()
-    symbols: set[str] = set()
-    for batch in BATCH_IDS:
-        trade_id, symbol, account = TRADE[batch]
-
-        def keep_trade(
-            fields: list[str], trade_id: int = trade_id, symbol: int = symbol, account: int = account
-        ) -> bool:
-            if fields[account] not in accounts:
-                return False
-            trades.add(fields[trade_id])
-            symbols.add(fields[symbol])
-            return True
-
-        rows[(batch, answer_key.TRADE_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.TRADE_SOURCE),
-            out / f"Batch{batch}" / answer_key.TRADE_SOURCE,
-            account + 1,
-            keep_trade,
-        )
-        cash_account = CASH_ACCOUNT[batch]
-        rows[(batch, answer_key.CASH_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.CASH_SOURCE),
-            out / f"Batch{batch}" / answer_key.CASH_SOURCE,
-            cash_account + 1,
-            lambda fields, column=cash_account: fields[column] in accounts,
-        )
-        owner, watch_symbol = WATCH[batch]
-
-        def keep_watch(fields: list[str], owner: int = owner, watch_symbol: int = watch_symbol) -> bool:
-            if fields[owner] not in customers:
-                return False
-            symbols.add(fields[watch_symbol])
-            return True
-
-        rows[(batch, answer_key.WATCH_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.WATCH_SOURCE),
-            out / f"Batch{batch}" / answer_key.WATCH_SOURCE,
-            watch_symbol + 1,
-            keep_watch,
-        )
-    rows_history = _filter(
-        _batch_path(root, HISTORICAL_BATCH, answer_key.TRADE_HISTORY_SOURCE),
-        out / "Batch1" / answer_key.TRADE_HISTORY_SOURCE,
-        TRADE_HISTORY_ID + 1,
-        lambda fields: fields[TRADE_HISTORY_ID] in trades,
-    )
-    rows[(HISTORICAL_BATCH, answer_key.TRADE_HISTORY_SOURCE)] = rows_history
-    for batch in BATCH_IDS:
-        held, current = HOLDING[batch]
-
-        def keep_holding(fields: list[str], held: int = held, current: int = current, batch: int = batch) -> bool:
-            kept_held, kept_current = fields[held] in trades, fields[current] in trades
-            if kept_held != kept_current:
-                raise DownsampleError(
-                    f"Batch{batch} holding of trade {fields[held]} reaches trade {fields[current]} in another account"
-                )
-            return kept_current
-
-        rows[(batch, answer_key.HOLDING_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.HOLDING_SOURCE),
-            out / f"Batch{batch}" / answer_key.HOLDING_SOURCE,
-            current + 1,
-            keep_holding,
-        )
-        market = MARKET_SYMBOL[batch]
-        rows[(batch, answer_key.MARKET_SOURCE)] = _filter(
-            _batch_path(root, batch, answer_key.MARKET_SOURCE),
-            out / f"Batch{batch}" / answer_key.MARKET_SOURCE,
-            market + 1,
-            lambda fields, column=market: fields[column] in symbols,
-        )
 
     hr = _batch_path(root, HISTORICAL_BATCH, answer_key.BROKER_SOURCE)
     broker_rows = _broker_closure(hr, brokers)
@@ -517,7 +685,7 @@ def _downsample(
         hr, out / "Batch1" / answer_key.BROKER_SOURCE, HR_ID + 1, lambda fields: fields[HR_ID] in broker_rows, ","
     )
 
-    keys = {key for customer in customers for key in analysed.customer_keys.get(customer, ())}
+    keys = {key for customer in plan.customers for key in analysed.customer_keys.get(customer, ())}
     agencies = _prospect_agencies(root, keys, fraction, seed)
     for batch in BATCH_IDS:
         rows[(batch, answer_key.PROSPECT_SOURCE)] = _filter_prospects(
@@ -547,15 +715,18 @@ def _downsample(
         "seed": seed,
         "target_scale": target_scale,
         "sampling_fraction": fraction,
+        "trade_share": fraction,
         "source_scale_factor": SOURCE_SCALE,
         "source_manifest_hash": source_manifest["manifest_hash"],
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),
         "source_tools_sha256": origin.get("tools_sha256"),
-        "customers_kept": len(customers),
-        "coverage_customers": coverage,
+        "customers_kept": len(plan.customers),
+        "coverage_customers": plan.coverage,
         "covered_tax_rates": covered_tax_rates,
         "customers_total": len(analysed.universe),
+        "accounts_kept": len(plan.accounts),
+        "trades_kept": len(plan.trades),
         "row_counts": row_counts,
     }
     _, manifest_hash, file_count, size_bytes = digen.write_manifest(
@@ -569,9 +740,11 @@ def _downsample(
         fraction=fraction,
         manifest_hash=manifest_hash,
         source_manifest_hash=str(source_manifest["manifest_hash"]),
-        customers_kept=len(customers),
-        coverage_customers=coverage,
+        customers_kept=len(plan.customers),
+        coverage_customers=plan.coverage,
         customers_total=len(analysed.universe),
+        accounts_kept=len(plan.accounts),
+        trades_kept=len(plan.trades),
         file_count=file_count,
         size_bytes=size_bytes,
         row_counts=row_counts,

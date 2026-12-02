@@ -122,6 +122,7 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
     actions = [xml_action("NEW", customer, customer, 100 + customer % 10, tax_count) for customer in range(historical)]
     actions += [xml_action("ADDACCT", customer, 100 + customer, 100 + (customer + 3) % 10) for customer in range(10)]
     actions += [xml_action("UPDACCT", customer, customer, 100 + (customer + 1) % 10) for customer in range(10, 20)]
+    actions += [xml_action("UPDCUST", customer) for customer in (3, 4)]
     write(one / "CustomerMgmt.xml", ACTIONS_OPEN + "".join(actions) + ACTIONS_CLOSE)
     accounts = [f"I|1|{account}|{100 + account % 10}|{account}||1|ACTV\n" for account in (60, 61)]
     accounts += [f"U|2|5|{100 + 6}|5||1|INAC\n", "U|3|7|107|7||1|ACTV\n"]
@@ -605,3 +606,105 @@ def test_coverage_customers_are_chosen_from_the_seed(tmp_path: Path) -> None:
 def test_fewer_distinct_tax_rates_than_the_coverage_target_is_refused(source: Path, tmp_path: Path) -> None:
     with pytest.raises(downsample.DownsampleError, match="12 distinct local tax rates; 301 must be covered"):
         downsample.downsample(source, tmp_path / "out", 0.01)
+
+
+def kept_trades(root: Path) -> set[str]:
+    trades: set[str] = set()
+    for batch in recount.BATCH_IDS:
+        trade_id = downsample.TRADE[batch][0]
+        trades |= {row[trade_id] for row in lines(root / f"Batch{batch}" / "Trade.txt")}
+    return trades
+
+
+def fact_rows(root: Path) -> dict[str, int]:
+    names = ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "WatchHistory", "DailyMarket")
+    counts = dict.fromkeys(names, 0)
+    for batch in recount.BATCH_IDS:
+        for name in names:
+            path = root / f"Batch{batch}" / f"{name}.txt"
+            if path.is_file():
+                counts[name] += len(lines(path))
+    return counts
+
+
+def test_fact_rows_shrink_with_the_scale_and_closure_still_holds(source: Path, tmp_path: Path) -> None:
+    counts = {}
+    for scale in (0.01, 0.1, 1.0):
+        result = run(source, tmp_path, f"s{scale}", scale, covered_tax_rates=12)
+        assert_closed(result.output_dir)
+        counts[scale] = fact_rows(result.output_dir)
+    full = fact_rows(source)
+    for name in ("Trade", "CashTransaction", "WatchHistory", "DailyMarket"):
+        assert counts[0.01][name] <= counts[0.1][name] <= counts[1.0][name] < full[name], name
+        assert counts[0.01][name] < counts[1.0][name], name
+    assert counts[0.01]["Trade"] < full["Trade"] * 0.2
+
+
+def test_the_trade_share_and_kept_counts_are_recorded_and_match_the_files(source: Path, tmp_path: Path) -> None:
+    result = run(source, tmp_path, "out", 0.1)
+    recorded = digen.verify_staging(result.output_dir)["source"]
+    assert recorded["trade_share"] == pytest.approx(0.1 / 3)
+    assert recorded["trades_kept"] == result.trades_kept == len(kept_trades(result.output_dir))
+    _, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")
+    added = {
+        row[2]
+        for batch in downsample.INCREMENTAL_BATCHES
+        for row in lines(result.output_dir / f"Batch{batch}" / "Account.txt")
+    }
+    assert result.accounts_kept == len(set(accounts) | added)
+
+
+def test_a_kept_trade_keeps_its_whole_history_and_a_dropped_trade_keeps_none(source: Path, tmp_path: Path) -> None:
+    result = run(source, tmp_path, "out", 0.1)
+    trades = kept_trades(result.output_dir)
+    source_history = lines(source / "Batch1" / "TradeHistory.txt")
+    expected = [row for row in source_history if row[0] in trades]
+    assert lines(result.output_dir / "Batch1" / "TradeHistory.txt") == expected
+    for batch in recount.BATCH_IDS:
+        held, current = downsample.HOLDING[batch]
+        source_rows = lines(source / f"Batch{batch}" / "HoldingHistory.txt")
+        want = [row for row in source_rows if row[held] in trades and row[current] in trades]
+        assert lines(result.output_dir / f"Batch{batch}" / "HoldingHistory.txt") == want
+
+
+def test_a_kept_customer_keeps_at_least_one_account_but_not_necessarily_all(source: Path, tmp_path: Path) -> None:
+    result = run(source, tmp_path, "out", 0.01, covered_tax_rates=12)
+    kept, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")
+    _, source_accounts, _ = xml_customers(source / "Batch1" / "CustomerMgmt.xml")
+    for customer in kept:
+        if customer in set(source_accounts.values()):
+            assert customer in set(accounts.values()), customer
+    thinned = {account for account, owner in source_accounts.items() if owner in kept} - set(accounts)
+    assert thinned
+
+
+def test_securities_market_rows_and_companies_are_exactly_what_the_kept_rows_reach(
+    source: Path, tmp_path: Path
+) -> None:
+    result = run(source, tmp_path, "out", 0.01, covered_tax_rates=12)
+    out = result.output_dir
+    reached: set[str] = set()
+    market: set[str] = set()
+    for batch in recount.BATCH_IDS:
+        reached |= {row[downsample.TRADE[batch][1]] for row in lines(out / f"Batch{batch}" / "Trade.txt")}
+        reached |= {row[downsample.WATCH[batch][1]] for row in lines(out / f"Batch{batch}" / "WatchHistory.txt")}
+        market |= {row[downsample.MARKET_SYMBOL[batch]] for row in lines(out / f"Batch{batch}" / "DailyMarket.txt")}
+    assert market == reached
+    companies, symbols, security_refs, financial_refs = finwire_records(out / "Batch1")
+    assert symbols == reached
+    assert companies == security_refs
+    assert financial_refs <= companies
+
+
+def test_a_kept_historical_customer_update_reaches_at_least_two_kept_accounts(source: Path, tmp_path: Path) -> None:
+    result = run(source, tmp_path, "out", 0.01)
+    text = (result.output_dir / "Batch1" / "CustomerMgmt.xml").read_text(encoding="utf-8")
+    updated = {
+        action.find("Customer").get("C_ID")
+        for action in ElementTree.fromstring(text)
+        if action.get("ActionType") == "UPDCUST"
+    }
+    _, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")
+    per_customer = {customer: sum(owner == customer for owner in accounts.values()) for customer in updated}
+    assert updated
+    assert max(per_customer.values()) >= 2
