@@ -16,11 +16,11 @@ cloud-verify:
 
 .PHONY: cloud-handoff
 cloud-handoff:
-	@uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run)
-
-.PHONY: cloud-handoff-wait
-cloud-handoff-wait:
-	@uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)")
+	@case "$(or $(ACTION),start)" in \
+		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) ;; \
+		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)") ;; \
+		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
+	esac
 
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
 	for flag_word in $$MAKEFLAGS; do \

@@ -152,7 +152,7 @@ session, which is where `make pr-open` reads them.
 
 ```bash
 make cloud-handoff
-make cloud-handoff-wait SHA=<the SHA it printed>
+make cloud-handoff ACTION=wait SHA=<the SHA it printed>
 ```
 
 `make cloud-handoff` refuses a detached HEAD, a protected or batch member
@@ -175,7 +175,7 @@ preflight fails, `make pr-open` refuses, or the review reports findings, and
 `error` for an environment blocker; the rest of a final message is the
 session's full report. It uses a branch because the session's GitHub proxy
 refuses commit-status writes, while pushes work; no workflow runs on these
-branches. `make cloud-handoff-wait` polls the branch, prints the final report,
+branches. `make cloud-handoff ACTION=wait` polls the branch, prints the final report,
 deletes the branch, and exits 0, 1, or 3 when no final report arrives within
 `TIMEOUT` minutes (default 90); then open the linked session. Do not use
 `claude --teleport` to read the result: it moves the session to the local

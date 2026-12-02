@@ -201,7 +201,7 @@ def start(dry_run: bool) -> int:
     url = f"https://claude.ai/code/{session}"
     push_report(sha, f"pending: cloud session started\n\nSession: {url}")
     print(f"cloud-handoff: session {session} {url}")
-    print(f"cloud-handoff: wait with: make cloud-handoff-wait SHA={sha}")
+    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
     return 0
 
 
