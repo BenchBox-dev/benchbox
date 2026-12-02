@@ -23,6 +23,14 @@
       "reason": "Reported by the cloud hand-off session for PR #4614; needs an owner decision on the review isolation contract.",
       "resolution": "open",
       "summary": "Cloud pr-open local review ran without its isolation prerequisite (ptrace_scope missing in the sandbox); decide if that is acceptable"
+    },
+    {
+      "created_at": "2026-12-02T22:27:56Z",
+      "from_item": "cloud-dev-loop-pilot-20261019",
+      "id": 3,
+      "reason": "Seen twice, unexplained, outside the hand-off change; pr-open still proceeds on slot 1.",
+      "resolution": "open",
+      "summary": "Cloud pr-open local review slot 2 reports fail with no detail (pilot 1 and PR #4617); slot 1 verdict carried both. Find why slot 2 never runs in cloud"
     }
   ],
   "description": "Run agent-instruction-audit-git-identity-return-type then harden-complexity-checker-cli-arguments-20260811 in Claude cloud sessions. Builders implement/test/self-review/open PRs, closer obtains independent head-bound review then uses live remote close-out on eligible PRs. No local item implementation worktrees. Exercise at least one genuine review/CI hand-back before accepting the full pilot; do not fabricate a failure. Derive coverage-map work from exact cloud test failures afterward; run Codex Cloud pilot after Claude.",
@@ -89,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8075e259b0d44da2b131e3afe297d92a",
+      "session_id": "72cfde07818f4648932237a0a69fee5a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6373ec8ad81e53bddffb7dfe",
+      "at": "2026-12-02T22:27:56Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "e49335c8b0ac4534b2caae56d59f3201",
       "session_id": "72cfde07818f4648932237a0a69fee5a"
     }
   ]
