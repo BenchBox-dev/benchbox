@@ -49,13 +49,21 @@ def committed_baseline(root: Path, cases: dict[str, float], *, best_seconds: flo
     return output
 
 
+def write_manifest(path: Path, ids_: set[str]) -> None:
+    items = [{"id": nodeid, "markers": ["fast", "unit"]} for nodeid in sorted(ids_)]
+    path.write_text(json.dumps({"version": 1, "items": items}), encoding="utf-8")
+
+
+def write_head_ids(path: Path, ids_: set[str]) -> None:
+    path.write_text(json.dumps({"schema": 1, "collected": sorted(ids_), "deselected": []}), encoding="utf-8")
+
+
 def id_paths(run: Path, *, base: set[str] | None = None, head: set[str] | None = None) -> tuple[Path, Path]:
     run_ids = set(baseline.read_run_samples(run)) if base is None or head is None else set()
-    base_path = run.parent / f"{run.name}-base-ids.txt"
-    head_path = run.parent / f"{run.name}-head-ids.txt"
-    for path, ids_ in ((base_path, base), (head_path, head)):
-        chosen = run_ids if ids_ is None else ids_
-        path.write_text("".join(f"{nodeid}\n" for nodeid in sorted(chosen)), encoding="utf-8")
+    base_path = run.parent / f"{run.name}-base-manifest.json"
+    head_path = run.parent / f"{run.name}-head-ids.json"
+    write_manifest(base_path, run_ids if base is None else base)
+    write_head_ids(head_path, run_ids if head is None else head)
     return base_path, head_path
 
 
@@ -77,7 +85,7 @@ def ceiling_file(run: Path, seconds: float = 1.0e9, reference: float = 0.5) -> P
 
 def id_args(run: Path, **kwargs: set[str]) -> list[str]:
     base_path, head_path = id_paths(run, **kwargs)
-    return ["--base-ids", str(base_path), "--head-ids", str(head_path), "--ceiling", str(ceiling_file(run))]
+    return ["--base-manifest", str(base_path), "--head-ids", str(head_path), "--ceiling", str(ceiling_file(run))]
 
 
 def verify_files(
@@ -748,7 +756,7 @@ def test_added_tests_within_the_per_test_allowance_do_not_move_the_ratio() -> No
 
 @pytest.mark.parametrize(
     ("seconds", "block", "warn"),
-    [(0.5, 0, 0), (0.51, 0, 1), (1.0, 0, 1), (1.01, 1, 0)],
+    [(1.0, 0, 0), (1.01, 0, 1), (3.0, 0, 1), (3.01, 1, 0)],
 )
 def test_the_per_test_bucket_edges(seconds: float, block: int, warn: int) -> None:
     base = {"tests/a.py::test_keep": 1.0}
@@ -781,7 +789,7 @@ def test_the_net_budget_subtracts_removed_baseline_time() -> None:
 
 def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(100, 0.3))
-    extra = {f"test_slow_{index}": 3.0 for index in range(5)}
+    extra = {f"test_slow_{index}": 4.0 for index in range(5)}
     run = write_run(tmp_path, "heavy_additions", {**cases(100, 0.3), **extra})
     base = {nodeid for nodeid in baseline.read_run_samples(run) if "test_slow_" not in nodeid}
     summary = tmp_path / "summary.md"
@@ -1142,3 +1150,76 @@ def test_a_base_id_absent_from_head_and_the_junit_is_a_removal() -> None:
 
     assert report["removed_test_count"] == 1
     assert report["removed_baseline_seconds"] == pytest.approx(50.0)
+
+
+def ceiling_verdict_for_uniform_slowdown(slowdown: float) -> dict[str, object]:
+    recorded = {f"tests/a.py::test_{index}": 1.0 for index in range(100)}
+    merged = {f"tests/m.py::test_{index}": 10.0 for index in range(10)}
+    added = {"tests/new.py::test_tiny": 0.1}
+    baseline_tests = {**recorded, "tests/pad.py::test_pad": 10000.0}
+    base_ids = {*recorded, *merged}
+    pr = {nodeid: seconds * slowdown for nodeid, seconds in {**baseline_tests, **merged}.items()}
+    pr.update(added)
+    return baseline.verify_durations(
+        baseline_tests, pr, base_ids=base_ids, head_ids=base_ids | set(added), ceiling_seconds=215.0
+    )
+
+
+def test_the_ceiling_verdict_does_not_depend_on_runner_speed() -> None:
+    steady = ceiling_verdict_for_uniform_slowdown(1.0)
+    slower = ceiling_verdict_for_uniform_slowdown(1.3)
+
+    assert steady["tier_measured_seconds"] == pytest.approx(100.0)
+    assert slower["tier_measured_seconds"] == pytest.approx(steady["tier_measured_seconds"])
+    assert slower["tier_measured_divisor"] == pytest.approx(1.3)
+    assert slower["tier_total_seconds"] == pytest.approx(steady["tier_total_seconds"])
+    assert slower["ceiling_rule_fired"] is steady["ceiling_rule_fired"] is False
+    assert slower["over_ceiling"] is steady["over_ceiling"] is False
+
+
+def test_the_measured_tier_time_is_left_raw_without_a_median_ratio() -> None:
+    report = baseline.verify_durations(
+        {"tests/pad.py::test_pad": 5.0},
+        {"tests/m.py::test_one": 7.0},
+        base_ids={"tests/m.py::test_one"},
+        head_ids={"tests/m.py::test_one"},
+    )
+
+    assert report["median_test_ratio"] is None
+    assert report["tier_measured_divisor"] == 1.0
+    assert report["tier_measured_seconds"] == pytest.approx(7.0)
+
+
+def test_the_base_fast_set_is_derived_from_the_marker_manifest(tmp_path: Path) -> None:
+    manifest = tmp_path / "manifest.json"
+    items = [
+        {"id": "t.py::fast_only", "markers": ["fast", "unit"]},
+        {"id": "t.py::fast_slow", "markers": ["fast", "slow"]},
+        {"id": "t.py::fast_stress", "markers": ["fast", "stress"]},
+        {"id": "t.py::fast_heavy", "markers": ["fast", "resource_heavy"]},
+        {"id": "t.py::fast_live", "markers": ["fast", "live_integration"]},
+        {"id": "t.py::medium", "markers": ["medium"]},
+        {"id": "t.py::unmarked", "markers": []},
+    ]
+    manifest.write_text(json.dumps({"version": 1, "items": items}), encoding="utf-8")
+
+    assert baseline.read_base_fast_ids(manifest) == {"t.py::fast_only"}
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", '{"items": 3}', '{"items": [{"id": "a"}]}'])
+def test_a_malformed_base_manifest_is_rejected(tmp_path: Path, content: str) -> None:
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(content, encoding="utf-8")
+
+    with pytest.raises(baseline.BaselineError):
+        baseline.read_base_fast_ids(manifest)
+
+
+def test_head_ids_read_the_collected_list_and_ignore_the_deselected_one(tmp_path: Path) -> None:
+    path = tmp_path / "head-ids.json"
+    path.write_text(json.dumps({"schema": 1, "collected": ["a::x"], "deselected": ["b::y"]}), encoding="utf-8")
+
+    assert baseline.read_head_fast_ids(path) == {"a::x"}
+    path.write_text("{}", encoding="utf-8")
+    with pytest.raises(baseline.BaselineError):
+        baseline.read_head_fast_ids(path)

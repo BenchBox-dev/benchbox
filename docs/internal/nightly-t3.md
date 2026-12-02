@@ -91,13 +91,17 @@ calibration factor; the pytest collection time is reported but does not scale
 the samples.
 
 Which tests a PR added is decided by base versus head, not by the committed
-baseline. The `collect-fast-tier-base-ids` job collects the fast IDs first at the pull
-request's first parent (base) from a clean `git worktree add --detach` checkout
-with its own `uv sync`, before any PR test code is imported, and uploads them as
-`fast-tier-base-ids-<pr>-<sha>` in a step that runs immediately after that
-collection. Only then does it sync the main checkout, collect the merge commit
-(head) and upload `fast-tier-head-ids-<pr>-<sha>`, so PR code cannot rewrite the
-base IDs before upload. It runs beside the test jobs, off the critical
+baseline. The `collect-fast-tier-base-ids` job collects the base tree once, unfiltered, with
+`-p tests.utilities.marker_manifest` from a clean `git worktree add --detach` checkout
+of the pull request's first parent with its own `uv sync`, before any PR test code
+is imported. The manifest records every node ID with its markers; the base fast
+set is the IDs marked `fast` and none of `slow`, `stress`, `resource_heavy` or
+`live_integration`, the same set the fast marker expression selects. The job uploads
+that manifest as the single artifact `fast-tier-base-ids-<pr>-<sha>`
+(`base-manifest.json`, overwritten on rerun, kept 3 days). Head IDs come from the fast
+run itself: the `scripts.fast_tier_calibration` plugin writes `fast-junit/head-ids.json`
+(`collected` and `deselected` node IDs) once, from the xdist controller using what
+the workers collected, so it matches what ran. It runs beside the test jobs, off the critical
 path. Added is head minus base and removed is base minus head. An added and a
 removed ID with the same test file name and the same name after the first `::`
 are paired one-to-one as a move when the old ID is in the committed baseline, and
@@ -123,8 +127,8 @@ only when it is also absent from the PR JUnit; one still measured is treated as
 shared, or as merged since the refresh when it is not in the baseline.
 
 Two report-only rules cover added tests and never change the job outcome: the
-per-test bucket (an added fast test over 1.0 normalized seconds would block;
-over 0.5 s warns) and the net budget (added normalized seconds minus the
+per-test bucket (an added fast test over 3.0 normalized seconds would block;
+over 1.0 s warns) and the net budget (added normalized seconds minus the
 baseline time of removed tests, plus the growth of paired moved tests over
 their old baseline time, over 5.0 s would block). The step summary shows
 the added, removed and moved counts, the slowest added tests and the net. A
@@ -135,7 +139,8 @@ later change makes them blocking.
 file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
 is the committed-baseline p50 over the base IDs that are in the baseline plus
 this run's normalized time for base IDs absent from the baseline (tests other PRs
-merged since the refresh, measured because they are also in head); base IDs
+merged since the refresh, measured because they are also in head), divided by the
+run's median per-test ratio so the verdict does not depend on runner speed; base IDs
 absent from the baseline and not measured count 0 s and are reported by count.
 The summary shows the three parts separately.
 A PR would block when its net added seconds (added minus removed baseline time

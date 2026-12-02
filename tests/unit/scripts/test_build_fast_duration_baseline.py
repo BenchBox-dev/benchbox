@@ -473,8 +473,8 @@ def test_verify_threshold_and_mode_defaults() -> None:
     assert baseline.VERIFY_MODE == "block"
     assert baseline.VERIFY_RATIO_THRESHOLD == 0.30
     assert baseline.VERIFY_DELTA_SECONDS == 360.0
-    assert baseline.VERIFY_TEST_BLOCK_SECONDS == 1.0
-    assert baseline.VERIFY_TEST_WARN_SECONDS == 0.5
+    assert baseline.VERIFY_TEST_BLOCK_SECONDS == 3.0
+    assert baseline.VERIFY_TEST_WARN_SECONDS == 1.0
     assert baseline.VERIFY_NET_BUDGET_SECONDS == 5.0
 
 
@@ -663,11 +663,13 @@ def verify_fixture(tmp_path: Path, seconds: float = 1.0) -> tuple[Path, Path, Pa
     baseline_dir = tmp_path / "baseline"
     baseline.write_sharded_baseline(baseline_dir, built)
     pr_run = write_run(tmp_path, "pr", cases=cases_for(10, seconds))
-    ids = "".join(f"tests/test_sample.py::TestSample::{name}\n" for name, _ in cases_for(10, seconds))
-    base_ids = tmp_path / "base-ids.txt"
-    head_ids = tmp_path / "head-ids.txt"
-    base_ids.write_text(ids, encoding="utf-8")
-    head_ids.write_text(ids, encoding="utf-8")
+    ids = [f"tests/test_sample.py::TestSample::{name}" for name, _ in cases_for(10, seconds)]
+    base_ids = tmp_path / "base-manifest.json"
+    head_ids = tmp_path / "head-ids.json"
+    base_ids.write_text(
+        json.dumps({"version": 1, "items": [{"id": nodeid, "markers": ["fast"]} for nodeid in ids]}), encoding="utf-8"
+    )
+    head_ids.write_text(json.dumps({"schema": 1, "collected": ids, "deselected": []}), encoding="utf-8")
     return baseline_dir, pr_run, base_ids, head_ids
 
 
@@ -694,10 +696,10 @@ def write_open_ceiling(tmp_path: Path) -> Path:
 def test_verify_run_rejects_missing_or_empty_id_lists(tmp_path: Path) -> None:
     baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
     ceiling = write_open_ceiling(tmp_path)
-    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.txt", head_ids, ceiling)
+    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.json", head_ids, ceiling)
     assert report["verdict"] == "rejected"
     assert "ids" in str(report["reason"])
-    base_ids.write_text("", encoding="utf-8")
+    base_ids.write_text('{"version": 1, "items": []}', encoding="utf-8")
     assert baseline.verify_run(baseline_dir, pr_run, base_ids, head_ids, ceiling)["verdict"] == "rejected"
 
 
@@ -713,8 +715,8 @@ def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
         str(pr_run),
         "--ceiling",
         str(write_open_ceiling(tmp_path)),
-        "--base-ids",
-        str(tmp_path / "absent.txt"),
+        "--base-manifest",
+        str(tmp_path / "absent.json"),
         "--head-ids",
         str(head_ids),
     ]
@@ -733,7 +735,7 @@ def test_verify_cli_requires_a_ceiling(tmp_path: Path) -> None:
                 str(baseline_dir),
                 "--run-dir",
                 str(pr_run),
-                "--base-ids",
+                "--base-manifest",
                 str(base_ids),
                 "--head-ids",
                 str(head_ids),

@@ -231,14 +231,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Hosted collection whose ids are handed to the reproduce job as an artifact; reproducing a baseline needs "
         "the source-run artifacts through the hosted API, and local test-fast collects the same selector."
     ),
-    ("ci.yml", "collect-fast-tier-base-ids", "Collect the fast tier at the first parent in a clean worktree"): (
+    ("ci.yml", "collect-fast-tier-base-ids", "Collect the base tree markers once in a clean worktree"): (
         "Hosted collection at the pull request's first parent in a clean worktree, handed to verify-fast-duration "
         "as an artifact before any pull-request code runs; the attribution logic is pinned by "
         "tests/unit/scripts/test_verify_fast_duration.py."
-    ),
-    ("ci.yml", "collect-fast-tier-base-ids", "Collect the fast tier at the merge commit"): (
-        "Hosted collection at the pull request's merge commit, handed to verify-fast-duration as an artifact; the "
-        "hosted merge commit exists only on the pull-request event."
     ),
     ("ci.yml", "medium-test", "Partition the complete medium tier"): (
         "Hosted partitioning binds the shared collection artifact to this SHA; local test-medium runs the full set."

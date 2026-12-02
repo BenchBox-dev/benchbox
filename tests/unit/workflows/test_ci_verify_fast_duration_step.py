@@ -12,7 +12,6 @@ WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "ci.y
 STEP_NAME = "verify-fast-duration"
 DOWNLOAD_NAME = "Download fast-tier junit for duration verification"
 BASE_DOWNLOAD_NAME = "Download fast-tier base ids for duration verification"
-HEAD_DOWNLOAD_NAME = "Download fast-tier head ids for duration verification"
 COLLECT_JOB = "collect-fast-tier-base-ids"
 
 
@@ -46,20 +45,27 @@ def test_verify_step_reads_the_pr_artifact_and_writes_the_job_summary() -> None:
     assert download["path"] == "fast-junit"
 
 
-def test_verify_step_reads_the_base_and_head_ids_from_separate_artifacts() -> None:
+def test_verify_step_reads_base_ids_from_the_artifact_and_head_ids_from_the_fast_run() -> None:
     run = named(STEP_NAME)["run"]
-    assert "--base-ids fast-tier-ids/base-ids.txt" in run
-    assert "--head-ids fast-tier-ids/head-ids.txt" in run
+    assert "--base-manifest fast-tier-ids/base-manifest.json" in run
+    assert "--head-ids fast-junit/head-ids.json" in run
     suffix = "-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
-    for step_name, artifact in ((BASE_DOWNLOAD_NAME, "fast-tier-base-ids"), (HEAD_DOWNLOAD_NAME, "fast-tier-head-ids")):
-        download = named(step_name)
-        assert download["continue-on-error"] is True
-        assert download["with"]["path"] == "fast-tier-ids"
-        assert download["with"]["name"] == artifact + suffix
-        assert "code-tests-needed == 'true'" in download["if"]
+    download = named(BASE_DOWNLOAD_NAME)
+    assert download["continue-on-error"] is True
+    assert download["with"]["path"] == "fast-tier-ids"
+    assert download["with"]["name"] == "fast-tier-base-ids" + suffix
+    assert "code-tests-needed == 'true'" in download["if"]
+    assert not any("head ids" in item.get("name", "") for item in core()["steps"])
 
 
-def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_each_id_list_separately() -> None:
+def test_the_fast_run_writes_the_head_ids_beside_its_junit() -> None:
+    fast = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["code-test"]
+    run = next(step for step in fast["steps"] if step.get("name") == "Run fast tests")["run"]
+    assert "-p scripts.fast_tier_calibration" in run
+    assert "--head-ids fast-junit/head-ids.json" in run
+
+
+def test_the_collect_job_collects_the_base_tree_once_and_uploads_one_short_lived_artifact() -> None:
     jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     collect = jobs[COLLECT_JOB]
     assert collect["needs"] == "ci-paths"
@@ -68,24 +74,26 @@ def test_the_collect_job_runs_only_with_the_fast_suite_and_uploads_each_id_list_
     assert COLLECT_JOB in jobs["core"]["needs"]
     steps = collect["steps"]
     names = [step.get("name") for step in steps]
-    base_collect = names.index("Collect the fast tier at the first parent in a clean worktree")
-    base_upload = names.index("Upload the base ids")
-    head_collect = names.index("Collect the fast tier at the merge commit")
-    head_upload = names.index("Upload the head ids")
-    assert base_collect + 1 == base_upload < head_collect < head_upload
+    base_collect = names.index("Collect the base tree markers once in a clean worktree")
+    base_upload = names.index("Upload the base marker manifest")
+    assert base_collect + 1 == base_upload == len(steps) - 1
     suffix = "-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
-    assert steps[base_upload]["with"]["name"] == "fast-tier-base-ids" + suffix
-    assert steps[head_upload]["with"]["name"] == "fast-tier-head-ids" + suffix
-    assert steps[base_upload]["with"]["path"] != steps[head_upload]["with"]["path"]
-    base_run = steps[base_collect]["run"]
-    head_run = steps[head_collect]["run"]
-    assert "git worktree add --detach" in base_run
-    assert "HEAD^1" in base_run
-    assert "git checkout" not in base_run + head_run
-    assert "uv sync" in base_run
-    assert "uv sync" in head_run
+    upload = steps[base_upload]["with"]
+    assert upload["name"] == "fast-tier-base-ids" + suffix
+    assert upload["overwrite"] is True
+    assert upload["retention-days"] == 3
+    assert upload["if-no-files-found"] == "error"
+    run = steps[base_collect]["run"]
+    assert "git worktree add --detach" in run
+    assert "HEAD^1" in run
+    assert "git checkout" not in run
+    assert run.count("uv sync") == 1
+    assert run.count("pytest") == 1
+    assert "-p tests.utilities.marker_manifest" in run
+    assert '--marker-manifest="$RUNNER_TEMP/fast-tier-base/base-manifest.json"' in run
+    assert "fast and not" not in run
     assert not any("uv sync" in step.get("run", "") for step in steps[:base_collect])
-    assert "fast and not (slow or stress or resource_heavy or live_integration)" in base_run
+    assert not any("fast-tier-head" in str(step.get("with", {}).get("name", "")) for step in steps)
     checkout = next(step for step in steps if "checkout" in step.get("uses", ""))
     assert checkout["with"]["fetch-depth"] == 2
     code_test = jobs["code-test"]["steps"]

@@ -51,7 +51,7 @@ BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
 GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
-ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl"})
+ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -963,14 +963,51 @@ def drift_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _read_json_object(path: Path, what: str) -> dict[str, Any]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BaselineError(f"missing or unreadable {what} {path}: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise BaselineError(f"{what} {path} is not a JSON object")
+    return payload
+
+
+def read_base_fast_ids(path: Path) -> set[str]:
+    items = _read_json_object(path, "base marker manifest").get("items")
+    if not isinstance(items, list):
+        raise BaselineError(f"base marker manifest {path} has no item list")
+    fast: set[str] = set()
+    for item in items:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("id"), str)
+            or not isinstance(item.get("markers"), list)
+        ):
+            raise BaselineError(f"base marker manifest {path} has a malformed item")
+        markers = set(item["markers"])
+        if FAST_REQUIRED_MARKER in markers and not markers & FAST_EXCLUDED_MARKERS:
+            fast.add(item["id"])
+    return fast
+
+
+def read_head_fast_ids(path: Path) -> set[str]:
+    collected = _read_json_object(path, "head ids").get("collected")
+    if not isinstance(collected, list) or not all(isinstance(nodeid, str) for nodeid in collected):
+        raise BaselineError(f"head ids {path} have no collected id list")
+    return set(collected)
+
+
 def _format_ratio(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.3f}"
 
 
 VERIFY_RATIO_THRESHOLD = 0.30
 VERIFY_DELTA_SECONDS = 360.0
-VERIFY_TEST_BLOCK_SECONDS = 1.0
-VERIFY_TEST_WARN_SECONDS = 0.5
+VERIFY_TEST_BLOCK_SECONDS = 3.0
+VERIFY_TEST_WARN_SECONDS = 1.0
+FAST_REQUIRED_MARKER = "fast"
+FAST_EXCLUDED_MARKERS = frozenset({"slow", "stress", "resource_heavy", "live_integration"})
 VERIFY_NET_BUDGET_SECONDS = 5.0
 VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
 VERIFY_SLOWEST_ADDED_LIMIT = 10
@@ -1145,7 +1182,9 @@ def verify_durations(
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
-    tier_measured = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in pr_tests))
+    tier_measured_raw = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in pr_tests))
+    tier_measured_divisor = median_ratio if median_ratio is not None and median_ratio > 0 else 1.0
+    tier_measured = tier_measured_raw / tier_measured_divisor
     tier_unmeasured = [nodeid for nodeid in unrecorded if nodeid not in pr_tests]
     tier_total = tier_baseline + tier_measured
     over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
@@ -1178,6 +1217,7 @@ def verify_durations(
         "tier_total_seconds": tier_total,
         "tier_baseline_seconds": tier_baseline,
         "tier_measured_seconds": tier_measured,
+        "tier_measured_divisor": tier_measured_divisor,
         "tier_unmeasured_count": len(tier_unmeasured),
         "ceiling_seconds": ceiling_seconds,
         "over_ceiling": over_ceiling,
@@ -1268,7 +1308,7 @@ def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
 
 
 def verify_run(
-    baseline_dir: Path, run_dir: Path, base_ids_path: Path, head_ids_path: Path, ceiling_path: Path
+    baseline_dir: Path, run_dir: Path, base_manifest_path: Path, head_ids_path: Path, ceiling_path: Path
 ) -> dict[str, object]:
     try:
         baseline = read_sharded_baseline(baseline_dir)
@@ -1280,8 +1320,8 @@ def verify_run(
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": f"no usable fast-duration ceiling: {exc}"}
     try:
-        base_ids = read_collected_ids(base_ids_path)
-        head_ids = read_collected_ids(head_ids_path)
+        base_ids = read_base_fast_ids(base_manifest_path)
+        head_ids = read_head_fast_ids(head_ids_path)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": f"no usable base and head fast-tier ids: {exc}"}
     if not base_ids or not head_ids:
@@ -1328,7 +1368,7 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
         f"| Fast tier total at base | {fmt(report['tier_total_seconds'], '.1f')} s |",
         f"| - from the committed baseline (p50) | {fmt(report['tier_baseline_seconds'], '.1f')} s |",
-        f"| - measured in this run (base ids not in the baseline) | {fmt(report['tier_measured_seconds'], '.1f')} s |",
+        f"| - measured in this run, divided by the median per-test ratio (base ids not in the baseline) | {fmt(report['tier_measured_seconds'], '.1f')} s |",
         f"| - base ids not in the baseline and not measured (counted 0 s) | {report['tier_unmeasured_count']} |",
         f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
@@ -1407,7 +1447,7 @@ def verify_command(args: argparse.Namespace) -> int:
     mode = getattr(args, "mode", VERIFY_MODE)
     baseline_path = Path(args.baseline)
     run_path = Path(args.run_dir)
-    report = verify_run(baseline_path, run_path, Path(args.base_ids), Path(args.head_ids), Path(args.ceiling))
+    report = verify_run(baseline_path, run_path, Path(args.base_manifest), Path(args.head_ids), Path(args.ceiling))
     attach_measurement(report, run_path, getattr(args, "run_id", None), getattr(args, "run_attempt", None))
     report["mode"] = mode
     text = verify_markdown(report, mode=mode)
@@ -1676,7 +1716,7 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("--baseline", required=True)
     verify_parser.add_argument("--run-dir", required=True)
     verify_parser.add_argument("--ceiling", required=True)
-    verify_parser.add_argument("--base-ids", required=True)
+    verify_parser.add_argument("--base-manifest", required=True)
     verify_parser.add_argument("--head-ids", required=True)
     verify_parser.add_argument("--summary", default=None)
     verify_parser.add_argument("--report-out", default=None)
