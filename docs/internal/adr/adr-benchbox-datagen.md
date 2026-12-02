@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26 and 2026-11-29. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29 and 2026-12-01. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -23,7 +23,11 @@ the library as well (decision 8). This supersedes the 2026-11-20 decision
 `dsqgen` is a hard external dependency. The 2026-11-29 revision reconciles the
 `tpch_skew` design and memory budget, bounded-writer rules, synthetic
 acceptance criteria, unsupported-option and `--official` rejection rules, and
-the cross-reference to the recorded TPC distribution decision.
+the cross-reference to the recorded TPC distribution decision. The 2026-12-01
+revision records the owner's decisions of that day: the SSB order (decision
+6), the measurement hosts for the performance gate, the merge rule for library
+pull requests (decision 2), and the TPC-H scales where native output differs
+from `dbgen` because of a carried patch (decisions 2 and 5).
 
 ## Context
 
@@ -200,6 +204,18 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      lets the caller supply per-table row counts (`tpcgen-rs` pull request
      677), and are byte-identical before the TPC cutover, as are TPC-H
      `RF1`/`RF2`.
+   - **Carried patches in use (2026-12-01):**
+
+     | Crate | Fork commit | Upstream | Effect |
+     | :--- | :--- | :--- | :--- |
+     | `tpcdsgen`, `tpcdsgen-arrow` | `BenchBox-dev/tpcgen-rs` `b4b072b` | pull request 677 | Caller-supplied scaling for TPC-DS `SF < 1.0`; output byte-identical to patched `dsdgen`. |
+     | `tpchgen`, `tpchgen-arrow` | `BenchBox-dev/tpcgen-rs` `12a75b68` | pull request 679, issue 678 | Keeps four distinct suppliers per part at fractional scales. TPC-H output differs from `dbgen` for `0.0102 <= SF < 0.0241`; `dbgen` itself repeats a supplier there. |
+
+   - **Library merge rule (owner decision 2026-12-01):** the interim rule of
+     2026-11-27, under which library pull requests merged on green CI and an
+     independent agent review, has ended. No `benchbox-datagen` pull request
+     merges until the hosted review gate posts verdicts on that repository;
+     the first gated review covers the released code.
    - TPC-DS `-update` refresh sets have no upstream counterpart. They are
      BenchBox's own generators in the library, byte-identical to `dsdgen`,
      and are required before the C toolchain is removed (decision 7), not
@@ -259,14 +275,48 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      of 8 TPC-H tables, so the writer depended on host and input shape. Where
      it did run, its row groups did not match the recorded 122,880 rows, its
      bytes changed between runs, and it wrote NOT NULL columns as nullable.
-     PyArrow `open_csv` is single-threaded, so the converter reads up to two
-     chunk files concurrently and writes them in input order through one
-     `ParquetWriter`; the output is byte-identical to the serial writer. A
-     separate thread counts each file's non-empty lines while it is parsed,
-     so row-count validation stays independent of the CSV parser.
-     Measured on TPC-H from 10-chunk zstd input (`N=3` medians, 5-minute
-     host load 3.6–5.5): SF 1 2.98 s / 491 MiB and SF 10 35.75 s / 609 MiB
-     (serial: 9.1 s and 95.2 s).
+     PyArrow `open_csv` is configured with `use_threads=False` inside each of
+     the two concurrent chunk-file reader threads (avoiding duplicate per-reader
+     CSV thread-pool arenas) and writes exact 122,880-row single-chunk groups in
+     input order through one `ParquetWriter`, releasing each group and unused
+     Arrow pool memory after each write; the output is byte-identical across
+     macOS and Linux and to the serial writer. When `validate_row_count` is
+     enabled without a pre-supplied `expected_row_count`, a separate thread
+     counts each file's non-empty lines while it is parsed; when the manifest
+     already supplies `expected_row_count`, the redundant line-count pass is
+     skipped.
+     Measured on TPC-H from 10-chunk zstd input (`N=3` medians):
+     - macOS arm64 (5-minute load 3.79–4.11): SF 1 **3.532 s / 447.3 MiB**
+       (max 471.0 MiB, 41.0 MiB headroom under 512 MiB; runs 3.642, 3.524,
+       3.532 s; 447.3, 442.9, 471.0 MiB) and SF 10 **37.947 s / 498.1 MiB**
+       (max 505.4 MiB, 518.6 MiB headroom under 1,024 MiB; runs 39.255, 37.947,
+       37.853 s; 436.8, 505.4, 498.1 MiB).
+     - Linux aarch64 glibc 2.39 (4-CPU VM, 5-minute load 0.02–0.65): SF 1
+       **3.744 s / 387.0 MiB** (max 388.1 MiB, 123.9 MiB headroom under
+       512 MiB; runs 3.947, 3.656, 3.744 s; 388.1, 387.0, 386.4 MiB) and SF 10
+       **42.415 s / 431.9 MiB** (max 434.5 MiB, 589.5 MiB headroom under
+       1,024 MiB; runs 41.676, 42.415, 44.270 s; 421.1, 434.5, 431.9 MiB).
+     - Linux x86_64 on the GitHub-hosted `ubuntu-latest` runner (4 vCPU,
+       `.github/workflows/datagen-wheel-budgets.yml`, converter job, default
+       dbgen output rather than the 10-chunk zstd input, `N=3`): on AMD EPYC
+       9V74 runners, run 46665570298 gave SF 1 **5.955 s** (max 344.0 MiB) and
+       SF 10 **60.129 s** (max 349.3 MiB), a 0.13 s wall miss; the single re-run
+       the owner approved on 2026-12-01, run 46710849512, gave SF 1 **5.717 s**
+       (max 346.7 MiB) and SF 10 **59.520 s** (max 347.8 MiB), within budget.
+       On an AMD EPYC 7763 runner, run 46728804272 gave SF 1 7.079 s (max
+       332.6 MiB) and SF 10 73.958 s (max 351.6 MiB): wall time on this runner
+       class depends on the CPU it is assigned, while memory stays at least
+       165 MiB under 512 MiB at SF 1 and 672 MiB under 1,024 MiB at SF 10.
+     All 8 table SHA-256 digests match identically between macOS, Linux, and the
+     `benchbox-pyarrow-streaming-v2` baseline. On 2026-12-01 the macOS arm64
+     and Linux x86_64 digests were identical again at SF 1 and SF 10, and the
+     three runs of run 46728804272 (recorded in its `converter.json`) produced
+     the same digests. Because both platforms clear the 512 MiB / 1,024 MiB
+     ceilings with wide margin and unit tests guard `use_threads=False`,
+     conditional line counting, and chunk-boundary byte determinism in PR CI,
+     the converter measurement is not scheduled; re-run it by dispatching
+     `datagen-wheel-budgets.yml` with `converter` set when reader concurrency,
+     block size, or the PyArrow major version changes.
      DataFusion (one partition: SF 10 30.5 s / 476 MiB) and Polars (SF 10
      13.1 s / 2,129 MiB) were evaluated and rejected: each adds a 105–160 MB
      dependency, silently truncates out-of-scale decimals, and would change
@@ -358,7 +408,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      - For **byte-identical delimited TPC output** (`tpch` and `tpcds` at every
        verified scale), hash content/schema identity rather than the backend
        name so `dbgen`/`dsdgen` and `benchbox-datagen` delimited datasets share
-       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes.
+       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes. Sharing
+       is limited to the scales verified byte-identical for that library
+       version. Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
+       (see the carried-patch table), so it gets a backend-specific identity
+       hash and its own directory.
      - For **non-identical outputs** (any Parquet writer/row-group change,
        library-written Parquet, or any rewritten SSB or synthetic generator),
        include per-benchmark generator version, Parquet writer/row-group
@@ -373,8 +427,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      that benchmark's generator version, passes the acceptance gate below,
      and freezes golden per-table SHA-256 hashes and expected row counts.
    - `ssb` replaces `random.Random(42)` and `SSB_EXPECTED_ROW_COUNTS` under
-     the same rules, after active SSB reference-count and publication work
-     finishes, and requires exact DuckDB and DataFusion agreement across all
+     the same rules, after the SSB row-count references
+     (`crr-c2-row-count-references-tpc-and-ssb`) land. It does not wait for
+     the Polars SSB publication work (owner decision 2026-12-01): published
+     SSB results are re-baselined once after the switch. It
+     requires exact DuckDB and DataFusion agreement across all
      13 SSB queries at SF 0.01, 0.1, 1.0 and 10.0. Its table row counts
      follow the SSB specification (`part` is 200,000 x floor(1 + log2 SF),
      `date` has 2,556 rows), not the legacy generator.
@@ -513,12 +570,25 @@ every supported platform:
   is approved to stay within the peak-RSS budgets provided it does not change
   output values, schema, the 122,880-row Parquet row-group layout, or writer
   provenance (`benchbox-datagen-<major>`). Owned and run by the PR author on
-  the maintainer host via `make heavy-run` (macOS arm64) and on the Linux
-  CI/agent runner for PRs touching the streaming converter, the
+  the hosts defined below, for PRs touching the streaming converter, the
   `benchbox-datagen` pin or backend integration, with raw medians recorded in
   the PR body. A miss fails the gate and is reported to the owner with its
   measurements. It never justifies changing output values, schema, row-group
   layout or the Parquet writer to meet a budget.
+  - **Hosts (owner decision 2026-12-01).** macOS arm64 is the maintainer
+    host. A run counts as quiet-host evidence when it runs under the
+    heavy-work lock (`make heavy-run`) and the 5-minute load average is below
+    3.0 when it starts; load before and after is recorded. Linux x86_64 is the
+    standard GitHub-hosted `ubuntu-latest` runner, measured on the released
+    wheel by a manually dispatched workflow in this repository.
+  - **What is measured.** Budgets are measured on the released wheel through
+    the Python `write_tables` path, in a fresh process per run, at default
+    threads. Standalone drivers and development builds are diagnostics only.
+  - **Linux wall time.** Memory budgets are strict on both hosts. The Linux
+    runner has fewer cores than the maintainer host, so a Linux miss on wall
+    time alone is recorded in the PR and does not block an opt-in backend PR;
+    it blocks that benchmark's default switch until the owner decides. This
+    is not a waiver: the measurement and the decision are both recorded.
 
 ## Consequences
 

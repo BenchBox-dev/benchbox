@@ -469,7 +469,7 @@ benchmark_metadata:
     - 15
     - 60
     base_memory_gb: 1.0
-    data_source: null
+    data_source: tpch
     supports_dataframe: true
   tpch_skew:
     display_name: TPC-H Skew

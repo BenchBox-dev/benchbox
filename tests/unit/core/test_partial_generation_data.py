@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 
@@ -202,12 +201,11 @@ def test_a_non_tpc_generation_that_stops_leaves_the_marker(tmp_path, monkeypatch
 def test_the_manifest_path_refuses_a_manifest_while_the_marker_is_present(tmp_path):
     data = tmp_path / "data"
     _ensure_data_generated(_ssb(data), _ssb_config())
-    benchmark = Mock()
-    benchmark.output_dir = data
+    benchmark = _ssb(data)
 
     assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True)[0] is True
     (data / GENERATION_IN_PROGRESS_MARKER).touch()
-    assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True) == (False, None, True)
+    assert _validate_manifest_if_present(benchmark, _ssb_config(), quiet=True) == (False, None, "present")
 
 
 def test_a_generation_sees_its_own_marker_as_absent_and_a_stale_one_as_present(tmp_path):

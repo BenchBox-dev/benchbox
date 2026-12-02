@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -997,16 +999,13 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         )
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
             ::2
-        ] == (
-            True,
-            True,
-        )
+        ] == (True, "present")
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="lakesail")[
             ::2
-        ] == (False, True)
+        ] == (False, "present")
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_ext, quiet=True, platform_name="duckdb")[::2] == (
             False,
-            True,
+            "present",
         )
 
     def test_pre_streaming_parquet_manifest_is_stale_for_parquet_runs(self, tmp_path):
@@ -1490,3 +1489,127 @@ class TestParquetValueSemantics:
             schema={"columns": columns},
             options=ConversionOptions(output_dir=out_dir, compression="none", **options),
         )
+
+
+class TestRowGroupSlicing:
+    def test_row_groups_preserve_exact_boundaries_across_irregular_batches(self):
+        from benchbox.utils.format_converters.parquet_converter import _row_groups
+
+        schema = pa.schema([("id", pa.int64()), ("label", pa.string())])
+        batch_sizes = [0, 3, 10, 1, 7, 4]
+        batches = []
+        cursor = 0
+        for count in batch_sizes:
+            batches.append(
+                pa.record_batch(
+                    [
+                        pa.array(range(cursor, cursor + count), type=pa.int64()),
+                        pa.array([f"row-{idx}" for idx in range(cursor, cursor + count)], type=pa.string()),
+                    ],
+                    schema=schema,
+                )
+            )
+            cursor += count
+
+        groups = list(_row_groups(iter(batches), schema, size=6))
+        assert [group.num_rows for group in groups] == [6, 6, 6, 6, 1]
+        combined = pa.concat_tables(groups)
+        assert combined.column("id").to_pylist() == list(range(25))
+        assert combined.column("label").to_pylist() == [f"row-{idx}" for idx in range(25)]
+
+    def test_row_groups_empty_stream_yields_nothing(self):
+        from benchbox.utils.format_converters.parquet_converter import _row_groups
+
+        schema = pa.schema([("id", pa.int64())])
+        assert list(_row_groups(iter([]), schema, size=4)) == []
+        empty_batch = pa.record_batch([pa.array([], type=pa.int64())], schema=schema)
+        assert list(_row_groups(iter([empty_batch]), schema, size=4)) == []
+
+
+class TestStreamingReaderMemoryControls:
+    def test_skips_source_line_count_when_expected_row_count_provided(self, tmp_path, monkeypatch):
+        from benchbox.utils.format_converters import base as base_mod
+
+        tbl = tmp_path / "t.tbl"
+        tbl.write_text("1|a|\n2|b|\n3|a|\n")
+        schema = {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "g", "type": "VARCHAR(10)"}]}
+
+        calls: list[Path] = []
+        original_count = base_mod._count_source_lines
+
+        def spy_count(path: Path) -> int:
+            calls.append(path)
+            return original_count(path)
+
+        monkeypatch.setattr(base_mod, "_count_source_lines", spy_count)
+
+        converter = ParquetConverter()
+        single_out = tmp_path / "single"
+        single_out.mkdir()
+        result = converter.convert(
+            source_files=[tbl],
+            table_name="t",
+            schema=schema,
+            options=ConversionOptions(output_dir=single_out, expected_row_count=3, validate_row_count=True),
+        )
+        assert result.row_count == 3
+        assert calls == []
+
+        part_out = tmp_path / "part"
+        part_out.mkdir()
+        part_result = converter.convert(
+            source_files=[tbl],
+            table_name="t",
+            schema=schema,
+            options=ConversionOptions(
+                output_dir=part_out,
+                partition_cols=["g"],
+                expected_row_count=3,
+                validate_row_count=True,
+            ),
+        )
+        assert part_result.row_count == 3
+        assert calls == []
+
+        no_validate_out = tmp_path / "novalidate"
+        no_validate_out.mkdir()
+        no_validate_result = converter.convert(
+            source_files=[tbl],
+            table_name="t",
+            schema=schema,
+            options=ConversionOptions(output_dir=no_validate_out, validate_row_count=False),
+        )
+        assert no_validate_result.row_count == 3
+        assert calls == []
+
+        counted_out = tmp_path / "counted"
+        counted_out.mkdir()
+        counted_result = converter.convert(
+            source_files=[tbl],
+            table_name="t",
+            schema=schema,
+            options=ConversionOptions(output_dir=counted_out, validate_row_count=True),
+        )
+        assert counted_result.row_count == 3
+        assert calls == [tbl]
+
+    def test_csv_reader_disables_internal_threads(self, tmp_path, monkeypatch):
+        from benchbox.utils.format_converters import base as base_mod
+
+        tbl = tmp_path / "t.tbl"
+        tbl.write_text("1|a|\n2|b|\n")
+        schema = {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "VARCHAR(10)"}]}
+
+        captured: list[bool] = []
+        original_read_options = base_mod.csv.ReadOptions
+
+        def spy_read_options(*args, **kwargs):
+            captured.append(kwargs.get("use_threads"))
+            return original_read_options(*args, **kwargs)
+
+        monkeypatch.setattr(base_mod.csv, "ReadOptions", spy_read_options)
+
+        converter = ParquetConverter()
+        batches = list(converter.iter_record_batches([tbl], schema))
+        assert sum(b.num_rows for b in batches) == 2
+        assert captured == [False]

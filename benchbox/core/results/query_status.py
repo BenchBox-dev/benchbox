@@ -166,11 +166,10 @@ def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any]]]:
         if not isinstance(query, Mapping):
             continue
         run_type = str(query.get("run_type") or "measurement").strip().lower()
-        measurement = run_type == "measurement" and str(query.get("test_type") or "").strip().lower() != "maintenance"
         evidence = query.get("row_count_validation")
         if isinstance(evidence, Mapping):
-            rows.append((measurement, str(evidence.get("status") or "").strip().upper(), evidence))
-        elif measurement:
+            rows.append((run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence))
+        elif run_type == "measurement" and query.get("test_type") != "maintenance":
             rows.append((True, "UNVALIDATED", {}))
     return rows
 

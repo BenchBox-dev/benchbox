@@ -286,6 +286,9 @@ mcp = [
 spark = [
     "pyspark>=4.0.1,<4.3",
 ]
+native-datagen = [
+    "benchbox-datagen==0.1.0",
+]
 
 [project.scripts]
 benchbox = "benchbox.cli.app:main"

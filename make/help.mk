@@ -112,7 +112,7 @@ help:
 	@echo "  make dev-loop-metrics  Dev-loop comparison: T1/T2 p95, retry rate, red trunk incidents, merges/day (DEV_LOOP_METRICS_DAYS=$(DEV_LOOP_METRICS_DAYS), or DEV_LOOP_METRICS_ARGS='--since ... --until ...')"
 	@echo "  make ci-usage-report   CI queue time, time-to-green, runner minutes and post-merge signal for a window (CI_USAGE_SINCE=YYYY-MM-DD CI_USAGE_UNTIL=YYYY-MM-DD)"
 	@echo "Disposable worktree lifecycle:"
-	@echo "  make worktree-create BRANCH=name WORKTREE_PATH=path [BASE=ref]  Create from BASE (default origin/develop); verify local/remote branch collisions"
+	@echo "  make worktree-create BRANCH=name [WORKTREE_PATH=path] [BASE=ref]  Create from BASE (default origin/develop) under ../worktrees/<primary>.wt-<branch> unless WORKTREE_PATH is given; verify local/remote branch collisions"
 	@echo "  make worktree-remove WORKTREE_PATH=path              Remove an exact clean, attached, unlocked worktree"
 	@echo "  make worktree-release WORKTREE_PATH=path             Record manual owner release for caller-owned worktree (non-destructive)"
 	@echo "  make worktree-finish WORKTREE_PATH=path EXPECTED_HEAD_OID=oid [FORMAT=json] [APPLY=1] [UNPUBLISHED=1] [KEEP_BRANCH=1]  Preview single-target removal and ref deletion (APPLY=1 executes; UNPUBLISHED=1 for never-published scratch branches; KEEP_BRANCH=1 removes only the worktree, keeps the branch, needs no merged PR)"

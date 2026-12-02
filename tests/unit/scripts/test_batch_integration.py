@@ -45,6 +45,7 @@ def _raises(match: str):
 def test_start_creates_a_role_integration_worktree_and_a_registrable_payload(world: World) -> None:
     worktree = world.start()
     arguments = world.payload["arguments"]
+    assert worktree == (world.primary.parent / "worktrees" / f"{world.primary.name}.wt-{BATCH}").resolve()
     assert bi.role_of(worktree) == "integration" and bi._config_get(worktree, "id") == BATCH
     assert git(worktree, "branch", "--show-current") == f"feat/{BATCH}"
     assert arguments["members"] == MEMBERS
@@ -88,7 +89,7 @@ def test_start_refuses_fewer_than_two_members_and_points_to_serial_work(world: W
     with _raises("at least two members.*serial"):
         bi.start_batch(world.primary, BATCH, members, {m: SCOPE[m] for m in members}, project_id=PROJECT)
     assert not world.calls_matching("worktree-create")
-    assert not (world.primary.parent / f"{world.primary.name}.wt-{BATCH}").exists()
+    assert not (world.primary.parent / "worktrees" / f"{world.primary.name}.wt-{BATCH}").exists()
     assert git(world.primary, "branch", "--list", f"feat/{BATCH}") == ""
 
 
@@ -152,6 +153,7 @@ def test_dependency_input_parses_members_and_refuses_malformed_entries() -> None
 def test_member_create_starts_at_the_current_integration_head_and_records_identity(world: World) -> None:
     integration = world.start()
     first = world.member("zeta")
+    assert first == (world.primary.parent / "worktrees" / f"{world.primary.name}.wt-{BATCH}--zeta").resolve()
     assert git(first, "branch", "--show-current") == f"feat/{BATCH}--zeta"
     assert git(first, "rev-parse", "HEAD") == world.head()
     assert [bi._config_get(first, key) for key in ("role", "id", "member", "source-base")] == [
