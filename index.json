@@ -31006,7 +31006,9 @@
     "datagen-bb-tpcdi-native-switch": {
       "claim": null,
       "needs": [
-        "datagen-lib-tpcdi-digen-port"
+        "datagen-lib-tpcdi-digen-port",
+        "datagen-p3-tpc-default-cutover",
+        "tpcdi-subscale-test-scales-20261201"
       ],
       "priority": "high",
       "status": "open",
