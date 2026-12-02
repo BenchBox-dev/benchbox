@@ -9372,65 +9372,12 @@
       "terminal_outcome": "deliver"
     },
     "official-qualification": {
-      "accepted_members": {
-        "crr-c2-row-count-references-tpc-and-ssb": "26f1c33808407fa29105701ec1c5338df86601c0",
-        "crr-v3-qualification-library": "b68e17edf175cb6c0e94aeb228f91dcd97baadb4"
-      },
+      "accepted_members": {},
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr_history": [],
-      "integrated_members": {
-        "crr-c2-row-count-references-tpc-and-ssb": {
-          "accepted_head": "26f1c33808407fa29105701ec1c5338df86601c0",
-          "changed_files": [
-            "_project/scripts/row_count_reference_generation.py",
-            "benchbox/core/expected_results/reference_row_counts/tpcds_row_counts_sf10.json",
-            "benchbox/core/expected_results/reference_row_counts/tpch_row_counts_sf10.json",
-            "benchbox/core/results/corpus_rule_data.json",
-            "changelog.d/fix-ranked-reference-coverage.json",
-            "docs/agent/maintainer-bundles.md",
-            "scripts/corpus_compliance_snapshot.py",
-            "tests/unit/core/dataframe/test_query_validation.py",
-            "tests/unit/core/expected_results/test_missing_expected_count.py",
-            "tests/unit/core/expected_results/test_row_count_references.py",
-            "tests/unit/core/expected_results/test_scale_factor_handling.py",
-            "tests/unit/core/results/test_unvalidated_row_counts.py",
-            "tests/unit/scripts/test_corpus_compliance_snapshot.py"
-          ],
-          "integration_head": "6455e6cfa5b6e5b7c5c97436b92d5b33be6eebfc",
-          "integration_seq": 2
-        },
-        "crr-v3-qualification-library": {
-          "accepted_head": "b68e17edf175cb6c0e94aeb228f91dcd97baadb4",
-          "changed_files": [
-            "benchbox/core/expected_results/loader.py",
-            "benchbox/core/qualification/__init__.py",
-            "benchbox/core/qualification/execution.py",
-            "benchbox/core/qualification/receipt.py",
-            "benchbox/core/tpcds/qualification/classification.py",
-            "benchbox/core/tpcds/qualification/library.py",
-            "benchbox/core/tpcds/qualification/runner.py",
-            "benchbox/core/tpch/qualification.py",
-            "benchbox/core/tpch/qualification_inputs.json",
-            "changelog.d/feat-tpc-qualification-library.json",
-            "docs/internal/result-validation-triage.md",
-            "pyproject.toml",
-            "tests/integration/test_qualification_library_sf1.py",
-            "tests/unit/core/qualification/test_qualification_receipt.py",
-            "tests/unit/core/tpcds/test_q44_q65_pandas_null_outputs.py",
-            "tests/unit/core/tpcds/test_qualification_classification.py",
-            "tests/unit/core/tpcds/test_qualification_library.py",
-            "tests/unit/core/tpcds/test_qualification_null_spellings.py",
-            "tests/unit/core/tpcds/test_qualification_numeric_ties.py",
-            "tests/unit/core/tpcds/test_qualification_runner.py",
-            "tests/unit/core/tpch/test_tpch_qualification.py",
-            "tests/unit/sql_compat/test_core_sql_text_rewrite.py"
-          ],
-          "integration_head": "3f5dfba82cd2323f78e708c24df7dc4ba72f844e",
-          "integration_seq": 1
-        }
-      },
+      "integrated_members": {},
       "integration_branch": "feat/official-qualification",
       "integration_head": "2863f336d8503ce9348ebc61efbb41f35c12c5eb",
       "integration_log": [
@@ -9477,7 +9424,7 @@
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-official-qualification",
-      "lifecycle": "active",
+      "lifecycle": "aborted",
       "members": [
         "crr-v3-qualification-library",
         "crr-v4-official-runs-qualify",
