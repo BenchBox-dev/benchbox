@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -181,6 +182,7 @@ def test_existing_obt_is_reused_when_the_manifest_matches_the_model(tmp_path: Pa
     _write_existing_output(out_dir, _current_manifest())
 
     benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)
+    bind_datagen_backend(benchmark, "legacy", None)
 
     assert benchmark._existing_obt("parquet") is True
     assert benchmark.tables[OBT_TABLE_NAME] == out_dir / "tpcds_sales_returns_obt.parquet"

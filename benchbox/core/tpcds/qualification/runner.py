@@ -432,9 +432,8 @@ def _bundled_sqlglot_identity() -> str:
 
 
 def prepare(answers_dir: Path) -> dict[str, Any]:
-    from benchbox.core.tpcds.c_tools import DSQGenBinary
     from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
-    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS
+    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, dsqgen_for_backend
     from benchbox.tpcds import TPCDS
 
     inputs = json.loads(_INPUTS.read_text(encoding="utf-8"))
@@ -447,7 +446,7 @@ def prepare(answers_dir: Path) -> dict[str, Any]:
     answers = official_inventory(answers_dir, inputs)
     if set(ADAPTERS) != set(range(1, 100)):
         raise ValueError("Qualification adapters must cover all 99 queries")
-    dsqgen = DSQGenBinary()
+    dsqgen = dsqgen_for_backend("legacy")
     benchmark = TPCDS(scale_factor=1.0)
     dsdgen = benchmark.generator.dsdgen_exe
     if dsdgen is None:

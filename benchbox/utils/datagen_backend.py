@@ -4,7 +4,7 @@ import importlib.metadata
 import importlib.util
 import platform
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
@@ -50,10 +50,23 @@ class BoundDatagenBackend:
         return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
 
 
+TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
+    "tpchavoc",
+    "read_primitives",
+    "write_primitives",
+    "transaction_primitives",
+    "datavault",
+    "ai_primitives",
+)
+
+TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
+
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
         "tpcds": "native",
+        **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
+        **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
 )
 
@@ -68,25 +81,31 @@ NATIVE_WHEEL_PLATFORMS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+_TPCH_SPEC = NativeBackendSpec(
+    benchmark="tpch",
+    mechanism=NATIVE_BACKEND_NAME,
+    implemented=True,
+    required_module="benchbox_datagen",
+    required_package="benchbox-datagen",
+    wheel_platforms=NATIVE_WHEEL_PLATFORMS,
+)
+
+_TPCDS_SPEC = NativeBackendSpec(
+    benchmark="tpcds",
+    mechanism=NATIVE_BACKEND_NAME,
+    implemented=True,
+    required_module="benchbox_datagen",
+    required_package="benchbox-datagen",
+    min_scale_factor=0.01,
+    wheel_platforms=NATIVE_WHEEL_PLATFORMS,
+)
+
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
-        "tpch": NativeBackendSpec(
-            benchmark="tpch",
-            mechanism=NATIVE_BACKEND_NAME,
-            implemented=True,
-            required_module="benchbox_datagen",
-            required_package="benchbox-datagen",
-            wheel_platforms=NATIVE_WHEEL_PLATFORMS,
-        ),
-        "tpcds": NativeBackendSpec(
-            benchmark="tpcds",
-            mechanism=NATIVE_BACKEND_NAME,
-            implemented=True,
-            required_module="benchbox_datagen",
-            required_package="benchbox-datagen",
-            min_scale_factor=0.01,
-            wheel_platforms=NATIVE_WHEEL_PLATFORMS,
-        ),
+        "tpch": _TPCH_SPEC,
+        "tpcds": _TPCDS_SPEC,
+        **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
+        **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
     }
 )
 
@@ -130,6 +149,14 @@ def get_default_datagen_backend(
     if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
         return "legacy"
     return "native"
+
+
+def resolve_effective_backend(
+    backend: str | None, benchmark: str, *, scale_factor: float | None = None
+) -> DatagenBackend:
+    if backend is not None:
+        return "native" if manifest_backend_name(backend) == NATIVE_BACKEND_NAME else "legacy"
+    return get_default_datagen_backend(benchmark, scale_factor=scale_factor)
 
 
 MANYLINUX_WHEEL_GLIBC: tuple[int, int] = (2, 28)
@@ -358,6 +385,8 @@ __all__ = [
     "NATIVE_BACKEND_NAME",
     "NATIVE_BACKEND_SPECS",
     "NATIVE_WHEEL_PLATFORMS",
+    "TPCDS_DERIVED_BENCHMARKS",
+    "TPCH_DERIVED_BENCHMARKS",
     "VALID_DATAGEN_BACKENDS",
     "DatagenBackend",
     "DatagenBackendError",
@@ -372,5 +401,6 @@ __all__ = [
     "resolve_backend_output_dir",
     "resolve_bound_backend",
     "resolve_datagen_backend",
+    "resolve_effective_backend",
     "resolve_installed_package_version",
 ]

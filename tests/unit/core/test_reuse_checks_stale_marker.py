@@ -10,6 +10,7 @@ from benchbox.core.flightdata.downloader import FlightDataDownloader
 from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -32,6 +33,7 @@ def _vault(tmp_path: Path) -> DataVaultBenchmark:
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(benchmark, "legacy", None)
     return benchmark
 
 

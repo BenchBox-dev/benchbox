@@ -208,7 +208,10 @@ affected distributions stops until the library is changed.
   default and accept an explicit `--datagen-backend native` or `legacy`
   (owner decision 2026-12-02). `official` is BenchBox's run class, not a
   claim of a TPC audit or certification, and the data and query generator
-  used is recorded in each result.
+  used is recorded in each result. The benchmarks built on TPC-H or TPC-DS
+  data (TPC-Havoc, Read, Write and Transaction Primitives, Data Vault, AI
+  Primitives and TPC-DS-OBT) resolve the same default; TPC-H Skew stays on
+  the bundled `dbgen`.
 - **Scope of the equivalence evidence:** The conformance corpus
   (`tests/fixtures/tpc_query_corpus`) was recorded from the bundled linux-x86_64
   `qgen` 3.0.0 and `dsqgen` 4.0.0 with BenchBox's patched templates, which the

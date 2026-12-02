@@ -138,11 +138,11 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python "
         "-m pytest tests/integration/test_native_query_generation.py -m slow -n 0'."
     ),
-    ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the native backend"): (
-        "Runs the derived TPC consumers' smoke suites with the native backend bound through tests.native_backend_plugin "
-        "against the pinned benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
+    ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
+        "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
+        "benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
         "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python "
-        "-m pytest -p tests.native_backend_plugin -n 0 tests/integration/test_native_derived_consumers.py "
+        "-m pytest -n 0 tests/integration/test_native_derived_consumers.py "
         "tests/integration/test_tpchavoc_duckdb.py tests/integration/test_read_primitives_integration.py "
         "tests/integration/test_write_primitives_duckdb.py tests/integration/test_transaction_primitives_duckdb.py "
         "tests/integration/test_datavault_duckdb.py tests/integration/test_tpcds_obt_etl.py'."

@@ -14,7 +14,9 @@ from benchbox.core.tpcds_obt.etl.transformer import SUPPORTED_CHANNELS, TPCDSOBT
 from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 logger = logging.getLogger(__name__)
@@ -69,10 +71,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         else:
             self.output_dir = get_benchmark_runs_datagen_path("tpcds_obt", scale_factor)
 
-        if tpcds_source_dir:
-            self.tpcds_source_dir = normalize_output_dir(tpcds_source_dir)
-        else:
-            self.tpcds_source_dir = get_benchmark_runs_datagen_path("tpcds", scale_factor)
+        self._tpcds_source_dir: Any = normalize_output_dir(tpcds_source_dir) if tpcds_source_dir else None
 
         self.parallel = parallel
         self.force_regenerate = force_regenerate
@@ -91,6 +90,25 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.manifest: Path | None = None
         self._effective_output_format: str | None = None
 
+        bind_default_datagen_backend(self, "tpcds_obt", compression=bool(self._compression_kwargs.get("compress_data")))
+
+    @property
+    def tpcds_source_dir(self) -> Any:
+        if self._tpcds_source_dir is not None:
+            return self._tpcds_source_dir
+        bound_backend = resolve_bound_backend(self)
+        return resolve_backend_output_dir(
+            get_benchmark_runs_datagen_path("tpcds", self.scale_factor),
+            "tpcds",
+            backend=bound_backend.name,
+            scale_factor=self.scale_factor,
+            backend_version=bound_backend.version,
+        )
+
+    @tpcds_source_dir.setter
+    def tpcds_source_dir(self, value: Any) -> None:
+        self._tpcds_source_dir = value
+
     @property
     def data_generator(self) -> TPCDSDataGenerator:
         if self._data_generator is None:
@@ -101,6 +119,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 force_regenerate=self.force_regenerate,
                 **self._compression_kwargs,
             )
+            inherit_datagen_binding(self._data_generator, self)
         return self._data_generator
 
     @property
@@ -112,7 +131,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     @property
     def query_manager(self) -> TPCDSOBTQueryManager:
         if self._query_manager is None:
-            self._query_manager = TPCDSOBTQueryManager()
+            self._query_manager = inherit_datagen_binding(TPCDSOBTQueryManager(), self)
         return self._query_manager
 
     def get_data_source_benchmark(self) -> str:
@@ -301,9 +320,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
+        bound_backend = resolve_bound_backend(self)
         return manifest_datagen_is_current(
             manifest,
             benchmark="tpcds_obt",
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
             expected_table_format=output_format,
         )
 

@@ -110,46 +110,77 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
+_BINDING_COMPONENTS = (
+    "data_generator",
+    "query_manager",
+    "tpch_generator",
+    "_tpch_generator",
+    "_data_generator",
+    "_query_manager",
+    "_param_generator",
+)
+
+
+def _instance_component(target: Any, name: str) -> Any:
+    return getattr(target, "__dict__", {}).get(name)
+
+
+def _apply_binding(target: Any, bound: BoundDatagenBackend, seen: set[int]) -> None:
+    if target is None or id(target) in seen:
+        return
+    seen.add(id(target))
+    target.datagen_binding = bound
+    for name in _BINDING_COMPONENTS:
+        _apply_binding(_instance_component(target, name), bound, seen)
+
+
+def inherit_datagen_binding(child: Any, parent: Any) -> Any:
+    bound = getattr(parent, "datagen_binding", None)
+    if isinstance(bound, BoundDatagenBackend) and bound.name is not None:
+        _apply_binding(child, bound, set())
+    return child
+
+
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
-            generator = getattr(target, "data_generator", None)
+            generator = _instance_component(target, "data_generator")
             check_options = getattr(generator, "require_native_compatible_options", None)
             if callable(check_options):
                 check_options()
     bound = BoundDatagenBackend(backend, version)
+    seen: set[int] = set()
     for target in (benchmark, implementation):
-        if target is None:
-            continue
-        target.datagen_binding = bound
-        for component in ("data_generator", "query_manager"):
-            holder = getattr(target, component, None)
-            if holder is not None:
-                holder.datagen_binding = bound
+        _apply_binding(target, bound, seen)
 
 
-def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
-    generator = getattr(benchmark, "data_generator", None)
+def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
+    generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
         data_organization=getattr(generator, "_data_organization_config", None) is not None,
-        compression=bool(getattr(generator, "should_use_compression", lambda: False)()),
+        compression=(
+            compression
+            if compression is not None
+            else bool(getattr(generator, "should_use_compression", lambda: False)())
+        ),
     )
     if backend != "native":
         return
-    benchmark.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
-    for component in ("data_generator", "query_manager"):
-        holder = getattr(benchmark, component, None)
-        if holder is not None:
-            holder.datagen_binding = benchmark.datagen_binding
+    _apply_binding(
+        benchmark,
+        BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME)),
+        set(),
+    )
 
 
 __all__ = [
     "DatagenBackendBinding",
     "bind_datagen_backend",
     "bind_default_datagen_backend",
+    "inherit_datagen_binding",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

@@ -17,6 +17,18 @@ VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = M
     }
 )
 
+BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
+    {
+        "tpchavoc": "tpch",
+        "read_primitives": "tpch",
+        "write_primitives": "tpch",
+        "transaction_primitives": "tpch",
+        "ai_primitives": "tpch",
+        "datavault": "tpch",
+        "tpcds_obt": "tpcds",
+    }
+)
+
 VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0"})
 
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
@@ -118,7 +130,8 @@ def is_byte_identical_source_data(
 ) -> bool:
     if not benchmark or not backend_version or scale_factor is None:
         return False
-    verified_scales = VERIFIED_BYTE_IDENTICAL_BACKENDS.get((str(benchmark).lower(), str(backend_version).strip()))
+    source = BYTE_IDENTICAL_SOURCE_BENCHMARKS.get(str(benchmark).lower(), str(benchmark).lower())
+    verified_scales = VERIFIED_BYTE_IDENTICAL_BACKENDS.get((source, str(backend_version).strip()))
     if not verified_scales:
         return False
     return float(scale_factor) in verified_scales

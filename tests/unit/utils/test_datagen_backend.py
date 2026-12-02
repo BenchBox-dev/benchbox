@@ -16,6 +16,8 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_BACKEND_SPECS,
     NATIVE_WHEEL_PLATFORMS,
+    TPCDS_DERIVED_BENCHMARKS,
+    TPCH_DERIVED_BENCHMARKS,
     VALID_DATAGEN_BACKENDS,
     DatagenBackendError,
     NativeBackendSpec,
@@ -48,7 +50,11 @@ def test_normalize_rejects_auto_and_unknown() -> None:
 
 
 def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_extras() -> None:
-    assert dict(DEFAULT_DATAGEN_BACKENDS) == {"tpch": "native", "tpcds": "native"}
+    assert dict(DEFAULT_DATAGEN_BACKENDS) == {
+        "tpch": "native",
+        "tpcds": "native",
+        **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
+    }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
     for benchmark in ("tpch", "tpcds"):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
@@ -525,3 +531,44 @@ def test_default_backend_stays_legacy_on_glibc_older_than_the_wheel_baseline(
     monkeypatch.setattr(datagen_backend_module.platform, "machine", lambda: "x86_64" if system == "Linux" else "arm64")
     monkeypatch.setattr(datagen_backend_module.platform, "libc_ver", lambda: libc)
     assert get_default_datagen_backend("tpch") == expected
+
+
+DERIVED_TPC_BENCHMARKS = (*TPCH_DERIVED_BENCHMARKS, *TPCDS_DERIVED_BENCHMARKS)
+
+
+def test_derived_tpc_consumers_share_the_tpc_specs() -> None:
+    assert set(DERIVED_TPC_BENCHMARKS) == {
+        "tpchavoc",
+        "read_primitives",
+        "write_primitives",
+        "transaction_primitives",
+        "datavault",
+        "ai_primitives",
+        "tpcds_obt",
+    }
+    for benchmark in TPCH_DERIVED_BENCHMARKS:
+        assert NATIVE_BACKEND_SPECS[benchmark].min_scale_factor == NATIVE_BACKEND_SPECS["tpch"].min_scale_factor
+    for benchmark in TPCDS_DERIVED_BENCHMARKS:
+        assert NATIVE_BACKEND_SPECS[benchmark].min_scale_factor == NATIVE_BACKEND_SPECS["tpcds"].min_scale_factor
+    for benchmark in DERIVED_TPC_BENCHMARKS:
+        assert NATIVE_BACKEND_SPECS[benchmark].implemented is True
+        assert get_default_datagen_backend(benchmark, platform_system="Linux", platform_machine="x86_64") == "native"
+        assert (
+            resolve_datagen_backend(
+                benchmark,
+                requested="native",
+                scale_factor=1.0,
+                platform_system="Linux",
+                platform_machine="x86_64",
+                extra_checker=lambda _: True,
+                version_resolver=lambda _: "0.1.0",
+            ).backend
+            == "native"
+        )
+        assert resolve_datagen_backend(benchmark, requested="legacy", scale_factor=1.0).backend == "legacy"
+
+
+def test_tpch_skew_stays_on_the_legacy_default() -> None:
+    assert get_default_datagen_backend("tpch_skew", platform_system="Linux", platform_machine="x86_64") == "legacy"
+    with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
+        resolve_datagen_backend("tpch_skew", requested="native", scale_factor=1.0)

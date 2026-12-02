@@ -27,6 +27,7 @@ from benchbox.utils.datagen_version import (
     current_datagen_stamp,
     manifest_datagen_is_current,
 )
+from benchbox.utils.native_datagen import bind_datagen_backend
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
@@ -95,6 +96,7 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
     )
     benchmark = get_benchmark_instance(config, None)
     benchmark.output_dir = tmp_path
+    bind_datagen_backend(benchmark, "legacy", None)
 
     manifest: dict[str, Any] = {
         "benchmark": benchmark_id,
@@ -287,6 +289,7 @@ def test_tpcds_obt_writes_stamped_datagen_manifest(
     out_dir = tmp_path / "tpcds_obt"
     src_dir = tmp_path / "tpcds_src"
     bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=out_dir, tpcds_source_dir=src_dir, output_format="parquet")
+    bind_datagen_backend(bench, "legacy", None)
 
     monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
 

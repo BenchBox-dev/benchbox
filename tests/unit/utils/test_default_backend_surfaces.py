@@ -6,9 +6,13 @@ import pytest
 
 pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installed")
 
-from benchbox import TPCDS, TPCH
+from benchbox import TPCDS, TPCDSOBT, TPCH, DataVault, ReadPrimitives, TPCHavoc, TransactionPrimitives, WritePrimitives
+from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
+from benchbox.core.datavault.benchmark import DataVaultBenchmark
 from benchbox.core.run_service import resolve_configured_compression
+from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.utils.datagen_backend import get_default_datagen_backend, resolve_bound_backend, resolve_datagen_backend
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -103,3 +107,79 @@ def test_mcp_run_uses_the_cli_default_and_drops_configured_compression(
     assert bound.is_native
     assert bound.version == cli.backend_version
     assert captured["config"].compress_data is False
+
+
+DERIVED = [
+    (TPCHavoc, "tpchavoc", 0.01),
+    (ReadPrimitives, "read_primitives", 0.01),
+    (WritePrimitives, "write_primitives", 0.01),
+    (TransactionPrimitives, "transaction_primitives", 0.01),
+    (DataVault, "datavault", 0.01),
+    (TPCDSOBT, "tpcds_obt", 1.0),
+]
+
+
+@pytest.mark.parametrize(("benchmark_class", "name", "scale"), DERIVED)
+def test_derived_consumers_resolve_the_cli_default_on_the_python_api(benchmark_class, name: str, scale: float) -> None:
+    cli = resolve_datagen_backend(name, requested=None, scale_factor=scale)
+    api = benchmark_class(scale_factor=scale)
+    bound = resolve_bound_backend(api)
+    assert cli.backend == "native"
+    assert bound.is_native
+    assert bound.version == cli.backend_version
+    assert resolve_bound_backend(api._impl).is_native
+
+
+@pytest.mark.parametrize(("benchmark_class", "name", "scale"), DERIVED)
+def test_derived_consumers_stay_legacy_with_compression_like_the_cli(benchmark_class, name: str, scale: float) -> None:
+    compressed = benchmark_class(scale_factor=scale, compress_data=True, compression_type="zstd")
+    assert not resolve_bound_backend(compressed).is_native
+    assert resolve_datagen_backend(name, requested=None, scale_factor=scale, compression=True).backend == "legacy"
+
+
+@pytest.mark.parametrize(
+    ("benchmark_class", "scale"), [(ReadPrimitives, 0.01), (WritePrimitives, 0.01), (TransactionPrimitives, 0.01)]
+)
+def test_explicit_legacy_binding_reaches_the_nested_tpch_generator(benchmark_class, scale: float) -> None:
+    benchmark = benchmark_class(scale_factor=scale)
+    assert benchmark._impl.data_generator.tpch_generator.uses_native_datagen
+    bind_datagen_backend(benchmark, "legacy", None)
+    generator = benchmark._impl.data_generator.tpch_generator
+    assert not generator.uses_native_datagen
+    assert resolve_bound_backend(generator).name == "legacy"
+
+
+def test_datavault_source_generator_and_query_manager_follow_the_binding() -> None:
+    default = DataVaultBenchmark(scale_factor=0.01)
+    assert default.tpch_generator.uses_native_datagen
+    assert default.query_manager._param_generator.uses_native_datagen
+    legacy = DataVaultBenchmark(scale_factor=0.01)
+    bind_datagen_backend(legacy, "legacy", None)
+    assert not legacy.tpch_generator.uses_native_datagen
+    assert not legacy.query_manager._param_generator.uses_native_datagen
+
+
+def test_ai_primitives_binds_the_tpch_data_it_writes_to_its_own_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str | None] = []
+
+    def fake_generate(self: TPCHBenchmark) -> list[Path]:
+        seen.append(resolve_bound_backend(self).name)
+        self.tables = {}
+        return []
+
+    monkeypatch.setattr(TPCHBenchmark, "generate_data", fake_generate)
+    default = AIPrimitivesBenchmark(scale_factor=0.01)
+    assert resolve_bound_backend(default).is_native
+    default.generate_data()
+    legacy = AIPrimitivesBenchmark(scale_factor=0.01)
+    bind_datagen_backend(legacy, "legacy", None)
+    legacy.generate_data()
+    assert seen == ["native", "legacy"]
+
+
+def test_tpch_skew_keeps_the_legacy_default_and_base_generator() -> None:
+    from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
+
+    skew = TPCHSkewBenchmark(scale_factor=0.01)
+    assert not resolve_bound_backend(skew).is_native
+    assert not skew.query_manager.uses_native_datagen

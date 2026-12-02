@@ -18,6 +18,18 @@
     {
       "category": "changed",
       "breaking": false,
+      "text": "TPC-Havoc, Read Primitives, Write Primitives, Transaction Primitives, Data Vault, AI Primitives and TPC-DS-OBT now generate their TPC-H or TPC-DS data and queries with the benchbox-datagen library by default, like TPC-H and TPC-DS. Pass `--datagen-backend legacy` to keep the bundled tools.",
+      "details": [
+        "Explicit `--datagen-backend legacy` now reaches every generator a consumer builds, so AI Primitives no longer reports `legacy` while writing native data.",
+        "TPC-Havoc and TPC-DS-OBT draw query parameters through the library when native; Data Vault's TPC-H-style query parameters come from the library qgen with the run seed instead of an unseeded random generator, and its query text is unchanged.",
+        "Data Vault, Write Primitives and Transaction Primitives manifests record the generator of the TPC source data they read. A run bound to legacy that reuses a native TPC-H or TPC-DS directory at a byte-identical scale records `benchbox-datagen`, because that is what wrote the bytes.",
+        "TPC-H Skew keeps the bundled dbgen for its base data and rejects `--datagen-backend native`."
+      ],
+      "benchmarks": ["tpchavoc", "read_primitives", "write_primitives", "transaction_primitives", "datavault", "ai_primitives", "tpcds_obt"]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
       "text": "benchbox-datagen is now a required dependency on platforms that have a wheel, and the `native-datagen` extra is removed. `pip install \"benchbox[native-datagen]\"` still installs but reports an unknown extra; install `benchbox` instead.",
       "benchmarks": ["tpch", "tpcds"]
     },
