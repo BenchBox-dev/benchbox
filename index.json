@@ -31700,7 +31700,9 @@
         "datagen-lib-tpcds",
         "datagen-lib-tpcds-fractional-and-refresh",
         "datagen-lib-tpch-qgen",
-        "datagen-lib-ssb-and-synthetic-framework"
+        "datagen-lib-ssb-and-synthetic-framework",
+        "datagen-p3-legacy-retirement-decision",
+        "datagen-p3-legacy-python-generator-retirement"
       ],
       "priority": "low",
       "status": "open",
