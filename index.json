@@ -33992,12 +33992,17 @@
       "title": "Regenerate DuckDB TPC-H SF1 throughput bundle with data_generation_hash and load timing"
     },
     "duckdb-timer-execute-arrow-fetch": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T00:37:50Z",
+        "generation": "1ff8fd3d65904923979d1380cc245a3e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
+      },
       "needs": [
         "perf-smoke-paired-confirmation-4212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Time DuckDB queries with execute and the Arrow fetch while keeping the DuckDB 2 fixes"
     },
     "duckdb-tpc-ds-and-tpc-h-example-updates-for-enhanced-tuning-completed": {
