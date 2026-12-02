@@ -378,7 +378,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      environment markers on the eight published wheels (CPython on macOS
      arm64/x86_64, Linux x86_64/aarch64 and Windows AMD64/ARM64; musl and glibc
      share the Linux markers). The `native-datagen` extra is removed. The
-     default is decided from the platform (`NATIVE_WHEEL_PLATFORMS`), the
+     default is the same on the CLI, the MCP tools and unbound `TPCH` and
+     `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
+     from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
+     Linux glibc hosts), the
      benchmark's scale floor and the requested phases, never from a failed
      import or generation: a platform without a wheel defaults to `legacy`,
      and explicit `native` there fails loudly. A TPC-DS run that includes the

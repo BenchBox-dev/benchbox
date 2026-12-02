@@ -165,6 +165,20 @@ affected distributions stops until the library is changed.
   legal notice along with the licenses and `NOTICE` files of all linked crates.
   Presence of `THIRD_PARTY_LICENSES` and the TPC legal notice is enforced in CI
   and release validation.
+- **Install requirements for the library:** `benchbox-datagen` is a required
+  dependency of `benchbox` on CPython on the eight wheel platforms, selected by
+  environment markers, so `pip install benchbox` and `uv sync` install a
+  wheel. The Linux glibc wheels are tagged `manylinux_2_28`, so a glibc host
+  older than 2.28 (for example CentOS 7) matches the markers but has no usable
+  wheel: pip and uv then fall back to the source distribution, which needs a
+  Rust toolchain, and the install fails without one (`--only-binary :all:`
+  fails with "has no usable wheels"). On such a host, either install a Rust
+  toolchain so the source distribution builds, move to glibc 2.28 or newer (or
+  a musl Python, which has `musllinux_1_2` wheels), or install `benchbox` with
+  `--no-deps` plus its other dependencies and run with
+  `--datagen-backend legacy`. The default backend resolves to `legacy` on a
+  glibc host older than 2.28, and an explicit `--datagen-backend native` there
+  works only when the library imports.
 - **Templates and distribution indices stay in BenchBox:** Query templates and
   `tpcds.idx` (as well as `dists.dss` text) remain in BenchBox under its TPC
   carve-out above and are passed to the library at runtime. The library ships
@@ -185,8 +199,9 @@ affected distributions stops until the library is changed.
   conformance corpus provides the equivalence evidence against the official
   tools (see `docs/internal/adr/adr-benchbox-datagen.md`).
 - **Native is the default for TPC-H and TPC-DS; official runs stay on the C
-  tools:** On every platform with a `benchbox-datagen` wheel, `benchbox run`
-  and `benchbox datagen` use the native backend for TPC-H and TPC-DS unless
+  tools:** On every platform with a `benchbox-datagen` wheel, `benchbox run`,
+  `benchbox datagen`, the MCP run tools and unbound `TPCH` and `TPCDS` Python
+  objects use the native backend for TPC-H and TPC-DS unless
   `--datagen-backend legacy` is passed. They therefore no longer run the
   TPC-supplied QGen and `dsqgen` by default, and the output is TPC-derived.
   A `--official` run without `--datagen-backend` resolves to `legacy`
