@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import argparse
+import ast
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+_POLICY_PATH = REPO_ROOT / "tests" / "usefulness_policy.py"
+_spec = importlib.util.spec_from_file_location("usefulness_policy", _POLICY_PATH)
+assert _spec is not None and _spec.loader is not None
+policy = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = policy
+_spec.loader.exec_module(policy)
+
+DEFAULT_BASE = "origin/develop"
+
+
+def _git(root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def _is_test_module(path: str) -> bool:
+    parts = Path(path).parts
+    name = parts[-1] if parts else ""
+    return (
+        bool(parts)
+        and parts[0] == "tests"
+        and name.endswith(".py")
+        and (name.startswith("test_") or name.endswith("_test.py"))
+    )
+
+
+def changed_test_modules(root: Path, merge_base: str) -> list[tuple[str, str | None]]:
+    output = _git(root, "diff", "--name-status", "--diff-filter=AMR", "-M", f"{merge_base}...HEAD", "--", "tests")
+    modules: list[tuple[str, str | None]] = []
+    for line in output.splitlines():
+        fields = line.split("\t")
+        status, paths = fields[0], fields[1:]
+        head_path = paths[-1]
+        if not _is_test_module(head_path):
+            continue
+        base_path = None if status == "A" else paths[0]
+        modules.append((head_path, base_path))
+    return modules
+
+
+def _parse(source: str) -> ast.Module | None:
+    try:
+        return ast.parse(source)
+    except SyntaxError:
+        return None
+
+
+def _base_tree(root: Path, merge_base: str, base_path: str | None) -> ast.Module | None:
+    if base_path is None:
+        return None
+    result = subprocess.run(
+        ["git", "show", f"{merge_base}:{base_path}"],
+        cwd=root,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return _parse(result.stdout) if result.returncode == 0 else None
+
+
+def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
+    merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
+    head_analyzer = policy.UsefulnessAnalyzer(root)
+    base_analyzer = policy.UsefulnessAnalyzer(root)
+    found: list[tuple[str, str]] = []
+    for head_path, base_path in changed_test_modules(root, merge_base):
+        file = root / head_path
+        head_tree = _parse(file.read_text(encoding="utf-8")) if file.is_file() else None
+        if head_tree is None:
+            continue
+        existing: set[str] = set()
+        base_tree = _base_tree(root, merge_base, base_path)
+        if base_tree is not None and base_path is not None:
+            base_index = base_analyzer.index(root / base_path, base_tree)
+            if base_index is not None:
+                existing = {name for name, *_ in base_analyzer.iter_tests(base_index, base_tree)}
+        for name, rule in policy.find_violations(file, head_tree, head_analyzer, root):
+            if name.split("::", 1)[1] not in existing:
+                found.append((name, rule))
+    return sorted(found)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Flag added test functions that are assertion-free or tautological.")
+    parser.add_argument("--base-ref", default=os.environ.get("BASE_REF") or DEFAULT_BASE)
+    parser.add_argument("--root", type=Path, default=REPO_ROOT)
+    args = parser.parse_args(argv)
+    violations = added_violations(args.root, args.base_ref)
+    for name, rule in violations:
+        print(f"{name}: {rule} {policy.RULE_TEXT[rule]}")
+    if violations:
+        print(
+            f"{len(violations)} added test(s) fail the usefulness rule against {args.base_ref}; "
+            "assert an outcome in each (see tests/README.md, Assertion Usefulness Rule)",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"No added test is assertion-free or tautological against {args.base_ref}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

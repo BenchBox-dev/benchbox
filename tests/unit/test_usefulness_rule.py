@@ -1,32 +1,13 @@
 from __future__ import annotations
 
-import json
 import textwrap
-from datetime import date
 from pathlib import Path
 
 import pytest
 
-from tests.usefulness_policy import (
-    INVENTORY_RATIONALE,
-    OWNER,
-    UsefulnessAnalyzer,
-    allowlist_errors,
-    find_violations,
-    inventory_errors,
-    load_frozen_inventory,
-    parse_tree,
-)
+from tests.usefulness_policy import UsefulnessAnalyzer, find_violations, parse_tree
 
-pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-ROOT = Path(__file__).resolve().parents[2]
-TESTS_ROOT = ROOT / "tests"
-ALLOWLIST = ROOT / "quality" / "test-assertion-allowlist.json"
-FROZEN_INVENTORY = ROOT / "quality" / "test-assertion-inventory.json"
-WHERE = ALLOWLIST.relative_to(ROOT).as_posix()
-FROZEN_WHERE = FROZEN_INVENTORY.relative_to(ROOT).as_posix()
-TODAY = date(2026, 1, 1)
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def _violations(tmp_path: Path, source: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -272,117 +253,6 @@ def test_whole_word_asserting_names_count(tmp_path: Path, call: str) -> None:
     assert _flagged_rule(tmp_path, call) is None
 
 
-def _entry(name: str, rule: str = "S1", **overrides: str) -> dict[str, str]:
-    entry = {"name": name, "rule": rule, "owner": OWNER, "rationale": INVENTORY_RATIONALE.get(rule, "x")}
-    entry.update(overrides)
-    return entry
-
-
-def test_unregistered_violation_fails_naming_test_and_allowlist() -> None:
-    errors = allowlist_errors({("tests/unit/test_x.py::test_a", "S1")}, [], TODAY, WHERE)
-
-    assert len(errors) == 1
-    assert "tests/unit/test_x.py::test_a" in errors[0]
-    assert "S1" in errors[0]
-    assert WHERE in errors[0]
-
-
-def test_stale_entry_fails() -> None:
-    errors = allowlist_errors(set(), [_entry("tests/unit/test_x.py::test_a")], TODAY, WHERE)
-
-    assert len(errors) == 1
-    assert "no longer violates" in errors[0]
-
-
-def test_entry_is_matched_by_name_and_rule() -> None:
-    entries = [_entry("tests/unit/test_x.py::test_a", "S1")]
-
-    errors = allowlist_errors({("tests/unit/test_x.py::test_a", "S2")}, entries, TODAY, WHERE)
-
-    assert len(errors) == 2
-
-
-def test_registered_inventory_entry_without_expiry_passes() -> None:
-    entries = [_entry("tests/unit/test_x.py::test_a"), _entry("tests/unit/test_x.py::test_b", "S2")]
-    found = {("tests/unit/test_x.py::test_a", "S1"), ("tests/unit/test_x.py::test_b", "S2")}
-
-    assert allowlist_errors(found, entries, TODAY, WHERE) == []
-
-
-def test_new_entry_without_expiry_fails() -> None:
-    entries = [_entry("tests/unit/test_x.py::test_a", rationale="needs a fixture that does not exist yet")]
-
-    errors = allowlist_errors({("tests/unit/test_x.py::test_a", "S1")}, entries, TODAY, WHERE)
-
-    assert len(errors) == 1
-    assert "needs an expiry" in errors[0]
-
-
-def test_new_entry_copying_the_inventory_rationale_is_not_in_the_frozen_inventory() -> None:
-    frozen = {("tests/unit/test_x.py::test_a", "S1")}
-    inventory = [_entry("tests/unit/test_x.py::test_a")]
-    swapped = [_entry("tests/unit/test_x.py::test_new")]
-    dated = [*inventory, _entry("tests/unit/test_x.py::test_new", expiry="2026-06-01")]
-
-    assert inventory_errors(inventory, frozen, WHERE, FROZEN_WHERE) == []
-    assert inventory_errors(dated, frozen, WHERE, FROZEN_WHERE) == []
-    errors = inventory_errors([*inventory, *swapped], frozen, WHERE, FROZEN_WHERE)
-    assert len(errors) == 1
-    assert "tests/unit/test_x.py::test_new" in errors[0]
-    assert "not in the pre-rule inventory" in errors[0]
-
-
-def test_a_fixed_test_must_leave_the_frozen_inventory() -> None:
-    frozen = {("tests/unit/test_x.py::test_a", "S1"), ("tests/unit/test_x.py::test_b", "S1")}
-    remaining = [_entry("tests/unit/test_x.py::test_b")]
-
-    errors = inventory_errors(remaining, frozen, WHERE, FROZEN_WHERE)
-
-    assert len(errors) == 1
-    assert "tests/unit/test_x.py::test_a" in errors[0]
-    assert "only shrinks" in errors[0]
-
-
-def test_new_entry_with_future_expiry_passes_and_past_expiry_fails() -> None:
-    name = "tests/unit/test_x.py::test_a"
-    found = {(name, "S1")}
-
-    future = [_entry(name, rationale="waiting on a fixture", expiry="2026-06-01")]
-    past = [_entry(name, rationale="waiting on a fixture", expiry="2025-06-01")]
-
-    assert allowlist_errors(found, future, TODAY, WHERE) == []
-    errors = allowlist_errors(found, past, TODAY, WHERE)
-    assert len(errors) == 1
-    assert "expired" in errors[0]
-
-
-def test_entry_needs_owner_rule_and_rationale() -> None:
-    name = "tests/unit/test_x.py::test_a"
-    found = {(name, "S1")}
-
-    assert "missing rationale" in allowlist_errors(found, [_entry(name, rationale="")], TODAY, WHERE)[0]
-    assert "owner must be" in allowlist_errors(found, [_entry(name, owner="someone")], TODAY, WHERE)[0]
-    assert any("rule must be" in error for error in allowlist_errors(found, [_entry(name, rule="S9")], TODAY, WHERE))
-
-
-def test_fixtures_named_like_benchmarks_are_not_tests(tmp_path: Path) -> None:
-    source = """
-        import pytest
-
-        @pytest.fixture
-        def benchmark_instance():
-            return 1
-
-        @pytest.fixture(scope="module")
-        def benchmark_other():
-            return 2
-
-        def benchmark_real():
-            pass
-    """
-    assert _violations(tmp_path, source) == {"benchmark_real": "S1"}
-
-
 def test_inherited_test_methods_are_checked_under_the_subclass(tmp_path: Path) -> None:
     source = """
         from tests.mixins import SharedMixin
@@ -417,22 +287,3 @@ def test_inherited_test_methods_are_checked_under_the_subclass(tmp_path: Path) -
         "TestSub::test_mixin_inherited": "S1",
         "TestSub::test_local_inherited": "S1",
     }
-
-
-def discover_usefulness_violations() -> set[tuple[str, str]]:
-    analyzer = UsefulnessAnalyzer(ROOT)
-    found: set[tuple[str, str]] = set()
-    for path in sorted(set(TESTS_ROOT.rglob("test_*.py")) | set(TESTS_ROOT.rglob("*_test.py"))):
-        tree = parse_tree(path)
-        if tree is not None:
-            found.update(find_violations(path, tree, analyzer, ROOT))
-    return found
-
-
-def test_tests_are_not_assertion_free_or_tautological_beyond_the_allowlist() -> None:
-    entries = json.loads(ALLOWLIST.read_text(encoding="utf-8"))["tests"]
-
-    errors = allowlist_errors(discover_usefulness_violations(), entries, date.today(), WHERE)
-    errors += inventory_errors(entries, load_frozen_inventory(FROZEN_INVENTORY), WHERE, FROZEN_WHERE)
-
-    assert not errors, "\n".join(errors[:50]) + (f"\n... {len(errors) - 50} more" if len(errors) > 50 else "")

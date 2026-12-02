@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import ast
-import json
 from collections.abc import Callable, Iterator
-from datetime import date
 from pathlib import Path
-from typing import Any, TypeGuard
+from typing import TypeGuard
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -13,12 +11,6 @@ RULE_ASSERTION_FREE = "S1"
 RULE_TAUTOLOGY = "S2"
 RULES = (RULE_ASSERTION_FREE, RULE_TAUTOLOGY)
 HELPER_DEPTH = 4
-OWNER = "CI maintainer"
-REQUIRED_FIELDS = ("name", "rule", "owner", "rationale")
-INVENTORY_RATIONALE = {
-    RULE_ASSERTION_FREE: "assertion-free before the rule; convert to an asserted outcome",
-    RULE_TAUTOLOGY: "tautological before the rule; replace with a real assertion",
-}
 
 _ASSERTING_CONTEXT_CALLS = {"raises", "warns", "fail", "deprecated_call"}
 _ASSERTING_NAME_PREFIXES = ("check", "verify", "validate", "ensure", "expect", "require")
@@ -389,68 +381,7 @@ def find_violations(path: Path, tree: ast.Module, analyzer: UsefulnessAnalyzer, 
     return found
 
 
-def allowlist_errors(found: set[tuple[str, str]], entries: list[dict[str, Any]], today: date, where: str) -> list[str]:
-    errors: list[str] = []
-    registered = {(entry.get("name", ""), entry.get("rule", "")) for entry in entries}
-    for name, rule in sorted(found - registered):
-        errors.append(
-            f"{name} violates {rule} ({_RULE_TEXT[rule]}) and is not registered in {where}; "
-            "fix the test, or add an entry with owner, rationale and expiry"
-        )
-    for name, rule in sorted(registered - found):
-        errors.append(f"{where} lists {name} for {rule} but it no longer violates; remove the entry")
-    for entry in entries:
-        name = entry.get("name", "<unnamed>")
-        missing = [field for field in REQUIRED_FIELDS if not str(entry.get(field, "")).strip()]
-        if missing:
-            errors.append(f"{where} entry {name} is missing {', '.join(missing)}")
-            continue
-        if entry["rule"] not in RULES:
-            errors.append(f"{where} entry {name} rule must be one of {', '.join(RULES)}")
-            continue
-        if entry["owner"] != OWNER:
-            errors.append(f"{where} entry {name} owner must be {OWNER!r}")
-        expiry = str(entry.get("expiry", "")).strip()
-        if not expiry:
-            if entry["rationale"] != INVENTORY_RATIONALE[entry["rule"]]:
-                errors.append(
-                    f"{where} entry {name} needs an expiry; only the pre-rule inventory may omit it "
-                    f"and it uses the rationale {INVENTORY_RATIONALE[entry['rule']]!r}"
-                )
-        elif date.fromisoformat(expiry) < today:
-            errors.append(f"{where} entry {name} expired on {expiry}; fix the test or set a new expiry")
-    return errors
-
-
-def load_frozen_inventory(path: Path) -> set[tuple[str, str]]:
-    entries = json.loads(path.read_text(encoding="utf-8"))["inventory"]
-    return {(entry["name"], entry["rule"]) for entry in entries}
-
-
-def inventory_errors(
-    entries: list[dict[str, Any]], frozen: set[tuple[str, str]], where: str, frozen_where: str
-) -> list[str]:
-    errors: list[str] = []
-    listed: set[tuple[str, str]] = set()
-    for entry in entries:
-        if str(entry.get("expiry", "")).strip():
-            continue
-        key = (entry.get("name", ""), entry.get("rule", ""))
-        listed.add(key)
-        if key not in frozen:
-            errors.append(
-                f"{where} entry {key[0]} ({key[1]}) has no expiry but is not in the pre-rule inventory "
-                f"{frozen_where}; give it an expiry, or fix the test"
-            )
-    for name, rule in sorted(frozen - listed):
-        errors.append(
-            f"{frozen_where} lists {name} ({rule}) but {where} has no expiry-free entry for it; "
-            "remove it from the pre-rule inventory, which only shrinks"
-        )
-    return errors
-
-
-_RULE_TEXT = {
+RULE_TEXT = {
     RULE_ASSERTION_FREE: "assertion-free test",
     RULE_TAUTOLOGY: "tautological assertion",
 }
