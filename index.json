@@ -57417,6 +57417,15 @@
       "status": "done",
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
+    "tpcdi-subscale-test-scales-20261201": {
+      "claim": null,
+      "needs": [
+        "tpcdi-32-core-docs-and-adr-20261120"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled SF3 DIGen data, with a full source-side answer key"
+    },
     "tpcdi-validator-admission-and-results-database-20261121": {
       "claim": {
         "expires_at": "2026-12-02T14:23:45Z",
