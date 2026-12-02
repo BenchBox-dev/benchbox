@@ -15,6 +15,14 @@
       "reason": "Found while testing the cloud hand-off; outside its scope. pr-open is not exposed because verify rejects the receipt.",
       "resolution": "open",
       "summary": "pr-preflight killed by SIGTERM during pytest wrote a receipt with status passed, exit 0, 5 steps; verify rejects it, but it should record failed"
+    },
+    {
+      "created_at": "2026-12-02T17:35:03Z",
+      "from_item": "cloud-dev-loop-pilot-20261019",
+      "id": 2,
+      "reason": "Reported by the cloud hand-off session for PR #4614; needs an owner decision on the review isolation contract.",
+      "resolution": "open",
+      "summary": "Cloud pr-open local review ran without its isolation prerequisite (ptrace_scope missing in the sandbox); decide if that is acceptable"
     }
   ],
   "description": "Run agent-instruction-audit-git-identity-return-type then harden-complexity-checker-cli-arguments-20260811 in Claude cloud sessions. Builders implement/test/self-review/open PRs, closer obtains independent head-bound review then uses live remote close-out on eligible PRs. No local item implementation worktrees. Exercise at least one genuine review/CI hand-back before accepting the full pilot; do not fabricate a failure. Derive coverage-map work from exact cloud test failures afterward; run Codex Cloud pilot after Claude.",
@@ -65,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "c451e6dc03b447b38805e0002524827b",
+      "session_id": "72cfde07818f4648932237a0a69fee5a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6373ec8ad81e53bddffb7dfe",
+      "at": "2026-12-02T17:35:03Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "08f5221f973742d0be89ef11b13756b9",
       "session_id": "72cfde07818f4648932237a0a69fee5a"
     }
   ]
