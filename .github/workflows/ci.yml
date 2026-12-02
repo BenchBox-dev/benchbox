@@ -228,7 +228,7 @@ jobs:
         if: ${{ !cancelled() && steps.docs-validate.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.11"
-        run: uv run -- python -m pytest tests/unit/cli/test_shipped_docs_urls.py -q -p no:cacheprovider
+        run: uv run -- python -m pytest tests/unit/cli/test_shipped_docs_urls.py tests/unit/cli/test_shipped_docs_urls_medium.py -q -p no:cacheprovider
       - name: Generate documentation inputs
         id: docs-generate
         if: ${{ !cancelled() && steps.docs-urls.conclusion == 'success' }}

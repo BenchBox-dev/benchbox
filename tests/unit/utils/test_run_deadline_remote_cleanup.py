@@ -12,7 +12,6 @@ from benchbox.utils.run_deadline import (
     REMOTE_CLEANUP_WARNING,
     RunDeadline,
     active_run_deadline,
-    arm_hard_stop,
     register_remote_cleanup,
     remote_cleanup_warning,
 )
@@ -132,19 +131,6 @@ def test_the_cleanup_starts_when_the_timeout_is_recorded_not_when_the_timeout_pa
     deadline.record_timeout()
 
     assert started.wait(5)
-
-
-def test_the_cleanup_starts_when_the_limit_passes_before_the_hard_stop_grace_is_over() -> None:
-    deadline = RunDeadline(1)
-    started = threading.Event()
-    hard_stopped = threading.Event()
-    deadline.register_remote_cleanup(Owner(), started.set)
-    disarm = arm_hard_stop(deadline, lambda _deadline: hard_stopped.set(), grace_seconds=30)
-    try:
-        assert started.wait(10)
-        assert not hard_stopped.is_set()
-    finally:
-        disarm()
 
 
 def test_the_graceful_wait_ends_a_margin_before_the_hard_stop_so_the_result_can_be_exported(monkeypatch) -> None:

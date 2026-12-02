@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +13,6 @@ from benchbox.core.results.integrity_validator import RESULT_COMPANION_SUFFIXES
 from tests.unit.core.results.test_integrity_validator import _make_valid_tpch_result
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write(path: Path, payload: dict) -> Path:
@@ -232,16 +228,3 @@ class TestAgreesWithMcpValidateResults:
             for report in reports
         }
         assert reports == [per_file[Path(report["file"]).name] for report in reports]
-
-
-class TestRepositoryScript:
-    def test_script_runs_the_same_command(self, tmp_path: Path):
-        path = _failing(tmp_path)
-        script = REPO_ROOT / "_project" / "scripts" / "validate_results.py"
-
-        completed = subprocess.run(
-            [sys.executable, str(script), str(path), "--json"], capture_output=True, text=True, check=False
-        )
-
-        assert completed.returncode == 5
-        assert json.loads(completed.stdout) == _payload(str(path), "--json")

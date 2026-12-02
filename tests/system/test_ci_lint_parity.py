@@ -140,8 +140,8 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "tests/unit/scripts/test_check_line_sqlglot_adoption.py."
     ),
     ("ci.yml", "short-checks", "Check user-facing text for contributor references"): (
-        "A fast unit test, tests/unit/cli/test_shipped_docs_urls.py, that make test-fast and "
-        "pr-preflight already run; the hosted step exists only so Markdown-only changes run it."
+        "Unit tests, tests/unit/cli/test_shipped_docs_urls.py and tests/unit/cli/test_shipped_docs_urls_medium.py, "
+        "that the unit tiers and pr-preflight already run; the hosted step exists only so Markdown-only changes run them."
     ),
     ("ci.yml", "short-checks", "Fail on copied project files and misplaced TPC-DI tool files"): (
         "A fast unit test, tests/unit/core/tpcdi/test_provenance_guard.py, that make test-fast and "

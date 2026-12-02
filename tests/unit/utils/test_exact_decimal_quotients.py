@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import random
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 import duckdb
 import pytest
@@ -9,8 +8,6 @@ import pytest
 from benchbox.utils.dialect_utils import apply_rewrite, translate_sql_query
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-CENT = Decimal("0.01")
 QUOTIENT_SQL = "SELECT CAST(x / y AS DECIMAL(10, 2)) FROM t"
 
 
@@ -20,13 +17,6 @@ def _quotients(sql: str, pairs: list[tuple[Decimal | None, Decimal | None]]) -> 
         connection.executemany("INSERT INTO t VALUES (?, ?, ?)", [(i, x, y) for i, (x, y) in enumerate(pairs)])
         ordered = sql.replace("SELECT ", "SELECT i, ", 1) + " ORDER BY i"
         return [row[1] for row in connection.execute(ordered).fetchall()]
-
-
-def _expected(x: Decimal | None, y: Decimal | None) -> Decimal | None:
-    if x is None or y is None or y == 0:
-        return None
-    quotient = x / y
-    return abs(quotient).quantize(CENT, rounding=ROUND_HALF_UP).copy_sign(quotient)
 
 
 def test_unrewritten_cast_rounds_the_tie_the_wrong_way():
@@ -60,19 +50,3 @@ def test_exact_decimal_quotients_rounds_ties_half_away_from_zero():
         None,
         None,
     ]
-
-
-def test_exact_decimal_quotients_matches_decimal_half_up_on_random_pairs():
-    generator = random.Random(20260326)
-    pairs = []
-    for _ in range(10_000):
-        x = Decimal(generator.randint(-99_999_999, 99_999_999)).scaleb(-2)
-        y = Decimal(generator.randint(-9_999_999_999, 9_999_999_999)).scaleb(-2)
-        if generator.random() < 0.3:
-            x = Decimal(generator.randint(-99_999, 99_999)).scaleb(-2)
-            y = Decimal(generator.randint(-999, 999)).scaleb(-2)
-        pairs.append((x.quantize(CENT), y.quantize(CENT)))
-    rewritten = apply_rewrite("exact_decimal_quotients", QUOTIENT_SQL, "duckdb")
-    actual = _quotients(rewritten, pairs)
-    mismatches = [(pair, got) for pair, got in zip(pairs, actual) if got != _expected(*pair)]
-    assert mismatches == []

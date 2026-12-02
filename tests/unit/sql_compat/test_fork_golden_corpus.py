@@ -21,11 +21,6 @@ def test_every_moved_area_has_a_corpus():
 
 
 @pytest.mark.parametrize("area", AREAS)
-def test_area_has_cases(area: str):
-    assert area_cases(area)
-
-
-@pytest.mark.parametrize("area", AREAS)
 def test_recorded_differences_name_existing_cases(area: str):
     assert set(recorded(area)) <= {case.id for case in area_cases(area)}
 

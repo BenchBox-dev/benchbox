@@ -37,19 +37,22 @@ REVIEW_CONSUMER_TESTS = (
     "tests/unit/workflows/test_review_verdict_workflow.py",
 )
 WORKFLOW_TESTS_ROOT = "tests/unit/workflows/"
-SHIPPED_DOCS_URL_TEST = "tests/unit/cli/test_shipped_docs_urls.py"
+SHIPPED_DOCS_URL_TESTS = (
+    "tests/unit/cli/test_shipped_docs_urls.py",
+    "tests/unit/cli/test_shipped_docs_urls_medium.py",
+)
 SOURCE_GUARD_TESTS: dict[str, tuple[str, ...]] = {
-    "README.md": (SHIPPED_DOCS_URL_TEST,),
-    "CONTRIBUTING.md": (SHIPPED_DOCS_URL_TEST,),
-    "docs/": (SHIPPED_DOCS_URL_TEST,),
-    "examples/": (SHIPPED_DOCS_URL_TEST,),
-    "docker/velox/README.md": (SHIPPED_DOCS_URL_TEST,),
-    "results-data/": (SHIPPED_DOCS_URL_TEST,),
-    "quality/docs-ownership.json": (SHIPPED_DOCS_URL_TEST,),
+    "README.md": SHIPPED_DOCS_URL_TESTS,
+    "CONTRIBUTING.md": SHIPPED_DOCS_URL_TESTS,
+    "docs/": SHIPPED_DOCS_URL_TESTS,
+    "examples/": SHIPPED_DOCS_URL_TESTS,
+    "docker/velox/README.md": SHIPPED_DOCS_URL_TESTS,
+    "results-data/": SHIPPED_DOCS_URL_TESTS,
+    "quality/docs-ownership.json": SHIPPED_DOCS_URL_TESTS,
     "benchbox/": (
         "tests/system/test_module_size_thresholds.py",
         "tests/unit/cli/test_output_control_static.py",
-        SHIPPED_DOCS_URL_TEST,
+        *SHIPPED_DOCS_URL_TESTS,
         "tests/unit/core/tpcdi/test_tpcdi_no_values_row_source.py",
         "tests/unit/platforms/test_credential_error_messages.py",
     ),
