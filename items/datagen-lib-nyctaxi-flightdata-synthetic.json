@@ -3,6 +3,7 @@
     "Library generates nyctaxi and flightdata synthetic data deterministically across threads and platforms.",
     "BenchBox uses the library for every synthetic nyctaxi/flightdata path; a failed nyctaxi download without opt-in fails loudly instead of silently generating synthetic data."
   ],
+  "context": "Owner decision 2026-12-02 (11): port both; nyctaxi download failure errors unless synthetic is explicitly requested; flightdata below SF 0.1 keeps library synthetic data recorded in the manifest. Needs the review gate for merge.",
   "description": "## Problem\nnyctaxi (`nyctaxi/downloader.py` `_generate_synthetic_month`) and flightdata (`flightdata/downloader.py`, always below SF 0.1, and `allow_synthetic_fallback`) generate synthetic data in Python with NumPy/`random.Random`.\n\n## Change\nImplement both synthetic generators in the library with the same schemas; BenchBox switches them to the library and makes the nyctaxi synthetic fallback opt-in with a loud error otherwise.\n\n## Guardrails\n- Library repo: no merges until the hosted review gate works.\n- Pass the ADR decision 6 gate (fixed-block RNG, golden SHA-256 and row counts, generator version bump) and the released-wheel budgets before the BenchBox switch.\n- Source: adversarial scope review 2026-12-02 (legacy Python generators outside the plan would otherwise be silently dropped at retirement).",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "12aa2c5b89784f709813e7b5890c80cf",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:13:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92dd2a34b20c4996b6a95a456931613a",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
