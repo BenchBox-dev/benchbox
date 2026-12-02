@@ -31264,6 +31264,15 @@
       "status": "open",
       "title": "Port DIGen (TPC-DI data generation) to Rust in benchbox-datagen"
     },
+    "datagen-lib-tpcdi-m0-oracle-corpus": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-review-gate-and-publishing-setup"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI port M0: DIGen oracle corpus, CFR and RNG test vectors"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [
