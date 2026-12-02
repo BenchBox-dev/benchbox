@@ -81,7 +81,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases: (
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
-        self._power_evidence: tuple[dict[str, Any], dict[str, float | int], str] | None = None
+        self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
 
     def _sync_output_dir_to_generators(self, path: Any) -> None:
         super()._sync_output_dir_to_generators(path)

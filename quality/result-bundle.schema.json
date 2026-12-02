@@ -373,7 +373,9 @@
                 "tests_total",
                 "tests_ok",
                 "failed",
-                "excluded"
+                "excluded",
+                "dvalues_not_stored",
+                "tests"
               ],
               "properties": {
                 "engine": {
@@ -444,6 +446,75 @@
                   "items": {
                     "type": "string",
                     "pattern": "\\S"
+                  }
+                },
+                "dvalues_not_stored": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "data_set",
+                      "batch",
+                      "attribute",
+                      "dvalue"
+                    ],
+                    "properties": {
+                      "data_set": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "attribute": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "dvalue": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "tests": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "test",
+                      "batch",
+                      "result",
+                      "description",
+                      "evaluable"
+                    ],
+                    "properties": {
+                      "test": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "result": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "evaluable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               },

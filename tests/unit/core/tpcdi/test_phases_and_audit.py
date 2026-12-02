@@ -431,6 +431,10 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_8(measured_benchmark, 
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
     assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert block["audit"]["tests"] == [
+        {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
+    ]
+    assert block["audit"]["dvalues_not_stored"] == []
     assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
     schema = build_result_bundle_schema()
     jsonschema.validate(payload, schema)
@@ -476,6 +480,7 @@ def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monke
     assert result.validation_status == "FAILED"
     assert result.tpcdi["source"]["staging_unchanged"] is False
     assert result.tpcdi["validity"]["reasons"] == ["DIGen staging changed after loading"]
+    assert result.tpcdi_metrics is None
 
 
 def test_the_audit_visibility_query_failing_makes_the_run_failed(measured_benchmark, monkeypatch):

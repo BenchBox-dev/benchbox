@@ -568,6 +568,27 @@ def _tpcdi_schema() -> dict[str, Any]:
                     "tests_ok": _NON_NEGATIVE_INT,
                     "failed": strings,
                     "excluded": strings,
+                    "dvalues_not_stored": items(
+                        record(
+                            {
+                                "data_set": text,
+                                "batch": {"type": ["integer", "null"]},
+                                "attribute": text,
+                                "dvalue": text,
+                            }
+                        )
+                    ),
+                    "tests": items(
+                        record(
+                            {
+                                "test": text,
+                                "batch": {"type": ["integer", "null"]},
+                                "result": text,
+                                "description": {"type": "string"},
+                                "evaluable": flag,
+                            }
+                        )
+                    ),
                 }
             ),
             "visibility": record(
