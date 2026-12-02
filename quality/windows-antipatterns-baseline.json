@@ -339,10 +339,7 @@
       "WA003": 2
     },
     "tests/unit/publication/test_validator_parity.py": {
-      "WA007": 1
-    },
-    "tests/unit/publication/test_validator_parity_medium.py": {
-      "WA007": 1
+      "WA007": 2
     },
     "tests/unit/query_plans/test_azure_synapse_parser.py": {
       "WA003": 1

@@ -93,8 +93,7 @@ correctness-gate-digests-regen:
 
 LEDGER_SEED_GATE_SUITES := tests/unit/scripts/publication/test_ledger_seed.py \
 	tests/unit/scripts/publication/test_check_corpus_bijection.py \
-	tests/unit/scripts/test_site_inputs.py \
-	tests/unit/scripts/test_site_inputs_medium.py
+	tests/unit/scripts/test_site_inputs.py
 
 .PHONY: ledger-seed-gates
 ledger-seed-gates:

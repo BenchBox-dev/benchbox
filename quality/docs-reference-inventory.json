@@ -3264,22 +3264,6 @@
   {
    "disposition": "contract-tooling",
    "kinds": {
-    "extra": 1
-   },
-   "occurrences": 1,
-   "path": "tests/unit/scripts/test_doc_contracts_medium.py",
-   "rule": "contract-export-tooling",
-   "target_count": 1,
-   "targets": [
-    {
-     "kind": "extra",
-     "target": "_project/design/api-public-symbols.json"
-    }
-   ]
-  },
-  {
-   "disposition": "contract-tooling",
-   "kinds": {
     "built-url": 1,
     "extra": 1,
     "file": 1,
@@ -4121,7 +4105,7 @@
  "summary": {
   "dispositions": {
    "contract-replaced": 1,
-   "contract-tooling": 7,
+   "contract-tooling": 6,
    "fixture-data": 34,
    "governance-stays": 11,
    "historical-record": 118,
@@ -4130,18 +4114,18 @@
    "site-pipeline-cutover": 4,
    "wiring-updated": 35
   },
-  "files": 225,
+  "files": 224,
   "kinds": {
    "built-url": 29037,
    "dir": 163,
-   "extra": 43,
+   "extra": 42,
    "file": 1371,
    "generated": 3,
    "pattern": 300,
    "root": 202,
    "unresolved": 2081
   },
-  "references": 33200,
+  "references": 33199,
   "unclassified": 0
  }
 }

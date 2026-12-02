@@ -491,7 +491,6 @@ DOCS_AGENT_MENTIONS_WITHOUT_READS = {
     "scripts/worktree_lifecycle_metadata.py": "names docs/agent/handoffs.md in a refusal message",
     "tests/conftest.py": "names docs/agent/heavy-work.md in the lock refusal message",
     "tests/unit/cli/test_shipped_docs_urls.py": "uses docs/agent paths as link-checker sample input",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py": "uses docs/agent paths as link-checker sample input",
     "tests/unit/scripts/test_coverage_test_selection.py": "writes docs/agent pages into a fixture repository",
     "tests/unit/scripts/test_doc_reference_inventory.py": "uses docs/agent paths as reference-classifier sample input",
     "tests/unit/scripts/test_preflight_targets.py": "writes a docs/agent glob into a fixture repository module",

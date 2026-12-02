@@ -303,3 +303,15 @@ def test_detection_fails_when_the_head_lookup_fails(tmp_path: Path) -> None:
     code, output = _run_detection(tmp_path, listing_after("", 5), head_lookup_fails=True)
     assert code != 0
     assert output == ""
+
+
+def test_the_attesting_jobs_and_the_aggregate_cannot_fail_open() -> None:
+    tooling = jobs()["tooling"]
+    assert "continue-on-error" not in tooling
+    for step in tooling["steps"]:
+        assert "continue-on-error" not in step, step.get("name")
+    for name in GATED_JOBS:
+        assert "continue-on-error" not in jobs()[name], name
+        for step in steps(name):
+            assert "continue-on-error" not in step, step.get("name")
+            assert "|| true" not in step.get("run", ""), step.get("name")

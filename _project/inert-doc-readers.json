@@ -53,7 +53,6 @@
     "tests/unit/scripts/test_release_flow.py",
     "tests/unit/scripts/test_release_hosted_fetch.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_release_line_carried_tests_medium.py",
     "tests/unit/scripts/test_release_line_landing_tooling.py",
     "tests/unit/scripts/test_release_maintenance_admission.py",
     "tests/unit/scripts/test_release_probe_launch.py",
@@ -353,7 +352,7 @@
     "tests/unit/scripts/test_path_filter_decision.py",
     "tests/unit/scripts/test_preflight_targets.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_site_inputs_medium.py"
+    "tests/unit/scripts/test_site_inputs.py"
   ],
   "docs/publish-exclusions.txt": [
     "tests/unit/scripts/test_agent_instruction_audit.py",
@@ -368,7 +367,7 @@
     "tests/unit/scripts/test_inert_paths.py",
     "tests/unit/scripts/test_path_filter_decision.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/scripts/test_site_inputs_medium.py"
+    "tests/unit/scripts/test_site_inputs.py"
   ],
   "docs/reference/threat-model.md": [
     "tests/unit/docs/test_publication_architecture.py",

@@ -37,22 +37,19 @@ REVIEW_CONSUMER_TESTS = (
     "tests/unit/workflows/test_review_verdict_workflow.py",
 )
 WORKFLOW_TESTS_ROOT = "tests/unit/workflows/"
-SHIPPED_DOCS_URL_TESTS = (
-    "tests/unit/cli/test_shipped_docs_urls.py",
-    "tests/unit/cli/test_shipped_docs_urls_medium.py",
-)
+SHIPPED_DOCS_URL_TEST = "tests/unit/cli/test_shipped_docs_urls.py"
 SOURCE_GUARD_TESTS: dict[str, tuple[str, ...]] = {
-    "README.md": SHIPPED_DOCS_URL_TESTS,
-    "CONTRIBUTING.md": SHIPPED_DOCS_URL_TESTS,
-    "docs/": SHIPPED_DOCS_URL_TESTS,
-    "examples/": SHIPPED_DOCS_URL_TESTS,
-    "docker/velox/README.md": SHIPPED_DOCS_URL_TESTS,
-    "results-data/": SHIPPED_DOCS_URL_TESTS,
-    "quality/docs-ownership.json": SHIPPED_DOCS_URL_TESTS,
+    "README.md": (SHIPPED_DOCS_URL_TEST,),
+    "CONTRIBUTING.md": (SHIPPED_DOCS_URL_TEST,),
+    "docs/": (SHIPPED_DOCS_URL_TEST,),
+    "examples/": (SHIPPED_DOCS_URL_TEST,),
+    "docker/velox/README.md": (SHIPPED_DOCS_URL_TEST,),
+    "results-data/": (SHIPPED_DOCS_URL_TEST,),
+    "quality/docs-ownership.json": (SHIPPED_DOCS_URL_TEST,),
     "benchbox/": (
         "tests/system/test_module_size_thresholds.py",
         "tests/unit/cli/test_output_control_static.py",
-        *SHIPPED_DOCS_URL_TESTS,
+        SHIPPED_DOCS_URL_TEST,
         "tests/unit/core/tpcdi/test_tpcdi_no_values_row_source.py",
         "tests/unit/platforms/test_credential_error_messages.py",
     ),
@@ -503,6 +500,9 @@ def map_tests(repo: Path, paths: list[str], *, doc_readers: bool = False) -> lis
         if _is_test_file(path):
             if (repo / path).is_file():
                 selected.add(path)
+            sibling = str(pure.with_name(f"{pure.stem}_medium.py"))
+            if sibling in test_files:
+                selected.add(sibling)
         elif pure.parts[:1] == (TESTS_ROOT,):
             if pure.name in {"conftest.py", "__init__.py"}:
                 subtree = _package_subtree(path, test_files)
@@ -518,6 +518,7 @@ def map_tests(repo: Path, paths: list[str], *, doc_readers: bool = False) -> lis
             module = pure.stem
             if module != "__init__":
                 selected.update(index.get(f"test_{module}.py", ()))
+                selected.update(index.get(f"test_{module}_medium.py", ()))
             selected.update(_platform_smoke_tests(path, test_files))
             selected.update(_guard_tests(path, test_files))
         else:

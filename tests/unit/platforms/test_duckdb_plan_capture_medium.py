@@ -13,14 +13,6 @@ class TestDuckDBFingerprintIntegration:
     def adapter(self):
         return DuckDBAdapter(capture_plans=True)
 
-    @pytest.fixture
-    def conn(self, adapter):
-        connection = adapter.create_connection()
-        connection.execute("CREATE TABLE orders (id INTEGER, amount DOUBLE)")
-        connection.executemany("INSERT INTO orders VALUES (?, ?)", [(i, float(i)) for i in range(1, 500)])
-        yield connection
-        adapter.close_connection(connection)
-
     def test_fingerprint_stable_across_row_count_change(self, adapter):
 
         query = "SELECT grp, sum(amount) AS s FROM sized GROUP BY grp ORDER BY grp"

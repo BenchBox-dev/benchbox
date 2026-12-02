@@ -409,3 +409,16 @@ def test_schema_rejects_a_malformed_path_privacy_section(contracts: dict[str, An
         broken = copy.deepcopy(contracts)
         mutate(broken)
         assert doc_contracts.validate_contracts(broken) != []
+
+
+pytest.importorskip("mcp", reason="MCP SDK not installed. Install with: uv add benchbox --extra mcp")
+
+
+def test_write_contracts_round_trips_to_the_rendered_text(tmp_path: Path) -> None:
+    written = doc_contracts.write_contracts(tmp_path / "nested" / "doc-contracts.json")
+    assert written.read_text(encoding="utf-8") == doc_contracts.render_contracts()
+
+
+def test_check_flag_passes_for_the_live_tree(capsys: pytest.CaptureFixture[str]) -> None:
+    assert doc_contracts.main(["--check"]) == 0
+    assert "deterministic, schema-valid" in capsys.readouterr().out

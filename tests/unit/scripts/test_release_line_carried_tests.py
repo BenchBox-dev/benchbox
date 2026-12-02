@@ -356,3 +356,13 @@ def test_the_landing_declarations_exist_do_not_overlap_and_each_test_names_a_lan
         test for test in tests if not test.endswith(".py") and not any(Path(test).name in text for text in sources)
     ]
     assert not unread, unread
+
+
+def test_every_test_that_names_a_carried_file_is_carried_or_declared_unrelated() -> None:
+    carried_tests = set(consumer.CREATION_REVIEW_TESTS) | set(consumer.CREATION_LANDING_TESTS)
+    unclassified = _referencing_tests() - carried_tests - set(NOT_CARRIED)
+    assert not unclassified, (
+        f"{sorted(unclassified)} name a file a release line carries from develop; add each to "
+        "CREATION_REVIEW_TESTS in scripts/release_artifact_consumer.py when it pins that file's content, "
+        "or to NOT_CARRIED here when its subject is something else"
+    )
