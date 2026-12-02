@@ -123,14 +123,29 @@ by stream count, because both composite metrics already contain the stream count
   When the facts leave out a phase the rule needs for the combined lane, the rule
   places the bundle in the lanes its remaining phases support (power-only and
   throughput, or power-only) and those lanes are scored from timings. The rule's
-  maintainer admission also gates staging: an undetermined outcome or a TPC-DI bundle
-  is refused with the rule's reason (`not_admitted_<class>`). A TPC-DI bundle is
-  admitted only when the registry status of `tpcdi` is not `document_only` and the
-  evidence rule `tpcdi_evidence_problems` finds nothing wrong.
+  maintainer admission also gates staging: an undetermined outcome is refused with
+  the rule's reason (`not_admitted_<class>`), and so is a TPC-DI bundle unless it
+  meets the TPC-DI admission rule below.
 - **TPC-DI.** The primary metric is `summary.tpc_metrics.tpc_di_rps` (higher is
   better). The cohort scale key is the float form (`3.0`), as for every other
   benchmark. A TPC-DI cohort with one platform is a documented shallow cohort and
-  needs no defect sidecar.
+  needs no defect sidecar. A TPC-DI bundle is admitted only when the registry status
+  of `tpcdi` is not `document_only` and the evidence rule `tpcdi_evidence_problems`
+  finds nothing wrong. That rule needs result schema 2.8 or later and the
+  `benchmark.tpcdi` block with these properties:
+  - every audit test is evaluated and OK, and none is excluded or failed;
+  - the run is valid: no incremental update over 3600 s and no late visibility query;
+  - the DIGen staging files were shown unchanged after loading;
+  - the data generation hash and the three timed rows `TDI_HISTORICAL`,
+    `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2` are present; and
+  - the label is "Derived from TPC-DI. Not an audited TPC result; not comparable to
+    TPC Benchmark Results."
+
+  The rule applies no scale floor. Scale factors 3, 5, 10 and 100 are the standard
+  scale factors; any other whole-number scale factor that DIGen accepts is
+  non-standard, is labelled "Non-standard scale: compared only at the same scale"
+  and is not ranked. A TPC-DI result is never in the official class. The Explorer
+  ranks by TPC_DI_RPS; `benchbox report rankings` never ranks TPC-DI.
 - **Load time.** `summary.tpc_metrics.load_scope` records what load time includes:
   `components` lists the timed steps among `schema_creation`, `data_loading`,
   `statistics_gathering`, `post_load_maintenance` and `merge_settle`, and

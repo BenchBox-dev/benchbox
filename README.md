@@ -144,6 +144,60 @@ BenchBox includes several kinds of analytical workloads:
 See the [benchmark catalog](https://benchbox.dev/docs/benchmarks/index.html) for workload details,
 resource guidance, and selection help.
 
+### TPC-DI
+
+TPC-DI measures data integration. A run loads a warehouse from source files,
+applies two incremental updates, and then checks the warehouse with the
+specification's audit. BenchBox's TPC-DI ETL is based on Shannon Barrow's
+databricks-tpc-di (MIT).
+
+Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
+result; not comparable to TPC Benchmark Results."
+
+- **Platform and status.** DuckDB is the only platform that runs TPC-DI. Its
+  status is experimental. Other platforms refuse the run.
+- **Java 8.** The TPC's data generator, DIGen, and the PDGF engine it runs need
+  Java 8. Install your own Java 8, then set `JAVA_HOME` or put `java` on your
+  `PATH`. DIGen failed on every newer Java tried (17, 21, 25 and 27). The tools
+  ship inside the BenchBox wheel, so you download nothing from the TPC.
+- **Licence notice.** BenchBox prints the licence notice on every generation and
+  then continues. The licence texts are in `benchbox/_binaries/tpc-di/tools/`
+  (`EULA.txt`, `PDGF-LICENSE.txt`, `PDGF-THIRD-PARTY-LICENSE.txt` and
+  `SOURCING.md`) and in `COPYRIGHT.md`.
+- **PDGF conditions.** bankmark's licence for PDGF limits its use to generating
+  TPC-DI data, "for internal, academic, and research purposes only". It forbids
+  modifying, decompiling or disassembling PDGF, and redistributing it on its
+  own. Read the licence before you generate data.
+- **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
+  default. Any other whole-number scale factor that DIGen accepts is
+  non-standard: it carries the label "Non-standard scale: compared only at the
+  same scale" and is never ranked. BenchBox applies no scale floor in
+  validation, publication or ranking.
+- **One command.** TPC-DI times the historical load from the end of
+  initialization, so BenchBox refuses a power phase whose initialization ran in
+  another invocation. Run the phases together:
+
+  ```bash
+  benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true
+  ```
+
+  TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
+  phases and `--official` are refused.
+- **XML extension.** BenchBox reads `CustomerMgmt.xml` with the DuckDB community
+  extension `webbed`, inside the timed historical load. It installs the
+  extension only when `allow_third_party_extensions` is true and never enables
+  the setting for you. Without it, the run stops with a message that names the
+  setting.
+- **Result.** A TPC-DI run writes result schema 2.8. The `benchmark.tpcdi` block
+  holds the source, timing, audit, visibility and validity evidence, and
+  `summary.tpc_metrics` holds `th`, `ti1`, `ti2` and `tpc_di_rps`. The timed rows
+  are `TDI_HISTORICAL`, `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2`. The metric
+  is absent when the audit fails or the run is not valid: an incremental update
+  over 3600 s, or a late visibility query, makes the run not valid.
+- **Rankings.** `benchbox report rankings` never ranks TPC-DI. The Results
+  Explorer ranks by TPC_DI_RPS. Publishing a result needs a full audit pass, a
+  valid run and the owner's approval.
+
 ### Platforms
 
 BenchBox uses adapters to run workloads across three broad groups:
@@ -301,22 +355,16 @@ templates ship in `benchbox/_binaries/` under the TPC End User License Agreement
 (`EULA.txt` beside the templates), with a `NOTICE.txt` for each benchmark. THE TPC
 SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC.
 
-The TPC-DI audit, validation and visibility SQL (Appendix A, B and C) is kept
-unmodified in the source repository (`benchbox/_binaries/tpc-di/`) under the TPC
-End User License Agreement (`EULA.txt` beside it). THE TPC SOFTWARE IS
-AVAILABLE WITHOUT CHARGE FROM TPC. The SQL comes from an unofficial shared copy
-until the official archive is obtained (see `_sources/README.md`), so the
-BenchBox 0.6.0 wheel and source distribution do not contain these four files.
+The TPC-DI audit, validation and visibility SQL (Appendix A, B and C) ships
+unmodified in `benchbox/_binaries/tpc-di/` under the TPC End User License
+Agreement (`EULA.txt` beside it), in the wheel and the source distribution. THE
+TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC. The SQL comes from an
+unofficial shared copy until the official archive is obtained (see
+`_sources/README.md`).
 
 The official TPC-DI tools archive (DIGen and PDGF, `TPC-DI_Tools_v1.1.0.zip`) ships
 unmodified in `benchbox/_binaries/tpc-di/tools/` with the TPC End User License
 Agreement, the bankmark PDGF licence (`PDGF-LICENSE.txt`: use limited to
 generating TPC-DI data for "internal, academic, and research purposes only"; no
 modification, decompilation or redistribution) and `SOURCING.md`. The package
-licence stays MIT. BenchBox unpacks the archive into its cache directory on
-first use and runs DIGen from a per-run copy of that unpack with your Java 8
-(DIGen failed on every newer Java tried: 17, 21, 25 and 27). On every generation it prints the licence
-notice, then answers DIGen's own licence prompt. TPC-DI source data comes only
-from DIGen, run unmodified. The historical load (Batch 1) runs on DuckDB and is
-audited; the two incremental updates (Batches 2 and 3) are not done yet, so
-TPC-DI stays unavailable for results.
+licence stays MIT. See [TPC-DI](#tpc-di) for how BenchBox runs the tools.

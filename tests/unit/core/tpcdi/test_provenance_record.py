@@ -20,6 +20,8 @@ MIT_INSTRUCTION = (
     "TPC caveats and limitations"
 )
 DECISIONS_SHA256 = "e1a09a4e668fe9c66461b270c021f9f19627308c42ffd811bc06545afcdf9de5"
+LATER_DECISIONS_SHA256 = "4c135fdcda878509330753193bc0ff3f202b247fdc1737c57747f3f5435c704c"
+RESULT_LABEL = "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
 APPENDIX_SHARED_COPY = {
     "AppendixA/tpcdi_audit.sql": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
     "AppendixB/tpcdi_validation.sql": "9ee9ef8144c7f53bb6fb0d4ac489dda2379e7aa1b8e24d7a12df1539b7f86c02",
@@ -83,3 +85,16 @@ def test_decision_record_quotes_the_owner_decisions_unchanged():
     )
     assert COPYRIGHT_LINE in section.group(1)
     assert "## Licence texts the decision to ship the tools rests on" in text
+
+
+def test_decision_record_quotes_the_later_owner_decisions_unchanged():
+    text = DECISION_RECORD.read_text(encoding="utf-8")
+    section = re.search(
+        r"^## Owner decisions of 2026-11-20, 2026-11-28 and 2026-12-01, verbatim\n(.*?)(?=^## )", text, re.S | re.M
+    )
+    assert section is not None
+    assert hashlib.sha256(section.group(1).strip().encode("utf-8")).hexdigest() == LATER_DECISIONS_SHA256
+    assert f'"{RESULT_LABEL}"' in section.group(1)
+    assert "renumber-2.8" in section.group(1)
+    assert "No TPC-DI scale floor in validation, publish admission or ranking." in section.group(1)
+    assert ATTRIBUTION_SENTENCE in text
