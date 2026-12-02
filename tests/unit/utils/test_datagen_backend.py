@@ -15,6 +15,7 @@ from benchbox.utils.datagen_backend import (
     DEFAULT_DATAGEN_BACKENDS,
     NATIVE_BACKEND_NAME,
     NATIVE_BACKEND_SPECS,
+    NATIVE_WHEEL_PLATFORMS,
     VALID_DATAGEN_BACKENDS,
     DatagenBackendError,
     NativeBackendSpec,
@@ -46,15 +47,135 @@ def test_normalize_rejects_auto_and_unknown() -> None:
         normalize_datagen_backend("rust")
 
 
-def test_default_backend_is_legacy_and_ignores_installed_extras() -> None:
-    assert dict(DEFAULT_DATAGEN_BACKENDS) == {}
+def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_extras() -> None:
+    assert dict(DEFAULT_DATAGEN_BACKENDS) == {"tpch": "native", "tpcds": "native"}
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds", "h2odb", "ssb", "clickbench", "unknown_bench"):
+    for benchmark in ("tpch", "tpcds"):
+        for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
+            assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
+            selection = resolve_datagen_backend(
+                benchmark,
+                requested=None,
+                scale_factor=1.0,
+                platform_system=system,
+                platform_machine=machine,
+                extra_checker=lambda _: True,
+                version_resolver=lambda _: "0.1.0",
+            )
+            assert selection.backend == "native"
+            assert selection.source == "default"
+    for benchmark in ("h2odb", "ssb", "clickbench", "unknown_bench"):
         assert get_default_datagen_backend(benchmark) == "legacy"
         selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, extra_checker=checker)
         assert selection.backend == "legacy"
         assert selection.source == "default"
     checker.assert_not_called()
+
+
+def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
+    for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
+        for benchmark in ("tpch", "tpcds"):
+            assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
+            selection = resolve_datagen_backend(
+                benchmark,
+                requested=None,
+                scale_factor=1.0,
+                platform_system=system,
+                platform_machine=machine,
+                extra_checker=lambda _: False,
+            )
+            assert (selection.backend, selection.source) == ("legacy", "default")
+            with pytest.raises(DatagenBackendError, match="no published native wheel.*--datagen-backend legacy"):
+                resolve_datagen_backend(
+                    benchmark,
+                    requested="native",
+                    scale_factor=1.0,
+                    platform_system=system,
+                    platform_machine=machine,
+                    extra_checker=lambda _: True,
+                )
+
+
+def test_default_backend_stays_legacy_for_tpcds_below_the_floor_and_with_maintenance() -> None:
+    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
+    assert get_default_datagen_backend("tpcds", scale_factor=0.005, **kwargs) == "legacy"
+    assert get_default_datagen_backend("tpcds", scale_factor=0.01, **kwargs) == "native"
+    assert get_default_datagen_backend("tpcds", scale_factor=1.0, phases=["power", "maintenance"], **kwargs) == "legacy"
+    assert get_default_datagen_backend("tpch", scale_factor=1.0, phases=["power", "maintenance"], **kwargs) == "native"
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+        resolve_datagen_backend("tpcds", requested="native", scale_factor=0.005, **kwargs)
+
+
+def test_default_backend_stays_legacy_with_data_organization_and_explicit_native_does_not() -> None:
+    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
+    for benchmark in ("tpch", "tpcds"):
+        assert get_default_datagen_backend(benchmark, data_organization=True, **kwargs) == "legacy"
+        assert get_default_datagen_backend(benchmark, data_organization=False, **kwargs) == "native"
+        selection = resolve_datagen_backend(
+            benchmark,
+            requested="native",
+            scale_factor=1.0,
+            data_organization=True,
+            extra_checker=lambda _: True,
+            **kwargs,
+        )
+        assert (selection.backend, selection.source) == ("native", "explicit")
+
+
+def test_official_defaults_to_legacy_and_refuses_explicit_native() -> None:
+    kwargs = {
+        "platform_system": "Linux",
+        "platform_machine": "x86_64",
+        "extra_checker": lambda _: True,
+        "version_resolver": lambda _: "0.1.0",
+    }
+    for benchmark in ("tpch", "tpcds"):
+        selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, official=True, **kwargs)
+        assert (selection.backend, selection.source) == ("legacy", "default")
+        explicit_legacy = resolve_datagen_backend(
+            benchmark, requested="legacy", scale_factor=1.0, official=True, **kwargs
+        )
+        assert explicit_legacy.backend == "legacy"
+        with pytest.raises(DatagenBackendError, match="--official.*--datagen-backend legacy"):
+            resolve_datagen_backend(benchmark, requested="native", scale_factor=1.0, official=True, **kwargs)
+
+
+def test_pyproject_requires_the_library_on_exactly_the_wheel_platforms() -> None:
+    import tomllib
+
+    from packaging.markers import Marker
+    from packaging.requirements import Requirement
+
+    root = Path(__file__).resolve().parents[3]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "native-datagen" not in project["project"]["optional-dependencies"]
+    requirements = [Requirement(item) for item in project["project"]["dependencies"]]
+    (requirement,) = [item for item in requirements if item.name == "benchbox-datagen"]
+    assert requirement.marker is not None
+    machines = {
+        ("darwin", "arm64"): "arm64",
+        ("darwin", "x86_64"): "x86_64",
+        ("linux", "x86_64"): "x86_64",
+        ("linux", "aarch64"): "aarch64",
+        ("windows", "amd64"): "AMD64",
+        ("windows", "arm64"): "ARM64",
+    }
+    systems = {"darwin": "darwin", "linux": "linux", "windows": "win32"}
+    for system, machine in sorted(machines):
+        environment = {
+            "sys_platform": systems[system],
+            "platform_machine": machines[(system, machine)],
+            "platform_python_implementation": "CPython",
+        }
+        assert requirement.marker.evaluate(environment) is True
+    assert set(machines) == set(NATIVE_WHEEL_PLATFORMS)
+    for environment in (
+        {"sys_platform": "linux", "platform_machine": "riscv64", "platform_python_implementation": "CPython"},
+        {"sys_platform": "linux", "platform_machine": "ppc64le", "platform_python_implementation": "CPython"},
+        {"sys_platform": "freebsd14", "platform_machine": "amd64", "platform_python_implementation": "CPython"},
+        {"sys_platform": "darwin", "platform_machine": "arm64", "platform_python_implementation": "PyPy"},
+    ):
+        assert Marker(str(requirement.marker)).evaluate(environment) is False
 
 
 def test_explicit_legacy_always_resolves() -> None:
@@ -91,13 +212,20 @@ def test_explicit_native_fails_loudly_for_tpcds_below_the_floor() -> None:
         )
 
 
-def test_explicit_native_resolves_on_windows_arm64() -> None:
-    for machine in ("ARM64", "aarch64"):
+def test_explicit_native_resolves_on_every_wheel_platform() -> None:
+    for system, machine in (
+        ("Darwin", "arm64"),
+        ("Darwin", "x86_64"),
+        ("Linux", "x86_64"),
+        ("Linux", "aarch64"),
+        ("Windows", "AMD64"),
+        ("Windows", "ARM64"),
+    ):
         selection = resolve_datagen_backend(
             "tpch",
             requested="native",
             scale_factor=1.0,
-            platform_system="Windows",
+            platform_system=system,
             platform_machine=machine,
             extra_checker=lambda _: True,
             version_resolver=lambda _: "0.1.0",
@@ -106,24 +234,7 @@ def test_explicit_native_resolves_on_windows_arm64() -> None:
         assert selection.mechanism == NATIVE_BACKEND_NAME
 
 
-def test_explicit_native_fails_loudly_on_unsupported_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        datagen_backend_module,
-        "NATIVE_BACKEND_SPECS",
-        MappingProxyType(
-            {
-                "tpch": NativeBackendSpec(
-                    benchmark="tpch",
-                    mechanism="benchbox-datagen",
-                    implemented=True,
-                    required_extra="native-datagen",
-                    required_module="benchbox_datagen",
-                    required_package="benchbox-datagen",
-                    unsupported_platforms=frozenset({("freebsd", "arm64")}),
-                )
-            }
-        ),
-    )
+def test_explicit_native_fails_loudly_on_unsupported_platform() -> None:
     with pytest.raises(DatagenBackendError, match="not supported on freebsd.*--datagen-backend legacy"):
         resolve_datagen_backend(
             "tpch",
@@ -135,7 +246,19 @@ def test_explicit_native_fails_loudly_on_unsupported_platform(monkeypatch: pytes
         )
 
 
-def test_unimplemented_adapter_errors_before_suggesting_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_explicit_native_fails_loudly_on_a_platform_with_a_windows_system_and_linux_machine() -> None:
+    with pytest.raises(DatagenBackendError, match="not supported on windows aarch64"):
+        resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            platform_system="Windows",
+            platform_machine="aarch64",
+            extra_checker=lambda _: True,
+        )
+
+
+def test_unimplemented_adapter_errors_before_suggesting_a_reinstall(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         datagen_backend_module,
         "NATIVE_BACKEND_SPECS",
@@ -145,9 +268,9 @@ def test_unimplemented_adapter_errors_before_suggesting_extra(monkeypatch: pytes
                     benchmark="tpch",
                     mechanism="benchbox-datagen",
                     implemented=False,
-                    required_extra="native-datagen",
                     required_module="benchbox_datagen",
                     required_package="benchbox-datagen",
+                    wheel_platforms=NATIVE_WHEEL_PLATFORMS,
                 )
             }
         ),
@@ -163,7 +286,7 @@ def test_unimplemented_adapter_errors_before_suggesting_extra(monkeypatch: pytes
             platform_machine="x86_64",
             extra_checker=lambda _: False,
         )
-    assert "uv sync --extra" not in str(exc_info.value)
+    assert "Reinstall" not in str(exc_info.value)
 
 
 def test_tpc_benchmarks_are_implemented_on_the_benchbox_datagen_library() -> None:
@@ -173,17 +296,17 @@ def test_tpc_benchmarks_are_implemented_on_the_benchbox_datagen_library() -> Non
         assert spec.mechanism == NATIVE_BACKEND_NAME == "benchbox-datagen"
         assert spec.required_module == "benchbox_datagen"
         assert spec.required_package == "benchbox-datagen"
-        assert spec.required_extra == "native-datagen"
+        assert spec.wheel_platforms == NATIVE_WHEEL_PLATFORMS
     assert NATIVE_BACKEND_SPECS["tpch"].min_scale_factor is None
     from benchbox.core.tpcds.compliance import TPCDS_MIN_SUBSCALE
 
     assert NATIVE_BACKEND_SPECS["tpcds"].min_scale_factor == TPCDS_MIN_SUBSCALE
 
 
-def test_native_fails_loudly_when_extra_missing_and_succeeds_when_present() -> None:
+def test_native_fails_loudly_when_package_missing_and_succeeds_when_present() -> None:
     with pytest.raises(
-        DatagenBackendError, match="native-datagen.*uv sync --extra native-datagen.*--datagen-backend legacy"
-    ):
+        DatagenBackendError, match="requires the 'benchbox-datagen' package.*--datagen-backend legacy"
+    ) as exc_info:
         resolve_datagen_backend(
             "tpch",
             requested="native",
@@ -192,6 +315,7 @@ def test_native_fails_loudly_when_extra_missing_and_succeeds_when_present() -> N
             platform_machine="x86_64",
             extra_checker=lambda _: False,
         )
+    assert "extra" not in str(exc_info.value)
 
     selection = resolve_datagen_backend(
         "tpch",

@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import platform
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -25,11 +25,11 @@ class NativeBackendSpec:
     benchmark: str
     mechanism: Literal["benchbox-datagen"]
     implemented: bool = False
-    required_extra: str | None = None
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
-    unsupported_platforms: frozenset[tuple[str, str]] = frozenset()
+    wheel_platforms: frozenset[tuple[str, str]] = frozenset()
+    legacy_default_phases: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,23 @@ class BoundDatagenBackend:
         return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
 
 
-DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType({})
+DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
+    {
+        "tpch": "native",
+        "tpcds": "native",
+    }
+)
+
+NATIVE_WHEEL_PLATFORMS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("darwin", "arm64"),
+        ("darwin", "x86_64"),
+        ("linux", "x86_64"),
+        ("linux", "aarch64"),
+        ("windows", "amd64"),
+        ("windows", "arm64"),
+    }
+)
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
@@ -59,18 +75,19 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             benchmark="tpch",
             mechanism=NATIVE_BACKEND_NAME,
             implemented=True,
-            required_extra="native-datagen",
             required_module="benchbox_datagen",
             required_package="benchbox-datagen",
+            wheel_platforms=NATIVE_WHEEL_PLATFORMS,
         ),
         "tpcds": NativeBackendSpec(
             benchmark="tpcds",
             mechanism=NATIVE_BACKEND_NAME,
             implemented=True,
-            required_extra="native-datagen",
             required_module="benchbox_datagen",
             required_package="benchbox-datagen",
             min_scale_factor=0.01,
+            wheel_platforms=NATIVE_WHEEL_PLATFORMS,
+            legacy_default_phases=frozenset({"maintenance"}),
         ),
     }
 )
@@ -91,10 +108,42 @@ def normalize_datagen_backend(value: str) -> DatagenBackend:
     raise DatagenBackendError(f"Invalid --datagen-backend value {value!r}. Must be one of: {allowed}.")
 
 
-def get_default_datagen_backend(benchmark: str | None) -> DatagenBackend:
+def get_default_datagen_backend(
+    benchmark: str | None,
+    *,
+    scale_factor: float | None = None,
+    phases: Iterable[str] | None = None,
+    official: bool = False,
+    data_organization: bool = False,
+    platform_system: str | None = None,
+    platform_machine: str | None = None,
+) -> DatagenBackend:
     if not benchmark:
         return "legacy"
-    return DEFAULT_DATAGEN_BACKENDS.get(str(benchmark).strip().lower(), "legacy")
+    key = str(benchmark).strip().lower()
+    if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
+        return "legacy"
+    spec = NATIVE_BACKEND_SPECS.get(key)
+    if spec is None or official or data_organization:
+        return "legacy"
+    if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
+        return "legacy"
+    if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
+        return "legacy"
+    if spec.legacy_default_phases & {str(phase).strip().lower() for phase in phases or ()}:
+        return "legacy"
+    return "native"
+
+
+def native_wheel_available(
+    spec: NativeBackendSpec,
+    *,
+    platform_system: str | None = None,
+    platform_machine: str | None = None,
+) -> bool:
+    if platform.python_implementation() != "CPython":
+        return False
+    return _current_platform_key(platform_system, platform_machine) in spec.wheel_platforms
 
 
 def manifest_backend_name(backend: str | None) -> str | None:
@@ -184,10 +233,10 @@ def _validate_native_request(
     spec = validate_native_scale(benchmark_key, scale_factor)
 
     platform_key = _current_platform_key(platform_system, platform_machine)
-    if platform_key in spec.unsupported_platforms:
+    if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         raise DatagenBackendError(
             f"Benchmark '{benchmark_key}' with --datagen-backend native is not supported on "
-            f"{platform_key[0]} {platform_key[1]} (no published native wheel). "
+            f"{platform_key[0]} {platform_key[1]} {platform.python_implementation()} (no published native wheel). "
             "Use --datagen-backend legacy on this platform."
         )
 
@@ -202,12 +251,10 @@ def _validate_native_request(
         package_name=spec.required_package,
         extra_checker=extra_checker,
     ):
-        extra_name = spec.required_extra or "native-datagen"
         raise DatagenBackendError(
-            f"Benchmark '{benchmark_key}' with --datagen-backend native requires optional extra "
-            f"'{extra_name}' (module '{spec.required_module}' was not found in this Python environment). "
-            f"Install it with 'uv sync --extra {extra_name}' or 'pip install \"benchbox[{extra_name}]\"', "
-            "or pass --datagen-backend legacy."
+            f"Benchmark '{benchmark_key}' with --datagen-backend native requires the '{spec.required_package}' "
+            f"package (module '{spec.required_module}' was not found in this Python environment). "
+            f"Reinstall benchbox so that '{spec.required_package}' is installed, or pass --datagen-backend legacy."
         )
 
     resolved_version: str | None = None
@@ -224,6 +271,8 @@ def resolve_datagen_backend(
     *,
     scale_factor: float | None = None,
     official: bool = False,
+    phases: Iterable[str] | None = None,
+    data_organization: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -231,7 +280,19 @@ def resolve_datagen_backend(
 ) -> DatagenBackendSelection:
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
 
-    backend = get_default_datagen_backend(benchmark_key) if requested is None else normalize_datagen_backend(requested)
+    backend = (
+        get_default_datagen_backend(
+            benchmark_key,
+            scale_factor=scale_factor,
+            phases=phases,
+            official=official,
+            data_organization=data_organization,
+            platform_system=platform_system,
+            platform_machine=platform_machine,
+        )
+        if requested is None
+        else normalize_datagen_backend(requested)
+    )
     require_legacy_for_official(backend, official=official)
     source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
 
@@ -293,6 +354,7 @@ __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
     "NATIVE_BACKEND_NAME",
     "NATIVE_BACKEND_SPECS",
+    "NATIVE_WHEEL_PLATFORMS",
     "VALID_DATAGEN_BACKENDS",
     "DatagenBackend",
     "DatagenBackendError",
@@ -302,6 +364,7 @@ __all__ = [
     "get_default_datagen_backend",
     "is_native_module_available",
     "manifest_backend_name",
+    "native_wheel_available",
     "normalize_datagen_backend",
     "resolve_backend_output_dir",
     "resolve_bound_backend",

@@ -39,8 +39,8 @@ def load_benchbox_datagen() -> ModuleType:
         import benchbox_datagen
     except ImportError as exc:
         raise DatagenBackendError(
-            "--datagen-backend native requires the 'native-datagen' extra and a benchbox-datagen wheel "
-            f"for this platform ({exc}). Install it with 'uv sync --extra native-datagen' "
+            "--datagen-backend native requires the benchbox-datagen package and a wheel for this platform "
+            f"({exc}). Reinstall benchbox so that benchbox-datagen is installed, "
             "or pass --datagen-backend legacy."
         ) from exc
     return benchbox_datagen

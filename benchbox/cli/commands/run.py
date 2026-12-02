@@ -926,6 +926,9 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
             s.compression_type = "none"
             s.compression_level = None
 
+    if s.compress_data and not s.compression_cli_set and s.resolved_datagen_backend.backend == "native":
+        s.compress_data = False
+
     if not s.compress_data:
         s.compression_type = "none"
         s.compression_level = None
@@ -991,15 +994,17 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.scale,
+        official=s.official,
+        phases=s.phases_to_run,
+        data_organization=s.data_organization_payload is not None,
+    )
     _resolve_compression_settings(s)
     _validate_output_dir(s)
     s.resolved_run_plan = _capture_resolved_run_plan(s)
-    s.resolved_datagen_backend = resolve_datagen_backend(
-        s.resolved_run_plan.benchmark,
-        requested=getattr(s, "datagen_backend", None),
-        scale_factor=s.resolved_run_plan.scale,
-        official=s.official,
-    )
     _enforce_full_spec(s)
 
 

@@ -1745,7 +1745,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify native datagen parity against the bundled dbgen and dsdgen
         env:
@@ -1801,7 +1801,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests
         env:

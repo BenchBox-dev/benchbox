@@ -59,9 +59,9 @@ def _fake_library(
 
 def test_missing_library_raises_actionable_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
-    with pytest.raises(DatagenBackendError, match="native-datagen.*uv sync --extra native-datagen.*legacy"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen.*Reinstall benchbox.*legacy"):
         load_benchbox_datagen()
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         write_native_tables("tpch", 1.0, Path("unused"))
 
 
@@ -257,9 +257,9 @@ def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi(
 
     root = Path(__file__).resolve().parents[3]
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    requirement = project["project"]["optional-dependencies"]["native-datagen"]
-    assert len(requirement) == 1 and requirement[0].startswith("benchbox-datagen==")
-    version = requirement[0].removeprefix("benchbox-datagen==")
+    requirements = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
+    assert len(requirements) == 1 and requirements[0].startswith("benchbox-datagen==")
+    version = requirements[0].removeprefix("benchbox-datagen==").split(";")[0].strip()
     assert {benchmark for benchmark, pinned in VERIFIED_BYTE_IDENTICAL_BACKENDS if pinned == version} == {
         "tpch",
         "tpcds",

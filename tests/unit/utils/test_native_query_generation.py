@@ -123,9 +123,9 @@ def test_native_selection_without_the_library_fails_instead_of_falling_back(
     bound(tpch, "native")
     bound(tpcds, "native")
 
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         tpch.get_query(1, seed=1)
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         tpcds.get_query(1, seed=1)
     assert constructed == []
 

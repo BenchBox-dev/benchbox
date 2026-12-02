@@ -233,12 +233,10 @@ def _backend_staleness(
     expected_backend_version: str | None,
     expected_table_format: str | None = None,
 ) -> str | None:
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, get_default_datagen_backend, manifest_backend_name
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 
     recorded_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
-    wanted_backend = manifest_backend_name(
-        expected_backend if expected_backend is not None else get_default_datagen_backend(benchmark)
-    )
+    wanted_backend = manifest_backend_name(expected_backend if expected_backend is not None else "legacy")
     scale_factor_raw = manifest.get("scale_factor")
     scale_factor = (
         float(scale_factor_raw)
