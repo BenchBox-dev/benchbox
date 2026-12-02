@@ -36250,10 +36250,15 @@
       "title": "Report shared-test slowdowns and slow-marker escapes per pull request, and guard selection shadow mode"
     },
     "fast-gate-charge-pr-own-tests": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T23:20:11Z",
+        "generation": "3ecce9a2f9bc4c36bb53d710faff9c72",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
     "fast-gate-flip-growth-rules-to-blocking": {
