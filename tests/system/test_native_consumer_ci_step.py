@@ -26,15 +26,12 @@ def test_consumer_step_collects_tests_from_every_listed_suite() -> None:
     marker = arguments[len(arguments) - 1 - arguments[::-1].index("-m") + 1]
     files = [argument for argument in arguments if argument.endswith(".py")]
     assert len(files) == 7
-    missing = []
-    for file in files:
-        result = subprocess.run(
-            [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-m", marker, file],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if not any(line.startswith(file) for line in result.stdout.splitlines()):
-            missing.append(file)
-    assert not missing
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-m", marker, *files],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    collected = {line.split("::", 1)[0] for line in result.stdout.splitlines() if "::" in line}
+    assert set(files) <= collected
