@@ -27,6 +27,15 @@
       "op": "take",
       "op_id": "dd5acfdf7b134bacbbaa15c230960084",
       "session_id": "059ceee6d7d74224b1bfaaf4830a6bbe"
+    },
+    {
+      "actor": "joe-tractable-followups",
+      "at": "2026-12-02T20:32:30Z",
+      "client": "mcp",
+      "generation": "e9e423092ce64a938afb1ad8ee565eba",
+      "op": "take",
+      "op_id": "0140a1446dee4f3b8e32f8c6b38aad88",
+      "session_id": "1bc5f10e680b470580e6e9c94a619bf5"
     }
   ]
 }

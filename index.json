@@ -40827,9 +40827,9 @@
     },
     "measure-runner-demand-github-team-20261126": {
       "claim": {
-        "expires_at": "2026-12-03T20:32:18Z",
-        "generation": "ac9960ac798f428e95de33c3e86b7ff4",
-        "renewals": 1,
+        "expires_at": "2026-12-03T20:32:30Z",
+        "generation": "e9e423092ce64a938afb1ad8ee565eba",
+        "renewals": 2,
         "worker": "joe-tractable-followups"
       },
       "needs": [],
