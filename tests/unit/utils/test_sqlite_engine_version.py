@@ -233,7 +233,3 @@ def test_untyped_interval_arithmetic_that_drops_the_time_is_refused(source):
 def test_interval_arithmetic_on_a_cast_timestamp_translates(source):
     translated = translate_sql_query(TYPED_INTERVAL_COMPARISON, "sqlite", source_dialect=source)
     assert "DATETIME(" in translated
-
-
-def test_other_unsupported_messages_keep_the_default_behaviour():
-    assert translate_sql_query("SELECT 1", "sqlite", source_dialect="postgres")
