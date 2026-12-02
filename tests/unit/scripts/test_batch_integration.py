@@ -690,6 +690,17 @@ def test_land_checks_a_member_without_a_creation_time_from_the_batch_start(world
     assert any("records no creation time" in warning for warning in result["warnings"])
 
 
+def test_member_check_sets_no_overall_time_limit_on_the_commands_that_wait_for_the_host_lock(world: World) -> None:
+    world.start()
+    member = world.member("zeta")
+    world.commit(member, {"src/a.py": "member\n"})
+    world.check(member, ["tests/test_zeta.py"])
+    preflight = [limit for argv, limit in world.time_limits if argv[:2] == ["make", "pr-preflight"]]
+    member_tests = [limit for argv, limit in world.time_limits if "pytest" in argv and "tests/test_zeta.py" in argv]
+    assert preflight == [None]
+    assert member_tests == [None]
+
+
 def test_member_check_uses_an_overridden_preflight_command(world: World) -> None:
     world.start()
     member = world.member("zeta")
