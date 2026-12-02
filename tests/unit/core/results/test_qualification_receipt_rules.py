@@ -85,6 +85,25 @@ def test_the_writer_validator_refuses_a_receipt_that_belongs_to_another_result(r
         SchemaV2Validator().validate(_payload(receipt))
 
 
+def test_an_mcp_export_renames_the_run_and_its_receipt_together(tmp_path) -> None:
+    from benchbox.mcp.tools.benchmark import _export_and_build_payload
+
+    result = make_benchmark_results(
+        benchmark_id="tpch",
+        benchmark_name="TPC-H",
+        execution_id="run-1",
+        platform="PlatformA",
+        scale_factor=1.0,
+        timestamp=RUN_TIMESTAMP,
+        validation_details={"qualification": make_receipt()},
+    )
+
+    path, payload, error = _export_and_build_payload(result, "mcp_12345678", tmp_path, anonymize=False)
+
+    assert error is None and path is not None
+    assert payload["run"]["id"] == payload["validation"]["qualification"]["run"]["id"] == "mcp_12345678"
+
+
 def test_the_validator_refuses_a_receipt_whose_qualification_ended_long_before_the_load_started() -> None:
     receipt = make_receipt()
     receipt["ended_at"] = (ENDED_AT - timedelta(hours=11)).isoformat()

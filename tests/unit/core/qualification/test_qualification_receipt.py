@@ -124,6 +124,22 @@ def test_a_receipt_copied_from_another_result_is_refused():
     assert any("not recorded by this run" in problem for problem in _problems(copied))
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda r: r["statements"][0].update(verdict=None), id="null-verdict"),
+        pytest.param(lambda r: r["statements"][0].update(verdict=["match"]), id="list-verdict"),
+        pytest.param(lambda r: r.update(benchmark=["tpch"]), id="list-benchmark"),
+        pytest.param(lambda r: r.update(expected_statements=[{}]), id="object-statement-name"),
+        pytest.param(lambda r: r.update(statements={"1": "match"}), id="statements-not-a-list"),
+    ],
+)
+def test_a_malformed_receipt_is_reported_instead_of_raising(mutate):
+    receipt = make_receipt()
+    mutate(receipt)
+    assert any("must hold strings" in problem for problem in _problems(receipt))
+
+
 def test_binding_measures_how_long_before_the_main_load_the_qualification_ended():
     assert make_receipt()["run"]["lead_seconds"] == 2.0
     assert make_receipt()["run"]["load_started_at"] == LOAD_STARTED_AT.isoformat()

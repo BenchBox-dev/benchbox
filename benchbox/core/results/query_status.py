@@ -359,18 +359,25 @@ def qualification_receipt_problems(
     benchmark = receipt["benchmark"]
     expected = receipt["expected_statements"]
     statements = receipt["statements"]
+    if (
+        not isinstance(benchmark, str)
+        or not isinstance(expected, list)
+        or not all(isinstance(item, str) for item in expected)
+        or not isinstance(statements, list)
+        or not all(
+            isinstance(entry, Mapping)
+            and isinstance(entry.get("statement"), str)
+            and isinstance(entry.get("verdict"), str)
+            for entry in statements
+        )
+    ):
+        return ["validation.qualification.benchmark, expected_statements and statements must hold strings"]
     if benchmark_id is not None and benchmark != benchmark_id:
         problems.append(f"validation.qualification.benchmark {benchmark!r} is not this result's {benchmark_id!r}")
-    if (
-        not isinstance(expected, list)
-        or len(expected) != EXPECTED_STATEMENT_COUNTS.get(benchmark)
-        or len(set(expected)) != len(expected)
-    ):
+    if len(expected) != EXPECTED_STATEMENT_COUNTS.get(benchmark) or len(set(expected)) != len(expected):
         problems.append("validation.qualification.expected_statements does not list the benchmark's statements")
-    entries = [(entry.get("statement"), entry.get("verdict")) for entry in statements if isinstance(entry, Mapping)]
-    if not isinstance(statements, list) or len(entries) != len(statements):
-        problems.append("validation.qualification.statements must be a list of objects")
-    elif isinstance(expected, list) and receipt["status"] != qualification_status_from_entries(expected, entries):
+    entries = [(entry["statement"], entry["verdict"]) for entry in statements]
+    if receipt["status"] != qualification_status_from_entries(expected, entries):
         problems.append("validation.qualification.status does not follow from its statements")
     try:
         if datetime.fromisoformat(receipt["ended_at"]) < datetime.fromisoformat(receipt["started_at"]):

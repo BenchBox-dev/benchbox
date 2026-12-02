@@ -193,3 +193,11 @@ def attach_qualification(result: Any, receipt: dict[str, Any], load_started_at: 
     )
     result.validation_details = {**(result.validation_details or {}), "qualification": bound}
     return result
+
+
+def assign_execution_id(result: Any, execution_id: str) -> None:
+    result.execution_id = execution_id
+    receipt = (result.validation_details or {}).get("qualification")
+    if isinstance(receipt, Mapping) and isinstance(receipt.get("run"), Mapping):
+        rebound = {**receipt, "run": {**receipt["run"], "id": execution_id}}
+        result.validation_details = {**result.validation_details, "qualification": rebound}
