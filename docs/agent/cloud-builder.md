@@ -21,9 +21,9 @@ Configure each cloud environment once:
 | `BENCHBOX_EPHEMERAL_CLONE` | `1` |
 | `BENCHBOX_GIT_NAME` | The human commit author's name |
 | `BENCHBOX_GIT_EMAIL` | The human commit author's email |
-| Setup script | Install `uv` if the image lacks it, put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`, then run `make cloud-bootstrap` |
-| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml`, and the Tailscale control plane |
-| `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:oracle-cloud` nodes (reusable, ephemeral, pre-approved, tagged) |
+| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
+| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier |
+| `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:review-ci` nodes (reusable, ephemeral, pre-approved, tagged) |
 | `REVIEW_GATEWAY_URL` | Optional. The gateway's tailnet URL |
 | `REVIEW_CLOUD_GATEWAY_TOKEN` | Optional. The token of the `review-cloud` gateway client |
 | Repository access | `BenchBox-dev/BenchBox` with push access |
@@ -71,7 +71,7 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
    platform's HTTPS proxy and the gateway is reached only through the local
    outbound HTTP proxy the daemon listens on, `127.0.0.1:1055` (override with
    `BENCHBOX_GATEWAY_PROXY_PORT`);
-3. joins the tailnet with `TS_AUTHKEY` as an ephemeral `tag:oracle-cloud`
+3. joins the tailnet with `TS_AUTHKEY` as an ephemeral `tag:review-ci`
    node, which the tailnet policy allows to reach only the gateway host on
    port 4000;
 4. checks `/healthz` and an authenticated `/v1/models` call through that
