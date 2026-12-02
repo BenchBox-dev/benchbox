@@ -36045,7 +36045,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Record per-test phases and fixture setups and re-measure slow added tests"
+      "title": "Record per-test phases and fixture setups in fast-tier calibration"
     },
     "fast-gate-refresh-records-normalizer-and-ceiling-state": {
       "claim": null,

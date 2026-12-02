@@ -1,14 +1,12 @@
 {
   "acceptance": [
-    "fast-junit-* artifacts contain phases.jsonl and remeasure.jsonl",
-    "In a PR run, test_corpus_compliance_snapshot.py module fixtures show setups of about 8-10 s in phases.jsonl",
-    "Over 10 PR runs, the re-measure step adds 0 s when there are no candidates and under 90 s otherwise",
-    "No would-block bucket flag lands on a test whose next-refresh p50 is <= 1.0 s",
-    "R1-R3 appear in the verify summary and never block",
-    "PR merged with a benchbox-oracle success review"
+    "fast-junit artifacts contain phases.jsonl; in a PR run test_corpus_compliance_snapshot.py module fixtures appear with their setup seconds",
+    "The fast step on each runner class is within 10 s of the 10 runs before the change",
+    "verify summary shows fixture would-block and warn entries; none blocks",
+    "PR merged with benchbox-review and benchbox-oracle success"
   ],
   "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.",
-  "description": "JUnit time is setup+call+teardown, so shared fixture cost lands on whichever test asks first. Extend scripts/fast_tier_calibration.py (not a new module) to write fast-junit/phases.jsonl (per-test setup/call/teardown, worker, non-function fixture closure; per non-function fixture execution: name, location, scope, setup seconds, worker, trigger test). Own time = total minus non-function fixture setup/finalizer time. Add a re-measure step: added tests with own time > 0.5 s rerun warm with -n 4 --dist each, 2 rounds, coverage options matching the main run; v(t)=min(main sample, median warm sample); skipped when no candidates or candidate sum > 120 s. Fixture bucket: a non-function fixture new to fast with setup > 1.0 s is would-block. Report-only rules R1 (mock-only assertions), R2 (no product lines executed, coverage context in a separate process) and R3 (text pins) appear in the verify summary for added tests. All new verdicts report-only here. Design: fast-test admission design (2026-12-01), rollout section 5; owner decisions 2026-12-01: charge PRs only for their own tests, net 5 s budget, 1.0 s fast bucket, usefulness rule, reallocation with capped phase 2 (~100 s), trunk 4 workers, ceiling never rises without owner decision.",
+  "description": "## Problem\nJUnit time is setup+call+teardown, so shared fixture cost lands on whichever test asks first (test_corpus_compliance_snapshot.py grew from 1.5 s to 59.1 s mostly in module fixtures).\n\n## Change\n- Extend scripts/fast_tier_calibration.py (not a new module) to write fast-junit/phases.jsonl: per test setup/call/teardown and worker taken from TestReport.duration; per non-function fixture execution (pytest_fixture_setup hooked for non-function scopes only, because it runs inside the critical-path fast step) its name, location, scope, setup seconds, worker and trigger test.\n- verify charges added tests their own time (total minus non-function fixture setup) and reports a non-function fixture new to fast with setup > 3.0 s as would-block, 1.0-3.0 s as warn (report-only).\n- No re-measure step and no coverage-context rule (owner decision 2026-12-02).\n\n## Decision gates\n- If phases.jsonl adds more than 10 s to the fast step on either runner class, stop and report.\n- Arm only after benchbox-review and benchbox-oracle success.\n\nOwner decisions 2026-12-02 (after the adversarial review of 2026-11-22..12-02 CI changes): drop phase 2 (medium to fast); the phase-1 PR lowers the ceiling by the seconds it removes; the usefulness rule checks only added test functions, with no whole-tree allowlist or inventory; a new fast test blocks above 3.0 s and warns at 1.0-3.0 s, the 1.0 s bucket is enforced at refresh from observed p50, and there is no re-measure step; the small phase-1 splits stay. Earlier decisions still in force: charge PRs only for their own tests, 5 s net budget per PR net of removed tests, 1.0 s fast bucket, Trunk fast on 4 workers, ceiling raises are owner-only.\n\n## Guardrails\n- Work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; check make heavy-status first; never bypass, move or signal the lock.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments; no session or tracker IDs in durable text.\n- A failed gate is never waived, re-scoped or redefined by the agent: record the measurement and report it to the owner.\n- The fast-duration ceiling never rises without an explicit owner decision; lowering it is allowed only where this plan says so.\n- Wall-time claims are reported per CPU model (or per runner class, using the pre-build step as the proxy until cpu_model is recorded), never as a pooled median alone.\n- No per-test @pytest.mark.slow or resource_heavy as a speed fix.\n- Report only results observed on the exact head or run IDs named in the evidence.",
   "links": [
     "scripts/fast_tier_calibration.py",
     ".github/workflows/ci.yml"
@@ -20,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "edcc740de916ea76d56abc4298b7724d",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T14:58:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "58c0e53174214fc3a112c85d4a0695b7",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
