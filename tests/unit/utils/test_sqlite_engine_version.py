@@ -233,3 +233,13 @@ def test_untyped_interval_arithmetic_that_drops_the_time_is_refused(source):
 def test_interval_arithmetic_on_a_cast_timestamp_translates(source):
     translated = translate_sql_query(TYPED_INTERVAL_COMPARISON, "sqlite", source_dialect=source)
     assert "DATETIME(" in translated
+
+
+def test_schema_ddl_refuses_interval_arithmetic_that_drops_the_time():
+    ddl = f"CREATE VIEW v AS {UNTYPED_INTERVAL_COMPARISON}"
+    with sql_translation_context() as outcomes, pytest.raises(SqliteTimeDroppingIntervalError):
+        translate_ddl(ddl, "sqlite", source_dialect="postgres", identify=False)
+    assert outcomes[0].error_category == "sqlite_time_dropping_interval"
+    assert translate_ddl(
+        f"CREATE VIEW v AS {TYPED_INTERVAL_COMPARISON}", "sqlite", source_dialect="postgres", identify=False
+    )

@@ -208,6 +208,14 @@ def _time_dropping_interval_messages(messages: Iterable[str]) -> list[str]:
     return [message for message in messages if SQLITE_TIME_DROPPING_INTERVAL_MARKER in message]
 
 
+def _raise_on_unsafe_sqlite_messages(messages: Iterable[str], version: str) -> None:
+    messages = list(messages)
+    if blocking := _version_blocking_messages(messages):
+        raise SqliteVersionUnsupportedError(f"{blocking[0]} (targeting SQLite {version})")
+    if time_dropping := _time_dropping_interval_messages(messages):
+        raise SqliteTimeDroppingIntervalError(time_dropping[0])
+
+
 def _recording_sqlite_dialect(version: str):
     from benchbox._vendor.sqlglot.dialects.dialect import Dialect
 
@@ -230,12 +238,7 @@ def _generate_sql(expression, dialect: str, sqlite_version: str | None = None, *
     version = sqlite_version or sqlite_engine_version()
     generator = _sqlite_generation_dialect(version).generator(**options)
     sql = generator.generate(expression)
-    blocking = _version_blocking_messages(generator.unsupported_messages)
-    if blocking:
-        raise SqliteVersionUnsupportedError(f"{blocking[0]} (targeting SQLite {version})")
-    time_dropping = _time_dropping_interval_messages(generator.unsupported_messages)
-    if time_dropping:
-        raise SqliteTimeDroppingIntervalError(time_dropping[0])
+    _raise_on_unsafe_sqlite_messages(generator.unsupported_messages, version)
     return sql
 
 
@@ -945,9 +948,10 @@ def translate_ddl(
             options=ddl_module.DdlOptions(**options),
             identify=identify and write not in NO_IDENTIFY_DIALECTS,
         )
-        blocking = _version_blocking_messages(message for built in generators for message in built.unsupported_messages)
-        if blocking:
-            raise SqliteVersionUnsupportedError(f"{blocking[0]} (targeting SQLite {sqlite_version})")
+        if sqlite_version:
+            _raise_on_unsafe_sqlite_messages(
+                (message for built in generators for message in built.unsupported_messages), sqlite_version
+            )
     except Exception as error:
         record("failed", error)
         raise
