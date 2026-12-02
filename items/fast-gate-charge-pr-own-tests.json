@@ -4,6 +4,7 @@
     "Unit tests cover rename pair, parametrization growth, marker move fast->medium and medium->fast, collected ID without junit, a test merged by another PR not charged, and a merged-since sample on a 1.3x slower runner leaving the ceiling verdict of a 0.1 s PR unchanged",
     "The base-collect job makes one collection and one upload, is not on the PR critical path, and a re-run does not fail on an existing artifact; fast-junit contains the head ID manifest written by the calibration plugin",
     "Bucket thresholds in the verify summary are 3.0 s would-block and 1.0 s warn; bucket and budget never block; the ratio rule and the 95% coverage check still block",
+    "calibration.json of a PR run has cpu_model equal to the perf-smoke normalize_cpu_model of the /proc/cpuinfo model name",
     "PR merged by make pr-arm with benchbox-review and benchbox-oracle success on its head"
   ],
   "context": "Guardrails: work in a linked worktree; soundness paths need a benchbox-oracle success review; no new rule blocks before its report-only gate is met; never edit quality/fast-duration-ceiling.json except in fast-tier-ceiling-reset-schema2; never raise the ceiling; no inline exemptions or markers (comment policy); markers stay explicit in source (no collection-time rewriting); stop and ask the owner on any departure from this item.\n\nSuperseding note 2026-12-02 (after the sequence review): the item description is authoritative. quality/fast-duration-ceiling.json may be lowered only by fast-tier-reallocate-phase1-slow-to-medium (by the removed seconds) and set only by fast-tier-ceiling-reset-schema2; it is never raised without the owner. Static source rules (the added-test usefulness lint step and the per-test slow/resource_heavy decorator guard) block on merge; their evidence is a look-back check over recent develop history instead of a report-only period. Earlier notes about a re-measure step, a collection-time normalizer or collection delta (F6, withdrawn), phase 2 (dropped), a required filled exemption registry, or a whole-tree usefulness allowlist are superseded.",
@@ -46,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5133ef34d99546f1aea9044e5eff5fee",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T15:09:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c91a410efe484aee8ed2dab714691401",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
