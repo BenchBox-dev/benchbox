@@ -31147,6 +31147,13 @@
       "status": "done",
       "title": "Generate vector_search in benchbox-datagen with a versioned deterministic RNG"
     },
+    "datagen-lib-tpcdi-digen-port": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Port DIGen (TPC-DI data generation) to Rust in benchbox-datagen"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [
