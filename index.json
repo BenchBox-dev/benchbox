@@ -36195,7 +36195,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Move fast tests over 1.0 s, with their fixture co-users, to the medium tier"
+      "title": "Move fast tests over 1.0 s, with their fixture co-users, to the medium tier and lower the ceiling"
     },
     "fast-tier-reallocate-phase2-medium-to-fast": {
       "claim": null,
