@@ -17,7 +17,12 @@ from benchbox.core.results.query_status import (
     row_evidence_roll_up,
 )
 from benchbox.core.validation.query_validation import validation_skipped_by_configuration
-from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count, reference_for
+from benchbox.core.validation.stream_checks import (
+    QueryGeneration,
+    decide_row_count,
+    reference_for,
+    reference_registry_key,
+)
 
 _MAX_EVIDENCE_MESSAGE_CHARS = 500
 
@@ -127,7 +132,7 @@ def _unavailable_status(
 
 
 def _reference_unavailable_reason(benchmark_id: str, scale_factor: float, seed: int | None) -> str | None:
-    if not has_row_count_reference(benchmark_id, scale_factor):
+    if not has_row_count_reference(reference_registry_key(benchmark_id), scale_factor):
         return NO_REFERENCE_REASON
     return None
 
@@ -141,7 +146,9 @@ def _apply_reference_row_counts(
 ) -> str | None:
     if benchmark_id == "ssb":
         try:
-            reference = load_row_count_reference(benchmark_id, scale_factor)
+            reference = load_row_count_reference(
+                benchmark_id, scale_factor, native=reference_registry_key(benchmark_id) != benchmark_id
+            )
         except Exception as exc:
             return _record_oracle_initialization_error(successful_rows, evidence, exc)
         _apply_row_count_oracle(

@@ -25,6 +25,8 @@ KIND_LABELS = {
     KIND_ENGINE_AGREEMENT: "agreement with reference engines",
 }
 REFERENCE_BENCHMARKS = ("tpch", "tpcds", "ssb")
+NATIVE_REFERENCE_BENCHMARKS = ("ssb",)
+NATIVE_REFERENCE_BACKEND = "benchbox-datagen"
 
 _TPCDS_SPLIT_QUERIES = {14: ("a", "b"), 23: ("a", "b"), 24: ("a", "b"), 39: ("a", "b")}
 _REQUIRED_PROVENANCE = ("generator", "data_checksum", "engines", "generated_on", "agreement")
@@ -74,6 +76,7 @@ class RowCountReference:
     provenance: Mapping[str, Any]
     integrity: IntegrityChecks | None = None
     file_sha256: str | None = None
+    native: bool = False
 
     @property
     def data_stamp(self) -> str | None:
@@ -109,28 +112,36 @@ class RowCountReference:
         return self.streams.get(stream)
 
 
-def reference_path(benchmark: str, scale_factor: float) -> Path:
-    return REFERENCE_DIR / f"{benchmark}_row_counts_sf{float(scale_factor):g}.json"
+def _reference_stem(benchmark: str, native: bool) -> str:
+    return f"{benchmark}_native_row_counts_sf" if native else f"{benchmark}_row_counts_sf"
 
 
-def reference_scales(benchmark: str) -> tuple[float, ...]:
+def reference_path(benchmark: str, scale_factor: float, *, native: bool = False) -> Path:
+    return REFERENCE_DIR / f"{_reference_stem(benchmark, native)}{float(scale_factor):g}.json"
+
+
+def reference_scales(benchmark: str, *, native: bool = False) -> tuple[float, ...]:
+    stem = _reference_stem(benchmark, native)
     scales = []
-    for path in REFERENCE_DIR.glob(f"{benchmark}_row_counts_sf*.json"):
-        scale = float(path.stem.removeprefix(f"{benchmark}_row_counts_sf"))
-        if path == reference_path(benchmark, scale):
+    for path in REFERENCE_DIR.glob(f"{stem}*.json"):
+        scale = float(path.stem.removeprefix(stem))
+        if path == reference_path(benchmark, scale, native=native):
             scales.append(scale)
     return tuple(sorted(scales))
 
 
-def has_reference(benchmark: str, scale_factor: float) -> bool:
-    return any(math.isclose(scale, float(scale_factor), rel_tol=1e-9) for scale in reference_scales(benchmark))
+def has_reference(benchmark: str, scale_factor: float, *, native: bool = False) -> bool:
+    return any(
+        math.isclose(scale, float(scale_factor), rel_tol=1e-9) for scale in reference_scales(benchmark, native=native)
+    )
 
 
-def _scale_match(benchmark: str, scale_factor: float) -> float:
-    for scale in reference_scales(benchmark):
+def _scale_match(benchmark: str, scale_factor: float, *, native: bool = False) -> float:
+    for scale in reference_scales(benchmark, native=native):
         if math.isclose(scale, float(scale_factor), rel_tol=1e-9):
             return scale
-    raise FileNotFoundError(f"No {benchmark} row-count reference is recorded for scale factor {scale_factor}")
+    backend = " native-backend" if native else ""
+    raise FileNotFoundError(f"No {benchmark}{backend} row-count reference is recorded for scale factor {scale_factor}")
 
 
 def _validate_streams(payload: dict[str, Any], name: str) -> None:
@@ -179,6 +190,11 @@ def validate_payload(payload: Any, name: str) -> None:
     if not isinstance(agreement, dict) or agreement.get("result") != "identical":
         raise ValueError(f"{name} provenance agreement must record result 'identical'")
     _validate_streams(payload, name)
+    backend = payload.get("generator_backend")
+    if backend is not None and (backend != NATIVE_REFERENCE_BACKEND or benchmark not in NATIVE_REFERENCE_BENCHMARKS):
+        raise ValueError(f"{name} generator_backend must be {NATIVE_REFERENCE_BACKEND!r} on a native-capable benchmark")
+    if backend is not None and provenance["generator"].get("data_stamp", {}).get("generator_backend") != backend:
+        raise ValueError(f"{name} data stamp must record the generator backend the counts were measured on")
     if benchmark in INTEGRITY_BENCHMARKS:
         identity = provenance["generator"].get("query_generation")
         if not isinstance(identity, dict) or not isinstance(identity.get("query_generation_hash"), str):
@@ -291,15 +307,18 @@ def parse_reference(payload: dict[str, Any], name: str, file_sha256: str | None 
             sample=integrity["sample"],
         ),
         file_sha256=file_sha256,
+        native=payload.get("generator_backend") == NATIVE_REFERENCE_BACKEND,
     )
 
 
-def load_row_count_reference(benchmark: str, scale_factor: float, *, require_current: bool = True) -> RowCountReference:
-    scale = _scale_match(benchmark, scale_factor)
-    path = reference_path(benchmark, scale)
+def load_row_count_reference(
+    benchmark: str, scale_factor: float, *, require_current: bool = True, native: bool = False
+) -> RowCountReference:
+    scale = _scale_match(benchmark, scale_factor, native=native)
+    path = reference_path(benchmark, scale, native=native)
     raw = path.read_bytes()
     reference = parse_reference(json.loads(raw), path.name, hashlib.sha256(raw).hexdigest())
-    if reference.benchmark != benchmark or reference.scale_factor != scale:
+    if reference.benchmark != benchmark or reference.scale_factor != scale or reference.native != native:
         raise ValueError(f"{path.name} must describe {benchmark} at scale factor {scale}")
     if require_current:
         require_current_generation(reference, path.name)
@@ -331,7 +350,8 @@ def _require_current_data_stamp(reference: RowCountReference, name: str) -> None
     if (
         not isinstance(stamp, dict)
         or stamp.get("data_generation_version") != DATA_GENERATION_VERSION
-        or stamp.get("base_constants_hash") != compute_base_constants_hash(reference.benchmark)
+        or stamp.get("base_constants_hash")
+        != compute_base_constants_hash(reference.benchmark, NATIVE_REFERENCE_BACKEND if reference.native else None)
     ):
         raise ValueError(
             f"{name} was generated from data whose data stamp no longer matches the current data generation; "
@@ -340,7 +360,11 @@ def _require_current_data_stamp(reference: RowCountReference, name: str) -> None
 
 
 def write_reference(payload: dict[str, Any]) -> Path:
-    path = reference_path(payload["benchmark"], payload["scale_factor"])
+    path = reference_path(
+        payload["benchmark"],
+        payload["scale_factor"],
+        native=payload.get("generator_backend") == NATIVE_REFERENCE_BACKEND,
+    )
     require_current_generation(parse_reference(payload, path.name), path.name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

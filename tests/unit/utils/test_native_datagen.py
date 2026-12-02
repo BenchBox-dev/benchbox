@@ -73,7 +73,7 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
     with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
         write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("ssb", 1.0, tmp_path)
+        write_native_tables("h2odb", 1.0, tmp_path)
     assert calls == []
 
 

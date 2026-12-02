@@ -138,6 +138,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python "
         "-m pytest tests/integration/test_native_query_generation.py -m slow -n 0'."
     ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Verify native SSB golden hashes, specification row counts and recorded query row counts",
+    ): (
+        "Generates SSB with the pinned benchbox-datagen wheel at SF 0.01 and 0.1, checks per-table SHA-256 hashes, "
+        "specification row counts and the recorded DuckDB row counts, so it has no Make target (the target count is "
+        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra "
+        "native-datagen -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0'."
+    ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the native backend"): (
         "Runs the derived TPC consumers' smoke suites with the native backend bound through tests.native_backend_plugin "
         "against the pinned benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "

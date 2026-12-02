@@ -113,7 +113,7 @@ ROW_COUNT_REFERENCE_SCRIPT_ssb := generate_ssb_row_count_references.py
 row-count-references-regen:
 	@test -n "$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK))" || { echo "usage: make row-count-references-regen BENCHMARK=<tpch|tpcds|ssb> SCALE=<scale factor> WORK_DIR=<durable directory>"; exit 2; }
 	@test -n "$(SCALE)" && test -n "$(WORK_DIR)" || { echo "SCALE and WORK_DIR are required"; exit 2; }
-	uv run -- python _project/scripts/$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK)) --scale-factor $(SCALE) --work-dir $(WORK_DIR)
+	uv run -- python _project/scripts/$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK)) --scale-factor $(SCALE) --work-dir $(WORK_DIR) $(if $(DATAGEN_BACKEND),--datagen-backend $(DATAGEN_BACKEND))
 
 .PHONY: test-local-matrix
 test-local-matrix:
