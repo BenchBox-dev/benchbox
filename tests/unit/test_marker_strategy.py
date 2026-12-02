@@ -278,7 +278,8 @@ def discover_usefulness_violations() -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for path, data in cache.items():
         found.update(find_violations(path, data.tree, analyzer, _REPO_ROOT))
-    for path in sorted(set(_TESTS_ROOT.rglob("*_test.py")) - set(cache)):
+    collectable = set(_TESTS_ROOT.rglob("test_*.py")) | set(_TESTS_ROOT.rglob("*_test.py"))
+    for path in sorted(collectable - set(cache)):
         tree = parse_tree(path)
         if tree is not None:
             found.update(find_violations(path, tree, analyzer, _REPO_ROOT))
