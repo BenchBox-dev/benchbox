@@ -830,14 +830,14 @@ def check_member(
     preflight = [*(preflight_command or DEFAULT_PREFLIGHT_COMMAND), f"BASE={integration_head}"]
     receipt_path = _receipt_path(repo)
     receipt_before = _receipt_stamp(receipt_path)
-    proc = _run(preflight, repo)
+    proc = _run(preflight, repo, timeout=None)
     if proc.returncode != 0:
         raise BatchError(_preflight_refusal(receipt_path, proc, receipt_before))
     proc = _run(["make", "-s", "changelog-check"], repo)
     if proc.returncode != 0:
         raise BatchError(f"changelog check failed: {(proc.stderr or proc.stdout).strip()[-400:]}")
     suite, command = _verification_command(repo, integration_head, tests, changed)
-    v_proc = _run(command, repo)
+    v_proc = _run(command, repo, timeout=None)
     if v_proc.returncode != 0:
         raise BatchError(f"member verification failed: {(v_proc.stderr or v_proc.stdout).strip()[-400:]}")
     trusted = _trusted_develop(repo)

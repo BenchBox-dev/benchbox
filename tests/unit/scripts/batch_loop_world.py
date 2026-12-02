@@ -24,6 +24,7 @@ def load(name: str):
 
 
 bi = load("batch_integration")
+RUN_DEFAULT_TIME_LIMIT = bi._run.__kwdefaults__["timeout"]
 
 MEMBERS = ["zeta", "alpha", "mid"]
 SCOPE = {
@@ -279,6 +280,7 @@ class World:
         self.tmp = tmp_path
         self.tracker = FakeTracker()
         self.calls: list[tuple[list[str], Path]] = []
+        self.time_limits: list[tuple[list[str], int | None]] = []
         self.review_cache: dict[tuple[str, str, str], dict] = {}
         self.review_wrappers: list[str] = []
         self.review_support: list[dict[str, str]] = []
@@ -321,9 +323,10 @@ class World:
         monkeypatch.setattr(bi, "_theseus_launcher", lambda repo: (THESEUS_STUB, {}))
         self.integration: Path | None = None
 
-    def run(self, argv, cwd, **_kwargs):
+    def run(self, argv, cwd, **kwargs):
         argv = list(argv)
         self.calls.append((argv, Path(cwd)))
+        self.time_limits.append((argv, kwargs.get("timeout", RUN_DEFAULT_TIME_LIMIT)))
         if argv[:2] == ["make", "worktree-create"]:
             values = dict(item.split("=", 1) for item in argv[2:])
             subprocess.run(
