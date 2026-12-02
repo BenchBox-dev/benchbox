@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _POLICY_PATH = REPO_ROOT / "tests" / "usefulness_policy.py"
@@ -39,6 +40,11 @@ def _is_test_module(path: str) -> bool:
     )
 
 
+def _is_tests_python(path: str) -> bool:
+    parts = Path(path).parts
+    return len(parts) > 1 and parts[0] == "tests" and parts[-1].endswith(".py")
+
+
 def changed_test_modules(root: Path, merge_base: str) -> list[tuple[str, str | None]]:
     output = _git(root, "diff", "--name-status", "--diff-filter=AMR", "-M", f"{merge_base}...HEAD", "--", "tests")
     modules: list[tuple[str, str | None]] = []
@@ -46,7 +52,7 @@ def changed_test_modules(root: Path, merge_base: str) -> list[tuple[str, str | N
         fields = line.split("\t")
         status, paths = fields[0], fields[1:]
         head_path = paths[-1]
-        if not _is_test_module(head_path):
+        if not _is_tests_python(head_path):
             continue
         base_path = None if status == "A" else paths[0]
         modules.append((head_path, base_path))
@@ -60,24 +66,43 @@ def _parse(source: str) -> ast.Module | None:
         return None
 
 
-def _base_tree(root: Path, merge_base: str, base_path: str | None) -> ast.Module | None:
-    if base_path is None:
-        return None
+def _git_show(root: Path, merge_base: str, relative: str) -> str | None:
     result = subprocess.run(
-        ["git", "show", f"{merge_base}:{base_path}"],
+        ["git", "show", f"{merge_base}:{relative}"],
         cwd=root,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         check=False,
     )
-    return _parse(result.stdout) if result.returncode == 0 else None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _git_exists(root: Path, merge_base: str, relative: str) -> bool:
+    result = subprocess.run(
+        ["git", "cat-file", "-e", f"{merge_base}:{relative}"], cwd=root, capture_output=True, check=False
+    )
+    return result.returncode == 0
+
+
+def _base_analyzer(root: Path, merge_base: str) -> Any:
+    def relative(path: Path) -> str:
+        return path.relative_to(root).as_posix()
+
+    def load_tree(path: Path) -> ast.Module | None:
+        source = _git_show(root, merge_base, relative(path))
+        return _parse(source) if source is not None else None
+
+    def module_exists(path: Path) -> bool:
+        return _git_exists(root, merge_base, relative(path))
+
+    return policy.UsefulnessAnalyzer(root, load_tree, module_exists)
 
 
 def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
     merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
     head_analyzer = policy.UsefulnessAnalyzer(root)
-    base_analyzer = policy.UsefulnessAnalyzer(root)
+    base_analyzer = _base_analyzer(root, merge_base)
     found: list[tuple[str, str]] = []
     for head_path, base_path in changed_test_modules(root, merge_base):
         file = root / head_path
@@ -85,12 +110,12 @@ def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
         if head_tree is None:
             continue
         existing: set[str] = set()
-        base_tree = _base_tree(root, merge_base, base_path)
-        if base_tree is not None and base_path is not None:
-            base_index = base_analyzer.index(root / base_path, base_tree)
+        helper_module = not _is_test_module(head_path)
+        if base_path is not None:
+            base_index = base_analyzer.index(root / base_path)
             if base_index is not None:
-                existing = {name for name, *_ in base_analyzer.iter_tests(base_index, base_tree)}
-        for name, rule in policy.find_violations(file, head_tree, head_analyzer, root):
+                existing = {name for name, *_ in base_analyzer.iter_tests(base_index, base_index.tree, helper_module)}
+        for name, rule in policy.find_violations(file, head_tree, head_analyzer, root, helper_module):
             if name.split("::", 1)[1] not in existing:
                 found.append((name, rule))
     return sorted(found)

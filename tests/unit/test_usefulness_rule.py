@@ -123,7 +123,7 @@ def test_imported_tests_helper_assertion_counts(tmp_path: Path) -> None:
     """
     helpers = """
         def confirm():
-            assert 1 == 1
+            assert 1 + 1 == 2
     """
     assert _violations(tmp_path, source, {"helpers.py": helpers}) == {}
 
@@ -148,7 +148,7 @@ def test_helper_without_assertion_does_not_exempt(tmp_path: Path) -> None:
 
 def test_helper_chain_is_followed_to_depth_four_only(tmp_path: Path) -> None:
     def chain(links: int) -> str:
-        lines = ["def link0():", "    assert 1 == 1", ""]
+        lines = ["def link0():", "    assert 1 + 1 == 2", ""]
         for index in range(1, links + 1):
             lines += [f"def link{index}():", f"    link{index - 1}()", ""]
         lines += ["def test_chain():", f"    link{links}()"]
@@ -274,7 +274,7 @@ def test_inherited_test_methods_are_checked_under_the_subclass(tmp_path: Path) -
                 assert True is not False
 
             def _confirm(self):
-                assert 1 == 1
+                assert 1 + 1 == 2
 
         class Helper:
             def test_not_collected(self):
@@ -292,3 +292,60 @@ def test_inherited_test_methods_are_checked_under_the_subclass(tmp_path: Path) -
         "TestSub::test_mixin_inherited": "S1",
         "TestSub::test_local_inherited": "S1",
     }
+
+
+def test_nested_def_assertion_counts_only_when_called_or_referenced(tmp_path: Path) -> None:
+    source = """
+        def test_never_used():
+            def inner():
+                assert 1 + 1 == 2
+
+        def test_called():
+            def inner():
+                assert 1 + 1 == 2
+            inner()
+
+        def test_passed(monkeypatch):
+            def fake():
+                assert 1 + 1 == 2
+            monkeypatch.setattr("os.getcwd", fake)
+
+        def test_returned_chain():
+            def first():
+                assert 1 + 1 == 2
+            def second():
+                first()
+            callbacks = [second]
+
+        def test_nested_class_unused():
+            class Fake:
+                def run(self):
+                    assert 1 + 1 == 2
+
+        def test_nested_class_used():
+            class Fake:
+                def run(self):
+                    assert 1 + 1 == 2
+            Fake().run()
+
+        def test_lambda_callback(monkeypatch):
+            monkeypatch.setattr("os.getcwd", lambda: check_now())
+
+        def test_dead_lambda():
+            lambda: check_now()
+    """
+    assert _violations(tmp_path, source) == {
+        "test_never_used": "S1",
+        "test_nested_class_unused": "S1",
+        "test_dead_lambda": "S1",
+    }
+
+
+def test_tautology_in_an_unused_nested_def_is_ignored(tmp_path: Path) -> None:
+    source = """
+        def test_real():
+            def inner():
+                assert True
+            assert 1 + 1 == 2
+    """
+    assert _violations(tmp_path, source) == {}

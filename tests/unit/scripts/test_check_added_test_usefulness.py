@@ -139,3 +139,95 @@ def test_main_exits_zero_when_nothing_added_is_flagged(repo: Path, capsys: pytes
 
     assert checker.main(["--base-ref", "base", "--root", str(repo)]) == 0
     assert "No added test" in capsys.readouterr().out
+
+
+def test_test_added_to_an_imported_mixin_is_flagged(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/mixins.py",
+        """
+        class SharedMixin:
+            def test_existing(self):
+                pass
+        """,
+    )
+    _write(
+        repo,
+        "tests/unit/test_uses_mixin.py",
+        """
+        from tests.mixins import SharedMixin
+
+        class TestUses(SharedMixin):
+            def test_own(self):
+                assert 1 + 1 == 2
+        """,
+    )
+    _commit(repo, "mixin base")
+    _git(repo, "branch", "-f", "base")
+    _write(
+        repo,
+        "tests/mixins.py",
+        """
+        class SharedMixin:
+            def test_existing(self):
+                pass
+
+            def test_added(self):
+                pass
+        """,
+    )
+    _commit(repo, "add to mixin")
+
+    assert _flagged(repo) == ["tests/mixins.py::SharedMixin::test_added:S1"]
+
+
+def test_imported_base_is_read_at_the_merge_base_not_the_working_tree(repo: Path) -> None:
+    _write(repo, "tests/mixins.py", "class SharedMixin:\n    def test_inherited(self):\n        pass\n")
+    _write(
+        repo,
+        "tests/unit/test_uses_mixin.py",
+        "from tests.mixins import SharedMixin\n\n\nclass TestUses(SharedMixin):\n    pass\n",
+    )
+    _commit(repo, "mixin base")
+    _git(repo, "branch", "-f", "base")
+    _write(
+        repo,
+        "tests/mixins.py",
+        "class SharedMixin:\n    def test_inherited(self):\n        pass\n\n    def test_new(self):\n        pass\n",
+    )
+    _write(
+        repo,
+        "tests/unit/test_uses_mixin.py",
+        "from tests.mixins import SharedMixin\n\n\nclass TestUses(SharedMixin):\n    def test_other(self):\n        assert 1 + 1 == 2\n",
+    )
+    _commit(repo, "extend mixin and subclass")
+
+    flagged = _flagged(repo)
+
+    assert "tests/unit/test_uses_mixin.py::TestUses::test_new:S1" in flagged
+    assert "tests/unit/test_uses_mixin.py::TestUses::test_inherited:S1" not in flagged
+
+
+def test_unchanged_helper_module_methods_are_not_flagged(repo: Path) -> None:
+    _write(repo, "tests/helpers.py", "class Mixin:\n    def test_old(self):\n        pass\n")
+    _commit(repo, "helpers")
+    _git(repo, "branch", "-f", "base")
+    _write(
+        repo,
+        "tests/helpers.py",
+        "class Mixin:\n    def test_old(self):\n        pass\n\n    def helper(self):\n        return 1\n",
+    )
+    _commit(repo, "touch helpers")
+
+    assert _flagged(repo) == []
+
+
+def test_helper_module_ignores_module_level_functions_and_flags_added_class_tests(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/helpers.py",
+        "def test_loose():\n    pass\n\n\nclass Mixin:\n    def test_added(self):\n        assert 1 + 1 == 2\n\n    def test_bad(self):\n        pass\n",
+    )
+    _commit(repo, "helpers")
+
+    assert _flagged(repo) == ["tests/helpers.py::Mixin::test_bad:S1"]

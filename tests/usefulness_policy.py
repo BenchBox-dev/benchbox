@@ -75,6 +75,7 @@ def _raises_assertion_error(node: ast.Raise) -> bool:
 class _ModuleIndex:
     def __init__(self, path: Path, tree: ast.Module) -> None:
         self.path = path
+        self.tree = tree
         self.functions: dict[str, FunctionNode] = {}
         self.classes: dict[str, ast.ClassDef] = {}
         self.imports: dict[str, tuple[Path, str]] = {}
@@ -104,14 +105,51 @@ class _ModuleIndex:
         return None
 
 
+_NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def _scope_nodes(body: list[ast.stmt]) -> list[ast.AST]:
+    collected: list[ast.AST] = []
+    pending_scopes: list[list[ast.stmt]] = [body]
+    deferred: list[ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef] = []
+    loaded: set[str] = set()
+    included: set[int] = set()
+    while pending_scopes:
+        stack: list[ast.AST] = [*reversed(pending_scopes.pop())]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, _NESTED_SCOPES):
+                deferred.append(node)
+                continue
+            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Lambda):
+                continue
+            collected.append(node)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                loaded.add(node.id)
+            stack.extend(reversed(list(ast.iter_child_nodes(node))))
+        for nested in deferred:
+            if nested.name in loaded and id(nested) not in included:
+                included.add(id(nested))
+                pending_scopes.append(nested.body)
+                if isinstance(nested, ast.ClassDef):
+                    for member in nested.body:
+                        if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(member) not in included:
+                            included.add(id(member))
+                            pending_scopes.append(member.body)
+    return collected
+
+
 ClassRef = tuple[_ModuleIndex, ast.ClassDef]
 TestNode = tuple[str, FunctionNode, _ModuleIndex, ClassRef | None]
 
 
 class UsefulnessAnalyzer:
-    def __init__(self, root: Path, load_tree: TreeLoader = parse_tree) -> None:
+    def __init__(
+        self, root: Path, load_tree: TreeLoader = parse_tree, module_exists: Callable[[Path], bool] = Path.is_file
+    ) -> None:
         self.root = root
         self._load_tree = load_tree
+        self._module_exists = module_exists
         self._indexes: dict[Path, _ModuleIndex | None] = {}
         self._memo: dict[tuple[Path, tuple[Path, str] | None, str, int, int], bool] = {}
 
@@ -124,7 +162,7 @@ class UsefulnessAnalyzer:
     def _resolve_module(self, base: Path) -> Path | None:
         candidate = base if base.is_absolute() else self.root / base
         for path in (candidate.with_suffix(".py"), candidate / "__init__.py"):
-            if path.is_file():
+            if self._module_exists(path):
                 return path
         return None
 
@@ -193,9 +231,12 @@ class UsefulnessAnalyzer:
         for owner, function in self._inherited_tests(ref, taken, {(index.path, class_node.name)}):
             yield f"{prefix}::{function.name}", function, owner, receiver
 
-    def iter_tests(self, index: _ModuleIndex, tree: ast.Module) -> Iterator[TestNode]:
+    def iter_tests(self, index: _ModuleIndex, tree: ast.Module, helper_module: bool = False) -> Iterator[TestNode]:
         for node in tree.body:
-            if is_test_function(node):
+            if helper_module:
+                if isinstance(node, ast.ClassDef):
+                    yield from self._class_tests((index, node), node.name)
+            elif is_test_function(node):
                 yield node.name, node, index, None
             elif is_test_class(node):
                 yield from self._class_tests((index, node), node.name)
@@ -235,7 +276,7 @@ class UsefulnessAnalyzer:
             return self._memo[key]
         result = False
         calls: list[ast.Call] = []
-        for child in (descendant for statement in node.body for descendant in ast.walk(statement)):
+        for child in _scope_nodes(node.body):
             if isinstance(child, ast.Assert) or (isinstance(child, ast.Raise) and _raises_assertion_error(child)):
                 result = True
                 break
@@ -357,7 +398,7 @@ def _only_binding_is_constructor(node: FunctionNode, name: str, cls: ast.expr | 
 
 
 def is_tautological(node: FunctionNode) -> bool:
-    asserts = [child.test for child in ast.walk(node) if isinstance(child, ast.Assert)]
+    asserts = [child.test for child in _scope_nodes(node.body) if isinstance(child, ast.Assert)]
     if not asserts:
         return False
     if any(_strict_tautology(test) for test in asserts):
@@ -366,13 +407,15 @@ def is_tautological(node: FunctionNode) -> bool:
     return all(subject is not None and _only_binding_is_constructor(node, *subject) for subject in subjects)
 
 
-def find_violations(path: Path, tree: ast.Module, analyzer: UsefulnessAnalyzer, root: Path) -> list[tuple[str, str]]:
+def find_violations(
+    path: Path, tree: ast.Module, analyzer: UsefulnessAnalyzer, root: Path, helper_module: bool = False
+) -> list[tuple[str, str]]:
     index = analyzer.index(path, tree)
     if index is None:
         return []
     relative = path.relative_to(root).as_posix()
     found: list[tuple[str, str]] = []
-    for qualname, node, owner, receiver in analyzer.iter_tests(index, tree):
+    for qualname, node, owner, receiver in analyzer.iter_tests(index, tree, helper_module):
         name = f"{relative}::{qualname}"
         if not analyzer.has_assertion(owner, node, receiver):
             found.append((name, RULE_ASSERTION_FREE))
