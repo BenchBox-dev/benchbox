@@ -36005,6 +36005,15 @@
       "status": "dropped",
       "title": "Fast-tier duration gate: replace the CPU-calibration normalizer, rescale the baseline, and charge only a PR's own new tests"
     },
+    "fast-gate-added-test-extensions-report-only": {
+      "claim": null,
+      "needs": [
+        "fast-gate-charge-pr-own-tests"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Report shared-test slowdowns and slow-marker escapes per pull request, and guard selection shadow mode"
+    },
     "fast-gate-charge-pr-own-tests": {
       "claim": null,
       "needs": [],
