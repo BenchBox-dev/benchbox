@@ -30983,6 +30983,16 @@
       "status": "done",
       "title": "Revise the datagen ADR to make a BenchBox-owned Rust generation library the target, and rebuild the datagen item set around it"
     },
+    "datagen-bb-legacy-only-options-native": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-legacy-only-options",
+        "datagen-p3-synthetic-cutover"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Accept tpch_skew presets, vector_search dimensions and TSBS options on the native backend"
+    },
     "datagen-bb-nyctaxi-flightdata-native": {
       "claim": null,
       "needs": [
