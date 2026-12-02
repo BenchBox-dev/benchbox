@@ -480,12 +480,17 @@ class TestQuestDBAdapter:
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(4)
-        server.settimeout(1)
+        server.settimeout(0.05)
+        stop = threading.Event()
 
         def _serve():
             while True:
                 try:
                     conn, _ = server.accept()
+                except TimeoutError:
+                    if stop.is_set():
+                        return
+                    continue
                 except OSError:
                     return
                 connections.append(1)
@@ -515,6 +520,7 @@ class TestQuestDBAdapter:
                 try:
                     return adapter.load_data(benchmark, Mock(), tmp_path), connections, received
                 finally:
+                    stop.set()
                     server.close()
                     thread.join(timeout=10)
         finally:
