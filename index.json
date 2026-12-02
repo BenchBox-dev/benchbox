@@ -57126,7 +57126,9 @@
     },
     "tpcdi-controls-empty-query-and-all-zero-validator-20261121": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-subscale-test-scales-20261201"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Results checks accept an always-empty query and an all-zero validator (found in the TPC-DI review)"
