@@ -55475,7 +55475,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Block assertion-free and tautological tests with a shrinking allowlist"
+      "title": "Block assertion-free and tautological tests among the test functions a pull request adds"
     },
     "testing-approach-correctness-gates": {
       "claim": null,
