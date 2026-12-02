@@ -3,6 +3,7 @@
     "On a code PR that does not touch the baseline, the three jobs do not start and tooling passes",
     "On a baseline refresh PR, collect-fast-tier-ids and reproduce-fast-baseline run and tooling fails if reproduce fails (scripts/ci_unit_result.py unit test plus the next refresh PR's run ID)",
     "The fast-baseline-changed output is produced by a step that runs before any PR-head script in ci-paths",
+    "Churn check: over 10 PR runs after merge versus the 16 sampled before (runs 46802555777..46896056848), jobs started per run and summed runner-seconds of the three baseline jobs are reported with run IDs; expected about 3 fewer jobs per PR that does not touch the baseline",
     "PR merged with benchbox-review and benchbox-oracle success"
   ],
   "context": "Superseding note 2026-12-02 (after the sequence review): the item description is authoritative. quality/fast-duration-ceiling.json may be lowered only by fast-tier-reallocate-phase1-slow-to-medium (by the removed seconds) and set only by fast-tier-ceiling-reset-schema2; it is never raised without the owner. Static source rules (the added-test usefulness lint step and the per-test slow/resource_heavy decorator guard) block on merge; their evidence is a look-back check over recent develop history instead of a report-only period. Earlier notes about a re-measure step, a collection-time normalizer or collection delta (F6, withdrawn), phase 2 (dropped), a required filled exemption registry, or a whole-tree usefulness allowlist are superseded.\n\n2026-12-02: the need on fast-gate-charge-pr-own-tests existed only to avoid ci.yml rebases; the hunks differ, so it is removed and the PR rebases on whichever lands first.",
@@ -63,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6f2f7951d7064fd1b51306a6979f33f3",
+      "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46",
+      "at": "2026-12-02T17:07:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b72264143d3740a6b45b897bb3b06e0b",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
     }
   ]
