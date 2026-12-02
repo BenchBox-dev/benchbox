@@ -298,7 +298,9 @@ def _apply_row_count_oracle(
             evidence["failed"] += 1
         else:
             evidence["skipped"] += 1
-        if status == "SKIPPED" and row_count_skip_is_documented(row_count_validation):
+        if status == "SKIPPED" and row_count_skip_is_documented(
+            row_count_validation, maintenance=row.get("test_type") == "maintenance"
+        ):
             evidence["documented_skips"] = evidence.get("documented_skips", 0) + 1
         row["row_count_validation"] = row_count_validation
 

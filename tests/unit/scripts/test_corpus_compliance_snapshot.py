@@ -219,6 +219,34 @@ def test_throughput_at_size_is_not_scored_for_failed_streams() -> None:
     assert corpus_score.throughput_at_size(bad) is None
 
 
+def test_removing_a_ranked_cohorts_reference_fails_the_check(recorded, computed, monkeypatch) -> None:
+    entry = next(
+        entry
+        for entry in computed.values()
+        if entry["identity"]
+        and entry["identity"]["benchmark"] in script.REFERENCE_BENCHMARKS
+        and corpus_rule.row_count_reference_exists(entry["identity"]["benchmark"], entry["identity"]["scale_factor"])
+        and any(rank["rank"] is not None for rank in (entry["rule"].get("ranks") or {}).values())
+    )
+    identity = entry["identity"]
+    cohort = next(rank["cohort"] for rank in entry["rule"]["ranks"].values() if rank["rank"] is not None)
+    data = copy.deepcopy(dict(corpus_rule.load_data()))
+    data["row_count_reference_scales"][identity["benchmark"]] = [
+        scale
+        for scale in data["row_count_reference_scales"][identity["benchmark"]]
+        if scale != identity["scale_factor"]
+    ]
+    monkeypatch.setattr(corpus_rule, "load_data", lambda *args, **kwargs: data)
+
+    assert any(
+        "no row-count reference" in problem and cohort in problem for problem in script.compare(recorded, computed)
+    )
+
+
+def test_all_ranked_reference_cohorts_have_references(computed) -> None:
+    assert script.unreferenced_ranked_cohorts(computed) == []
+
+
 def test_committed_identity_medians_match_the_snapshot(recorded_medians, computed_medians) -> None:
     assert recorded_medians["today"]
     assert script.compare_identity_medians(recorded_medians, computed_medians) == []

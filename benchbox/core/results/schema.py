@@ -20,7 +20,11 @@ from benchbox.core.results.environment import (
     build_host_load_block,
     build_platform_metadata_payload,
 )
-from benchbox.core.results.execution_variant import execution_engine_payload, gateway_payload
+from benchbox.core.results.execution_variant import (
+    execution_engine_payload,
+    gateway_payload,
+    strip_dataframe_display_suffix,
+)
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
 from benchbox.core.results.platform_options import sanitize_platform_options
@@ -37,12 +41,19 @@ from benchbox.core.results.query_execution import (
 )
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import DEFAULT_PLAN_MAX_DEPTH, QueryPlanDAG
+from benchbox.core.results.query_status import (
+    QUALIFICATION_PASSED_STATUS,
+    VALIDATION_BLOCK_KEYS,
+    qualification_receipt_problems,
+    qualification_status,
+)
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
     RUNTIME_SCHEMA_POLICY,
     result_schema_version_value,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
@@ -255,12 +266,28 @@ def _validate_stream_check_fields(payload: Mapping[str, Any], version: Any, quer
     validation = payload.get("validation")
     if validation is None:
         return
-    if not isinstance(validation, Mapping) or set(validation) != {"stream_checks"}:
-        raise SchemaV2ValidationError("validation must hold exactly stream_checks")
-    try:
-        normalize_stream_checks(validation["stream_checks"])
-    except QueryExecutionContractError as exc:
-        raise SchemaV2ValidationError(f"validation.stream_checks is invalid: {exc}") from exc
+    if not isinstance(validation, Mapping) or not validation or set(validation) - VALIDATION_BLOCK_KEYS:
+        raise SchemaV2ValidationError(f"validation must hold only {sorted(VALIDATION_BLOCK_KEYS)}")
+    if "stream_checks" in validation:
+        try:
+            normalize_stream_checks(validation["stream_checks"])
+        except QueryExecutionContractError as exc:
+            raise SchemaV2ValidationError(f"validation.stream_checks is invalid: {exc}") from exc
+    if "qualification" in validation:
+        if not supports_qualification_receipt(version):
+            raise SchemaV2ValidationError("validation.qualification requires schema version 2.8 or later")
+        run = payload.get("run") if isinstance(payload.get("run"), Mapping) else {}
+        benchmark = payload.get("benchmark") if isinstance(payload.get("benchmark"), Mapping) else {}
+        platform = payload.get("platform") if isinstance(payload.get("platform"), Mapping) else {}
+        problems = qualification_receipt_problems(
+            validation["qualification"],
+            benchmark_id=benchmark.get("id"),
+            run_id=run.get("id"),
+            run_timestamp=run.get("timestamp"),
+            platform=platform.get("name"),
+        )
+        if problems:
+            raise SchemaV2ValidationError(problems[0])
 
 
 def _validate_timing_fields(payload: Mapping[str, Any], version: Any, run: Mapping[str, Any]) -> None:
@@ -661,7 +688,7 @@ def _build_platform_section(
     *,
     sanitize_platform_secrets: bool = True,
 ) -> dict[str, Any]:
-    platform_name = str(result.platform).replace(" (DataFrame)", "")
+    platform_name = strip_dataframe_display_suffix(result.platform)
     platform: dict[str, Any] = {"name": platform_name}
     config: dict[str, Any] = {}
 
@@ -888,8 +915,12 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
 def _add_validation_section(payload: dict[str, Any], result: BenchmarkResults) -> None:
     details = getattr(result, "validation_details", None)
     stream_checks = details.get("stream_checks") if isinstance(details, Mapping) else None
+    section: dict[str, Any] = {}
     if isinstance(stream_checks, Mapping):
-        payload["validation"] = {"stream_checks": normalize_stream_checks(stream_checks)}
+        section["stream_checks"] = normalize_stream_checks(stream_checks)
+    section.update(_qualification_block(result))
+    if section:
+        payload["validation"] = section
 
 
 _EXEC_CTX_PASSTHROUGH = [
@@ -1827,12 +1858,19 @@ def recorded_compliance_class(
     recorded = RECORDED_COMPLIANCE_CLASS_BY_RULE_CLASS.get(outcome.class_name)
     if recorded == OFFICIAL_COMPLIANCE_CLASS and not (
         requested_class == OFFICIAL_COMPLIANCE_CLASS
-        and str(validation_status or "").strip().lower() == "passed"
+        and str(validation_status or "").strip().lower() in {"passed", "no_reference"}
         and not facts.validation_failed
+        and not facts.public_validation_refused
         and outcome.held_reason is None
     ):
         return None
     return recorded
+
+
+def _qualification_block(result: BenchmarkResults) -> dict[str, Any]:
+    details = getattr(result, "validation_details", None)
+    receipt = details.get("qualification") if isinstance(details, Mapping) else None
+    return {"qualification": receipt} if isinstance(receipt, Mapping) else {}
 
 
 def _recorded_compliance_class(
@@ -1840,6 +1878,7 @@ def _recorded_compliance_class(
 ) -> str | None:
     gateway = platform_info_gateway(getattr(result, "platform_info", None))
     validation = str(getattr(result, "validation_status", None) or "").strip().lower()
+    receipt_block = _qualification_block(result)
     facts = corpus_rule.facts_from_result(
         {
             "benchmark": {"id": result.benchmark_id, "scale_factor": result.scale_factor},
@@ -1847,12 +1886,16 @@ def _recorded_compliance_class(
             "phases": phases_block,
             "queries": queries,
             "summary": {"validation": validation or None},
+            "validation": receipt_block,
         }
     )
+    requested_class = result_compliance_class(result)
+    if qualification_status(receipt_block) != QUALIFICATION_PASSED_STATUS:
+        requested_class = None
     return recorded_compliance_class(
         corpus_rule.derive_outcome(facts),
         facts,
-        requested_class=result_compliance_class(result),
+        requested_class=requested_class,
         validation_status=validation,
     )
 

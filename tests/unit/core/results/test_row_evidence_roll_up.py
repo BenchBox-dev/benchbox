@@ -7,7 +7,12 @@ import pytest
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_normalizer import normalize_query_result
-from benchbox.core.results.query_status import has_failed_query_validation, row_counts_checked, row_evidence_roll_up
+from benchbox.core.results.query_status import (
+    has_failed_query_validation,
+    maintenance_row_count_validation,
+    row_counts_checked,
+    row_evidence_roll_up,
+)
 from benchbox.core.results.schema import build_result_payload
 from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
@@ -17,7 +22,7 @@ ROW_KINDS = ("PASSED", "SKIPPED_DOCUMENTED", "SKIPPED_UNDOCUMENTED", "UNVALIDATE
 RUN_TYPES = ("measurement", "warmup")
 
 
-def _query(index: int, kind: str, run_type: str) -> dict:
+def _query(index: int, kind: str, run_type: str, test_type: str = "power") -> dict:
     evidence: dict = {"expected": 4 if kind == "PASSED" else None, "actual": 4}
     if kind == "PASSED":
         evidence["status"] = "PASSED"
@@ -33,6 +38,7 @@ def _query(index: int, kind: str, run_type: str) -> dict:
         "query_id": str(index),
         "status": "SUCCESS",
         "run_type": run_type,
+        "test_type": test_type,
         "iteration": 0 if run_type == "warmup" else 1,
         "execution_time_seconds": 0.5,
         "rows_returned": 4,
@@ -45,15 +51,13 @@ def _mixes(count: int) -> list[list[tuple[str, str]]]:
     return [[(rng.choice(ROW_KINDS), rng.choice(RUN_TYPES)) for _ in range(rng.randint(1, 6))] for _ in range(count)]
 
 
-def _write(mix: list[tuple[str, str]], scale_factor: float):
+def _write(mix: list[tuple[str, str] | tuple[str, str, str]], scale_factor: float):
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=scale_factor),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
     builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
-    builder.add_query_results(
-        [normalize_query_result(_query(index, kind, run_type)) for index, (kind, run_type) in enumerate(mix, 1)]
-    )
+    builder.add_query_results([normalize_query_result(_query(index, *row)) for index, row in enumerate(mix, 1)])
     return builder.build()
 
 
@@ -89,6 +93,19 @@ def test_a_warmup_without_evidence_does_not_invalidate_checked_measurements():
 
     assert payload["summary"]["validation"] == "passed"
     assert _accepts(payload, "passed")
+
+
+def test_maintenance_rows_do_not_require_counts_but_failed_evidence_still_refuses_the_run():
+    def payload_with_maintenance(kind: str) -> dict:
+        return build_result_payload(_write([("PASSED", "measurement"), (kind, "measurement", "maintenance")], 1.0))
+
+    missing = payload_with_maintenance("MISSING")
+    assert missing["summary"]["validation"] == "passed"
+    assert _accepts(missing, "passed")
+
+    failed = payload_with_maintenance("FAILED")
+    assert failed["summary"]["validation"] == "failed"
+    assert not _accepts(failed, "passed")
 
 
 def test_failed_evidence_on_a_metadata_row_cannot_be_hidden_from_validation():
@@ -133,6 +150,33 @@ def test_failed_queries_without_failed_evidence_keep_partial():
     assert row_evidence_roll_up(rows, reference_exists=True, failed_queries=1)[0] == "PARTIAL"
 
 
+def _maintenance_row(function: str, rows: int) -> dict:
+    return {
+        "query_id": function,
+        "status": "SUCCESS",
+        "run_type": "measurement",
+        "iteration": 1,
+        "execution_time_seconds": 0.5,
+        "rows_returned": rows,
+        "test_type": "maintenance",
+        "row_count_validation": maintenance_row_count_validation(rows),
+    }
+
+
+def test_maintenance_rows_with_their_not_applicable_record_keep_the_run_passed():
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="TPC-DS", scale_factor=1.0),
+        platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
+    )
+    builder.set_system_profile({"cpu_model": "Test CPU", "cpu_vendor": "Test vendor"})
+    rows = [_query(1, "PASSED", "measurement"), _maintenance_row("DF_SS", 157), _maintenance_row("LF_SS", 144)]
+    builder.add_query_results([normalize_query_result(row) for row in rows])
+    payload = build_result_payload(builder.build())
+
+    assert payload["summary"]["validation"] == "passed"
+    assert _accepts(payload, "passed")
+
+
 def _maintenance(operation: str, status: str = "SUCCESS") -> dict:
     return {
         "query_id": operation,
@@ -163,6 +207,17 @@ def test_a_tpch_shaped_bundle_with_maintenance_rows_records_passed():
     payload = build_result_payload(builder.build())
 
     assert payload["summary"]["validation"] == "passed"
+
+
+@pytest.mark.parametrize(("test_type", "expected"), [("maintenance", "PASSED"), ("power", "NOT_VALIDATED")])
+def test_the_not_applicable_reason_documents_a_skip_only_on_a_maintenance_row(test_type, expected):
+    skipped = {
+        **_query(2, "PASSED", "measurement", test_type),
+        "row_count_validation": maintenance_row_count_validation(4),
+    }
+    rows = [_query(1, "PASSED", "measurement"), skipped]
+
+    assert row_evidence_roll_up(rows, reference_exists=True)[0] == expected
 
 
 def test_a_failed_maintenance_row_still_fails_the_roll_up():

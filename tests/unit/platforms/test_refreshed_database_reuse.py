@@ -97,7 +97,7 @@ def test_database_refreshed_by_rf1_and_rf2_is_not_reused(pristine_database, refr
 
     assert adapter.database_was_reused is False
     assert not path.exists()
-    assert "modified by TPC-H refresh functions" in caplog.text
+    assert "modified by refresh functions or data maintenance" in caplog.text
 
 
 def test_database_refreshed_by_rf1_alone_is_not_reused(pristine_database, refresh_update_set, output_root):

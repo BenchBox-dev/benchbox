@@ -135,7 +135,7 @@ DIALECT_CALL_SITES = [
         "calls": [],
     },
     {
-        "file": "benchbox/core/tpcds/qualification/runner.py",
+        "file": "benchbox/core/tpcds/qualification/library.py",
         "role": "qualification calls omit dialect, so the netezza default applies",
         "anchors": [],
         "calls": [{"callee": "dsqgen.generate_with_parameters", "dialect_keyword": False}],
@@ -741,7 +741,7 @@ def capture_explicit(workers: Workers, corpus_dir: Path) -> dict[str, Any]:
             "file_stem": EXPLICIT_STEM,
             "mechanism": EXPLICIT_MECHANISM,
             "qualification": {
-                "caller": "benchbox/core/tpcds/qualification/runner.py prepare",
+                "caller": "benchbox/core/tpcds/qualification/library.py render_statements",
                 "parameters_file": str(QUALIFICATION_VALUES.relative_to(REPO_ROOT)),
                 "parameters_sha256": sha256_file(QUALIFICATION_VALUES),
                 "scale_factor": QUALIFICATION_SCALE,

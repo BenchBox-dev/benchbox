@@ -32,6 +32,7 @@ from _project.scripts.explorer_pipeline.models import (
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
+from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.validation.bundle import discover_bundles
 
@@ -543,8 +544,29 @@ def identity_median_differences(medians: IdentityMedians) -> list[str]:
     return ["/".join(map(str, key)) for key in sorted(today.keys() | rule.keys()) if today.get(key) != rule.get(key)]
 
 
+def unreferenced_ranked_cohorts(snapshot: Snapshot) -> list[str]:
+    cohorts: set[str] = set()
+    for entry in snapshot.values():
+        identity = entry["identity"]
+        if identity is None or identity["benchmark"] not in REFERENCE_BENCHMARKS:
+            continue
+        if corpus_rule.row_count_reference_exists(identity["benchmark"], identity["scale_factor"]):
+            continue
+        for rank in (entry["rule"].get("ranks") or {}).values():
+            if rank["rank"] is not None:
+                cohorts.add(rank["cohort"])
+    return sorted(cohorts)
+
+
 def compare(recorded: Snapshot, computed: Snapshot) -> list[str]:
     problems: list[str] = []
+    unreferenced = unreferenced_ranked_cohorts(computed)
+    if unreferenced:
+        problems.append(
+            f"{len(unreferenced)} ranked cohort(s) have no row-count reference. Add the reference through its "
+            f"generator and regenerate the rule data (uv run -- python scripts/generate_corpus_rule_data.py --write): "
+            f"{unreferenced}"
+        )
     for section in ("identity", "today", "rule"):
         changed = sorted(
             name for name in recorded.keys() & computed.keys() if recorded[name][section] != computed[name][section]

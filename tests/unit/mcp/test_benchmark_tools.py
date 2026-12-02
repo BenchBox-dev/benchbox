@@ -796,7 +796,7 @@ class TestBenchmarkResultExportPath:
     def test_export_and_build_payload_uses_injected_results_dir(self, tmp_path: Path):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         execution_id = "mcp_test_001"
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
@@ -822,7 +822,7 @@ class TestBenchmarkResultExportPath:
     def test_export_honours_the_requested_anonymization(self, tmp_path: Path, anonymize: bool):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
 
