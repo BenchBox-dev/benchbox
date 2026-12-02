@@ -48381,15 +48381,10 @@
       "title": "Remove deprecated `make worktree-add` and consolidate to pool-only paths"
     },
     "removed-option-static-guard": {
-      "claim": {
-        "expires_at": "2026-12-03T10:25:26Z",
-        "generation": "332d8b6920f64ca8ac4db31db1d4c6d7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Remove leftover removed-option spellings and guard against them"
     },
     "removed-options-from-config-silently-ignored-20261124": {
