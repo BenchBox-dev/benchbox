@@ -30907,6 +30907,15 @@
       "status": "done",
       "title": "Route BenchBox TPC-DS sub-scale data and TPC-H refresh sets through benchbox-datagen, with TPC-DS and pin-bump parity CI"
     },
+    "datagen-bb-tpcdi-native-switch": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-tpcdi-digen-port"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Generate TPC-DI data with benchbox-datagen by default and remove the Java requirement"
+    },
     "datagen-bb-tpcds-refresh-wiring": {
       "claim": null,
       "needs": [
