@@ -9,7 +9,7 @@ from benchbox.core.ssb.generator import SSBDataGenerator
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 LEGACY_TABLE_SHA256 = {
