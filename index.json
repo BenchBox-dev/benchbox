@@ -57776,12 +57776,17 @@
       "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled SF3 DIGen data, with a full source-side answer key"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T13:07:13Z",
+        "generation": "b1aac5b08df741d080e56d326987102d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
+      },
       "needs": [
         "tpcdi-metric-and-result-block-20261121"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcds-below-floor-error-type-and-wording-20261120": {
