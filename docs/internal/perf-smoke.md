@@ -10,10 +10,22 @@ benchmark DuckDB itself.
 ## How it works
 
 1. CI runs `benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases power`.
-2. CI calls `benchbox compare` against the checked-in baseline at
-   `_project/baselines/perf_smoke_duckdb_tpch_001.json` with
+2. CI reads the runner's CPU model from the result it just recorded
+   (`environment.cpu_model`, lower-cased, whitespace collapsed) and picks the
+   checked-in baseline for that model: `_project/baselines/perf_smoke_duckdb_tpch_001/<cpu-slug>.json`,
+   where the slug is the model name with every run of non-alphanumerics replaced by `-`
+   (for example `amd-epyc-7763-64-core-processor.json`).
+3. With a baseline, CI calls `benchbox compare` against it with
    `--fail-on-regression 10% --min-regression-delta 5ms --min-aggregate-regression-delta 31ms`.
-3. Result JSON (baseline + current) is uploaded as a 14-day artifact.
+   Without one, the step writes a **neutral** verdict with the reason to the step summary
+   (and a `::notice::`), runs no comparison and exits 0. A model never falls back to
+   another model's baseline or to a pooled one.
+4. Result JSON (baselines + current) is uploaded as a 14-day artifact.
+
+**Current state:** no per-model baseline is committed yet, so every night is
+neutral until the first rebuild below. Baselines may only be built from nights on `develop` after
+the DuckDB timer fix (#4591, merged 2026-12-01); earlier nights on the EPYC 7763 carry the
+regression (#4212).
 
 The gate runs in the nightly T3 perf domain of `.github/workflows/nightly-v2.yml`.
 The pull-request job on the retired `release` branch no longer exists.
@@ -29,7 +41,7 @@ regressed only when it is more than 10% slower **and** more than 5 ms
 slower than the baseline. Totals and other aggregates count as regressed
 only when they are more than 10% slower **and** more than 31 ms slower.
 
-The per-query floor comes from the five `t3-perf-result` artifacts of nightly runs
+The initial per-query floor comes from the five `t3-perf-result` artifacts of nightly runs
 43254687916, 43453477982, 43604460150, 43726725879 and 43916000915 (2026-11-12 to
 2026-11-16), all recorded with `run.timing_method` 2. `benchbox compare`
 judges each query by its last recorded execution, so the spread is measured
@@ -40,46 +52,41 @@ floor is the flat 5 ms. Recompute it from fresh artifacts whenever the baseline 
 
 The aggregate floor uses the same 1.25 rule on the totals of those five runs:
 261.1 to 285.7 ms, a spread of 24.6 ms, so the floor is 1.25 times 24.6 rounded
-up to a whole millisecond: 31 ms. The baseline total is 270 ms (the pooled
-median, below), so every source night passes (the highest was 286 ms) and a
-night fails only above about 301 ms, 11% over the median baseline.
+up to a whole millisecond: 31 ms.
 
-## Refreshing the baseline
+## Refreshing the baselines
 
-The baseline is rebuilt from several CI runs, never from one run. A single
-run carries its own noise, so copying it over the baseline only moves the
-noise problem. The checked-in file is the per-query median of retained
-`t3-perf-result` artifacts from scheduled nightly runs on `develop`, or the per-query
-median over the pooled results when no CPU model has enough of them (see below).
-
-Every source must record the same `run.timing_method`; the builder refuses
-results that mix methods or record none, and writes that method into the
-baseline's `run` block. `benchbox compare` refuses to compare results of
-different timing methods, so refresh the baseline whenever the timing method
-of the nightly result changes.
+Each CPU model has its own baseline, rebuilt from several CI runs, never
+from one run. A single run carries its own noise, so copying it over a
+baseline only moves the noise problem. A baseline file is the per-query
+median of at least five retained `t3-perf-result` artifacts from scheduled
+nightly runs on `develop` that ran on that CPU model. Next to it,
+`<cpu-slug>.sources.json` records the source runs, their totals, the
+`timing_method`, the `--since` cut-off and the model's own regression floor.
 
 Hosted runners come from several CPU models, and a night's total time can
-differ by up to 25% between them (in the first refresh: EPYC 9V74 about
-440 ms, Xeon 520 to 535 ms, EPYC 7763 540 to 590 ms). A baseline from a
-mixed pool fails the nights that land on the slower hardware, so the
-builder uses only the results from the slowest CPU model that has at least
-five of them. A slower or equal night then compares cleanly, and a faster
-night cannot fail. When no CPU model has five results, the builder falls
-back to the per-query median over at least five results of any CPU model,
-the same aggregation applied to a pool of classes. That baseline is not
-built from the slowest hardware, so a night on the slowest model can sit a
-few percent above it; the 10% threshold and the floors absorb that spread.
-The current baseline was built this way from four CPU models (EPYC 7763,
-Xeon Platinum 8573C, Xeon 6975P-C, EPYC 9V74). The cost is sensitivity: a
-regression smaller than the speed difference can pass on the fastest
-hardware. Rebuild the baseline under the slowest-model rule as soon as one
-CPU model has five results. The floor is the one value still derived from
-all retained runs, because a night on any CPU model is compared with the
-baseline.
+differ by up to 25% between them (in a first refresh: EPYC 9V74 about
+440 ms, Xeon 520 to 535 ms, EPYC 7763 540 to 590 ms) while the threshold is
+10%. A pooled or slowest-model baseline therefore lets the runner's CPU decide
+the verdict, so each night is compared with the baseline of its own CPU model
+only. A model with fewer than five results gets no baseline and its nights
+are neutral: not failed, not compared, reported in the step summary. The
+builder writes a baseline for every model that has five results and reports
+the models it skipped.
 
-Which source runs were used, their CPU models and totals, and the floor
-derivation are recorded next to the baseline in
-`_project/baselines/perf_smoke_duckdb_tpch_001.sources.json`.
+Every source of one model must record the same `run.timing_method`; the
+builder refuses results that mix methods or record none, and writes that
+method into the baseline's `run` block. `benchbox compare` refuses to compare
+results of different timing methods, so rebuild the baselines whenever the
+timing method of the nightly result changes.
+
+The floors in the workflow (5 ms per query, 31 ms aggregate) were measured
+before the per-model split. The builder prints each model's per-query floor
+and records it in its sources file; if a model's floor differs from the
+workflow value, update `--min-regression-delta` in
+`.github/workflows/nightly-v2.yml` (a test checks that every committed sources
+file agrees with it). The aggregate floor is not computed by the builder: use
+1.25 times the spread of the model's totals, rounded up.
 
 Refresh after:
 
@@ -87,52 +94,53 @@ Refresh after:
   in the new floor.
 - A runner change or a DuckDB upgrade that shifts every query broadly.
 
-Procedure:
+Procedure (first rebuild and every refresh):
 
 ```
-# 1. Pick at least five unexpired scheduled nightly runs (artifacts are
-#    kept for 14 days) and download each artifact into its own empty
-#    directory.
-gh run list --workflow nightly-v2.yml --event schedule --limit 15
+# 1. Pick unexpired scheduled nightly runs on develop (artifacts are kept for
+#    14 days) and download each artifact into its own empty directory. Runs
+#    before the #4591 merge are excluded by --since in step 2, so listing
+#    them is harmless.
+gh run list --workflow nightly-v2.yml --event schedule --branch develop --limit 15
 gh run download <run-id> -n t3-perf-result -D <empty-dir>/<run-id>
 
-# 2. Build the baseline and its sources record. Pass each result as
-#    <run-id>=<path to the tpch_sf001_duckdb_sql_*.json file>.
+# 2. Build every model that has at least five results after the cut-off.
+#    Pass each result as <run-id>=<path to the tpch_sf001_duckdb_sql_*.json file>.
 uv run -- python scripts/perf_smoke_baseline.py \
   <run-id>=<path> <run-id>=<path> ... \
-  --output _project/baselines/perf_smoke_duckdb_tpch_001.json \
-  --sources-output _project/baselines/perf_smoke_duckdb_tpch_001.sources.json
+  --since 2026-12-01T23:59Z \
+  --output-dir _project/baselines/perf_smoke_duckdb_tpch_001
 
-# 3. Replay every source result with the gate options. Each one must pass
-#    unless it carries a real slowdown, which the pull request names.
-uv run -- benchbox compare _project/baselines/perf_smoke_duckdb_tpch_001.json \
+# 3. Replay every source result against its own model's baseline with the gate
+#    options. Each must pass unless it carries a real slowdown, which the pull
+#    request names.
+uv run -- benchbox compare _project/baselines/perf_smoke_duckdb_tpch_001/<cpu-slug>.json \
   <path> --fail-on-regression 10% --min-regression-delta <floor>ms \
   --min-aggregate-regression-delta <aggregate-floor>ms
 
-# 4. Stage both files. _project/ is ignored, so a first-time sources
-#    record needs `git add -f`; edits to the tracked files do not.
-#    Open the pull request: it replaces the file the gate compares
-#    against, so a failing Performance Smoke check on it is read against
-#    the old baseline.
+# 4. Stage the files. _project/ is ignored, so first-time files need
+#    `git add -f`; edits to tracked files do not. Open the pull request: it
+#    replaces what the gate compares against.
 ```
 
-The script chooses the CPU model itself and falls back to the per-query median over the pooled results
-when none has five results (it still refuses fewer than five results in total);
-pass `--cpu-model` to require one model. The rule used is recorded as
-`selection_rule` in the sources record. It prints the largest
-per-query spread across all the sources and the floor that follows from it. If either floor changes, update
-`--min-regression-delta` and `--min-aggregate-regression-delta` in `.github/workflows/nightly-v2.yml` and the Noise floor section above.
+`--since` takes an ISO timestamp or a commit (its committer date is used);
+results at or before it are ignored. `--cpu-model` builds one model only. The
+builder exits 2 when no model has five results after the cut-off, and a model
+whose results mix timing methods or queries is refused. It prints each model's
+largest per-query spread and floor.
 
-When the aggregate check fails and no single query explains it, check the
-night's CPU model against the baseline's before treating it as a regression:
-the floor only covers the spread seen on the baseline's own runner class.
+A night is always compared with a baseline of its own CPU model, so a
+failing aggregate with no single query explaining it is more likely noise or a
+real slowdown than hardware; re-run once before treating it as a regression.
 
 ## Troubleshooting
 
 - **Flake on GH runners**: re-run the nightly perf domain once. If it persists,
   open an issue so the baseline or threshold can be reviewed.
+- **Neutral verdict every night**: the step summary names the runner's CPU
+  model; rebuild with the procedure above once that model has five post-fix results.
 - **Compare command errors**: validate the baseline with
-  `uv run -- python -c 'import json; json.load(open("_project/baselines/perf_smoke_duckdb_tpch_001.json"))'`.
+  `uv run -- python -c 'import json,sys; json.load(open(sys.argv[1]))' _project/baselines/perf_smoke_duckdb_tpch_001/<cpu-slug>.json`.
 - **Baseline drift over time**: if the noise floor creeps but no single
   PR regressed, refresh via the procedure above rather than raising the
   threshold.
