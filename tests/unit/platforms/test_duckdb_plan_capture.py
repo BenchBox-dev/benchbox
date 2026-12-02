@@ -553,11 +553,12 @@ class TestDuckDBPlanCapture:
             adapter.close_connection(connection)
 
 
-class TestDuckDBFingerprintIntegration:
-    @pytest.fixture
-    def adapter(self):
-        return DuckDBAdapter(capture_plans=True)
+@pytest.fixture
+def adapter():
+    return DuckDBAdapter(capture_plans=True)
 
+
+class TestDuckDBFingerprintIntegration:
     @pytest.fixture
     def conn(self, adapter):
         connection = adapter.create_connection()

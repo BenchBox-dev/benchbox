@@ -32,13 +32,14 @@ pytestmark = [
 ]
 
 
-class TestTPCHInterface:
-    @pytest.fixture
-    def tpch(self, small_scale_factor: float, temp_dir: Path) -> TPCH:
-        with mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen") as mock_build:
-            mock_build.return_value = temp_dir / "dbgen"
-            return TPCH(scale_factor=small_scale_factor, output_dir=temp_dir, parallel=1)
+@pytest.fixture
+def tpch(small_scale_factor: float, temp_dir: Path) -> TPCH:
+    with mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen") as mock_build:
+        mock_build.return_value = temp_dir / "dbgen"
+        return TPCH(scale_factor=small_scale_factor, output_dir=temp_dir, parallel=1)
 
+
+class TestTPCHInterface:
     def test_generate_data(self, tpch: TPCH) -> None:
 
         expected_tables = [

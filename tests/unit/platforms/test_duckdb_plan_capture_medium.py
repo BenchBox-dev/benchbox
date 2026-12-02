@@ -1,6 +1,6 @@
 import pytest
 
-from benchbox.platforms.duckdb import DuckDBAdapter
+from tests.unit.platforms.test_duckdb_plan_capture import adapter
 
 pytestmark = [
     pytest.mark.unit,
@@ -9,10 +9,6 @@ pytestmark = [
 
 
 class TestDuckDBFingerprintIntegration:
-    @pytest.fixture
-    def adapter(self):
-        return DuckDBAdapter(capture_plans=True)
-
     def test_fingerprint_stable_across_row_count_change(self, adapter):
 
         query = "SELECT grp, sum(amount) AS s FROM sized GROUP BY grp ORDER BY grp"

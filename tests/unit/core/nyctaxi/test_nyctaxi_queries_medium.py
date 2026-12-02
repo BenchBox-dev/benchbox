@@ -1,5 +1,7 @@
 import pytest
 
+from tests.unit.core.nyctaxi.test_nyctaxi_queries import queries_by_dialect
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
@@ -7,18 +9,6 @@ pytestmark = [
 
 
 class TestCloudTranslation:
-    @pytest.fixture
-    def queries_by_dialect(self):
-        import tempfile
-
-        from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
-
-        with tempfile.TemporaryDirectory() as tmp:
-            bm = NYCTaxiBenchmark(scale_factor=0.1, output_dir=tmp)
-            return {
-                d: bm.get_queries(dialect=d) for d in ("bigquery", "snowflake", "databricks", "sqlite", "singlestore")
-            }
-
     def test_no_dow_or_epoch_residuals(self, queries_by_dialect):
         for dialect, queries in queries_by_dialect.items():
             for qid, sql in queries.items():

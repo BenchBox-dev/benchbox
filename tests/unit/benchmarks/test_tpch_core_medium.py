@@ -1,10 +1,9 @@
 import unittest
-from pathlib import Path
-from unittest import mock
 
 import pytest
 
 from benchbox import TPCH
+from tests.unit.benchmarks.test_tpch_core import tpch
 
 pytestmark = [
     pytest.mark.unit,
@@ -13,12 +12,6 @@ pytestmark = [
 
 
 class TestTPCHInterface:
-    @pytest.fixture
-    def tpch(self, small_scale_factor: float, temp_dir: Path) -> TPCH:
-        with mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen") as mock_build:
-            mock_build.return_value = temp_dir / "dbgen"
-            return TPCH(scale_factor=small_scale_factor, output_dir=temp_dir, parallel=1)
-
     def test_get_queries(self, tpch: TPCH) -> None:
 
         queries = tpch.get_queries()

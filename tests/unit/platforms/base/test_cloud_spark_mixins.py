@@ -522,12 +522,16 @@ class TestHiveLayout:
         assert StubHiveDDL()._hive_layout(tt, opts)["buckets"] == 8
 
 
+def _ddl_columns():
+    return [
+        ColumnDefinition(name="id", data_type="BIGINT"),
+        ColumnDefinition(name="name", data_type="VARCHAR(255)"),
+    ]
+
+
 class TestGenerateCreateTableDDL:
     def _columns(self):
-        return [
-            ColumnDefinition(name="id", data_type="BIGINT"),
-            ColumnDefinition(name="name", data_type="VARCHAR(255)"),
-        ]
+        return _ddl_columns()
 
     def test_basic_ddl_no_layout(self):
         ddl = StubSparkDDL().generate_create_table_ddl("my_table", self._columns())
