@@ -31657,7 +31657,9 @@
       "claim": null,
       "needs": [
         "datagen-p3-ssb-cutover",
-        "crr-c2-row-count-references-tpc-and-ssb"
+        "crr-c2-row-count-references-tpc-and-ssb",
+        "datagen-p3-synthetic-cutover",
+        "datagen-bb-nyctaxi-flightdata-native"
       ],
       "priority": "medium",
       "status": "open",

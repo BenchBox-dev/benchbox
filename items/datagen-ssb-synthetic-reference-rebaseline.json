@@ -1,9 +1,9 @@
 {
   "acceptance": [
-    "SSB row-count references at SF 0.01, 0.1, 1 and 10 are regenerated from native data with the library generator version in provenance.",
     "Legacy-data SSB and synthetic bundles are separated from native ones by data_generation_hash in Explorer cohorts.",
-    "Local SSB and synthetic suites are re-run and merged to published-results through its validation pipeline to published-results with zero unapproved cloud spend.",
-    "Each synthetic benchmark's bundles are re-run after its own switch PR merges, and SSB's once after the SSB switch merges."
+    "Local SSB and synthetic suites are re-run and merged to published-results through its validation pipeline with zero unapproved cloud spend.",
+    "Each synthetic benchmark's bundles are re-run after its own switch PR merges, and SSB's once after the SSB switch merges.",
+    "flightdata bundles below SF 0.1 are re-run on library synthetic data after datagen-bb-nyctaxi-flightdata-native merges."
   ],
   "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.",
   "description": "## Problem\nNative SSB (specification counts, new RNG) and native synthetic data differ from legacy, so row-count references and published bundles built from legacy data go stale at each cutover. The existing re-baseline item covers TPC Parquet only.\n\n## Change\nRegenerate references from native data and re-run local suites after each cutover.\n\n## Decision gates\n- No live-cloud spend without owner approval; cloud bundles stay marked pre-change.\n- Never mix legacy-data and native-data bundles in one cohort.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
@@ -30,6 +30,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "02acabd0f25540cb9cbffe7ce2c45a42",
+      "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06",
+      "at": "2026-12-02T17:23:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "649c079a07232dbc1821af8b84214ab8",
       "session_id": "2c0b1af64841477f846b465c359b0917"
     }
   ]
