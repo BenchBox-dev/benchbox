@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -270,6 +274,68 @@ def test_missing_payload_at_requested_sha_fails_closed(tmp_path: Path, monkeypat
     rc, message = parity._run_validation_on_payload(["results-data/bundles/ghost.json"], merge_sha)
     assert rc == 1
     assert "No bundles extracted" in message
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", check=True
+    ).stdout.strip()
+
+
+def _collect_corpus_paths_step() -> str:
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/validate-submission.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["validate"]["steps"]
+    run = next(step["run"] for step in steps if step.get("name") == "Collect corpus changed paths")
+    return "\n".join(line for line in run.splitlines() if "validate_submission.py" not in line)
+
+
+def test_a_bundle_submission_passes_the_parity_corpus_check_with_the_paths_the_workflow_collects(
+    tmp_path: Path, monkeypatch
+) -> None:
+    skip_without_posix_shell()
+    repo = tmp_path / "published-results"
+    (repo / "results-data/corpus").mkdir(parents=True)
+    (repo / "results-data/bundles").mkdir(parents=True)
+    _git(repo.parent, "init", "-q", str(repo))
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "test")
+    (repo / "results-data/corpus/index.json").write_text("{}\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    base_sha = _git(repo, "rev-parse", "HEAD")
+    (repo / "results-data/bundles/tpch_sf1_duckdb_sql_20261202_000000_aaaaaaaa.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+    (repo / "results-data/corpus/index.json").write_text('{"bundles": 1}\n', encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "submission")
+    merge_sha = _git(repo, "rev-parse", "HEAD")
+    combined = tmp_path / "corpus_changed_paths.txt"
+    subtree = tmp_path / "corpus_subtree_paths.txt"
+
+    run_posix_shell(
+        _collect_corpus_paths_step(),
+        cwd=repo,
+        env={
+            **os.environ,
+            "BASE_SHA": base_sha,
+            "MERGE_SHA": merge_sha,
+            "CORPUS_CHANGED_PATHS_FILE": str(combined),
+            "CORPUS_SUBTREE_PATHS_FILE": str(subtree),
+        },
+        check=True,
+        capture_output=True,
+    )
+
+    assert combined.read_text(encoding="utf-8").split() == [
+        "results-data/bundles/tpch_sf1_duckdb_sql_20261202_000000_aaaaaaaa.json",
+        "results-data/corpus/index.json",
+    ]
+    assert subtree.read_text(encoding="utf-8").split() == ["results-data/corpus/index.json"]
+    parity = _load_parity_module()
+    monkeypatch.setattr(parity, "CHECKOUT_ROOT", repo)
+    assert parity._validate_corpus_changed_paths(subtree, base_sha, merge_sha) == 0
+    assert parity._validate_corpus_changed_paths(combined, base_sha, merge_sha) == 1
 
 
 def test_validator_parity_uses_three_dot_semantics() -> None:

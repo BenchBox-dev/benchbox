@@ -475,6 +475,7 @@ def lint_steps(repo: Path, paths: list[str]) -> list[str]:
         selected.append("lint-markers")
     if any(path.startswith("tests/") for path in python):
         selected.append("lint-markers-strategy")
+        selected.append("added-test-usefulness")
     return selected
 
 

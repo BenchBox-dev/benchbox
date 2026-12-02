@@ -697,6 +697,7 @@ LINT_STEPS = [
     ("typecheck", "ok", 0),
     ("lint-markers", "ok", 0),
     ("lint-markers-strategy", "ok", 0),
+    ("added-test-usefulness", "ok", 0),
 ]
 
 
@@ -712,7 +713,10 @@ def test_a_receipt_lacking_the_lint_steps_a_changed_test_module_requires_is_refu
     assert _finalize(root, env, stage, 0, None).returncode == 0
     refused = _verify(root, env, None, "--base-ref", "origin/develop")
     assert refused.returncode == 1
-    assert "lacks required step(s) lint-imports, typecheck, lint-markers, lint-markers-strategy" in refused.stderr
+    assert (
+        "lacks required step(s) lint-imports, typecheck, lint-markers, lint-markers-strategy, added-test-usefulness"
+        in refused.stderr
+    )
     (tmp_path / "stage").unlink()
     stage, _ = _steps(root, env, tmp_path, [("changelog-check", "ok", 0), *LINT_STEPS], None)
     assert _finalize(root, env, stage, 0, None).returncode == 0
@@ -727,9 +731,11 @@ def test_a_receipt_for_a_support_module_change_requires_the_strategy_but_not_col
     assert _finalize(root, env, stage, 0, None).returncode == 0
     refused = _verify(root, env, None, "--base-ref", "origin/develop")
     assert refused.returncode == 1
-    assert "lacks required step(s) lint-markers-strategy" in refused.stderr
+    assert "lacks required step(s) lint-markers-strategy, added-test-usefulness" in refused.stderr
     (tmp_path / "stage").unlink()
-    stage, _ = _steps(root, env, tmp_path, [*steps, ("lint-markers-strategy", "ok", 0)], None)
+    stage, _ = _steps(
+        root, env, tmp_path, [*steps, ("lint-markers-strategy", "ok", 0), ("added-test-usefulness", "ok", 0)], None
+    )
     assert _finalize(root, env, stage, 0, None).returncode == 0
     assert _verify(root, env, None, "--base-ref", "origin/develop").returncode == 0
 
@@ -744,7 +750,9 @@ def test_a_receipt_for_a_deleted_python_file_requires_the_lint_steps_but_not_col
     assert _finalize(root, env, stage, 0, None).returncode == 0
     refused = _verify(root, env, None, "--base-ref", "origin/develop")
     assert refused.returncode == 1
-    assert "lacks required step(s) lint-imports, typecheck, lint-markers-strategy" in refused.stderr
+    assert (
+        "lacks required step(s) lint-imports, typecheck, lint-markers-strategy, added-test-usefulness" in refused.stderr
+    )
 
 
 def test_a_receipt_for_a_non_python_change_needs_no_lint_steps(repo, tmp_path: Path) -> None:
