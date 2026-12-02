@@ -43,6 +43,8 @@ def test_datavault_generates_its_tpch_data_through_the_native_backend(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(DatagenBackendBinding, "datagen_binding", BoundDatagenBackend("native", None))
-    benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path / "datavault")
     benchmark.generate_data()
-    assert _backends(tmp_path) == {NATIVE_BACKEND_NAME}
+    source_dir = benchmark.tpch_source_dir
+    assert source_dir.parent == tmp_path
+    assert _backends(source_dir) == {NATIVE_BACKEND_NAME}
