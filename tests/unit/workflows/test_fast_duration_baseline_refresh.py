@@ -399,3 +399,15 @@ def test_refresh_takes_its_run_bounds_from_the_script_and_fails_below_the_floor(
     assert "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS" in run
     assert '[ "$kept" -lt "$MIN_SOURCE_RUNS" ]' in run
     assert "exit 1" in run.split('"$kept" -lt "$MIN_SOURCE_RUNS"')[1].split("\n          fi")[0].split("\nfi")[0]
+
+
+def test_medium_fetch_declares_and_counts_every_call_within_its_bound() -> None:
+    fetch = step_named("Fetch the five newest", "medium")
+    env = fetch["env"]
+    per_kept_run = 4 + 1 + 1
+    bound = 1 + int(env["MAX_RUNS_SCAN"]) + int(env["SOURCE_RUNS"]) * per_kept_run
+    assert int(env["API_CALL_BUDGET"]) == bound
+    run = fetch["run"]
+    assert '"$calls" -gt "$API_CALL_BUDGET"' in run
+    gh_calls = len(re.findall(r"^\s*(?:names=\$\()?gh (?:run|api)\b|\$\(gh run list", run, re.MULTILINE))
+    assert len(re.findall(r"^\s*api_call \"", run, re.MULTILINE)) == gh_calls
