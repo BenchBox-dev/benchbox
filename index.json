@@ -18620,11 +18620,22 @@
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-32-core-docs-and-adr-20261120"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73",
-      "owner_epoch": 0,
-      "owner_generation": "e8c6bc1ecf31a9dc960e10f982528733",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+      "owner_epoch": 1,
+      "owner_generation": "afc05ecdeb235107aa2dbb3fa4bc2e46",
       "project_id": "tpcdi-correction-plan-20261120",
-      "recoveries": [],
+      "recoveries": [
+        {
+          "at": "2026-12-02T02:08:22Z",
+          "client": "omp-coding-agent",
+          "epoch": 1,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+          "op_id": "2917c7972f2248648f5212b6855d5cb5",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73",
+          "reason": "The previous leader session was stopped by the owner part-way through and is not running (no live omp session for it); a new leader session resumes the batch.",
+          "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+        }
+      ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
       "scope": {
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120": [
