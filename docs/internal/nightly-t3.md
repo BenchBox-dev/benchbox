@@ -88,9 +88,9 @@ committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
 exceeds **360 seconds**. The metric is summed normalized test time, not job
 wall time or queue delay. When the baseline manifest records
 `reference_collection_seconds` and the run's pytest collection time is within
-20% of it, PR samples are normalized by that value divided by the run's
+5% of it, PR samples are normalized by that value divided by the run's
 collection time. Otherwise the runner calibration factor applies, and the report
-records why. The 20% bound keeps a PR from lowering the factor by slowing its
+records why. The 5% bound keeps a PR from lowering the factor by slowing its
 own collection.
 
 Which tests a PR added is decided by base versus head, not by the committed
@@ -122,7 +122,11 @@ later change makes them blocking.
 
 `verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
 file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
-is the sum of committed-baseline p50 over the base IDs that are in the baseline.
+is the committed-baseline p50 over the base IDs that are in the baseline plus
+this run's normalized time for base IDs absent from the baseline (tests other PRs
+merged since the refresh, measured because they are also in head); base IDs
+absent from the baseline and not measured count 0 s and are reported by count.
+The summary shows the three parts separately.
 While that total is over the effective ceiling, a PR whose net added seconds (the
 net above) are greater than zero would block; the ceiling never blocks a PR that
 adds no net fast time, and a PR with no added tests passes. The report and step

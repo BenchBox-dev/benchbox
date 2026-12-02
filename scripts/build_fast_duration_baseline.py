@@ -973,7 +973,7 @@ VERIFY_TEST_BLOCK_SECONDS = 1.0
 VERIFY_TEST_WARN_SECONDS = 0.5
 VERIFY_NET_BUDGET_SECONDS = 5.0
 VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
-VERIFY_COLLECTION_TOLERANCE = 0.20
+VERIFY_COLLECTION_TOLERANCE = 0.05
 VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
@@ -1148,7 +1148,11 @@ def verify_durations(
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
     )
-    tier_total = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
+    tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
+    unrecorded = sorted(base_ids - set(baseline_tests))
+    tier_measured = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in head_ids and nodeid in pr_tests))
+    tier_unmeasured = [nodeid for nodeid in unrecorded if not (nodeid in head_ids and nodeid in pr_tests)]
+    tier_total = tier_baseline + tier_measured
     over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
     ceiling_blocks = over_ceiling and float(added_report["net_added_seconds"]) > 0
     return {
@@ -1174,6 +1178,9 @@ def verify_durations(
         "delta_threshold_seconds": delta_seconds,
         "ratio_rule_fired": slower,
         "tier_total_seconds": tier_total,
+        "tier_baseline_seconds": tier_baseline,
+        "tier_measured_seconds": tier_measured,
+        "tier_unmeasured_count": len(tier_unmeasured),
         "ceiling_seconds": ceiling_seconds,
         "over_ceiling": over_ceiling,
         "ceiling_rule_fired": ceiling_blocks,
@@ -1320,7 +1327,10 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Added-test time over the 0.5 s allowance | {fmt(report.get('new_test_excess_seconds'), '.1f')} s |",
         f"| Delta | {fmt(report['delta_seconds'], '+.1f')} s |",
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
-        f"| Fast tier total at base (baseline p50) | {fmt(report['tier_total_seconds'], '.1f')} s |",
+        f"| Fast tier total at base | {fmt(report['tier_total_seconds'], '.1f')} s |",
+        f"| - from the committed baseline (p50) | {fmt(report['tier_baseline_seconds'], '.1f')} s |",
+        f"| - measured in this run (base ids not in the baseline) | {fmt(report['tier_measured_seconds'], '.1f')} s |",
+        f"| - base ids not in the baseline and not measured (counted 0 s) | {report['tier_unmeasured_count']} |",
         f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",

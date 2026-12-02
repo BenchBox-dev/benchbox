@@ -825,13 +825,13 @@ def test_the_collection_normalizer_replaces_the_calibration_factor_when_the_base
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["reference_collection_seconds"] = 8.0
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "slow", cases(50, 2.2), best_seconds=0.1, collection_max=8.8)
+    run = write_run(tmp_path, "slow", cases(50, 2.05), best_seconds=0.1, collection_max=8.2)
 
     report = verify_files(baseline_dir, run)
 
     assert report["normalizer"] == "collection"
-    assert report["speed_factor"] == pytest.approx(8.0 / 8.8)
-    assert report["sum_ratio"] == pytest.approx(2.2 * 8.0 / 8.8 / 2.0)
+    assert report["speed_factor"] == pytest.approx(8.0 / 8.2)
+    assert report["sum_ratio"] == pytest.approx(2.05 * 8.0 / 8.2 / 2.0)
 
 
 def test_the_calibration_factor_is_kept_without_a_reference_collection_time(tmp_path: Path) -> None:
@@ -856,7 +856,7 @@ def test_a_collection_time_far_from_the_reference_falls_back_to_calibration(tmp_
 
     assert report["normalizer"] == "calibration"
     assert report["speed_factor"] == pytest.approx(2.0)
-    assert "20%" in str(report["normalizer_reason"])
+    assert "5%" in str(report["normalizer_reason"])
     assert "Normalizer reason" in baseline.verify_markdown(report)
 
 
@@ -866,12 +866,12 @@ def test_a_collection_time_within_tolerance_uses_the_collection_factor(tmp_path:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["reference_collection_seconds"] = 8.0
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "close", cases(50, 2.0), best_seconds=0.1, collection_max=9.0)
+    run = write_run(tmp_path, "close", cases(50, 2.0), best_seconds=0.1, collection_max=8.3)
 
     report = verify_files(baseline_dir, run)
 
     assert report["normalizer"] == "collection"
-    assert report["speed_factor"] == pytest.approx(8.0 / 9.0)
+    assert report["speed_factor"] == pytest.approx(8.0 / 8.3)
 
 
 def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
@@ -988,3 +988,51 @@ def test_a_paired_new_id_without_junit_is_reported_like_an_added_one() -> None:
     assert report["moved_test_count"] == 1
     assert report["added_without_junit"] == ["tests/new/test_m.py::test_x"]
     assert report["added_without_junit_count"] == 1
+
+
+def measured_tier_case(extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
+    baseline_tests = {"tests/a.py::test_recorded": 100.0}
+    merged_elsewhere = {"tests/m.py::test_one": 300.0, "tests/m.py::test_two": 300.0}
+    base_ids = {*baseline_tests, *merged_elsewhere}
+    pr = {**baseline_tests, **merged_elsewhere, **extra}
+    head_ids = (base_ids - set(removed)) | set(extra)
+    return baseline.verify_durations(baseline_tests, pr, base_ids=base_ids, head_ids=head_ids, ceiling_seconds=500.0)
+
+
+def test_the_tier_total_adds_the_time_measured_for_base_ids_missing_from_the_baseline() -> None:
+    report = measured_tier_case({})
+
+    assert report["tier_baseline_seconds"] == pytest.approx(100.0)
+    assert report["tier_measured_seconds"] == pytest.approx(600.0)
+    assert report["tier_total_seconds"] == pytest.approx(700.0)
+    assert report["tier_unmeasured_count"] == 0
+    assert report["over_ceiling"] is True
+    assert report["verdict"] == "pass"
+
+
+def test_a_ceiling_reached_only_through_measured_time_blocks_a_positive_net() -> None:
+    report = measured_tier_case({"tests/new.py::test_tiny": 0.2})
+
+    assert report["tier_baseline_seconds"] < 500.0
+    assert report["ceiling_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_a_ceiling_reached_only_through_measured_time_passes_a_non_positive_net() -> None:
+    assert measured_tier_case({})["verdict"] == "pass"
+    removed = measured_tier_case({}, removed=("tests/a.py::test_recorded",))
+    assert removed["verdict"] == "pass"
+
+
+def test_base_ids_missing_from_the_baseline_and_not_measured_count_zero_and_are_reported() -> None:
+    baseline_tests = {"tests/a.py::test_recorded": 100.0}
+    base_ids = {"tests/a.py::test_recorded", "tests/m.py::test_removed", "tests/m.py::test_no_junit"}
+    head_ids = {"tests/a.py::test_recorded", "tests/m.py::test_no_junit"}
+
+    report = baseline.verify_durations(
+        baseline_tests, dict(baseline_tests), base_ids=base_ids, head_ids=head_ids, ceiling_seconds=50.0
+    )
+
+    assert report["tier_measured_seconds"] == 0.0
+    assert report["tier_unmeasured_count"] == 2
+    assert "not measured" in baseline.verify_markdown(report | {"speed_factor": 1.0, "collection_max_seconds": None})
