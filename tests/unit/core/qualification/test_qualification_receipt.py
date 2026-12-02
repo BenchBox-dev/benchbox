@@ -1,4 +1,5 @@
-from datetime import timedelta
+import time
+from datetime import timedelta, timezone
 
 import pytest
 
@@ -141,3 +142,17 @@ def test_a_load_that_started_more_than_an_hour_after_the_receipt_is_refused():
     receipt = make_receipt(load_started_at=start, run_timestamp=start + timedelta(seconds=5))
 
     assert any("not recorded by this run" in problem for problem in _problems(receipt, run_timestamp=None))
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset to change the process time zone")
+def test_a_zoneless_run_timestamp_is_read_in_the_zone_its_load_started_in(monkeypatch):
+    producer = timezone(timedelta(hours=-8))
+    stamped = RUN_TIMESTAMP.astimezone(producer).replace(tzinfo=None)
+    receipt = make_receipt(load_started_at=LOAD_STARTED_AT.astimezone(producer), run_timestamp=stamped)
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    try:
+        assert _problems(receipt, run_timestamp=stamped.isoformat()) == []
+    finally:
+        monkeypatch.undo()
+        time.tzset()

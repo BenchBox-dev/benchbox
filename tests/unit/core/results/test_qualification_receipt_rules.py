@@ -72,6 +72,19 @@ def test_the_validator_refuses_a_receipt_that_is_not_this_runs(receipt: dict) ->
     assert _errors(payload)
 
 
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        pytest.param(make_receipt(run_id="another-run"), id="another-run"),
+        pytest.param(make_receipt("tpcds"), id="another-benchmark"),
+        pytest.param(make_receipt(platform="Other"), id="another-platform"),
+    ],
+)
+def test_the_writer_validator_refuses_a_receipt_that_belongs_to_another_result(receipt: dict) -> None:
+    with pytest.raises(SchemaV2ValidationError):
+        SchemaV2Validator().validate(_payload(receipt))
+
+
 def test_the_validator_refuses_a_receipt_whose_qualification_ended_long_before_the_load_started() -> None:
     receipt = make_receipt()
     receipt["ended_at"] = (ENDED_AT - timedelta(hours=11)).isoformat()

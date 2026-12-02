@@ -276,7 +276,16 @@ def _validate_stream_check_fields(payload: Mapping[str, Any], version: Any, quer
     if "qualification" in validation:
         if not supports_qualification_receipt(version):
             raise SchemaV2ValidationError("validation.qualification requires schema version 2.8 or later")
-        problems = qualification_receipt_problems(validation["qualification"])
+        run = payload.get("run") if isinstance(payload.get("run"), Mapping) else {}
+        benchmark = payload.get("benchmark") if isinstance(payload.get("benchmark"), Mapping) else {}
+        platform = payload.get("platform") if isinstance(payload.get("platform"), Mapping) else {}
+        problems = qualification_receipt_problems(
+            validation["qualification"],
+            benchmark_id=benchmark.get("id"),
+            run_id=run.get("id"),
+            run_timestamp=run.get("timestamp"),
+            platform=platform.get("name"),
+        )
         if problems:
             raise SchemaV2ValidationError(problems[0])
 

@@ -32,7 +32,6 @@ DOCUMENTED_ROW_COUNT_SKIP_REASONS: tuple[str, ...] = (
     WITHIN_RANGE_REASON,
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
-    NOT_APPLICABLE_REASON,
 )
 
 
@@ -70,11 +69,14 @@ def passed_stream_check_matches(check: str, bound: Any, actual: int | None) -> b
     return low <= actual <= high
 
 
-def row_count_skip_is_documented(evidence: Any) -> bool:
+def row_count_skip_is_documented(evidence: Any, *, maintenance: bool = False) -> bool:
     warning = evidence.get("warning") if isinstance(evidence, dict) else None
-    return isinstance(warning, str) and warning.startswith(
-        tuple(f"{reason}:" for reason in DOCUMENTED_ROW_COUNT_SKIP_REASONS)
+    reasons = (
+        (*DOCUMENTED_ROW_COUNT_SKIP_REASONS, NOT_APPLICABLE_REASON)
+        if maintenance
+        else DOCUMENTED_ROW_COUNT_SKIP_REASONS
     )
+    return isinstance(warning, str) and warning.startswith(tuple(f"{reason}:" for reason in reasons))
 
 
 def _driver_versions(data: dict[str, Any]) -> set[str]:
@@ -158,29 +160,32 @@ def int_or_none(value: Any) -> int | None:
     return None
 
 
-def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any]]]:
+def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any], bool]]:
     if not isinstance(query_rows, list):
         return []
-    rows: list[tuple[bool, str, Mapping[str, Any]]] = []
+    rows: list[tuple[bool, str, Mapping[str, Any], bool]] = []
     for query in query_rows:
         if not isinstance(query, Mapping):
             continue
         run_type = str(query.get("run_type") or "measurement").strip().lower()
+        maintenance = query.get("test_type") == "maintenance"
         evidence = query.get("row_count_validation")
         if isinstance(evidence, Mapping):
-            rows.append((run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence))
-        elif run_type == "measurement" and query.get("test_type") != "maintenance":
-            rows.append((True, "UNVALIDATED", {}))
+            rows.append(
+                (run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence, maintenance)
+            )
+        elif run_type == "measurement" and not maintenance:
+            rows.append((True, "UNVALIDATED", {}, maintenance))
     return rows
 
 
 def row_counts_checked(query_rows: Any) -> bool:
-    statuses = [status for measurement, status, _ in _row_statuses(query_rows) if measurement]
+    statuses = [status for measurement, status, _, _ in _row_statuses(query_rows) if measurement]
     return "PASSED" in statuses and "UNVALIDATED" not in statuses
 
 
 def has_failed_query_validation(query_rows: Any) -> bool:
-    return any(status == "FAILED" for _, status, _ in _row_statuses(query_rows))
+    return any(status == "FAILED" for _, status, _, _ in _row_statuses(query_rows))
 
 
 def qualification_status(validation: Any) -> str | None:
@@ -205,7 +210,7 @@ def row_evidence_roll_up(
     if qualification_failed(validation):
         return FAILED_VALIDATION_STATUS, f"qualification {qualification_status(validation)}"
     rows = _row_statuses(query_rows)
-    failed = sum(1 for _, status, _ in rows if status == "FAILED")
+    failed = sum(1 for _, status, _, _ in rows if status == "FAILED")
     if failed:
         return FAILED_VALIDATION_STATUS, f"{failed} failed row-count {_noun(failed, 'check')}"
     if failed_queries > 0:
@@ -215,15 +220,15 @@ def row_evidence_roll_up(
         )
     if not rows:
         return NOT_VALIDATED_VALIDATION_STATUS, "no query rows to check"
-    unvalidated = sum(1 for _, status, _ in rows if status == "UNVALIDATED")
+    unvalidated = sum(1 for _, status, _, _ in rows if status == "UNVALIDATED")
     undocumented = sum(
         1
-        for _, status, evidence in rows
+        for _, status, evidence, maintenance in rows
         if status not in {"PASSED", "UNVALIDATED"}
         and not (
             status == "SKIPPED"
             and (
-                row_count_skip_is_documented(evidence)
+                row_count_skip_is_documented(evidence, maintenance=maintenance)
                 or (not reference_exists and str(evidence.get("warning") or "").startswith(NO_REFERENCE_REASON))
             )
         )
@@ -231,7 +236,7 @@ def row_evidence_roll_up(
     if (
         not unvalidated
         and not undocumented
-        and any(measurement and status == "PASSED" for measurement, status, _ in rows)
+        and any(measurement and status == "PASSED" for measurement, status, _, _ in rows)
     ):
         return PASSED_VALIDATION_STATUS, "row counts validated"
     if undocumented:
@@ -245,7 +250,7 @@ def row_evidence_roll_up(
         return NOT_VALIDATED_VALIDATION_STATUS, f"{unvalidated} unvalidated row {_noun(unvalidated, 'count')}"
     if any(
         status == "SKIPPED" and str(evidence.get("warning") or "").startswith(f"{REFERENCE_DATA_DIFFERS_REASON}:")
-        for _, status, evidence in rows
+        for _, status, evidence, _ in rows
     ):
         return NO_REFERENCE_VALIDATION_STATUS, f"{NO_REFERENCE_REASON}; {REFERENCE_DATA_DIFFERS_REASON}"
     return NOT_VALIDATED_VALIDATION_STATUS, "no row count was checked"
@@ -330,9 +335,10 @@ def _run_binding_holds(ended_at: Any, run: Any, run_id: str | None, run_timestam
     try:
         ended = as_aware(datetime.fromisoformat(ended_at))
         load_started = as_aware(datetime.fromisoformat(run["load_started_at"]))
-        stamped = as_aware(datetime.fromisoformat(run["timestamp"]))
+        stamped = datetime.fromisoformat(run["timestamp"])
     except (KeyError, TypeError, ValueError):
         return False
+    stamped = stamped if stamped.tzinfo else stamped.replace(tzinfo=load_started.tzinfo)
     recomputed = (load_started - ended).total_seconds()
     return 0 <= recomputed <= MAX_RUN_LEAD_SECONDS and load_started <= stamped and abs(recomputed - lead) <= 0.001
 

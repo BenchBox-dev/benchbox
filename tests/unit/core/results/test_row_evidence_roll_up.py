@@ -209,6 +209,17 @@ def test_a_tpch_shaped_bundle_with_maintenance_rows_records_passed():
     assert payload["summary"]["validation"] == "passed"
 
 
+@pytest.mark.parametrize(("test_type", "expected"), [("maintenance", "PASSED"), ("power", "NOT_VALIDATED")])
+def test_the_not_applicable_reason_documents_a_skip_only_on_a_maintenance_row(test_type, expected):
+    skipped = {
+        **_query(2, "PASSED", "measurement", test_type),
+        "row_count_validation": maintenance_row_count_validation(4),
+    }
+    rows = [_query(1, "PASSED", "measurement"), skipped]
+
+    assert row_evidence_roll_up(rows, reference_exists=True)[0] == expected
+
+
 def test_a_failed_maintenance_row_still_fails_the_roll_up():
     rows = [_query(1, "PASSED", "measurement"), _maintenance("RF1", "FAILED")]
 
