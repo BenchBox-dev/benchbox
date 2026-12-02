@@ -153,14 +153,49 @@ def test_adapter_runs_each_statement_class_once_in_every_fetch_mode(
     assert connection.execute("SELECT i FROM probe ORDER BY i").fetchall() == contents
 
 
-def test_adapter_treats_a_statement_without_a_relation_as_an_empty_result() -> None:
+def test_timed_section_executes_and_fetches_arrow_from_the_result() -> None:
+    events: list[str] = []
+
+    class Result:
+        description = [("i", "INTEGER")]
+
+        def fetchall(self) -> list[tuple[int]]:
+            return [(1,)]
+
+        def to_arrow_table(self) -> Any:
+            import pyarrow as pa
+
+            events.append("fetch")
+            return pa.table({"i": [1]})
+
     class Connection:
         def complete(self) -> None:
-            return None
+            events.append("complete")
+
+        def execute(self, query: str) -> Result:
+            events.append("execute")
+            return Result()
 
         def sql(self, query: str) -> None:
-            return None
+            raise AssertionError("relation construction must not be part of the timed section")
 
-    result = _adapter(FETCH_MODE_ARROW).execute_query(Connection(), "SET x = 1", "q", validate_row_count=False)
+    adapter = _adapter(FETCH_MODE_ARROW)
+    adapter._duckdb_module = type("M", (), {"__version__": "2.0.0"})()
+    result = adapter.execute_query(Connection(), "SELECT 1", "q", validate_row_count=False)
     assert result["status"] == "SUCCESS"
-    assert result["rows_returned"] == 0
+    assert events == ["complete", "execute", "fetch"]
+
+
+@requires_duckdb_2
+@pytest.mark.parametrize(
+    "query",
+    ["INSERT INTO probe VALUES (7) RETURNING i", "SHOW TABLES", "PRAGMA table_info('probe')", "SELECT i FROM probe"],
+)
+def test_adapter_arrow_mode_keeps_arrow_without_a_relation(query: str) -> None:
+    connection = duckdb.connect(":memory:")
+    connection.execute("CREATE TABLE probe (i INTEGER)")
+    connection.execute("INSERT INTO probe VALUES (1)")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = _adapter(FETCH_MODE_ARROW).execute_query(connection, query, "q", validate_row_count=False)
+    assert result["fetch_mode"] == FETCH_MODE_ARROW

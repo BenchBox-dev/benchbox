@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DuckDB query times no longer include relation construction: the timed section is again execute plus the Arrow fetch on that result, so times drop by about 0.4 to 1.0 ms per query compared with the previous release and match earlier baselines.",
+      "platforms": [
+        "duckdb"
+      ]
+    }
+  ]
+}
