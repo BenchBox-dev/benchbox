@@ -40613,15 +40613,10 @@
       "title": "Medium shards stay 1.22x unbalanced after the duration refresh because p95 weights overpredict unevenly"
     },
     "medium-shard-refresh-prs-never-armed-20261124": {
-      "claim": {
-        "expires_at": "2026-12-03T05:42:11Z",
-        "generation": "a4aae61a525a4485bd2163cb1d0ee906",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Decide who arms scheduled medium-shard duration refreshes that pass review"
     },
     "medium-suite-job-setup-drift-20261031": {
