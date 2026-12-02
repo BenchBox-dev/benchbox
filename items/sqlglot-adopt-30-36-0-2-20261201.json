@@ -4,6 +4,7 @@
     "BenchBox develop pins benchbox-sqlglot 30.36.0.2 (or a newer delivered version) with the delivered sha256.",
     "#4573 is merged or closed as superseded."
   ],
+  "closing_note": "BenchBox develop pins benchbox-sqlglot 30.36.0.2 (sha256 7ce16b90e4d6985daa581498eeeca22687c7b310ab15a0fdae2a052f5ec3a0ea, fork SHA 70ec40227d2b71c18dd1c4651a002913cf5a5464), landed by #4599 (merge 447aef1d). Root cause of the #4573 failure: a race in a test, unrelated to the wheel. Run 46187384912 failed 1 of 41,735 tests, TestDataFrameThroughputStopsAtTheDeadline (assert [] == [(1,'TIMEOUT'),(2,'TIMEOUT')]); `core` failed only as that job's aggregate. The test used a real 1-second RunDeadline, and under a loaded xdist run the deadline expired before the stream threads reached mark_query_in_flight, so no timeout rows were written. Fix: #4602 (merge 9f4ee8dd), test-only: fake clock, wait until both streams are inside execute_query, then advance the clock. Verified by make pr-preflight and hosted CI; the old race was not stress-tested (heavy-run refused admission). #4573 was closed as superseded by the delivery workflow (dispatch run 46787878128 opened #4595). #4595 failed three tests on two hand-written Doris expectations: the fork now carries upstream's Doris NULLS FIRST/LAST output and keeps projection aliases in ORDER BY expressions (fork PR #178). The App branch cannot carry test edits, so #4599 adopted manually with the delivery's own five files plus the two updated expectations, and #4595 was closed. Not run: make sqlglot-adopt-wheel locally (its QuestDB retirement check needs BENCHBOX_QUESTDB_DSN; #4595's CI ran it against QuestDB), and a Doris engine run of the new ORDER BY alias form (a Doris UAT of TPC-DS Q36 would confirm it).",
   "context": "Owner decisions 2026-12-01 (choice dialogs, after an adversarial review of the benchbox-sqlglot refresh process): refresh only on upstream tags; no staged resolutions; a conflicting tag gets a hand refresh within 5 working days; hands-off means a conflict-free tag reaches BenchBox untouched; the fork gets Theseus review with the shared benchbox-review App (SHIP before merge; conflict-free controller refreshes bypass by ruleset); a measured SQLite consolidation spike; the SQLite wrong-rows case fails loudly in BenchBox. The agent may unblock adoption, update the decision record and update the certification item.",
   "description": "## Problem\nAdoption PR #4573 (benchbox-sqlglot 30.35.0.8) has failed checks `core` and `test (ubuntu-latest, 3.14)` since 2026-11-28, so BenchBox develop is still on 30.35.0.7. The fork has since delivered 30.36.0.2 (sha256 7ce16b90e4d6985daa581498eeeca22687c7b310ab15a0fdae2a052f5ec3a0ea). Delivered is not adopted: none of the fork's fixes since 30.35.0.7 reach BenchBox.\n\n## Change\nFind the root cause of the failing checks. If the failure is BenchBox's and no other open item owns it, fix it in its own PR; if another item or session owns it, record the finding there and coordinate rather than editing. Then land 30.36.0.2: let the delivery automation update or supersede #4573 if it can (preferred), otherwise use the documented manual fallback (`make sqlglot-adopt-wheel`). Close #4573 if superseded.\n\n## Decision gates\n- A corpus or golden-output change from the new wheel follows the existing adoption rules (sqlglot-adoption-blocked-by-golden-corpus-change-20261117); do not re-record output to get green.\n- If the failure is caused by the fork's wheel, stop and file it on the benchbox-sqlglot tracker instead of working around it here.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only. Heavy work only through make heavy-run; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses.\n- Report only observed results; name anything not run.",
   "links": [
@@ -25,6 +26,15 @@
       "generation": "003c171a392044c3821e388c4d5e883d",
       "op": "take",
       "op_id": "49b1990da9254492a8670bf16e3d8294",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-02T13:42:45Z",
+      "client": "omp-sgw",
+      "generation": "003c171a392044c3821e388c4d5e883d",
+      "op": "finish",
+      "op_id": "294261340bf5472dba7a86c435aba268",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
     }
   ]
