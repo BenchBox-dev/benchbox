@@ -41,6 +41,7 @@ def long_running_stub(monkeypatch: pytest.MonkeyPatch) -> _Calls:
 
 def test_dsqgen_query_outliving_the_old_limit_is_not_stopped(long_running_stub):
     dsqgen = DSQGenBinary()
+    long_running_stub.timeouts.clear()
 
     sql = dsqgen.generate(9, seed=7, scale_factor=1)
 
