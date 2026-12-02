@@ -5,6 +5,7 @@ from typing import Any
 
 POWER_STREAM_POLICY_FIXED_STREAM_0 = "fixed-stream-0"
 POWER_STREAM_POLICY_PER_ITERATION = "per-iteration-stream"
+POWER_STREAM_POLICY_SPEC_SEQUENCE = "spec-sequence"
 
 POWER_STREAM_BENCHMARK_POLICIES = {
     "tpch": POWER_STREAM_POLICY_FIXED_STREAM_0,
@@ -14,8 +15,9 @@ POWER_STREAM_BENCHMARK_POLICIES = {
 TPCH_FIXED_STREAM_CUTOFF = datetime(2026, 10, 7)
 
 
-def current_power_stream_policy(benchmark_id: str | None) -> str | None:
-    return POWER_STREAM_BENCHMARK_POLICIES.get(str(benchmark_id or "").lower())
+def current_power_stream_policy(benchmark_id: str | None, *, official: bool = False) -> str | None:
+    policy = POWER_STREAM_BENCHMARK_POLICIES.get(str(benchmark_id or "").lower())
+    return POWER_STREAM_POLICY_SPEC_SEQUENCE if official and policy is not None else policy
 
 
 def _parse_timestamp(value: object) -> datetime | None:

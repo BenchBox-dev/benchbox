@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-H and TPC-DS runs start the power test immediately after the load with no warm-up and run it once, as the specifications require, and record benchmark.power_stream_policy as spec-sequence.",
+      "details": [
+        "Non-official runs keep one warm-up and three measured iterations.",
+        "--official refuses --iterations and a power warm-up count other than zero."
+      ]
+    }
+  ]
+}

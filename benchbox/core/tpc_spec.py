@@ -30,6 +30,13 @@ _REQUIRED_PHASES: Mapping[str, tuple[str, ...]] = {
 
 _LABELS = {"tpch": "TPC-H", "tpcds": "TPC-DS"}
 
+OFFICIAL_POWER_OPTIONS: Mapping[str, int] = {"power_warmup_iterations": 0, "power_iterations": 1}
+
+_OFFICIAL_POWER_OPTION_VIOLATIONS = {
+    "power_warmup_iterations": "the power test runs immediately after the load, so no warm-up is allowed",
+    "power_iterations": "the power test runs once, so --iterations is not allowed",
+}
+
 
 def min_streams_for_scale(benchmark: str, scale_factor: float) -> int | None:
     name = (benchmark or "").lower()
@@ -51,6 +58,7 @@ def full_spec_violations(
     query_subset: Sequence[str] | None,
     refresh_functions: bool | None = None,
     datagen_backend: str | None = None,
+    power_options: Mapping[str, Any] | None = None,
 ) -> list[str]:
     name = (benchmark or "").lower()
     if name not in FULL_SPEC_BENCHMARKS:
@@ -97,6 +105,11 @@ def full_spec_violations(
             "(--benchmark-option tpch_refresh_functions=true)"
         )
 
+    for key, required in OFFICIAL_POWER_OPTIONS.items():
+        value = (power_options or {}).get(key)
+        if value is not None and int(value) != required:
+            violations.append(_OFFICIAL_POWER_OPTION_VIOLATIONS[key])
+
     return violations
 
 
@@ -110,6 +123,7 @@ def require_full_spec(
     query_subset: Sequence[str] | None,
     refresh_functions: bool | None = None,
     datagen_backend: str | None = None,
+    power_options: Mapping[str, Any] | None = None,
 ) -> None:
     violations = full_spec_violations(
         benchmark,
@@ -120,6 +134,7 @@ def require_full_spec(
         query_subset=query_subset,
         refresh_functions=refresh_functions,
         datagen_backend=datagen_backend,
+        power_options=power_options,
     )
     if violations:
         label = _LABELS.get((benchmark or "").lower(), "TPC")
@@ -154,3 +169,10 @@ def official_run_needs_qualification(benchmark: str | None, official: bool, phas
         and (benchmark or "").lower() in FULL_SPEC_BENCHMARKS
         and (phases is None or bool(set(QUERY_PHASES).intersection(phases)))
     )
+
+
+def with_official_power_options(benchmark: str | None, options: Mapping[str, Any] | None) -> dict[str, Any]:
+    merged = dict(options or {})
+    if (benchmark or "").lower() in FULL_SPEC_BENCHMARKS:
+        merged.update(OFFICIAL_POWER_OPTIONS)
+    return merged

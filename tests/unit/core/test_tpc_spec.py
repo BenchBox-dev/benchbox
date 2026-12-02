@@ -5,6 +5,7 @@ import pytest
 from benchbox.core.run_service import execute_run, validate_stream_count
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpc_spec import (
+    OFFICIAL_POWER_OPTIONS,
     TPCH_MIN_STREAMS,
     full_spec_violations,
     min_streams_for_scale,
@@ -195,3 +196,38 @@ class TestExecuteRunGate:
     def test_official_native_datagen_backend_refused_on_generate_phase(self):
         with pytest.raises(ValueError, match="--datagen-backend legacy"):
             self._run(self._config(options={"datagen_backend": "native"}), ["generate"])
+
+    def _lifecycle_options(self, monkeypatch, config, phases):
+        captured: dict = {}
+
+        def lifecycle(**kwargs):
+            captured.update(kwargs["benchmark_config"].options or {})
+            return object()
+
+        monkeypatch.setattr("benchbox.core.run_service.ensure_run_output_space", lambda *_a, **_k: None)
+        monkeypatch.setattr("benchbox.core.run_service.apply_driver_metadata", lambda *_a, **_k: None)
+        monkeypatch.setattr("benchbox.core.run_service.run_benchmark_lifecycle", lifecycle)
+        self._run(config, phases)
+        return captured
+
+    def test_an_official_run_runs_the_power_test_once_without_a_warm_up(self, monkeypatch):
+        options = self._lifecycle_options(monkeypatch, self._config(), ["load", "power", "throughput"])
+        assert {key: options[key] for key in OFFICIAL_POWER_OPTIONS} == OFFICIAL_POWER_OPTIONS
+
+    def test_a_non_official_run_keeps_its_warm_up_and_iteration_defaults(self, monkeypatch):
+        options = self._lifecycle_options(monkeypatch, self._config(official=False), ["load", "power", "throughput"])
+        assert not set(OFFICIAL_POWER_OPTIONS) & set(options)
+
+
+class TestOfficialPowerSettings:
+    @pytest.mark.parametrize(
+        ("power_options", "fragment"),
+        [({"power_iterations": 3}, "--iterations"), ({"power_warmup_iterations": 1}, "no warm-up")],
+    )
+    def test_a_conflicting_power_setting_is_refused(self, power_options, fragment):
+        assert any(fragment in violation for violation in _tpch(power_options=power_options))
+        assert any(fragment in violation for violation in _tpcds(power_options=power_options))
+
+    def test_the_official_power_settings_are_accepted(self):
+        assert _tpch(power_options=dict(OFFICIAL_POWER_OPTIONS)) == []
+        assert _tpcds(power_options=dict(OFFICIAL_POWER_OPTIONS)) == []

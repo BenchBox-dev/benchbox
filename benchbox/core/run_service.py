@@ -167,6 +167,7 @@ from benchbox.core.tpc_spec import (
     refresh_functions_enabled,
     require_full_spec,
     require_official_datagen_backend,
+    with_official_power_options,
 )
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import resolve_bound_backend
@@ -473,7 +474,9 @@ def _execute_run(
                 query_subset=getattr(config, "queries", None),
                 refresh_functions=refresh_functions_enabled(config_options, benchmark_instance),
                 datagen_backend=datagen_backend,
+                power_options=config_options,
             )
+            config.options = with_official_power_options(config.name, config_options)
         else:
             require_official_datagen_backend(config.name, datagen_backend)
     stamp_requested_phases(config, phases_to_run)
