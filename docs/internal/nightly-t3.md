@@ -86,12 +86,9 @@ durations and compares the summed time of the tests it shares with the
 committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
 **both** the summed ratio over shared tests exceeds **1.30** and the increase
 exceeds **360 seconds**. The metric is summed normalized test time, not job
-wall time or queue delay. When the baseline manifest records
-`reference_collection_seconds` and the run's pytest collection time is within
-5% of it, PR samples are normalized by that value divided by the run's
-collection time. Otherwise the runner calibration factor applies, and the report
-records why. The 5% bound keeps a PR from lowering the factor by slowing its
-own collection.
+wall time or queue delay. PR samples are normalized with the runner
+calibration factor; the pytest collection time is reported but does not scale
+the samples.
 
 Which tests a PR added is decided by base versus head, not by the committed
 baseline. The `collect-fast-tier-base-ids` job collects the fast IDs first at the pull
@@ -120,7 +117,8 @@ the effective sum of the ratio rule, so a large added test can block through tha
 Two report-only rules cover added tests and never change the job outcome: the
 per-test bucket (an added fast test over 1.0 normalized seconds would block;
 over 0.5 s warns) and the net budget (added normalized seconds minus the
-baseline time of removed tests over 5.0 s would block). The step summary shows
+baseline time of removed tests, plus the growth of paired moved tests over
+their old baseline time, over 5.0 s would block). The step summary shows
 the added, removed and moved counts, the slowest added tests and the net. A
 single-run time carries runner noise, so these findings are advisory until a
 later change makes them blocking.
@@ -132,7 +130,8 @@ this run's normalized time for base IDs absent from the baseline (tests other PR
 merged since the refresh, measured because they are also in head); base IDs
 absent from the baseline and not measured count 0 s and are reported by count.
 The summary shows the three parts separately.
-A PR would block when its net added seconds (the net above) are greater than zero
+A PR would block when its net added seconds (added minus removed baseline time
+plus the growth of paired moved tests, reported as moved-test growth) are greater than zero
 and the tier total plus that net exceeds the effective ceiling, which covers a
 tier that is already over and a PR that crosses the ceiling itself. The ceiling
 never blocks a PR whose net is zero or negative, and a PR with no added tests

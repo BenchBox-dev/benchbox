@@ -817,61 +817,19 @@ def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsy
     assert "report only" in capsys.readouterr().out
 
 
-def test_the_collection_normalizer_replaces_the_calibration_factor_when_the_baseline_records_it(
-    tmp_path: Path,
-) -> None:
+def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
     manifest_path = baseline_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["reference_collection_seconds"] = 8.0
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "slow", cases(50, 2.05), best_seconds=0.1, collection_max=8.2)
+    run = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=4.0)
 
     report = verify_files(baseline_dir, run)
 
-    assert report["normalizer"] == "collection"
-    assert report["speed_factor"] == pytest.approx(8.0 / 8.2)
-    assert report["sum_ratio"] == pytest.approx(2.05 * 8.0 / 8.2 / 2.0)
-
-
-def test_the_calibration_factor_is_kept_without_a_reference_collection_time(tmp_path: Path) -> None:
-    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    run = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=16.0)
-
-    report = verify_files(baseline_dir, run)
-
-    assert report["normalizer"] == "calibration"
     assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
-
-
-def test_a_collection_time_far_from_the_reference_falls_back_to_calibration(tmp_path: Path) -> None:
-    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    manifest_path = baseline_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["reference_collection_seconds"] = 8.0
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "inflated", cases(50, 4.0), best_seconds=0.25, collection_max=16.0)
-
-    report = verify_files(baseline_dir, run)
-
-    assert report["normalizer"] == "calibration"
-    assert report["speed_factor"] == pytest.approx(2.0)
-    assert "5%" in str(report["normalizer_reason"])
-    assert "Normalizer reason" in baseline.verify_markdown(report)
-
-
-def test_a_collection_time_within_tolerance_uses_the_collection_factor(tmp_path: Path) -> None:
-    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    manifest_path = baseline_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["reference_collection_seconds"] = 8.0
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    run = write_run(tmp_path, "close", cases(50, 2.0), best_seconds=0.1, collection_max=8.3)
-
-    report = verify_files(baseline_dir, run)
-
-    assert report["normalizer"] == "collection"
-    assert report["speed_factor"] == pytest.approx(8.0 / 8.3)
+    assert report["collection_max_seconds"] == pytest.approx(4.0)
+    assert "normalizer" not in report
 
 
 def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
@@ -1089,3 +1047,36 @@ def test_base_ids_absent_from_the_baseline_are_not_reported_as_uncollected() -> 
     assert report["uncollected_measured_count"] == 0
     assert report["added_test_count"] == 0
     assert report["verdict"] == "pass"
+
+
+def moved_case(new_seconds: float, ceiling: float) -> dict[str, object]:
+    base = {**ids(1000, 1.0), "tests/old/test_m.py::test_x": 0.01}
+    head_ids = {*ids(1000, 1.0), "tests/new/test_m.py::test_x"}
+    pr = {**ids(1000, 1.0), "tests/new/test_m.py::test_x": new_seconds}
+    return baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids, ceiling_seconds=ceiling)
+
+
+def test_a_paired_move_that_grows_counts_in_the_net_and_can_trip_the_ceiling() -> None:
+    report = moved_case(100.0, 1050.0)
+
+    assert report["moved_test_count"] == 1
+    assert report["added_test_count"] == 0
+    assert report["moved_growth_seconds"] == pytest.approx(99.99)
+    assert report["net_added_seconds"] == pytest.approx(99.99)
+    assert report["ceiling_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+    assert "Moved-test growth" in baseline.verify_markdown(
+        report | {"speed_factor": 1.0, "collection_max_seconds": None}
+    )
+
+
+def test_a_paired_move_that_shrinks_adds_nothing() -> None:
+    base = {**ids(1000, 1.0), "tests/old/test_m.py::test_x": 5.0}
+    head_ids = {*ids(1000, 1.0), "tests/new/test_m.py::test_x"}
+    pr = {**ids(1000, 1.0), "tests/new/test_m.py::test_x": 0.5}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=head_ids, ceiling_seconds=10.0)
+
+    assert report["moved_growth_seconds"] == 0.0
+    assert report["net_added_seconds"] == 0.0
+    assert report["ceiling_rule_fired"] is False
