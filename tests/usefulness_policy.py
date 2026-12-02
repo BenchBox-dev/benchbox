@@ -58,7 +58,7 @@ def _call_name(call: ast.Call) -> str:
 
 def _is_asserting_call(call: ast.Call) -> bool:
     name = _call_name(call)
-    lowered = name.lower()
+    lowered = name.lower().lstrip("_")
     if "assert" in lowered or any(lowered == p or lowered.startswith(f"{p}_") for p in _ASSERTING_NAME_PREFIXES):
         return True
     if name not in _ASSERTING_CONTEXT_CALLS:

@@ -51,6 +51,8 @@ def test_asserting_calls_in_decorators_and_defaults_do_not_count(tmp_path: Path)
         "x = 1\n",
         "pass\n",
         "Thing()\n",
+        "_prepare_x()\n",
+        "obj._load_rows()\n",
         "import_value = 1\nprint(import_value)\n",
         "def helper():\n    return 1\nhelper()\n",
         "mock = object()\nmock.called\n",
@@ -79,6 +81,9 @@ def test_assertion_free_body_is_flagged(tmp_path: Path, body: str) -> None:
         "expect_rows()\n",
         "require_driver()\n",
         "obj.verify_line()\n",
+        "_validate_x()\n",
+        "obj._check_rows()\n",
+        "__require_driver()\n",
     ],
 )
 def test_asserting_forms_are_not_flagged(tmp_path: Path, body: str) -> None:
