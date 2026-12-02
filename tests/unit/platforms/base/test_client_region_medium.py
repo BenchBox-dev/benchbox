@@ -10,21 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.platforms.base.client_region import (
-    reset_client_region_cache,
-)
+from tests.unit.platforms.base.test_client_region import _reset_cache
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    reset_client_region_cache()
-    yield
-    reset_client_region_cache()
 
 
 @pytest.fixture

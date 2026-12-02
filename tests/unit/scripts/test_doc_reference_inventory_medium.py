@@ -1,25 +1,13 @@
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
+from tests.unit.scripts.test_doc_reference_inventory import inventory
+
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-ROOT = Path(__file__).resolve().parents[3]
-
-if not (ROOT / "_project/design/api-public-symbols.json").exists():
-    pytest.skip("the documentation contract tooling needs the development tree (release tree)", allow_module_level=True)
-SPEC = importlib.util.spec_from_file_location(
-    "doc_reference_inventory_under_test", ROOT / "scripts" / "doc_reference_inventory.py"
-)
-assert SPEC is not None and SPEC.loader is not None
-inventory = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = inventory
-SPEC.loader.exec_module(inventory)
 
 
 def test_unclassified_references_fail_the_build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

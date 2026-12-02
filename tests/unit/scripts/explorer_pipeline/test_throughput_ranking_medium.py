@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
@@ -12,15 +11,9 @@ from _project.scripts.explorer_pipeline.pipeline import (
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle, throughput_bundle
+from tests.unit.scripts.explorer_pipeline.test_throughput_ranking import _write
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-
-def _write(directory: Path, name: str, payload: dict) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / name
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return path
 
 
 @pytest.fixture(scope="module")

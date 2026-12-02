@@ -1,45 +1,18 @@
 from __future__ import annotations
 
 import time
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
 from benchbox.core.results.fetch_mode import ConversionClock
+from tests.unit.platforms.test_cloud_warehouse_timing_contract import (
+    SETUP_DELAY_SECONDS,
+    _RedshiftCursor,
+    redshift_adapter,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-SETUP_DELAY_SECONDS = 0.05
-
-
-@pytest.fixture
-def redshift_adapter(monkeypatch):
-    monkeypatch.setattr("benchbox.platforms.redshift.redshift_connector", MagicMock(), raising=False)
-    from benchbox.platforms.redshift import RedshiftAdapter
-
-    adapter = RedshiftAdapter(host="localhost", username="test", password="test")
-    adapter.deployment_type = "serverless"
-    return adapter
-
-
-class _RedshiftCursor:
-    def __init__(self, history_rows=()):
-        self.history_rows = list(history_rows)
-        self.executed = []
-        self._last = ""
-
-    def execute(self, sql, params=None):
-        self._last = sql
-        self.executed.append((sql, params))
-
-    def fetchone(self):
-        return (42,) if "pg_last_query_id" in self._last else None
-
-    def fetchall(self):
-        return self.history_rows if "sys_query_history" in self._last else [(1,), (2,)]
-
-    def close(self):
-        pass
 
 
 class TestRedshiftTimingContract:

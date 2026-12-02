@@ -6,12 +6,12 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.main import cli
+from tests.unit.cli.test_generation_estimate_surfaces import PRESENT
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-PRESENT = " (if the data is not already present)"
 
 
 @pytest.mark.parametrize(

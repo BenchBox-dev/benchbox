@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date
-from decimal import Decimal
 
 import pytest
 
@@ -12,28 +10,12 @@ pa = pytest.importorskip("pyarrow")
 from benchbox.platforms.base.data_loading import (
     insert_arrow_table,
 )
+from tests.unit.platforms.test_data_loading_arrow_insert import COLUMNS, DDL, _arrow_table
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-DDL = "CREATE TABLE t (id INTEGER, name VARCHAR, d DATE, amt DECIMAL(12,2), note VARCHAR)"
-COLUMNS = ["id", "name", "d", "amt", "note"]
-
-
-def _arrow_table(rows: int = 2500) -> pa.Table:
-    return pa.table(
-        {
-            "id": pa.array(range(rows), type=pa.int32()),
-            "name": pa.array([None if i % 7 == 0 else f"name-{i}" for i in range(rows)], type=pa.string()),
-            "d": pa.array([None if i % 11 == 0 else date(2020, 1, 1 + i % 28) for i in range(rows)], type=pa.date32()),
-            "amt": pa.array(
-                [None if i % 5 == 0 else Decimal(i) / Decimal(100) for i in range(rows)], type=pa.decimal128(12, 2)
-            ),
-            "note": pa.array([None] * rows, type=pa.string()),
-        }
-    )
 
 
 def _digests(conn) -> dict[str, str]:

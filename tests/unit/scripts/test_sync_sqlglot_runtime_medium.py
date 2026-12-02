@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
+from tests.unit.scripts.test_sync_sqlglot_runtime import ROOT
+
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_repository_runtime_loads_from_nested_archive_without_import_path_changes() -> None:

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from benchbox.core.expected_results.row_count_references import QUERY_IDS
@@ -10,22 +8,10 @@ from benchbox.core.expected_results.structural_bounds import (
     derive_structural_bound,
     structural_bound,
 )
+from tests.unit.core.expected_results.test_structural_bounds import SCALE_FACTOR, _tpcds_sql, _tpch_sql
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-_QUERY_ID = re.compile(r"(\d+)([ab]?)")
 SEEDS = (1001, 20261125)
-SCALE_FACTOR = 0.1
-
-
-def _tpch_sql(instance, query_id: str, seed: int) -> str:
-    return instance.get_query(int(query_id), seed=seed, scale_factor=SCALE_FACTOR, dialect="duckdb")
-
-
-def _tpcds_sql(instance, query_id: str, seed: int) -> str:
-    match = _QUERY_ID.fullmatch(query_id)
-    kwargs = {"variant": match.group(2)} if match.group(2) else {}
-    return instance.get_query(int(match.group(1)), seed=seed, scale_factor=SCALE_FACTOR, dialect="duckdb", **kwargs)
 
 
 @pytest.fixture(scope="module")

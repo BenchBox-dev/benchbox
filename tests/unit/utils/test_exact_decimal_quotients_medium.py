@@ -3,23 +3,14 @@ from __future__ import annotations
 import random
 from decimal import ROUND_HALF_UP, Decimal
 
-import duckdb
 import pytest
 
 from benchbox.utils.dialect_utils import apply_rewrite
+from tests.unit.utils.test_exact_decimal_quotients import QUOTIENT_SQL, _quotients
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CENT = Decimal("0.01")
-QUOTIENT_SQL = "SELECT CAST(x / y AS DECIMAL(10, 2)) FROM t"
-
-
-def _quotients(sql: str, pairs: list[tuple[Decimal | None, Decimal | None]]) -> list[Decimal | None]:
-    with duckdb.connect(":memory:") as connection:
-        connection.execute("CREATE TABLE t (i INTEGER, x DECIMAL(10, 2), y DECIMAL(10, 2))")
-        connection.executemany("INSERT INTO t VALUES (?, ?, ?)", [(i, x, y) for i, (x, y) in enumerate(pairs)])
-        ordered = sql.replace("SELECT ", "SELECT i, ", 1) + " ORDER BY i"
-        return [row[1] for row in connection.execute(ordered).fetchall()]
 
 
 def _expected(x: Decimal | None, y: Decimal | None) -> Decimal | None:

@@ -4,36 +4,14 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
-from click.testing import CliRunner
 
-from benchbox.cli.app import cli
-from tests.unit.core.results.test_integrity_validator import _make_valid_tpch_result
+from tests.unit.cli.test_results_validate_command import _failing, _payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _write(path: Path, payload: dict) -> Path:
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return path
-
-
-def _failing(directory: Path, name: str = "bad.json") -> Path:
-    payload = _make_valid_tpch_result()
-    del payload["queries"]
-    return _write(directory / name, payload)
-
-
-def _validate(*args: str):
-    return CliRunner().invoke(cli, ["results", "validate", *args])
-
-
-def _payload(*args: str) -> Any:
-    return json.loads(_validate(*args).stdout)
 
 
 class TestRepositoryScript:

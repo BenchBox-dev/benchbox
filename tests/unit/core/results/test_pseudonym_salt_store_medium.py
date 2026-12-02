@@ -4,29 +4,16 @@ import hashlib
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-from benchbox.core.results import anonymization
 from benchbox.core.results.anonymization import (
     PUBLIC_PSEUDONYM_SALT_ENV,
     public_pseudonym_salt_path,
 )
+from tests.unit.core.results.test_pseudonym_salt_store import REPO_ROOT, _no_env_salt, _no_read_retry_delay
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-REPO_ROOT = Path(__file__).resolve().parents[4]
-
-
-@pytest.fixture(autouse=True)
-def _no_env_salt(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(PUBLIC_PSEUDONYM_SALT_ENV, raising=False)
-
-
-@pytest.fixture(autouse=True)
-def _no_read_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(anonymization, "_SALT_READ_DELAY_SECONDS", 0)
 
 
 _RACE_SCRIPT = (

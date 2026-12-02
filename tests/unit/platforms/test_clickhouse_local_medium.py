@@ -1,5 +1,3 @@
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -9,13 +7,6 @@ pytestmark = [
     pytest.mark.medium,
 ]
 
-
-project_root = Path(__file__).parent.parent.parent.parent
-sys.path.insert(0, str(project_root))
-
-from tests.utilities.optional_engines import require_chdb
-
-require_chdb()
 
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 

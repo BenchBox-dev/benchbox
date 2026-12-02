@@ -1,51 +1,18 @@
 from __future__ import annotations
 
-import re
-from unittest.mock import Mock
-
 import pytest
 
-from benchbox.core.tuning.interface import (
-    TableTuning,
-    TuningColumn,
+from tests.unit.core.tuning.test_clickhouse_pk_prefix import (
+    ORDERS_STATEMENT_WITH_PRIMARY_KEY,
+    _Host,
+    _orders_tuning,
+    _primary_key_clauses,
 )
-from benchbox.platforms.clickhouse.workload import ClickHouseWorkloadMixin
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-ORDERS_STATEMENT_WITH_PRIMARY_KEY = (
-    "CREATE TABLE orders (\n"
-    "    o_orderkey INTEGER NOT NULL,\n"
-    "    o_custkey INTEGER NOT NULL,\n"
-    "    o_orderdate DATE NOT NULL,\n"
-    "    o_comment VARCHAR(79) NOT NULL,\n"
-    "    PRIMARY KEY (o_orderkey)\n"
-    ")"
-)
-
-
-class _Host(ClickHouseWorkloadMixin):
-    def __init__(self):
-        self.logger = Mock()
-
-
-def _sorting(*names: str) -> list[TuningColumn]:
-    return [TuningColumn(name=name, type="INTEGER", order=position) for position, name in enumerate(names, start=1)]
-
-
-def _orders_tuning(sorting: tuple[str, ...] = (), clustering: tuple[str, ...] = ()) -> TableTuning:
-    return TableTuning(
-        table_name="ORDERS",
-        sorting=_sorting(*sorting) if sorting else None,
-        clustering=_sorting(*clustering) if clustering else None,
-    )
-
-
-def _primary_key_clauses(ddl: str) -> list[str]:
-    return re.findall(r"PRIMARY\s+KEY[^\n]*", ddl, flags=re.IGNORECASE)
 
 
 class TestDateFirstSortKeyDdl:

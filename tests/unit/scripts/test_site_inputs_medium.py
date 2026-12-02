@@ -7,14 +7,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-SCRIPT_PATH = ROOT / "scripts/site_inputs.py"
-
-spec = importlib.util.spec_from_file_location("site_inputs_test", SCRIPT_PATH)
-assert spec is not None and spec.loader is not None
-site_inputs = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = site_inputs
-spec.loader.exec_module(site_inputs)
+from tests.unit.scripts.test_site_inputs import ROOT, site_inputs
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 

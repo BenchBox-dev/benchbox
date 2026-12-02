@@ -8,15 +8,12 @@ from benchbox.utils.run_deadline import (
     RunDeadline,
     arm_hard_stop,
 )
+from tests.unit.utils.test_run_deadline_remote_cleanup import Owner
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-class Owner:
-    pass
 
 
 def test_the_cleanup_starts_when_the_limit_passes_before_the_hard_stop_grace_is_over() -> None:

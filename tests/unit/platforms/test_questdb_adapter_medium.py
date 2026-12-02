@@ -9,28 +9,16 @@ import pytest
 
 import benchbox.platforms.questdb as questdb_module
 from benchbox.platforms.questdb import QuestDBAdapter
-
-_REAL_ILP_TIMESTAMP_COLUMNS = QuestDBAdapter._ilp_timestamp_columns
+from tests.unit.platforms.test_questdb_adapter import (
+    _REAL_ILP_TIMESTAMP_COLUMNS,
+    _no_ilp_timestamp_columns,
+    questdb_stubs,
+)
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-@pytest.fixture(autouse=True)
-def _no_ilp_timestamp_columns(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "_ilp_timestamp_columns", lambda self, table_name, designated: frozenset())
-
-
-@pytest.fixture()
-def questdb_stubs(monkeypatch):
-    mock_psycopg = Mock()
-    mock_psycopg.__version__ = "3.1.0"
-
-    monkeypatch.setattr(questdb_module, "psycopg", mock_psycopg)
-
-    return mock_psycopg
 
 
 class TestQuestDBAdapter:

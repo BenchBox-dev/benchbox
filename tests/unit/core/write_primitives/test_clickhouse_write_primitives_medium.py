@@ -2,14 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from tests.unit.core.write_primitives.test_clickhouse_write_primitives import wp
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-
-@pytest.fixture()
-def wp(tmp_path):
-    return WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
 
 def test_supported_operations_are_not_skipped(wp):

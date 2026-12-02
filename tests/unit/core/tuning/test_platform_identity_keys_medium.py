@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 
@@ -10,25 +9,12 @@ from benchbox.core.tuning.interface import (
     TuningColumn,
 )
 from benchbox.core.tuning.metadata import TuningMetadataManager
+from tests.unit.core.tuning.test_platform_identity_keys import _MetadataStubAdapter
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-class _MetadataStubAdapter:
-    def __init__(self, platform_name: str, canonical_platform_type: str | None = None):
-        self.platform_name = platform_name
-        if canonical_platform_type is not None:
-            self.canonical_platform_type = canonical_platform_type
-        self.platform_config = {}
-
-    def create_connection(self, **_kwargs):
-        return Mock()
-
-    def close_connection(self, _conn):
-        return None
 
 
 class TestMetadataPersistsCanonicalKey:

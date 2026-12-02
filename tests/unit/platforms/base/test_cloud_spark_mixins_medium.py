@@ -3,40 +3,9 @@ from __future__ import annotations
 import pytest
 
 from benchbox.core.tuning.ddl_generator import ColumnDefinition
-from benchbox.core.tuning.interface import (
-    TableTuning,
-    TuningColumn,
-)
-from benchbox.platforms.base.cloud_spark.mixins import (
-    SparkDDLGeneratorMixin,
-    SparkTableFormat,
-)
+from tests.unit.platforms.base.test_cloud_spark_mixins import StubDeltaDDL, _col, _table_tuning
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-
-class StubDeltaDDL(SparkDDLGeneratorMixin):
-    table_format = SparkTableFormat.DELTA
-
-
-def _col(name: str, col_type: str = "INTEGER", order: int = 1) -> TuningColumn:
-    return TuningColumn(name=name, type=col_type, order=order)
-
-
-def _table_tuning(
-    *,
-    partitioning=None,
-    clustering=None,
-    distribution=None,
-    sorting=None,
-) -> TableTuning:
-    return TableTuning(
-        table_name="test_table",
-        partitioning=partitioning,
-        clustering=clustering,
-        distribution=distribution,
-        sorting=sorting,
-    )
 
 
 class TestGenerateCreateTableDDL:

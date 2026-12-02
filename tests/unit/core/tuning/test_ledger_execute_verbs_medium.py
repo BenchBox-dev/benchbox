@@ -7,45 +7,13 @@ import pytest
 
 from benchbox.core.tuning.applied_ledger import (
     PHASE_DDL,
-    AppliedTuningLedger,
-    is_schema_tuning_statement,
-    recording_connection,
 )
+from tests.unit.core.tuning.test_ledger_execute_verbs import _ddl_proxy, _SqlDriver
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-class _SqlDriver:
-    def __init__(self, fail_on: str | None = None) -> None:
-        self.calls: list[str] = []
-        self._fail_on = fail_on
-
-    def sql(self, statement, *args, **kwargs):
-        if self._fail_on is not None and self._fail_on in str(statement):
-            raise RuntimeError("driver rejected statement")
-        self.calls.append(str(statement))
-        return None
-
-    def execute(self, statement, *args, **kwargs):
-        self.calls.append(str(statement))
-        return "executed"
-
-
-def _ddl_proxy(driver, verbs, ledger=None):
-    ledger = ledger if ledger is not None else AppliedTuningLedger()
-    return (
-        recording_connection(
-            driver,
-            ledger,
-            PHASE_DDL,
-            statement_filter=is_schema_tuning_statement,
-            execute_verbs=verbs,
-        ),
-        ledger,
-    )
 
 
 class TestAdapterCreateSchema:

@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import boto3
 import pytest
 from botocore.stub import Stubber
 from click.testing import CliRunner
@@ -13,21 +11,11 @@ from click.testing import CliRunner
 from benchbox.cli.commands.run import run
 from benchbox.cli.config import ConfigManager
 from benchbox.platforms import get_platform_adapter
-from benchbox.platforms.aws import athena_spark_adapter
+from tests.unit.platforms.test_athena_spark_session_request import athena_client
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 RUNTIME_VERSION = "PySpark engine version 3"
-
-
-@pytest.fixture
-def athena_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Stubber]]:
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    client = boto3.client("athena", region_name="us-east-1")
-    monkeypatch.setattr(athena_spark_adapter.boto3, "client", lambda service, region_name=None: client)
-    with Stubber(client) as stubber:
-        yield client, stubber
 
 
 def _cli_dry_run_platform_config(tmp_path: Path, *platform_options: str) -> dict[str, Any]:

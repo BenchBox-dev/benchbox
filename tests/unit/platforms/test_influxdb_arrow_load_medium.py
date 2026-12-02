@@ -1,95 +1,19 @@
 from __future__ import annotations
 
 import contextlib
-import csv
 import hashlib
 import time
-from datetime import datetime
 from unittest.mock import patch
 
-import pyarrow as pa
 import pytest
 
-from benchbox.platforms.influxdb.adapter import InfluxDBAdapter
-from benchbox.platforms.influxdb.client import InfluxDBConnection, to_line_protocol
 from tests.unit.endless_csv_stream import EndlessStream
+from tests.unit.platforms.test_influxdb_arrow_load import _load, _reference_lines, _split, adapter
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-class _FakeClient:
-    def __init__(self):
-        self.writes: list[tuple[str, str]] = []
-        self.visible_offset = 0
-
-    def write(self, data, write_precision):
-        self.writes.append((data, write_precision))
-
-    def query(self, query):
-        total = sum(len(data.split("\n")) for data, _ in self.writes)
-        return pa.table({"count(*)": [total + self.visible_offset]})
-
-
-@pytest.fixture
-def adapter():
-    with patch("benchbox.platforms.influxdb.adapter.INFLUXDB_AVAILABLE", True):
-        return InfluxDBAdapter(token="token", _deployment_selector="core", host="localhost", ssl=False)
-
-
-def _reference_lines(adapter, path, config, measurement):
-    lines = []
-    with open(path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            record = {}
-            if config["timestamp"] in row:
-                ts = row[config["timestamp"]]
-                try:
-                    record["time"] = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-                except ValueError:
-                    record["time"] = None
-            for tag in config["tags"]:
-                if tag in row:
-                    record[tag] = row[tag]
-            for field in config["fields"]:
-                if field in row and row[field]:
-                    try:
-                        value = float(row[field])
-                    except ValueError:
-                        continue
-                    record[field] = (
-                        int(value) if value.is_integer() and field not in adapter._FLOAT_ONLY_FIELDS else value
-                    )
-            tags = {c: record.get(c) for c in config["tags"] if record.get(c) is not None}
-            fields = {c: record.get(c) for c in config["fields"] if record.get(c) is not None}
-            if not fields:
-                continue
-            ts = record.get("time")
-            lines.append(to_line_protocol(measurement, tags, fields, ts if isinstance(ts, datetime) else None))
-    return lines
-
-
-def _split(line):
-    prefix, fields, *stamp = line.replace("\\ ", "\0").split(" ")
-    parsed = {}
-    for item in fields.split(","):
-        key, _, raw = item.partition("=")
-        parsed[key] = ("i", int(raw[:-1])) if raw.endswith("i") else ("f", float(raw))
-    return prefix.replace("\0", "\\ "), tuple(sorted(parsed.items())), tuple(stamp)
-
-
-def _load(adapter, tmp_path, name, csv_text, filename=None, client=None):
-    (tmp_path / (filename or f"{name}.csv")).write_text(csv_text, encoding="utf-8")
-    client = client or _FakeClient()
-    conn = InfluxDBConnection(host="h", token="t", database="d")
-    conn._client = client
-    conn._client_type = "influxdb3"
-    with patch("benchbox.platforms.influxdb._dependencies.INFLUXDB3_AVAILABLE", True):
-        rows, _, meta = adapter.load_data(benchmark=None, connection=conn, data_dir=tmp_path)
-    lines = [line for data, _ in client.writes for line in data.split("\n")]
-    return rows, meta, lines, client
 
 
 class TestInfluxArrowLoadParity:

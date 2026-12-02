@@ -2,16 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from tests.unit.core.nyctaxi.test_nyctaxi_clickhouse_overrides import _bench
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-def _bench():
-    from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
-
-    return NYCTaxiBenchmark()
 
 
 def test_trips_by_dow_clickhouse_uses_todayofweek():

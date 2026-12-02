@@ -2,14 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
+from tests.unit.core.transaction_primitives.test_doris_transaction_primitives import txn
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-
-@pytest.fixture()
-def txn(tmp_path):
-    return TransactionPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
 
 def test_begin_transaction_is_rewritten_to_begin_on_doris(txn):

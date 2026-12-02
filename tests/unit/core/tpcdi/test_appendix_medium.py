@@ -13,16 +13,9 @@ from benchbox.core.tpcdi.appendix import (
 )
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.platforms.duckdb import DuckDBAdapter
+from tests.unit.core.tpcdi.test_appendix import EXPECTED_STATEMENTS, SHARED_COPY_SHA256
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-SHARED_COPY_SHA256 = {
-    "audit": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
-    "validation": "9ee9ef8144c7f53bb6fb0d4ac489dda2379e7aa1b8e24d7a12df1539b7f86c02",
-    "visibility_1": "209454549598d8147a2a0eb9ced8bd86eb3548f32fc90c1765975b0076e8bde7",
-    "visibility_2": "a22645d5c9d2095d8d77549db3e7ecbc8d5d5417e8f0973fbd92150347ea894a",
-}
-EXPECTED_STATEMENTS = {"audit": 1, "validation": 2, "visibility_1": 1, "visibility_2": 1}
 
 
 def test_loading_leaves_the_stored_files_untouched():

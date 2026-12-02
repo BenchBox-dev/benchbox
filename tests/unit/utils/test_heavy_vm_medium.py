@@ -3,27 +3,15 @@ from __future__ import annotations
 import os
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from benchbox.utils import heavy_sentinel as hs, linux_machine as lm
+from tests.unit.utils.test_heavy_vm import _await_published_pid
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process semantics")
-
-
-def _await_published_pid(path: Path, *, deadline: float, pause: Callable[[], None] = lambda: time.sleep(0.05)) -> int:
-    while time.monotonic() < deadline:
-        try:
-            text = path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            text = ""
-        if text.endswith("\n"):
-            return int(text)
-        pause()
-    raise TimeoutError(f"{path} never received a complete pid line")
 
 
 @posix_only
