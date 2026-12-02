@@ -196,7 +196,7 @@ class TuningConfigMixin:
 
         if not TuningMetadataManager(self, connection=connection).write_refresh_marker():
             raise RuntimeError(
-                "Could not record that TPC-H refresh functions modified this database; "
+                "Could not record that refresh functions or data maintenance modified this database; "
                 "refusing to run them because a later run could not tell the data had changed"
             )
         committer = getattr(connection, "commit", None) or getattr(

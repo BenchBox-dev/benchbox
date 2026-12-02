@@ -404,7 +404,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     def loaded(*args, **kwargs):
         connection = duckdb.connect()
         for name, frame in tables.items():
-            connection.register(name, frame.to_arrow())
+            connection.from_arrow(frame.to_arrow()).create(name)
         return connection
 
     monkeypatch.setattr("benchbox.tpcds.TPCDS", FixtureBenchmark)

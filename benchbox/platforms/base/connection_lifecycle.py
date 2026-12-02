@@ -243,7 +243,7 @@ class ConnectionLifecycleMixin:
         try:
             TuningMetadataManager(self, connection_config=connection_config).clear_refresh_marker()
         except Exception as exc:
-            self.logger.warning(f"Could not clear the stale TPC-H refresh marker: {exc}")
+            self.logger.warning(f"Could not clear the stale refresh marker: {exc}")
 
     def _require_unrefreshed_managed_database(self, **connection_config) -> None:
         from benchbox.core.tuning.metadata import TuningMetadataManager
@@ -257,7 +257,7 @@ class ConnectionLifecycleMixin:
         manager = TuningMetadataManager(self, connection_config=connection_config)
         if manager.has_refresh_marker():
             raise RuntimeError(
-                "Refusing to reuse the managed database: TPC-H refresh functions (RF1/RF2) modified it in an "
+                "Refusing to reuse the managed database: refresh functions or data maintenance modified it in an "
                 "earlier run, so its rows no longer match the generated data. BenchBox does not drop managed "
                 "databases; reset the benchmark tables yourself and re-run."
             )
@@ -271,10 +271,10 @@ class ConnectionLifecycleMixin:
             except ValueError:
                 pass
             else:
-                self.logger.warning(f"⚠️ Recreating {db_info}: it was modified by TPC-H refresh functions (RF1/RF2)")
+                self.logger.warning(f"⚠️ Recreating {db_info}: it was modified by refresh functions or data maintenance")
                 return
         raise RuntimeError(
-            f"Refusing to reuse or recreate database {db_info}: TPC-H refresh functions (RF1/RF2) modified it in an "
+            f"Refusing to reuse or recreate database {db_info}: refresh functions or data maintenance modified it in an "
             "earlier run, or that could not be ruled out, and it is outside the BenchBox output directory so "
             "BenchBox will not delete it. "
             "Delete or reset it yourself, or re-run with --force-recreate."

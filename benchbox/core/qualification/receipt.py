@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-PASSED = "passed"
-FAILED = "failed"
-ERROR = "error"
-MATCH = "match"
-MISMATCH = "mismatch"
-CLASSIFIED_PREFIX = "classified:"
+from benchbox.core.results.query_status import (
+    QUALIFICATION_CLASSIFIED_PREFIX as CLASSIFIED_PREFIX,
+    QUALIFICATION_ERROR_STATUS as ERROR,
+    QUALIFICATION_MATCH_VERDICT as MATCH,
+    QUALIFICATION_MISMATCH_VERDICT as MISMATCH,
+    as_aware,
+    qualification_status_from_entries,
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -34,6 +36,23 @@ def statement_verdict(status: str, classification: dict[str, Any], failures: lis
             return MATCH
         return CLASSIFIED_PREFIX + "+".join(classification["classes"])
     return ERROR if status == ERROR else MISMATCH
+
+
+def bind_receipt(
+    receipt: dict[str, Any], *, run_id: str, run_timestamp: datetime, load_started_at: datetime, platform: str
+) -> dict[str, Any]:
+    load_start = as_aware(load_started_at)
+    lead = (load_start - datetime.fromisoformat(receipt["ended_at"])).total_seconds()
+    return {
+        **receipt,
+        "identity": {**receipt["identity"], "platform": platform},
+        "run": {
+            "id": run_id,
+            "timestamp": run_timestamp.isoformat(),
+            "load_started_at": load_start.isoformat(),
+            "lead_seconds": round(lead, 3),
+        },
+    }
 
 
 @dataclass(frozen=True)
@@ -64,12 +83,9 @@ class QualificationReceipt:
 
     @property
     def status(self) -> str:
-        if tuple(entry.statement for entry in self.statements) != self.expected_statements:
-            return ERROR
-        verdicts = {entry.verdict for entry in self.statements}
-        if ERROR in verdicts:
-            return ERROR
-        return FAILED if MISMATCH in verdicts else PASSED
+        return qualification_status_from_entries(
+            self.expected_statements, [(entry.statement, entry.verdict) for entry in self.statements]
+        )
 
     @property
     def totals(self) -> dict[str, int]:
@@ -99,6 +115,7 @@ class QualificationReceipt:
             "identity": self.identity,
             "started_at": self.started_at,
             "ended_at": self.ended_at,
+            "expected_statements": list(self.expected_statements),
             "statements": [asdict(entry) for entry in self.statements],
             "totals": self.totals,
         }

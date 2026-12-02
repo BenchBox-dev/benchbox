@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime
+from decimal import Decimal
+
+import pytest
+
+from benchbox.core.qualification.execution import column_types, cursor_executor, lookup_executor
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+class _ExecuteReturnsNone:
+    description = (("n", None), ("s", None))
+
+    def execute(self, sql):
+        self.sql = sql
+
+    def fetchall(self):
+        return [[1, "a"], [2, "b"]]
+
+
+class _ExecuteReturnsResult:
+    def __init__(self):
+        self.closed = False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql):
+        return _ExecuteReturnsNone()
+
+    def close(self):
+        self.closed = True
+
+
+def test_declared_driver_types_are_kept_and_unknown_codes_are_inferred():
+    description = (("a", "NUMERIC(15, 2)"), ("b", 1043), ("c", "varchar"))
+    rows = [(Decimal("1.50"), "x", "y")]
+
+    assert column_types(description, rows) == [("a", "NUMERIC(15, 2)"), ("b", "VARCHAR"), ("c", "varchar")]
+
+
+def test_types_are_inferred_without_a_description():
+    rows = [(None, 1, 1.5, Decimal("2"), date(2020, 1, 1), datetime(2020, 1, 1), True, "s", b"x")]
+
+    assert [name for _, name in column_types(None, rows)] == [
+        "VARCHAR",
+        "BIGINT",
+        "DOUBLE",
+        "DECIMAL(38,18)",
+        "DATE",
+        "TIMESTAMP",
+        "BOOLEAN",
+        "VARCHAR",
+        "VARCHAR",
+    ]
+    assert column_types(None, rows)[0][0] == "column_1"
+    assert column_types(None, []) == []
+
+
+def test_inference_skips_leading_nulls():
+    assert column_types(None, [(None,), (7,)]) == [("column_1", "BIGINT")]
+
+
+def test_cursor_executor_runs_on_a_generic_dbapi_connection():
+    connection = sqlite3.connect(":memory:")
+    connection.execute("create table t (id integer, name text)")
+    connection.executemany("insert into t values (?, ?)", [(1, "a"), (2, "b")])
+
+    columns, rows = cursor_executor(connection)("select id, name from t order by id")
+
+    assert rows == [(1, "a"), (2, "b")]
+    assert columns == [("id", "BIGINT"), ("name", "VARCHAR")]
+
+
+def test_cursor_executor_uses_the_returned_result_and_closes_its_cursor():
+    connection = _ExecuteReturnsResult()
+
+    columns, rows = cursor_executor(connection)("select 1")
+
+    assert rows == [(1, "a"), (2, "b")]
+    assert columns == [("n", "BIGINT"), ("s", "VARCHAR")]
+    assert connection.closed
+
+
+@pytest.mark.parametrize("return_code", [None, 2])
+def test_cursor_executor_fetches_from_cursors_without_a_returned_result(return_code):
+    class Cursor(_ExecuteReturnsNone):
+        def execute(self, sql):
+            super().execute(sql)
+            return return_code
+
+    cursor = Cursor()
+
+    columns, rows = cursor_executor(cursor)("select 1")
+
+    assert cursor.sql == "select 1"
+    assert rows == [(1, "a"), (2, "b")]
+    assert columns == [("n", "BIGINT"), ("s", "VARCHAR")]
+
+
+def test_lookup_executor_returns_rows_for_a_known_statement_only():
+    execute = lookup_executor({"select 1": lambda: [(1,)]})
+
+    assert execute("select 1") == ([("column_1", "BIGINT")], [(1,)])
+    with pytest.raises(KeyError):
+        execute("select 2")

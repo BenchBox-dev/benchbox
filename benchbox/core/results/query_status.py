@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 DOCUMENTED_PLATFORM_QUERY_EXCLUSIONS: dict[tuple[str, str], dict[str, frozenset[str]]] = {
@@ -17,18 +18,21 @@ WITHIN_TOLERANCE_REASON = "within tolerance"
 WITHIN_RANGE_REASON = "within range"
 PARAMETER_SENSITIVE_REASON = "parameter sensitive"
 REFERENCE_DATA_DIFFERS_REASON = "reference data differs"
+NOT_APPLICABLE_REASON = "row count not applicable"
 NO_REFERENCE_VALIDATION_STATUS = "NO_REFERENCE"
 NO_REFERENCE_REASON = "no row-count reference at this scale factor"
 NOT_VALIDATED_VALIDATION_STATUS = "NOT_VALIDATED"
 PASSED_VALIDATION_STATUS = "PASSED"
 FAILED_VALIDATION_STATUS = "FAILED"
 PARTIAL_VALIDATION_STATUS = "PARTIAL"
+QUALIFICATION_PASSED_STATUS = "passed"
 DOCUMENTED_ROW_COUNT_SKIP_REASONS: tuple[str, ...] = (
     DATA_REFRESHED_REASON,
     WITHIN_TOLERANCE_REASON,
     WITHIN_RANGE_REASON,
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
+    NOT_APPLICABLE_REASON,
 )
 
 
@@ -40,6 +44,16 @@ def within_range_warning(actual: int) -> str:
     return (
         f"{WITHIN_RANGE_REASON}: row count {actual} passed the accepted range check; no single reference count applies"
     )
+
+
+def maintenance_row_count_validation(rows_affected: Any) -> dict[str, Any]:
+    actual = int_or_none(rows_affected)
+    return {
+        "status": "SKIPPED",
+        "expected": None,
+        "actual": actual if actual is not None and actual >= 0 else None,
+        "warning": f"{NOT_APPLICABLE_REASON}: a data maintenance function changes data and returns no query result",
+    }
 
 
 def passed_stream_check_matches(check: str, bound: Any, actual: int | None) -> bool:
@@ -152,10 +166,11 @@ def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any]]]:
         if not isinstance(query, Mapping):
             continue
         run_type = str(query.get("run_type") or "measurement").strip().lower()
+        measurement = run_type == "measurement" and str(query.get("test_type") or "").strip().lower() != "maintenance"
         evidence = query.get("row_count_validation")
         if isinstance(evidence, Mapping):
-            rows.append((run_type == "measurement", str(evidence.get("status") or "").strip().upper(), evidence))
-        elif run_type == "measurement":
+            rows.append((measurement, str(evidence.get("status") or "").strip().upper(), evidence))
+        elif measurement:
             rows.append((True, "UNVALIDATED", {}))
     return rows
 
@@ -169,11 +184,27 @@ def has_failed_query_validation(query_rows: Any) -> bool:
     return any(status == "FAILED" for _, status, _ in _row_statuses(query_rows))
 
 
+def qualification_status(validation: Any) -> str | None:
+    receipt = validation.get("qualification") if isinstance(validation, Mapping) else None
+    if not isinstance(receipt, Mapping):
+        return None
+    return str(receipt.get("status") or "").strip().lower()
+
+
+def qualification_failed(validation: Any) -> bool:
+    status = qualification_status(validation)
+    return status is not None and status != QUALIFICATION_PASSED_STATUS
+
+
 def _noun(count: int, singular: str, plural: str | None = None) -> str:
     return singular if count == 1 else plural or f"{singular}s"
 
 
-def row_evidence_roll_up(query_rows: Any, *, reference_exists: bool, failed_queries: int = 0) -> tuple[str, str]:
+def row_evidence_roll_up(
+    query_rows: Any, *, reference_exists: bool, failed_queries: int = 0, validation: Any = None
+) -> tuple[str, str]:
+    if qualification_failed(validation):
+        return FAILED_VALIDATION_STATUS, f"qualification {qualification_status(validation)}"
     rows = _row_statuses(query_rows)
     failed = sum(1 for _, status, _ in rows if status == "FAILED")
     if failed:
@@ -229,3 +260,133 @@ def _query_row_failed(query: Any) -> bool:
         return False
     status = query.get("status")
     return status is not None and str(status).upper() not in {"SUCCESS", "SKIPPED"}
+
+
+QUALIFICATION_FAILED_STATUS = "failed"
+QUALIFICATION_ERROR_STATUS = "error"
+QUALIFICATION_MATCH_VERDICT = "match"
+QUALIFICATION_MISMATCH_VERDICT = "mismatch"
+QUALIFICATION_CLASSIFIED_PREFIX = "classified:"
+QUALIFICATION_DATABASE_NAME = re.compile(r"[^_]_qualification(?:_|$)")
+QUALIFICATION_SCALE_FACTOR = 1.0
+MAX_RUN_LEAD_SECONDS = 3600.0
+EXPECTED_STATEMENT_COUNTS = {"tpch": 22, "tpcds": 103}
+VALIDATION_BLOCK_KEYS = frozenset({"stream_checks", "qualification"})
+RECEIPT_KEYS = frozenset(
+    {
+        "benchmark",
+        "status",
+        "specification",
+        "parameters",
+        "answers",
+        "templates",
+        "generator",
+        "database",
+        "identity",
+        "started_at",
+        "ended_at",
+        "expected_statements",
+        "statements",
+        "totals",
+        "run",
+    }
+)
+
+
+def qualification_status_from_entries(expected: Sequence[str], entries: Sequence[tuple[str, str]]) -> str:
+    if tuple(statement for statement, _ in entries) != tuple(expected):
+        return QUALIFICATION_ERROR_STATUS
+    verdicts = {verdict for _, verdict in entries}
+    if QUALIFICATION_ERROR_STATUS in verdicts:
+        return QUALIFICATION_ERROR_STATUS
+    return (
+        QUALIFICATION_PASSED_STATUS
+        if all(
+            verdict == QUALIFICATION_MATCH_VERDICT or verdict.startswith(QUALIFICATION_CLASSIFIED_PREFIX)
+            for verdict in verdicts
+        )
+        else QUALIFICATION_FAILED_STATUS
+    )
+
+
+def is_qualification_database_name(name: str) -> bool:
+    return QUALIFICATION_DATABASE_NAME.search(name) is not None
+
+
+def as_aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.astimezone()
+
+
+def _run_binding_holds(ended_at: Any, run: Any, run_id: str | None, run_timestamp: str | None) -> bool:
+    if not isinstance(run, Mapping):
+        return False
+    lead = run.get("lead_seconds")
+    if (
+        not isinstance(lead, (int, float))
+        or isinstance(lead, bool)
+        or (run_id is not None and run.get("id") != run_id)
+        or (run_timestamp is not None and run.get("timestamp") != run_timestamp)
+    ):
+        return False
+    try:
+        ended = as_aware(datetime.fromisoformat(ended_at))
+        load_started = as_aware(datetime.fromisoformat(run["load_started_at"]))
+        stamped = as_aware(datetime.fromisoformat(run["timestamp"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+    recomputed = (load_started - ended).total_seconds()
+    return 0 <= recomputed <= MAX_RUN_LEAD_SECONDS and load_started <= stamped and abs(recomputed - lead) <= 0.001
+
+
+def qualification_receipt_problems(
+    receipt: Any,
+    *,
+    benchmark_id: str | None = None,
+    run_id: str | None = None,
+    run_timestamp: str | None = None,
+    platform: str | None = None,
+) -> list[str]:
+    if not isinstance(receipt, Mapping):
+        return ["validation.qualification must be an object"]
+    if set(receipt) != RECEIPT_KEYS:
+        return [f"validation.qualification must hold exactly {sorted(RECEIPT_KEYS)}"]
+    problems: list[str] = []
+    benchmark = receipt["benchmark"]
+    expected = receipt["expected_statements"]
+    statements = receipt["statements"]
+    if benchmark_id is not None and benchmark != benchmark_id:
+        problems.append(f"validation.qualification.benchmark {benchmark!r} is not this result's {benchmark_id!r}")
+    if (
+        not isinstance(expected, list)
+        or len(expected) != EXPECTED_STATEMENT_COUNTS.get(benchmark)
+        or len(set(expected)) != len(expected)
+    ):
+        problems.append("validation.qualification.expected_statements does not list the benchmark's statements")
+    entries = [(entry.get("statement"), entry.get("verdict")) for entry in statements if isinstance(entry, Mapping)]
+    if not isinstance(statements, list) or len(entries) != len(statements):
+        problems.append("validation.qualification.statements must be a list of objects")
+    elif isinstance(expected, list) and receipt["status"] != qualification_status_from_entries(expected, entries):
+        problems.append("validation.qualification.status does not follow from its statements")
+    try:
+        if datetime.fromisoformat(receipt["ended_at"]) < datetime.fromisoformat(receipt["started_at"]):
+            problems.append("validation.qualification ended before it started")
+    except (TypeError, ValueError):
+        problems.append("validation.qualification.started_at and ended_at must be ISO timestamps")
+    database = receipt["database"]
+    name = database.get("name") if isinstance(database, Mapping) else None
+    if (
+        not isinstance(name, str)
+        or not is_qualification_database_name(name)
+        or database.get("scale_factor") != QUALIFICATION_SCALE_FACTOR
+    ):
+        problems.append(
+            f"validation.qualification.database must be the scale factor {QUALIFICATION_SCALE_FACTOR:g} "
+            "database named with the token '<name>_qualification'"
+        )
+    run = receipt["run"]
+    identity = receipt["identity"]
+    if not _run_binding_holds(receipt["ended_at"], run, run_id, run_timestamp):
+        problems.append("validation.qualification was not recorded by this run: its run id or times do not match")
+    if platform is not None and (not isinstance(identity, Mapping) or identity.get("platform") != platform):
+        problems.append("validation.qualification.identity.platform is not this result's platform")
+    return problems
