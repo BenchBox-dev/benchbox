@@ -587,7 +587,7 @@ def test_perf_comparison_uses_the_runners_own_cpu_baseline_and_preserves_thresho
         "run",
         "benchbox",
         "compare",
-        "_project/baselines/perf_smoke_duckdb_tpch_001/amd-epyc-7763.json",
+        "/".join(("_project", "baselines", "perf_smoke_duckdb_tpch_001", "amd-epyc-7763.json")),
         str(tmp_path / "perf-smoke" / "results" / "tpch_sf001_duckdb_sql_current.json"),
         "--fail-on-regression",
         "10%",
