@@ -24822,15 +24822,10 @@
       "title": "Make the impacted canary tests a required check, with a rollback trigger"
     },
     "canary-maintenance-rows-and-stale-tests": {
-      "claim": {
-        "expires_at": "2026-12-03T00:59:00Z",
-        "generation": "4f23418da92a4a3f9a505a8b2e35ac0f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Fix the three Release Canary failures blocking releases"
     },
     "canary-submission-validator-drift": {
