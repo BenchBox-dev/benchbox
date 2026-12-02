@@ -5,7 +5,7 @@
     "Auto-merge is mechanically blocked (no-auto-merge label applied and enforced by hold) until a maintainer manually reviews and lifts the hold.",
     "Either (a) an owner-approved real bundle merges and is verified in the subsequent site-inputs bundle + benchbox-site deploy gates, or (b) a synthetic fork test PR verifies steps 1-3 and is closed unmerged while a real maintainer bundle verifies step 4 (no fake data ever merges into live Explorer)."
   ],
-  "context": "Step 6 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). End-to-end verification of Step 2 on a real fork PR into develop.",
+  "context": "Step 6 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). End-to-end verification of Step 2 on a real fork PR into develop.\n\nBefore freezing published-results demonstrate a real added fork bundle, validated using trusted base code against extracted candidate bytes. Local replay found missing-file refusals when added paths were checked only in the base checkout. External approval remains manual; no seed receipt shortcut.",
   "description": "## Problem\nUnit tests cannot prove the full GitHub Actions interaction of `pull_request_target`, fork permissions, `develop` ruleset required checks, automatic `no-auto-merge` holding, and downstream `site-inputs.yml` -> `benchbox-site` deployment.\n\n## Change\nExecute an end-to-end verification of the Step 2 (`corpus-intake-on-develop-20261124`) fork submission flow into `develop`:\n1. Open a test bundle submission PR from a fork into `develop` touching only `results-data/bundles/**` and `results-data/corpus-inventory.json`.\n2. Confirm `validate-submission.yml` runs from trusted `develop` base code and posts its summary comment.\n3. Confirm heavy code-test lanes are skipped while `develop`'s required ruleset checks complete cleanly.\n4. Confirm auto-merge is mechanically blocked (`no-auto-merge` applied, `hold` blocks auto-merge, `make pr-arm` refuses).\n5. Verify a negative fork check (or rely on Step 2's workflow test) that mixing a code edit with a bundle is rejected.\n6. Confirm end-to-end publication into the next `site-inputs` bundle and passing `benchbox-site` deploy gates using an owner-approved real bundle (close any synthetic fork test PR unmerged).\n\n## Decision gates\n- NEVER merge a synthetic or dummy result bundle into `develop` or live Explorer. Only an owner-approved real benchmark bundle may be merged for step 6; close any synthetic fork test PR unmerged.\n- Opening a fork PR from a separate GitHub account or owner fork may require owner action — stop and coordinate with the owner rather than spoofing or bypassing fork boundaries.\n- Lifting a `no-auto-merge` hold on a PR requires explicit owner authorization naming that PR (`[MERGE-AUTHORITY-001]`).\n\n## Verification rubric\n- Pass: recorded PR URL(s), workflow run ID(s), and check snapshots showing (1) validator comment posted on fork PR, (2) heavy code lanes skipped, (3) `no-auto-merge` / `hold` blocking auto-merge, and (4) merged real bundle present in `site-inputs` artifact with passing `benchbox-site` deploy gates.\n- Fail: verification uses only same-repo branches (never testing fork context), merges fake data into `results-data/`, or leaves a test PR open.\n\n## Guardrails\nNo live cloud runs or credentials. Never bypass `hold`, `no-auto-merge`, or branch rulesets (`[MERGE-AUTHORITY-001]`). Record live run IDs and PR URLs directly in the closing note (`[EVIDENCE-FRESHNESS-001]`). Clean up any temporary fork branches and linked worktrees after verification.",
   "links": [
     ".github/workflows/validate-submission.yml",
@@ -28,6 +28,14 @@
       "op": "update",
       "op_id": "c1d2e3f4a5061728394a5b6c7d8e9f06",
       "session_id": "d77b5d45d6b4456c9340aa3323553d0a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8afb036c608ba6806b343500",
+      "at": "2026-12-02T22:00:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92fea30e862e47c084af3d5362330c5d",
+      "session_id": "fcabc717849d409bbc01a9206bfb26b3"
     }
   ]
 }
