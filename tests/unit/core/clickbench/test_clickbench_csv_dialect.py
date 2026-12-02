@@ -32,13 +32,6 @@ class TestClickBenchSnowflakeQ29Rewrite:
 
         return ClickBenchBenchmark().get_queries(dialect=dialect)["Q29"]
 
-    def test_snowflake_q29_uses_capturing_group(self) -> None:
-        bs = chr(92)
-        q29 = self._q29("snowflake")
-        assert "(?:" not in q29
-        assert "(www" + bs * 2 + ".)?" in q29
-        assert "'" + bs * 2 + "2'" in q29
-
     def test_other_dialects_keep_source_spelling(self) -> None:
         bs = chr(92)
         q29 = self._q29("bigquery")

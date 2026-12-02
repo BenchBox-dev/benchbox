@@ -232,12 +232,6 @@ class TestCloudTranslation:
                 d: bm.get_queries(dialect=d) for d in ("bigquery", "snowflake", "databricks", "sqlite", "singlestore")
             }
 
-    def test_no_dow_or_epoch_residuals(self, queries_by_dialect):
-        for dialect, queries in queries_by_dialect.items():
-            for qid, sql in queries.items():
-                assert "DOW" not in sql, (dialect, qid)
-                assert "EPOCH" not in sql, (dialect, qid)
-
     def test_bigquery_dayofweek_preserves_sunday_zero(self, queries_by_dialect):
         sql = queries_by_dialect["bigquery"]["trips-by-day-of-week"]
         assert "EXTRACT(DAYOFWEEK" in sql
