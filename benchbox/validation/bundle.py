@@ -1836,7 +1836,6 @@ def _validate_compliance_section(
         and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
     ):
         vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
-        return
     if refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
