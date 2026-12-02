@@ -4,6 +4,7 @@
     "Recorded SQLite translations of TPC-H, TPC-DS and the other SQLite benchmarks are unchanged (golden or corpus checks pass).",
     "The change lands through BenchBox's normal PR flow."
   ],
+  "closing_note": "Merged in #4600 (squash 2588431a) after hosted Theseus SHIP and required CI. SQLite translation raises SqliteTimeDroppingIntervalError (category sqlite_time_dropping_interval) only when the generator reports 'SQLite DATE() may discard the time in interval arithmetic'; SqliteUnsafeTranslationError is now the base of it and SqliteVersionUnsupportedError. translate_ddl shares the check. Tests: untyped ts + INTERVAL '1' DAY from PostgreSQL and DuckDB raises; the CAST(ts AS TIMESTAMP) form translates; a DDL test covers the same pair. Write Primitives update_date_arithmetic and merge_date_arithmetic would have been refused (o_orderdate is DATE but untyped); TranslatableQueryMixin gained _date_columns and WritePrimitivesBenchmark sets the TPC-H DATE columns, so their SQLite output is unchanged, pinned by a new test. Corpus: 1742 queries translated to SQLite from netezza and duckdb with the check on and off: 0 refusals; TPC-H and TPC-DS 0 of 242 differ; the 74 other differences are random per-process dates and region strings in NYC Taxi and TSBS DevOps. Not covered: JoinOrder (scale_factor=1.0 only) and TPC-DI (unavailable); the script used get_queries() rather than each benchmark's translate path. make pr-preflight passed (10558 passed, 6 skipped). One Windows core failure in an untouched dataframe test passed on rerun and was not investigated.",
   "context": "Owner decisions 2026-12-01 (choice dialogs, after an adversarial review of the benchbox-sqlglot refresh process): refresh only on upstream tags; no staged resolutions; a conflicting tag gets a hand refresh within 5 working days; hands-off means a conflict-free tag reaches BenchBox untouched; the fork gets Theseus review with the shared benchbox-review App (SHIP before merge; conflict-free controller refreshes bypass by ruleset); a measured SQLite consolidation spike; the SQLite wrong-rows case fails loudly in BenchBox. The agent may unblock adoption, update the decision record and update the certification item.",
   "description": "## Problem\nWhen BenchBox translates `ts + INTERVAL '1' DAY` for SQLite and sqlglot cannot tell that `ts` is a TIMESTAMP, benchbox-sqlglot writes `DATE(ts, '1 DAY')`, which drops the time; SQLite then returns wrong rows (0 where DuckDB returns 1). sqlglot only logs `SQLite DATE() may discard the time in interval arithmetic...` because BenchBox translates at the default unsupported level. No current SQLite query is known to hit it, but a future one would silently return wrong results.\n\n## Change\nIn BenchBox's SQLite translation path (benchbox/utils/dialect_utils.py, `_generate_sql` or its caller), turn that specific sqlglot unsupported message into a raised, named translation error. Other unsupported messages keep today's behaviour.\n\n## Decision gates\n- Do not raise on every unsupported message: that would change many working translations. If the message can only be captured by raising all of them, stop and ask.\n- No benchbox-sqlglot change here; the fork side is tracked in benchbox-sqlglot item sqlite-untyped-timestamp-interval-drops-time-20261128.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only. Heavy work only through make heavy-run; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses.\n- Report only observed results; name anything not run.",
   "links": [
@@ -25,6 +26,15 @@
       "generation": "1d726c14038a47ed99876f1d25513c70",
       "op": "take",
       "op_id": "502560330871448eac09a33f18d5d0ad",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-02T13:42:51Z",
+      "client": "omp-sgw",
+      "generation": "1d726c14038a47ed99876f1d25513c70",
+      "op": "finish",
+      "op_id": "7e1888c33731494786ee6142651701bb",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
     }
   ]

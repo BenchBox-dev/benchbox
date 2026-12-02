@@ -54386,15 +54386,10 @@
       "title": "SQLite: reusing an existing database skips load_data, so TPC-H helper indexes are missing and Q21 crawls"
     },
     "sqlite-translation-refuses-time-dropping-date-arithmetic-20261201": {
-      "claim": {
-        "expires_at": "2026-12-03T13:42:48Z",
-        "generation": "1d726c14038a47ed99876f1d25513c70",
-        "renewals": 0,
-        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Refuse a SQLite translation when sqlglot warns that DATE() may drop the time"
     },
     "sqlite-uat-failures-20261030": {
