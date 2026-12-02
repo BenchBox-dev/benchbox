@@ -56,7 +56,7 @@ Owner decisions of 2026-10-27:
 
 - The per-test 0.5 s duration requirement (dlv2-13) is superseded by the aggregate fast-duration gate:
   `scripts/build_fast_duration_baseline.py`, `fast-duration-baseline-refresh.yml`, the `verify-fast-duration`
-  verdict, `tests/fixtures/fast_tier_baseline` and the absolute ceiling in `quality/fast-duration-ceiling.json`. Evidence is PR #3625 and the "Fast-test duration policy" section
+  verdict, `tests/fixtures/fast_tier_baseline` and the added-test attribution from the `collect-fast-tier-base-ids` base and head IDs; the absolute ceiling in `quality/fast-duration-ceiling.json` blocks only a PR with net added fast time while the tier is over it, and applies at the baseline refresh. Evidence is PR #3625 and the "Fast-test duration policy" section
   of `docs/internal/nightly-t3.md`. `tests/fixtures/test_durations.json` and the `duration_exempt` marker are removed.
 - The browser check is ported to the site repository (`dlv2-site-browser-check`) and the Explorer-token lint is
   retired. The `t3:browser` check (Explorer Firefox and WebKit smoke) is now
