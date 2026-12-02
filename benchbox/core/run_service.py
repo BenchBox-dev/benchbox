@@ -251,6 +251,7 @@ def resolve_run_config(
         analyze_plans=getattr(config, "analyze_plans", None),
         strict_plan_capture=config.strict_plan_capture,
         seed=int(options.get("seed")) if options.get("seed") is not None else None,
+        official=getattr(config, "official", False),
         connection={"database_path": str(database_path)},
         verbose=verbosity.verbose,
         verbose_level=verbosity.level,

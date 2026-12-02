@@ -28,11 +28,10 @@ from benchbox.core.power_harnesses import (
 from benchbox.core.results.builder import benchmark_family, normalize_benchmark_id
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, QUERY_RUN_TYPE_WARMUP
 from benchbox.core.results.query_status import maintenance_row_count_validation
-from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.throughput.containment import await_quiescence, check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
     finalize_throughput_metrics,
-    require_stream_minimum,
+    requested_stream_count,
     warn_legacy_throughput_api,
 )
 from benchbox.core.throughput.result import throughput_round_stream_ids, timed_out_query_rows
@@ -61,17 +60,6 @@ __all__ = ["TestDriversMixin", "_power_query_result", "_power_test_error_result"
 _STATEMENT_SUFFIXES = frozenset("abcdefghijklmnopqrstuvwxyz")
 
 
-def _resolve_requested_stream_count(run_config: dict, default: int = MIN_THROUGHPUT_STREAMS) -> int:
-    for key in ("num_streams", "stream_count", "streams"):
-        value = run_config.get(key)
-        if value is not None:
-            return require_stream_minimum(int(value), key)
-    value = run_config.get("concurrent_streams")
-    if value is None:
-        return default
-    return require_stream_minimum(int(value), "concurrent_streams")
-
-
 _COMBINED_BASE_SEQUENCE = ("power", "throughput", "maintenance")
 
 
@@ -94,7 +82,7 @@ def _refresh_window(run_config: dict, benchmark: Any) -> tuple[int, int]:
     phase_round = run_config.get("_phase_round")
     if phase_round is None:
         return run_config.get("tpcds_refresh_runs", 1), base_first_set
-    refresh_runs = max(_resolve_requested_stream_count(run_config) // 2, 1)
+    refresh_runs = max(requested_stream_count(run_config) // 2, 1)
     requested_runs = run_config.get("tpcds_refresh_runs")
     if requested_runs is not None and requested_runs != refresh_runs:
         logging.getLogger(__name__).warning(
@@ -297,7 +285,7 @@ class TestDriversMixin:
         try:
             scale_factor = run_config.get("scale_factor", 1.0)
             validation_mode = run_config.get("validation_mode")
-            num_streams = _resolve_requested_stream_count(run_config)
+            num_streams = requested_stream_count(run_config)
             verbose = run_config.get("verbose", False)
 
             run_validation_mode = parse_validation_mode(validation_mode)
@@ -335,6 +323,7 @@ class TestDriversMixin:
                 num_streams=num_streams,
                 first_stream_id=throughput_round_stream_ids(num_streams, run_config.get("_phase_round", 1)).start,
                 data_refreshed=bool(run_config.get("_data_refreshed")),
+                official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),
             )
             console.print(f"[dim]{_describe_stream_timeout(cfg, run_config)}[/dim]")
@@ -424,7 +413,7 @@ class TestDriversMixin:
 
         try:
             scale_factor = run_config.get("scale_factor", 1.0)
-            num_streams = _resolve_requested_stream_count(run_config)
+            num_streams = requested_stream_count(run_config)
             verbose = run_config.get("verbose", False)
 
             console.print(
@@ -1564,7 +1553,7 @@ class TestDriversMixin:
             raise ValueError(f"No supported throughput driver for benchmark '{benchmark_id or benchmark}'")
         run_config = _legacy_throughput_run_config(benchmark, benchmark_id, options)
         require_throughput_stream_capability(self, platform_name=self.platform_name)
-        _resolve_requested_stream_count(run_config)
+        requested_stream_count(run_config)
         self._last_throughput_test_result = None
         rows = getattr(self, harness.adapter_method)(benchmark, connection, run_config)
         result = self._last_throughput_test_result

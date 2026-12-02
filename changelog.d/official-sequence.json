@@ -9,6 +9,15 @@
         "Non-official runs keep one warm-up and three measured iterations.",
         "--official refuses --iterations and a power warm-up count other than zero."
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-DS runs take every query stream from one dsqgen generation of 2S+1 streams: the power test runs stream 0 in its generated order, and the two throughput tests run streams 1 to 2S.",
+      "details": [
+        "Non-official TPC-DS power runs keep their existing query order and parameters.",
+        "TPC-DS throughput streams are always pre-generated before any stream starts."
+      ]
     }
   ]
 }

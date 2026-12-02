@@ -88,6 +88,7 @@ class RunConfig(BaseModel):
     test_execution_type: str = "standard"
     scale_factor: float = 0.01
     seed: Optional[int] = None
+    official: bool = False
     tuning_config: Optional[dict[str, Any]] = None
     platform_options: Optional[dict[str, Any]] = None
     platform_option_sources: Optional[dict[str, str]] = None

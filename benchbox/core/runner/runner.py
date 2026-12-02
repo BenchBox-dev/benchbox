@@ -1217,6 +1217,7 @@ def _build_run_config_from_options(
         test_execution_type=test_type,
         scale_factor=benchmark_config.scale_factor,
         seed=(int(seed_raw) if seed_raw is not None else None),
+        official=benchmark_config.official,
         platform_options=platform_options or None,
         platform_option_sources=platform_option_sources or None,
         options=run_options,

@@ -18,6 +18,19 @@ from benchbox.utils.run_deadline import run_stop_requested
 TPCDS_BENCHMARK_ID = "tpcds"
 
 
+def _official_power_stream(
+    benchmark: Any, run_config: dict[str, Any], scale_factor: float, seed: int, dialect: str | None
+) -> list[tuple[Any, str]]:
+    from benchbox.core.throughput.entrypoints import requested_stream_count
+    from benchbox.core.tpcds.streams import official_query_streams, translate_stream_query_sql
+    from benchbox.utils.query_generation import resolve_native_query_generator
+
+    streams = official_query_streams(
+        requested_stream_count(run_config), scale_factor, seed, resolve_native_query_generator(benchmark)
+    )
+    return [(stream_query, translate_stream_query_sql(benchmark, stream_query, dialect)) for stream_query in streams[0]]
+
+
 def execute_tpcds_power_test(
     adapter: Any,
     benchmark: Any,
@@ -42,6 +55,11 @@ def execute_tpcds_power_test(
         iterations = run_config.get("iterations", TPCDS_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
         warm_up_iterations = run_config.get("warm_up_iterations", TPCDS_POWER_DEFAULT_WARMUP_ITERATIONS)
         fail_fast = run_config.get("power_fail_fast", False)
+        official_stream = (
+            _official_power_stream(benchmark, run_config, scale_factor, seed, adapter.get_target_dialect())
+            if run_config.get("official")
+            else None
+        )
 
         set_config_validation_mode(validation_mode)
 
@@ -98,6 +116,7 @@ def execute_tpcds_power_test(
                 timeout=timeout,
                 dialect=adapter.get_target_dialect(),
                 query_subset=query_subset,
+                official_stream=official_stream,
             )
             power_test_result = power_test.run()
             adapter._last_power_test_result = power_test_result
