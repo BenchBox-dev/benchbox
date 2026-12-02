@@ -30621,10 +30621,15 @@
       "title": "Use benchbox-datagen refresh sets in the BenchBox TPC-DS maintenance test and QphDS"
     },
     "datagen-converter-linux-budget-gate": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-03T00:18:15Z",
+        "generation": "5b47513a2d1a48c397c3ee29fbadfaef",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Measure the Parquet converter budget on Linux and restore SF 1 memory headroom"
     },
     "datagen-converter-options-and-convert-cli": {
