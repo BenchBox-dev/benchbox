@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "`run_benchmark` in `benchbox/mcp/tools/benchmark.py` retains its exact 15-parameter `@mcp.tool` public signature and generated MCP JSON schema (`tests/unit/mcp/test_run_surface_contract.py` passes with zero schema diff).",
+    "An internal frozen `MCPRunRequest` dataclass is constructed inside `run_benchmark` and passed across `_run_under_platform_policy`, `_run_benchmark_impl`, and `_execute_mcp_run_via_core`, reducing each helper's parameter count to <= 6.",
+    "`_execute_mcp_run_via_core` is split into focused helper functions so no single function in `benchbox/mcp/tools/benchmark.py` exceeds 100 LOC and `make complexity-check` passes with lower complexity than merge-base.",
+    "`uv run -- python -m pytest tests/unit/mcp/ -q`, `make duplicate-check-delta`, `make comment-policy-check`, and `make pr-preflight` exit 0."
+  ],
+  "context": "Filed 2026-12-02 from the complexity audit and adversarial plan review. Confirmed on origin/develop (e923bd7973) that `run_benchmark` (`benchbox/mcp/tools/benchmark.py:123-143`) is an `@mcp.tool` whose 15 flat parameters are the public MCP JSON schema and must remain unchanged; the telescoping 17-19 parameter cascade lives in the private helpers below it.",
+  "description": "## Problem\n`benchbox/mcp/tools/benchmark.py` threads 15–19 flat parameters across a telescoping chain of internal helpers (`_run_under_platform_policy` [17 params], `_run_benchmark_impl` [17 params], and `_execute_mcp_run_via_core` [19 params, 226 LOC, 40 decision/boolean branches]). Every new CLI/MCP run option must be threaded manually across four signatures and tested against drift.\n\n## Prior art\n- `benchbox/mcp/tools/benchmark.py` registers `run_benchmark` as an `@mcp.tool(...)` whose 15 flat parameters define the public MCP JSON schema (`tests/unit/mcp/test_run_surface_contract.py` pins the surface).\n- `benchbox/core/config.py` (`BenchmarkConfig`) is the downstream typed config object built inside `_execute_mcp_run_via_core`.\n\n## Change\n- Keep `run_benchmark`'s 15-parameter `@mcp.tool` signature and schema **100% unchanged**.\n- Define a frozen internal `MCPRunRequest` dataclass in `benchbox/mcp/tools/benchmark.py` constructed once inside `run_benchmark` and passed through `_run_under_platform_policy`, `_run_benchmark_impl`, and `_execute_mcp_run_via_core`.\n- Split `_execute_mcp_run_via_core` (226 LOC) into focused internal stages (request validation/normalization, config construction, core execution, response shaping) so each stays <= 100 LOC.\n\nNon-goals: changing any public `@mcp.tool` parameter name, type, default, or MCP tool response payload, or modifying `benchbox/core/runner/runner.py`.\n\n## Decision gates\n- Public API invariant: `run_benchmark`'s `@mcp.tool` signature and `tests/unit/mcp/test_run_surface_contract.py` must not change. If any external caller or test imports/calls `_run_benchmark_impl`, `_run_under_platform_policy`, or `_execute_mcp_run_via_core` directly with positional/keyword arguments, inspect every call site in `tests/unit/mcp/` and update them explicitly (or STOP if any external public surface depends on a private helper).\n- Behavior-preserving refactor only: no changes to error messages, dry-run semantics, or platform-policy enforcement.\n\n## Verification rubric\nPass: `tests/unit/mcp/test_run_surface_contract.py` and the full `tests/unit/mcp/` suite pass with zero public schema changes; `_run_under_platform_policy`, `_run_benchmark_impl`, and `_execute_mcp_run_via_core` each take <= 6 parameters and <= 100 LOC; `make complexity-check`, `make duplicate-check-delta`, `make comment-policy-check`, and `make pr-preflight` exit 0.\nFail: Any change to `run_benchmark`'s `@mcp.tool` signature/schema, any behavior change in MCP error or dry-run responses, or explanatory comments/docstrings added.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. Follow BenchBox's no-comments/no-docstrings policy (`make comment-policy-check`), commit identity rules, and heavy-work lock rules. Keep the diff confined to `benchbox/mcp/tools/benchmark.py` and `tests/unit/mcp/`.",
+  "links": [
+    "benchbox/mcp/tools/benchmark.py",
+    "tests/unit/mcp/test_run_surface_contract.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T02:02:06Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1010000000000000000000000000007",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    }
+  ]
+}

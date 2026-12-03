@@ -40560,6 +40560,13 @@
       "status": "done",
       "title": "Decide whether MCP run_benchmark should return the integrity-validator verdict"
     },
+    "mcp-run-request-dataclass-refactor-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Introduce internal MCPRunRequest dataclass and split _execute_mcp_run_via_core"
+    },
     "mcp-scrub-structured-and-prose-secret-material": {
       "claim": null,
       "needs": [
