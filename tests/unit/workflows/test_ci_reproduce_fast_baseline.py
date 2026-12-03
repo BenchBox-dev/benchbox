@@ -133,6 +133,16 @@ def test_the_reproduce_job_never_runs_pull_request_code() -> None:
     base = step_named(REPRODUCE, "Checkout the base commit")
     assert base["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
     assert "scripts/build_fast_duration_baseline.py" in base["with"]["sparse-checkout"]
+    assert "quality/fast-duration-ceiling.json" in base["with"]["sparse-checkout"].split()
+    assert "quality/fast-duration-ceiling.json" not in head["with"]["sparse-checkout"]
+
+
+def test_reproduce_reads_the_ceiling_from_the_base_checkout() -> None:
+    reproduce = step_named(REPRODUCE, "Reproduce the baseline from its source runs")
+    assert reproduce["working-directory"] == "base"
+    ceiling_line = next(line for line in reproduce["run"].splitlines() if "--ceiling" in line)
+    assert "--ceiling quality/fast-duration-ceiling.json" in ceiling_line
+    assert "../head" not in ceiling_line
 
 
 def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() -> None:

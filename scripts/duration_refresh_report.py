@@ -21,6 +21,7 @@ from scripts.build_fast_duration_baseline import (
     baseline_tests_map,
     ceiling_markdown,
     read_collected_ids,
+    read_medium_recorded,
     read_shard_measured,
     read_sharded_baseline,
 )
@@ -34,6 +35,8 @@ MEDIUM_SHARD_JOB = re.compile(r"^medium-test \(shard \d+\)$")
 MEDIUM_SHARD_COUNT = 4
 TREND_MIN_HISTORY_DAYS = 28
 TREND_RISE_THRESHOLD = 0.15
+MEDIUM_COMPARABLE_MIN_P95_SECONDS = 0.05
+MEDIUM_MIN_COMPARABLE_TESTS = 50
 HISTORY_COMMIT_LIMIT = 16
 LIST_LIMIT = 15
 SLOW_TEST_LIST_LIMIT = 50
@@ -298,7 +301,8 @@ def trend_markdown(trends: list[Trend]) -> list[str]:
     lines = [
         f"Normalized sum is in runner-calibration units: fast = sum of per-test p50 seconds divided by the reference "
         f"calibration seconds recorded with the baseline; medium = median over Trunk runs of the summed shard test "
-        f"seconds divided by that run's own fast calibration best_seconds. The alarm stays silent until "
+        f"seconds divided by each shard's own speed factor (median of its tests' seconds over their committed p95, "
+        f"tests above {MEDIUM_COMPARABLE_MIN_P95_SECONDS} s). The alarm stays silent until "
         f"{TREND_MIN_HISTORY_DAYS} days of normalized history exist and fires when the latest sum is more than "
         f"{TREND_RISE_THRESHOLD:.0%} above the median of the earlier points.",
         "",
@@ -370,20 +374,41 @@ class MediumRun:
     ids: set[str]
     measured: dict[str, float]
     path_seconds: float | None
-    best_seconds: float | None
+    shards: dict[str, dict[str, float]]
 
 
-def read_best_seconds(run_dir: Path) -> float | None:
-    payload = _optional_json(run_dir / "calibration.json")
-    workload = payload.get("workload") if isinstance(payload, dict) else None
-    best = workload.get("best_seconds") if isinstance(workload, dict) else None
-    usable = isinstance(best, (int, float)) and not isinstance(best, bool) and math.isfinite(best) and best > 0
-    return float(best) if usable else None
+def shard_speed_factor(tests: dict[str, float], recorded: dict[str, float]) -> float | None:
+    ratios = [
+        seconds / recorded[nodeid]
+        for nodeid, seconds in tests.items()
+        if recorded.get(nodeid, 0.0) > MEDIUM_COMPARABLE_MIN_P95_SECONDS
+    ]
+    if len(ratios) < MEDIUM_MIN_COMPARABLE_TESTS:
+        return None
+    factor = float(statistics.median(ratios))
+    return factor if factor > 0 else None
 
 
-def medium_normalized_trend(runs: list[MediumRun], generated_at: str) -> dict[str, object] | None:
-    raw = [sum(run.measured.values()) for run in runs if run.best_seconds]
-    normalized = [sum(run.measured.values()) / run.best_seconds for run in runs if run.best_seconds]
+def medium_run_normalized(run: MediumRun, recorded: dict[str, float]) -> tuple[float | None, int]:
+    factors = [shard_speed_factor(tests, recorded) for tests in run.shards.values()]
+    skipped = sum(1 for factor in factors if factor is None)
+    if skipped or len(factors) < MEDIUM_SHARD_COUNT:
+        return None, skipped
+    return sum(sum(tests.values()) / factor for tests, factor in zip(run.shards.values(), factors)), 0
+
+
+def medium_normalized_trend(
+    runs: list[MediumRun], recorded: dict[str, float], generated_at: str
+) -> dict[str, object] | None:
+    normalized: list[float] = []
+    raw: list[float] = []
+    skipped_shards = 0
+    for run in runs:
+        value, skipped = medium_run_normalized(run, recorded)
+        skipped_shards += skipped
+        if value is not None:
+            normalized.append(value)
+            raw.append(sum(run.measured.values()))
     if not normalized:
         return None
     return {
@@ -392,6 +417,7 @@ def medium_normalized_trend(runs: list[MediumRun], generated_at: str) -> dict[st
         "median_raw_seconds": round(float(statistics.median(raw)), 3),
         "runs": len(normalized),
         "skipped_runs": len(runs) - len(normalized),
+        "skipped_shards": skipped_shards,
     }
 
 
@@ -405,7 +431,8 @@ def load_medium_runs(root: Path, run_ids: list[int]) -> list[MediumRun]:
         if not sha_path.is_file() or not ids_paths or not shards:
             continue
         measured: dict[str, float] = {}
-        for tests in read_shard_measured(shards).values():
+        shard_tests = read_shard_measured(shards)
+        for tests in shard_tests.values():
             for nodeid, seconds in tests.items():
                 measured[nodeid] = measured.get(nodeid, 0.0) + seconds
         runs.append(
@@ -415,7 +442,7 @@ def load_medium_runs(root: Path, run_ids: list[int]) -> list[MediumRun]:
                 read_collected_ids(ids_paths[0]),
                 measured,
                 medium_path_seconds(_optional_json(run_dir / "jobs.json")),
-                read_best_seconds(run_dir / "trunk-fast"),
+                shard_tests,
             )
         )
     return runs
@@ -483,12 +510,16 @@ def medium_report_markdown(
             for row in rows
         ]
     if point is None:
-        lines += ["", "No Trunk run had a fast-junit calibration, so no normalized medium point was recorded."]
+        lines += [
+            "",
+            "No Trunk run had every shard with enough comparable tests, so no normalized medium point was recorded.",
+        ]
     else:
         lines += [
             "",
             f"Normalized medium point recorded from {point['runs']} Trunk runs "
-            f"({point['skipped_runs']} skipped without a calibration): {point['normalized_sum']}.",
+            f"({point['skipped_runs']} skipped, {point['skipped_shards']} shards with fewer than "
+            f"{MEDIUM_MIN_COMPARABLE_TESTS} comparable tests): {point['normalized_sum']}.",
         ]
     lines += ["", "## Normalized tier sum trend", "", *trend_markdown(trends)]
     return "\n".join(lines) + "\n"
@@ -657,8 +688,9 @@ def medium_report_command(args: argparse.Namespace) -> int:
     runs = load_medium_runs(root, ids)
     recorded = read_json(Path(args.medium_durations))
     default = float(recorded.get("default_seconds") or 0.0)
+    recorded_p95 = read_medium_recorded(Path(args.recorded or args.medium_durations))
     point = medium_normalized_trend(
-        runs, args.generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        runs, recorded_p95, args.generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
     if point is not None:
         recorded["normalized_trend"] = point
@@ -689,6 +721,7 @@ def main(argv: list[str] | None = None) -> int:
     medium.add_argument("--repo", default=".")
     medium.add_argument("--out", default=None)
     medium.add_argument("--generated-at", default=None)
+    medium.add_argument("--recorded", default=None)
     medium.set_defaults(handler=medium_report_command)
     issue = subparsers.add_parser("over-ceiling-issue", help="Issue body for an over-ceiling refresh.")
     issue.add_argument("--baseline", required=True)

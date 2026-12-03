@@ -142,7 +142,7 @@ def commit_manifest(
         (repo / MEDIUM_FILE).write_text(
             json.dumps(
                 {
-                    "tests": {},
+                    "tests": {"tests/m.py::t": {"p95_seconds": 1.0}},
                     "default_seconds": 0.1,
                     "normalized_trend": {
                         "generated_at": stamp(when),
@@ -230,15 +230,8 @@ def test_history_points_include_the_working_tree_refresh(tmp_path: Path) -> None
     assert trends["fast"].alarm
 
 
-def write_medium_run(
-    root: Path, run_id: int, sha: str, ids: list[str], timings: dict[str, float], best: float | None = 2.0
-) -> None:
+def write_medium_run(root: Path, run_id: int, sha: str, ids: list[str], timings: dict[str, float]) -> None:
     run_dir = root / f"run-{run_id}"
-    if best is not None:
-        (run_dir / "trunk-fast").mkdir(parents=True)
-        (run_dir / "trunk-fast" / "calibration.json").write_text(
-            json.dumps({"workload": {"best_seconds": best}}), encoding="utf-8"
-        )
     (run_dir / "nodeids").mkdir(parents=True)
     (run_dir / "nodeids" / "medium-nodeids.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
     (run_dir / "sha.txt").write_text(sha + "\n", encoding="utf-8")
@@ -451,29 +444,78 @@ def test_over_ceiling_issue_command_reads_the_baselines_and_the_merge_history(tm
     assert "| #88 | 0.0 s | 1.5 s | 1 | 0 |" in text
 
 
-def test_medium_point_is_normalized_by_each_runs_own_calibration_and_skips_uncalibrated_runs(tmp_path: Path) -> None:
-    prefix = "tests/test_m.py::"
-    write_medium_run(tmp_path, 1, "a" * 40, [prefix + "a"], {"a": 10.0}, best=1.0)
-    write_medium_run(tmp_path, 2, "b" * 40, [prefix + "a"], {"a": 30.0}, best=2.0)
-    write_medium_run(tmp_path, 3, "c" * 40, [prefix + "a"], {"a": 99.0}, best=None)
-    runs = report.load_medium_runs(tmp_path, [1, 2, 3])
-    assert [run.best_seconds for run in runs] == [1.0, 2.0, None]
-    point = report.medium_normalized_trend(runs, "2026-12-01T00:00:00Z")
-    assert point == {
-        "generated_at": "2026-12-01T00:00:00Z",
-        "normalized_sum": 12.5,
-        "median_raw_seconds": 20.0,
-        "runs": 2,
-        "skipped_runs": 1,
-    }
-    assert report.medium_normalized_trend(runs[2:], "2026-12-01T00:00:00Z") is None
+SHARD_TESTS = 60
+
+
+def recorded_p95() -> dict[str, float]:
+    return {f"tests/test_m.py::s{shard}_{index}": 1.0 for shard in range(4) for index in range(SHARD_TESTS)}
+
+
+def write_shard_run(
+    root: Path, run_id: int, *, speed: float = 1.0, extra_tests: int = 0, comparable: int = SHARD_TESTS
+) -> None:
+    run_dir = root / f"run-{run_id}"
+    (run_dir / "nodeids").mkdir(parents=True)
+    (run_dir / "nodeids" / "medium-nodeids.txt").write_text("tests/test_m.py::s0_0\n", encoding="utf-8")
+    (run_dir / "sha.txt").write_text(f"{run_id:040x}\n", encoding="utf-8")
+    for shard in range(4):
+        shard_dir = run_dir / f"shard-{shard}"
+        shard_dir.mkdir()
+        names = [f"s{shard}_{index}" for index in range(comparable)]
+        names += [f"new{shard}_{index}" for index in range(extra_tests)]
+        cases = "".join(
+            f'<testcase classname="tests.test_m" file="tests/test_m.py" name="{name}" time="{speed}"/>'
+            for name in names
+        )
+        (shard_dir / f"shard-{shard}-junit.xml").write_text(f"<testsuite>{cases}</testsuite>", encoding="utf-8")
+
+
+def point_for(tmp_path: Path, **kwargs: Any) -> dict[str, object] | None:
+    write_shard_run(tmp_path, 1, **kwargs)
+    return report.medium_normalized_trend(
+        report.load_medium_runs(tmp_path, [1]), recorded_p95(), "2026-12-01T00:00:00Z"
+    )
+
+
+def test_a_uniformly_slower_shard_normalizes_to_the_same_point(tmp_path: Path) -> None:
+    baseline_point = point_for(tmp_path / "a")
+    slower_point = point_for(tmp_path / "b", speed=1.3)
+    assert baseline_point is not None and slower_point is not None
+    assert baseline_point["normalized_sum"] == pytest.approx(4 * SHARD_TESTS)
+    assert slower_point["normalized_sum"] == pytest.approx(baseline_point["normalized_sum"])
+    assert slower_point["median_raw_seconds"] == pytest.approx(1.3 * baseline_point["median_raw_seconds"])
+
+
+def test_ten_percent_content_growth_shows_as_about_ten_percent(tmp_path: Path) -> None:
+    before = point_for(tmp_path / "a", speed=1.3)
+    after = point_for(tmp_path / "b", speed=1.3, extra_tests=SHARD_TESTS // 10)
+    assert before is not None and after is not None
+    assert after["normalized_sum"] / before["normalized_sum"] == pytest.approx(1.1, rel=0.01)
+
+
+def test_shards_with_too_few_comparable_tests_skip_their_run_and_are_counted(tmp_path: Path) -> None:
+    write_shard_run(tmp_path, 1)
+    write_shard_run(tmp_path, 2, comparable=report.MEDIUM_MIN_COMPARABLE_TESTS - 1)
+    runs = report.load_medium_runs(tmp_path, [1, 2])
+    point = report.medium_normalized_trend(runs, recorded_p95(), "2026-12-01T00:00:00Z")
+    assert point is not None
+    assert (point["runs"], point["skipped_runs"], point["skipped_shards"]) == (1, 1, 4)
+    assert report.medium_normalized_trend(runs[1:], recorded_p95(), "2026-12-01T00:00:00Z") is None
+
+
+def test_tests_at_or_below_the_p95_floor_do_not_set_the_speed_factor() -> None:
+    recorded = {f"t{i}": 0.05 for i in range(60)}
+    assert report.shard_speed_factor({f"t{i}": 9.0 for i in range(60)}, recorded) is None
 
 
 def test_medium_report_records_the_point_in_the_durations_file_and_reports_skips(tmp_path: Path) -> None:
-    prefix = "tests/test_m.py::"
-    write_medium_run(tmp_path, 1, "a" * 40, [prefix + "a"], {"a": 10.0}, best=1.0)
-    write_medium_run(tmp_path, 2, "b" * 40, [prefix + "a"], {"a": 10.0}, best=None)
+    write_shard_run(tmp_path, 1)
+    write_shard_run(tmp_path, 2, comparable=10)
     repo = history_repo(tmp_path / "h", [(1000.0, 200.0)])
+    durations = repo / MEDIUM_FILE
+    payload = json.loads(durations.read_text(encoding="utf-8"))
+    payload["tests"] = {nodeid: {"p95_seconds": value} for nodeid, value in recorded_p95().items()}
+    durations.write_text(json.dumps(payload), encoding="utf-8")
     (tmp_path / "ids.txt").write_text("1\n2\n", encoding="utf-8")
     out = tmp_path / "medium.md"
     argv = [
@@ -485,7 +527,9 @@ def test_medium_report_records_the_point_in_the_durations_file_and_reports_skips
         "--baseline",
         str(repo / FAST_DIR),
         "--medium-durations",
-        str(repo / MEDIUM_FILE),
+        str(durations),
+        "--recorded",
+        str(durations),
         "--repo",
         str(repo),
         "--out",
@@ -494,10 +538,10 @@ def test_medium_report_records_the_point_in_the_durations_file_and_reports_skips
         "2026-12-01T00:00:00Z",
     ]
     assert report.main(argv) == 0
-    recorded = json.loads((repo / MEDIUM_FILE).read_text(encoding="utf-8"))["normalized_trend"]
-    assert recorded["normalized_sum"] == 10.0
-    assert recorded["skipped_runs"] == 1
-    assert "1 skipped without a calibration" in out.read_text(encoding="utf-8")
+    recorded = json.loads(durations.read_text(encoding="utf-8"))["normalized_trend"]
+    assert recorded["normalized_sum"] == pytest.approx(4 * SHARD_TESTS)
+    assert (recorded["skipped_runs"], recorded["skipped_shards"]) == (1, 4)
+    assert "1 skipped, 4 shards with fewer than 50 comparable tests" in out.read_text(encoding="utf-8")
 
 
 def test_a_medium_file_without_a_recorded_point_yields_no_trend_point() -> None:

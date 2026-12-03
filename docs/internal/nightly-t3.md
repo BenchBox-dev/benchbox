@@ -195,9 +195,11 @@ Each refresh summary (job summary and pull-request body, produced by
 per CPU model for source pull-request runs and recent Trunk runs, the collection
 time trend from `calibration.json`, and the normalized fast and medium sum trend
 (fast: sum of per-test p50 seconds over the reference runner calibration; medium:
-median over Trunk runs of the summed shard test seconds over that run's own
-`fast-junit-trunk-<sha>` calibration, recorded as `normalized_trend` in
-`medium_shard_durations.json`, runs without a calibration skipped and counted). The medium job adds the medium path median (the
+median over Trunk runs of the four shards' summed test seconds, each divided by
+its own speed factor, the median of its tests' seconds over their committed p95
+for tests above 0.05 s, recorded as `normalized_trend` in
+`medium_shard_durations.json`; a run with a shard under 50 comparable tests is
+skipped and counted). The medium job adds the medium path median (the
 `medium-collect` job plus the slowest `medium-test` shard) and the medium growth
 per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
 removed tests priced by their Trunk shard p50. The fast refresh opens, updates or
