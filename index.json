@@ -30748,12 +30748,17 @@
       "title": "Official mode: take the query seed from the load end time, refuse --seed, and seed each TPC-H throughput stream with seed0+n"
     },
     "crr-o4-official-tpch-two-runs": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T07:23:58Z",
+        "generation": "f21dd23d47e64717b9c48c8308973aa7",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
+      },
       "needs": [
         "crr-o3-official-seed-from-load-end"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Official TPC-H mode: run the performance test as two runs and report the run with the lower QphH"
     },
     "crr-o5-cohort-power-stream-policy": {
