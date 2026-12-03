@@ -25088,6 +25088,13 @@
       "status": "done",
       "title": "Unify BenchBox site header across landing, docs/blog, and Results Explorer"
     },
+    "benchbox-site-webmcp-content-search-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Triage WebMCP read-only docs or Results Explorer search for benchbox-site (#4489)"
+    },
     "benchbox-submit-does-not-pseudonymize-20261025": {
       "claim": null,
       "needs": [],
