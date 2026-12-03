@@ -1496,7 +1496,7 @@ def new_fixture(seconds: float, location: str = "tests/test_sample.py:7") -> dic
     return {"name": "corpus", "location": location, "seconds": seconds, "test": FIRST_USER}
 
 
-def test_new_module_fixture_is_charged_to_the_net_and_not_to_its_first_user(tmp_path: Path) -> None:
+def test_new_module_fixture_is_judged_on_own_time_but_stays_in_the_net(tmp_path: Path) -> None:
     _run, report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
 
     assert report["new_fixture_count"] == 1
@@ -1505,12 +1505,12 @@ def test_new_module_fixture_is_charged_to_the_net_and_not_to_its_first_user(tmp_
     assert isinstance(slowest_added, list)
     slowest = {item["id"]: item["seconds"] for item in slowest_added}
     assert slowest[FIRST_USER] == pytest.approx(0.1)
-    assert report["added_seconds"] == pytest.approx(0.2)
-    assert report["net_added_seconds"] == pytest.approx(0.2)
-    assert report["net_with_new_fixtures_seconds"] == pytest.approx(3.1)
+    assert report["added_seconds"] == pytest.approx(3.1)
+    assert report["net_added_seconds"] == pytest.approx(3.1)
     assert report["bucket_would_block_count"] == 0
+    assert report["bucket_warn_count"] == 0
     assert report["new_fixture_warn_count"] == 1
-    assert report["new_fixture_would_block_count"] == 0
+    assert report["new_fixture_would_block"] is False
     assert report["verdict"] == "pass"
 
 
@@ -1527,12 +1527,32 @@ def test_new_fixture_setup_buckets_are_report_only(tmp_path: Path, seconds: floa
     assert "New non-function fixtures" in baseline.verify_markdown(report)
 
 
-def test_fixtures_in_unchanged_files_are_not_charged_but_leave_the_first_user_bucket(tmp_path: Path) -> None:
+def test_fixture_in_an_unchanged_file_is_not_listed_and_still_counts_in_the_net(tmp_path: Path) -> None:
     _run, report = fixture_run(tmp_path, [new_fixture(2.9, "tests/other.py:3")], first_user_seconds=3.0)
 
     assert report["new_fixture_count"] == 0
     assert report["new_fixture_seconds"] == 0.0
-    assert report["added_seconds"] == pytest.approx(0.2)
+    assert report["added_seconds"] == pytest.approx(3.1)
+    assert report["net_added_seconds"] == pytest.approx(3.1)
+
+
+def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
+    base = ids(100, 0.3)
+    first = "tests/test_sample.py::test_new_first"
+    head = {**base, first: 3.0}
+    phases = {
+        "test_fixture_seconds": {first: 2.9},
+        "fixtures": [{"name": "corpus", "location": "tests/test_sample.py:7", "test": first, "seconds": 2.9}],
+    }
+    tier = sum(base.values())
+    kwargs = {"base_ids": set(base), "head_ids": set(head), "ceiling_seconds": tier + 2.0}
+
+    plain = baseline.verify_durations(base, head, **kwargs)
+    phased = baseline.verify_durations(base, head, **kwargs, phases=phases, touched_paths=["tests/test_sample.py"])
+
+    assert plain["ceiling_rule_fired"] is True
+    for key in ("ceiling_rule_fired", "verdict", "net_added_seconds", "tier_after_seconds", "net_budget_would_block"):
+        assert phased[key] == plain[key]
 
 
 def test_run_without_phases_keeps_junit_time_and_says_fixtures_were_not_computed(tmp_path: Path) -> None:
