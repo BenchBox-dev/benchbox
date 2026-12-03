@@ -51,6 +51,15 @@
       "op": "update",
       "op_id": "b2010000000000000000000000000011",
       "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T18:22:21Z",
+      "client": "antigravity-client",
+      "generation": "2304f80900a1489594a9f1a75bcabe2a",
+      "op": "release",
+      "op_id": "b2010000000000000000000000000012",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
     }
   ]
 }
