@@ -3,7 +3,7 @@
     "Fixtures reject last meaningful assertion removal and newly tautological assertions; preserve passing helper assertions, untouched legacy failures, unchanged violations in edited tests, renames and added-test coverage.",
     "Policy and checker tests, CI lint parity, preflight receipt and release-carried tool checks pass. Document expanded scope. No skip or duration enforcement."
   ],
-  "context": "2026-12-03 Decision B: “extend” — extend to newly introduced assertion-free or tautological violations in edited tests, retaining the added-test check. Decision C is independent: skip-diff-advisory-20261203.",
+  "context": "2026-12-03 Decision B: “extend” — extend to newly introduced assertion-free or tautological violations in edited tests, retaining the added-test check. Decision C is independent: skip-diff-advisory-20261203.\n\n2026-12-03 13:21: Committed 210e6c5f1d on branch feat/usefulness-check-modified-tests (worktree /Users/joe/Developer/worktrees/BenchBox.wt-feat-usefulness-check-modified-tests) and completed cloud-handoff (session_01XSrqkEsxEWYoGCUAL14Ewd). Local ruff, comment-policy-check, check_added_test_usefulness.py, 114 tests (test_check_added_test_usefulness, test_usefulness_rule, test_ci_lint_parity, test_release_line_carried_tests), and test_ledger_coverage.py passed; cloud pr-preflight passed (receipt a4f0c4c38d) and pr-open opened draft PR #4645 (https://github.com/BenchBox-dev/benchbox/pull/4645, local review SHIP). Blocked from mark-ready/make pr-arm solely because develop is red at PR #4630 (trunk run 47129384020).",
   "description": "Compare merge-base and head violations for edited tests using the existing analyzer, qualified names, file rename handling and helper resolution. Keep the added-test rule and grandfather existing violations; no whole-tree allowlist or literal assert counts. Preserve preflight, carried release tooling and required CI/local parity. Skip reporting is independent. Use repository worktree, scoped verification, review, and merge gates; no bypass, new ignore, unrelated cleanup or live service mutations.",
   "links": [
     "scripts/check_added_test_usefulness.py",
@@ -42,6 +42,14 @@
       "generation": "2304f80900a1489594a9f1a75bcabe2a",
       "op": "take",
       "op_id": "b2010000000000000000000000000010",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T18:21:46Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2010000000000000000000000000011",
       "session_id": "8940fbb430814bbfbf60098efd073c9b"
     }
   ]
