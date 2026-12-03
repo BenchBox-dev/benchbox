@@ -4,7 +4,7 @@
     "theseus infra setup delivers the review App client ID, and a re-run plans no change.",
     "A review run, a gate run and a SQLGlot delivery run succeed after the switch."
   ],
-  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus main still uses app-id (review.yml:239, :546, :558) as of 2026-12-03; latest release v0.2.25.",
+  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus main still uses app-id (review.yml:239, :546, :558) as of 2026-12-03; latest release v0.2.25.\n\n2026-12-03 correction: Theseus main d13af04 uses app-id in .github/workflows/review.yml (including a fourth use near :568) and gate.yml (:259, :420); line numbers drift, so find them with `grep -n 'app-id' .github/workflows/review.yml .github/workflows/gate.yml`.",
   "description": "actions/create-github-app-token deprecates the `app-id` input in favor of `client-id`. Uses on 2026-11-20: Theseus main .github/workflows/gate.yml:259 and :420 and review.yml:231, :535 and :547 (secrets.REVIEW_APP_ID); BenchBox develop .github/workflows/site-inputs.yml:131 (SITE_BRIDGE_APP_ID) and sqlglot-delivery.yml:239 and :298 (SQLGLOT_DELIVERY_APP_ID). Each App's client ID must be stored (secret or variable) before switching, and `theseus infra setup` should deliver the review App's client ID the same way it delivers REVIEW_APP_ID today. Changes to the review workflows are soundness paths and follow the review gate rules.\n\nDecision gate: before editing workflows, confirm each App's client ID is stored where the workflow will read it (secret or variable, as the owner chooses), and that `theseus infra setup` can deliver the review App's client ID. If storing it needs an owner console action, ask first.\nVerification rubric: a run of each changed workflow (BenchBox review-verdict, review-gate, site-inputs, sqlglot-delivery; Theseus gate and review) succeeds after the switch and shows no `app-id` deprecation warning. A second `theseus infra setup` plans nothing.\nGuardrails: never print or log a client ID together with a private key. Theseus's change ships through a release and lock promotion like any other workflow change. BenchBox's review workflow callers change only through that promotion, never by hand-editing the pinned reusable workflows.",
   "sessions": [
     {
@@ -37,6 +37,14 @@
       "client": "omp-sgw",
       "op": "update",
       "op_id": "827d867814d745378ffa6877d61d2468",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T18:02:28Z",
+      "client": "omp-sgw",
+      "op": "update",
+      "op_id": "a1aa1f4aaa1d46d8b79658dff0a87504",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
     }
   ]
