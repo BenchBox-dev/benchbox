@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import contextlib
+import os
 import sqlite3
 import sys
 import tempfile
@@ -20,6 +21,7 @@ pytestmark = [
 
 
 IS_WINDOWS = sys.platform == "win32"
+IS_ROOT = getattr(os, "geteuid", lambda: -1)() == 0
 
 from benchbox.amplab import AMPLab
 from benchbox.clickbench import ClickBench
@@ -101,6 +103,7 @@ class TestBenchmarkInitializationErrors:
         assert benchmark3.output_dir == Path("")
 
     @pytest.mark.skipif(IS_WINDOWS, reason="chmod doesn't enforce permissions on Windows")
+    @pytest.mark.skipif(IS_ROOT, reason="root ignores permission bits")
     def test_permission_denied_output_directory(self, temp_dir):
         readonly_parent = temp_dir / "readonly_parent"
         readonly_parent.mkdir()
@@ -264,6 +267,7 @@ class TestFileSystemEdgeCases:
                 assert Path(path).is_file()
 
     @pytest.mark.skipif(IS_WINDOWS, reason="chmod doesn't enforce permissions on Windows")
+    @pytest.mark.skipif(IS_ROOT, reason="root ignores permission bits")
     def test_readonly_filesystem_handling(self, temp_dir):
         output_dir = temp_dir / "readonly_output"
         output_dir.mkdir()
