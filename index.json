@@ -47176,7 +47176,7 @@
         "crr-d1-observed-engine-contract-and-dataframe"
       ],
       "priority": "medium-high",
-      "status": "blocked",
+      "status": "open",
       "title": "Run the Polars version matrix for SSB and ClickBench with three measured iterations"
     },
     "pvm-p2-publish-ssb-clickbench": {
