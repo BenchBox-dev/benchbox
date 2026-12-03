@@ -45,7 +45,7 @@ agent/service identity.
 Pinning it into worktree scope would make the misattribution durable and
 survive repair of the shared config -- the opposite of this guard's purpose.
 Restore the human global identity, then re-run:
-  make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug
+  make worktree-create BRANCH=fix/descriptive-slug
 
 For a single commit that an authorized task explicitly wants attributed
 elsewhere, pass the identity per command instead:

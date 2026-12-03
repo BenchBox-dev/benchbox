@@ -9,14 +9,22 @@ from pathlib import Path
 
 import pytest
 
+from scripts.perf_smoke_baseline import normalize_cpu_model
+
 SCHEMA = 1
 CALIBRATION_ITERATIONS = 6_000_000
 CALIBRATION_REPEATS = 3
 _MASK = (1 << 64) - 1
 
 
+HEAD_IDS_SCHEMA = 1
+_deselected: set[str] = set()
+_worker_payloads: dict[str, dict[str, list[str]]] = {}
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--collection-timing", type=Path, default=None)
+    parser.addoption("--head-ids", type=Path, default=None)
 
 
 def _is_xdist_controller(config: pytest.Config) -> bool:
@@ -37,6 +45,41 @@ def pytest_collection(session: pytest.Session) -> Iterator[None]:
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("a", encoding="utf-8") as handle:
         handle.write(line)
+
+
+def pytest_deselected(items: list[pytest.Item]) -> None:
+    _deselected.update(item.nodeid for item in items)
+
+
+def write_head_ids(path: Path, collected: set[str], deselected: set[str]) -> None:
+    payload = {"schema": HEAD_IDS_SCHEMA, "collected": sorted(collected), "deselected": sorted(deselected - collected)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + f".{os.getpid()}.tmp")
+    partial.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    partial.replace(path)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_finish(session: pytest.Session) -> None:
+    config = session.config
+    if config.getoption("head_ids") is None or session.testsfailed:
+        return
+    collected = {item.nodeid for item in session.items}
+    if hasattr(config, "workerinput"):
+        config.workeroutput["head_ids"] = {"collected": sorted(collected), "deselected": sorted(_deselected)}
+    elif not _is_xdist_controller(config):
+        write_head_ids(config.getoption("head_ids"), collected, _deselected)
+
+
+def pytest_testnodedown(node: object, error: object) -> None:
+    output = node.config.getoption("head_ids")
+    payload = getattr(node, "workeroutput", {}).get("head_ids")
+    if output is None or payload is None:
+        return
+    _worker_payloads[node.gateway.id] = payload
+    collected = {nodeid for entry in _worker_payloads.values() for nodeid in entry["collected"]}
+    deselected = {nodeid for entry in _worker_payloads.values() for nodeid in entry["deselected"]}
+    write_head_ids(output, collected, deselected)
 
 
 def run_workload(iterations: int) -> int:
@@ -66,6 +109,21 @@ def read_collection_seconds(path: Path) -> list[float]:
     return [json.loads(line)["seconds"] for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def read_cpu_model(cpuinfo: Path = Path("/proc/cpuinfo")) -> str | None:
+    raw: str | None = None
+    if platform.system() == "Linux":
+        try:
+            for line in cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
+                key, _, value = line.partition(":")
+                if key.strip().lower() == "model name" and value.strip():
+                    raw = value
+                    break
+        except OSError:
+            raw = None
+    raw = raw or platform.processor() or None
+    return normalize_cpu_model(raw) if raw else None
+
+
 def build_record(collection_file: Path, run_id: str | None = None, run_attempt: str | None = None) -> dict[str, object]:
     collection = read_collection_seconds(collection_file)
     return {
@@ -78,6 +136,7 @@ def build_record(collection_file: Path, run_id: str | None = None, run_attempt: 
         },
         "python": platform.python_version(),
         "cpu_count": os.cpu_count(),
+        "cpu_model": read_cpu_model(),
         "measured_in": {"run_id": run_id, "run_attempt": run_attempt},
     }
 

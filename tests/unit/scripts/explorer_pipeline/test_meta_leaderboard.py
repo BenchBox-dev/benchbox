@@ -2,13 +2,51 @@ from __future__ import annotations
 
 import pytest
 
-from _project.scripts.explorer_pipeline.models import BenchmarkSummary, PlatformRow, RankingConfig
-from _project.scripts.explorer_pipeline.pipeline import _build_meta_leaderboard
+from _project.scripts.explorer_pipeline.medians import IdentityMedian, cohort_key_text, rank_leaderboard_versions
+from _project.scripts.explorer_pipeline.models import (
+    BenchmarkSummary,
+    PlatformRow,
+    RankingConfig,
+    get_ranking_config,
+    primary_metric_value,
+)
+from _project.scripts.explorer_pipeline.pipeline import _build_meta_leaderboard as _meta_from_medians
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 _GENERATED_AT = "2026-04-17T00:00:00Z"
+
+
+def _single_run_medians(summaries: list) -> list[IdentityMedian]:
+    medians = []
+    for key, summary in summaries:
+        ranking = summary.ranking or get_ranking_config(summary.benchmark, summary.phase)
+        cohort = []
+        for row in summary.platforms:
+            score = primary_metric_value(row, ranking.primary_metric) if row.is_ranking_eligible else None
+            cohort.append(
+                IdentityMedian(
+                    key=key,
+                    cohort_key=cohort_key_text(key),
+                    lane="power_only",
+                    platform_id=row.platform_id,
+                    variant_id=row.variant_id or row.platform_id,
+                    tuning_mode="notuning",
+                    comparison_version="1.0.0",
+                    version_is_release=True,
+                    run_count=1,
+                    median_score=score,
+                    spread=0.0,
+                    is_leaderboard_version=score is not None,
+                )
+            )
+        medians.extend(rank_leaderboard_versions(cohort, higher_is_better=ranking.primary_order == "desc"))
+    return medians
+
+
+def _build_meta_leaderboard(summaries: list, generated_at: str) -> dict:
+    return _meta_from_medians(summaries, generated_at, medians=_single_run_medians(summaries))
 
 
 def _make_summary(
@@ -72,7 +110,7 @@ class TestMetaRankWideningLatency:
             _make_platform_row("polars", display_geomean_ms=400.0),
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        summaries = [(("clickbench", 0.1, "power", None), summary)]
+        summaries = [(("clickbench", 0.1, "power", None, None), summary)]
         return _build_meta_leaderboard(summaries, _GENERATED_AT)
 
     def _cohort_rank(self, data: dict, platform_id: str) -> dict:
@@ -125,7 +163,7 @@ class TestMetaRankWideningThroughput:
             _make_platform_row("sqlite", power_score=1500.0),
         ]
         summary = _make_summary(benchmark="tpch", ranking=ranking, platforms=rows)
-        summaries = [(("tpch", 0.1, "power", None), summary)]
+        summaries = [(("tpch", 0.1, "power", None, None), summary)]
         return _build_meta_leaderboard(summaries, _GENERATED_AT)
 
     def _rank(self, data: dict, platform_id: str) -> dict:
@@ -165,7 +203,7 @@ class TestMetaRankNullMetric:
             _make_platform_row("sqlite", display_geomean_ms=200.0),
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
 
         cohort_key = "clickbench-sf0.1-power"
         failed_platform = next((p for p in data["platforms"] if p["platform_id"] == "failed"), None)
@@ -185,7 +223,7 @@ class TestMetaRankNullMetric:
             _make_platform_row("sqlite", display_geomean_ms=200.0),
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
 
         cohort_key = "clickbench-sf0.1-power"
         duckdb = next(p for p in data["platforms"] if p["platform_id"] == "duckdb")
@@ -207,7 +245,7 @@ class TestMetaRankEligibility:
             _make_platform_row("sqlite", display_geomean_ms=200.0),
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
 
         cohort_key = "clickbench-sf0.1-power"
         cohort = next(c for c in data["cohorts"] if c["key"] == cohort_key)
@@ -241,7 +279,7 @@ class TestMetaRankEligibility:
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
 
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
 
         assert data["cohorts"] == []
         assert data["platforms"] == []
@@ -262,7 +300,7 @@ class TestMetaLeaderboardEdgeCases:
         )
         rows = [_make_platform_row("duckdb", display_geomean_ms=100.0)]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
         assert data["cohorts"] == []
         assert data["platforms"] == []
 
@@ -286,7 +324,10 @@ class TestMetaLeaderboardEdgeCases:
         cb_summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=cb_rows)
         ny_summary = _make_summary(benchmark="nyctaxi", ranking=ranking, platforms=ny_rows)
         data = _build_meta_leaderboard(
-            [(("clickbench", 0.1, "power", None), cb_summary), (("nyctaxi", 0.1, "power", None), ny_summary)],
+            [
+                (("clickbench", 0.1, "power", None, None), cb_summary),
+                (("nyctaxi", 0.1, "power", None, None), ny_summary),
+            ],
             _GENERATED_AT,
         )
 
@@ -311,7 +352,7 @@ class TestMetaLeaderboardTieHandling:
             _make_platform_row("polars", display_geomean_ms=200.0),
         ]
         summary = _make_summary(benchmark="clickbench", ranking=ranking, platforms=rows)
-        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None), summary)], _GENERATED_AT)
+        data = _build_meta_leaderboard([(("clickbench", 0.1, "power", None, None), summary)], _GENERATED_AT)
 
         cohort_key = "clickbench-sf0.1-power"
         duckdb_rank = next(p for p in data["platforms"] if p["platform_id"] == "duckdb")["ranks"][cohort_key]["rank"]

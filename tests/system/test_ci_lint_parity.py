@@ -110,6 +110,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Dependency inventory drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Untracked skill-mirror drift guard (cloud parity)"): "ci-lint",
     ("ci.yml", "code-lint", "Check for unsafe patch() string paths in tests"): "ci-lint",
+    ("ci.yml", "code-lint", "Check added tests for assertion-free and tautological bodies"): "ci-lint",
     ("ci.yml", "correctness-gate", "Run the required local-engine cases"): "test-required-local-cases",
     ("ci.yml", "correctness-gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"): (
         "polars-df-compat-check"
@@ -127,6 +128,56 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "generator-volume", "Run the generator volume gate"): (
         "A heavy SF 1 DuckDB run, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='uv run -- python -m scripts.generator_volume_gate --base-ref origin/develop'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Replay the query corpus and published bundle parameters through the library",
+    ): (
+        "Builds the pinned benchbox-datagen wheel from source and replays the frozen query corpus and the published "
+        "bundles' recorded parameters through it, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python "
+        "-m pytest tests/integration/test_native_query_generation.py -m slow -n 0'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Verify native SSB golden hashes, specification row counts and recorded query row counts",
+    ): (
+        "Generates SSB with the pinned benchbox-datagen wheel at SF 0.01 and 0.1, checks per-table SHA-256 hashes, "
+        "specification row counts and the recorded DuckDB row counts, so it has no Make target (the target count is "
+        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra "
+        "native-datagen -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0'."
+    ),
+    ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the native backend"): (
+        "Runs the derived TPC consumers' smoke suites with the native backend bound through tests.native_backend_plugin "
+        "against the pinned benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python "
+        "-m pytest -p tests.native_backend_plugin -n 0 tests/integration/test_native_derived_consumers.py "
+        "tests/integration/test_tpchavoc_duckdb.py tests/integration/test_read_primitives_integration.py "
+        "tests/integration/test_write_primitives_duckdb.py tests/integration/test_transaction_primitives_duckdb.py "
+        "tests/integration/test_datavault_duckdb.py tests/integration/test_tpcds_obt_etl.py'."
+    ),
+    ("ci.yml", "native-datagen-parity", "Generate and dry-run ai_primitives without a query generator"): (
+        "Runs benchbox datagen and benchbox run --dry-run for ai_primitives, so it has no Make target (the target "
+        "count is capped); run the two commands in the step locally."
+    ),
+    ("ci.yml", "native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen"): (
+        "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H and TPC-DS output with the "
+        "bundled dbgen and dsdgen at SF 0.01, 0.1 and 1, so it has no Make target (the target count is capped); run it locally with "
+        "make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run --extra native-datagen -- python -m pytest "
+        "tests/integration/test_native_datagen_backend.py -m slow -n 0'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-pin-parity",
+        "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests",
+    ): (
+        "Runs only when the benchbox-datagen pin changes: TPC-H and TPC-DS byte and Parquet parity plus TPC-H "
+        "result digests at SF 0.01, 0.1, 1 and 10, where SF 10 needs a CI runner's disk, so it has no Make target "
+        "(the target count is capped); run it locally up to SF 1 with make heavy-run "
+        "CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 BENCHBOX_NATIVE_PARITY_SCALES=0.01,0.1,1 uv run --extra "
+        "native-datagen -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0'."
     ),
     ("ci.yml", "ci-paths", "Guard SQLGlot adoption on a maintenance line"): (
         "Hosted check on pull requests into a release/X.Y.x line; it reads the pull request base and body, "
@@ -182,6 +233,19 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "medium-collect", "Collect the complete medium tier"): (
         "Hosted exact-SHA medium collection is consumed by both shards; local test-medium runs the same selector unsplit."
+    ),
+    ("ci.yml", "fast-baseline-changes", "Detect baseline changes"): (
+        "Reads the pull request's changed-file listing from the hosted files API, which exists only on the hosted "
+        "event; its logic is pinned by tests/unit/workflows/test_ci_reproduce_fast_baseline.py."
+    ),
+    ("ci.yml", "collect-fast-tier-ids", "Collect the current fast tier"): (
+        "Hosted collection whose ids are handed to the reproduce job as an artifact; reproducing a baseline needs "
+        "the source-run artifacts through the hosted API, and local test-fast collects the same selector."
+    ),
+    ("ci.yml", "collect-fast-tier-base-ids", "Collect the base tree markers once in a clean worktree"): (
+        "Hosted collection at the pull request's first parent in a clean worktree, handed to verify-fast-duration "
+        "as an artifact before any pull-request code runs; the attribution logic is pinned by "
+        "tests/unit/scripts/test_verify_fast_duration.py."
     ),
     ("ci.yml", "medium-test", "Partition the complete medium tier"): (
         "Hosted partitioning binds the shared collection artifact to this SHA; local test-medium runs the full set."
@@ -272,6 +336,9 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "short-checks", "Corpus validation"): (
         "Covered by results-data/validate_corpus.py run in the results-data unit; no separate local target."
+    ),
+    ("ci.yml", "short-checks", "Mirror and develop validators agree on the stored corpus"): (
+        "Covered by the local unit test that compares both validators across the stored corpus."
     ),
     ("ci.yml", "short-checks", "Submission validator stays in sync"): (
         "Hosted branch-copy comparison against published-results; the checker logic is covered by its unit tests."

@@ -16,8 +16,6 @@ from tests.unit.core.results.test_integrity_validator import _make_valid_tpch_re
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
 
 def _write(path: Path, payload: dict) -> Path:
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -232,6 +230,9 @@ class TestAgreesWithMcpValidateResults:
             for report in reports
         }
         assert reports == [per_file[Path(report["file"]).name] for report in reports]
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class TestRepositoryScript:

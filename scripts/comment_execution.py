@@ -68,10 +68,6 @@ REVIEWED_PROCESS_ARGV: dict[tuple[str, str], str] = {
         "[str(self.dbgen_exe), '-z', '-q', '-f', '-s', str(self.scale_factor), '-T', table_code]",
     ): "the executable is the bundled TPC-H dbgen data generator binary",
     (
-        "benchbox/core/tpch/streams.py",
-        "[str(qgen_exe), '-p', str(stream_id % len(self.PERMUTATION_MATRIX)), '-s', str(self.scale_factor), '-r', str(self.rng_seed + stream_id), '-o', str(work_dir)]",
-    ): "qgen_exe is the bundled TPC-H qgen query generator binary",
-    (
         "scripts/validate_todo_indexes.py",
         "[sys.executable, str(repo_root / '_project' / 'scripts' / script), '--strict']",
     ): "Python runs the named index-check script files; no -c or -m source",

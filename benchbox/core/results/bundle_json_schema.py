@@ -9,19 +9,35 @@ from typing import Any
 from benchbox.core.results.environment import HOST_LOAD_SAMPLE_FIELD_TYPES
 from benchbox.core.results.provenance import PLAN_TIERS, VENDOR_PROVENANCE_FIELDS
 from benchbox.core.results.query_execution import (
+    ROW_COUNT_VALIDATION_BOUND_MAX_CHARS,
+    ROW_COUNT_VALIDATION_CHECKS,
     ROW_COUNT_VALIDATION_FIELDS,
     ROW_COUNT_VALIDATION_MESSAGE_MAX_CHARS,
     ROW_COUNT_VALIDATION_REQUIRED_FIELDS,
     ROW_COUNT_VALIDATION_STATUSES,
+    ROW_COUNT_VALIDATION_STREAM_FIELDS,
+    STREAM_CHECKS_BENCHMARKS,
+    STREAM_CHECKS_REFERENCE_FIELDS,
+)
+from benchbox.core.results.query_status import (
+    EXPECTED_STATEMENT_COUNTS,
+    MAX_RUN_LEAD_SECONDS,
+    QUALIFICATION_ERROR_STATUS as ERROR,
+    QUALIFICATION_FAILED_STATUS as FAILED,
+    QUALIFICATION_PASSED_STATUS as PASSED,
+    RECEIPT_KEYS,
 )
 from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
+    supports_stream_checks,
+    supports_two_run_tpch,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -41,6 +57,7 @@ from benchbox.core.results.timing_fields import (
     RUN_PLATFORM_TIMING_FIELDS,
     RUN_TIMING_FIELDS,
 )
+from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
 SCHEMA_ID = "https://benchbox.dev/schemas/result-bundle-2.schema.json"
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -178,9 +195,84 @@ def _row_count_validation_schema() -> dict[str, Any]:
         "actual": _nullable(_NON_NEGATIVE_INT),
         "error": {"type": "string", "maxLength": ROW_COUNT_VALIDATION_MESSAGE_MAX_CHARS},
         "warning": {"type": "string", "maxLength": ROW_COUNT_VALIDATION_MESSAGE_MAX_CHARS},
+        "check": {"enum": sorted(ROW_COUNT_VALIDATION_CHECKS)},
+        "bound": {"type": "string", "minLength": 1, "maxLength": ROW_COUNT_VALIDATION_BOUND_MAX_CHARS},
+        "seed": _nullable(_NON_NEGATIVE_INT),
+        "streams_index": _nullable(_NON_NEGATIVE_INT),
     }
     assert set(properties) == set(ROW_COUNT_VALIDATION_FIELDS)
-    return _object(tuple(sorted(ROW_COUNT_VALIDATION_REQUIRED_FIELDS)), properties, closed=True)
+    schema = _object(tuple(sorted(ROW_COUNT_VALIDATION_REQUIRED_FIELDS)), properties, closed=True)
+    schema["dependentRequired"] = {"check": ["bound"], "bound": ["check"]}
+    return schema
+
+
+def _qualification_schema() -> dict[str, Any]:
+    statement = _object(
+        ("statement", "verdict"),
+        {"statement": _NON_EMPTY_STRING, "verdict": _NON_EMPTY_STRING},
+    )
+    return _object(
+        tuple(sorted(RECEIPT_KEYS)),
+        {
+            "benchmark": {"enum": sorted(EXPECTED_STATEMENT_COUNTS)},
+            "status": {"enum": [PASSED, FAILED, ERROR]},
+            "specification": _object((), {}),
+            "parameters": _object((), {}),
+            "answers": _object((), {}),
+            "templates": _object((), {}),
+            "generator": _object((), {}),
+            "totals": _object((), {}),
+            "expected_statements": {"type": "array", "items": _NON_EMPTY_STRING},
+            "statements": {"type": "array", "items": statement},
+            "started_at": _NON_EMPTY_STRING,
+            "ended_at": _NON_EMPTY_STRING,
+            "database": _object(("name", "scale_factor"), {"name": _NON_EMPTY_STRING, "scale_factor": {"const": 1}}),
+            "identity": _object(("platform",), {"platform": _NON_EMPTY_STRING}),
+            "run": _object(
+                ("id", "timestamp", "load_started_at", "lead_seconds"),
+                {
+                    "id": _NON_EMPTY_STRING,
+                    "timestamp": _NON_EMPTY_STRING,
+                    "load_started_at": _NON_EMPTY_STRING,
+                    "lead_seconds": {"type": "number", "minimum": 0, "maximum": MAX_RUN_LEAD_SECONDS},
+                },
+            ),
+        },
+        closed=True,
+    )
+
+
+def _validation_schema() -> dict[str, Any]:
+    sha256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    reference = _object(
+        tuple(sorted(STREAM_CHECKS_REFERENCE_FIELDS)),
+        {
+            "benchmark": {"enum": sorted(STREAM_CHECKS_BENCHMARKS)},
+            "scale_factor": {"type": "number", "exclusiveMinimum": 0},
+            "file": _NON_EMPTY_STRING,
+            "sha256": sha256,
+            "data_stamp": sha256,
+            "query_generation_hash": sha256,
+            "sample_draws": {"type": "integer", "minimum": 1},
+        },
+        closed=True,
+    )
+    stream_checks = _object(
+        ("references", "checks"),
+        {
+            "references": {"type": "array", "items": reference},
+            "checks": {
+                "type": "object",
+                "propertyNames": {"enum": sorted(ROW_COUNT_VALIDATION_CHECKS)},
+                "additionalProperties": {"type": "integer", "minimum": 1},
+            },
+        },
+        closed=True,
+    )
+    return {
+        **_object((), {"stream_checks": stream_checks, "qualification": _qualification_schema()}, closed=True),
+        "minProperties": 1,
+    }
 
 
 def _query_schema() -> dict[str, Any]:
@@ -191,6 +283,7 @@ def _query_schema() -> dict[str, Any]:
             "result_bytes": _nullable(_NON_NEGATIVE_INT),
             "platform_timing": _nullable(_platform_timing_schema()),
             "row_count_validation": _nullable(_row_count_validation_schema()),
+            "run": {"const": 2},
         },
     )
 
@@ -229,7 +322,11 @@ def _execution_schema() -> dict[str, Any]:
     )
     return _object(
         (),
-        {"config_capture": {"type": "integer", "minimum": 1}, "timeout": timeout},
+        {
+            "config_capture": {"type": "integer", "minimum": 1},
+            "timeout": timeout,
+            "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
+        },
     )
 
 
@@ -262,6 +359,7 @@ def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
     without_capture = _versions_where(lambda v: not supports_capture_and_vendor_fields(v))
+    without_stream_checks = _versions_where(lambda v: not supports_stream_checks(v))
     with_timing = _versions_where(supports_round_trip_timing_fields)
     gates: list[dict[str, Any]] = []
     if without_row_count:
@@ -296,6 +394,48 @@ def _version_gates() -> list[dict[str, Any]]:
                     "properties": {
                         "execution": _forbid_keys(("config_capture",)),
                         "provenance": _forbid_keys(VENDOR_PROVENANCE_FIELDS),
+                    }
+                },
+            }
+        )
+    if without_stream_checks:
+        gates.append(
+            {
+                "if": _version_in(without_stream_checks),
+                "then": {
+                    "properties": {
+                        "queries": {
+                            "items": {
+                                "properties": {
+                                    "row_count_validation": _forbid_keys(
+                                        tuple(sorted(ROW_COUNT_VALIDATION_STREAM_FIELDS))
+                                    )
+                                }
+                            }
+                        },
+                    },
+                    **_forbid_keys(("validation",)),
+                },
+            }
+        )
+    without_qualification = _versions_where(lambda v: not supports_qualification_receipt(v))
+    if without_qualification:
+        gates.append(
+            {
+                "if": _version_in(without_qualification),
+                "then": _forbid_keys(("qualification",), under="validation"),
+            }
+        )
+    without_two_run = _versions_where(lambda v: not supports_two_run_tpch(v))
+    if without_two_run:
+        gates.append(
+            {
+                "if": _version_in(without_two_run),
+                "then": {
+                    "properties": {
+                        "queries": {"items": _forbid_keys(("run",))},
+                        "phases": _forbid_keys(("power_test_2",)),
+                        "summary": _forbid_keys(("reported_run",), under="tpc_metrics"),
                     }
                 },
             }
@@ -442,11 +582,15 @@ def build_result_bundle_schema() -> dict[str, Any]:
     properties["run"] = _run_schema(validator)
     properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {})
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
-    properties["summary"] = _object(validator.SUMMARY_REQUIRED, {})
+    properties["summary"] = _object(
+        validator.SUMMARY_REQUIRED,
+        {"tpc_metrics": _object((), {"reported_run": {"enum": [1, 2]}})},
+    )
     properties["queries"] = {"type": "array", "items": _query_schema()}
     properties["environment"] = _environment_schema()
     properties["execution"] = _execution_schema()
     properties["provenance"] = _provenance_schema()
+    properties["validation"] = _validation_schema()
 
     return {
         "$schema": JSON_SCHEMA_DIALECT,

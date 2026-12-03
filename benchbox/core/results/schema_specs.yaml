@@ -26,6 +26,7 @@ query_key_order:
 - iter
 - stream
 - run_type
+- run
 - test_type
 - status
 - execution_engine
@@ -53,6 +54,7 @@ config_key_order:
 - table_format_compression
 - table_format_partition_cols
 - query_parameters
+- query_generator
 - mode
 - execution_engine
 - test_type

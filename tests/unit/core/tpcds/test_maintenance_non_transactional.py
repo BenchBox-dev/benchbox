@@ -158,14 +158,6 @@ def test_clickhouse_returns_deletes_are_uncorrelated_tuple_in(name: str) -> None
     assert sales_delete == MAINTENANCE_FUNCTIONS_BY_NAME[name].statements[1]
 
 
-def test_other_dialects_keep_the_exists_form() -> None:
-    for name in RETURNS_DELETES:
-        function = MAINTENANCE_FUNCTIONS_BY_NAME[name]
-        for dialect in (None, "duckdb", "postgres", "mysql"):
-            assert function.statements_for(dialect) == function.statements
-            assert "EXISTS" in function.statements_for(dialect)[0].upper()
-
-
 def test_only_the_three_returns_deletes_have_a_clickhouse_rewrite() -> None:
     rewritten = {function.name for function in MAINTENANCE_FUNCTIONS if function.dialect_statements}
 

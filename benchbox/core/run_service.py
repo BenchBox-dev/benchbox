@@ -71,32 +71,9 @@ def official_scale_points(benchmark_id: str | None) -> frozenset[int | float]:
 
 
 def begin_run() -> None:
-    from benchbox.core.deprecation_notices import begin_run as reset_deprecation_notices
     from benchbox.core.option_notices import begin_run as reset_option_notices
 
-    reset_deprecation_notices()
     reset_option_notices()
-
-
-def apply_polars_streaming_flag(
-    option_pairs: tuple[tuple[str, str], ...], execution_engine: str | None
-) -> tuple[tuple[str, str], ...]:
-    from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
-
-    if execution_engine not in (None, DEFAULT_EXECUTION_ENGINE, "streaming"):
-        raise ValueError(f"--polars-streaming conflicts with --execution-engine {execution_engine}")
-    return (*option_pairs, ("streaming", "true"))
-
-
-def warn_polars_streaming_flag() -> None:
-    from benchbox.core.deprecation_notices import warn_deprecated_alias
-
-    warn_deprecated_alias(
-        "polars",
-        "--polars-streaming",
-        "'--execution-engine streaming' (execution_engine='streaming')",
-        setting="streaming",
-    )
 
 
 def validate_tpc_scale_factor(scale: float) -> None:
@@ -142,6 +119,20 @@ def reject_unsupported_dataframe_benchmark(
         )
 
 
+def reject_unqualifiable_dataframe_official_run(
+    execution_mode: str | None, benchmark: str | None, official: bool, phases_to_run: list[str] | None
+) -> None:
+    if (
+        execution_mode == "dataframe"
+        and official_run_needs_qualification(benchmark, official, phases_to_run)
+        and (benchmark or "").lower() != "tpch"
+    ):
+        raise ValueError(
+            f"An official {benchmark} run needs a passing qualification receipt, and the qualify phase on a "
+            "DataFrame platform is defined for TPC-H only. Run it on a SQL platform."
+        )
+
+
 def reject_unsupported_dataframe_phases(
     execution_mode: str | None, phases_to_run: list[str] | None, adapter: Any = None
 ) -> None:
@@ -170,8 +161,16 @@ from benchbox.core.runner.runner import (
     run_benchmark_lifecycle,
 )
 from benchbox.core.schemas import reject_single_stream_throughput
-from benchbox.core.tpc_spec import min_streams_for_scale, refresh_functions_enabled, require_full_spec
+from benchbox.core.tpc_spec import (
+    min_streams_for_scale,
+    official_run_needs_qualification,
+    refresh_functions_enabled,
+    require_full_spec,
+    require_official_datagen_backend,
+    with_official_power_options,
+)
 from benchbox.utils.compression import CompressionManager
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.disk_guard import ensure_run_output_space
 from benchbox.utils.run_deadline import (
     RUN_TIMEOUT_OPTION_KEY,
@@ -239,10 +238,8 @@ def resolve_run_config(
         options.get("power_iterations", GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
         or GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
     )
-    warmups = int(
-        options.get("power_warmup_iterations", GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS)
-        or GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS
-    )
+    warmups_raw = options.get("power_warmup_iterations")
+    warmups = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS if warmups_raw is None else int(warmups_raw)
     fail_fast = bool(options.get("power_fail_fast", False))
 
     return RunConfig(
@@ -254,6 +251,7 @@ def resolve_run_config(
         analyze_plans=getattr(config, "analyze_plans", None),
         strict_plan_capture=config.strict_plan_capture,
         seed=int(options.get("seed")) if options.get("seed") is not None else None,
+        official=getattr(config, "official", False),
         connection={"database_path": str(database_path)},
         verbose=verbosity.verbose,
         verbose_level=verbosity.level,
@@ -291,6 +289,7 @@ def resolve_lifecycle_phases(phases_to_run: list[str] | None) -> LifecyclePhases
         load="load" in phases_to_run,
         execute=any(phase in phases_to_run for phase in ("warmup", *QUERY_PHASES)),
         statistics="statistics" in phases_to_run,
+        qualify="qualify" in phases_to_run,
     )
 
 
@@ -463,23 +462,36 @@ def _execute_run(
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
     reject_single_stream_throughput(getattr(config, "concurrency", None), phases_to_run)
-    if getattr(config, "official", False) and (phases_to_run is None or set(QUERY_PHASES).intersection(phases_to_run)):
+    if getattr(config, "official", False):
         config_options = getattr(config, "options", None) or {}
-        require_full_spec(
-            config.name,
-            config.scale_factor,
-            seed=config_options.get("seed"),
-            phases=phases_to_run,
-            streams=getattr(config, "concurrency", None),
-            query_subset=getattr(config, "queries", None),
-            refresh_functions=refresh_functions_enabled(config_options, benchmark_instance),
-        )
+        datagen_backend = resolve_bound_backend(benchmark_instance, config_options).name
+        if phases_to_run is None or set(QUERY_PHASES).intersection(phases_to_run):
+            require_full_spec(
+                config.name,
+                config.scale_factor,
+                seed=config_options.get("seed"),
+                phases=phases_to_run,
+                streams=getattr(config, "concurrency", None),
+                query_subset=getattr(config, "queries", None),
+                refresh_functions=refresh_functions_enabled(config_options, benchmark_instance),
+                datagen_backend=datagen_backend,
+                power_options=config_options,
+            )
+            config.options = with_official_power_options(config.name, config_options)
+        else:
+            require_official_datagen_backend(config.name, datagen_backend)
     stamp_requested_phases(config, phases_to_run)
 
     phases = resolve_lifecycle_phases(phases_to_run)
+    phases.qualify = phases.qualify or official_run_needs_qualification(
+        config.name, getattr(config, "official", False), phases_to_run
+    )
     validation = resolve_validation_options(getattr(config, "options", None))
     execution_mode = resolve_execution_mode(database_config)
     reject_unsupported_dataframe_benchmark(execution_mode, phases_to_run, config.name)
+    reject_unqualifiable_dataframe_official_run(
+        execution_mode, config.name, getattr(config, "official", False), phases_to_run
+    )
     ensure_run_output_space(output_root)
 
     adapter = adapter_factory(execution_mode=execution_mode, output_root=output_root, phases=phases)
@@ -629,7 +641,7 @@ def map_phases_to_execution_type(phases: list[str]) -> str:
         return "standard"
     elif phases == ["load"] or ("load" in phases_set and not phases_set & query_phases):
         return "load_only"
-    elif phases == ["generate"] or ("generate" in phases_set and not phases_set & ({"load"} | query_phases)):
+    elif phases == ["generate"] or ("generate" in phases_set and not phases_set & ({"load", "qualify"} | query_phases)):
         return "data_only"
     else:
         return "standard"
@@ -641,7 +653,6 @@ __all__ = [
     "unavailable_benchmark_message",
     "UNAVAILABLE_BENCHMARK_MESSAGES",
     "AdapterFactory",
-    "apply_polars_streaming_flag",
     "begin_run",
     "build_databricks_clustering_intent",
     "build_timed_out_result",
@@ -652,6 +663,7 @@ __all__ = [
     "is_dataframe_execution",
     "map_phases_to_execution_type",
     "official_scale_points",
+    "reject_unqualifiable_dataframe_official_run",
     "reject_unsupported_dataframe_benchmark",
     "reject_unsupported_dataframe_phases",
     "resolve_configured_compression",
@@ -669,5 +681,4 @@ __all__ = [
     "validate_tpc_scale_factor",
     "refuse_unavailable_benchmark",
     "VerbosityLike",
-    "warn_polars_streaming_flag",
 ]

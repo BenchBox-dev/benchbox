@@ -361,3 +361,98 @@ class TestDuckLakeTableRead:
         assert len(df) == 3
         assert list(df["id"]) == [1, 2, 3]
         assert list(df["name"]) == ["Alice", "Bob", "Charlie"]
+
+
+class TestDuckLakeManifestOptions:
+    _SCHEMA = {"columns": ["id INTEGER NOT NULL", "name VARCHAR(20)"]}
+
+    @staticmethod
+    def _headered_csv(tmp_path: Path) -> Path:
+        source = tmp_path / "tags.csv"
+        source.write_text("id,name\n1,Alice\n2,Bob\n3,Carol\n", encoding="utf-8")
+        return source
+
+    def test_headered_comma_csv_converts_with_header_excluded_from_row_count(self, tmp_path):
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+
+        result = DuckLakeConverter().convert(
+            source_files=[self._headered_csv(tmp_path)],
+            table_name="tags",
+            schema=self._SCHEMA,
+            options=ConversionOptions(output_dir=out_dir, delimiter=",", has_header=True, validate_row_count=True),
+        )
+
+        assert result.row_count == 3
+
+    def test_expected_row_count_mismatch_raises_and_removes_output(self, tmp_path):
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+
+        with pytest.raises(ConversionError, match="input=5"):
+            DuckLakeConverter().convert(
+                source_files=[self._headered_csv(tmp_path)],
+                table_name="tags",
+                schema=self._SCHEMA,
+                options=ConversionOptions(
+                    output_dir=out_dir,
+                    delimiter=",",
+                    has_header=True,
+                    validate_row_count=True,
+                    expected_row_count=5,
+                ),
+            )
+
+        assert not (out_dir / "tags").exists()
+
+
+class TestDuckLakeOrchestratorTarget:
+    def test_orchestrator_converts_manifest_table_to_ducklake(self, tmp_path):
+        import json
+
+        from benchbox.core.runner.conversion import FormatConversionOrchestrator
+
+        (tmp_path / "metrics.tbl").write_text("1|hello|\n2|world|\n", encoding="utf-8")
+        manifest_path = tmp_path / "_datagen_manifest.json"
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "benchmark": "tpch",
+                    "scale_factor": 0.01,
+                    "format_preference": ["tbl"],
+                    "tables": {
+                        "metrics": {"formats": {"tbl": [{"path": "metrics.tbl", "size_bytes": 18, "row_count": 2}]}}
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        results = FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path=manifest_path,
+            output_dir=tmp_path,
+            target_format="ducklake",
+            schemas={
+                "metrics": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "label", "type": "VARCHAR(20)"}]}
+            },
+        )
+
+        assert results["metrics"].row_count == 2
+        updated = json.loads(manifest_path.read_text(encoding="utf-8"))
+        assert updated["tables"]["metrics"]["formats"]["ducklake"][0]["path"] == "metrics"
+        assert updated["format_preference"][0] == "ducklake"
+
+        conn = duckdb.connect(":memory:")
+        try:
+            conn.execute("LOAD ducklake")
+            conn.execute(
+                f"ATTACH 'ducklake:{tmp_path / 'metrics' / 'metadata.ducklake'}' AS lake "
+                f"(DATA_PATH '{tmp_path / 'metrics' / 'data'}')"
+            )
+            assert conn.execute("SELECT id, label FROM lake.main.metrics ORDER BY id").fetchall() == [
+                (1, "hello"),
+                (2, "world"),
+            ]
+        finally:
+            conn.close()
