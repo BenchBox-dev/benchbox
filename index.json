@@ -31951,12 +31951,17 @@
       "title": "TPC-DI port M7: expose TPC-DI in benchbox-datagen, all scales, budgets, release"
     },
     "datagen-lib-tpcdi-m0-oracle-corpus": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T21:01:21Z",
+        "generation": "ffeb850646584b7287a9734f26391c66",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-review-gate-and-publishing-setup"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI port M0: DIGen oracle corpus, CFR and RNG test vectors"
     },
     "datagen-lib-tpcdi-m1-hr-and-reference": {
