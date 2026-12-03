@@ -2182,6 +2182,14 @@ jobs:
           name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-tier-ids
 
+      - name: Download path decision for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ci-path-decision
+          path: ci-path-decision
+
       - name: verify-fast-duration
         if: ${{ github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
         timeout-minutes: 2
@@ -2192,6 +2200,7 @@ jobs:
             --run-dir fast-junit \
             --base-manifest fast-tier-ids/base-manifest.json \
             --head-ids fast-junit/head-ids.json \
+            --path-decision ci-path-decision/ci-path-decision.json \
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --summary "$GITHUB_STEP_SUMMARY" \
