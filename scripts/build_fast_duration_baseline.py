@@ -1218,11 +1218,14 @@ def marker_escape_report(
     net_budget_seconds: float,
 ) -> dict[str, object]:
     refused = sorted(nodeid for nodeid in removed if nodeid in (head_deselected or set()))
-    refused_seconds = float(sum(baseline_tests[nodeid] for nodeid in refused))
+    unpriced = [nodeid for nodeid in refused if nodeid not in baseline_tests]
+    refused_seconds = float(sum(baseline_tests.get(nodeid, 0.0) for nodeid in refused))
     strict_net = net_added + refused_seconds
     return {
         "marker_credit_refused_count": len(refused),
         "marker_credit_refused_seconds": refused_seconds,
+        "marker_credit_refused_unpriced_count": len(unpriced),
+        "marker_credit_refused_unpriced": unpriced[:VERIFY_LISTED_ID_LIMIT],
         "marker_credit_refused": refused[:VERIFY_LISTED_ID_LIMIT],
         "net_added_without_marker_credit_seconds": strict_net,
         "marker_escape_would_block": strict_net > net_budget_seconds,
@@ -1571,7 +1574,8 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
         f"{float(report['control_delta_seconds']):+.1f} s) | "
         f"{'would block' if report['tight_ratio_control_would_block'] else 'pass'} |",
         f"| Removed tests still in the head manifest under deselected markers (no credit) | "
-        f"{report['marker_credit_refused_count']} ({seconds(report['marker_credit_refused_seconds'])}) |",
+        f"{report['marker_credit_refused_count']} ({seconds(report['marker_credit_refused_seconds'])}, "
+        f"{report['marker_credit_refused_unpriced_count']} without a baseline time counted 0 s) |",
         f"| Net added without marker credit | {seconds(report['net_added_without_marker_credit_seconds'])}: "
         f"{'would block' if report['marker_escape_would_block'] else 'within budget'} |",
         f"| Junit ids missing from the head manifest | {report['junit_not_in_head_count']} |",

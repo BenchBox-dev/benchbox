@@ -27,13 +27,16 @@ tests/uat/test_clickhouse_memory.py
 tests/uat/test_config.py
 tests/uat/test_config_guard.py
 tests/uat/test_container_cleanup.py
+tests/uat/test_declared_settings.py
 tests/uat/test_docker_assets.py
 tests/uat/test_docker_path_helpers.py
 tests/uat/test_image_pins.py
 tests/uat/test_matrix.py
+tests/uat/test_mocker_launch.py
 tests/uat/test_no_cli_surface_drift.py
 tests/uat/test_orchestrator.py
 tests/uat/test_preflight.py
+tests/uat/test_release_gate_shards.py
 tests/uat/test_report_accounting.py
 tests/uat/test_timeouts.py
 tests/uat/test_tuning_coverage.py
@@ -57,6 +60,7 @@ tests/unit/core/results/test_tpcdi_withdrawal_history.py
 tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py
 tests/unit/core/test_platform_registry_behavioral.py
+tests/unit/core/test_query_catalog.py
 tests/unit/core/test_translation_source_dialects.py
 tests/unit/core/throughput/test_runner.py
 tests/unit/core/throughput/test_stream_numbering.py
@@ -100,6 +104,7 @@ tests/unit/scripts/test_corpus_comparison_identity.py
 tests/unit/scripts/test_corpus_nonstandard_scale.py
 tests/unit/scripts/test_corpus_privacy_invariant.py
 tests/unit/scripts/test_corpus_rule_parity.py
+tests/unit/scripts/test_corpus_score_guard.py
 tests/unit/scripts/test_corpus_translator_version.py
 tests/unit/scripts/test_coverage_map_staleness.py
 tests/unit/scripts/test_coverage_test_selection.py
@@ -118,6 +123,7 @@ tests/unit/scripts/test_new_platform_scaffold.py
 tests/unit/scripts/test_pr_arm.py
 tests/unit/scripts/test_pr_landing.py
 tests/unit/scripts/test_pr_open_base.py
+tests/unit/scripts/test_pr_open_changelog.py
 tests/unit/scripts/test_pr_preflight_base.py
 tests/unit/scripts/test_pr_ready_make.py
 tests/unit/scripts/test_pr_review_followups.py
@@ -125,6 +131,7 @@ tests/unit/scripts/test_preflight_receipt.py
 tests/unit/scripts/test_preflight_targets.py
 tests/unit/scripts/test_pytest_coverage_timeout.py
 tests/unit/scripts/test_pytest_shard_evidence.py
+tests/unit/scripts/test_release_admitted_dist.py
 tests/unit/scripts/test_release_artifact_consumer.py
 tests/unit/scripts/test_release_artifact_execution.py
 tests/unit/scripts/test_release_flow.py
@@ -134,6 +141,7 @@ tests/unit/scripts/test_release_maintenance_admission.py
 tests/unit/scripts/test_release_probe.py
 tests/unit/scripts/test_release_probe_graph_medium.py
 tests/unit/scripts/test_release_probe_uat.py
+tests/unit/scripts/test_release_releasable.py
 tests/unit/scripts/test_remote_closeout.py
 tests/unit/scripts/test_report_dead_comment_exceptions.py
 tests/unit/scripts/test_required_case_evidence.py

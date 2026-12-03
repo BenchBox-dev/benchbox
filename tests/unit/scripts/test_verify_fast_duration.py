@@ -1442,3 +1442,23 @@ def test_markdown_summarizes_shared_growth_marker_credit_and_mismatch_counts() -
     assert "Junit ids missing from the head manifest | 0" in text
     assert "Head manifest ids missing from junit | 0" in text
     assert "1.10 and 150 s" in text
+
+
+def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_unpriced() -> None:
+    base = ids(10, 2.0)
+    unbaselined = "tests/test_sample.py::test_merged_since_refresh"
+    base_ids = set(base) | {unbaselined}
+    current = {nodeid: seconds for nodeid, seconds in base.items() if nodeid != "tests/test_sample.py::test_0003"}
+
+    report = baseline.verify_durations(
+        base,
+        current,
+        base_ids=base_ids,
+        head_ids=set(current),
+        head_deselected={unbaselined, "tests/test_sample.py::test_0003"},
+    )
+
+    assert report["marker_credit_refused_count"] == 2
+    assert report["marker_credit_refused_unpriced"] == [unbaselined]
+    assert report["marker_credit_refused_unpriced_count"] == 1
+    assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
