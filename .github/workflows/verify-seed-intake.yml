@@ -93,7 +93,6 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     permissions:
-      actions: write
       pull-requests: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -115,13 +114,3 @@ jobs:
             cat "$receipt"
             echo '```'
           } | gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file -
-
-      - name: Ask for the review of this head again now that its receipt exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          gh workflow run review-verdict.yml --repo "$GITHUB_REPOSITORY" --ref develop \
-            -f pr="$PR_NUMBER" -f head="$HEAD_SHA" -f reason="seed intake receipt recorded"
