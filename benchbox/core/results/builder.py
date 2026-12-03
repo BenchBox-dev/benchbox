@@ -511,6 +511,8 @@ class ResultBuilder:
                 else platform_environment.get("raw_metadata")
             ),
             platform_info=platform_info,
+            engine_version=self._platform.engine_version,
+            engine_version_source=self._platform.engine_version_source,
             execution_metadata=self._build_execution_metadata(),
             system_profile=self._system_profile,
             tunings_applied=self._tunings_applied,

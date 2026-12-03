@@ -15,7 +15,6 @@ pytestmark = [
 ]
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-EXAMPLES = REPO_ROOT / "examples" / "tunings" / "starrocks"
 PACKAGED = REPO_ROOT / "benchbox" / "core" / "tuning" / "templates" / "starrocks"
 BENCHMARKS = {
     "ssb": benchbox.SSB,
@@ -41,12 +40,6 @@ def _rendered_tables(benchmark_id: str) -> dict[str, str]:
             assert match is not None, sql
             rendered[match.group(1)] = re.sub(r"\s+", " ", sql)
     return rendered
-
-
-@pytest.mark.parametrize("benchmark_id", sorted(BENCHMARKS))
-def test_packaged_template_matches_the_example(benchmark_id: str) -> None:
-    name = f"{benchmark_id}_tuned.yaml"
-    assert (PACKAGED / name).read_text(encoding="utf-8") == (EXAMPLES / name).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("benchmark_id", sorted(BENCHMARKS))

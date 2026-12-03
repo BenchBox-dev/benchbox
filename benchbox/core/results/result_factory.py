@@ -25,6 +25,8 @@ def _build_platform_input(
         or "unknown",
         execution_mode=execution_metadata.get("mode", "sql"),
         config=platform_info if isinstance(platform_info, dict) else {},
+        engine_version=platform_info.get("engine_version"),
+        engine_version_source=platform_info.get("engine_version_source"),
     )
 
 

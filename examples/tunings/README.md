@@ -134,8 +134,8 @@ Steps 3, 4 and 6 are **cwd-relative**, so `--tuning tuned` only auto-discovers
 the templates in this directory when `benchbox` is run from a checkout of this
 repository (or another directory that contains its own `examples/tunings/`).
 If BenchBox is installed as a package and run elsewhere, step 5 still finds
-the packaged templates, which cover DuckDB, Databricks, Snowflake and
-ClickHouse but not the DataFrame profiles. To use your own templates, set
+the packaged templates, which cover DuckDB, Databricks, Snowflake,
+ClickHouse and StarRocks but not the DataFrame profiles. To use your own templates, set
 `BENCHBOX_TUNING_PATH` to a directory with the same
 `<platform>/<benchmark>_tuned.yaml` layout - see the next section.
 

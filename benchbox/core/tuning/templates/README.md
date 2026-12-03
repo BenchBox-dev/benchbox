@@ -22,7 +22,7 @@ cp examples/tunings/<platform>/<benchmark>_tuned.yaml \
 ```
 
 Only the platforms/benchmarks with real auto-discovery naming
-(`duckdb/`, `databricks/`, `snowflake/`, `clickhouse/`) are packaged here.
+(`duckdb/`, `databricks/`, `snowflake/`, `clickhouse/`, `starrocks/`) are packaged here.
 `clickhouse/` holds `tpch`, `tpcds` and `ssb`, and serves every ClickHouse
 platform (`clickhouse-local`, `clickhouse-server`, `clickhouse-cloud` and the
 `chdb` alias). DataFrame profiles (`examples/tunings/dataframe/`) are resolved only
