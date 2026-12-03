@@ -56338,10 +56338,15 @@
       "title": "Unit tests trip the process-state leak guard on ARROW_DEFAULT_MEMORY_POOL when cloud extras are installed"
     },
     "test-dataproc-close-assert-caplog-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T13:55:40Z",
+        "generation": "00367fd434254ff1b77651ab3b624b30",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Assert logged error in Dataproc test_close_logs_a_failed_cluster_delete_instead_of_raising"
     },
     "test-export-invalid-output-dir-assumes-non-root": {
