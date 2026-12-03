@@ -2,7 +2,7 @@
 
 ## Status
 
-Recorded. This file is the public record of how BenchBox treats the licence of shannon-barrow/databricks-tpc-di, of the decision to ship the TPC-DI tools, and of every owner decision of 2026-11-21 that shaped the TPC-DI rework. It adds no decision of its own: the quoted text below is the owner's, verbatim, and the sections that follow it only name what the repository does because of it.
+Recorded. This file is the public record of how BenchBox treats the licence of shannon-barrow/databricks-tpc-di, of the decision to ship the TPC-DI tools, and of every owner decision of 2026-11-20, 2026-11-21, 2026-11-28 and 2026-12-01 that shaped the TPC-DI rework. It adds no decision of its own: the quoted text below is the owner's, verbatim, and the sections that follow it only name what the repository does because of it. They cover the run boundary, the timing source, the audit, the answer-key corrections, the departures kept, the shipped tools and what BenchBox does not attempt.
 
 ## Owner decisions, verbatim
 
@@ -78,6 +78,34 @@ Decision on the appendix SQL source of 2026-11-21:
 
 > "rely on the shared common versions for now and file a tracker to follow up on this later and settle it"
 
+## Owner decisions of 2026-11-20, 2026-11-28 and 2026-12-01, verbatim
+
+Decisions of 2026-11-20, first rounds. Each line is the tracker's text for that decision, or the quoted part of it:
+
+> - A3 label: "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results." (CLI, bundle, site)
+> - A7 XML/FINWIRE parsing: "Allow third-party engine extensions for XML."
+> - B3 status: `document_only` during rework; `experimental` once DuckDB passes the full audit; `beta` only when at least three platforms pass it.
+> - B4 validity: enforce 3600 s per incremental update (non-clean if exceeded); under 1800 s flagged but valid.
+> - B5 phases: generate = produce source files; load = initialization (untimed); power = historical load + both incremental updates + untimed audit.
+> - B7 timing: metric from the monotonic clock; DImessages timestamps recorded as audit evidence; difference disclosed.
+> - D28 audit SQL shipped unmodified, only spec-permitted minor substitutions at run time, each recorded; more than that stops and asks;
+> - D34 no compliance class, TPC-DI never official in results database;
+
+Decisions of 2026-11-28:
+
+> - R1 local rankings: "never-ranked-with-message". `benchbox report rankings` never ranks TPC-DI, and when nothing is ranked it says why and points to the Results Explorer, which ranks by TPC_DI_RPS. Results stay stored, listed and comparable.
+> - R2 appendix SQL: "Ship in the wheels and file a follow up for enforce that we NEVER ship anything in benchbox that forces the user to install other software manually before proceeding". The four appendix SQL files ship in the wheel and sdist; follow-up filed as no-manual-install-prerequisites-20261128 (it covers DIGen's Java 8 requirement).
+> - R3 user documentation: "readme": the TPC-DI section of README.md.
+> - R4: "dedicated-until-automatic". Keep the full SF 3 and SF 5 audit in the dedicated TPC-DI check. Add TPC-DI to the standard release test matrix when BenchBox can provision the runtime and data-generation prerequisites automatically (see no-manual-install-prerequisites-20261128).
+> - R5: "unranked". Whole scale factors of 3 or greater outside the standard set (3, 5, 10, 100) may qualify after the full audit and validity checks, with the non-standard-scale label and no ranking. Publication still requires its separate approval.
+
+Decisions of 2026-12-01:
+
+> - No TPC-DI scale floor in validation, publish admission or ranking. Do not add one and do not ask about it again
+> 1. Result schema: "renumber-2.8". Develop's #4570 took result schema 2.7 for row-count evidence. Merge develop into feat/tpcdi-reopen-r2 and move the benchmark.tpcdi block and summary.tpc_metrics to schema 2.8; one version means one contract.
+> 3. Data source and Java: owner: "How does a BenchBox user generate TPC-DI data? It was a HARD requirement that downloading and installing a tool from TPC was not an acceptable user experience." Follow-up answer "system-java-ci-setup": DIGen and PDGF stay shipped in the wheel (no TPC download); the user's own Java 8 stays a documented prerequisite for now (no-manual-install-prerequisites-20261128 stays separate);
+> 6. Platform audit changes that alter what a test checks: "approve-if-duckdb-equal". Pre-approved when the original and the modified test give the same outcome on BenchBox's audited DuckDB warehouse at SF3 and SF5; recorded in the result under the audit block. Otherwise the platform member stops.
+
 ## Licence texts the decision to ship the tools rests on
 
 The TPC-DI tools are shipped as the TPC distributes them. The owner chose that after being told what the two licence texts below say. They are quoted from the TPC-DI Tools v1.1.0 archive (`PDGF/LICENSE.txt`) and from the TPC End User License Agreement in `_sources/tpc-ds/EULA.txt`.
@@ -124,4 +152,60 @@ TPC End User License Agreement, clause 9:
 - `COPYRIGHT.md` names both projects as third-party sources and its digest pin in `quality/comment-cleanup-scope.json` is updated with it.
 - `tests/unit/core/tpcdi/test_provenance_guard.py` fails when a file recorded in `_sources/tpc-di/databricks-tpc-di/FORBIDDEN_HASHES.json` is in the tree outside the tools directory, when a DIGen, PDGF, dictionary or tools-zip file is anywhere but `benchbox/_binaries/tpc-di/tools/`, and when a `.sql` file under `benchbox/core/tpcdi/etl/` is not listed in `benchbox/core/tpcdi/etl/PROVENANCE.json`.
 - The hash list also records the SHA-256 of the four files under the project's `Appendix_v1.1.0/` directory. They are not forbidden; they let the shipped audit, validation and visibility SQL be compared with the project's copies without a clone.
-- The appendix SQL is not added by this change. The sourcing of the shared copy is settled by the decision quoted above.
+- The appendix SQL ships in the wheel and the source distribution (decision R2). The sourcing of the shared copy is settled by the decision quoted above.
+- Decision 7 and the "smallest publishable" part of decision 6 of the first dialog of 2026-11-21 are superseded by the 2026-12-01 decision that BenchBox applies no TPC-DI scale floor. Nothing in validation, publication or ranking refuses a scale factor.
+
+## The run boundary
+
+A TPC-DI run has three phases, named as in decision B5:
+
+- `generate` produces the source files with DIGen. It is not timed.
+- `load` is initialization. It creates the warehouse tables and ends with the initialization completion record. It is not timed.
+- `power` runs the historical load (Batch 1), then the first and second incremental updates (Batches 2 and 3), then the audit. Each of the three loads ends with the specification's validation query, which is inside the time of its phase. The audit is not timed.
+
+Three intervals are timed: `TDI_HISTORICAL` (from the end of initialization to the end of the historical load), `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2` (each from the end of the previous phase to the end of its own). The visibility queries run on a second session during the updates, at 60 s intervals with 5 s of allowed lateness; they are inside the update times and are not subtracted from them. An update over 3600 s makes the run not valid, and a run that is not valid has no metric. BenchBox refuses a power phase whose initialization ran in another invocation, so the load and power phases run in one command, once per invocation.
+
+XML parsing is timed. BenchBox reads `CustomerMgmt.xml` inside the historical load, as the project it is based on does (departure `xml-parsed-in-the-timed-load` in `benchbox/core/tpcdi/etl/DEPARTURES.yaml`). On DuckDB the reader is the community extension `webbed`. BenchBox installs and loads it in the load phase, which is not timed, and only when the setting `allow_third_party_extensions` is true. Without the setting the run stops with the owner's message (decision 11 above). BenchBox never enables the setting itself.
+
+## The timing source
+
+The metric uses the monotonic clock. BenchBox reads it once each phase's validation query has committed, and the elapsed times are differences of those readings, rounded up to 0.1 s. The specification takes phase times from the completion records that the validation query writes to `DImessages`. BenchBox reads those records back and stores them in the result (`benchmark.tpcdi.timing.completion_records`) as audit evidence. They are wall-clock times, which can step, so they do not feed the metric. The result carries both, so the difference between the two sources is visible, as decision B7 requires.
+
+## The audit: substitutions and modifications
+
+The audit, validation and visibility SQL is the TPC text, unmodified. The only edits BenchBox makes at run time are the dialect translation that the specification allows as minor modifications and one pre-step that removes the header's literal `FROM DUMMY TABLE`, which is not SQL. The result records the SHA-256 of the SQL, the pre-step and its count (`benchmark.tpcdi.audit.substitutions`).
+
+A platform that cannot run a test as written needs a modification. Such a modification is allowed only under decision 6 of 2026-12-01 and decision D28, and the result records it in `benchmark.tpcdi.audit.approved_modifications`. DuckDB needs none, and its list is empty. A result that excludes an audit test or fails one is not admitted for publication.
+
+## The answer-key corrections
+
+DIGen writes audit files that hold the answer key. Its key is known to be wrong for three attributes of the customer dimension: the invalid-tier count (`C_TIER_INV`) and the two date-of-birth alert counts (`C_DOB_TO` and `C_DOB_TY`), in Batches 1 to 3. `benchbox/core/tpcdi/sources/recount.py` recounts them from the source files alone, sharing no code with the ETL. While loading the audit table, BenchBox replaces a DIGen value with the recount only where the two differ, and lists each replacement (attribute, batch, DIGen value, recount value and clause) in `benchmark.tpcdi.answer_key` of the result. It never edits a generated file. Decisions 8 and 41 above allow these attributes and no others.
+
+## The departures kept
+
+`benchbox/core/tpcdi/etl/DEPARTURES.yaml` is the catalogue of every difference between BenchBox's ETL and the project it is based on, and of every behaviour of the project that BenchBox keeps. It has 46 rows: 36 changed to follow the specification, 9 kept, and 1 left out (the Databricks-specific tuning, which is optional and off by default). The owner has approved every row. The nine kept rows are `xml-parsed-in-the-timed-load`, `dimbroker-keys-kept`, `dimtrade-batchid-of-last-update`, `date-and-key-surrogate-keys`, `daily-grain-history`, `dependent-records-split-at-parent-changes`, `prospect-demographics-matched-by-name-and-address`, `fact-lookups-at-trade-creation` and `prospect-batchid-of-last-change`. The result lists the kept rows (`benchmark.tpcdi.etl.departures_kept`) next to the base project and commit (`etl.base`).
+
+## The shipped tools and their licence conditions
+
+BenchBox ships the TPC's `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`) byte for byte in `benchbox/_binaries/tpc-di/tools/`, inside the wheel. Beside it are the TPC End User License Agreement, the bankmark PDGF licence, the PDGF third-party licence list and `SOURCING.md`. The user downloads nothing from the TPC. BenchBox unpacks the archive into its cache directory and runs DIGen from a per-run copy, with the user's own Java 8; Java 8 is a documented prerequisite (decision 3 of 2026-12-01). The package licence metadata stays MIT.
+
+The conditions are these:
+
+- The TPC End User License Agreement allows redistribution with a complete copy of the agreement and the legend "THE TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC." (clause 9, quoted above). BenchBox carries both and charges no fee.
+- The PDGF licence limits use to generating TPC-DI data, "for internal, academic, and research purposes only". It forbids extending, modifying, decompiling or disassembling PDGF, and redistributing it on its own (clauses 1.6 and 1.8, quoted above). The owner decided to ship PDGF with the TPC-DI tools and ruled that publishing BenchBox results is research use (decisions 1 and 5 above).
+- BenchBox prints the licence locations and conditions on every generation and then continues; it asks for no flag (decision 3 above).
+- The four appendix SQL files are an unofficial shared copy, shipped under the TPC End User License Agreement with its legend. The sources notes beside the files record where they came from.
+- The ETL SQL is based on shannon-barrow/databricks-tpc-di at commit `8e0f944`, treated as MIT on the owner's instruction (see above). BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT).
+
+## Scale factors, status and publication
+
+The standard scale factors are 3, 5, 10 and 100. A result at a standard scale has its own ranking lane, scored by TPC_DI_RPS. Any other whole-number scale factor that DIGen accepts is non-standard: it carries the label "Non-standard scale: compared only at the same scale" and is not ranked (decision R5). No scale factor is refused. The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
+
+## What BenchBox does not attempt
+
+BenchBox runs TPC-DI's workload and its automated audit. It does not attempt the following, so no result is an audited TPC result and none is comparable to TPC Benchmark Results:
+
+- the ACID tests;
+- pricing;
+- the full disclosure report; and
+- an independent audit.
