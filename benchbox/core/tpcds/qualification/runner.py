@@ -78,13 +78,24 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
     from benchbox.core.tpcds.schema.registry import TABLES
     from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
     from benchbox.tpcds import TPCDS
+    from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+    from benchbox.utils.datagen_manifest import read_source_generator
 
     prepared = json.loads(job.read_text(encoding="utf-8"))
-    for binary in prepared["binaries"].values():
+    generator = prepared["generator"]
+    for binary in generator["binaries"].values():
         if sha256(Path(binary["path"])) != binary["sha256"]:
             raise ValueError("Input binary changed after qualification preflight")
     benchmark = TPCDS(scale_factor=1.0, output_dir=data_dir, compress_data=False)
     generated = benchmark.generate_data()
+    generated_backend, generated_version = read_source_generator(data_dir)
+    if (generated_backend or "legacy") != generator["backend"] or (
+        generator["version"] is not None and generated_version != generator["version"]
+    ):
+        raise ValueError(
+            f"Qualification data came from {generated_backend} {generated_version}, "
+            f"not the prepared {generator['backend']} {generator['version']}"
+        )
     data_hashes = {}
     paths = [path for group in generated for path in _table_paths(group)]
     for path in sorted(paths, key=str):
@@ -105,7 +116,12 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
         table_data_hashes[table.name] = {key: data_hashes[key] for key in keys}
     table_keys = {key for files in table_data_hashes.values() for key in files}
     metadata_hashes = {key: value for key, value in data_hashes.items() if key not in table_keys}
-    connection = _load_duckdb_cell(benchmark, data_dir, [table.name for table in TABLES], label="TPC-DS qualification")
+    loaded_tables = [
+        table.name
+        for table in TABLES
+        if not (backend_omits_dbgen_version(generator["backend"]) and table.name == DBGEN_VERSION.name)
+    ]
+    connection = _load_duckdb_cell(benchmark, data_dir, loaded_tables, label="TPC-DS qualification")
     connection.execute("SET threads = 2")
     connection.execute("SET memory_limit = '2GB'")
     execute = cursor_executor(connection)
@@ -132,7 +148,7 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
                 number = statement_number(query)
                 values = prepared["parameters"]["values"][str(number)]
                 binding = ParameterBinding(
-                    number, 1.0, None, 0, prepared["binaries"]["dsqgen"]["sha256"], values, ADAPTERS[number](values)
+                    number, 1.0, None, 0, generator["binaries"]["dsqgen"]["sha256"], values, ADAPTERS[number](values)
                 )
                 registry_id = f"Q{number}" + ("b" if query.endswith("b") else "")
                 definition = bind_queries([TPCDS_DATAFRAME_QUERIES.get_or_raise(registry_id)], {number: binding})[0]

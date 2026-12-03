@@ -10,6 +10,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+
 from .benchmark_specs import get_spec
 from .schema import SchemaV2ValidationError, SchemaV2Validator
 
@@ -580,9 +582,14 @@ class ResultIntegrityValidator:
 
         tolerance = 0.01
 
+        expected_counts = dict(spec.sf1_row_counts)
+        recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
+        if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
+            expected_counts.pop("dbgen_version", None)
+
         mismatches = {}
         missing_tables = []
-        for table_name, expected_rows in spec.sf1_row_counts.items():
+        for table_name, expected_rows in expected_counts.items():
             actual = table_rows.get(table_name.lower())
             if actual is None:
                 missing_tables.append(table_name)
@@ -602,17 +609,17 @@ class ResultIntegrityValidator:
                 {"mismatches": mismatches, "missing": missing_tables},
             )
         elif missing_tables:
-            checked = len(spec.sf1_row_counts) - len(missing_tables)
+            checked = len(expected_counts) - len(missing_tables)
             _fail(
                 checks,
                 _BELIEVABILITY,
                 "sf1_row_counts",
                 f"{len(missing_tables)} expected tables missing from tables metadata "
-                f"({checked}/{len(spec.sf1_row_counts)} checked)",
+                f"({checked}/{len(expected_counts)} checked)",
                 {"missing": missing_tables},
             )
         else:
-            matched = len(spec.sf1_row_counts)
+            matched = len(expected_counts)
             _pass(checks, _BELIEVABILITY, "sf1_row_counts", f"{matched} tables within ±1% of SF1 expected")
 
     def _check_timing_outliers(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:

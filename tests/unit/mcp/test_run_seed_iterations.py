@@ -35,6 +35,16 @@ class TestSeedAndIterationsValidation:
         with pytest.raises(MCPValidationError):
             validate_seed(seed)
 
+    def test_seed_above_the_native_generator_range_is_rejected_for_the_benchmark(self, monkeypatch):
+        from benchbox.utils import datagen_backend
+
+        monkeypatch.setattr(datagen_backend, "get_default_datagen_backend", lambda *a, **k: "native")
+        with pytest.raises(MCPValidationError, match="benchbox-datagen"):
+            validate_seed(MAX_SEED, "tpcds", 1.0)
+        assert validate_seed(MAX_SEED - 1, "tpcds", 1.0) == MAX_SEED - 1
+        monkeypatch.setattr(datagen_backend, "get_default_datagen_backend", lambda *a, **k: "legacy")
+        assert validate_seed(MAX_SEED, "tpcds", 1.0) == MAX_SEED
+
     @pytest.mark.parametrize("iterations", [None, 1, 3, 50])
     def test_valid_iterations_are_returned_unchanged(self, iterations):
         assert validate_iterations(iterations) == iterations

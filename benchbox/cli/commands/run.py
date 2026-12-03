@@ -101,7 +101,7 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend, validate_seed_for_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
@@ -992,6 +992,13 @@ def _resolve_run_request(
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
         compression=bool(s.compression_cli_set and s.comp_config.enabled),
+    )
+    validate_seed_for_backend(
+        s.seed,
+        s.benchmark,
+        s.resolved_datagen_backend.backend,
+        streams=getattr(s, "concurrency", None),
+        scale_factor=s.scale,
     )
     _resolve_compression_settings(s)
     _validate_output_dir(s)

@@ -630,13 +630,20 @@ def validate_phases(phases: str | None) -> str | None:
     return ",".join(requested)
 
 
-def validate_seed(seed: object) -> int | None:
+def validate_seed(seed: object, benchmark: str | None = None, scale_factor: float | None = None) -> int | None:
+    from benchbox.utils.datagen_backend import DatagenBackendError, validate_seed_for_backend
+
     if seed is None:
         return None
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise MCPValidationError("Seed must be an integer")
     if not 0 <= seed <= MAX_SEED:
         raise MCPValidationError(f"Seed must be between 0 and {MAX_SEED}: {seed}")
+    if benchmark is not None:
+        try:
+            validate_seed_for_backend(seed, benchmark, None, scale_factor=scale_factor)
+        except DatagenBackendError as exc:
+            raise MCPValidationError(str(exc)) from exc
     return seed
 
 

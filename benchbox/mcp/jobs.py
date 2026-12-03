@@ -1545,7 +1545,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
             resolve_run_selection(platform, resolved_execution_engine, normalized_platform_options)
             phases = validate_phases(phases)
-            seed = validate_seed(seed)
+            seed = validate_seed(seed, benchmark, scale_factor)
             iterations = validate_iterations(iterations)
             timeout_seconds = validate_timeout_seconds(timeout_seconds)
         except ValueError as exc:

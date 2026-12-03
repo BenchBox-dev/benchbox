@@ -13,7 +13,10 @@
         "Native runs do not use the TPC-supplied QGen and dsqgen (TPC-H clause 2.1.4.1; TPC-DS clauses 4.1.2 and 4.3.1), so they are TPC-derived. The conformance corpus in tests/fixtures/tpc_query_corpus is the evidence that the queries match the TPC tools for the seeds, streams and templates it records.",
         "Native TPC-H data differs from dbgen for scale factors from 0.0102 up to but not including 0.0241 (a supplier fix carried from upstream pull request 679) and is cached separately there."
       ],
-      "benchmarks": ["tpch", "tpcds"]
+      "benchmarks": [
+        "tpch",
+        "tpcds"
+      ]
     },
     {
       "category": "changed",
@@ -25,19 +28,47 @@
         "Data Vault, Write Primitives and Transaction Primitives manifests record the generator of the TPC source data they read. A run bound to legacy that reuses a native TPC-H or TPC-DS directory at a byte-identical scale records `benchbox-datagen`, because that is what wrote the bytes.",
         "TPC-H Skew keeps the bundled dbgen for its base data and rejects `--datagen-backend native`."
       ],
-      "benchmarks": ["tpchavoc", "read_primitives", "write_primitives", "transaction_primitives", "datavault", "ai_primitives", "tpcds_obt"]
+      "benchmarks": [
+        "tpchavoc",
+        "read_primitives",
+        "write_primitives",
+        "transaction_primitives",
+        "datavault",
+        "ai_primitives",
+        "tpcds_obt"
+      ]
     },
     {
       "category": "changed",
       "breaking": false,
       "text": "benchbox-datagen is now a required dependency on platforms that have a wheel, and the `native-datagen` extra is removed. `pip install \"benchbox[native-datagen]\"` still installs but reports an unknown extra; install `benchbox` instead.",
-      "benchmarks": ["tpch", "tpcds"]
+      "benchmarks": [
+        "tpch",
+        "tpcds"
+      ]
     },
     {
       "category": "fixed",
       "breaking": false,
       "text": "`benchbox datagen --datagen-backend native` no longer fails with an 'uncompressed delimited files' error when the configuration enables output compression. Native data is written uncompressed unless `--compression` is passed explicitly.",
-      "benchmarks": ["tpch", "tpcds"]
+      "benchmarks": [
+        "tpch",
+        "tpcds"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS runs on the default benchbox-datagen backend no longer fail the SF1 integrity row-count check or the TPC-DS cross-surface gate for the absent `dbgen_version` table, and TPC-DS and TPC-H qualification now generate data and queries with the default backend and record it in the receipt.",
+      "details": [
+        "The required tables come from the recorded generator: `dbgen_version` is skipped for `benchbox-datagen` and still required for legacy runs.",
+        "Qualification receipts record `generator.backend` and, for benchbox-datagen, `generator.version`; for legacy they keep the dsqgen, dsdgen and qgen SHA-256 hashes. The TPC-H receipt names its parameter source as benchbox-datagen default substitution parameters instead of `qgen -d` when the library generated the SQL.",
+        "`benchbox run --seed` and the MCP `seed` argument reject seeds the benchbox-datagen backend cannot use (above 2147483646, and for TPC-H and TPC-DS above the value that leaves room for per-stream and per-query seed offsets) with a clear error before the run starts. The legacy range is unchanged."
+      ],
+      "benchmarks": [
+        "tpch",
+        "tpcds"
+      ]
     }
   ]
 }

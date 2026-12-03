@@ -27,6 +27,7 @@ from benchbox.utils.datagen_backend import (
     normalize_datagen_backend,
     resolve_backend_output_dir,
     resolve_datagen_backend,
+    validate_seed_for_backend,
 )
 
 pytestmark = [
@@ -572,3 +573,34 @@ def test_tpch_skew_stays_on_the_legacy_default() -> None:
     assert get_default_datagen_backend("tpch_skew", platform_system="Linux", platform_machine="x86_64") == "legacy"
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
         resolve_datagen_backend("tpch_skew", requested="native", scale_factor=1.0)
+
+
+@pytest.mark.parametrize("family", ["tpch", "tpcds"])
+def test_native_rejects_the_seed_the_generator_rejects(family: str) -> None:
+    with pytest.raises(DatagenBackendError, match=r"outside 0\.\.\d+"):
+        validate_seed_for_backend(2**31 - 1, family, "native")
+    validate_seed_for_backend(2**31 - 1, family, "legacy")
+
+
+def test_native_tpch_seed_leaves_room_for_query_position_and_stream_offsets() -> None:
+    validate_seed_for_backend(2**31 - 2 - 21, "tpch", "native")
+    with pytest.raises(DatagenBackendError):
+        validate_seed_for_backend(2**31 - 2 - 20, "tpch", "native")
+    validate_seed_for_backend(2**31 - 2 - 21 - 3000, "tpch", "native", streams=4)
+    with pytest.raises(DatagenBackendError, match="4 stream"):
+        validate_seed_for_backend(2**31 - 2 - 21 - 2999, "tpch", "native", streams=4)
+
+
+def test_legacy_seed_range_is_unchanged_by_stream_offsets() -> None:
+    validate_seed_for_backend(2**31 - 1, "tpch", "legacy", streams=8)
+    with pytest.raises(DatagenBackendError):
+        validate_seed_for_backend(2**31, "tpch", "legacy")
+    validate_seed_for_backend(None, "tpch", "native")
+
+
+def test_default_backend_seed_range_follows_the_resolved_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(datagen_backend_module, "get_default_datagen_backend", lambda *a, **k: "native")
+    with pytest.raises(DatagenBackendError):
+        validate_seed_for_backend(2**31 - 1, "tpcds")
+    monkeypatch.setattr(datagen_backend_module, "get_default_datagen_backend", lambda *a, **k: "legacy")
+    validate_seed_for_backend(2**31 - 1, "tpcds")

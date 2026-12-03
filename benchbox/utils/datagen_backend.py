@@ -193,6 +193,50 @@ def manifest_backend_name(backend: str | None) -> str | None:
     return NATIVE_BACKEND_NAME if normalized == "native" else normalized
 
 
+NATIVE_MAX_SEED = 2**31 - 2
+LEGACY_MAX_SEED = 2**31 - 1
+TPCH_STREAM_SEED_STRIDE = 1000
+TPCH_MAX_QUERY_POSITION = 21
+
+
+def max_seed_for_backend(backend: str | None, benchmark: str | None, *, streams: int | None = None) -> int:
+    key = str(benchmark).strip().lower() if benchmark else ""
+    if resolve_effective_backend(backend, key) != "native":
+        return LEGACY_MAX_SEED
+    base = NATIVE_MAX_SEED
+    last_stream = max(int(streams or 1), 1) - 1
+    if key == "tpch":
+        return base - last_stream * TPCH_STREAM_SEED_STRIDE - TPCH_MAX_QUERY_POSITION
+    if key == "tpcds":
+        return base - last_stream
+    return base
+
+
+def validate_seed_for_backend(
+    seed: int | None,
+    benchmark: str | None,
+    backend: str | None = None,
+    *,
+    streams: int | None = None,
+    scale_factor: float | None = None,
+) -> None:
+    if seed is None:
+        return
+    key = str(benchmark).strip().lower() if benchmark else ""
+    resolved = resolve_effective_backend(backend, key, scale_factor=scale_factor)
+    limit = max_seed_for_backend(resolved, key, streams=streams)
+    if not 0 <= seed <= limit:
+        label = "benchbox-datagen" if resolved == "native" else "legacy"
+        raise DatagenBackendError(
+            f"Seed {seed} is outside 0..{limit}, the range the {label} generator accepts for {key or 'this benchmark'}"
+            f" with {max(int(streams or 1), 1)} stream(s); per-stream and per-query seed offsets are added to the base seed"
+        )
+
+
+def backend_omits_dbgen_version(backend: str | None) -> bool:
+    return manifest_backend_name(backend) == NATIVE_BACKEND_NAME
+
+
 def resolve_bound_backend(target: Any = None, options: Mapping[str, Any] | None = None) -> BoundDatagenBackend:
     bound = getattr(target, "datagen_binding", None)
     if isinstance(bound, BoundDatagenBackend) and bound.name is not None:

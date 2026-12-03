@@ -111,3 +111,35 @@ def test_gate_is_the_union_of_both_verdicts():
     verdict = gate("1", "mismatch", parity, classification, True)
     assert verdict["failures"] == [*parity_verdict(parity), *printed_verdict("1", "mismatch", classification, True)]
     assert gate("1", "match", {"status": "match"}, {"state": "strict"}, True) == {"status": "pass", "failures": []}
+
+
+def test_receipt_generator_records_native_backend_and_version_without_c_hashes():
+    identity = {
+        "backend": "benchbox-datagen",
+        "version": "1.2.3",
+        "binaries": {"dsqgen": {"path": "/x/_native.so", "sha256": "ab"}},
+    }
+    assert library.receipt_generator(identity) == {"backend": "benchbox-datagen", "version": "1.2.3"}
+
+
+def test_receipt_generator_records_legacy_c_binary_hashes():
+    identity = {
+        "backend": "legacy",
+        "version": None,
+        "binaries": {
+            "dsqgen": {"path": "/x/dsqgen", "sha256": "aa"},
+            "dsdgen": {"path": "/x/dsdgen", "sha256": "bb"},
+        },
+    }
+    assert library.receipt_generator(identity) == {"backend": "legacy", "dsqgen": "aa", "dsdgen": "bb"}
+
+
+def test_prepared_inputs_follow_the_resolved_default_backend():
+    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_effective_backend
+
+    prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb")
+    expected = NATIVE_BACKEND_NAME if resolve_effective_backend(None, "tpcds") == "native" else "legacy"
+    assert prepared["generator"]["backend"] == expected
+    assert "binaries" not in prepared
+    assert library.receipt_generator(prepared["generator"])["backend"] == expected
