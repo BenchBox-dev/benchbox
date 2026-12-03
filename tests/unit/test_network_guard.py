@@ -33,7 +33,9 @@ def test_dns_resolution_of_public_name_is_blocked(expect_network_block):
 
 
 @pytest.mark.parametrize("mechanism", ["urlopen", "build_opener", "http_client", "ssl_wrapped"])
-def test_every_fetch_mechanism_is_blocked(mechanism, expect_network_block):
+def test_every_fetch_mechanism_is_blocked(mechanism, expect_network_block, monkeypatch):
+    for proxy in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(proxy, raising=False)
     import http.client
     import ssl
     import urllib.request

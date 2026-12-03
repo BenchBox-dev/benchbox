@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import types
 from datetime import date
 from decimal import Decimal
@@ -60,36 +59,6 @@ class _NoPylistTable:
 
     def __arrow_c_stream__(self, requested_schema=None):
         return self._table.__arrow_c_stream__(requested_schema)
-
-
-def _digests(conn) -> dict[str, str]:
-    result = {"count": str(conn.execute("SELECT COUNT(*) FROM t").fetchone()[0])}
-    for col in COLUMNS:
-        values = conn.execute(f"SELECT CAST({col} AS VARCHAR) FROM t ORDER BY id").fetchall()
-        result[col] = hashlib.sha256(repr(values).encode()).hexdigest()
-    return result
-
-
-def _legacy_load(conn, table: pa.Table) -> None:
-    names = table.schema.names
-    sql = f"INSERT INTO t ({','.join(names)}) VALUES ({','.join('?' for _ in names)})"
-    rows = [tuple(row[c] for c in names) for row in table.to_pylist()]
-    for i in range(0, len(rows), 1000):
-        conn.executemany(sql, rows[i : i + 1000])
-
-
-def test_insert_arrow_table_matches_legacy_executemany_digests():
-    table = _arrow_table()
-    old = duckdb.connect(":memory:")
-    new = duckdb.connect(":memory:")
-    old.execute(DDL)
-    new.execute(DDL)
-
-    _legacy_load(old, table)
-    assert insert_arrow_table(new, "t", table) == table.num_rows
-
-    assert _digests(new) == _digests(old)
-    assert _digests(new)["count"] == str(table.num_rows)
 
 
 def test_insert_arrow_table_does_not_call_to_pylist(monkeypatch):

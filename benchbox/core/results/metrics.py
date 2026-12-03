@@ -277,8 +277,8 @@ class TPCMetricsCalculator:
             },
         }
         throughput_input = throughput_data
-        power_at_size = corpus_score.power_at_size(power_input)
-        throughput_at_size = corpus_score.throughput_at_size(throughput_input)
+        power_at_size = corpus_score.power_at_size(power_input, 1)
+        throughput_at_size = corpus_score.throughput_at_size(throughput_input, 1)
 
         power_times = TPCMetricsCalculator._final_power_iteration_times(power_data)
         power_phase = (power_data.get("phases") or {}).get("power_test")
@@ -300,7 +300,7 @@ class TPCMetricsCalculator:
         return power_at_size, throughput_at_size, power_time, throughput_time
 
     @staticmethod
-    def _final_power_iteration_times(power_data: dict) -> list[float]:
+    def _final_power_iteration_times(power_data: dict, run: int = 1) -> list[float]:
         rows = [
             q
             for q in power_data.get("queries", [])
@@ -308,6 +308,7 @@ class TPCMetricsCalculator:
             and q.get("status") == "SUCCESS"
             and q.get("test_type") not in NON_POWER_TEST_TYPES
             and q.get("ms")
+            and corpus_rule.row_run(q) == run
         ]
         if not rows:
             return []

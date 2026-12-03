@@ -1143,6 +1143,103 @@ def added_test_report(
     }
 
 
+VERIFY_TIGHT_RATIO_THRESHOLD = 0.10
+VERIFY_TIGHT_DELTA_SECONDS = 150.0
+SHARED_GROWTH_FLOOR_SECONDS = 0.3
+SHARED_CONTROL_MIN_TESTS = 20
+SHARED_GROWTH_LISTED_MODULES = 10
+GLOBAL_TEST_CHANGE_PATTERN = re.compile(r"^(tests/(.+/)?conftest\.py|pyproject\.toml|pytest\.ini|uv\.lock)$")
+
+
+def read_changed_paths(path: Path) -> list[str] | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    changed = payload.get("changed_paths") if isinstance(payload, dict) else None
+    if not isinstance(changed, list) or not all(isinstance(item, str) for item in changed):
+        return None
+    return changed
+
+
+def read_head_deselected_ids(path: Path) -> set[str]:
+    deselected = _read_json_object(path, "head ids").get("deselected")
+    if not isinstance(deselected, list) or not all(isinstance(nodeid, str) for nodeid in deselected):
+        return set()
+    return set(deselected)
+
+
+def shared_growth_report(
+    baseline_tests: dict[str, float],
+    pr_tests: dict[str, float],
+    shared: list[str],
+    touched_paths: list[str] | None,
+) -> dict[str, object]:
+    if touched_paths is None:
+        return {
+            "shared_growth_available": False,
+            "shared_growth_global_trigger": False,
+            "shared_growth_global_paths": [],
+            "shared_growth_seconds": 0.0,
+            "shared_growth_module_count": 0,
+            "shared_growth_divisor": 1.0,
+            "shared_growth_control_count": 0,
+            "shared_growth_modules": [],
+        }
+    global_paths = sorted(path for path in touched_paths if GLOBAL_TEST_CHANGE_PATTERN.match(path))
+    touched_modules = {path for path in touched_paths if path.endswith(".py")}
+    charged = [nodeid for nodeid in shared if global_paths or nodeid.partition("::")[0] in touched_modules]
+    charged_set = set(charged)
+    control = [
+        pr_tests[nodeid] / baseline_tests[nodeid]
+        for nodeid in shared
+        if nodeid not in charged_set and baseline_tests[nodeid] > 0
+    ]
+    divisor = float(statistics.median(control)) if len(control) >= SHARED_CONTROL_MIN_TESTS else 1.0
+    if divisor <= 0:
+        divisor = 1.0
+    per_module: dict[str, float] = {}
+    for nodeid in charged:
+        module = nodeid.partition("::")[0]
+        per_module[module] = per_module.get(module, 0.0) + pr_tests[nodeid] / divisor - baseline_tests[nodeid]
+    over_floor = {module: growth for module, growth in per_module.items() if growth > SHARED_GROWTH_FLOOR_SECONDS}
+    ranked = sorted(over_floor.items(), key=lambda item: (-item[1], item[0]))
+    return {
+        "shared_growth_available": True,
+        "shared_growth_global_trigger": bool(global_paths),
+        "shared_growth_global_paths": global_paths[:VERIFY_LISTED_ID_LIMIT],
+        "shared_growth_seconds": float(sum(over_floor.values())),
+        "shared_growth_module_count": len(over_floor),
+        "shared_growth_divisor": divisor,
+        "shared_growth_control_count": len(control),
+        "shared_growth_modules": [
+            {"module": module, "seconds": growth} for module, growth in ranked[:SHARED_GROWTH_LISTED_MODULES]
+        ],
+    }
+
+
+def marker_escape_report(
+    baseline_tests: dict[str, float],
+    removed: list[str],
+    head_deselected: set[str] | None,
+    net_added: float,
+    net_budget_seconds: float,
+) -> dict[str, object]:
+    refused = sorted(nodeid for nodeid in removed if nodeid in (head_deselected or set()))
+    unpriced = [nodeid for nodeid in refused if nodeid not in baseline_tests]
+    refused_seconds = float(sum(baseline_tests.get(nodeid, 0.0) for nodeid in refused))
+    strict_net = net_added + refused_seconds
+    return {
+        "marker_credit_refused_count": len(refused),
+        "marker_credit_refused_seconds": refused_seconds,
+        "marker_credit_refused_unpriced_count": len(unpriced),
+        "marker_credit_refused_unpriced": unpriced[:VERIFY_LISTED_ID_LIMIT],
+        "marker_credit_refused": refused[:VERIFY_LISTED_ID_LIMIT],
+        "net_added_without_marker_credit_seconds": strict_net,
+        "marker_escape_would_block": strict_net > net_budget_seconds,
+    }
+
+
 def verify_durations(
     baseline_tests: dict[str, float],
     pr_tests: dict[str, float],
@@ -1156,9 +1253,11 @@ def verify_durations(
     net_budget_seconds: float = VERIFY_NET_BUDGET_SECONDS,
     new_test_allowance: float = VERIFY_NEW_TEST_ALLOWANCE_SECONDS,
     ceiling_seconds: float | None = None,
+    touched_paths: list[str] | None = None,
+    head_deselected: set[str] | None = None,
 ) -> dict[str, object]:
     charged_head_ids = head_ids | set(uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids))
-    added, _removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests), set(pr_tests))
+    added, removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests), set(pr_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
     moved_pairs = [(new, old) for new, old in pairs if new in pr_tests and old in baseline_tests]
@@ -1170,7 +1269,12 @@ def verify_durations(
     new_excess = float(sum(max(0.0, pr_tests.get(nodeid, 0.0) - new_test_allowance) for nodeid in added))
     merged_since_refresh = sorted((set(pr_tests) & base_ids) - set(baseline_tests))
     merged_excess = float(sum(max(0.0, pr_tests[nodeid] - new_test_allowance) for nodeid in merged_since_refresh))
+    growth_report = shared_growth_report(baseline_tests, pr_tests, shared, touched_paths)
+    ratio_divisor = float(growth_report["shared_growth_divisor"])
     effective_sum = pr_sum + new_excess + merged_excess
+    control_effective_sum = effective_sum / ratio_divisor
+    control_delta = control_effective_sum - baseline_sum
+    control_ratio = control_effective_sum / baseline_sum if baseline_sum > 0 else None
     delta = effective_sum - baseline_sum
     ratio = effective_sum / baseline_sum if baseline_sum > 0 else None
     per_test = [pr_tests[nodeid] / baseline_tests[nodeid] for nodeid in shared if baseline_tests[nodeid] > 0] + [
@@ -1179,6 +1283,14 @@ def verify_durations(
     median_ratio = float(statistics.median(per_test)) if per_test else None
     coverage = len(set(baseline_tests) & set(pr_tests)) / len(baseline_tests) if baseline_tests else None
     slower = ratio is not None and ratio > 1 + ratio_threshold and delta > delta_seconds
+    tight_would_block = (
+        ratio is not None and ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD and delta > VERIFY_TIGHT_DELTA_SECONDS
+    )
+    tight_control_would_block = (
+        control_ratio is not None
+        and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
+        and control_delta > VERIFY_TIGHT_DELTA_SECONDS
+    )
     added_report = added_test_report(
         baseline_tests,
         pr_tests,
@@ -1198,6 +1310,10 @@ def verify_durations(
     over_ceiling = ceiling_seconds is not None and tier_total > ceiling_seconds
     net_added = float(added_report["net_added_seconds"])
     ceiling_blocks = ceiling_seconds is not None and net_added > 0 and tier_total + net_added > ceiling_seconds
+    marker_report = marker_escape_report(baseline_tests, removed, head_deselected, net_added, net_budget_seconds)
+    growth_net = net_added + float(growth_report["shared_growth_seconds"])
+    junit_not_in_head = sorted(set(pr_tests) - head_ids)
+    head_not_in_junit = sorted(head_ids - set(pr_tests))
     return {
         "verdict": "would-block" if slower or ceiling_blocks else ("pass" if ratio is not None else "neutral"),
         **(
@@ -1231,6 +1347,21 @@ def verify_durations(
         "over_ceiling": over_ceiling,
         "tier_after_seconds": tier_total + net_added,
         "ceiling_rule_fired": ceiling_blocks,
+        "ratio_divisor": ratio_divisor,
+        "control_sum_ratio": control_ratio,
+        "control_delta_seconds": control_delta,
+        "tight_ratio_control_would_block": tight_control_would_block,
+        "tight_ratio_threshold": VERIFY_TIGHT_RATIO_THRESHOLD,
+        "tight_delta_threshold_seconds": VERIFY_TIGHT_DELTA_SECONDS,
+        "tight_ratio_would_block": tight_would_block,
+        **growth_report,
+        "net_added_with_shared_growth_seconds": growth_net,
+        "shared_growth_would_block": growth_net > net_budget_seconds,
+        **marker_report,
+        "junit_not_in_head_count": len(junit_not_in_head),
+        "junit_not_in_head": junit_not_in_head[:VERIFY_LISTED_ID_LIMIT],
+        "head_not_in_junit_count": len(head_not_in_junit),
+        "head_not_in_junit": head_not_in_junit[:VERIFY_LISTED_ID_LIMIT],
         **added_report,
     }
 
@@ -1316,7 +1447,12 @@ def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
 
 
 def verify_run(
-    baseline_dir: Path, run_dir: Path, base_manifest_path: Path, head_ids_path: Path, ceiling_path: Path
+    baseline_dir: Path,
+    run_dir: Path,
+    base_manifest_path: Path,
+    head_ids_path: Path,
+    ceiling_path: Path,
+    path_decision_path: Path | None = None,
 ) -> dict[str, object]:
     try:
         baseline = read_sharded_baseline(baseline_dir)
@@ -1338,7 +1474,15 @@ def verify_run(
         pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
-    report = verify_durations(baseline_tests, pr_tests, base_ids=base_ids, head_ids=head_ids, ceiling_seconds=ceiling)
+    report = verify_durations(
+        baseline_tests,
+        pr_tests,
+        base_ids=base_ids,
+        head_ids=head_ids,
+        ceiling_seconds=ceiling,
+        touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
+        head_deselected=read_head_deselected_ids(head_ids_path),
+    )
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
@@ -1400,9 +1544,59 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")
     lines += added_markdown(report)
+    lines += extensions_markdown(report)
     if note:
         lines += ["", note]
     return "\n".join(lines) + "\n"
+
+
+def extensions_markdown(report: dict[str, object]) -> list[str]:
+    def seconds(value: object) -> str:
+        return f"{float(value):.2f} s"
+
+    if not report["shared_growth_available"]:
+        growth = "not computed (the changed-path decision was unavailable)"
+    else:
+        trigger = ", ".join(f"`{path}`" for path in report["shared_growth_global_paths"])
+        scope = f"all shared tests ({trigger} changed)" if report["shared_growth_global_trigger"] else "touched modules"
+        growth = (
+            f"{seconds(report['shared_growth_seconds'])} over {report['shared_growth_module_count']} module(s) in "
+            f"{scope}; module growth under {SHARED_GROWTH_FLOOR_SECONDS:.1f} s is not charged; control median "
+            f"ratio {float(report['shared_growth_divisor']):.3f} over {report['shared_growth_control_count']} tests"
+        )
+    lines = [
+        "",
+        "#### Shared-test growth and marker escapes (report only)",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Shared-test growth | {growth} |",
+        f"| Net added plus shared growth | {seconds(report['net_added_with_shared_growth_seconds'])}: "
+        f"{'would block' if report['shared_growth_would_block'] else 'within budget'} at "
+        f"{seconds(report['net_budget_seconds'])} |",
+        f"| Ratio rule at {1 + float(report['tight_ratio_threshold']):.2f} and "
+        f"{float(report['tight_delta_threshold_seconds']):.0f} s, calibration normalization only (as the blocking "
+        f"rule) | {'would block' if report['tight_ratio_would_block'] else 'pass'} |",
+        f"| Same rule, control-normalized (divisor {float(report['ratio_divisor']):.3f}, ratio "
+        f"{'n/a' if report['control_sum_ratio'] is None else format(report['control_sum_ratio'], '.3f')}, delta "
+        f"{float(report['control_delta_seconds']):+.1f} s) | "
+        f"{'would block' if report['tight_ratio_control_would_block'] else 'pass'} |",
+        f"| Removed tests still in the head manifest under deselected markers (no credit) | "
+        f"{report['marker_credit_refused_count']} ({seconds(report['marker_credit_refused_seconds'])}, "
+        f"{report['marker_credit_refused_unpriced_count']} without a baseline time counted 0 s) |",
+        f"| Net added without marker credit | {seconds(report['net_added_without_marker_credit_seconds'])}: "
+        f"{'would block' if report['marker_escape_would_block'] else 'within budget'} |",
+        f"| Junit ids missing from the head manifest | {report['junit_not_in_head_count']} |",
+        f"| Head manifest ids missing from junit | {report['head_not_in_junit_count']} |",
+    ]
+    modules = report["shared_growth_modules"]
+    if modules:
+        lines += ["", "Largest shared-test growth by module:", ""]
+        lines += [f"- `{item['module']}` {float(item['seconds']):+.2f} s" for item in modules]
+    if report["marker_credit_refused"]:
+        lines += ["", "Removed tests refused credit (still collected under deselected markers):", ""]
+        lines += [f"- `{nodeid}`" for nodeid in report["marker_credit_refused"]]
+    return lines
 
 
 def added_markdown(report: dict[str, object]) -> list[str]:
@@ -1455,7 +1649,15 @@ def verify_command(args: argparse.Namespace) -> int:
     mode = getattr(args, "mode", VERIFY_MODE)
     baseline_path = Path(args.baseline)
     run_path = Path(args.run_dir)
-    report = verify_run(baseline_path, run_path, Path(args.base_manifest), Path(args.head_ids), Path(args.ceiling))
+    path_decision = getattr(args, "path_decision", None)
+    report = verify_run(
+        baseline_path,
+        run_path,
+        Path(args.base_manifest),
+        Path(args.head_ids),
+        Path(args.ceiling),
+        None if path_decision is None else Path(path_decision),
+    )
     attach_measurement(report, run_path, getattr(args, "run_id", None), getattr(args, "run_attempt", None))
     report["mode"] = mode
     text = verify_markdown(report, mode=mode)
@@ -1469,6 +1671,20 @@ def verify_command(args: argparse.Namespace) -> int:
         print(
             "::warning title=verify-fast-duration::added fast tests would be blocked by the per-test bucket or net "
             "budget rule (report only)"
+        )
+    extension_flags = [
+        label
+        for key, label in (
+            ("shared_growth_would_block", "shared-test growth"),
+            ("tight_ratio_would_block", "the 1.10 ratio rule"),
+            ("marker_escape_would_block", "the marker-escape rule"),
+        )
+        if report.get(key)
+    ]
+    if extension_flags:
+        print(
+            f"::warning title=verify-fast-duration::{', '.join(extension_flags)} would block (report only, "
+            "not enforced)"
         )
     verdict = report["verdict"]
     if verdict == "would-block":
@@ -1774,6 +1990,7 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("--ceiling", required=True)
     verify_parser.add_argument("--base-manifest", required=True)
     verify_parser.add_argument("--head-ids", required=True)
+    verify_parser.add_argument("--path-decision", default=None)
     verify_parser.add_argument("--summary", default=None)
     verify_parser.add_argument("--report-out", default=None)
     verify_parser.add_argument("--run-id", default=None)

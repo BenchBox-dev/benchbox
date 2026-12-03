@@ -261,6 +261,7 @@ exec "{real_git}" "$@"
     subprocess.run(["git", "branch", "-D", branch], cwd=repo, text=True, capture_output=True, check=False)
 
 
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: -1)() == 0, reason="root ignores permission bits")
 def test_worktree_create_refuses_when_lock_directory_cannot_be_created(tmp_path: Path) -> None:
     repo = init_repo_with_origin(tmp_path / "BenchBox repo")
     home = tmp_path / "home"

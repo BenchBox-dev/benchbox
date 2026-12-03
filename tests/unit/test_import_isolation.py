@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import subprocess
 import sys
@@ -52,6 +53,7 @@ ENTRYPOINTS = (
 )
 
 
+@functools.cache
 def _run_entrypoint(
     entrypoint_code: str, heavy_roots: tuple[str, ...] = HEAVY_MODULES
 ) -> subprocess.CompletedProcess[str]:

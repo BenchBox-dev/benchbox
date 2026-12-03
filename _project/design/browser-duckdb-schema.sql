@@ -290,6 +290,7 @@ CREATE TABLE IF NOT EXISTS benchmark_matrix_cells (
     is_valid_display_timing BOOLEAN NOT NULL,
     timing_exclusion_reason VARCHAR,
     stream_count INTEGER,
+    power_sequence VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
 );
 
@@ -348,6 +349,7 @@ CREATE TABLE IF NOT EXISTS benchmark_rankings (
     cohort_key                   VARCHAR  NOT NULL,
     lane                         VARCHAR,
     comparison_version           VARCHAR  NOT NULL,
+    power_sequence               VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id)
 );
 

@@ -12,7 +12,12 @@ from benchbox.core.expected_results.models import ExpectedQueryResult, Validatio
 from benchbox.core.expected_results.registry import LoadOutcome, get_registry
 from benchbox.core.expected_results.ssb_results import normalize_ssb_query_id
 from benchbox.core.results.query_status import DATA_REFRESHED_REASON
-from benchbox.core.validation.stream_checks import canonical_benchmark, current_query_generation, decide_row_count
+from benchbox.core.validation.stream_checks import (
+    canonical_benchmark,
+    current_query_generation,
+    decide_row_count,
+    reference_registry_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +184,7 @@ class QueryValidator:
             )
 
         expected_result, load_outcome = self.registry.get_expected_result_detailed(
-            benchmark_type, query_id_normalized, scale_factor, stream_id
+            reference_registry_key(benchmark_type), query_id_normalized, scale_factor, stream_id
         )
 
         if load_outcome in (LoadOutcome.PROVIDER_FAILED, LoadOutcome.PROVIDER_TIMEOUT):

@@ -128,6 +128,73 @@ def test_bootstrap_accepts_a_node_the_markdownlint_hook_supports(tmp_path: Path,
     assert "cannot install the markdownlint hook" not in result.stderr
 
 
+def _shallow_feature_clone(tmp_path: Path, *, publish_develop: bool = True) -> tuple[Path, str]:
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(seed)], check=True)
+    for message in ("first", "second", "third"):
+        subprocess.run(
+            ["git", "-C", str(seed), "-c", "user.name=Seed", "-c", "user.email=seed@example.com"]
+            + ["commit", "-q", "--allow-empty", "-m", message],
+            check=True,
+        )
+    first = _git(seed, "rev-parse", "HEAD~2")
+    subprocess.run(["git", "-C", str(seed), "remote", "add", "origin", str(origin)], check=True)
+    if publish_develop:
+        subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "develop"], check=True)
+    subprocess.run(
+        ["git", "-C", str(seed), "-c", "user.name=Seed", "-c", "user.email=seed@example.com"]
+        + ["commit", "-q", "--allow-empty", "-m", "feature work beyond develop"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "HEAD:refs/heads/feat/change"], check=True)
+    clone = tmp_path / "clone"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", "--single-branch", "--branch", "feat/change"]
+        + [f"file://{origin.as_posix()}", str(clone)],
+        check=True,
+    )
+    return clone, first
+
+
+def _bootstrap_tools(tmp_path: Path) -> str:
+    bin_dir = tmp_path / "bootstrap-bin"
+    bin_dir.mkdir()
+    for name, body in {"node": "echo v24.15.0\n", "uv": "exit 0\n", "make": "exit 0\n"}.items():
+        stub = bin_dir / name
+        stub.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        stub.chmod(0o755)
+    return f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+
+
+def _marker(repo: Path) -> str:
+    return (Path(_git(repo, "rev-parse", "--absolute-git-dir")) / "benchbox-cloud-bootstrap").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_bootstrap_fetches_the_full_history_of_a_shallow_clone(tmp_path: Path) -> None:
+    repo, first = _shallow_feature_clone(tmp_path)
+
+    result = _run(BOOTSTRAP, cwd=repo, env=_env(PATH=_bootstrap_tools(tmp_path)))
+
+    assert result.returncode == 0, result.stderr
+    assert _git(repo, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(repo, "cat-file", "-t", first) == "commit"
+    assert "history=full" in _marker(repo)
+
+
+def test_bootstrap_warns_and_continues_when_the_full_history_cannot_be_fetched(tmp_path: Path) -> None:
+    repo, _ = _shallow_feature_clone(tmp_path, publish_develop=False)
+
+    result = _run(BOOTSTRAP, cwd=repo, env=_env(PATH=_bootstrap_tools(tmp_path)))
+
+    assert result.returncode == 0, result.stderr
+    assert "the full history could not be fetched" in result.stderr
+    assert "history=shallow" in _marker(repo)
+
+
 def test_verify_rejects_an_unknown_level(tmp_path: Path) -> None:
     repo = _clone(tmp_path)
 
@@ -757,7 +824,8 @@ def test_gateway_socket_path_stays_short_for_a_long_git_dir(tmp_path: Path) -> N
 
 def test_gateway_never_hands_the_proxy_to_the_omp_install(tmp_path: Path) -> None:
     repo = _gateway_clone(tmp_path)
-    env = _gateway_env(tmp_path)
+    ambient_proxies = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+    env = _gateway_env(tmp_path, **dict.fromkeys(ambient_proxies))
     try:
         result = _run(GATEWAY, cwd=repo, env=env)
 

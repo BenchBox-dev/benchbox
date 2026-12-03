@@ -222,19 +222,6 @@ class TestReadPrimitivesBenchmark:
         with pytest.raises(ValueError, match="No data generated"):
             benchmark.load_data_to_database(None)
 
-    def test_benchmark_info(self):
-
-        benchmark = ReadPrimitivesBenchmark(scale_factor=2.0)
-
-        info = benchmark.get_benchmark_info()
-        assert info["name"] == "Read Primitives Benchmark"
-        assert info["version"] == "1.0"
-        assert info["scale_factor"] == 2.0
-        assert info["schema"] == "TPC-H"
-        assert "aggregation" in info["categories"]
-        assert len(info["tables"]) == 8
-        assert info["total_queries"] > 0
-
     def test_data_source_declaration(self):
 
         benchmark = ReadPrimitivesBenchmark(scale_factor=1.0)

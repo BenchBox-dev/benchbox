@@ -5,7 +5,7 @@ import pytest
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def test_lakesail_skips_select_list_correlated_scalar_subquery_variant():

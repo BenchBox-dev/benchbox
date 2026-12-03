@@ -525,35 +525,12 @@ class TestRunOfficialFlag:
     def test_official_partial_phase_refusal_prints_reason_under_quiet(self, command_prefix):
         runner = CliRunner()
         argv = [*command_prefix, "--platform", "duckdb", "--scale", "1", "--phases", "load,throughput"]
-        argv += ["--streams", "3", "--seed", "7", "--quiet"]
+        argv += ["--streams", "3", "--quiet"]
         result = runner.invoke(cli, argv)
 
         assert result.exit_code == 1
         assert "partial runs are not allowed; missing phases: power" in result.output
         assert "Benchmark execution failed" not in result.output
-
-    def test_run_official_warns_on_missing_seed(self):
-        runner = CliRunner()
-
-        result = runner.invoke(
-            cli,
-            [
-                "run",
-                "--platform",
-                "duckdb",
-                "--benchmark",
-                "tpch",
-                "--scale",
-                "1",
-                "--phases",
-                "power",
-                "--official",
-                "--dry-run",
-                "/tmp/test",
-            ],
-        )
-
-        assert "No --seed specified" in result.output or "seed" in result.output.lower()
 
 
 class TestRunOfficialCommand:
@@ -666,7 +643,7 @@ class TestRunOfficialCommandBranches:
             mock_run.return_value = None
             result = runner.invoke(
                 cli,
-                ["run-official", "tpch", "--platform", "duckdb", "--scale", "1", "--phases", "power", "--seed", "42"],
+                ["run-official", "tpch", "--platform", "duckdb", "--scale", "1", "--phases", "power"],
                 catch_exceptions=False,
             )
         assert "deprecated" in result.output.lower() or "DeprecationWarning" in result.output
@@ -678,14 +655,6 @@ class TestRunOfficialCommandBranches:
 
         for sf in (1, 10, 100, 1000, 10000):
             assert sf in TPC_ALLOWED_SCALE_FACTORS
-
-    def test_no_seed_shows_warning(self):
-        runner = CliRunner()
-        result = runner.invoke(
-            cli,
-            ["run-official", "tpch", "--platform", "duckdb", "--scale", "5", "--phases", "power"],
-        )
-        assert "seed" in result.output.lower() or "not a TPC-specified scale factor" in result.output
 
     def test_validate_results_forwarded(self):
         from benchbox.cli.composite_params import ValidationConfig

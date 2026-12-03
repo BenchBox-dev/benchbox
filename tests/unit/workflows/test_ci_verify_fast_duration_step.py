@@ -163,3 +163,10 @@ def test_the_attempt_that_measures_and_the_attempt_that_verifies_are_both_record
     fast = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["code-test"]
     calibration = next(step for step in fast["steps"] if step.get("name") == "Record fast-tier runner calibration")
     assert '--run-attempt "${{ github.run_attempt }}"' in calibration["run"]
+
+
+def test_verify_step_reads_touched_paths_from_the_existing_path_decision_artifact() -> None:
+    download = named("Download path decision for duration verification")
+    assert download["continue-on-error"] is True
+    assert download["with"] == {"name": "ci-path-decision", "path": "ci-path-decision"}
+    assert "--path-decision ci-path-decision/ci-path-decision.json" in named(STEP_NAME)["run"]
