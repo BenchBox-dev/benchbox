@@ -56839,15 +56839,10 @@
       "title": "Package Theseus with consumer-configured identity and a hash-verified isolated installer"
     },
     "theseus-patch-map-dropped-from-capped-marker-20261201": {
-      "claim": {
-        "expires_at": "2026-12-03T01:51:54Z",
-        "generation": "089ca92079064603ab281a834a02b445",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Theseus: large pull requests lose their per-file patch map, so every follow-up reviews every file"
     },
     "theseus-patch-map-dropped-from-capped-marker-20261201-deferral-1": {

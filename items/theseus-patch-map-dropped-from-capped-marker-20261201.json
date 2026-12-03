@@ -4,6 +4,7 @@
     "Records written before the change still decode and plan rounds exactly as today; a unit test pins a recorded pre-change marker.",
     "The fix is in a Theseus release that BenchBox has promoted, and the first follow-up round on a BenchBox pull request with more than 161 files after the promotion is recorded here, with its review body showing \"changes since\"."
   ],
+  "closing_note": "Fixed in Theseus #129 and released in v0.2.25 (promoted to BenchBox in #4597). Unit tests pin that a record for a pull request at the classifier's maximum file count keeps its patch map through encode and decode within GitHub's body limit, and that an old 4,096-character record still decodes and plans as before. By owner decision on 2026-12-03, the item closes on that evidence; the live observation on a BenchBox pull request with more than 161 files moved to its own low-priority item.",
   "context": "Filed 2026-12-01 from a 5-whys analysis of full re-reviews. Companion item: theseus-follow-up-scope-survives-files-leaving-pr-20261201. Both fixes share one Theseus release and one BenchBox promotion.\n\n2026-12-02 status and corrections, after an adversarial review approved by the owner:\n- Fix merged as Theseus #129 (`60ea14a`), owner budget 500 files: PATCH_MAP_MARKER_LIMIT = 16,096 characters. The measured cutoff is by size; about 700-740 files fit. Prints stay 16 hex; old markers decode unchanged. report.carried, adjudicated and refused bodies now go through the body-size cap.\n- Corrected measurement (replay of BenchBox #4522-#4591): the 12 full rounds without a patch map (#4521, #4534) produced 11 late findings on code unchanged since the previous review (9 in unchanged files, 2 on old lines of changed files); 10 of them were later fixed, so they were real defects.\n- Trade-off the owner should know: once a large pull request is scoped, such defects in files unchanged since the last review are not counted and, in practice, not reported (no scoped round in that window produced a 'Not counted' section) until the step-back round. This is the convergence design D2 now applying to large pull requests too.\n- Hold: BenchBox adopts the release only on or after 2026-12-11, so the re-measurement window is not confounded. Companion item theseus-follow-up-scope-survives-files-leaving-pr-20261201 was dropped (Theseus #128 closed unmerged).\n\n2026-12-02: owner dropped the 12-10 hold; BenchBox promotes v0.2.25 now. The convergence re-measurement window is cut at that promotion merge (recorded on theseus-v025-review-convergence-20261107).\n\n2026-12-02 correction: the sample cited here as 'BenchBox #4522-#4591' was in fact the 60 most recently merged pull requests as of 2026-12-02T00:37Z, numbered #4477-#4592 (it includes #4521 and #4477). The figures quoted are for that set.\n\n2026-12-02: released as Theseus v0.2.25 (#130, b3677e5; wheel 0ac64578…4751, assets verified), Theseus self-lock #131 (30f3520), BenchBox promotion #4597 merged as 0429480 at 2026-12-02T04:05:07Z. Acceptance 1 and 2 are met by #129's tests. Remaining: record the first follow-up round on a BenchBox pull request with more than 161 files whose review body shows 'changes since'.",
   "deferrals": [
     {
@@ -86,6 +87,15 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "e73694c3774d50e13aab3f8e3c316fb6",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-03T15:14:06Z",
+      "client": "omp-coding-agent",
+      "generation": "089ca92079064603ab281a834a02b445",
+      "op": "finish",
+      "op_id": "4fd2d9f63d74a11ccd058e865e740b3f",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
     }
   ]
