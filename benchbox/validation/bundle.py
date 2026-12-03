@@ -90,29 +90,22 @@ except ImportError:
 KNOWN_COMPLIANCE_CLASSES = frozenset({"official", "unofficial_nonstandard", "unofficial_subscale"})
 
 
-def _load_query_status_module():
-    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / "query_status.py"
-    spec = importlib.util.spec_from_file_location("_benchbox_query_status", helper_path)
+def _load_results_helper(filename: str, module_name: str, purpose: str):
+    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / filename
+    spec = importlib.util.spec_from_file_location(module_name, helper_path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load failed-query policy from {helper_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def _load_corpus_rule_module():
-    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / "corpus_rule.py"
-    spec = importlib.util.spec_from_file_location("_benchbox_corpus_rule", helper_path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load corpus rule from {helper_path}")
+        raise ImportError(f"Cannot load {purpose} from {helper_path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-_query_status = _load_query_status_module()
-_corpus_rule = _load_corpus_rule_module()
+_query_status = _load_results_helper("query_status.py", "_benchbox_query_status", "failed-query policy")
+_corpus_rule = _load_results_helper("corpus_rule.py", "_benchbox_corpus_rule", "corpus rule")
+_power_stream_policy = _load_results_helper(
+    "power_stream_policy.py", "_benchbox_power_stream_policy", "power stream policy"
+)
 MIN_THROUGHPUT_STREAMS = _corpus_rule.min_throughput_streams()
 bundle_failed_query_count = _query_status.bundle_failed_query_count
 documented_exclusions_cover_failures = _query_status.documented_exclusions_cover_failures
@@ -2965,10 +2958,20 @@ def _refresh_sets_of_run(power: Any, throughput: Any) -> set[int]:
     return sets
 
 
-def _validate_tpch_second_run(phases: dict[str, Any], vr: ValidationResult) -> None:
+def _validate_tpch_second_run(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
     second_power = phases.get("power_test_2")
     second_throughput = phases.get("throughput_test_2")
     if second_power is None and second_throughput is None:
+        benchmark = data.get("benchmark")
+        if (
+            isinstance(benchmark, dict)
+            and benchmark.get("compliance_class") == "official"
+            and _power_stream_policy.bundle_power_sequence(data)
+            == _power_stream_policy.POWER_STREAM_POLICY_SPEC_SEQUENCE
+        ):
+            vr.error(
+                "an official spec-sequence TPC-H result must record phases.power_test_2 and phases.throughput_test_2"
+            )
         return
     if not isinstance(second_power, dict) or not isinstance(second_throughput, dict):
         vr.error("phases.power_test_2 and phases.throughput_test_2 must be recorded together")
@@ -2997,7 +3000,7 @@ def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) ->
     if not isinstance(phases, dict):
         return
     if _bundle_benchmark_id(data) == "tpch":
-        _validate_tpch_second_run(phases, vr)
+        _validate_tpch_second_run(data, phases, vr)
         return
     second_throughput = phases.get("throughput_test_2")
     second_maintenance = phases.get("maintenance_test_2")

@@ -1612,3 +1612,15 @@ class TestRunCommandValidation:
             )
         assert "Platform options require a --platform selection" not in result.output
         assert result.exit_code != 2
+
+
+def test_interactive_official_run_neither_prompts_for_nor_records_a_seed():
+    prompt_seed = Mock(return_value=77)
+    benchmark_config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0)
+    state = SimpleNamespace(seed=None, official=True, benchmark_config=benchmark_config)
+
+    _interactive_module._interactive_prompt_seed(state, prompt_seed)
+
+    prompt_seed.assert_not_called()
+    assert state.seed is None
+    assert "seed" not in benchmark_config.options

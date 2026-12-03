@@ -72,6 +72,25 @@ def test_a_one_run_bundle_needs_no_second_run() -> None:
     assert bundle_module.throughput_stream_defects(data) == []
 
 
+@pytest.mark.parametrize(
+    ("compliance_class", "policy", "refused"),
+    [
+        ("official", "spec-sequence", True),
+        ("official", "fixed-stream-0", False),
+        ("unofficial_nonstandard", "spec-sequence", False),
+    ],
+)
+def test_only_an_official_spec_sequence_result_must_record_the_second_run(
+    compliance_class: str, policy: str, refused: bool
+) -> None:
+    data = combined_bundle(benchmark="tpch", compliance_class=compliance_class)
+    data["benchmark"]["power_stream_policy"] = policy
+
+    defects = bundle_module.throughput_stream_defects(data)
+
+    assert any("must record phases.power_test_2" in defect for defect in defects) is refused
+
+
 def test_the_two_run_fields_are_refused_below_schema_2_9() -> None:
     data = two_run_bundle()
     data["version"] = data["result_schema_version"] = "2.8"

@@ -129,9 +129,11 @@ Official-export rule: `qphds_at_size` is exported in `summary.tpc_metrics` only 
 The full sequence (load, Power Test, Throughput Test 1, Data Maintenance Test 1, Throughput Test 2, Data Maintenance Test 2) was run end to end on DuckDB at scale factor 1 with the `notuning` configuration (no enforced primary keys, so the maintenance key guard does not refuse):
 
 ```
-benchbox run --official --platform duckdb --benchmark tpcds --scale 1 --seed 42 --concurrency 4 \
+benchbox run --official --platform duckdb --benchmark tpcds --scale 1 --concurrency 4 \
   --phases generate,load,power,throughput,maintenance --output <dir>
 ```
+
+The recorded run passed `--seed 42`. Official mode now takes the query seed from the load end time and refuses `--seed`, so the command above omits it.
 
 The run exported `qphds_at_size` = 511776 with `power_at_size` 221398.7 and `throughput_at_size` 202342.4. Each term traces to its phase in the result: T_PT = 4 x `phases.power_test.duration_ms` (2566 ms), T_TT = `throughput_test` (7045 ms) + `throughput_test_2` (5673 ms), T_DM = `maintenance_test` (779 ms) + `maintenance_test_2` (825 ms), T_LD = 0.04 x (`schema_creation` 707 ms + `data_loading` 6482 ms), Q = 99 x 4 = 396.
 

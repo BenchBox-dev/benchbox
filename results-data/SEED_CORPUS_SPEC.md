@@ -241,9 +241,10 @@ identities from DuckDB, ClickHouse Local (chDB only) and CedarDB; see
 
 ### Official runs
 
-A matrix entry marked `official: true` adds `--official --seed 42` and its
-`streams` value to the generic local command and runs the phases the entry lists;
-official TPC-H entries also enable the refresh functions. The stored
+A matrix entry marked `official: true` adds `--official` and its `streams` value to
+the generic local command and runs the phases the entry lists; official TPC-H entries
+also enable the refresh functions. Official runs take the query seed from the load end
+time and record it as `execution.seed`. The stored
 `compliance_class` is information the writer derives from the corpus rule; no gate
 reads it. Admission and ranking follow from the facts in the result file: the
 benchmark, the scale factor, the phases that ran, the streams that completed and the
