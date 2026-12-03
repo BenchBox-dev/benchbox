@@ -37975,10 +37975,15 @@
       "title": "Foreign-table guard refuses to reset databases that sibling benchmarks share in one sweep"
     },
     "fork-pr-sponsorship-and-mirror-runbook-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T13:57:39Z",
+        "generation": "e72ecbc9e77445a694eeac537e5e8217",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db9d841b2d22812993ea7c5a"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Sponsor accepted fork PRs through release-v2 probe, seed missing GHCR digests, and document the maintainer mirror checklist"
     },
     "formalize-mcp-internal-apis": {
