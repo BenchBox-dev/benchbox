@@ -21,6 +21,16 @@
       "reason": "The bundle validator only checks that a recorded value belongs to the known vocabulary; admission is then taken from the rule's derived outcome."
     },
     {
+      "path": "benchbox/validation/bundle.py",
+      "pattern": "compliance == \"official\"",
+      "reason": "The bundle validator refuses a result that claims the official class with native query generation or without a passing qualification receipt; it checks that claim and decides no admission or ranking."
+    },
+    {
+      "path": "benchbox/validation/bundle.py",
+      "pattern": "benchmark.get(\"compliance_class\") == \"official\"",
+      "reason": "The bundle validator refuses an official spec-sequence TPC-H result that lacks the second performance run the specification requires; it checks the claimed run sequence and decides no admission or ranking."
+    },
+    {
       "path": "scripts/corpus_compliance_snapshot.py",
       "pattern": "== \"undetermined\"",
       "reason": "The rule's outcome snapshot tool counts undetermined rule outcomes in its difference report; it reports the rule's own output and decides nothing."
