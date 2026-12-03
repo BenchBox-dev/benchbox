@@ -31987,17 +31987,12 @@
       "title": "TPC-DI port M3: CustomerMgmt.xml, Customer.txt and Account.txt batches 1-3 byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m4-finwire": {
-      "claim": {
-        "expires_at": "2026-12-04T20:34:17Z",
-        "generation": "012843ef36924dc19e0f74c9f17c94d9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
-      },
+      "claim": null,
       "needs": [
         "datagen-lib-tpcdi-m3-customermgmt"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI port M4: all FINWIRE quarter files byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m5-trade-market": {
