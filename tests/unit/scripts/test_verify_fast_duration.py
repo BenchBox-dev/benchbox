@@ -1501,7 +1501,9 @@ def test_new_module_fixture_is_charged_to_the_net_and_not_to_its_first_user(tmp_
 
     assert report["new_fixture_count"] == 1
     assert report["new_fixture_seconds"] == pytest.approx(2.9)
-    slowest = {item["id"]: item["seconds"] for item in report["slowest_added"]}
+    slowest_added = report["slowest_added"]
+    assert isinstance(slowest_added, list)
+    slowest = {item["id"]: item["seconds"] for item in slowest_added}
     assert slowest[FIRST_USER] == pytest.approx(0.1)
     assert report["added_seconds"] == pytest.approx(0.2)
     assert report["net_added_seconds"] == pytest.approx(0.2)
