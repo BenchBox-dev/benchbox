@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The inventory of hand-written sqlglot-output expectations (paths, counts) is recorded here.",
+    "The owner's choice is recorded; for (a) or (b) a replay with a deliberately changed expectation shows the adoption PR passing without a manual PR; for (c) the SQLGlot delivery doc and sqlglot-e2e-first-release-certification describe the manual route and when it applies.",
+    "Delivery verification steps are unchanged (diff of the delivery workflow's verification steps shown)."
+  ],
+  "context": "From the AdoptSqlglot3036 report (2026-12-02): #4573 closed, #4595 closed, #4599 merged 447aef1d.",
+  "description": "## Problem\nFor 30.36.0.2 the App-opened adoption PR #4595 failed three tests on two hand-written Doris expectations (`tests/unit/platforms/test_offline_adapter_inventory.py` `[query-doris]`, `tests/unit/utils/test_dialect_utils.py::test_other_dialects_keep_grouping_expressions_in_order_by`, and the subprocess re-run in `test_offline_adapter_missing_sdks.py`). The output change was intentional (fork PR #178 carries upstream's Doris NULLS FIRST/LAST and keeps projection aliases in ORDER BY). The delivery workflow does not update an open PR in place and its branch cannot carry test edits, so adoption needed a manual PR (#4599) with the delivery's files plus the expectation updates, and #4595 was closed. Every intentional SQL change that touches a hand-written expectation will repeat this, so a release with such a change is never hands-off.\n\n## Change\n1. Inventory the hand-written SQL expectations that pin sqlglot output (files and counts), as opposed to recorded corpora the delivery already handles.\n2. Put the options to the owner (choice dialog): (a) move those expectations into recorded fixtures that the delivery regenerates and shows as a reviewed diff in the adoption PR; (b) let a maintainer push expectation commits to the App branch and have delivery accept that branch (changes the trust boundary); (c) accept the manual route and document it in the SQLGlot delivery doc and the certification item's definition.\n3. Implement the chosen option.\n\n## Decision gates\n- The owner chooses; option (b) changes the delivery trust model and needs explicit approval of who may push and what delivery re-verifies.\n- Never weaken the wheel hash and provenance verification to make an adoption PR mergeable.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T17:51:25Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "5b25ab04be254b198b14b697e08e3d62",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}

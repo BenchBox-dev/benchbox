@@ -54496,6 +54496,13 @@
       "status": "done",
       "title": "SQLGlot adoption does not report translated-SQL changes for platforms the execution gate never runs"
     },
+    "sqlglot-adoption-pr-cannot-carry-expectation-updates-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "An App-opened SQLGlot adoption PR cannot carry test-expectation updates, so intentional output changes need a manual adoption"
+    },
     "sqlglot-annotated-translation-spike-20261126": {
       "claim": null,
       "needs": [],
