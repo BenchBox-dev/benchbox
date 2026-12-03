@@ -21,6 +21,26 @@ pytestmark = [
 ]
 
 
+def _tpcds_benchmark(translate=None) -> Mock:
+    benchmark = Mock()
+    benchmark.translate_query_text = translate or (lambda sql, _source, _target: sql)
+    benchmark._apply_target_dialect_overrides = lambda _query_id, sql, _target: sql
+    return benchmark
+
+
+def _dsqgen_streams(query_count: int):
+    def generate(*_args, num_streams: int, **_kwargs):
+        return {
+            stream_id: [
+                Mock(query_id=query_id, variant=None, sql=f"SELECT {query_id}")
+                for query_id in range(1, query_count + 1)
+            ]
+            for stream_id in range(num_streams)
+        }
+
+    return patch("benchbox.core.tpcds.streams.generate_dsqgen_streams", side_effect=generate)
+
+
 class TestTimingMeasurementAccuracy:
     def test_tpch_ttt_excludes_setup_overhead(self):
 
@@ -84,14 +104,6 @@ class TestTimingMeasurementAccuracy:
 
     def test_tpcds_ttt_excludes_setup_overhead(self):
 
-        execution_times = []
-        execution_lock = Lock()
-
-        def mock_get_query(*args, **kwargs):
-            with execution_lock:
-                execution_times.append(time.time())
-            return "SELECT 1"
-
         def connection_factory():
             conn = Mock()
             cursor = Mock()
@@ -101,41 +113,23 @@ class TestTimingMeasurementAccuracy:
             conn.commit.return_value = None
             return conn
 
-        benchmark = Mock()
-        benchmark.get_query = mock_get_query
-        benchmark.get_queries.return_value = {"1": "SELECT 1", "2": "SELECT 2"}
-        benchmark.query_manager = Mock()
-
         config = TPCDSThroughputTestConfig(
             scale_factor=1.0,
             num_streams=2,
             stream_timeout=10,
             verbose=False,
             queries_per_stream=2,
-            enable_preflight=False,
         )
 
         test = TPCDSThroughputTest(
-            benchmark=benchmark,
+            benchmark=_tpcds_benchmark(),
             connection_factory=connection_factory,
             scale_factor=config.scale_factor,
             num_streams=config.num_streams,
             verbose=config.verbose,
         )
 
-        from unittest.mock import patch
-
-        with patch("benchbox.core.tpcds.streams.create_standard_streams") as mock_create:
-            mock_manager = Mock()
-            mock_streams = {}
-            for stream_id in range(3):
-                mock_streams[stream_id] = [
-                    Mock(stream_id=stream_id, query_id=1, position=1, variant=None, sql="SELECT 1"),
-                    Mock(stream_id=stream_id, query_id=2, position=2, variant=None, sql="SELECT 2"),
-                ]
-            mock_manager.generate_streams.return_value = mock_streams
-            mock_create.return_value = mock_manager
-
+        with _dsqgen_streams(2):
             test_start = time.time()
             result = test.run(config)
             test_end = time.time()
@@ -201,9 +195,9 @@ class TestGenerationExcludedFromTiming:
 
     def test_tpcds_generation_time_excluded_from_timing(self):
 
-        def slow_get_query(*args, **kwargs):
+        def slow_translate(sql, _source, _target):
             time.sleep(self.GENERATION_SLEEP)
-            return "SELECT 1"
+            return sql
 
         def connection_factory():
             conn = Mock()
@@ -214,41 +208,23 @@ class TestGenerationExcludedFromTiming:
             conn.commit.return_value = None
             return conn
 
-        benchmark = Mock()
-        benchmark.get_query = slow_get_query
-        benchmark.get_queries.return_value = {"1": "SELECT 1", "2": "SELECT 2", "3": "SELECT 3"}
-        benchmark.query_manager = Mock()
-
         config = TPCDSThroughputTestConfig(
             scale_factor=1.0,
             num_streams=1,
             stream_timeout=30,
             verbose=False,
             queries_per_stream=3,
-            enable_preflight=True,
         )
 
         test = TPCDSThroughputTest(
-            benchmark=benchmark,
+            benchmark=_tpcds_benchmark(slow_translate),
             connection_factory=connection_factory,
             scale_factor=config.scale_factor,
             num_streams=config.num_streams,
             verbose=config.verbose,
         )
 
-        from unittest.mock import patch
-
-        with patch("benchbox.core.tpcds.streams.create_standard_streams") as mock_create:
-            mock_manager = Mock()
-            mock_manager.generate_streams.return_value = {
-                0: [
-                    Mock(stream_id=0, query_id=1, position=0, variant=None, sql="SELECT 1"),
-                    Mock(stream_id=0, query_id=2, position=1, variant=None, sql="SELECT 2"),
-                    Mock(stream_id=0, query_id=3, position=2, variant=None, sql="SELECT 3"),
-                ]
-            }
-            mock_create.return_value = mock_manager
-
+        with _dsqgen_streams(3):
             result = test.run(config)
 
         assert result.success
@@ -352,39 +328,23 @@ class TestConnectionCleanup:
 
             return conn
 
-        benchmark = Mock()
-        benchmark.get_query.return_value = "SELECT 1"
-        benchmark.get_queries.return_value = {"1": "SELECT 1"}
-        benchmark.query_manager = Mock()
-
         config = TPCDSThroughputTestConfig(
             scale_factor=1.0,
             num_streams=2,
             stream_timeout=5,
             verbose=False,
             queries_per_stream=1,
-            enable_preflight=False,
         )
 
         test = TPCDSThroughputTest(
-            benchmark=benchmark,
+            benchmark=_tpcds_benchmark(),
             connection_factory=connection_factory,
             scale_factor=config.scale_factor,
             num_streams=config.num_streams,
             verbose=config.verbose,
         )
 
-        from unittest.mock import patch
-
-        with patch("benchbox.core.tpcds.streams.create_standard_streams") as mock_create:
-            mock_manager = Mock()
-            mock_streams = {
-                0: [Mock(stream_id=0, query_id=1, position=1, variant=None, sql="SELECT 1")],
-                1: [Mock(stream_id=1, query_id=1, position=1, variant=None, sql="SELECT 1")],
-            }
-            mock_manager.generate_streams.return_value = mock_streams
-            mock_create.return_value = mock_manager
-
+        with _dsqgen_streams(1):
             result = test.run(config)
 
         assert result.streams_executed == 2
@@ -497,36 +457,23 @@ class TestTimeoutDetectionAndCooperativeCancellation:
             conn.commit.return_value = None
             return conn
 
-        benchmark = Mock()
-        benchmark.get_query.return_value = "SELECT 1"
-        benchmark.get_queries.return_value = {"1": "SELECT 1"}
-        benchmark.query_manager = Mock()
-
         config = TPCDSThroughputTestConfig(
             scale_factor=1.0,
             num_streams=1,
             stream_timeout=1,
             verbose=False,
             queries_per_stream=1,
-            enable_preflight=False,
         )
 
         test = TPCDSThroughputTest(
-            benchmark=benchmark,
+            benchmark=_tpcds_benchmark(),
             connection_factory=connection_factory,
             scale_factor=config.scale_factor,
             num_streams=config.num_streams,
             verbose=config.verbose,
         )
 
-        with patch("benchbox.core.tpcds.streams.create_standard_streams") as mock_create:
-            mock_manager = Mock()
-            mock_manager.generate_streams.return_value = {
-                stream_id: [Mock(stream_id=stream_id, query_id=1, position=1, variant=None, sql="SELECT 1")]
-                for stream_id in range(2)
-            }
-            mock_create.return_value = mock_manager
-
+        with _dsqgen_streams(1):
             result = test.run(config)
 
         assert result.success is False
@@ -554,11 +501,6 @@ class TestTimeoutDetectionAndCooperativeCancellation:
             conn.commit.return_value = None
             return conn
 
-        benchmark = Mock()
-        benchmark.get_query.return_value = "SELECT 1"
-        benchmark.get_queries.return_value = {str(i): f"SELECT {i}" for i in range(1, 11)}
-        benchmark.query_manager = Mock()
-
         config = TPCDSThroughputTestConfig(
             scale_factor=1.0,
             num_streams=1,
@@ -566,26 +508,17 @@ class TestTimeoutDetectionAndCooperativeCancellation:
             cancel_on_timeout=True,
             verbose=False,
             queries_per_stream=10,
-            enable_preflight=False,
         )
 
         test = TPCDSThroughputTest(
-            benchmark=benchmark,
+            benchmark=_tpcds_benchmark(),
             connection_factory=connection_factory,
             scale_factor=config.scale_factor,
             num_streams=config.num_streams,
             verbose=config.verbose,
         )
 
-        with patch("benchbox.core.tpcds.streams.create_standard_streams") as mock_create:
-            mock_manager = Mock()
-            mock_manager.generate_streams.return_value = {
-                0: [
-                    Mock(stream_id=0, query_id=i, position=i - 1, variant=None, sql=f"SELECT {i}") for i in range(1, 11)
-                ],
-            }
-            mock_create.return_value = mock_manager
-
+        with _dsqgen_streams(10):
             start = time.time()
             result = test.run(config)
             elapsed = time.time() - start

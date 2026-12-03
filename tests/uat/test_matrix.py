@@ -486,7 +486,7 @@ def test_benchbox_run_argv_velox_iterations_one():
 
 
 def test_benchbox_run_official_argv_includes_quiet_by_default():
-    argv = matrix.benchbox_run_official_argv("duckdb", "tpch", 1, phases="throughput", streams=3, seed=42)
+    argv = matrix.benchbox_run_official_argv("duckdb", "tpch", 1, phases="throughput", streams=3)
     assert "--quiet" in argv
     assert "--streams" in argv and argv[argv.index("--streams") + 1] == "3"
 
@@ -498,7 +498,6 @@ def test_benchbox_run_official_argv_can_omit_quiet_for_diagnostics():
         1,
         phases="throughput",
         streams=3,
-        seed=42,
         quiet=False,
     )
     assert "--quiet" not in argv

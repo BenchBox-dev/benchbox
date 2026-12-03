@@ -275,8 +275,15 @@ jobs:
 
       - name: Compare against baseline (fail on >10% regression)
         run: |
+          baseline="$(uv run -- python scripts/perf_smoke_baseline.py \
+            --select-for "${{ steps.current.outputs.path }}" \
+            --baselines-dir _project/baselines/perf_smoke_duckdb_tpch_001 \
+            --summary "${GITHUB_STEP_SUMMARY:-/dev/null}")"
+          if [[ -z "$baseline" ]]; then
+            exit 0
+          fi
           uv run benchbox compare \
-            _project/baselines/perf_smoke_duckdb_tpch_001.json \
+            "$baseline" \
             "${{ steps.current.outputs.path }}" \
             --fail-on-regression 10% \
             --min-regression-delta 5ms \
@@ -289,7 +296,7 @@ jobs:
           name: t3-perf-result
           path: |
             ${{ env.BENCHBOX_OUTPUT_DIR }}/results/*.json
-            _project/baselines/perf_smoke_duckdb_tpch_001.json
+            _project/baselines/perf_smoke_duckdb_tpch_001/*.json
           retention-days: 14
 
   matrix:

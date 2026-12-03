@@ -4,18 +4,38 @@
 
 ## Status
 
-Accepted (2026-11-24). Extends
-`docs/internal/adr/adr-python-core-runtime.md` to cover TPC data generation,
-streaming format conversion, synthetic generator vectorization, provenance
-versioning, and the entry criteria for any future standalone Rust generator
-package.
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29 and 2026-12-01. Extends
+`docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
+generation, streaming format conversion, provenance versioning, and the
+BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
+TPC C binary (`dbgen`, `dsdgen`, `qgen`, `dsqgen`), the C compilation
+pipeline, and the pure-Python synthetic generators.
+
+The 2026-11-26 revision makes that library the target. The accepted text
+adopted the upstream `tpcgen-cli` wheel through a subprocess adapter,
+vectorized synthetic generators in Python, and created a Rust repository only
+after a measured budget miss. Those decisions are replaced (decisions 1, 3, 4
+and 6 below); the measurements in Context remain the evidence for the
+library's budgets. The same day the owner decided that the C compilation
+pipeline retires only if every TPC binary goes, so query generation moves to
+the library as well (decision 8). This supersedes the 2026-11-20 decision
+(`tpcds-q9-generation-above-sf5000-owner-decision-20261120`) that the official
+`dsqgen` is a hard external dependency. The 2026-11-29 revision reconciles the
+`tpch_skew` design and memory budget, bounded-writer rules, synthetic
+acceptance criteria, unsupported-option and `--official` rejection rules, and
+the cross-reference to the recorded TPC distribution decision. The 2026-12-01
+revision records the owner's decisions of that day: the SSB order (decision
+6), the measurement hosts for the performance gate, the merge rule for library
+pull requests (decision 2), and the TPC-H scales where native output differs
+from `dbgen` because of a carried patch (decisions 2 and 5).
 
 ## Context
 
 `docs/internal/adr/adr-python-core-runtime.md` keeps BenchBox's core harness
 pure Python (`py3-none-any`) and establishes a two-step acceleration order for
 non-TPC synthetic generators that hit a measured throughput or memory wall:
-vectorized PyArrow/NumPy or embedded DuckDB SQL first, and a decoupled native
+vectorized PyArrow/NumPy (or embedded DuckDB SQL behind the optional `duckdb`
+extra) first, and a decoupled native
 generator package second. That ADR left TPC-H and TPC-DS on bundled per-OS C
 binaries (`dbgen` and `dsdgen` in `benchbox/_binaries/`).
 
@@ -157,14 +177,63 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 
 ## Decision
 
-1. **Extend the runtime ADR to TPC generation via upstream `tpcgen-cli`.**
-   Adopt published `tpcgen-cli` wheels (pinned by version and hashes in
-   `uv.lock`) for TPC-H (all supported scales) and TPC-DS (`SF >= 1.0`, integer
-   scales) through an opt-in subprocess adapter. Do not create a wrapper Rust
-   repository for TPC generation. Keep `qgen`, `dsqgen`, `tpcds.idx`, and query
-   templates in `benchbox`, and keep bundled `dbgen`/`dsdgen` for fractional
-   TPC-DS scales (`SF < 1.0`), refresh sets (`RF1`/`RF2`, TPC-DS `-update`),
-   and platforms without a `tpcgen-cli` wheel (Windows arm64).
+1. **Build `benchbox-datagen`, a BenchBox-owned Rust data generation library.**
+   - Repository `BenchBox-dev/benchbox-datagen`, MIT licensed, one Cargo
+     workspace: `benchbox-datagen-core` (generator registry, deterministic RNG,
+     chunk planning, Arrow schemas from BenchBox type rules),
+     `benchbox-datagen-writers` (Parquet and delimited writers) and
+     `benchbox-datagen-py` (the PyO3 module).
+   - Scope, built in stages: TPC-H, then TPC-DS, then SSB, then the synthetic
+     generators (`h2odb`, `tsbs_devops`, `clickbench` synthetic, `tpch_skew`,
+     `vector_search`, `coffeeshop`, `joinorder_synthetic`, `amplab`).
+   - TPC generation depends on the upstream Apache-2.0 crates `tpchgen`,
+     `tpchgen-arrow`, `tpcdsgen` and `tpcdsgen-arrow` from
+     `datafusion-contrib/tpcgen-rs`, pinned by exact version.
+   - **Upstream gaps (owner decision 2026-11-27):** BenchBox keeps no
+     divergent fork and does not wait for upstream. A gap is filled, in order
+     of preference, by (a) a carried patch: at most about 200 changed lines,
+     already submitted upstream, pinned by commit in a `BenchBox-dev` fork
+     whose branch is the upstream release tag plus that patch only, listed in
+     the library README with its upstream pull request, and removed when an
+     upstream release contains it; or (b) BenchBox's own code in the library
+     on upstream's public API, offered upstream, when no small patch can
+     close the gap. Anything larger than a carried patch is sized and taken
+     to the owner before it is written.
+   - TPC-DS fractional scales (`SF < 1.0`, where `tpcgen-rs` uses a different
+     scaling curve from BenchBox's patched `dsdgen`) use a carried patch that
+     lets the caller supply per-table row counts (`tpcgen-rs` pull request
+     677), and are byte-identical before the TPC cutover, as are TPC-H
+     `RF1`/`RF2`.
+   - **Carried patches in use (2026-12-01):**
+
+     | Crate | Fork commit | Upstream | Effect |
+     | :--- | :--- | :--- | :--- |
+     | `tpcdsgen`, `tpcdsgen-arrow` | `BenchBox-dev/tpcgen-rs` `b4b072b` | pull request 677 | Caller-supplied scaling for TPC-DS `SF < 1.0`; output byte-identical to patched `dsdgen`. |
+     | `tpchgen`, `tpchgen-arrow` | `BenchBox-dev/tpcgen-rs` `12a75b68` | pull request 679, issue 678 | Keeps four distinct suppliers per part at fractional scales. TPC-H output differs from `dbgen` for `0.0102 <= SF < 0.0241`; `dbgen` itself repeats a supplier there. |
+
+   - **Library merge rule (owner decision 2026-12-01):** the interim rule of
+     2026-11-27, under which library pull requests merged on green CI and an
+     independent agent review, has ended. No `benchbox-datagen` pull request
+     merges until the hosted review gate posts verdicts on that repository;
+     the first gated review covers the released code.
+   - TPC-DS `-update` refresh sets have no upstream counterpart. They are
+     BenchBox's own generators in the library, byte-identical to `dsdgen`,
+     and are required before the C toolchain is removed (decision 7), not
+     before the TPC cutover; until then TPC-DS maintenance runs use `dsdgen`.
+   - The query templates and `tpcds.idx` stay in `benchbox` under its TPC
+     licence carve-out and are passed to the library at call time; the MIT
+     library ships no TPC query text (decision 8).
+   - **TPC distribution decision:** See `docs/tpc-licensing-analysis.md` for
+     the owner's recorded distribution decision for
+     `BenchBox-dev/benchbox-datagen` (explicitly recorded as a distribution
+     decision rather than a legal conclusion). It covers shipping generated
+     and TPC-derived source files such as
+     `crates/benchbox-datagen-core/src/tpcds_update/columns.rs` and the
+     TPC-derived port modules (`tpcds_update/*.rs`, `dsqgen/*.rs`, `qgen.rs`)
+     with README attribution and `THIRD_PARTY_LICENSES`, library CI
+     sparse-checkout fetching of the pinned BenchBox conformance corpus and
+     templates, and enforcing the `THIRD_PARTY_LICENSES` TPC legal notice
+     across all eight wheels and the sdist.
 2. **Upgrade format conversion to streaming with an explicit row-group policy.**
    Replace full-table `pyarrow.csv.read_csv` + `pa.concat_tables`
    materialization in `benchbox/utils/format_converters/base.py` and
@@ -177,51 +246,156 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `128 * 1024 * 1024` rows-vs-bytes default bug to an explicit streaming
      target of **122,880 rows per row group** (matching DuckDB's standard row
      group size, recorded in `ConversionOptions` and `data_generation_hash`).
-   - Because switching from 1 row group per table to multi-row-group Parquet
-     shifts Parquet-scan query timings by ~2.5x–6x on identical data (and
-     historical 1-RG Parquet files likely understated Parquet-scanning
-     engines), changing the published-run Parquet row-group layout requires
-     explicit owner sign-off and a recorded Parquet-corpus re-baseline before
-     becoming the default for published runs.
-3. **Keep a strict file/statistics boundary and Python-only manifest ownership.**
-   Any native generator stays behind:
+   - **Owner decision (2026-11-24):** Switching from 1 row group per table to
+     multi-row-group Parquet shifts Parquet-scan query timings by ~2.5x–6x on
+     identical data (historical 1-RG Parquet files understated Parquet-scanning
+     engines). The owner signed off on adopting **122,880 rows per row group**
+     as the default Parquet layout for all runs immediately, under three
+     provenance and corpus controls:
+     1. `parquet_writer` and `parquet_row_group_size` are hashed into a
+        Parquet-scoped identity (`parquet_data_generation_identity_hash`,
+        emitted as `data_generation_hash` on Parquet runs while leaving
+        delimited TBL/CSV runs on `base_constants_hash`), preventing silent
+        cross-layout comparison between pre-change single-row-group bundles
+        and streaming-layout bundles.
+     2. Cached pre-streaming Parquet manifests lacking `parquet_writer` /
+        `parquet_row_group_size` are treated as stale on Parquet runs and
+        regenerated automatically.
+     3. Pre-change Parquet corpus baseline inventory audited on
+        `origin/published-results` (89 of 496 bundles reference Parquet:
+        DataFusion 69, Spark 7, LakeSail 3, BigQuery 3, Databricks 3,
+        Snowflake 3, unknown 1). Local Parquet suites (DataFusion, Spark,
+        LakeSail) are scheduled for re-baselining once the streaming converter
+        lands; existing cloud bundles (BigQuery, Databricks, Snowflake) remain
+        marked pre-change without incurring live-cloud spend.
+   - **Writer decision (2026-11-25):** PyArrow is the only Parquet writer.
+     DuckDB is not a core dependency (it ships only in extras), and the DuckDB
+     `COPY` fast path that the streaming converter first added ran out of its
+     memory limit on default zstd chunked input and fell back to PyArrow for 6
+     of 8 TPC-H tables, so the writer depended on host and input shape. Where
+     it did run, its row groups did not match the recorded 122,880 rows, its
+     bytes changed between runs, and it wrote NOT NULL columns as nullable.
+     PyArrow `open_csv` is configured with `use_threads=False` inside each of
+     the two concurrent chunk-file reader threads (avoiding duplicate per-reader
+     CSV thread-pool arenas) and writes exact 122,880-row single-chunk groups in
+     input order through one `ParquetWriter`, releasing each group and unused
+     Arrow pool memory after each write; the output is byte-identical across
+     macOS and Linux and to the serial writer. When `validate_row_count` is
+     enabled without a pre-supplied `expected_row_count`, a separate thread
+     counts each file's non-empty lines while it is parsed; when the manifest
+     already supplies `expected_row_count`, the redundant line-count pass is
+     skipped.
+     Measured on TPC-H from 10-chunk zstd input (`N=3` medians):
+     - macOS arm64 (5-minute load 3.79–4.11): SF 1 **3.532 s / 447.3 MiB**
+       (max 471.0 MiB, 41.0 MiB headroom under 512 MiB; runs 3.642, 3.524,
+       3.532 s; 447.3, 442.9, 471.0 MiB) and SF 10 **37.947 s / 498.1 MiB**
+       (max 505.4 MiB, 518.6 MiB headroom under 1,024 MiB; runs 39.255, 37.947,
+       37.853 s; 436.8, 505.4, 498.1 MiB).
+     - Linux aarch64 glibc 2.39 (4-CPU VM, 5-minute load 0.02–0.65): SF 1
+       **3.744 s / 387.0 MiB** (max 388.1 MiB, 123.9 MiB headroom under
+       512 MiB; runs 3.947, 3.656, 3.744 s; 388.1, 387.0, 386.4 MiB) and SF 10
+       **42.415 s / 431.9 MiB** (max 434.5 MiB, 589.5 MiB headroom under
+       1,024 MiB; runs 41.676, 42.415, 44.270 s; 421.1, 434.5, 431.9 MiB).
+     - Linux x86_64 on the GitHub-hosted `ubuntu-latest` runner (4 vCPU,
+       `.github/workflows/datagen-wheel-budgets.yml`, converter job, default
+       dbgen output rather than the 10-chunk zstd input, `N=3`): on AMD EPYC
+       9V74 runners, run 46665570298 gave SF 1 **5.955 s** (max 344.0 MiB) and
+       SF 10 **60.129 s** (max 349.3 MiB), a 0.13 s wall miss; the single re-run
+       the owner approved on 2026-12-01, run 46710849512, gave SF 1 **5.717 s**
+       (max 346.7 MiB) and SF 10 **59.520 s** (max 347.8 MiB), within budget.
+       On an AMD EPYC 7763 runner, run 46728804272 gave SF 1 7.079 s (max
+       332.6 MiB) and SF 10 73.958 s (max 351.6 MiB): wall time on this runner
+       class depends on the CPU it is assigned, while memory stays at least
+       165 MiB under 512 MiB at SF 1 and 672 MiB under 1,024 MiB at SF 10.
+     All 8 table SHA-256 digests match identically between macOS, Linux, and the
+     `benchbox-pyarrow-streaming-v2` baseline. On 2026-12-01 the macOS arm64
+     and Linux x86_64 digests were identical again at SF 1 and SF 10, and the
+     three runs of run 46728804272 (recorded in its `converter.json`) produced
+     the same digests. Because both platforms clear the 512 MiB / 1,024 MiB
+     ceilings with wide margin and unit tests guard `use_threads=False`,
+     conditional line counting, and chunk-boundary byte determinism in PR CI,
+     the converter measurement is not scheduled; re-run it by dispatching
+     `datagen-wheel-budgets.yml` with `converter` set when reader concurrency,
+     block size, or the PyArrow major version changes.
+     DataFusion (one partition: SF 10 30.5 s / 476 MiB) and Polars (SF 10
+     13.1 s / 2,129 MiB) were evaluated and rejected: each adds a 105–160 MB
+     dependency, silently truncates out-of-scale decimals, and would change
+     Parquet bytes; Polars also exceeds the memory budget.
+3. **Python binding: PyO3 with abi3 wheels; Python owns the manifest.**
+   - The library is a PyO3 extension module built as `cp311-abi3` wheels for
+     macOS arm64 and x86_64, Linux glibc and musl (x86_64 and aarch64), and
+     Windows x86_64 and arm64. All eight wheels and the sdist ship
+     `THIRD_PARTY_LICENSES` (licenses and `NOTICE` files of every linked crate
+     plus the TPC legal notice covering TPC-derived data and logic), enforced
+     in CI and release validation (see `docs/tpc-licensing-analysis.md`). It
+     exposes:
 
-   ```text
-   (benchmark, scale_factor, seed, format, compression, threads, output_dir, options)
-       -> generated table files + per-file statistics
-   ```
+     ```text
+     (benchmark, scale_factor, seed, table, part, parts, options)
+         -> Arrow record batch stream (Arrow PyCapsule interface)
+     (benchmark, scale_factor, seed, format, compression, threads, output_dir, options)
+         -> generated table files + per-file statistics
+     (benchmark, scale_factor) -> per-table row counts and key ranges
+     (benchmark, template text, distributions, scale_factor, seed, stream, options)
+         -> query text + substituted parameter values
+     ```
 
-   - Zero dependency on `PlatformAdapter`, `benchbox-sqlglot`, query
-     translation, or runner orchestration.
+   - No subprocess and no temporary files: in-memory consumers receive Arrow
+     batches through the Arrow C Data Interface.
+   - Zero dependency on BenchBox Python code, `PlatformAdapter`,
+     `benchbox-sqlglot`, query translation, or runner orchestration. BenchBox
+     CI runs schema checks against the pinned library version; the library
+     repository does not depend on BenchBox.
    - `benchbox/utils/datagen_manifest.py` (`DataGenerationManifest`) remains
-     the sole writer of `_datagen_manifest.json`, extended with optional
-     `generator_backend` and `generator_backend_version` fields.
-   - Native generators use a CLI subprocess interface packaged as binary-only
-     `py3-none-<platform>` wheels under the optional extra
-     `benchbox[native-datagen]`. Core `benchbox` stays `py3-none-any` and never
-     makes a native generator a required dependency.
-4. **Backend selection: no `auto` mode, no extra-dependent default switching.**
-   - Expose `--datagen-backend legacy|native` on `benchbox datagen` and
-     `benchbox run` backed by a per-benchmark default table in
-     `benchbox/utils/datagen_backend.py` (initialized with every benchmark on
-     `legacy`).
-   - **Default resolution never depends on what optional extras are
-     installed.** There is no `auto` mode and no silent fallback:
-     - **Explicit `--datagen-backend native`:** always fails loudly with an
-       actionable install/fix message if `native-datagen` is not installed,
-       the platform lacks a wheel (Windows arm64), or the benchmark/scale is
-       unsupported (`tpcds` at `SF < 1.0`).
-     - **In-tree vectorized Python generators** (synthetic benchmarks and SSB)
-       depend only on NumPy/PyArrow/DuckDB already shipped in `benchbox`; once
-       validated, promoting their default in `datagen_backend.py` is
-       unconditional, with `--datagen-backend legacy` preserved for at least
-       one minor release.
-     - **Optional-extra `tpcgen-cli` (`tpch` and `tpcds` `SF >= 1.0`):** stays
-       opt-in (`--datagen-backend native`) while `tpcgen-cli` remains optional.
-       Promoting `tpcgen-cli` to the default backend on supported platforms
-       requires a separate post-validation owner decision (either accepting an
-       explicit install prompt when `native-datagen` is absent, or adopting a
-       dedicated packaging change).
+     the sole writer of `_datagen_manifest.json` and records
+     `generator_backend = "benchbox-datagen"` and the library version.
+   - Parquet is written in Rust with BenchBox Arrow types (the
+     `ArrowTypeMapper` rules: `INTEGER` as `int64`, `Utf8` strings, bare
+     `DECIMAL` as `decimal128(15, 2)`), the 122,880-row row-group policy, and
+     NOT NULL columns marked non-nullable. Parquet bytes depend only on the
+     library version and options, never on thread count. The recorded writer
+     identity is `benchbox-datagen-<major>`, so library-written Parquet never
+     shares a cache or corpus identity with PyArrow-written Parquet.
+   - Delimited output stays available for loaders that need it. TPC rows are
+     written without the trailing `|`, so no post-processing strip is needed.
+     The Python streaming converter (decision 2) stays for legacy-backend data
+     and `benchbox convert`.
+4. **Backend selection: no `auto` mode, no silent fallback, per-benchmark
+   cutover.**
+   - `--datagen-backend legacy|native` on `benchbox datagen` and `benchbox run`
+     stays, backed by the per-benchmark default table in
+     `benchbox/utils/datagen_backend.py`; `native` means `benchbox-datagen`.
+     The `tpcgen-cli` entries in that table and the unconditional
+     trailing-`|` strip tied to them are replaced when the library backend
+     lands; the `tpcgen-cli` subprocess adapter is not merged.
+   - Before the first cutover, the library is the optional extra
+     `benchbox[native-datagen]`. `--datagen-backend native` fails loudly with
+     an actionable message when the extra is missing, the platform has no
+     wheel, or the benchmark or scale is not yet implemented.
+   - A benchmark's default moves to `native` only after it passes every gate
+     below. At the first cutover `benchbox-datagen` becomes a required
+     dependency on every platform with a wheel (environment markers), so the
+     default never depends on which extras are installed. Every supported
+     platform has a wheel, so no platform table is needed; a platform counts
+     as native only when both data and query generation pass there.
+   - The TPC-H and TPC-DS benchmark classes load their query managers lazily:
+     data-only consumers (`benchbox datagen`, `ai_primitives`, derived data
+     paths) never require a query generator.
+   - **Unsupported options on `native`:** Options not implemented by
+     `benchbox-datagen` — including TSBS configuration overrides, Vector Search
+     custom dimensions, and non-moderate or custom `tpch_skew` configurations —
+     are rejected on `native` with an actionable error and remain supported on
+     explicit `--datagen-backend legacy` with no automatic backend switch.
+   - **Official TPC runs (`--official`) and provenance guard:** Reject
+     `--official` TPC runs on `native`. While bundled C tools still ship, the
+     error directs the user to `--datagen-backend legacy`; after C toolchain
+     retirement (decision 7), the error explains that BenchBox TPC runs are
+     TPC-derived and points to the historical release that shipped the C tools.
+     Native query provenance must never enter official or submitted results
+     under `compliance_class='official'`.
+   - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
+     generators for at least one minor release after each cutover
+     (decision 7).
 5. **Per-benchmark versioning, folder identity, and Parquet layout provenance.**
    - **Never bump global `DATA_GENERATION_VERSION`** in
      `benchbox/utils/datagen_version.py` for individual generator changes,
@@ -231,52 +405,81 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - Record `generator_backend` and `generator_backend_version` in
      `_datagen_manifest.json` for audit provenance.
    - In `compute_datagen_identity_hash()`:
-     - For **byte-identical delimited TPC output** (`tpch` all scales, `tpcds`
-       `SF >= 1.0`), hash content/schema identity rather than the backend name
-       so `dbgen`/`dsdgen` and `tpcgen-cli` delimited datasets share
-       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes.
+     - For **byte-identical delimited TPC output** (`tpch` and `tpcds` at every
+       verified scale), hash content/schema identity rather than the backend
+       name so `dbgen`/`dsdgen` and `benchbox-datagen` delimited datasets share
+       `datagen/<benchmark>_<sf>` and retain comparable corpus hashes. Sharing
+       is limited to the scales verified byte-identical for that library
+       version. Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
+       (see the carried-patch table), so it gets a backend-specific identity
+       hash and its own directory.
      - For **non-identical outputs** (any Parquet writer/row-group change,
-       direct `tpcgen-cli` Parquet, or any rewritten synthetic/SSB generator),
+       library-written Parquet, or any rewritten SSB or synthetic generator),
        include per-benchmark generator version, Parquet writer/row-group
        layout, and backend in `compute_datagen_identity_hash()`, enforce
        exact match in `manifest_datagen_is_current()`, and isolate validation
        runs in private directories.
-   - Direct `tpcgen-cli` Parquet remains opt-in during parallel buildout.
-6. **Vectorize over-budget synthetic generators and SSB in Python first; enforce
-   NumPy stream stability; gate any Rust repository on measured failure.**
-   - Re-implement over-budget synthetic benchmarks (`h2odb`, `tsbs_devops`,
-     `clickbench` synthetic, `tpch_skew`, `vector_search`, `coffeeshop`,
-     `joinorder_synthetic`, `amplab`) one benchmark at a time in vectorized
-     NumPy/PyArrow or embedded DuckDB SQL with explicit deterministic seeding
-     and per-benchmark versioning.
-   - **Python/NumPy stream stability:** `np.random.Generator` (PCG64) does not
-     guarantee bit-identical streams across all future NumPy releases. Protect
-     every vectorized Python generator with golden per-table SHA-256 tests in
-     CI so any NumPy or PyArrow drift fails loudly on dependency updates; any
-     intentional RNG/stream change requires a per-benchmark version bump and
-     re-acceptance.
-   - Include `ssb` as a per-benchmark versioned RNG and
-     `SSB_EXPECTED_ROW_COUNTS` migration gated after active SSB reference-count
-     and publication work finishes, preserving legacy `random.Random(42)`
-     behind `--datagen-backend legacy` and requiring exact dual-engine DuckDB +
-     DataFusion agreement across all 13 SSB queries at SF 0.01, 0.1, 1.0, and
-     10.0.
-   - **Rust repository trigger (`BenchBox-dev/benchbox-datagen`):** Do not
-     create a standalone Rust repository unless an in-scope synthetic generator
-     or SSB still misses its wall-time or peak-RSS budget below after Python
-     vectorization and receives explicit owner approval. If created, keep it to
-     one library crate and one binary crate, distribute binary-only
-     `py3-none-<platform>` wheels (no PyO3), enforce cross-thread and
-     cross-platform bit-exact determinism (fixed-block per-table RNG, pinned
-     `rand`/`rand_chacha` with owned sampling, pure-Rust `libm` or integer
-     math), print JSON per-file stats (no Rust manifest writer), and run schema
-     checks in `benchbox` CI with no circular dependency.
-7. **Defer Windows arm64 and legacy binary retirement until after validation.**
-   Keep bundled C binaries untouched during parallel buildout and for at least
-   one minor release after default cutover. Decide Windows arm64 keep-vs-drop
-   and remove obsolete `dbgen`/`dsdgen` binaries or legacy Python loops only
-   after confirming platform coverage, refresh-stream coverage, and historical
-   published-result reproduction needs.
+6. **Deterministic generation for SSB and the synthetic generators.**
+   - Each generator uses a fixed-block per-table RNG (`rand_chacha` pinned,
+     owned sampling code, integer or pure-Rust `libm` math) so output is
+     bit-exact across thread counts and platforms.
+   - Output may differ from the legacy Python generators. Each rewrite bumps
+     that benchmark's generator version, passes the acceptance gate below,
+     and freezes golden per-table SHA-256 hashes and expected row counts.
+   - `ssb` replaces `random.Random(42)` and `SSB_EXPECTED_ROW_COUNTS` under
+     the same rules, after the SSB row-count references
+     (`crr-c2-row-count-references-tpc-and-ssb`) land. It does not wait for
+     the Polars SSB publication work (owner decision 2026-12-01): published
+     SSB results are re-baselined once after the switch. It
+     requires exact DuckDB and DataFusion agreement across all
+     13 SSB queries at SF 0.01, 0.1, 1.0 and 10.0. Its table row counts
+     follow the SSB specification (`part` is 200,000 x floor(1 + log2 SF),
+     `date` has 2,556 rows), not the legacy generator.
+   - `tpch_skew` exposes an arbitrary scale-factor interface without an SF 100
+     cap, uses a constant-memory sampler, preserves the legacy floating-point
+     rank-to-key projection, applies only a narrow supplier-bridge repair, and
+     rejects linked-table requests that cannot produce four distinct suppliers.
+     Non-moderate or custom `tpch_skew` configurations are rejected on `native`
+     and preserved on explicit `--datagen-backend legacy` (decision 4).
+7. **Retire the whole C toolchain after validation.**
+   Keep the bundled C binaries and legacy Python generators untouched during
+   the library buildout and for at least one minor release after the last TPC
+   cutover (data and queries). Then remove every TPC binary (`dbgen`,
+   `dsdgen`, `qgen`, `dsqgen`), `benchbox/_binaries/`, the compile scripts and
+   Dockerfiles, `tpc_compilation.py`, the binary identity workflow and the
+   patch stack, and the legacy Python generators. Historical results stay
+   reproducible by installing an older BenchBox. Before removal the TPC-DS
+   qualification runner generates data through the library, TPC-DS refresh
+   sets come from the library, and every published bundle's recorded query
+   parameters replay through the library.
+8. **Query generation in Rust, with the C tools as the oracle until retirement.**
+   - The library implements TPC-H `qgen` (substitution parameters, `-d`
+     default parameters, update-stream numbering) and TPC-DS `dsqgen` (the
+     template language, `tpcds.idx` distributions, `rowcount()` scaling and
+     the three draw shapes BenchBox uses: one template, one template with
+     `-STREAMS`, and all templates per stream). Templates and distributions
+     come from BenchBox at call time.
+   - Parameter values are the contract; cleaned query text (after
+     `_clean_sql` for TPC-H and newline normalisation for TPC-DS) is the
+     regression check. Seeds, stream numbering and stream order match the C
+     tools exactly, including BenchBox's patched fractional TPC-DS scaling.
+   - The oracle is the bundled linux-x86_64 `qgen` 3.0.0 and `dsqgen` 4.0.0
+     with BenchBox's patched templates, named by SHA-256 in a frozen
+     conformance corpus that CI replays without any C binary. Where the
+     oracle does not terminate (`qgen` seed 0 for Q7 and Q12) the library
+     raises an error; a case the oracle answers differently across runs is
+     excluded from the gate only with that evidence recorded in the corpus
+     manifest, and the library is deterministic for it.
+   - Consequence: BenchBox no longer runs the TPC-supplied QGen and `dsqgen`
+     (TPC-H clause 2.1.4.1, TPC-DS clauses 4.1.2 and 4.3.1), so its TPC runs
+     are TPC-derived, not specification-compliant executions. The corpus
+     proves equivalence with the official tools for every seed, stream and
+     scale it covers; documentation says so. Consistent with decision 4,
+     `--official` TPC runs are rejected on `native` and native query provenance
+     never enters results recorded under `compliance_class='official'`.
+   - The library pins upstream `tpcdsgen` to `CompatMode::C` distributions so
+     data and query parameter domains come from the same lineage as
+     `tpcds.idx`.
 
 ## Performance Budgets and Validation Gates
 
@@ -285,11 +488,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | Subsystem / Benchmark | SF 1 Wall Budget | SF 10 Wall Budget | SF 1 Peak RSS | SF 10 Peak RSS | Basis & Margin |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | Streaming `ParquetConverter` (all 11 benchmarks, incl. the 4 currently failing) | <= 6 s (successful baselines) / <= 10 s (repaired 4) | <= 60 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | SF 1 successful baselines 1.45–5.56 s at 695–2,184 MiB RSS; streaming 122,880-row RGs bounds RAM O(1). |
-| `tpch` (`tpcgen-cli` delimited / direct Parquet) | <= 3 s / <= 5 s | <= 30 s / <= 50 s | <= 1,536 MiB (default threads) / <= 768 MiB (`-n 1`) | <= 2,048 MiB (or cap `--num-threads`) | SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); margin accounts for thread-scaled RSS. |
-| `tpcds` `SF >= 1` (`tpcgen-cli` delimited / direct Parquet) | <= 3 s / <= 5 s | <= 30 s / <= 50 s | <= 1,024 MiB | <= 2,048 MiB | SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). |
-| `h2odb`, `tsbs_devops`, `clickbench` (synthetic), `ssb`, `vector_search`, `coffeeshop` | <= 15 s (target <= 10 s) | <= 150 s (target <= 100 s) | <= 512 MiB | <= 512 MiB | Vectorized `h2odb` prototype measured 6.20 s / 389 MiB (SF 1) and 62.14 s / 396 MiB (SF 10); ~2x margin. |
-| `tpch_skew` | <= 15 s | <= 150 s | <= 512 MiB | <= 1,024 MiB | SF 1 baseline 43.56 s / 451 MiB; streaming skew over `tpcgen-cli` / chunked batches. |
-| `amplab`, `joinorder_synthetic` | <= 15 s | <= 150 s | <= 512 MiB | <= 1,024 MiB | Streaming-architecture target (not extrapolated from `h2odb`); legacy SF 1 RSS is 1,423 / 3,133 MiB. |
+| `tpch` (`benchbox-datagen` delimited / Parquet) | <= 3 s / <= 4 s | <= 30 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
+| `tpcds` (`benchbox-datagen` delimited / Parquet) | <= 3 s / <= 4 s | <= 30 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). |
+| `ssb`, `h2odb`, `tsbs_devops`, `clickbench` (synthetic), `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
+| `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
+| `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
 
 ### Mandatory Validation Gates
 
@@ -298,55 +501,115 @@ gaps are closed and all applicable gates pass on the pinned version across
 every supported platform:
 
 - **Structure gate (all benchmarks, all backends):** Output passes
-  `BenchmarkDataValidator`, matches `schema.py` column names/order/types (or
-  documents exact `tpcgen-cli` Parquet type differences for opt-in direct
-  Parquet), matches exact row counts (SF 0.01 and 0.1 on pull requests; SF 1
-  and 10 on pin bumps), and recovers cleanly from an interrupted
+  `BenchmarkDataValidator`, matches `schema.py` column names/order/types,
+  matches exact row counts (SF 0.01 and 0.1 on pull requests; SF 1 and 10 on
+  library-version bumps), and recovers cleanly from an interrupted
   `_generation_in_progress` marker.
-- **Exact parity gate (TPC-H and TPC-DS `SF >= 1.0`):**
-  - **PR required check** (path-filtered to the adapter, TPC generators, or
-    `tpcgen-cli` pin): SHA-256 delimited byte identity (after unconditional
-    trailing-`|` stripping on `tpcgen-cli` output, at `--num-threads 1` and
-    default) and bidirectional DuckDB `EXCEPT ALL` = 0 rows on Parquet for
-    **TPC-H at SF 0.01 and 0.1** and **TPC-DS at SF 1.0** (all 24 tables,
-    including `--compat c` NULL vs empty-string and UTF-8 parity), plus
-    validation of all 7 derived TPC consumers (`tpchavoc`, `read_primitives`,
-    `write_primitives`, `transaction_primitives`, `datavault`, `tpcds_obt` smoke
-    suites and `ai_primitives` datagen/dry-run).
-  - **Pin-bump and pre-cutover required check:** Extends the parity matrix to
-    **TPC-H SF 0.01, 0.1, 1.0, and 10.0** and **TPC-DS SF 1.0 and 10.0** (all
-    24 tables), adding secondary single-engine `result_digest.py` verification
-    on the Parquet path. Scales above SF 10 are not exhaustively byte-diffed
-    against C binaries in CI and instead verify specification row counts and
-    thread-count invariance.
-- **Rewritten synthetic and SSB acceptance gate:** Exact table row counts, zero
-  orphan foreign keys, documented hit rates, a one-time owner-approved
-  acceptance report comparing legacy vs new distributions and every benchmark
-  query's row count across DuckDB and DataFusion, followed by frozen golden
-  per-table SHA-256 hashes and expected row counts (catching NumPy/PyArrow
-  drift in CI). Never use arbitrary tolerance bands on deterministic output.
+- **Exact parity gate (TPC-H and TPC-DS):**
+  - **PR required check** (path-filtered to the TPC generators, the backend
+    integration, or the `benchbox-datagen` pin): SHA-256 delimited byte
+    identity against bundled `dbgen`/`dsdgen` at one thread and default
+    threads, and bidirectional DuckDB `EXCEPT ALL` = 0 rows on Parquet for
+    **TPC-H at SF 0.01 and 0.1** and **TPC-DS at SF 0.01, 0.1 and 1.0** (all
+    24 tables, including `--compat c` NULL vs empty-string and UTF-8
+    parity), plus validation of all 7 derived TPC consumers (`tpchavoc`,
+    `read_primitives`, `write_primitives`, `transaction_primitives`,
+    `datavault`, `tpcds_obt` smoke suites and `ai_primitives` datagen/dry-run).
+  - **Refresh-set parity:** TPC-H `RF1`/`RF2` output is byte-identical to
+    `dbgen -U` at SF 0.01 and 1.0 before the TPC cutover. TPC-DS `-update`
+    output is byte-identical to `dsdgen` at SF 0.01, 1, 10 and 100 before the
+    C toolchain is removed.
+  - **Library-version bump and pre-cutover required check:** Extends the
+    parity matrix to **TPC-H SF 0.01, 0.1, 1.0, and 10.0** and **TPC-DS SF
+    0.01, 0.1, 1.0 and 10.0** (all 24 tables), adding secondary single-engine
+    `result_digest.py` verification on the Parquet path. Scales above SF 10
+    are not exhaustively byte-diffed against C binaries in CI and instead
+    verify specification row counts and thread-count invariance.
+- **Thread invariance gate (all benchmarks):** Delimited and Parquet bytes are
+  identical at 1, 4 and default threads, on macOS arm64 and Linux x86_64.
+- **Rewritten SSB and synthetic acceptance gate:** Exact table row counts and
+  zero orphan foreign keys. Each per-column metric (null rate, distinct-count
+  ratio, mean and quantiles) passes when it lies inside the legacy
+  generator's minimum-to-maximum range across 5 seeds or inside the 99.9%
+  prediction interval built from those 5 seeds; a boundary quantile on a
+  low-cardinality column is compared by rank. A metric that fails the 5-seed
+  rule may be rejudged with a 30-seed two-sided Mann-Whitney test at
+  `p < 0.001`; a metric that still fails after rejudgment is escalated to the
+  owner. A query must return rows on every library seed where legacy does on
+  every seed; where legacy is sometimes empty, the library may be empty on no
+  more seeds than legacy. Dual-engine agreement rules differ by suite:
+  - **SSB** keeps the stricter exact DuckDB and DataFusion agreement gate
+    across all 13 queries at SF 0.01, 0.1, 1.0, and 10.0.
+  - **The eight synthetic benchmarks** (`h2odb`, `tsbs_devops`, `clickbench`
+    synthetic, `tpch_skew`, `vector_search`, `coffeeshop`,
+    `joinorder_synthetic`, `amplab`) require exact DuckDB and DataFusion
+    row-count agreement and report value differences separately.
+    Comparison-only query adjustments — identifier quoting, time or division
+    casts, and deterministic tie-breaks — are approved when they preserve the
+    benchmark question.
+  The acceptance report goes in the PR; the owner is asked only when a
+  criterion fails. Then golden per-table SHA-256 hashes and expected row counts
+  are frozen.
+- **Query conformance gate (TPC-H and TPC-DS):** The library reproduces the
+  frozen corpus: TPC-H 22 queries plus 15a, default parameters, seeds 0, 1,
+  42, 2^31-2 and 10,000 random seeds, Q11 at eight scales; TPC-DS all 99
+  templates plus the variants in use, all three draw shapes, default and
+  sampled seeds, streams 0-20, stream order. Parameter values must match
+  exactly, then cleaned text. Every published bundle's recorded parameters
+  replay to the same queries.
+- **Scale-model gate (TPC-DS):** For every accepted scale (at least 0.01,
+  0.05, 0.1, 0.25, 0.5, 1, 10, 100, 1000 and 3000), the library's row and key
+  counts equal both the generated data and the values `rowcount()` yields in
+  the 14 scale-dependent templates, so query parameter domains always match
+  the data.
 - **Performance and memory gate (ownership and execution):** Wall time
   (`mono_time()`) and peak RSS at both SF 1 and SF 10 across all 11 in-scope
   benchmarks (none has a registry upper scale cap) measured as `N=3` medians on
-  a quiet host meeting the table above. Owned and run by the PR author on the
-  maintainer host via `make heavy-run` (macOS arm64) and on the Linux CI/agent
-  runner for PRs touching the streaming converter, `tpcgen-cli` pin/adapter, or
-  any rewritten synthetic generator, with raw medians recorded in the PR body.
+  a quiet host meeting the table above. No budget waivers are approved beyond
+  the `tpch_skew` memory budget recorded in the table. A bounded-memory writer
+  is approved to stay within the peak-RSS budgets provided it does not change
+  output values, schema, the 122,880-row Parquet row-group layout, or writer
+  provenance (`benchbox-datagen-<major>`). Owned and run by the PR author on
+  the hosts defined below, for PRs touching the streaming converter, the
+  `benchbox-datagen` pin or backend integration, with raw medians recorded in
+  the PR body. A miss fails the gate and is reported to the owner with its
+  measurements. It never justifies changing output values, schema, row-group
+  layout or the Parquet writer to meet a budget.
+  - **Hosts (owner decision 2026-12-01).** macOS arm64 is the maintainer
+    host. A run counts as quiet-host evidence when it runs under the
+    heavy-work lock (`make heavy-run`) and the 5-minute load average is below
+    3.0 when it starts; load before and after is recorded. Linux x86_64 is the
+    standard GitHub-hosted `ubuntu-latest` runner, measured on the released
+    wheel by a manually dispatched workflow in this repository.
+  - **What is measured.** Budgets are measured on the released wheel through
+    the Python `write_tables` path, in a fresh process per run, at default
+    threads. Standalone drivers and development builds are diagnostics only.
+  - **Linux wall time.** Memory budgets are strict on both hosts. The Linux
+    runner has fewer cores than the maintainer host, so a Linux miss on wall
+    time alone is recorded in the PR and does not block an opt-in backend PR;
+    it blocks that benchmark's default switch until the owner decides. This
+    is not a waiver: the measurement and the decision are both recorded.
 
 ## Consequences
 
-- TPC-H and TPC-DS (`SF >= 1.0`) gain 3.8x–10.9x single-threaded (9.6x–61.2x
-  multi-threaded) generation speedups using an upstream Apache-2.0 wheel with
-  zero custom Rust code to maintain.
+- BenchBox owns one Rust library for every in-scope generator and both TPC
+  query generators, with one determinism model, one scale model, one Parquet
+  writer and one cutover pattern. It carries the cost of a second repository,
+  abi3 wheel builds for eight targets, pin bumps of the upstream TPC crates,
+  and implementing TPC-DS fractional scales, refresh sets and query
+  generation that upstream lacks.
+- TPC generation keeps the upstream crates' measured speed (TPC-H SF 1
+  1.34 s, TPC-DS SF 1 0.91 s at default threads) without a subprocess, a
+  trailing-delimiter strip, or a CSV-to-Parquet round trip.
 - Streaming Parquet conversion fixes four broken benchmark conversions and
   removes the >2 GiB SF 1 memory wall, while explicitly surfacing the
   122,880-row-group layout change as a published-run re-baseline decision for
-  the owner.
-- Vectorized Python/PyArrow delivers ~20x speedups and flat ~390 MiB RSS up to
-  SF 10 (100M rows) on numeric synthetic generators, making a standalone Rust
-  repository unnecessary unless a string-heavy or complex FK-graph generator
-  later misses budget.
-- Bundled C binaries remain for `qgen`/`dsqgen`/templates, TPC-DS fractional
-  scales (`SF < 1.0`), refresh sets (`RF1`/`RF2`, `-update`), and Windows arm64
-  until upstream coverage or an explicit owner retirement decision changes that
-  boundary.
+  the owner. It stays the converter for legacy-backend data and
+  `benchbox convert`.
+- Library-written Parquet has its own writer identity, so the first cutover of
+  each benchmark is a Parquet corpus re-baseline for that benchmark.
+- Until retirement, the C compile pipeline, its manual TPC-DS source copy and
+  the Windows `dsqgen` retry workaround stay; afterwards BenchBox ships no
+  native TPC binaries and no per-OS build.
+- BenchBox's TPC runs stop using the TPC-supplied query generators; the
+  conformance corpus is the evidence of equivalence.

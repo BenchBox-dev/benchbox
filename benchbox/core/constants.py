@@ -30,6 +30,7 @@ VALID_PHASES = (
     "power",
     "throughput",
     "maintenance",
+    "qualify",
 )
 
 QUERY_PHASES = ("power", "throughput", "maintenance")

@@ -2,7 +2,7 @@
 
 This record closes `sql-transpiler-maintenance-decision`. It links the decision
 documents and reviews and records what was delivered. Except for the 2026-11-05
-supersession below, it makes no new decision.
+supersession and the 2026-12-01 decisions below, it makes no new decision.
 
 ## Supersession, 2026-11-05: delivery boundary
 
@@ -57,6 +57,135 @@ checkbox; its `SQLGLOT_FORK_REFRESH_TOKEN` secret is deleted with it.
 `scripts/check_sqlglot_upstream_freshness.py` and
 `scripts/check_sqlglot_advisories.py` stay release policy, not adoption
 orchestration.
+
+## Decisions, 2026-12-01: refresh model of the fork
+
+The owner chose these in decision dialogs on 2026-12-01. The follow-ups dated
+2026-12-02 are marked. The decisions replace three earlier ones:
+
+- the 2026-11-14 decision to probe upstream `main` daily;
+- the 2026-11-17 decision to keep staged conflict resolutions;
+- the 2026-11-17 definition of a certified ("hands-off") release.
+
+None of the three is recorded in this record or elsewhere in `_project/`. The
+first two are described only by their removal in fork PR #196 (probe of `main`,
+staged resolutions). No text of the third was found, so what it said is not
+documented here. The new definition is below.
+
+Citations are fork PRs in `BenchBox-dev/benchbox-sqlglot` unless marked BenchBox.
+Each was read from GitHub on 2026-12-02.
+
+### Refresh only on upstream tags
+
+The fork no longer probes upstream `main`. The controller's daily schedule checks
+for a new upstream tag only. Fork PR #196, merged.
+
+Reason (from that PR): probing `main` opened 68 assigned drift issues in 16 days,
+and 17 of the last 24 needed no change.
+
+### No staged resolutions
+
+Conflicts are resolved by hand on a `refresh/hand-<tag>` branch when a tag
+arrives. A carried patch applies or the refresh stops. Fork PR #196, merged.
+
+Reason (from that PR): a staged resolution written against `main` can miss the
+next tag. The v30.36.0 refresh stopped because a staged fix relied on an
+upstream commit made after the tag.
+
+### Hands-off release, redefined
+
+- A conflict-free upstream tag reaches BenchBox with no one acting.
+- A conflicting tag gets a hand refresh within 5 working days of its issue. The
+  refresh PR records the conflict count and the hands-on minutes in a
+  `## Hand refresh effort` section.
+
+Fork PR #196, merged. Whether the controller's own refresh PR merges without a
+person is not yet observed; see the open point under "Review of fork pull
+requests".
+
+### Strict patch apply
+
+Carried patches apply with plain `git apply` (no `--3way`) in local checks and in
+CI. Three-way merge is an explicit opt-in (`candidate --three-way`) for a person
+resolving a conflict, and the result must replay strictly. Fork PR #199, merged.
+
+Measured before the decision, patches failing to apply:
+
+| Upstream tag | Carried patches | Strict apply fails | With `--3way` fails |
+| --- | --- | --- | --- |
+| v30.35.0 | 24 | 16 | 15 |
+| v30.36.0 | 23 | 16 | 14 |
+
+The owner accepted about 2 extra conflicting patches per tag.
+
+### Review of fork pull requests
+
+The fork uses Theseus review through the shared `benchbox-review` App (App id
+5201041). A SHIP verdict on the exact head is required before merge.
+
+- Wiring: fork PR #195 (Theseus pin 0.2.24), merged.
+- Controller and delivery accept the App-posted `review-gate` status and fail
+  closed on other merge blockers: fork PR #197, merged.
+- Conflict-free controller refreshes bypass review through a separate ruleset,
+  `review-gate` (id 28570526, enforcement active, default branch). It requires
+  the `review-gate` status from integration 5201041. Its only bypass actor is the
+  controller App `benchbox-sqlglot-upstream` (integration 5650791, bypass mode
+  `pull_request`).
+- The ruleset `main-protection` (id 25820829: 20 required CI checks, no bypass
+  actors) is unchanged, so refresh PRs still need all CI checks.
+- The fork's 8 review secrets were copied from BenchBox's keychain Theseus store
+  (service `theseus.infra`, accounts `BenchBox-dev/BenchBox:review:<NAME>`) into
+  fork-scoped names. `theseus infra setup` delivered them to the fork's `review`
+  environment, whose deployment branch policy allows `main` only.
+- Until the hosted gate was live, a SHIP from `theseus local-review` on the exact
+  head, recorded in the PR body, was required. It was used for fork PRs #196 to
+  #200.
+- 2026-12-02: the owner added the fork to the benchbox-review installation, and
+  the hosted gate went live. The first App-posted verdict was on fork PR #200
+  (open when this was written).
+- Not yet observed: how GitHub treats a controller refresh PR merged through the
+  bypass. It is checked at the first real conflict-free refresh. Until then it is
+  an open point on the certification item.
+- Attester actions are owner-only. Agents never post `Stand-in review: APPROVE`,
+  `Review adjudication:` or `Review backoff reset:` comments and never run
+  `local-review --adjudicate`.
+
+### SQLite time-dropping interval arithmetic
+
+`ts + INTERVAL` on an untyped TIMESTAMP column, written as `DATE()` for SQLite,
+returns wrong rows. BenchBox fails loudly instead of guessing the column type:
+BenchBox PR #4600 (merged), `SqliteTimeDroppingIntervalError`. The fork pins the
+warning text and the typed case in fork PR #198 (merged). Updating the fork's
+ENGINE-GAPS entry is fork PR #201 (open when this was written).
+
+### SQLite patch consolidation
+
+A measured spike moved the 11 SQLite carried patches behind a one-line hook and a
+fork-owned subclass module.
+
+- Output was identical at v30.36.0: 39,626 transpilations, 0 differences.
+- No fork text sat near any of 46 upstream hunks across the four refreshes
+  v30.30.0 to v30.36.0. The SQLite family was 10 to 13 of the 15 to 16 patches
+  failing strict replay at each tag.
+- The risk is silent drift: 0, 2, 3 and 8 upstream hunks per transition fell in
+  methods the module overrides.
+
+2026-12-02 owner decision: adopt, with a drift report on every refresh. The
+report lists upstream hunks in overridden methods, and a non-empty report means
+the refresh is not conflict-free. The change is not yet implemented. Rejected:
+adopting without the drift report, keeping the patches, and waiting for more
+tags.
+
+### No semantic test gate on refreshes
+
+The proposed semantic test gate for refreshes is dropped. It would run unreleased
+upstream code in a job that holds a write token.
+
+### Current adoption
+
+BenchBox adopted benchbox-sqlglot 30.36.0.2 in BenchBox PR #4599 (merged). The
+failure of the earlier adoption attempt, PR #4573 (closed), was a timing race in
+a test, fixed in BenchBox PR #4602 (merged).
 
 ## Decision documents
 

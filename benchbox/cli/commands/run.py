@@ -97,7 +97,7 @@ from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
-from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec, require_official_datagen_backend
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
@@ -565,8 +565,6 @@ def _validate_initial_flags(s: types.SimpleNamespace) -> None:
         console.print("[bold blue]TPC Official Mode Benchmark Run[/bold blue]")
         console.print(f"[dim]{official_mode_disclaimer(benchmark)}[/dim]")
         console.print(f"Scale Factor: {s.scale} (TPC-allowed)")
-        if s.seed is not None:
-            console.print(f"Seed: {s.seed}")
         console.print()
 
 
@@ -608,7 +606,7 @@ def _validate_non_interactive(s: types.SimpleNamespace) -> None:
     phase_list = [p.strip() for p in s.phases.split(",") if p.strip()]
     is_data_only = phase_list == ["generate"] or (
         "generate" in phase_list
-        and not set(phase_list) & {"load", "statistics", "warmup", "power", "throughput", "maintenance"}
+        and not set(phase_list) & {"qualify", "load", "statistics", "warmup", "power", "throughput", "maintenance"}
     )
 
     missing_args = []
@@ -940,9 +938,16 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         return
     plan: ResolvedRunPlan = s.resolved_run_plan
     benchmark = normalize_benchmark_name(plan.benchmark) if plan.benchmark else None
-    if not (plan.platform_key and plan.benchmark):
-        return
+    resolved_backend = getattr(s, "resolved_datagen_backend", None)
+    datagen_backend = resolved_backend.backend if resolved_backend is not None else getattr(s, "datagen_backend", None)
     if not {"warmup", "power", "standard", "throughput", "maintenance"} & set(plan.phases):
+        try:
+            require_official_datagen_backend(benchmark, datagen_backend)
+        except ValueError as exc:
+            fatal(f"❌ {exc}")
+            s.ctx.exit(1)
+        return
+    if not (plan.platform_key and plan.benchmark):
         return
     try:
         require_full_spec(
@@ -953,6 +958,7 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
             streams=plan.concurrency,
             query_subset=plan.queries,
             refresh_functions=refresh_functions_enabled({"benchmark_options": s.parsed_benchmark_options or {}}),
+            datagen_backend=datagen_backend,
         )
     except ValueError as exc:
         fatal(f"❌ {exc}")
@@ -990,6 +996,7 @@ def _resolve_run_request(
         s.resolved_run_plan.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.resolved_run_plan.scale,
+        official=s.official,
     )
     _enforce_full_spec(s)
 
@@ -1119,7 +1126,6 @@ def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, obj
     return enforce_billable_acknowledgement(
         s.platform_key,
         deployment=getattr(s, "deployment_selector", None),
-        options=s.parsed_platform_options,
         flag=bool(getattr(s, "acknowledge_billable_platform", False)),
         non_interactive=bool(s.non_interactive),
     )
@@ -1740,7 +1746,7 @@ def _data_or_load_handle_result(
         "  benchbox run --platform duckdb --benchmark tpch\n"
         "  benchbox run --platform duckdb --benchmark tpch --queries Q1,Q6,Q17\n"
         "  benchbox run --dry-run ./preview --platform snowflake --benchmark tpch\n"
-        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100 --seed 42\n"
+        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100\n"
         "\n\b\nDeployment Targets:\n"
         "  benchbox run --platform clickhouse:local --benchmark tpch    # ClickHouse local mode via chDB\n"
         "  benchbox run --platform clickhouse:server --benchmark tpch   # ClickHouse server\n"
@@ -1779,7 +1785,10 @@ def _data_or_load_handle_result(
     "--phases",
     type=str,
     default="power",
-    help=f"Phases: {','.join(VALID_PHASES)}",
+    help=(
+        f"Phases: {','.join(VALID_PHASES)}. Official TPC-H and TPC-DS runs always run qualify; "
+        "add it elsewhere to check a separate scale factor 1 database against the specification answers"
+    ),
 )
 @click.option(
     "--queries",
@@ -1845,7 +1854,7 @@ def _data_or_load_handle_result(
 @click.option(
     "--official",
     is_flag=True,
-    help="TPC official mode: validates scale factors, requires seed for reproducibility; results are derived and do not comply with the TPC Specification",
+    help="TPC official mode: validates scale factors and derives the query seed from the load end time (--seed is refused); results are derived and do not comply with the TPC Specification",
 )
 @advanced_option(
     "--capture-plans",
@@ -1995,7 +2004,7 @@ def _data_or_load_handle_result(
     is_flag=True,
     default=False,
     hidden=True,
-    help="Deprecated alias for --execution-engine streaming on polars-df.",
+    help="Removed in 0.6.0; use --execution-engine streaming.",
 )
 @advanced_option(
     "--gateway",
@@ -2165,19 +2174,17 @@ def run(
     datagen_backend: str | None = None,
 ) -> None:
     from benchbox.cli.unavailable_benchmark import exit_if_benchmark_unavailable, exit_unavailable_benchmark
-    from benchbox.core.run_service import BenchmarkUnavailableError, apply_polars_streaming_flag, begin_run
+    from benchbox.core.removed_options import removed_polars_streaming_flag_message
+    from benchbox.core.run_service import BenchmarkUnavailableError, begin_run
 
+    if polars_streaming:
+        raise click.UsageError(removed_polars_streaming_flag_message())
     exit_if_benchmark_unavailable(benchmark)
 
     if publish:
         enforce_maintainer_label(publish_label)
 
     begin_run()
-    if polars_streaming:
-        try:
-            platform_option_pairs = apply_polars_streaming_flag(platform_option_pairs, execution_engine)
-        except ValueError as exc:
-            raise click.UsageError(str(exc)) from exc
     s = types.SimpleNamespace(
         ctx=ctx,
         platform=platform,
@@ -2231,7 +2238,6 @@ def run(
         client_region=client_region,
         client_cloud=client_cloud,
         no_link_probe=no_link_probe,
-        polars_streaming=polars_streaming,
         allow_greybeam_inline_load=allow_greybeam_inline_load,
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,

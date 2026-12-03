@@ -119,7 +119,7 @@ def refresh_run(monkeypatch):
     loaded: list[tuple[str, int]] = []
     connections: list[_RefreshConnection] = []
 
-    def generate_refresh_sets(scale_factor, first_set, count, output_dir, seed=None):
+    def generate_refresh_sets(scale_factor, first_set, count, output_dir, seed=None, *, backend=None):
         generated.append((scale_factor, first_set, count, output_dir))
         return {set_id: _refresh_set(set_id) for set_id in range(first_set, first_set + count)}
 

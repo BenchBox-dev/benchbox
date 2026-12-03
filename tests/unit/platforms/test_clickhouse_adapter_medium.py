@@ -26,7 +26,7 @@ class TestClickHouseAdapter:
         mock_client_class.return_value = mock_client
         mock_client.execute.return_value = [[1, "test"], [2, "test2"]]
 
-        adapter = ClickHouseAdapter(deployment_mode="server")
+        adapter = ClickHouseAdapter(_deployment_selector="server")
         connection = adapter.create_connection()
 
         result = adapter.execute_query(connection, "SELECT * FROM test", "q1")
@@ -170,4 +170,45 @@ class TestClickHouseWorkloadCoverage:
 
         assert result["status"] == "FAILED"
         assert result["error"]
+        assert result["error_type"] == "RuntimeError"
+
+    def test_execute_query_records_a_within_tolerance_count_as_skipped_so_the_bundle_exports(self):
+        from benchbox.core.expected_results.models import ValidationMode
+        from benchbox.core.results.query_execution import normalize_row_count_validation
+
+        adapter = self._adapter()
+        connection = Mock()
+        connection.execute.return_value = [(1,)] * 18233
+        validation_result = SimpleNamespace(
+            is_valid=True,
+            warning_message=None,
+            error_message=None,
+            expected_row_count=18314,
+            unvalidated=False,
+            validation_mode=ValidationMode.LOOSE,
+        )
+
+        with patch("benchbox.core.validation.query_validation.QueryValidator") as validator_cls:
+            validator_cls.return_value.validate_query_result.return_value = validation_result
+            result = adapter.execute_query(connection, "SELECT 1", "Q13", benchmark_type="tpch", scale_factor=1.0)
+
+        record = result["row_count_validation"]
+        assert record["status"] == "SKIPPED"
+        assert "18314" in record["warning"].replace(",", "")
+        assert normalize_row_count_validation(record, rows_returned=18233)["status"] == "SKIPPED"
+
+    def test_execute_query_error_message_capture_preserves_exception_text(self):
+        adapter = self._adapter()
+        connection = Mock()
+        driver_error = (
+            "ClickHouse local query failed: Code: 47. DB::Exception: "
+            "Unknown expression identifier `foo_invalid`. (UNKNOWN_IDENTIFIER)"
+        )
+        connection.execute.side_effect = RuntimeError(driver_error)
+
+        result = adapter.execute_query(connection, "SELECT foo_invalid", "Q_err")
+
+        assert result["status"] == "FAILED"
+        assert result["error"] == driver_error
+        assert "UNKNOWN_IDENTIFIER" in result["error"]
         assert result["error_type"] == "RuntimeError"

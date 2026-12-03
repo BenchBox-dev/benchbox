@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -23,51 +27,17 @@ def _load_parity_module():
     return mod
 
 
+def _mirrored_runtime_paths() -> list[str]:
+    spec = importlib.util.spec_from_file_location("corpus_drift_under_test", REPO_ROOT / "scripts/corpus_drift.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return [path for path in mod.CANARY_PATHSPECS if path.startswith(("benchbox/", "scripts/"))]
+
+
 def test_validator_parity_script_exists() -> None:
     assert SCRIPT.is_file(), "scripts/publication/validator_parity.py must exist (A2 w4)"
-
-
-def test_validator_parity_executable_and_parses_args() -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0
-    assert "--base-sha" in result.stdout
-    assert "--merge-sha" in result.stdout
-    assert "--head-sha" in result.stdout
-    assert "--corpus-changed-paths" in result.stdout
-
-
-def test_validator_parity_needs_base_and_merge_sha(tmp_path: Path) -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO_ROOT),
-        check=False,
-    )
-    assert result.returncode == 2
-    assert "BASE_SHA" in result.stderr or "MERGE_SHA" in result.stderr or "HEAD_SHA" in result.stderr
-
-
-def test_validator_parity_check_without_shas_is_not_ok() -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--check"],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO_ROOT),
-        check=False,
-        env={
-            k: v
-            for k, v in __import__("os").environ.items()
-            if k not in {"BASE_SHA", "MERGE_SHA", "HEAD_SHA", "PR_HEAD_SHA"}
-        },
-    )
-    assert result.returncode != 0
-    assert result.returncode == 2
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -78,13 +48,22 @@ def _git(repo: Path, *args: str) -> str:
 
 def _minimal_bundle_dict() -> dict:
     return {
-        "version": "2.1",
+        "version": "2.2",
         "run": {"id": "abc123", "timestamp": "2026-04-01T12:00:00", "total_duration_ms": 5000},
-        "benchmark": {"id": "tpch", "name": "TPC-H", "scale_factor": 0.01},
+        "benchmark": {"id": "tpch", "name": "TPC-H", "scale_factor": 1.0},
         "platform": {"name": "DuckDB", "version": "1.4.3"},
         "summary": {"validation": "passed", "queries": {"total": 22, "passed": 22, "failed": 0}},
         "phases": {"validation": {"status": "PASSED"}},
-        "queries": [{"id": f"Q{i}", "ms": 100 + i * 10, "status": "SUCCESS"} for i in range(1, 23)],
+        "queries": [
+            {
+                "id": f"Q{i}",
+                "ms": 100 + i * 10,
+                "status": "SUCCESS",
+                "rows": 1,
+                "row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1},
+            }
+            for i in range(1, 23)
+        ],
     }
 
 
@@ -144,7 +123,8 @@ SLIM_RUNTIME = [
     "benchbox/core/results/timing_fields.py",
     "benchbox/core/results/schema_policy.py",
     "benchbox/core/results/subscale_policy.py",
-    "benchbox/core/results/standard_scales.json",
+    "benchbox/core/results/corpus_rule.py",
+    "benchbox/core/results/corpus_rule_data.json",
 ]
 
 
@@ -178,7 +158,11 @@ def test_parity_executes_real_payloads_in_an_isolated_slim_checkout(tmp_path: Pa
         _git(repo, "commit", "-m", "invalid head payload")
         head = _git(repo, "rev-parse", "HEAD")
 
-    _copy_slim_runtime(repo)
+    runtime = _mirrored_runtime_paths()
+    for path in runtime:
+        destination = repo / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes((REPO_ROOT / path).read_bytes())
     if case == "missing_runtime":
         (repo / "benchbox/validation/bundle.py").unlink()
     result = subprocess.run(
@@ -227,7 +211,7 @@ def _offlist_bundle_dict(benchmark: str, compliance_class: str | None) -> dict:
         "benchmark": {"id": benchmark, "name": benchmark, "scale_factor": 2.0},
         "platform": {"name": "DuckDB", "version": "1.4.3"},
         "summary": {
-            "validation": "passed",
+            "validation": "no_reference",
             "queries": {"total": len(canonical), "passed": len(canonical), "failed": 0},
         },
         "phases": {"validation": {"status": "PASSED"}},
@@ -292,33 +276,66 @@ def test_missing_payload_at_requested_sha_fails_closed(tmp_path: Path, monkeypat
     assert "No bundles extracted" in message
 
 
-def test_validator_parity_corpus_missing_file_is_error(tmp_path: Path) -> None:
-    repo = REPO_ROOT
-    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(repo), capture_output=True, text=True, check=False)
-    if base.returncode != 0:
-        pytest.skip("no HEAD")
-    sha = base.stdout.strip()
-    missing = tmp_path / "missing.txt"
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "--base-sha",
-            sha,
-            "--merge-sha",
-            sha,
-            "--head-sha",
-            sha,
-            "--corpus-changed-paths",
-            str(missing),
-        ],
-        capture_output=True,
-        text=True,
-        cwd=str(repo),
-        check=False,
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", check=True
+    ).stdout.strip()
+
+
+def _collect_corpus_paths_step() -> str:
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/validate-submission.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["validate"]["steps"]
+    run = next(step["run"] for step in steps if step.get("name") == "Collect corpus changed paths")
+    return "\n".join(line for line in run.splitlines() if "validate_submission.py" not in line)
+
+
+def test_a_bundle_submission_passes_the_parity_corpus_check_with_the_paths_the_workflow_collects(
+    tmp_path: Path, monkeypatch
+) -> None:
+    skip_without_posix_shell()
+    repo = tmp_path / "published-results"
+    (repo / "results-data/corpus").mkdir(parents=True)
+    (repo / "results-data/bundles").mkdir(parents=True)
+    _git(repo.parent, "init", "-q", str(repo))
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "test")
+    (repo / "results-data/corpus/index.json").write_text("{}\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    base_sha = _git(repo, "rev-parse", "HEAD")
+    (repo / "results-data/bundles/tpch_sf1_duckdb_sql_20261202_000000_aaaaaaaa.json").write_text(
+        "{}\n", encoding="utf-8"
     )
-    assert result.returncode == 1
-    assert "CORPUS_CHANGED_PATHS_FILE missing" in result.stderr or "missing" in result.stderr.lower()
+    (repo / "results-data/corpus/index.json").write_text('{"bundles": 1}\n', encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "submission")
+    merge_sha = _git(repo, "rev-parse", "HEAD")
+    combined = tmp_path / "corpus_changed_paths.txt"
+    subtree = tmp_path / "corpus_subtree_paths.txt"
+
+    run_posix_shell(
+        _collect_corpus_paths_step(),
+        cwd=repo,
+        env={
+            **os.environ,
+            "BASE_SHA": base_sha,
+            "MERGE_SHA": merge_sha,
+            "CORPUS_CHANGED_PATHS_FILE": str(combined),
+            "CORPUS_SUBTREE_PATHS_FILE": str(subtree),
+        },
+        check=True,
+        capture_output=True,
+    )
+
+    assert combined.read_text(encoding="utf-8").split() == [
+        "results-data/bundles/tpch_sf1_duckdb_sql_20261202_000000_aaaaaaaa.json",
+        "results-data/corpus/index.json",
+    ]
+    assert subtree.read_text(encoding="utf-8").split() == ["results-data/corpus/index.json"]
+    parity = _load_parity_module()
+    monkeypatch.setattr(parity, "CHECKOUT_ROOT", repo)
+    assert parity._validate_corpus_changed_paths(subtree, base_sha, merge_sha) == 0
+    assert parity._validate_corpus_changed_paths(combined, base_sha, merge_sha) == 1
 
 
 def test_validator_parity_uses_three_dot_semantics() -> None:
@@ -381,3 +398,75 @@ def test_validate_submission_corpus_flag_exists() -> None:
 
     assert callable(_validate_corpus_changed_paths_file)
     assert _validate_corpus_changed_paths_file(None) is None
+
+
+def test_validator_parity_executable_and_parses_args() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "--base-sha" in result.stdout
+    assert "--merge-sha" in result.stdout
+    assert "--head-sha" in result.stdout
+    assert "--corpus-changed-paths" in result.stdout
+
+
+def test_validator_parity_needs_base_and_merge_sha(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "BASE_SHA" in result.stderr or "MERGE_SHA" in result.stderr or "HEAD_SHA" in result.stderr
+
+
+def test_validator_parity_check_without_shas_is_not_ok() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--check"],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+        check=False,
+        env={
+            k: v
+            for k, v in __import__("os").environ.items()
+            if k not in {"BASE_SHA", "MERGE_SHA", "HEAD_SHA", "PR_HEAD_SHA"}
+        },
+    )
+    assert result.returncode != 0
+    assert result.returncode == 2
+
+
+def test_validator_parity_corpus_missing_file_is_error(tmp_path: Path) -> None:
+    repo = REPO_ROOT
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(repo), capture_output=True, text=True, check=False)
+    if base.returncode != 0:
+        pytest.skip("no HEAD")
+    sha = base.stdout.strip()
+    missing = tmp_path / "missing.txt"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--base-sha",
+            sha,
+            "--merge-sha",
+            sha,
+            "--head-sha",
+            sha,
+            "--corpus-changed-paths",
+            str(missing),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=str(repo),
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "CORPUS_CHANGED_PATHS_FILE missing" in result.stderr or "missing" in result.stderr.lower()

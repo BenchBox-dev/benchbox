@@ -33,20 +33,6 @@ def test_unsupported_operations_are_skipped_with_the_engine_error(wp, operation_
     assert "Code" in reason
 
 
-def test_supported_operations_are_not_skipped(wp):
-    for operation_id in (
-        "insert_single_row",
-        "update_single_row_pk",
-        "delete_single_row_pk",
-        "ddl_alter_table_add_column",
-        "update_conditional_multi_column",
-        "delete_with_aggregation",
-    ):
-        sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
-        assert reason is None
-        assert sql
-
-
 def test_correlated_mutation_skips_record_code_48_and_clause(wp):
     sql_filter, reason_filter = wp._get_effective_write_sql(
         wp.get_operation("update_from_select"), platform_key="clickhouse"

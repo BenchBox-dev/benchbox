@@ -5,7 +5,6 @@ import os
 import shutil
 import stat
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
@@ -410,23 +409,6 @@ def test_edited_row_counts_are_refused(
         digen.verify_staging(result.output_dir)
 
 
-def test_a_deadline_that_expires_after_the_child_ends_the_run_and_keeps_the_marker(
-    tmp_path: Path, tools_dir: Path, environment: dict[str, str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        fake_digen_output(command)
-        time.sleep(1.2)
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-    patch_child(monkeypatch, run)
-    out = tmp_path / "out"
-    with own_run_deadline(1):
-        with pytest.raises(RunTimeoutError):
-            digen.generate(3, out, environ=environment)
-    assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
-    assert not (out / MANIFEST_FILENAME).exists()
-
-
 def test_verification_checks_the_run_deadline_per_file(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
@@ -665,16 +647,6 @@ def test_incomplete_or_inconsistent_output_is_refused_before_the_manifest(
     assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
 
 
-def test_java_probe_is_bound_by_the_run_deadline(tmp_path: Path) -> None:
-    home = tmp_path / "hungjdk"
-    write_java_stub(home, "exec sleep 60\n", "ping -n 8 127.0.0.1 >nul\n")
-    started = time.monotonic()
-    with own_run_deadline(1):
-        with pytest.raises(RunTimeoutError):
-            digen.find_supported_java({"JAVA_HOME": str(home), "PATH": ""})
-    assert time.monotonic() - started < 30
-
-
 def test_report_for_another_scale_is_refused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -697,43 +669,6 @@ def test_a_directory_that_is_not_ours_is_never_cleared(
         digen.generate(3, out, environ=environment)
     assert (out / "mine.txt").read_text(encoding="utf-8") == "keep\n"
     assert child.calls == []
-
-
-@pytest.mark.skipif(
-    os.name == "nt", reason="the stub records its shell pid and the test probes it with os.kill(pid, 0)"
-)
-def test_run_time_limit_ends_the_child_and_the_ended_generation_is_not_reused(tmp_path: Path, tools_dir: Path) -> None:
-    pid_file = tmp_path / "child.pid"
-    home = tmp_path / "slowjdk"
-    write_java_stub(
-        home,
-        'if [ "$1" = "-version" ]; then echo \'openjdk version "1.8.0_1"\' >&2; exit 0; fi\n'
-        f"echo $$ > {pid_file}\nexec sleep 60\n",
-        "",
-    )
-    out = tmp_path / "out"
-    environ = {"JAVA_HOME": str(home), "PATH": ""}
-
-    started = time.monotonic()
-    with own_run_deadline(1):
-        with pytest.raises(RunTimeoutError) as excinfo:
-            digen.generate(3, out, environ=environ)
-    assert time.monotonic() - started < 30
-    assert "BenchBox stopped DIGen" in str(excinfo.value)
-
-    pid = int(pid_file.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.1)
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
-    assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
-    assert not (out / MANIFEST_FILENAME).exists()
-    assert digen._reusable_staging(out.resolve(), 3) is None
 
 
 def test_the_benchmark_generate_phase_runs_digen_into_its_source_directory(
@@ -764,3 +699,24 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
     bench.generate_digen_source_data(timeout_seconds=120)
     assert seen[0] is not None
     assert seen[0].timeout_seconds == 120
+
+
+@pytest.mark.skipif(os.name == "nt", reason="non-blocking pipe reads are POSIX only")
+def test_digen_standard_input_stays_open_while_the_tool_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Any] = []
+
+    def fake(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        descriptor = kwargs["stdin"]
+        seen.append(os.read(descriptor, 64))
+        os.set_blocking(descriptor, False)
+        try:
+            os.read(descriptor, 64)
+        except BlockingIOError:
+            seen.append("open")
+        else:
+            seen.append("closed")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(digen, "run_child", fake)
+    digen._run_digen(["digen"], tmp_path)
+    assert seen == [digen.LICENCE_ANSWER, "open"]

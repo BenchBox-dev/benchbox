@@ -36,7 +36,8 @@ def test_capture_time_cpu_detection_records_measured_evidence(monkeypatch: pytes
     assert host["cpu_identity_provenance"] == "measured"
 
 
-def test_dataframe_and_sql_record_the_same_client_host_fields() -> None:
+def test_dataframe_and_sql_record_the_same_client_host_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.utils.environment.detect_cpu_info", lambda: ("Detected CPU", "Detected Vendor"))
 
     sql_host = _client_host(get_system_info().to_dict())
     dataframe_host = _client_host(_client_host_profile(None))

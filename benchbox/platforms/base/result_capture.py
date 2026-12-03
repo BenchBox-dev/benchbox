@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
+from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
     normalize_benchmark_id,
@@ -33,7 +34,6 @@ from benchbox.core.results.query_plan_models import (
     DEFAULT_RAW_OUTPUT_MAX_BYTES,
     DEFAULT_RAW_OUTPUT_POLICY,
 )
-from benchbox.core.results.query_status import within_tolerance_warning
 from benchbox.core.results.timer_scope import excluded_from_query_timer
 from benchbox.platforms.base.models import (
     MaintenanceOperation,
@@ -71,26 +71,6 @@ def materialized_result_validation(validator: MaterializedResultValidator) -> It
 
 def materialized_result_validation_active() -> bool:
     return _MATERIALIZED_RESULT_VALIDATOR.get() is not None
-
-
-def row_count_validation_record(validation_result: Any, actual_row_count: int) -> dict[str, Any]:
-    from benchbox.core.expected_results.models import ValidationMode
-
-    record: dict[str, Any] = {"expected": validation_result.expected_row_count, "actual": actual_row_count}
-    expected = validation_result.expected_row_count
-    if not validation_result.is_valid:
-        return {**record, "status": "FAILED", "error": validation_result.error_message}
-    if validation_result.unvalidated:
-        record["status"] = "UNVALIDATED"
-    elif validation_result.validation_mode == ValidationMode.SKIP:
-        record["status"] = "SKIPPED"
-    elif expected not in (None, actual_row_count):
-        return {**record, "status": "SKIPPED", "warning": within_tolerance_warning(actual_row_count, expected)}
-    else:
-        return {**record, "status": "PASSED"}
-    if validation_result.warning_message:
-        record["warning"] = validation_result.warning_message
-    return record
 
 
 def apply_materialized_result_validation(
@@ -1554,6 +1534,41 @@ class ResultCaptureMixin:
         log_fn = self.logger.warning if capture_failures else self.logger.info
         log_fn(summary_message)
 
+    def _power_result_fields(self, power_result: Any, execution_type: str, run_config: dict) -> dict[str, Any]:
+        refresh_functions = getattr(power_result, "refresh_functions", None)
+        fields: dict[str, Any] = {
+            "power_at_size": getattr(power_result, "power_at_size", 0.0) or 0.0,
+            "refresh_first_set": (
+                getattr(getattr(power_result, "config", None), "refresh_first_set", None)
+                if refresh_functions is not None
+                else None
+            ),
+            "refresh_functions": list(refresh_functions) if refresh_functions is not None else None,
+            "validation": None,
+            "query_count": getattr(power_result, "queries_executed", None),
+            "success": getattr(power_result, "success", None),
+            "timing": None,
+        }
+        validation_runs = getattr(power_result, "validation_runs", None)
+        if validation_runs:
+            fields["validation"] = {"runs": list(validation_runs)}
+        if execution_type == "combined":
+            rows = [row for row in getattr(power_result, "query_results", None) or [] if isinstance(row, dict)]
+            starts = [row.get("start_monotonic") for row in rows]
+            ends = [row.get("end_monotonic") for row in rows]
+            valid = (
+                bool(rows)
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (*starts, *ends))
+                and max(ends) > min(starts)
+            )
+            if valid or normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpcds":
+                fields["timing"] = (
+                    self._format_timestamp(getattr(power_result, "start_time", None)),
+                    self._format_timestamp(getattr(power_result, "end_time", None)),
+                    int((max(ends) - min(starts)) * 1000) if valid else 0,
+                )
+        return fields
+
     def _build_execution_phases(
         self,
         query_results,
@@ -1575,41 +1590,19 @@ class ResultCaptureMixin:
         eet = run_config.get("_effective_execution_type")
         execution_type = eet if eet is not None else run_config.get("test_execution_type", "standard")
 
-        power_at_size_value = 0.0
-        power_refresh_functions = None
-        power_refresh_first_set = None
-        power_validation = None
-        power_query_count = None
-        power_success = None
+        power_fields = {"power_at_size": 0.0, "refresh_first_set": None, "refresh_functions": None}
         power_timing = None
         if getattr(self, "_last_power_test_result", None) is not None:
-            last_power_result = self._last_power_test_result
-            power_at_size_value = getattr(last_power_result, "power_at_size", 0.0) or 0.0
-            refresh_functions = getattr(last_power_result, "refresh_functions", None)
-            power_refresh_functions = list(refresh_functions) if refresh_functions is not None else None
-            if refresh_functions is not None:
-                power_refresh_first_set = getattr(getattr(last_power_result, "config", None), "refresh_first_set", None)
-            validation_runs = getattr(last_power_result, "validation_runs", None)
-            if validation_runs:
-                power_validation = {"runs": list(validation_runs)}
-            power_query_count = getattr(last_power_result, "queries_executed", None)
-            power_success = getattr(last_power_result, "success", None)
-            if execution_type == "combined":
-                rows = [row for row in getattr(last_power_result, "query_results", None) or [] if isinstance(row, dict)]
-                starts = [row.get("start_monotonic") for row in rows]
-                ends = [row.get("end_monotonic") for row in rows]
-                valid = (
-                    bool(rows)
-                    and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (*starts, *ends))
-                    and max(ends) > min(starts)
-                )
-                if valid or normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpcds":
-                    power_timing = (
-                        self._format_timestamp(getattr(last_power_result, "start_time", None)),
-                        self._format_timestamp(getattr(last_power_result, "end_time", None)),
-                        int((max(ends) - min(starts)) * 1000) if valid else 0,
-                    )
+            power_fields = self._power_result_fields(self._last_power_test_result, execution_type, run_config)
+            power_timing = power_fields.pop("timing")
             self._last_power_test_result = None
+
+        second_power_rows = [row for row in query_results if row.get("test_type") == "power" and row.get("run") == 2]
+        run_one_executions = (
+            [execution for execution, row in zip(query_executions, query_results) if row.get("run") != 2]
+            if second_power_rows or getattr(self, "_second_power_test_result", None) is not None
+            else query_executions
+        )
 
         power_test_phase = None
         if execution_type not in {"throughput"}:
@@ -1626,14 +1619,9 @@ class ResultCaptureMixin:
                 start_time=start_time,
                 end_time=end_time,
                 duration_ms=duration_ms,
-                query_executions=query_executions,
+                query_executions=run_one_executions,
                 geometric_mean_time=avg_time,
-                power_at_size=power_at_size_value,
-                refresh_first_set=power_refresh_first_set,
-                refresh_functions=power_refresh_functions,
-                validation=power_validation,
-                query_count=power_query_count,
-                success=power_success,
+                **power_fields,
             )
 
         throughput_test_phase = None
@@ -1656,6 +1644,33 @@ class ResultCaptureMixin:
             maintenance_test_phase_2 = self._create_maintenance_phase(self._second_maintenance_test_result)
         self._second_maintenance_test_result = None
 
+        power_test_phase_2 = None
+        second_power_result = getattr(self, "_second_power_test_result", None)
+        if second_power_result is not None:
+            second_fields = self._power_result_fields(second_power_result, execution_type, run_config)
+            second_timing = second_fields.pop("timing")
+            second_times = [
+                row["execution_time_seconds"] for row in second_power_rows if row.get("status") == "SUCCESS"
+            ]
+            start_time, end_time, duration_ms = second_timing or (
+                _datetime.now().isoformat(),
+                _datetime.now().isoformat(),
+                int(sum(second_times) * 1000),
+            )
+            power_test_phase_2 = PowerTestPhase(
+                start_time=start_time,
+                end_time=end_time,
+                duration_ms=duration_ms,
+                query_executions=[
+                    execution
+                    for execution, row in zip(query_executions, query_results)
+                    if row.get("test_type") == "power" and row.get("run") == 2
+                ],
+                geometric_mean_time=sum(second_times) / max(len(second_times), 1),
+                **second_fields,
+            )
+        self._second_power_test_result = None
+
         execution_phases = ExecutionPhases(
             setup=setup_phase,
             power_test=power_test_phase,
@@ -1663,6 +1678,7 @@ class ResultCaptureMixin:
             maintenance_test=maintenance_test_phase,
             throughput_test_2=throughput_test_phase_2,
             maintenance_test_2=maintenance_test_phase_2,
+            power_test_2=power_test_phase_2,
         )
         return execution_phases, total_exec_time, power_test_phase, throughput_test_phase
 
@@ -1719,6 +1735,8 @@ class ResultCaptureMixin:
             "sorted_ingestion": self.get_sorted_ingestion_metadata(),
             "post_load_maintenance": self.get_post_load_maintenance_metadata(),
         }
+        if run_config.get("seed_source"):
+            execution_metadata["run_config"]["seed_source"] = run_config["seed_source"]
         from benchbox.core.results.builder import normalize_benchmark_id
 
         if normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpch":
