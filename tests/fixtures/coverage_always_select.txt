@@ -61,10 +61,12 @@ tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py
 tests/unit/core/test_platform_registry_behavioral.py
 tests/unit/core/test_query_catalog.py
+tests/unit/core/test_tpc_query_corpus_medium.py
 tests/unit/core/test_translation_source_dialects.py
 tests/unit/core/throughput/test_runner.py
 tests/unit/core/throughput/test_stream_numbering.py
 tests/unit/core/throughput/test_throughput_query_correctness.py
+tests/unit/core/tpcdi/test_digen_source_medium.py
 tests/unit/core/tpcds/test_dsqgen_template_staging.py
 tests/unit/core/tpcds/test_parameter_consumption_inventory.py
 tests/unit/core/tpcds/test_qualification_parameter_choices.py

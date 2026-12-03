@@ -27,6 +27,7 @@ _INVENTORIED_PER_TEST_EXCLUSIONS = frozenset(
         "tests/integration/test_plan_capture_combined_divergence.py::test_combined_power_then_throughput_same_public_id_different_sql@slow",
         "tests/integration/test_plan_capture_combined_divergence.py::test_real_combined_power_maintenance_checkpoint_captures_pre_mutation_plan@slow",
         "tests/integration/test_plan_capture_combined_divergence.py::test_real_tpch_power_capture_attaches_plans@slow",
+        "tests/integration/test_throughput_session_isolation.py::TestPostgreSQLIndependentConnectionIsolatesSessions@slow",
         "tests/integration/test_throughput_session_isolation.py::TestMySQLWireIndependentConnections::test_doris_streams_are_independent_sessions@slow",
         "tests/integration/test_throughput_session_isolation.py::TestMySQLWireIndependentConnections::test_singlestore_streams_are_independent_sessions@slow",
         "tests/integration/test_tpch_skew_duckdb.py::TestTPCHSkewDataGeneration@slow",
@@ -290,23 +291,44 @@ def test_starrocks_resource_heavy_smoke_stays_in_integration_smoke_lane():
     assert "platform_smoke" in _top_level_marker_names(path)
 
 
+_EXCLUSION_MARKERS = {"slow", "resource_heavy"}
+
+
+def _exclusion_markers_in(rel: str, text: str) -> set[str]:
+    found: set[str] = set()
+
+    def walk(nodes: list[ast.stmt], prefix: tuple[str, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                qualified = (*prefix, node.name)
+                markers = _decorator_marker_names(node)
+                if isinstance(node, ast.ClassDef):
+                    markers |= _pytestmark_assignment_names(node.body)
+                for marker in sorted(markers & _EXCLUSION_MARKERS):
+                    found.add(f"{rel}::{'::'.join(qualified)}@{marker}")
+                walk(node.body, qualified)
+
+    walk(ast.parse(text).body, ())
+    return found
+
+
 def _per_test_exclusion_decorators() -> set[str]:
     found: set[str] = set()
     for path, data in _get_module_cache().items():
-        if not data.top_level_markers & {"fast", "medium"}:
-            continue
-        rel = path.relative_to(_REPO_ROOT).as_posix()
-
-        def walk(nodes: list[ast.stmt], prefix: tuple[str, ...]) -> None:
-            for node in nodes:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    qualified = (*prefix, node.name)
-                    for marker in sorted(_decorator_marker_names(node) & {"slow", "resource_heavy"}):
-                        found.add(f"{rel}::{'::'.join(qualified)}@{marker}")
-                    walk(node.body, qualified)
-
-        walk(ast.parse(data.text).body, ())
+        if data.top_level_markers & {"fast", "medium"}:
+            found |= _exclusion_markers_in(path.relative_to(_REPO_ROOT).as_posix(), data.text)
     return found
+
+
+def test_class_body_pytestmark_slow_and_resource_heavy_are_caught():
+    text = (
+        "import pytest\n"
+        "class TestA:\n    pytestmark = pytest.mark.slow\n"
+        "class TestB:\n    pytestmark = [pytest.mark.unit, pytest.mark.resource_heavy]\n"
+        "class TestC:\n    pytestmark = pytest.mark.unit\n"
+    )
+
+    assert _exclusion_markers_in("m.py", text) == {"m.py::TestA@slow", "m.py::TestB@resource_heavy"}
 
 
 def test_no_new_per_test_slow_or_resource_heavy_decorators_in_fast_or_medium_modules():
