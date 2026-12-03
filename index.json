@@ -18704,7 +18704,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "37b21a1be0e0e8fbcdf783ec33551d4ccda16b02",
+      "integration_head": "c61a83e719b42e8d983620d713aabc1d3eb956b0",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -19552,6 +19552,20 @@
             "tpcdi-validator-admission-and-results-database-20261121"
           ],
           "seq": 10
+        },
+        {
+          "at": "2026-12-03T06:23:21Z",
+          "changed_files": [
+            "tests/unit/core/test_tpcdi_run_gate.py"
+          ],
+          "head": "c61a83e719b42e8d983620d713aabc1d3eb956b0",
+          "kind": "fix",
+          "op_id": "3783ecba002942088bc327169b08fe48",
+          "previous_head": "37b21a1be0e0e8fbcdf783ec33551d4ccda16b02",
+          "requires_acceptance": [
+            "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
+          ],
+          "seq": 11
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
