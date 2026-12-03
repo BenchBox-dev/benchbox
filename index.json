@@ -56406,8 +56406,8 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Extend usefulness guard to modified tests and wire audit_skip_xfail merge-base diff"
+      "status": "open",
+      "title": "Reject newly introduced usefulness violations in modified tests"
     },
     "test-usefulness-static-rule": {
       "claim": null,
