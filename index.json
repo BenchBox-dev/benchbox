@@ -30798,19 +30798,14 @@
       "title": "Site: rank spec-sequence results in their own cohort by filtering on power_sequence"
     },
     "crr-o6-site-methodology-official-mode": {
-      "claim": {
-        "expires_at": "2026-12-04T07:24:54Z",
-        "generation": "e9ec1a4d503842cd9d7505f72b287776",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-o1-official-power-after-load",
         "crr-o3-official-seed-from-load-end",
         "crr-o4-official-tpch-two-runs"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Site: amend methodology answers 2, 5 and 6 for official mode"
     },
     "crr-v0-reference-reader-and-generator": {
