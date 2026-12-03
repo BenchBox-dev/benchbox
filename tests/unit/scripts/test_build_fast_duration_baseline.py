@@ -473,7 +473,9 @@ def test_verify_threshold_and_mode_defaults() -> None:
     assert baseline.VERIFY_MODE == "block"
     assert baseline.VERIFY_RATIO_THRESHOLD == 0.30
     assert baseline.VERIFY_DELTA_SECONDS == 360.0
-    assert baseline.VERIFY_NEW_TEST_ALLOWANCE_SECONDS == 0.5
+    assert baseline.VERIFY_TEST_BLOCK_SECONDS == 3.0
+    assert baseline.VERIFY_TEST_WARN_SECONDS == 1.0
+    assert baseline.VERIFY_NET_BUDGET_SECONDS == 5.0
 
 
 def medium_payload(tests: dict[str, float], default: float = 1.0) -> dict[str, object]:
@@ -615,43 +617,6 @@ def write_ceiling(
     return path
 
 
-def test_projected_total_under_the_ceiling_passes() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, dict(base), ceiling_seconds=31.0)
-    assert report["verdict"] == "pass"
-    assert report["projected_sum_seconds"] == 30.0
-    assert report["ceiling_seconds"] == 31.0
-    assert report["over_ceiling"] is False
-
-
-def test_projected_total_over_the_ceiling_blocks_without_the_ratio_rule() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, dict(base), ceiling_seconds=29.0)
-    assert report["verdict"] == "would-block"
-    assert report["over_ceiling"] is True
-    assert report["ratio_rule_fired"] is False
-
-
-def test_shared_tests_use_baseline_values_not_the_pr_measurement() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, {"a": 1.0, "b": 2.0, "c": 5.0}, ceiling_seconds=34.0)
-    assert report["projected_sum_seconds"] == 35.0
-    assert report["verdict"] == "would-block"
-
-
-def test_removed_tests_do_not_count_toward_the_projection() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, {"a": 10.0}, ceiling_seconds=10.0)
-    assert report["projected_sum_seconds"] == 10.0
-    assert report["over_ceiling"] is False
-
-
-def test_no_ceiling_never_flags_over() -> None:
-    report = baseline.verify_durations({"a": 10.0}, {"a": 10.0})
-    assert report["over_ceiling"] is False
-    assert report["ceiling_seconds"] is None
-
-
 def test_read_ceiling_accepts_a_valid_file(tmp_path: Path) -> None:
     assert baseline.read_ceiling(write_ceiling(tmp_path / "c.json", 12, reference=0.4)) == (12.0, 0.4)
 
@@ -691,81 +656,91 @@ def test_read_ceiling_rejects_missing_and_unparseable_files(tmp_path: Path) -> N
         baseline.read_ceiling(bad)
 
 
-def verify_fixture(tmp_path: Path, seconds: float = 1.0) -> tuple[Path, Path]:
+def verify_fixture(tmp_path: Path, seconds: float = 1.0) -> tuple[Path, Path, Path, Path]:
     source = write_run(tmp_path, "source", cases=cases_for(10, seconds))
     entries = [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}]
     built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
     baseline_dir = tmp_path / "baseline"
     baseline.write_sharded_baseline(baseline_dir, built)
     pr_run = write_run(tmp_path, "pr", cases=cases_for(10, seconds))
-    return baseline_dir, pr_run
+    ids = [f"tests/test_sample.py::TestSample::{name}" for name, _ in cases_for(10, seconds)]
+    base_ids = tmp_path / "base-manifest.json"
+    head_ids = tmp_path / "head-ids.json"
+    base_ids.write_text(
+        json.dumps({"version": 1, "items": [{"id": nodeid, "markers": ["fast"]} for nodeid in ids]}), encoding="utf-8"
+    )
+    head_ids.write_text(json.dumps({"schema": 1, "collected": ids, "deselected": []}), encoding="utf-8")
+    return baseline_dir, pr_run, base_ids, head_ids
 
 
 def cases_for(count: int, seconds: float) -> tuple[tuple[str, float], ...]:
     return tuple((f"test_{index:04d}", seconds) for index in range(count))
 
 
-def test_verify_run_rejects_a_missing_or_invalid_ceiling(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.json")
+def write_open_ceiling(tmp_path: Path) -> Path:
+    path = tmp_path / "open-ceiling.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": 1.0e9,
+                "reference_calibration_best_seconds": 0.5,
+                "reason": "test ceiling",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_verify_run_rejects_missing_or_empty_id_lists(tmp_path: Path) -> None:
+    baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
+    ceiling = write_open_ceiling(tmp_path)
+    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.json", head_ids, ceiling)
     assert report["verdict"] == "rejected"
-    assert "ceiling" in str(report["reason"])
-    invalid = write_ceiling(tmp_path / "invalid.json", 0)
-    assert baseline.verify_run(baseline_dir, pr_run, invalid)["verdict"] == "rejected"
+    assert "ids" in str(report["reason"])
+    base_ids.write_text('{"version": 1, "items": []}', encoding="utf-8")
+    assert baseline.verify_run(baseline_dir, pr_run, base_ids, head_ids, ceiling)["verdict"] == "rejected"
 
 
-def test_verify_cli_blocks_on_a_missing_ceiling(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    status = baseline.main(
-        [
-            "verify",
-            "--baseline",
-            str(baseline_dir),
-            "--run-dir",
-            str(pr_run),
-            "--ceiling",
-            str(tmp_path / "absent.json"),
-            "--mode",
-            "block",
-        ]
-    )
-    assert status == 1
+def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_dir, pr_run, _base_ids, head_ids = verify_fixture(tmp_path)
+    args = [
+        "verify",
+        "--baseline",
+        str(baseline_dir),
+        "--run-dir",
+        str(pr_run),
+        "--ceiling",
+        str(write_open_ceiling(tmp_path)),
+        "--base-manifest",
+        str(tmp_path / "absent.json"),
+        "--head-ids",
+        str(head_ids),
+    ]
+    assert baseline.main([*args, "--mode", "block"]) == 1
     assert "::error" in capsys.readouterr().out
+    assert baseline.main([*args, "--mode", "report"]) == 0
 
 
-def test_verify_cli_names_the_ceiling_rule_when_it_fires(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    ceiling = write_ceiling(tmp_path / "ceiling.json", 5.0)
-    report_path = tmp_path / "verdict.json"
-    status = baseline.main(
-        [
-            "verify",
-            "--baseline",
-            str(baseline_dir),
-            "--run-dir",
-            str(pr_run),
-            "--ceiling",
-            str(ceiling),
-            "--report-out",
-            str(report_path),
-            "--mode",
-            "block",
-        ]
-    )
-    out = capsys.readouterr().out
-    assert status == 1
-    assert "::error title=verify-fast-duration::" in out
-    assert "ceiling" in out.split("::error", 1)[1]
-    assert "summed ratio" not in out
-    assert json.loads(report_path.read_text(encoding="utf-8"))["over_ceiling"] is True
-    assert "Projected fast-tier total" in out
-
-
-def test_verify_cli_passes_under_the_ceiling(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    ceiling = write_ceiling(tmp_path / "ceiling.json", 1000.0)
-    args = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(pr_run), "--ceiling", str(ceiling)]
-    assert baseline.main([*args, "--mode", "block"]) == 0
+def test_verify_cli_requires_a_ceiling(tmp_path: Path) -> None:
+    baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
+    with pytest.raises(SystemExit):
+        baseline.main(
+            [
+                "verify",
+                "--baseline",
+                str(baseline_dir),
+                "--run-dir",
+                str(pr_run),
+                "--base-manifest",
+                str(base_ids),
+                "--head-ids",
+                str(head_ids),
+            ]
+        )
 
 
 def ceiling_check_args(tmp_path: Path, ceiling_seconds: float, *extra: str, best_seconds: float = 0.5) -> list[str]:
@@ -810,13 +785,6 @@ def test_ceiling_check_exits_three_over_the_ceiling(tmp_path: Path) -> None:
 
 def test_ceiling_holds_when_a_refresh_picks_a_faster_reference_runner(tmp_path: Path) -> None:
     assert baseline.main(ceiling_check_args(tmp_path, 17.0, best_seconds=0.25)) == 3
-
-
-def test_verify_scales_the_ceiling_to_the_committed_baseline_reference(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    assert baseline.verify_run(baseline_dir, pr_run, write_ceiling(tmp_path / "a.json", 11.0))["verdict"] == "pass"
-    slower_reference = write_ceiling(tmp_path / "b.json", 11.0, reference=1.0)
-    assert baseline.verify_run(baseline_dir, pr_run, slower_reference)["verdict"] == "would-block"
 
 
 def test_ceiling_check_exits_one_on_an_invalid_ceiling(tmp_path: Path) -> None:

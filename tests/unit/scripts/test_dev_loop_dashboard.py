@@ -30,6 +30,7 @@ def _load():
 
 
 dash = _load()
+CEILING = dash.check_make_targets.TARGET_CEILING
 
 
 def _stamp(base: datetime, **delta: float) -> str:
@@ -537,7 +538,7 @@ def test_collect_and_render_report_end_to_end(monkeypatch):
     report = dash.render_report(dashboard)
     assert "| T1 fast tier job p95 (incl. setup) | <= 7 min | 5.0 min (n=1) | met | 1,108 s / 1,458 s" in report
     assert "| T2 PR required-check time-to-green p95 | <= 15 min | 8.0 min (n=1) | met | not recorded |" in report
-    assert "| Public Make targets | <= 191 (ceiling) | 88 | met | 211 targets (same method) |" in report
+    assert f"| Public Make targets | <= {CEILING} (ceiling) | 88 | met | 211 targets (same method) |" in report
     assert "| Red trunk incidents | 0 | 1 (1 red of 1 runs) | missed | 0 incidents |" in report
     assert "| Workflow files | no numeric target | 21 | reported | 46 files |" in report
     assert "## Nightly trunk UAT" in report
@@ -622,14 +623,17 @@ def test_report_with_no_data_says_so():
     assert "| Red trunk incidents | 0 | 0 (0 red of 0 runs) | no data | not recorded |" in report
     assert "No release tags were pushed in the window." in report
     assert "No trunk UAT runs in the window." in report
-    assert "| Public Make targets | <= 191 (ceiling) | 190 | met | 211 targets (same method) |" in report
+    assert f"| Public Make targets | <= {CEILING} (ceiling) | 190 | met | 211 targets (same method) |" in report
 
 
-@pytest.mark.parametrize(("count", "verdict"), [(190, "met"), (191, "met"), (192, "missed")])
-def test_make_targets_are_judged_against_the_191_ceiling(count: int, verdict: str) -> None:
+@pytest.mark.parametrize(("offset", "verdict"), [(-1, "met"), (0, "met"), (1, "missed")])
+def test_make_targets_are_judged_against_the_ceiling(offset: int, verdict: str) -> None:
+    count = CEILING + offset
     dashboard = dataclasses.replace(_empty_dashboard(dash.Window(T0, T0 + timedelta(days=1)), REPO), make_targets=count)
     report = dash.render_report(dashboard)
-    assert f"| Public Make targets | <= 191 (ceiling) | {count} | {verdict} | 211 targets (same method) |" in report
+    assert (
+        f"| Public Make targets | <= {CEILING} (ceiling) | {count} | {verdict} | 211 targets (same method) |" in report
+    )
 
 
 class _FakeResponse:

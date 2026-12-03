@@ -46,30 +46,27 @@ These settings outlive any one machine. Redo them only if they are lost.
   job holds no OIDC token. Revoke or rotate the client in the Tailscale admin
   console, Settings, OAuth clients.
 - **Tailscale auth key for cloud builders:** a reusable, ephemeral,
-  pre-approved key that tags nodes `tag:oracle-cloud`. It is the `TS_AUTHKEY`
+  pre-approved key that tags nodes `tag:review-ci`. It is the `TS_AUTHKEY`
   variable of the cloud builder environments. Cloud sessions join in
   userspace-networking mode with in-memory state, so each session is one
   ephemeral node that disappears when the session ends.
-- **Tailnet policy:** `tag:review-ci` and `tag:oracle-cloud` have `tagOwners`
-  entries. The policy uses `grants`, not the older `acls` and host-alias
-  form. The default allow-all grant's source is `autogroup:member`, so tagged
-  nodes match nothing else. One grant per tag lets it reach only the gateway
-  host on `tcp:4000`, and a `tests` block pins both results. The relevant
-  parts of the policy file, for example:
+- **Tailnet policy:** `tag:review-ci` has a `tagOwners` entry; the review job
+  and the cloud builder sessions both join with it. The policy uses `grants`,
+  not the older `acls` and host-alias form. The default allow-all grant's
+  source is `autogroup:member`, so tagged nodes match nothing else. One grant
+  lets the tag reach only the gateway host on `tcp:4000`, and a `tests` block
+  pins the result. The relevant parts of the policy file, for example:
 
   ```json
   {
     "tagOwners": {
-      "tag:review-ci": ["autogroup:admin"],
-      "tag:oracle-cloud": ["autogroup:admin"]
+      "tag:review-ci": ["autogroup:admin"]
     },
     "grants": [
       { "src": ["autogroup:member"], "dst": ["*"], "ip": ["*"] },
-      { "src": ["tag:review-ci"], "dst": ["<tailnet IPv4 of the host>"], "ip": ["tcp:4000"] },
-      { "src": ["tag:oracle-cloud"], "dst": ["<tailnet IPv4 of the host>"], "ip": ["tcp:4000"] }
+      { "src": ["tag:review-ci"], "dst": ["<tailnet IPv4 of the host>"], "ip": ["tcp:4000"] }
     ],
     "tests": [
-      { "src": "tag:oracle-cloud", "accept": ["<tailnet IPv4 of the host>:4000"], "deny": ["<tailnet IPv4 of the host>:22"] },
       { "src": "tag:review-ci", "accept": ["<tailnet IPv4 of the host>:4000"], "deny": ["<tailnet IPv4 of the host>:22"] }
     ]
   }
@@ -360,8 +357,8 @@ quota setting, so every client draws on the same pinned broker accounts and a
 leaked `review-local` or `review-cloud` token can spend the quota that
 `review-ci` depends on. Limiting a client's `models` would only stop it doing
 its job, so all clients stay identical and `check` fails if they differ. The
-controls are the tailnet policy (only `tag:review-ci` and `tag:oracle-cloud`
-nodes and the owner's devices reach the gateway), per-client tokens, and fast
+controls are the tailnet policy (only `tag:review-ci` nodes and the owner's
+devices reach the gateway), per-client tokens, and fast
 revocation, which needs neither the broker nor a rebuild of the other clients.
 Watch the providers' own usage pages for unexpected spend. No proxy is built
 in front of the gateway to add limits.
@@ -419,10 +416,10 @@ three values by name only: `REVIEW_CLOUD_GATEWAY_TOKEN` (the contents of
   working within 10 seconds; `review-ci` and `review-local` keep working.
 - **Revoke cloud access:** `_project/scripts/review_gateway_host.sh revoke
   review-cloud`. To stop sessions from joining the tailnet at all, also
-  revoke the `tag:oracle-cloud` auth key (below).
+  revoke the `tag:review-ci` auth key (below).
 - **Rotate or revoke the Tailscale credential:** in the Tailscale admin
   console, Settings, Keys, revoke the auth key behind `TS_AUTHKEY`, generate a
-  new reusable, ephemeral, pre-approved key tagged `tag:oracle-cloud`, and set
+  new reusable, ephemeral, pre-approved key tagged `tag:review-ci`, and set
   it as `TS_AUTHKEY` in each cloud environment. Revoking it does not affect
   the OAuth client used by `review-ci`, nor the gateway tokens. Nodes
   already joined stay until their session ends; remove them in the Machines

@@ -55,3 +55,46 @@ def test_loading_the_plugin_does_not_import_benchbox() -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_plugin_writes_collected_and_deselected_ids_once(tmp_path: Path, workers: int) -> None:
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "test_sample.py").write_text(
+        "import pytest\n\n"
+        "@pytest.mark.fast\ndef test_a():\n    pass\n\n"
+        "@pytest.mark.fast\n@pytest.mark.slow\ndef test_b():\n    pass\n\n"
+        "def test_c():\n    pass\n\n"
+        "@pytest.mark.fast\n@pytest.mark.parametrize('x', [1, 2])\ndef test_d(x):\n    pass\n",
+        encoding="utf-8",
+    )
+    head_ids = tmp_path / "out" / "head-ids.json"
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(suite),
+        "-m",
+        "fast and not slow",
+        "-p",
+        "scripts.fast_tier_calibration",
+        "--head-ids",
+        str(head_ids),
+        "-n",
+        str(workers),
+        "-q",
+        "--rootdir",
+        str(suite),
+        "-c",
+        os.devnull,
+    ]
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+
+    result = subprocess.run(command, cwd=suite, env=env, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(head_ids.read_text(encoding="utf-8"))
+    assert payload["collected"] == ["test_sample.py::test_a", "test_sample.py::test_d[1]", "test_sample.py::test_d[2]"]
+    assert payload["deselected"] == ["test_sample.py::test_b", "test_sample.py::test_c"]
+    assert not list(head_ids.parent.glob("*.tmp"))

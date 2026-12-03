@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import random
+from decimal import ROUND_HALF_UP, Decimal
+
+import pytest
+
+from benchbox.utils.dialect_utils import apply_rewrite
+from tests.unit.utils.test_exact_decimal_quotients import QUOTIENT_SQL, _quotients
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+CENT = Decimal("0.01")
+
+
+def _expected(x: Decimal | None, y: Decimal | None) -> Decimal | None:
+    if x is None or y is None or y == 0:
+        return None
+    quotient = x / y
+    return abs(quotient).quantize(CENT, rounding=ROUND_HALF_UP).copy_sign(quotient)
+
+
+def test_exact_decimal_quotients_matches_decimal_half_up_on_random_pairs():
+    generator = random.Random(20260326)
+    pairs = []
+    for _ in range(10_000):
+        x = Decimal(generator.randint(-99_999_999, 99_999_999)).scaleb(-2)
+        y = Decimal(generator.randint(-9_999_999_999, 9_999_999_999)).scaleb(-2)
+        if generator.random() < 0.3:
+            x = Decimal(generator.randint(-99_999, 99_999)).scaleb(-2)
+            y = Decimal(generator.randint(-999, 999)).scaleb(-2)
+        pairs.append((x.quantize(CENT), y.quantize(CENT)))
+    rewritten = apply_rewrite("exact_decimal_quotients", QUOTIENT_SQL, "duckdb")
+    actual = _quotients(rewritten, pairs)
+    mismatches = [(pair, got) for pair, got in zip(pairs, actual) if got != _expected(*pair)]
+    assert mismatches == []
