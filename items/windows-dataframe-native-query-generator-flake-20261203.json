@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The root cause is recorded with the log line from job 143267459123 and a reproduction (or an explanation of why it cannot be reproduced, with the evidence gathered).",
+    "A fix lands through the normal flow, and the test passes in the Windows job of that PR and of the next 5 develop CI runs (run ids recorded)."
+  ],
+  "context": "Reported by the SqliteTimeGuard agent (2026-12-02); rerun with make pr-rerun passed.",
+  "description": "## Problem\nOn PR #4600 (SQLite guard), CI run 46824671908 attempt 1 failed job `windows-tests (windows-latest, py3.12)` (job 143267459123), and `core` with it, in `tests/unit/utils/test_native_query_generation.py::test_dataframe_load_only_and_failed_load_never_construct_native_query_generator` (defined at line 430 on develop) with `AttributeError: ... benchmark_mixin`. The PR touched no dataframe code; attempt 2 passed. Not investigated. An AttributeError on a module attribute under xdist on Windows suggests import-order or monkeypatch leakage between tests rather than product code.\n\n## Change\nRead the failed job's log, find the attribute access and what sets it; reproduce under the CI conditions (Windows if available, otherwise the same xdist ordering via `-p no:randomly` and the failing worker's test list); fix the test isolation or the product import, whichever is the cause. Check the tracker for other Windows flakes in the same module first and consolidate.\n\n## Decision gates\n- If the cause is in product code (a lazy import that can fail at runtime), report it before fixing; it is a defect, not a flake.\n- Do not mark the test flaky or add retries as the fix.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T17:51:29Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "0e7c9f4e58bd4eb3ae068f22014ffc64",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
