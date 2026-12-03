@@ -54482,6 +54482,13 @@
       "status": "open",
       "title": "Adopt benchbox-sqlglot 30.36.0.3 (SQLite generator restructure, output unchanged)"
     },
+    "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "make sqlglot-adopt-wheel cannot run locally without a QuestDB DSN"
+    },
     "sqlglot-adoption-blocked-by-golden-corpus-change-20261117": {
       "claim": null,
       "needs": [],

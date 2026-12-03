@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner's choice is recorded.",
+    "On a machine without BENCHBOX_QUESTDB_DSN, the documented manual adoption command either completes with an explicit printed note that the QuestDB check was not run locally, or tells the user exactly how to provide QuestDB; CI still runs the check (shown on a PR).",
+    "The SQLGlot delivery doc describes the manual adoption route."
+  ],
+  "context": "From the AdoptSqlglot3036 report (2026-12-02).",
+  "description": "## Problem\nOn 2026-12-02 `make sqlglot-adopt-wheel` failed locally at its QuestDB retirement check because `BENCHBOX_QUESTDB_DSN` was not set, so the documented manual adoption command could not run; the agent instead copied the five files from the delivery's own PR (#4595), whose CI ran that check against QuestDB. A maintainer doing a manual adoption (as #4599 had to) has no documented way to satisfy or skip the check.\n\n## Change\nRead the check and decide with the owner (choice dialog) between: document the prerequisite and a one-command way to start QuestDB locally under `make heavy-run`; make the check report 'not run locally, enforced in CI' with an explicit opt-out variable; or have the manual route reuse the delivery's verified files (as #4599 did) as a documented command. Implement the choice.\n\n## Decision gates\n- The check must still run in CI on every adoption PR; any local opt-out must be explicit and printed, never silent.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T17:51:32Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "8d6f35f3c2304be18e51996669fa7dff",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
