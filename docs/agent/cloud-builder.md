@@ -55,6 +55,12 @@ shallow, which also completes the session branch's history. If that fetch fails,
 bootstrap warns, records `history=shallow` in its marker, and continues; tests
 that read older commits then fail.
 
+Sessions run as root, which ignores file permission bits, so tests that need
+`chmod` to deny access skip there. Such a skip is expected and is not a gap in
+the builder's verification; hosted CI still runs those tests. Tests that read
+the session's ambient state (its `HTTPS_PROXY`, the bootstrap's virtual
+environments, the host's free disk) are test bugs to fix, not sandbox limits.
+
 ## Review gateway access
 
 When `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are
@@ -132,9 +138,11 @@ HTTPS_PROXY=http://127.0.0.1:1055 "$(cat "$(git rev-parse --git-dir)/benchbox-cl
 ```
 
 `make cloud-gateway` repeats the setup idempotently: a live daemon and a
-verified install are reused, never duplicated. Run it when a later session step
-finds the proxy gone. `make cloud-gateway ACTION=stop` stops the daemon and
-`ACTION=status` prints the recorded state.
+verified install are reused, never duplicated. A restarted or resumed session
+loses the daemon, but the marker can still read `gateway=reachable`, so check
+that the proxy port answers rather than trusting the marker, and run
+`make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
+the daemon and `ACTION=status` prints the recorded state.
 
 Codex Cloud is not yet enabled for the gateway: the same variables are set on
 its environments, but the path has not been tested there and the owner has
@@ -330,3 +338,10 @@ revision transaction with `make pr-landing-start` and
 `make pr-landing-withdraw` before handing a finding or CI failure back to the
 builder. Fetch its revised branch into the close-out worktree before
 `make pr-landing-ready`.
+
+The ruleset requires every review conversation to be resolved, outdated ones
+included, and the builder never resolves threads. So once the revised head's
+review shows a finding fixed, the closer resolves that finding's thread before
+arming. A thread that carries a `Dispute:` reply stays unresolved until the
+reviewer re-judges it, because a resolved thread's dispute is ignored (see
+`docs/agent/pr-review-evidence.md`).

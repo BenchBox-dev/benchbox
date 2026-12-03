@@ -32,7 +32,6 @@ pytestmark = [
 
 RUN_ARGS = ["--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
 OFFICIAL_ARGS = ["tpch", "--platform", "duckdb", "--scale", "1", "--phases", "power,throughput", "--streams", "2"]
-OFFICIAL_ARGS += ["--seed", "42"]
 DATAGEN_ARGS = ["--benchmark", "tpch", "--scale", "0.01"]
 
 HARD_STOP_SCRIPT = """

@@ -32,6 +32,7 @@ COMPACT_V2_QUERY_FIELDS = frozenset(
         "iter",
         "stream",
         "run_type",
+        "run",
         "test_type",
         "status",
         "digest",
@@ -180,6 +181,7 @@ LEGACY_QUERY_FIELDS = frozenset(
         "position",
         "run_type",
         "runType",
+        "run",
         "is_warmup",
         "error_message",
         "error",
@@ -512,6 +514,14 @@ def normalize_status(raw_status: Any) -> str:
     return status
 
 
+def normalize_run(raw_value: Any) -> int | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, bool) or raw_value not in (1, 2):
+        raise QueryExecutionContractError(f"run must be 1 or 2, got {raw_value!r}")
+    return int(raw_value)
+
+
 def normalize_stream_id(raw_value: Any) -> str | int | None:
     if raw_value is None:
         return None
@@ -540,6 +550,7 @@ def validate_query_execution(execution: QueryExecution) -> QueryExecution:
         error_message=execution.error_message,
         iteration=execution.iteration,
         run_type=execution.run_type,
+        run=execution.run,
         row_count_validation=execution.row_count_validation,
         cost=execution.cost,
         query_plan=execution.query_plan,
@@ -595,6 +606,7 @@ def legacy_query_execution_mapping(value: Any) -> Mapping[str, Any]:
         "execution_order",
         "run_type",
         "runType",
+        "run",
         "is_warmup",
         "error_message",
         "error",
@@ -722,6 +734,7 @@ def query_execution_from_legacy_dict(
         error_message=error_message,
         iteration=iteration,
         run_type=run_type,
+        run=normalize_run(source.get("run")),
         row_count_validation=source.get("row_count_validation"),
         cost=source.get("cost"),
         query_plan=source["query_plan"] if source.get("query_plan") is not None else source.get("query_plan_raw"),
@@ -766,6 +779,7 @@ def query_execution_to_legacy_dict(
         "iteration",
         "stream_id",
         "run_type",
+        "run",
         "execution_order",
         "resource_usage",
         "error_type",
@@ -821,6 +835,8 @@ def query_execution_to_compact_v2(execution: QueryExecution) -> dict[str, Any]:
         result["stream"] = execution.stream_id
     if execution.run_type is not None:
         result["run_type"] = execution.run_type
+    if execution.run == 2:
+        result["run"] = execution.run
     if execution.test_type is not None:
         result["test_type"] = execution.test_type
     result["status"] = execution.status
@@ -856,6 +872,7 @@ __all__ = [
     "normalize_non_negative_integer",
     "normalize_platform_timing",
     "normalize_row_count_validation",
+    "normalize_run",
     "normalize_status",
     "normalize_stream_id",
     "query_duration_ms_from_legacy",

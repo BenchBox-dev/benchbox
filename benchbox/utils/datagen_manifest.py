@@ -296,7 +296,7 @@ class DataGenerationManifest:
                             and not byte_identical
                         )
                         or has_parquet_metadata
-                        or get_benchmark_datagen_version(self._benchmark) > 1
+                        or get_benchmark_datagen_version(self._benchmark, self._generator_backend) > 1
                     )
                     if has_distinct_identity and "data_generation_identity_hash" not in self._extra_metadata:
                         datagen_stamp["data_generation_identity_hash"] = compute_datagen_identity_hash(
@@ -317,7 +317,7 @@ class DataGenerationManifest:
                         self._generator_backend is not None
                         and self._generator_backend != "legacy"
                         and not source_byte_identical
-                    ) or get_benchmark_datagen_version(self._benchmark) > 1
+                    ) or get_benchmark_datagen_version(self._benchmark, self._generator_backend) > 1
                     if has_distinct_source_identity and "data_generation_identity_hash" not in self._extra_metadata:
                         datagen_stamp["data_generation_identity_hash"] = compute_datagen_identity_hash(
                             self._benchmark,

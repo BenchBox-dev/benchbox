@@ -1223,3 +1223,242 @@ def test_head_ids_read_the_collected_list_and_ignore_the_deselected_one(tmp_path
     path.write_text("{}", encoding="utf-8")
     with pytest.raises(baseline.BaselineError):
         baseline.read_head_fast_ids(path)
+
+
+def module_ids(modules: int, per_module: int, seconds: float) -> dict[str, float]:
+    return {
+        f"tests/test_mod_{module:02d}.py::test_{index:03d}": seconds
+        for module in range(modules)
+        for index in range(per_module)
+    }
+
+
+def test_conftest_change_slowing_every_shared_test_ten_percent_is_charged_about_ten_percent_of_the_tier() -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = {nodeid: seconds * 1.1 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed, touched_paths=["tests/unit/conftest.py"])
+
+    assert report["shared_growth_available"] is True
+    assert report["shared_growth_global_trigger"] is True
+    assert report["shared_growth_seconds"] == pytest.approx(0.1 * sum(base.values()))
+    assert report["shared_growth_would_block"] is True
+
+
+@pytest.mark.parametrize("trigger", ["pyproject.toml", "pytest.ini", "uv.lock"])
+def test_pytest_settings_and_lockfile_changes_charge_all_shared_tests(trigger: str) -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = {nodeid: seconds * 1.1 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed, touched_paths=[trigger])
+
+    assert report["shared_growth_global_trigger"] is True
+    assert report["shared_growth_seconds"] == pytest.approx(80.0)
+
+
+def test_runner_slowdown_without_code_change_is_charged_about_zero(tmp_path: Path) -> None:
+    base = module_ids(20, 10, 4.0)
+    baseline_dir = tmp_path / "baseline"
+    source = write_run(tmp_path, "source", {}, best_seconds=0.5)
+    (source / "junit.xml").write_text(
+        '<testsuite name="fast">\n'
+        + "\n".join(
+            f'<testcase classname="x" file="{nodeid.partition("::")[0]}" name="{nodeid.partition("::")[2]}" '
+            f'time="{seconds}" />'
+            for nodeid, seconds in base.items()
+        )
+        + "\n</testsuite>\n",
+        encoding="utf-8",
+    )
+    built, _rejected = baseline.build_baseline(
+        [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}], GENERATED_AT
+    )
+    baseline.write_sharded_baseline(baseline_dir, built)
+    slow = write_run(tmp_path, "slow", {}, best_seconds=0.65)
+    (slow / "junit.xml").write_text(
+        '<testsuite name="fast">\n'
+        + "\n".join(
+            f'<testcase classname="x" file="{nodeid.partition("::")[0]}" name="{nodeid.partition("::")[2]}" '
+            f'time="{seconds * 1.3}" />'
+            for nodeid, seconds in base.items()
+        )
+        + "\n</testsuite>\n",
+        encoding="utf-8",
+    )
+    decision = tmp_path / "decision.json"
+    decision.write_text(json.dumps({"changed_paths": ["tests/conftest.py"]}), encoding="utf-8")
+    base_path, head_path = id_paths(slow, base=set(base), head=set(base))
+
+    report = baseline.verify_run(baseline_dir, slow, base_path, head_path, ceiling_file(slow), decision)
+
+    assert report["shared_growth_seconds"] == pytest.approx(0.0, abs=1.0)
+    assert report["shared_growth_would_block"] is False
+
+
+def test_untouched_module_slowdown_is_not_charged() -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = {
+        nodeid: seconds * 1.5 if nodeid.startswith("tests/test_mod_07.py") else seconds
+        for nodeid, seconds in base.items()
+    }
+
+    report = check(base, slowed, touched_paths=["tests/test_mod_00.py"])
+
+    assert report["shared_growth_seconds"] == 0.0
+    assert report["shared_growth_module_count"] == 0
+
+
+def test_touched_module_slowdown_is_charged_after_control_normalization() -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = {
+        nodeid: seconds * 1.05 * (1.5 if nodeid.startswith("tests/test_mod_03.py") else 1.0)
+        for nodeid, seconds in base.items()
+    }
+
+    report = check(base, slowed, touched_paths=["tests/test_mod_03.py"])
+
+    assert report["shared_growth_divisor"] == pytest.approx(1.05)
+    assert report["shared_growth_seconds"] == pytest.approx(20.0)
+    assert report["shared_growth_modules"] == [{"module": "tests/test_mod_03.py", "seconds": pytest.approx(20.0)}]
+
+
+def test_module_growth_under_the_floor_is_not_charged() -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = dict(base)
+    slowed["tests/test_mod_03.py::test_000"] = 4.2
+
+    report = check(base, slowed, touched_paths=["tests/test_mod_03.py"])
+
+    assert report["shared_growth_seconds"] == 0.0
+
+
+def test_shared_growth_is_unavailable_without_the_path_decision() -> None:
+    base = module_ids(20, 10, 4.0)
+
+    report = check(base, {nodeid: seconds * 1.1 for nodeid, seconds in base.items()})
+
+    assert report["shared_growth_available"] is False
+    assert report["shared_growth_seconds"] == 0.0
+    assert report["ratio_divisor"] == 1.0
+
+
+def test_tight_ratio_rule_would_block_without_changing_the_verdict() -> None:
+    base = module_ids(100, 10, 4.0)
+    slowed = {nodeid: seconds * 1.12 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed)
+
+    assert report["verdict"] == "pass"
+    assert report["tight_ratio_would_block"] is True
+
+
+def test_tight_ratio_rule_reports_calibration_only_and_control_normalized_variants() -> None:
+    base = module_ids(100, 10, 4.0)
+    slowed = {nodeid: seconds * 1.12 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed, touched_paths=["tests/test_mod_00.py"])
+
+    assert report["ratio_divisor"] == pytest.approx(1.12)
+    assert report["tight_ratio_would_block"] is True
+    assert report["tight_ratio_control_would_block"] is False
+    assert report["control_sum_ratio"] == pytest.approx(1.0)
+    assert report["sum_ratio"] == pytest.approx(1.12)
+
+
+def test_product_only_slowdown_of_all_shared_tests_still_blocks_with_touched_paths_known() -> None:
+    base = module_ids(100, 10, 4.0)
+    slowed = {nodeid: seconds * 1.35 for nodeid, seconds in base.items()}
+
+    report = check(base, slowed, touched_paths=["benchbox/core/engine.py"])
+
+    assert report["delta_seconds"] > 360.0
+    assert report["sum_ratio"] == pytest.approx(1.35)
+    assert report["ratio_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+    assert report["control_sum_ratio"] == pytest.approx(1.0)
+
+
+def test_removed_test_still_collected_under_deselected_markers_gets_no_marker_credit() -> None:
+    base = ids(10, 2.0)
+    moved_out = "tests/test_sample.py::test_0003"
+    gone = "tests/test_sample.py::test_0004"
+    current = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in {moved_out, gone}}
+
+    report = baseline.verify_durations(
+        base, current, base_ids=set(base), head_ids=set(current), head_deselected={moved_out}
+    )
+
+    assert report["removed_test_count"] == 2
+    assert report["marker_credit_refused"] == [moved_out]
+    assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
+    assert report["net_added_seconds"] == pytest.approx(-4.0)
+    assert report["net_added_without_marker_credit_seconds"] == pytest.approx(-2.0)
+    assert report["verdict"] == "pass"
+
+
+def test_marker_escape_alone_never_changes_the_verdict_or_exit_code() -> None:
+    base = ids(10, 2.0)
+    escaped = [f"tests/test_sample.py::test_{index:04d}" for index in range(1, 5)]
+    current = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in escaped}
+    added = {"tests/test_new.py::test_new": 9.0}
+
+    report = baseline.verify_durations(
+        base,
+        {**current, **added},
+        base_ids=set(base),
+        head_ids=set(current) | set(added),
+        head_deselected=set(escaped),
+    )
+
+    assert report["marker_credit_refused_count"] == 4
+    assert report["marker_escape_would_block"] is True
+    assert report["verdict"] == "pass"
+
+
+def test_junit_and_head_manifest_mismatches_are_counted() -> None:
+    base = ids(10, 2.0)
+    head = set(base) - {"tests/test_sample.py::test_0001"}
+    head.add("tests/test_sample.py::test_0099")
+    current = {nodeid: seconds for nodeid, seconds in base.items() if nodeid != "tests/test_sample.py::test_0002"}
+
+    report = baseline.verify_durations(base, current, base_ids=set(base), head_ids=head)
+
+    assert report["junit_not_in_head_count"] == 1
+    assert report["junit_not_in_head"] == ["tests/test_sample.py::test_0001"]
+    assert report["head_not_in_junit_count"] == 2
+
+
+def test_markdown_summarizes_shared_growth_marker_credit_and_mismatch_counts() -> None:
+    base = module_ids(20, 10, 4.0)
+    slowed = {nodeid: seconds * 1.1 for nodeid, seconds in base.items()}
+    report = check(base, slowed, touched_paths=["pyproject.toml"], head_deselected={"tests/gone.py::test_a"})
+    report.update({"speed_factor": 1.0, "collection_max_seconds": 1.0})
+
+    text = baseline.verify_markdown(report, mode="block")
+
+    assert "Shared-test growth" in text
+    assert "`pyproject.toml`" in text
+    assert "Removed tests still in the head manifest under deselected markers" in text
+    assert "Junit ids missing from the head manifest | 0" in text
+    assert "Head manifest ids missing from junit | 0" in text
+    assert "1.10 and 150 s" in text
+
+
+def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_unpriced() -> None:
+    base = ids(10, 2.0)
+    unbaselined = "tests/test_sample.py::test_merged_since_refresh"
+    base_ids = set(base) | {unbaselined}
+    current = {nodeid: seconds for nodeid, seconds in base.items() if nodeid != "tests/test_sample.py::test_0003"}
+
+    report = baseline.verify_durations(
+        base,
+        current,
+        base_ids=base_ids,
+        head_ids=set(current),
+        head_deselected={unbaselined, "tests/test_sample.py::test_0003"},
+    )
+
+    assert report["marker_credit_refused_count"] == 2
+    assert report["marker_credit_refused_unpriced"] == [unbaselined]
+    assert report["marker_credit_refused_unpriced_count"] == 1
+    assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)

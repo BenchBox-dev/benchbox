@@ -8,12 +8,12 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchbox.core.throughput.containment import await_quiescence
+from benchbox.core.throughput.entrypoints import requested_stream_count
 from benchbox.core.tpcds.streams import StreamQuery
 from benchbox.core.tpcds.throughput_test import _apply_query_subset
 from benchbox.platforms.base.connection_wrappers import StreamConnectionCapability
 from benchbox.platforms.base.execution import (
     TestDriversMixin,
-    _resolve_requested_stream_count,
     _throughput_config_options,
 )
 
@@ -74,20 +74,20 @@ class TestStreamCountResolution:
     @pytest.mark.parametrize("value", [0, 1, -1])
     def test_explicit_count_below_two_is_rejected(self, key, value):
         with pytest.raises(ValueError, match="at least 2"):
-            _resolve_requested_stream_count({key: value})
+            requested_stream_count({key: value})
 
     @pytest.mark.parametrize("value", [0, 1])
     def test_explicit_schema_count_below_two_is_rejected(self, value):
         with pytest.raises(ValueError, match="at least 2"):
-            _resolve_requested_stream_count({"concurrent_streams": value})
+            requested_stream_count({"concurrent_streams": value})
 
     @pytest.mark.parametrize("run_config", [{}, {"concurrent_streams": None}])
     def test_unset_count_uses_the_default(self, run_config):
-        assert _resolve_requested_stream_count(run_config) == 2
+        assert requested_stream_count(run_config) == 2
 
     def test_requested_count_passes_through(self):
-        assert _resolve_requested_stream_count({"concurrent_streams": 5}) == 5
-        assert _resolve_requested_stream_count({"num_streams": 3, "concurrent_streams": 8}) == 3
+        assert requested_stream_count({"concurrent_streams": 5}) == 5
+        assert requested_stream_count({"num_streams": 3, "concurrent_streams": 8}) == 3
 
     def test_driver_reports_the_rejection_without_running_streams(self):
         driver = _Driver()

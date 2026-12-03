@@ -8,7 +8,7 @@ from benchbox.core.metadata_primitives.ddl import supports_acl
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 _VIEW_QUERIES = (

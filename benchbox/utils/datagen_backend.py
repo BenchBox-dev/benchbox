@@ -72,6 +72,14 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
             required_package="benchbox-datagen",
             min_scale_factor=0.01,
         ),
+        "ssb": NativeBackendSpec(
+            benchmark="ssb",
+            mechanism=NATIVE_BACKEND_NAME,
+            implemented=True,
+            required_extra="native-datagen",
+            required_module="benchbox_datagen",
+            required_package="benchbox-datagen",
+        ),
     }
 )
 

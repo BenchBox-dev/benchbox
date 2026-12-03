@@ -1,0 +1,101 @@
+{
+  "schema_version": 3,
+  "benchmark": "ssb",
+  "scale_factor": 1.0,
+  "reference_kind": "engine_agreement",
+  "streams": {
+    "0": {
+      "query_parameters": "SSB fixed query text (no substitution parameters)",
+      "seed": null,
+      "row_counts": {
+        "1.1": 1,
+        "1.2": 1,
+        "1.3": 1,
+        "2.1": 280,
+        "2.2": 56,
+        "2.3": 7,
+        "3.1": 150,
+        "3.2": 600,
+        "3.3": 24,
+        "3.4": 4,
+        "4.1": 35,
+        "4.2": 100,
+        "4.3": 1869
+      }
+    }
+  },
+  "provenance": {
+    "generator": {
+      "data_generator": "benchbox-datagen SSB generator via --datagen-backend native",
+      "query_generator": "SSBBenchmark.get_queries, per-engine dialect translation",
+      "data_stamp": {
+        "data_generation_version": 1,
+        "base_constants_hash": "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c",
+        "benchmark_datagen_version": 2,
+        "generator_backend": "benchbox-datagen",
+        "generator_backend_version": "0.1.0"
+      }
+    },
+    "data_checksum": {
+      "algorithm": "sha256 over each table's decompressed shards in natural shard order, then over table name and digest; the dbgen_version table is excluded because it records the generation time",
+      "sha256": "00b95662e15b426e15f7050ff9bd18e027b067698764080e2dbf438d909764b5",
+      "tables": {
+        "customer": "0d5ff335353bfd524ca9d39cbc06cdd21ea8a778002ca87f05aa4269aa9d1f8a",
+        "date": "1c61cb7e2ca8405acf18bbc6adba75ad89dee592f1614ad741d9e17246289d37",
+        "lineorder": "39735c20b4343c41302184fb11cb27cf69474d3199edfeb1958819a70c7ad082",
+        "part": "e487804b4497f603cbfa02705de11c7a2afcea1a44573cf36e9d8471bfa298fa",
+        "supplier": "1de70c94b74b501b987058cab6025c1ebafa9460bbe1ca1754bb56c0b5325295"
+      }
+    },
+    "engines": {
+      "duckdb": "2.0.0",
+      "datafusion": "55.0.0"
+    },
+    "generated_on": "2026-12-02",
+    "agreement": {
+      "result": "identical",
+      "engines": [
+        "duckdb",
+        "datafusion"
+      ],
+      "streams": [
+        0
+      ],
+      "queries_per_stream": 13,
+      "rule": "every query on every stream returned the same row count on every listed engine, on data with one checksum",
+      "result_digests": {
+        "1.1": "064aa3db20109efbfd0e4d13866f0cb7880d0aad2062584b3a3ce4035c477900",
+        "1.2": "d30fc093810ac6b9b83c2613d6fe421f3f46b354a40506f771ac18da2d194842",
+        "1.3": "c8c6c7032f9e058a1f373cb5db55db7dbae6d1e7e11b61fa809d4cc06f6e40bb",
+        "2.1": "efe119107302f52ac67a77ef7ee749f182948120046b70c3814e5adb364e7067",
+        "2.2": "06f8f4f8d558b888011f513373a40b56479efde5ccc4a52eb6b3919b030eb0ac",
+        "2.3": "6beeabe09db8043410bacf536096aa2ccfe90266eb06905fb6b7ff6b49ecbece",
+        "3.1": "3dc13636414b6e073e04fe565c21ca2d6feccdf2338362edd45ea7b8ab18ab1b",
+        "3.2": "fc40c55154201a95975d60a0f4c6db29b9a88d1dfe5c210a40386bdaea76556a",
+        "3.3": "9157ac5cc7a78cc58ecaeec45516ed7e28c1c811be18624c6d10a73057b2357c",
+        "3.4": "efba1c15c845efa483de4304024b4728a8e894cf30f57dfb54fdcad24c6deb25",
+        "4.1": "8380240189786dcbed7f66fa410b224c318c88215c351e57382cbec695c8dabe",
+        "4.2": "e53cfa9a7bac787fa7a4b437fb4bc7dedb97fba2fd98925e1c9532d1b3e593e6",
+        "4.3": "31580a292d3b27da685ea1fa44897224226395af7ff0f247e28c03e0aa2d43f8"
+      },
+      "result_digest_rule": "sha256 over the query's result rows sorted by their canonical text; integers and decimals compare by value",
+      "same_row_order": {
+        "1.1": true,
+        "1.2": true,
+        "1.3": true,
+        "2.1": true,
+        "2.2": true,
+        "2.3": true,
+        "3.1": true,
+        "3.2": true,
+        "3.3": true,
+        "3.4": true,
+        "4.1": true,
+        "4.2": true,
+        "4.3": true
+      }
+    },
+    "regenerate": "make row-count-references-regen BENCHMARK=ssb SCALE=<scale factor> WORK_DIR=<durable directory> DATAGEN_BACKEND=native"
+  },
+  "generator_backend": "benchbox-datagen"
+}
