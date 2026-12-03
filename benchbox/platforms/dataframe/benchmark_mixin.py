@@ -69,7 +69,7 @@ from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import resolve_bound_backend, resolve_effective_backend
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import resolve_native_query_generator, resolve_query_generator_provenance
@@ -1306,11 +1306,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         options = getattr(benchmark_config, "options", {}) or {}
         seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
-        backend = resolve_effective_backend(
-            resolve_bound_backend(benchmark_instance, options).name,
-            normalize_benchmark_id(benchmark_config.name),
-            scale_factor=scale_factor,
-        )
+        backend = resolve_bound_backend(benchmark_instance, options).name or "legacy"
         qgen = resolve_native_query_generator(benchmark_instance) if benchmark_instance is not None else None
         return seeded_parameter_overrides(
             None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen

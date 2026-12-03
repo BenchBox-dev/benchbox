@@ -183,3 +183,51 @@ def test_tpch_skew_keeps_the_legacy_default_and_base_generator() -> None:
     skew = TPCHSkewBenchmark(scale_factor=0.01)
     assert not resolve_bound_backend(skew).is_native
     assert not skew.query_manager.uses_native_datagen
+
+
+def test_tpcds_obt_query_manager_follows_the_bound_backend_and_records_native_provenance() -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
+    from benchbox.utils.query_generation import resolve_query_generator_provenance
+
+    assert not TPCDSOBTQueryManager().uses_native_datagen
+    native = TPCDSOBTBenchmark(scale_factor=1.0)
+    assert native.query_manager.uses_native_datagen
+    assert resolve_query_generator_provenance(native) is None
+    native.query_manager.drawn_parameters(1, seed=3, scale_factor=1.0)
+    provenance = resolve_query_generator_provenance(native)
+    assert provenance is not None and provenance["name"] == "benchbox-datagen"
+    legacy = TPCDSOBTBenchmark(scale_factor=1.0)
+    bind_datagen_backend(legacy, "legacy", None)
+    assert not legacy.query_manager.uses_native_datagen
+    assert resolve_query_generator_provenance(legacy) is None
+
+
+def test_datavault_query_manager_receives_the_run_seed() -> None:
+    seeded = DataVaultBenchmark(scale_factor=0.01, seed=11)
+    assert seeded.query_manager._param_generator.seed == 11
+    assert DataVaultBenchmark(scale_factor=0.01).query_manager._param_generator.seed is None
+
+
+def test_tpch_dataframe_overrides_follow_the_bound_backend_not_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
+
+    seen: list[str | None] = []
+
+    def fake_overrides(seed, scale_factor, stream_id, backend=None, *, qgen=None):
+        seen.append(backend)
+        from contextlib import nullcontext
+
+        return nullcontext()
+
+    monkeypatch.setattr("benchbox.core.tpch.dataframe_queries.seeded_parameter_overrides", fake_overrides)
+    config = SimpleNamespace(name="tpchavoc", options={}, scale_factor=0.01)
+    BenchmarkExecutionMixin._stream_parameter_scope(config, 0, None)
+    legacy = TPCHBenchmark(scale_factor=0.01)
+    bind_datagen_backend(legacy, "legacy", None)
+    BenchmarkExecutionMixin._stream_parameter_scope(config, 0, legacy)
+    native = TPCHBenchmark(scale_factor=0.01)
+    BenchmarkExecutionMixin._stream_parameter_scope(config, 0, native)
+    assert seen == ["legacy", "legacy", "native"]

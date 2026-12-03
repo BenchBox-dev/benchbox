@@ -6,9 +6,8 @@ from typing import Any
 from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
 from benchbox.core.tpcds_obt.catalog.loader import PLACEHOLDER_PATTERN, OBTQuery, load_catalog, load_exclusions
-from benchbox.utils.datagen_backend import resolve_bound_backend, resolve_effective_backend
 from benchbox.utils.dialect_utils import expand_multi_statement_queries, split_sql_statements
-from benchbox.utils.native_datagen import DatagenBackendBinding
+from benchbox.utils.query_generation import QueryGeneratorHost
 
 _VARIANT_ID = re.compile(r"(\d+)([a-z])")
 
@@ -19,19 +18,20 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-class TPCDSOBTQueryManager(DatagenBackendBinding):
+class TPCDSOBTQueryManager(QueryGeneratorHost):
     def __init__(self, dsqgen: Any | None = None) -> None:
-        self._dsqgen = dsqgen
-        self._generators: dict[str, Any] = {}
-        self._drawn: dict[tuple[str, int, int | None, float, int], dict[str, str]] = {}
+        if dsqgen is not None:
+            self.__dict__["_query_generator_cache"] = (False, dsqgen)
+        self._explicit = dsqgen is not None
+        self._drawn: dict[tuple[bool, int, int | None, float, int], dict[str, str]] = {}
 
-    def _query_generator(self, scale_factor: float) -> tuple[str, Any]:
-        if self._dsqgen is not None:
-            return "explicit", self._dsqgen
-        backend = resolve_effective_backend(resolve_bound_backend(self).name, "tpcds_obt", scale_factor=scale_factor)
-        if backend not in self._generators:
-            self._generators[backend] = dsqgen_for_backend(backend)
-        return backend, self._generators[backend]
+    def _build_query_generator(self, native: bool) -> Any:
+        return dsqgen_for_backend("native" if native else "legacy")
+
+    def _query_generator(self) -> tuple[bool, Any]:
+        if self._explicit:
+            return False, self.__dict__["_query_generator_cache"][1]
+        return self.uses_native_datagen, self.selected_query_generator()
 
     def get_query(
         self,
@@ -77,8 +77,8 @@ class TPCDSOBTQueryManager(DatagenBackendBinding):
     def drawn_parameters(
         self, query_id: int, *, seed: int | None = None, scale_factor: float = 1.0, stream_id: int = 0
     ) -> dict[str, str]:
-        backend, dsqgen = self._query_generator(scale_factor)
-        key = (backend, query_id, seed, float(scale_factor), stream_id)
+        native, dsqgen = self._query_generator()
+        key = (native, query_id, seed, float(scale_factor), stream_id)
         if key not in self._drawn:
             logged = dsqgen.generate_parameter_log(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id)
             self._drawn[key] = dict(logged.substitutions)

@@ -47,6 +47,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         force_regenerate: bool = False,
         hash_algorithm: str = "md5",
         record_source: str = "TPCH",
+        seed: Optional[int] = None,
         compress_data: bool = False,
         compression_type: str = "none",
         compression_level: Optional[int] = None,
@@ -69,6 +70,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self.parallel = parallel
         self.force_regenerate = force_regenerate
+        self.seed = seed
         self.hash_algorithm = hash_algorithm
         self.record_source = record_source
 
@@ -146,7 +148,9 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         if self._query_manager is None:
             from benchbox.core.datavault.queries import DataVaultQueryManager
 
-            self._query_manager = inherit_datagen_binding(DataVaultQueryManager(scale_factor=self.scale_factor), self)
+            self._query_manager = inherit_datagen_binding(
+                DataVaultQueryManager(seed=self.seed, scale_factor=self.scale_factor), self
+            )
         return self._query_manager
 
     def _check_existing_manifest(self) -> Optional[dict[str, Path]]:
@@ -343,6 +347,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 from benchbox.core.hooks.benchmark_hooks import (
     BenchmarkHookRegistry,
     BenchmarkOptionSpec,
+    parse_int,
 )
 
 BenchmarkHookRegistry.register_option_specs(
@@ -359,6 +364,11 @@ BenchmarkHookRegistry.register_option_specs(
         default="TPCH",
         help="Record source identifier for audit columns",
         aliases=("record-source",),
+    ),
+    BenchmarkOptionSpec(
+        name="seed",
+        parser=parse_int,
+        help="Random seed for query parameter generation",
     ),
     BenchmarkOptionSpec(
         name="force_regenerate",
