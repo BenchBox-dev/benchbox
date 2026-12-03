@@ -36858,7 +36858,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Land refresh PR #4548 on its summary-only review and confirm the weekly refresh repeats it unattended"
+      "title": "Verify a scheduled fast-tier refresh merges on a summary-only review"
     },
     "fast-baseline-refresh-commit-identity-owner-setting-20261120": {
       "claim": null,
