@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Fixtures cover bare decorators, positional/keyword reasons, inline calls with/without reasons, shifted unchanged sites and a new occurrence beside an existing one. Verify classification and reported additions.",
+    "Local and CI summaries agree; new skip findings do not change success to failure. No new skip enforcement, allowlist or marker policy."
+  ],
+  "context": "2026-12-03 Decision C: “advisory” — start with an advisory-only report; no blocking rule.",
+  "description": "Extend scripts/audit_skip_xfail.py with an advisory merge-base report of new skip sites. Preserve existing standalone skip/xfail behavior. Match occurrences independently of line offsets. Distinguish missing reasons from positional or keyword reasons in decorators and inline calls. Report evidence locally and in CI; do not infer whether runtime guards are justified. Never fail a PR for a skip finding. Blocking would require a separate owner decision. Use repository worktree, scoped verification, review, and merge gates; no bypass, new ignore, unrelated cleanup or live service mutations.",
+  "links": [
+    "scripts/audit_skip_xfail.py",
+    ".github/workflows/ci.yml",
+    "make/quality.mk"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:79219e228c2568d2f0372d34",
+      "at": "2026-12-03T13:47:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5bfa2362afa0472393257c66fc4f297e",
+      "session_id": "2b3471c44ebb41e79c42fd0f9ef0ee8c"
+    }
+  ]
+}
