@@ -39,6 +39,8 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         'if data["benchmark"]["compliance_class"].strip().lower() == "official":\n    rank()\n',
         'if result.compliance_class.value == "official":\n    rank()\n',
         'cls = result.compliance_class\nif str(getattr(cls, "value", cls)) == "official":\n    rank()\n',
+        'if (data.get("compliance_class") or "") == "official":\n    rank()\n',
+        'match result.compliance_class:\n    case "official":\n        rank()\n',
     ],
     ids=[
         "stored-equality",
@@ -52,6 +54,8 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         "normalized",
         "enum-value",
         "getattr-value",
+        "defaulted",
+        "match",
     ],
 )
 def test_a_new_python_reader_fails(tmp_path: Path, source: str) -> None:
@@ -101,6 +105,17 @@ def test_an_allowlisted_reader_passes(tmp_path: Path) -> None:
     entries = [{"path": "benchbox/reader.py", "pattern": "compliance_class ==", "reason": REASON}]
 
     assert _check(tmp_path, "benchbox/reader.py", 'if compliance_class == "official":\n    stamp()\n', entries) == []
+
+
+def test_an_allowlist_entry_covers_one_site_and_a_second_copy_fails(tmp_path: Path) -> None:
+    entries = [{"path": "benchbox/reader.py", "pattern": "compliance_class ==", "reason": REASON}]
+    source = 'if compliance_class == "official":\n    stamp()\nif compliance_class == "official":\n    rank()\n'
+
+    problems = _check(tmp_path, "benchbox/reader.py", source, entries)
+
+    assert len(problems) == 1
+    assert problems[0].startswith("benchbox/reader.py:3:")
+    assert "already covers line 1" in problems[0]
 
 
 def test_an_allowlist_entry_without_a_reason_fails(tmp_path: Path) -> None:

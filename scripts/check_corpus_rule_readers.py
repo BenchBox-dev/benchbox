@@ -85,6 +85,8 @@ def _unwrapped(node: ast.AST) -> ast.AST:
     while True:
         if isinstance(node, ast.Attribute) and node.attr == "value":
             node = node.value
+        elif isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
+            node = node.values[0]
         elif not isinstance(node, ast.Call):
             return node
         elif isinstance(node.func, ast.Name) and (
@@ -189,6 +191,8 @@ def _lookup_kind(node: ast.AST, names: frozenset[str]) -> str | None:
 
 
 def _condition_kind(node: ast.AST, names: frozenset[str]) -> str | None:
+    if isinstance(node, ast.Match):
+        return "stored class field matched" if _is_stored_field(node.subject, names) else None
     tests: list[ast.expr] = []
     if isinstance(node, ast.If | ast.IfExp | ast.While):
         tests = [node.test]
@@ -231,7 +235,10 @@ def scan_python(path: str, source: str) -> list[Finding]:
         if kind is not None:
             line = getattr(node, "lineno", None) or node.target.lineno
             findings.append(Finding(path, line, kind, lines[line - 1].strip()))
-    return sorted(set(findings), key=lambda finding: (finding.line, finding.kind))
+    first_by_line: dict[int, Finding] = {}
+    for finding in sorted(set(findings), key=lambda finding: (finding.line, finding.kind)):
+        first_by_line.setdefault(finding.line, finding)
+    return list(first_by_line.values())
 
 
 _QUOTED = r"""['"`]{value}['"`]"""
@@ -314,18 +321,25 @@ def load_allowlist(path: Path) -> tuple[list[AllowlistEntry], list[str]]:
 
 def evaluate(findings: Iterable[Finding], entries: list[AllowlistEntry], *, report_stale: bool = True) -> list[str]:
     problems: list[str] = []
-    used: set[int] = set()
+    site: dict[int, tuple[str, int]] = {}
+    by_specificity = sorted(range(len(entries)), key=lambda index: -len(entries[index].pattern))
     for finding in findings:
-        matched = [index for index, entry in enumerate(entries) if entry.matches(finding)]
-        if matched:
-            used.update(matched)
+        location = (finding.path, finding.line)
+        matched = [index for index in by_specificity if entries[index].matches(finding)]
+        free = [index for index in matched if site.get(index, location) == location]
+        if free:
+            site[free[0]] = location
+        elif matched:
+            problems.append(
+                f"{finding.render()} (allowlist entry {matched[0]} already covers line {site[matched[0]][1]})"
+            )
         else:
             problems.append(finding.render())
     if report_stale:
         problems.extend(
             f"stale allowlist entry {index}: {entry.path} no longer contains {entry.pattern!r}"
             for index, entry in enumerate(entries)
-            if index not in used
+            if index not in site
         )
     return problems
 

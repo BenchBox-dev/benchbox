@@ -27,8 +27,13 @@
     },
     {
       "path": "benchbox/validation/bundle.py",
+      "pattern": "if compliance == \"official\":",
+      "reason": "The bundle validator refuses a result that claims the official class with native query generation; it checks that claim and decides no admission or ranking."
+    },
+    {
+      "path": "benchbox/validation/bundle.py",
       "pattern": "compliance == \"official\"",
-      "reason": "The bundle validator refuses a result that claims the official class with native query generation or without a passing qualification receipt; it checks that claim and decides no admission or ranking."
+      "reason": "The bundle validator refuses a result that claims the official class without a passing qualification receipt; it checks that claim and decides no admission or ranking."
     },
     {
       "path": "benchbox/validation/bundle.py",
