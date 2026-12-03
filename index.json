@@ -34069,6 +34069,13 @@
       "status": "done",
       "title": "Decide whether public-contracts and hosted-results-contract stay published"
     },
+    "docs-refresh-duplication-residuals-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Refresh duplication-residuals.md after closed adapter-base and protocol TODOs"
+    },
     "docs-remediation-full-surface-audit": {
       "claim": null,
       "needs": [
