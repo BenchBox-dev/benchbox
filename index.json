@@ -36506,6 +36506,13 @@
       "status": "done",
       "title": "Move the slowest fast-tier tests to the medium tier"
     },
+    "fast-tier-phase1-effect-measurement": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure the phase-1 reallocation effect and refresh medium shard weights"
+    },
     "fast-tier-reallocate-phase1-slow-to-medium": {
       "claim": null,
       "needs": [
