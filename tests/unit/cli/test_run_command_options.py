@@ -174,8 +174,12 @@ class TestOfficialModeValidation:
     def test_official_mode_does_not_gate_on_datagen_backend(self, backend):
         import types
 
+        from benchbox.cli.commands.run import _enforce_full_spec
+
         state = self._enforce()
         state.resolved_datagen_backend = types.SimpleNamespace(backend=backend)
+        state.datagen_backend = backend
+        _enforce_full_spec(state)
         state.ctx.exit.assert_not_called()
 
     def test_official_mode_shows_derived_banner(self):

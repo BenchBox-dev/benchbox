@@ -35,6 +35,7 @@ def result_public_refusal(result: Any) -> str | None:
 
 PUBLIC_REFUSAL_REASONS = {
     corpus_rule.HELD_GATEWAY_ROUTED: "unofficial_nonstandard",
+    corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR: "unofficial_nonstandard",
     corpus_rule.CLASS_SUBSCALE: "unofficial_subscale",
     corpus_rule.HELD_FAILED_VALIDATION: "validation_failed",
     corpus_rule.HELD_NO_TIMED_PHASE: "no_timed_phase",
@@ -53,7 +54,11 @@ def result_refused_at_submission(result: Any) -> bool:
 
 def classify_loaded_result(result: Any) -> SubmitTerminalState:
     refusal = result_public_refusal(result)
-    if refusal in (corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE):
+    if refusal in (
+        corpus_rule.HELD_GATEWAY_ROUTED,
+        corpus_rule.CLASS_SUBSCALE,
+        corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR,
+    ):
         return SubmitTerminalState.unofficial
     if refusal is not None and refusal != corpus_rule.HELD_FAILED_VALIDATION:
         return SubmitTerminalState.schema_violation

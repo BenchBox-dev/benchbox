@@ -191,13 +191,6 @@ class TestExecuteRunGate:
                 ["load", "power", "throughput"],
             )
 
-    @pytest.mark.parametrize("backend", ["native", "legacy"])
-    def test_official_run_is_not_gated_on_the_datagen_backend(self, backend):
-        self._run(
-            self._config(options={"datagen_backend": backend, "benchmark_options": {"tpch_refresh_functions": True}}),
-            ["generate"],
-        )
-
     def _lifecycle_options(self, monkeypatch, config, phases):
         captured: dict = {}
 
@@ -210,6 +203,14 @@ class TestExecuteRunGate:
         monkeypatch.setattr("benchbox.core.run_service.run_benchmark_lifecycle", lifecycle)
         self._run(config, phases)
         return captured
+
+    @pytest.mark.parametrize("backend", ["native", "legacy"])
+    def test_official_run_is_not_gated_on_the_datagen_backend(self, monkeypatch, backend):
+        config = self._config(
+            options={"datagen_backend": backend, "benchmark_options": {"tpch_refresh_functions": True}}
+        )
+        options = self._lifecycle_options(monkeypatch, config, ["load", "power", "throughput"])
+        assert options["datagen_backend"] == backend
 
     def test_an_official_run_runs_the_power_test_once_without_a_warm_up(self, monkeypatch):
         options = self._lifecycle_options(monkeypatch, self._config(), ["load", "power", "throughput"])

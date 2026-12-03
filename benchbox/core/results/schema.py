@@ -1886,7 +1886,7 @@ def recorded_compliance_class(
     requested_class: str | None,
     validation_status: str | None,
 ) -> str | None:
-    if facts.gateway_routed:
+    if facts.gateway_routed or facts.unverified_native_query_generator:
         return NONSTANDARD_COMPLIANCE_CLASS
     recorded = RECORDED_COMPLIANCE_CLASS_BY_RULE_CLASS.get(outcome.class_name)
     if recorded == OFFICIAL_COMPLIANCE_CLASS and not (
