@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -64,10 +67,56 @@ def test_the_ci_paths_output_comes_from_a_step_that_precedes_every_step_running_
     )
     assert any(REPOSITORY_CODE.search(step.get("run", "")) for step in ordered[position + 1 :])
     run = ordered[position]["run"]
-    assert 'git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD"' in run
+    assert "git diff --name-only -z" in run
     assert "tests/fixtures/fast_tier_baseline/" in run
     assert "quality/fast-duration-ceiling" not in run
     assert run.count("fast-baseline-changed=") == 2
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, encoding="utf-8", check=True).stdout.strip()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the path names are not valid on Windows")
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [
+        ("tests/fixtures/fast_tier_baseline/tests-01.json", "true"),
+        ('tests/fixtures/fast_tier_baseline/tests-\u00e4\u00f6 "quoted".json', "true"),
+        ("tests/fixtures/other/tests-\u00e4\u00f6.json", "false"),
+    ],
+)
+def test_the_detection_step_flags_baseline_paths_git_would_quote(tmp_path: Path, changed: str, expected: str) -> None:
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not available")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "test")
+    (repo / "README.md").write_text("base\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    target = repo / changed
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("{}\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "head")
+    script = "\n".join(
+        line
+        for line in next(step for step in steps("ci-paths") if step.get("id") == PATH_STEP)["run"].splitlines()
+        if "git fetch" not in line
+    )
+    output = tmp_path / "output"
+    subprocess.run(
+        [bash, "-c", script],
+        cwd=repo,
+        env={**os.environ, "EVENT_BASE_SHA": base, "GITHUB_OUTPUT": str(output), "RUNNER_TEMP": str(tmp_path)},
+        check=True,
+    )
+    assert output.read_text(encoding="utf-8").strip() == f"fast-baseline-changed={expected}"
 
 
 def test_tooling_requires_the_reproduction_always_and_the_collection_only_when_the_baseline_changed() -> None:

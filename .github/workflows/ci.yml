@@ -315,8 +315,8 @@ jobs:
           set -euo pipefail
           [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
           git fetch --no-tags origin "$EVENT_BASE_SHA"
-          git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/fast-baseline-changed.txt"
-          if grep -q '^tests/fixtures/fast_tier_baseline/' "$RUNNER_TEMP/fast-baseline-changed.txt"; then
+          git diff --name-only -z --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/fast-baseline-changed.txt"
+          if grep -qz '^tests/fixtures/fast_tier_baseline/' "$RUNNER_TEMP/fast-baseline-changed.txt"; then
             echo "fast-baseline-changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "fast-baseline-changed=false" >> "$GITHUB_OUTPUT"
