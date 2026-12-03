@@ -26,6 +26,7 @@ RULE_VALUES = frozenset(
     for name, value in vars(corpus_rule).items()
     if name.startswith(RULE_CONSTANT_PREFIXES) and isinstance(value, str)
 )
+STRING_NORMALIZERS = frozenset({"lower", "upper", "casefold", "strip"})
 DISTINCT_VALUES = frozenset(value for value in RULE_VALUES if "_" in value)
 SHARED_VALUES = RULE_VALUES - DISTINCT_VALUES
 
@@ -80,7 +81,19 @@ def _lookup_key(node: ast.AST) -> tuple[ast.AST, ast.AST] | None:
     return None
 
 
+def _unwrapped(node: ast.AST) -> ast.AST:
+    while isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name) and node.func.id == "str" and len(node.args) == 1:
+            node = node.args[0]
+        elif isinstance(node.func, ast.Attribute) and node.func.attr in STRING_NORMALIZERS:
+            node = node.func.value
+        else:
+            break
+    return node
+
+
 def _is_stored_field(node: ast.AST, names: frozenset[str]) -> bool:
+    node = _unwrapped(node)
     if isinstance(node, ast.Name):
         return node.id in names
     if isinstance(node, ast.Attribute):

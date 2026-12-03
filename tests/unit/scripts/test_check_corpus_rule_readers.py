@@ -35,8 +35,20 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         'if outcome.class_name in ("power_only", "partial"):\n    rank()\n',
         'if lane == "throughput":\n    rank()\n',
         'SCORES = {"power_only": "power_at_size"}\n',
+        'if str(result.compliance_class) == "official":\n    rank()\n',
+        'if data["benchmark"]["compliance_class"].strip().lower() == "official":\n    rank()\n',
     ],
-    ids=["stored-equality", "stored-membership", "getattr", "suppressed", "class-set", "lane-word", "class-table"],
+    ids=[
+        "stored-equality",
+        "stored-membership",
+        "getattr",
+        "suppressed",
+        "class-set",
+        "lane-word",
+        "class-table",
+        "str-wrapped",
+        "normalized",
+    ],
 )
 def test_a_new_python_reader_fails(tmp_path: Path, source: str) -> None:
     problems = _check(tmp_path, "benchbox/reader.py", source)
