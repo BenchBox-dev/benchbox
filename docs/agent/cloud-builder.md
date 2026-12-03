@@ -49,6 +49,12 @@ for the repository. A session uploaded from a local checkout may have no
 `403 ... not in this session's authorized repository set` on push. Both cases
 cost the whole session, so the builder checks them first.
 
+Cloud platforms clone shallowly, but some tests read older commits. So
+`make cloud-bootstrap` fetches the full history of `develop` when the clone is
+shallow, which also completes the session branch's history. If that fetch fails,
+bootstrap warns, records `history=shallow` in its marker, and continues; tests
+that read older commits then fail.
+
 ## Review gateway access
 
 When `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are
