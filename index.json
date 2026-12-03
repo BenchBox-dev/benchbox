@@ -54487,7 +54487,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Adopt benchbox-sqlglot 30.36.0.3 (SQLite generator restructure, output unchanged)"
+      "title": "Adopt the newest benchbox-sqlglot: 30.36.0.3 (#4628, blocked by the v30.37.0 freshness gate) or its 30.37.0.x successor"
     },
     "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
       "claim": null,
