@@ -4,7 +4,7 @@
     "If Option 2: benchbox/core/clickbench/ docs/metadata document the deliberate omission of LIMIT 10 OFFSET 1000 for BenchBox synthetic scales, and PR #4503 is closed with explanation.",
     "If Option 1: PR #4503 includes an explicit workload-comparison warning/distinction, preserves a non-empty Q43 fixture tested across SQL and DataFrame paths, passes medium ClickBench tests unchanged (floor 34), and clarifies Teradata rendering vs live support."
   ],
-  "context": "Blocked on owner decision per [OWNER-DECISION-001] (Issue #4502 / PR #4503). PR #4503 was converted to Draft on 2026-12-03 because its body stated it is waiting on #4502 while marked Ready. Recommendation from dual review: Option 2 (retain current Q43 and document deliberate synthetic-workload difference) so SF 0.1/1/10 keep returning rows and preserving comparability with 18 published bundles.",
+  "context": "Blocked on owner decision per [OWNER-DECISION-001] (Issue #4502 / PR #4503). PR #4503 was converted to Draft on 2026-12-03 because its body stated it is waiting on #4502 while marked Ready. Recommendation from dual review: Option 2 (retain current Q43 and document deliberate synthetic-workload difference) so SF 0.1/1/10 keep returning rows and preserving comparability with 18 published bundles.\n\nOwner decision, 2026-12-03 (BenchBox owner decision form): “Choose option 1: adopt the upstream offset with an explicit workload transition that separates old and new Q43 timings.” Keep PR #4503 in draft until the transition and its verification are ready; no query or corpus changes were made while recording the decision.",
   "description": "## Problem\n`benchbox/core/clickbench/queries.py` omits `LIMIT 10 OFFSET 1000` present in upstream ClickBench Q43 (`ClickHouse/ClickBench` `clickhouse/queries.sql` Q43). However, BenchBox's synthetic ClickBench data produces only 2, 22, and 159 qualifying minute groups at SF 0.1, SF 1, and SF 10 respectively — all below 1,000. Applying PR #4503 as written would make Q43 return 0 rows at all three tested scales, strip Q43's useful truncation/ordering validation signal, and break Q43 timing comparability against 18 published corpus bundles. PR #4503 has been converted to Draft pending an owner policy decision on Issue #4502.\n\n## Decision gate (owner — blocks implementation)\nOwner must choose between:\n- **Option 2 (Recommended):** Retain current Q43 without `LIMIT 10 OFFSET 1000`, document the deliberate synthetic-workload deviation in ClickBench documentation/metadata, and close PR #4503.\n- **Option 1 (Strict upstream fidelity):** Adopt `LIMIT 10 OFFSET 1000` as an explicit workload transition (distinguishing pre- and post-change Q43 comparisons in changelog/metadata, not merely flipping `breaking: true`), add a dedicated non-empty Q43 fixture covering SQL and supported DataFrame paths, run the medium ClickBench test unchanged (floor 34), and keep Teradata `SELECT TOP 10 ... OFFSET 1000` labeled as rendering evidence unless live-tested.\n\n## Verification rubric\n- Owner decision and date are recorded in context before unblocking (`status: open`).\n- If Option 2: docs clearly cite upstream `LIMIT 10 OFFSET 1000`, explain the synthetic minute-group counts (2 / 22 / 159), pass doc contract checks, and PR #4503 is closed.\n- If Option 1: medium ClickBench tests pass unchanged without lowering the 34-query floor, non-empty Q43 fixture passes across SQL and supported DataFrame backends, and changelog/docs warn users not to compare old vs new Q43 timings directly.\n\n## Guardrails\n- Do NOT alter synthetic ClickBench timestamps in `benchbox/core/clickbench/generator.py` as part of this item (that would invalidate baselines across all 43 queries).\n- Do NOT silently merge PR #4503 or lower the medium ClickBench test floor of 34.\n- Keep PR #4503 in Draft until the owner decision is explicitly recorded (`[OWNER-DECISION-001]`).\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.",
   "links": [
     "benchbox/core/clickbench/queries.py",
@@ -27,6 +27,14 @@
       "op": "update",
       "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50f",
       "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db9d841b2d22812993ea7c5a",
+      "at": "2026-12-03T14:02:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8ce65afafbeb4e8f93827876c94a862b",
+      "session_id": "875e3e8c36df4242a42ec8bccaab8bf6"
     }
   ]
 }

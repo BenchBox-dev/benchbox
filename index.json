@@ -32453,7 +32453,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Owner decision: ClickBench Q43 LIMIT 10 OFFSET 1000 vs documented synthetic-workload deviation (#4502 / #4503)"
     },
     "declare-undeclared-runtime-imports": {
