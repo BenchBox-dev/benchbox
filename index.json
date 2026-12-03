@@ -30730,12 +30730,17 @@
       "title": "Official mode: start the power test immediately after the load, with no warm-up"
     },
     "crr-o2-official-tpcds-stream-zero": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T07:23:45Z",
+        "generation": "be84ed054b5c477a8e29ecbe6ed3c12a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
+      },
       "needs": [
         "crr-o1-official-power-after-load"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Official TPC-DS mode: run power as dsqgen stream 0 in Appendix D order from one dsqgen generation shared with both throughput tests"
     },
     "crr-o3-official-seed-from-load-end": {
