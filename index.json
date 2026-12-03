@@ -28664,7 +28664,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Add advisory function-length and parameter-count reporting to complexity-report"
     },
     "complexity-stress-testing-wide-tables-large-catalogs-in-data": {
