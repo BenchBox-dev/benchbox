@@ -508,6 +508,7 @@ class ResultBuilder:
             qph_at_size=tpc_metrics.get("qphh_at_size", tpc_metrics.get("qphds_at_size")),
             refresh_included=tpc_metrics.get("refresh_included"),
             qphh_unavailable=tpc_metrics.get("qphh_unavailable"),
+            reported_run=tpc_metrics.get("reported_run"),
             qphds_unavailable=tpc_metrics.get("qphds_unavailable"),
             qphds_terms=tpc_metrics.get("qphds_terms"),
             geometric_mean_execution_time=geometric_mean or None,
@@ -723,6 +724,7 @@ class ResultBuilder:
         reported = corpus_score.lower_qphh_run({run: metrics.get("qphh_at_size") for run, metrics in by_run.items()})
         chosen = dict(by_run[reported])
         chosen["refresh_included"] = bool(first.get("refresh_included")) and bool(second.get("refresh_included"))
+        chosen["reported_run"] = reported
         reasons = [
             f"Run {run}: {reason}" for run, metrics in by_run.items() for reason in metrics.get("qphh_unavailable", [])
         ]

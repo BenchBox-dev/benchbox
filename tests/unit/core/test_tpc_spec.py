@@ -76,11 +76,10 @@ class TestFullSpecViolations:
         assert full_spec_violations("ssb", 1.0, seed=None, phases=(), streams=None, query_subset=["Q1"]) == []
 
     @pytest.mark.parametrize("builder", [_tpch, _tpcds])
-    def test_a_user_seed_is_refused_with_the_replay_instruction(self, builder):
+    def test_a_user_seed_is_refused_because_the_seed_comes_from_the_load_end_time(self, builder):
         violations = [item for item in builder(seed=42) if "--seed" in item]
         assert len(violations) == 1
         assert "load end time" in violations[0]
-        assert "without --official and pass --seed <recorded seed>" in violations[0]
 
     @pytest.mark.parametrize("builder", [_tpch, _tpcds])
     def test_query_subset_refused(self, builder):

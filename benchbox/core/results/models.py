@@ -432,6 +432,7 @@ class BenchmarkResults:
     qph_at_size: float | None = None
     refresh_included: bool | None = None
     qphh_unavailable: list[str] | None = None
+    reported_run: int | None = None
     qphds_unavailable: list[str] | None = None
     qphds_terms: dict[str, float] | None = None
     geometric_mean_execution_time: float | None = None

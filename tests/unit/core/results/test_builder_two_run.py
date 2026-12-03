@@ -16,12 +16,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 STREAMS = 2
 
 
-def _builder() -> ResultBuilder:
+def _builder(platform_config: dict | None = None) -> ResultBuilder:
     return ResultBuilder(
         benchmark=BenchmarkInfoInput(
             name="TPC-H", scale_factor=1.0, test_type="combined", benchmark_id="tpch", compliance_class="official"
         ),
-        platform=PlatformInfoInput(name="Polars", execution_mode="dataframe"),
+        platform=PlatformInfoInput(name="Polars", execution_mode="dataframe", config=platform_config or {}),
     )
 
 
@@ -80,8 +80,10 @@ def _throughput(first_set: int, first_stream_id: int, throughput_at_size: float)
     )
 
 
-def _two_run_builder(second_power_seconds: float, second_throughput: float) -> ResultBuilder:
-    builder = _builder()
+def _two_run_builder(
+    second_power_seconds: float, second_throughput: float, platform_config: dict | None = None
+) -> ResultBuilder:
+    builder = _builder(platform_config)
     for run, seconds in ((1, 0.5), (2, second_power_seconds)):
         marker = 2 if run == 2 else None
         first_stream = 1 if run == 1 else STREAMS + 1
@@ -116,6 +118,18 @@ def test_a_faster_second_run_leaves_the_first_run_reported() -> None:
     first_power = TPCMetricsCalculator.calculate_power_at_size([0.04, *([0.5] * 22), 0.06], 1.0)
     assert result.power_at_size == pytest.approx(first_power)
     assert result.throughput_at_size == 123.0
+
+
+def test_the_recorded_reported_run_is_the_run_whose_metrics_the_summary_shows() -> None:
+    result = _two_run_builder(
+        second_power_seconds=1.0, second_throughput=100.0, platform_config={"gateway": {"routed": True}}
+    ).build()
+    payload = build_result_payload(result)
+
+    first_power = TPCMetricsCalculator.calculate_power_at_size([0.04, *([0.5] * 22), 0.06], 1.0)
+    assert not result.qph_at_size
+    assert result.power_at_size == pytest.approx(first_power)
+    assert payload["summary"]["tpc_metrics"]["reported_run"] == 1
 
 
 def test_run_two_rows_do_not_enter_the_first_run_power_phase() -> None:

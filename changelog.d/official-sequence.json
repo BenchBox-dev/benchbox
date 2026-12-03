@@ -27,7 +27,6 @@
       "details": [
         "TPC-H uses the format mmddhhmmss and TPC-DS mmddhhmmsss, whose last digit is tenths of a second.",
         "Official TPC-H throughput stream n generates every query with the seed plus n.",
-        "To replay an official run, run without --official and pass --seed with the recorded seed.",
         "Non-official runs keep their seeds and query parameters."
       ]
     },

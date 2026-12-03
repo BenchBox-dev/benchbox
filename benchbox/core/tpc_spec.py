@@ -41,8 +41,7 @@ _OFFICIAL_POWER_OPTION_VIOLATIONS = {
 SEED_SOURCE_LOAD_END_TIME = "load_end_time"
 
 OFFICIAL_SEED_REFUSAL = (
-    "--seed cannot be used: official runs derive the seed from the load end time and record it as execution.seed; "
-    "to replay an official run, run without --official and pass --seed <recorded seed>"
+    "--seed cannot be used: official runs derive the seed from the load end time and record it as execution.seed"
 )
 
 

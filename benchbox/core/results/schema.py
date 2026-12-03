@@ -13,7 +13,7 @@ import yaml
 from benchbox.core.cost.models import normalized_cost_allows_direct_total
 from benchbox.core.execution_variant import VariantIdError, derive_variant_id, resolve_variant_platform_id
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
-from benchbox.core.results import corpus_rule, corpus_score
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.comparison_modes import CONFIG_CAPTURE_VERSION
 from benchbox.core.results.environment import (
     build_environment_payload,
@@ -355,7 +355,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         failed_count,
         compliance_class,
         skipped_queries,
-        _reported_run(result, phases_block, queries_list),
+        getattr(result, "reported_run", None),
     )
     scan_bytes = _aggregate_scan_bytes(result)
     if scan_bytes:
@@ -1927,21 +1927,6 @@ def _recorded_compliance_class(
         requested_class=requested_class,
         validation_status=validation,
     )
-
-
-def _reported_run(
-    result: BenchmarkResults, phases_block: Mapping[str, Any], queries: list[dict[str, Any]]
-) -> int | None:
-    if getattr(result, "benchmark_id", None) != "tpch":
-        return None
-    data = {
-        "benchmark": {"id": result.benchmark_id, "scale_factor": result.scale_factor},
-        "phases": phases_block,
-        "queries": queries,
-    }
-    if len(corpus_rule.tpch_runs(data)) < 2:
-        return None
-    return corpus_score.reported_run(data)
 
 
 def _build_tpc_metrics(
