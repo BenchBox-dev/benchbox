@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "The host lock prints the cloud hand-off hint only for the pr-preflight and linux-preflight gates of the development workflow; benchmark and package users never see it."
+}

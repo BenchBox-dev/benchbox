@@ -186,6 +186,7 @@ def test_every_file_a_carried_test_reads_from_the_tree_is_carried_too() -> None:
 LANDING_TARGETS = ("pr-open", "pr-preflight", "pr-arm")
 LANDING_MAKEFILE = "make/pr-landing.mk"
 LEFT_AT_TAG = {
+    "tests/__init__.py": "a package marker the line keeps; the carried check script loads tests/usefulness_policy.py by file path",
     "scripts/changelog_fragments.py": "pr-open and the line's CI both run the line's copy, so they agree",
     "scripts/check_docs_ownership.py": "a guard of the line's own documents",
     "_project/scripts/check_project_references.py": "a guard of the line's own references",

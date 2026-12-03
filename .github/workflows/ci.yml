@@ -972,6 +972,13 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
+      - name: Check added tests for assertion-free and tautological bodies
+        id: guard-added-test-usefulness
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/check_added_test_usefulness.py
+
       - name: Complexity policy and report
         id: guard-complexity-policy
         continue-on-error: true
@@ -1152,7 +1159,7 @@ jobs:
           ) &
           sampler=$!
           status=0
-          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
+          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl --head-ids fast-junit/head-ids.json -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
           kill "$sampler" 2>/dev/null || true
           total_mib=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
           if [ -s "$RUNNER_TEMP/mem-available-min-kb" ]; then
@@ -2047,7 +2054,7 @@ jobs:
 
   core:
     name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'core (text edit)' || 'core' }}
-    needs: [ci-paths, code-lint, code-test, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
+    needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -2138,6 +2145,7 @@ jobs:
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
+            --expect collect-fast-tier-base-ids=${{ needs.ci-paths.outputs.code-tests-needed == 'true' && github.event_name == 'pull_request' }} \
             --expect medium-collect=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
             --expect medium-test=${{ needs.ci-paths.outputs.medium-shards != '[]' }} \
             --expect correctness-gate=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
@@ -2177,6 +2185,14 @@ jobs:
           name: fast-junit-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-junit
 
+      - name: Download fast-tier base ids for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: fast-tier-ids
+
       - name: verify-fast-duration
         if: ${{ github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
         timeout-minutes: 2
@@ -2185,6 +2201,8 @@ jobs:
             --baseline tests/fixtures/fast_tier_baseline \
             --ceiling quality/fast-duration-ceiling.json \
             --run-dir fast-junit \
+            --base-manifest fast-tier-ids/base-manifest.json \
+            --head-ids fast-junit/head-ids.json \
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -2390,6 +2408,60 @@ jobs:
           path: ${{ runner.temp }}/collected/collected-ids.txt
           if-no-files-found: error
           retention-days: 1
+
+  collect-fast-tier-base-ids:
+    name: Collect the base tree markers at the first parent
+    needs: ci-paths
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request merge commit with its first parent
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Collect the base tree markers once in a clean worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fast-tier-base"
+          base_tree="$RUNNER_TEMP/fast-tier-base-tree"
+          git worktree add --detach "$base_tree" HEAD^1
+          cd "$base_tree"
+          uv sync --group dev
+          uv run -- python -m pytest --collect-only -q -p no:warnings -p no:cacheprovider -n 0 --assert=plain \
+            -p tests.utilities.marker_manifest \
+            --marker-manifest="$RUNNER_TEMP/fast-tier-base/base-manifest.json" tests/ > /dev/null
+          wc -c "$RUNNER_TEMP/fast-tier-base/base-manifest.json"
+
+      - name: Upload the base marker manifest
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/fast-tier-base/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
 
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline
