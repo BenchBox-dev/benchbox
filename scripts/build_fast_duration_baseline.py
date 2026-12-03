@@ -1079,7 +1079,6 @@ def read_phases(run_dir: Path) -> dict[str, Any] | None:
     path = run_dir / "phases.jsonl"
     if not path.is_file():
         return None
-    test_fixture_seconds: dict[str, float] = {}
     fixtures: list[dict[str, Any]] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -1108,16 +1107,26 @@ def read_phases(run_dir: Path) -> dict[str, Any] | None:
         if not valid:
             raise BaselineError(f"phases.jsonl line {number} is not a valid fixture record")
         fixtures.append({"name": name, "location": location, "test": test, "seconds": float(seconds)})
-        if test:
-            test_fixture_seconds[test] = test_fixture_seconds.get(test, 0.0) + float(seconds)
-    return {"test_fixture_seconds": test_fixture_seconds, "fixtures": fixtures}
+    return {"fixtures": fixtures}
 
 
 def scale_phases(phases: dict[str, Any], factor: float) -> dict[str, Any]:
-    return {
-        "test_fixture_seconds": {nodeid: value * factor for nodeid, value in phases["test_fixture_seconds"].items()},
-        "fixtures": [{**item, "seconds": item["seconds"] * factor} for item in phases["fixtures"]],
-    }
+    return {"fixtures": [{**item, "seconds": item["seconds"] * factor} for item in phases["fixtures"]]}
+
+
+def fixture_path(item: dict[str, Any]) -> str:
+    return str(item["location"]).rpartition(":")[0]
+
+
+def judged_fixture_seconds(phases: dict[str, Any] | None, touched_paths: list[str] | None) -> dict[str, float]:
+    if phases is None or touched_paths is None:
+        return {}
+    touched = set(touched_paths)
+    judged: dict[str, float] = {}
+    for item in phases["fixtures"]:
+        if item["test"] and fixture_path(item) in touched:
+            judged[item["test"]] = judged.get(item["test"], 0.0) + item["seconds"]
+    return judged
 
 
 def new_fixture_report(
@@ -1131,7 +1140,7 @@ def new_fixture_report(
     if phases is not None and touched_paths is not None:
         touched = set(touched_paths)
         for item in phases["fixtures"]:
-            path = item["location"].rpartition(":")[0]
+            path = fixture_path(item)
             if path not in touched:
                 continue
             entry = new.setdefault(
@@ -1377,7 +1386,7 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
-        fixture_seconds=None if phases is None else phases["test_fixture_seconds"],
+        fixture_seconds=judged_fixture_seconds(phases, touched_paths),
     )
     fixture_report = new_fixture_report(
         phases,

@@ -146,3 +146,45 @@ def test_plugin_writes_phases_with_test_phases_and_non_function_fixtures(tmp_pat
     assert {record["scope"] for record in fixtures} == {"module"}
     assert all(record["test"].startswith("test_sample.py::test_") and record["seconds"] >= 0 for record in fixtures)
     assert not list(phases.parent.glob("*.tmp"))
+
+
+def test_wrapped_fixture_is_located_at_its_own_definition(tmp_path: Path) -> None:
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "helpers.py").write_text(
+        "import functools\n\ndef wrap(fn):\n    @functools.wraps(fn)\n    def inner(*args, **kwargs):\n"
+        "        return fn(*args, **kwargs)\n    return inner\n",
+        encoding="utf-8",
+    )
+    (suite / "test_sample.py").write_text(
+        "import pytest\nfrom helpers import wrap\n\n"
+        "@pytest.fixture(scope='module')\n@wrap\ndef shared():\n    return 1\n\n"
+        "def test_a(shared):\n    pass\n",
+        encoding="utf-8",
+    )
+    phases = tmp_path / "phases.jsonl"
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(suite),
+        "-p",
+        "scripts.fast_tier_calibration",
+        "--phases",
+        str(phases),
+        "-n",
+        "0",
+        "-q",
+        "--rootdir",
+        str(suite),
+        "-c",
+        os.devnull,
+    ]
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+
+    result = subprocess.run(command, cwd=suite, env=env, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = [json.loads(line) for line in phases.read_text(encoding="utf-8").splitlines()]
+    fixtures = [record for record in records if record["kind"] == "fixture"]
+    assert [record["location"] for record in fixtures] == ["test_sample.py:4"]

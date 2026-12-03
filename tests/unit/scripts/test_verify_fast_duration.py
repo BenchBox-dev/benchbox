@@ -1536,12 +1536,22 @@ def test_fixture_in_an_unchanged_file_is_not_listed_and_still_counts_in_the_net(
     assert report["net_added_seconds"] == pytest.approx(3.1)
 
 
+def test_added_test_is_judged_on_full_time_when_its_fixture_is_from_an_unchanged_file(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.0, "tests/other.py:3")], first_user_seconds=3.5)
+
+    slowest_added = report["slowest_added"]
+    assert isinstance(slowest_added, list)
+    slowest = {item["id"]: item["seconds"] for item in slowest_added}
+    assert slowest[FIRST_USER] == pytest.approx(3.5)
+    assert report["bucket_would_block_count"] == 1
+    assert report["new_fixture_count"] == 0
+
+
 def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
     base = ids(100, 0.3)
     first = "tests/test_sample.py::test_new_first"
     head = {**base, first: 3.0}
     phases = {
-        "test_fixture_seconds": {first: 2.9},
         "fixtures": [{"name": "corpus", "location": "tests/test_sample.py:7", "test": first, "seconds": 2.9}],
     }
     tier = sum(base.values())

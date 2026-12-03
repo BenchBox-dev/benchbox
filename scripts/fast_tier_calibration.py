@@ -155,15 +155,21 @@ class PhaseRecorder:
 def _fixture_location(fixturedef: object, root: Path) -> str:
     import inspect
 
-    code = getattr(inspect.unwrap(fixturedef.func), "__code__", None)
-    if code is None:
-        return ""
-    path = Path(code.co_filename)
+    func = inspect.unwrap(fixturedef.func)
+    try:
+        source = inspect.getsourcefile(func)
+        line = inspect.getsourcelines(func)[1]
+    except (OSError, TypeError):
+        source, line = None, 0
+    if source is None:
+        baseid = str(getattr(fixturedef, "baseid", "")).partition("::")[0]
+        return f"{baseid}:0" if baseid else ""
+    path = Path(source)
     try:
         path = path.relative_to(root)
     except ValueError:
         pass
-    return f"{path.as_posix()}:{code.co_firstlineno}"
+    return f"{path.as_posix()}:{line}"
 
 
 def write_phases(path: Path, payloads: list[dict[str, object]]) -> None:
