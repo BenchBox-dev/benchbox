@@ -63,7 +63,10 @@ class TestGate:
 
     @pytest.mark.parametrize("name", ["tpch", "tpcds", None, ""])
     def test_other_benchmarks_are_never_gated(self, name) -> None:
-        refuse_unsupported_run(name, platform="datafusion", phases="throughput", iterations=5, official=True)
+        arguments = {"platform": "datafusion", "phases": "throughput", "iterations": 5, "official": True}
+        with pytest.raises(RunRefusedError):
+            refuse_unsupported_run("tpcdi", **arguments)
+        assert refuse_unsupported_run(name, **arguments) is None
 
 
 class TestCli:
