@@ -41,6 +41,7 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         'cls = result.compliance_class\nif str(getattr(cls, "value", cls)) == "official":\n    rank()\n',
         'if (data.get("compliance_class") or "") == "official":\n    rank()\n',
         'match result.compliance_class:\n    case "official":\n        rank()\n',
+        'if result.compliance_class.startswith("unofficial"):\n    hide()\n',
     ],
     ids=[
         "stored-equality",
@@ -56,6 +57,7 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         "getattr-value",
         "defaulted",
         "match",
+        "prefix-test",
     ],
 )
 def test_a_new_python_reader_fails(tmp_path: Path, source: str) -> None:

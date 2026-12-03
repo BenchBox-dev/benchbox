@@ -27,6 +27,7 @@ RULE_VALUES = frozenset(
     if name.startswith(RULE_CONSTANT_PREFIXES) and isinstance(value, str)
 )
 STRING_NORMALIZERS = frozenset({"lower", "upper", "casefold", "strip"})
+STRING_TESTS = frozenset({"startswith", "endswith"})
 DISTINCT_VALUES = frozenset(value for value in RULE_VALUES if "_" in value)
 SHARED_VALUES = RULE_VALUES - DISTINCT_VALUES
 
@@ -179,6 +180,13 @@ def _compare_kind(node: ast.Compare, names: frozenset[str]) -> str | None:
 
 
 def _lookup_kind(node: ast.AST, names: frozenset[str]) -> str | None:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in STRING_TESTS
+        and _is_stored_field(node.func.value, names)
+    ):
+        return "stored class field compared"
     lookup = _lookup_key(node)
     if lookup is None:
         return None
