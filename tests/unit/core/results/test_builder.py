@@ -765,6 +765,32 @@ class TestRunConfigInputExternalFormat:
         assert config.get("external_format") == "tbl"
 
 
+class TestOfficialSeedRecord:
+    def _payload(self, run_config: RunConfigInput, execution_context: dict | None = None) -> dict:
+        from benchbox.core.results.schema import build_result_payload
+
+        builder = ResultBuilder(
+            benchmark=BenchmarkInfoInput(name="tpch", scale_factor=1.0),
+            platform=PlatformInfoInput(name="DuckDB", execution_mode="sql"),
+        )
+        builder.set_run_config(run_config)
+        builder.mark_started()
+        builder.mark_completed()
+        result = builder.build()
+        result.execution_context = execution_context or {}
+        return build_result_payload(result)
+
+    def test_a_load_end_seed_is_recorded_with_its_source(self):
+        payload = self._payload(RunConfigInput(seed=1202090507, seed_source="load_end_time", phases=["power"]))
+        assert payload["execution"]["seed"] == 1202090507
+        assert payload["execution"]["seed_source"] == "load_end_time"
+
+    def test_a_user_seed_is_recorded_without_a_source(self):
+        payload = self._payload(RunConfigInput(seed=42, phases=["power"]), {"seed": 42})
+        assert payload["execution"]["seed"] == 42
+        assert "seed_source" not in payload["execution"]
+
+
 class TestRunConfigInputTableFormat:
     def test_table_format_fields_included_in_dict(self):
         rc = RunConfigInput(

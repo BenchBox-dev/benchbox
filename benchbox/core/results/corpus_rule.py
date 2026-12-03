@@ -498,12 +498,29 @@ def _all_succeed(items: Any, expected: int | None = None) -> bool:
     )
 
 
-def _tpch_refresh_clean(phases: Mapping[str, Any]) -> bool:
-    power = phases.get("power_test")
+TPCH_RUN_PHASES = {1: ("power_test", "throughput_test"), 2: ("power_test_2", "throughput_test_2")}
+
+
+def row_run(query: Any) -> int:
+    run = query.get("run") if isinstance(query, Mapping) else getattr(query, "run", None)
+    return 2 if run == 2 else 1
+
+
+def _second_run_recorded(phases: Any) -> bool:
+    return isinstance(phases, Mapping) and any(_executed(phases.get(name)) for name in TPCH_RUN_PHASES[2])
+
+
+def tpch_runs(data: Mapping[str, Any]) -> tuple[int, ...]:
+    return (1, 2) if _second_run_recorded(data.get("phases")) else (1,)
+
+
+def _tpch_run_refresh_clean(phases: Mapping[str, Any], run: int) -> bool:
+    power_name, throughput_name = TPCH_RUN_PHASES[run]
+    power = phases.get(power_name)
     functions = power.get("refresh_functions") if isinstance(power, Mapping) else None
     if not _all_succeed(functions, 2):
         return False
-    throughput = phases.get("throughput_test")
+    throughput = phases.get(throughput_name)
     if not _executed(throughput):
         return True
     refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, Mapping) else None
@@ -512,6 +529,11 @@ def _tpch_refresh_clean(phases: Mapping[str, Any]) -> bool:
         and str(refresh_stream.get("status") or "") == "COMPLETED"
         and _all_succeed(refresh_stream.get("pairs"))
     )
+
+
+def _tpch_refresh_clean(phases: Mapping[str, Any]) -> bool:
+    runs = (1, 2) if _second_run_recorded(phases) else (1,)
+    return all(_tpch_run_refresh_clean(phases, run) for run in runs)
 
 
 def _tpcds_maintenance_clean(phases: Mapping[str, Any]) -> bool:
@@ -546,12 +568,12 @@ def _phase_block(data: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     return block if isinstance(block, Mapping) else {}
 
 
-def power_refresh_failed(data: Mapping[str, Any]) -> bool:
-    return _any_failed(_phase_block(data, "power_test").get("refresh_functions"))
+def power_refresh_failed(data: Mapping[str, Any], run: int = 1) -> bool:
+    return _any_failed(_phase_block(data, TPCH_RUN_PHASES[run][0]).get("refresh_functions"))
 
 
-def throughput_refresh_failed(data: Mapping[str, Any]) -> bool:
-    stream = _phase_block(data, "throughput_test").get("refresh_stream")
+def throughput_refresh_failed(data: Mapping[str, Any], run: int = 1) -> bool:
+    stream = _phase_block(data, TPCH_RUN_PHASES[run][1]).get("refresh_stream")
     return _failed(stream, "COMPLETED") or (isinstance(stream, Mapping) and _any_failed(stream.get("pairs")))
 
 
@@ -565,7 +587,7 @@ def _maintenance_failed(data: Mapping[str, Any]) -> bool:
 
 def _refresh_failed(data: Mapping[str, Any]) -> bool:
     benchmark = normalize_benchmark_id(_benchmark_id(data))
-    tpch = power_refresh_failed(data) or throughput_refresh_failed(data)
+    tpch = any(power_refresh_failed(data, run) or throughput_refresh_failed(data, run) for run in tpch_runs(data))
     if benchmark == "tpch":
         return tpch
     if benchmark == "tpcds":
@@ -636,16 +658,21 @@ def _succeeded_streams(block: Any) -> int | None:
     return sum(1 for stream in streams if isinstance(stream, Mapping) and stream.get("success") is True)
 
 
-def throughput_stream_count(data: Mapping[str, Any]) -> int | None:
+def throughput_stream_count(data: Mapping[str, Any], run: int = 1) -> int | None:
     phases = data.get("phases")
-    return _succeeded_streams(phases.get("throughput_test")) if isinstance(phases, Mapping) else None
+    return _succeeded_streams(phases.get(TPCH_RUN_PHASES[run][1])) if isinstance(phases, Mapping) else None
 
 
 def executed_stream_count(data: Mapping[str, Any]) -> int | None:
     first = throughput_stream_count(data)
-    if first is None or normalize_benchmark_id(_benchmark_id(data)) != "tpcds":
+    if first is None:
         return first
-    return min(first, _succeeded_streams(data["phases"].get("throughput_test_2")) or 0)
+    benchmark = normalize_benchmark_id(_benchmark_id(data))
+    if benchmark == "tpcds":
+        return min(first, _succeeded_streams(data["phases"].get("throughput_test_2")) or 0)
+    if benchmark == "tpch" and tpch_runs(data) == (1, 2):
+        return min(first, throughput_stream_count(data, 2) or 0)
+    return first
 
 
 def _gateway_routed(data: Mapping[str, Any]) -> bool:

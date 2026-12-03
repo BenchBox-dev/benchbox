@@ -16,7 +16,7 @@ from benchbox.utils.datagen_backend import (
     validate_native_scale,
 )
 
-DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat"}
+DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl"}
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 PARQUET_ROW_GROUP_ROWS = 122_880

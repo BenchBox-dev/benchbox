@@ -114,7 +114,7 @@ class TestOfficialModeValidation:
             scale=1.0,
             phases=("load", "power", "throughput"),
             queries=None,
-            seed=7,
+            seed=None,
             concurrency=2,
         )
         for key, value in overrides.items():
@@ -142,7 +142,7 @@ class TestOfficialModeValidation:
     @pytest.mark.parametrize(
         ("overrides", "message"),
         [
-            ({"seed": None}, "--seed is required"),
+            ({"seed": 7}, "--seed cannot be used"),
             ({"queries": ("1", "2")}, "query subsets are not allowed"),
             ({"phases": ("load", "power")}, "partial runs are not allowed"),
             ({"concurrency": 1}, "requires at least 2 throughput streams"),
@@ -168,7 +168,7 @@ class TestOfficialModeValidation:
         assert "RF1/RF2" in capsys.readouterr().err.replace("\n", " ")
 
     def test_data_only_official_run_is_unchecked(self):
-        self._enforce(phases=("generate",), seed=None)
+        self._enforce(phases=("generate",))
 
     @pytest.mark.parametrize("backend", ["native", "legacy"])
     def test_official_mode_does_not_gate_on_datagen_backend(self, backend):
@@ -190,8 +190,6 @@ class TestOfficialModeValidation:
                 "tpch",
                 "--scale",
                 "1",
-                "--seed",
-                "42",
                 "--phases",
                 "generate",
             ],
@@ -199,7 +197,6 @@ class TestOfficialModeValidation:
         )
 
         assert "TPC Official Mode" in result.output or "TPC-allowed" in result.output
-        assert "Seed: 42" in result.output
 
 
 class TestTableModeAndTuningIncompatibility:

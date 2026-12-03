@@ -993,7 +993,6 @@ def _run_platform_benchmark(
             benchmark_runs_dir=benchmark_runs_dir,
             official=config.execute.official,
             streams=config.execute.streams,
-            seed=config.execute.seed,
         )
         results.append(cell_result)
         observed.append(

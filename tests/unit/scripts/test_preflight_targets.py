@@ -843,3 +843,14 @@ def test_guard_selection_reaches_the_cli_through_a_git_diff(repo: Path, capsys: 
 
     assert pt.main(["guards", "--repo-root", str(repo)]) == 0
     assert capsys.readouterr().out.split() == ["docs-reference-inventory", "project-references", "docs-ownership"]
+
+
+def test_source_and_test_changes_select_the_medium_sibling_of_a_test_module(repo: Path) -> None:
+    _write(repo, "tests/unit/test_tool_medium.py")
+
+    assert pt.map_tests(repo, ["scripts/tool.py"]) == ["tests/unit/test_tool.py", "tests/unit/test_tool_medium.py"]
+    assert pt.map_tests(repo, ["tests/unit/test_tool.py"]) == [
+        "tests/unit/test_tool.py",
+        "tests/unit/test_tool_medium.py",
+    ]
+    assert pt.map_tests(repo, ["tests/unit/test_unrelated.py"]) == ["tests/unit/test_unrelated.py"]

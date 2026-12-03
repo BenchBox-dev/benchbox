@@ -566,8 +566,6 @@ def _validate_initial_flags(s: types.SimpleNamespace) -> None:
         console.print("[bold blue]TPC Official Mode Benchmark Run[/bold blue]")
         console.print(f"[dim]{official_mode_disclaimer(benchmark)}[/dim]")
         console.print(f"Scale Factor: {s.scale} (TPC-allowed)")
-        if s.seed is not None:
-            console.print(f"Seed: {s.seed}")
         console.print()
 
 
@@ -1752,7 +1750,7 @@ def _data_or_load_handle_result(
         "  benchbox run --platform duckdb --benchmark tpch\n"
         "  benchbox run --platform duckdb --benchmark tpch --queries Q1,Q6,Q17\n"
         "  benchbox run --dry-run ./preview --platform snowflake --benchmark tpch\n"
-        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100 --seed 42\n"
+        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100\n"
         "\n\b\nDeployment Targets:\n"
         "  benchbox run --platform clickhouse:local --benchmark tpch    # ClickHouse local mode via chDB\n"
         "  benchbox run --platform clickhouse:server --benchmark tpch   # ClickHouse server\n"
@@ -1860,7 +1858,7 @@ def _data_or_load_handle_result(
 @click.option(
     "--official",
     is_flag=True,
-    help="TPC official mode: validates scale factors, requires seed for reproducibility; results are derived and do not comply with the TPC Specification",
+    help="TPC official mode: validates scale factors and derives the query seed from the load end time (--seed is refused); results are derived and do not comply with the TPC Specification",
 )
 @advanced_option(
     "--capture-plans",

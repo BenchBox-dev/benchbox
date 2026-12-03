@@ -93,6 +93,24 @@ def test_prompt_names_the_exact_commit_and_report_branch() -> None:
     assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
 
 
+def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
+    assert handoff.cloud_command("publish", "sonnet", "low") == [
+        "claude",
+        "--cloud",
+        "publish",
+        "--model",
+        "sonnet",
+        "--effort",
+        "low",
+    ]
+    assert handoff.cloud_command("publish") == ["claude", "--cloud", "publish"]
+
+
+def test_start_refuses_an_unknown_effort() -> None:
+    with pytest.raises(SystemExit):
+        handoff.main(["start", "--effort", "extreme"])
+
+
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args],

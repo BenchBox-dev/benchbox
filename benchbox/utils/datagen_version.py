@@ -10,6 +10,8 @@ DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 
+NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2}
+
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
         ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
@@ -116,10 +118,17 @@ def generator_binary_digest(benchmark: str | None) -> str | None:
         return None
 
 
-def get_benchmark_datagen_version(benchmark: str | None) -> int:
+def _is_native_backend(backend: str | None) -> bool:
+    return backend is not None and str(backend).strip().lower() in {"native", "benchbox-datagen"}
+
+
+def get_benchmark_datagen_version(benchmark: str | None, backend: str | None = None) -> int:
     if not benchmark:
         return 1
-    return int(BENCHMARK_DATAGEN_VERSIONS.get(str(benchmark).lower(), 1))
+    key = str(benchmark).lower()
+    if _is_native_backend(backend) and key in NATIVE_BENCHMARK_DATAGEN_VERSIONS:
+        return int(NATIVE_BENCHMARK_DATAGEN_VERSIONS[key])
+    return int(BENCHMARK_DATAGEN_VERSIONS.get(key, 1))
 
 
 def is_byte_identical_source_data(
@@ -160,10 +169,10 @@ def is_byte_identical_backend_output(
     )
 
 
-def compute_base_constants_hash(benchmark: str | None = None) -> str:
+def compute_base_constants_hash(benchmark: str | None = None, backend: str | None = None) -> str:
 
     digest = hashlib.sha256(f"datagen-v{DATA_GENERATION_VERSION}".encode())
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         digest.update(f"benchmark-datagen-v{benchmark_version}".encode())
     for path in _spec_files_for(benchmark):
@@ -182,9 +191,9 @@ def current_datagen_stamp(
 ) -> dict[str, Any]:
     stamp: dict[str, Any] = {
         "data_generation_version": DATA_GENERATION_VERSION,
-        "base_constants_hash": compute_base_constants_hash(benchmark),
+        "base_constants_hash": compute_base_constants_hash(benchmark, backend),
     }
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         stamp["benchmark_datagen_version"] = benchmark_version
     if backend is not None:
@@ -210,11 +219,11 @@ def compute_datagen_identity_hash(
 ) -> str:
 
     payload: dict[str, Any] = {
-        "base_constants_hash": compute_base_constants_hash(benchmark),
+        "base_constants_hash": compute_base_constants_hash(benchmark, backend),
         "configuration": dict(configuration) if configuration is not None else None,
         "data_generation_version": DATA_GENERATION_VERSION,
     }
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         payload["benchmark_datagen_version"] = benchmark_version
     if parquet_writer is not None:
@@ -414,14 +423,15 @@ def describe_datagen_staleness(
             f"does not match current version {DATA_GENERATION_VERSION}"
         )
     name = benchmark if benchmark is not None else manifest.get("benchmark")
-    expected_benchmark_version = get_benchmark_datagen_version(name)
+    recorded_backend = manifest.get("generator_backend")
+    expected_benchmark_version = get_benchmark_datagen_version(name, recorded_backend)
     recorded_benchmark_version = manifest.get("benchmark_datagen_version", 1)
     if recorded_benchmark_version != expected_benchmark_version:
         return (
             f"benchmark '{name}' datagen version {recorded_benchmark_version!r} "
             f"does not match current version {expected_benchmark_version}"
         )
-    if manifest.get("base_constants_hash") != compute_base_constants_hash(name):
+    if manifest.get("base_constants_hash") != compute_base_constants_hash(name, recorded_backend):
         return "datagen base constants changed since this data was generated"
     binary_reason = _generator_binary_staleness(manifest, name)
     if binary_reason is not None:

@@ -166,6 +166,7 @@ from benchbox.core.tpc_spec import (
     official_run_needs_qualification,
     refresh_functions_enabled,
     require_full_spec,
+    with_official_power_options,
 )
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.disk_guard import ensure_run_output_space
@@ -248,6 +249,7 @@ def resolve_run_config(
         analyze_plans=getattr(config, "analyze_plans", None),
         strict_plan_capture=config.strict_plan_capture,
         seed=int(options.get("seed")) if options.get("seed") is not None else None,
+        official=getattr(config, "official", False),
         connection={"database_path": str(database_path)},
         verbose=verbosity.verbose,
         verbose_level=verbosity.level,
@@ -469,7 +471,9 @@ def _execute_run(
                 streams=getattr(config, "concurrency", None),
                 query_subset=getattr(config, "queries", None),
                 refresh_functions=refresh_functions_enabled(config_options, benchmark_instance),
+                power_options=config_options,
             )
+            config.options = with_official_power_options(config.name, config_options)
     stamp_requested_phases(config, phases_to_run)
 
     phases = resolve_lifecycle_phases(phases_to_run)

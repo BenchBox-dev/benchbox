@@ -1414,7 +1414,7 @@ class TestRunCommandValidation:
         assert result.exit_code != 0
         assert "Platform options require a --platform selection" in result.output
 
-    def test_official_with_seed_shows_derived_banner(self):
+    def test_official_run_shows_derived_banner(self):
         runner = CliRunner()
         with _non_interactive_base_patches() as stack:
             stack.enter_context(patch.object(_run_module, "_execute_orchestrated_run", side_effect=SystemExit(0)))
@@ -1441,8 +1441,6 @@ class TestRunCommandValidation:
                     "--official",
                     "--scale",
                     "1",
-                    "--seed",
-                    "42",
                     "--platform",
                     "duckdb",
                     "--benchmark",
@@ -1453,35 +1451,6 @@ class TestRunCommandValidation:
             )
         assert "TPC Official Mode Benchmark Run" in result.output
         assert "do not comply with the TPC-H Specification" in " ".join(result.output.split())
-        assert "Seed: 42" in result.output
-
-    def test_official_without_seed_warns_about_reproducibility(self):
-        runner = CliRunner()
-        with _non_interactive_base_patches() as stack:
-            stack.enter_context(patch.object(_run_module, "_execute_orchestrated_run", side_effect=SystemExit(0)))
-            stack.enter_context(
-                patch.object(
-                    _interactive_module.PlatformRegistry,
-                    "get_platform_capabilities",
-                    return_value=SimpleNamespace(
-                        default_mode="sql",
-                        supports_sql=True,
-                        supports_dataframe=False,
-                        deployment_modes={},
-                        default_deployment=None,
-                        execution_engines={},
-                    ),
-                )
-            )
-            stack.enter_context(
-                patch.object(_interactive_module.PlatformRegistry, "requires_cloud_storage", return_value=False)
-            )
-            result = runner.invoke(
-                run,
-                ["--official", "--scale", "1", "--platform", "duckdb", "--benchmark", "tpch", "--non-interactive"],
-                obj=_run_obj(),
-            )
-        assert "No --seed specified" in result.output or "seed" in result.output.lower()
 
     def test_compression_flag_accepted_zstd(self):
         runner = CliRunner()
@@ -1643,3 +1612,15 @@ class TestRunCommandValidation:
             )
         assert "Platform options require a --platform selection" not in result.output
         assert result.exit_code != 2
+
+
+def test_interactive_official_run_neither_prompts_for_nor_records_a_seed():
+    prompt_seed = Mock(return_value=77)
+    benchmark_config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0)
+    state = SimpleNamespace(seed=None, official=True, benchmark_config=benchmark_config)
+
+    _interactive_module._interactive_prompt_seed(state, prompt_seed)
+
+    prompt_seed.assert_not_called()
+    assert state.seed is None
+    assert "seed" not in benchmark_config.options
