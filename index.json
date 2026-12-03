@@ -57269,6 +57269,13 @@
       "status": "done",
       "title": "Give the TPC-H SF1 throughput cohort three engine identities and make the depth gate phase-aware"
     },
+    "throughput-deadline-test-stress-check-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stress-check the throughput deadline test fix from #4602 under load"
+    },
     "throughput-deferred-connection-close-never-runs": {
       "claim": null,
       "needs": [],
