@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The section no longer calls #200, #201 or the consolidation open or pending; it cites #202's merge, 30.36.0.3, the drift outcome and the module placement with its reason.",
+    "Every cited PR, run and ruleset was checked with gh at write time (listed in the PR body); merged through the normal flow."
+  ],
+  "context": "Follow-up of sqlglot-refresh-model-decision-record-20261201 (done).",
+  "description": "## Problem\n`_project/decisions/sqlglot-maintenance-decision-record.md`, section 'Decisions, 2026-12-01: refresh model of the fork' (#4610, merged abc24244), describes fork PRs #200 and #201 as open and the SQLite consolidation as not yet implemented. Since then: #200, #201 and #202 merged; #202 (merge d7944e4e, version 30.36.0.3) put the fork's SQLite generator in `sqlglot/generators/sqlite_benchbox.py` (moved from `sqlglot/benchbox/` because an interpreted class cannot subclass the compiled upstream generator), added `downstream/drift.py` and routes a non-empty drift report as controller outcome `drift`; the hosted review gate passed its first scheduled runs (review-verdict 47005440724, review-gate 47007890594) and the activation item is done; the benchbox-review installation's repository selection is now 'all'.\n\n## Change\nUpdate the section so each statement matches the merged state, citing the PRs and runs above, and add the compiled-build placement decision with its rejected alternative (adding `sqlglot/benchbox/` to sqlglotc's compile list, a new carried patch on an upstream build file). Verify every citation with `gh` before writing.\n\n## Decision gates\n- Record decisions only; do not change any stated rule.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T17:51:43Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "196f633fc81e4d2cab2931384e9ef6ed",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
