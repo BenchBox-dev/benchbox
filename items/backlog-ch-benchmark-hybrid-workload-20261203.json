@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Requester/owner clarifies whether target workload is full concurrent HTAP CH-benCHmark (OLTP + OLAP interference on shared tables) or an analytical-only query workload (separate from full CH-benCHmark).",
+    "Based on that decision, either a full benchmark specification is drafted via the todo spec workflow or the request is deferred/closed with rationale."
+  ],
+  "context": "Triaged from Issue #4499 (2026-12-03). Full CH-benCHmark (TUM) runs concurrent TPC-C-style transactions and 22 TPC-H-like analytical queries against shared tables. Must distinguish true HTAP mixed-load interference from analytical-only execution before committing design effort.",
+  "description": "## Problem\nIssue #4499 requests adding CH-benCHmark support to BenchBox. The full TUM CH-benCHmark runs concurrent OLTP transactions and OLAP analytical queries against shared tables to measure HTAP interference, which differs fundamentally from single-mode OLAP benchmarks. Implementing only the 22 analytical queries would be a separate workload, not full CH-benCHmark.\n\n## Expected outcome\nConfirm with the requester and owner whether BenchBox should scope full concurrent HTAP CH-benCHmark or an analytical-only query suite, and either draft a formal specification (covering schema, concurrent transaction/analytical harness, supported transactional platforms, and validation) or defer/close cleanly.\n\n## Decision gate\n- Gate on requester/owner scope choice:\n  - **A (Full HTAP CH-benCHmark):** Requires concurrent transactional + analytical runner architecture, transactional platform matrix, and isolation/interference metrics; draft formal spec before implementation.\n  - **B (Analytical-only subset):** Name and document it explicitly as an analytical-only query workload, never claiming full CH-benCHmark compliance.\n  - **C (Defer/Close):** Record rationale if out of current roadmap priority.\n\n## Verification rubric\n- Recorded scope decision (A, B, or C) in context with Issue #4499 link.\n- If A or B is chosen, a complete specification with data-generation, validation, and platform compatibility contracts exists before implementation begins.\n\n## Guardrails\n- Never label an analytical-only query subset as full CH-benCHmark compliance.\n- Follow BenchBox benchmark architecture and deterministic-seed / `mono_time()` invariants if promoted to implementation.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/4499",
+    "https://db.in.tum.de/research/projects/CHbenCHmark/index.shtml?lang=en"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:50:19Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50e",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    }
+  ]
+}

@@ -24321,6 +24321,13 @@
       "status": "done",
       "title": "Backfill or rewrite historical result artifacts so old `clickhouse` labels are normalized to new platform names in archived datasets"
     },
+    "backlog-ch-benchmark-hybrid-workload-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Triage CH-benCHmark scope: full concurrent HTAP vs analytical-only workload (#4499)"
+    },
     "ballista-distributed-adapter": {
       "claim": null,
       "needs": [],
