@@ -32266,7 +32266,12 @@
       "title": "Switch each synthetic benchmark's default backend to benchbox-datagen after it passes its gates"
     },
     "datagen-p3-tpc-default-cutover": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T20:34:51Z",
+        "generation": "061c218ecb8a4c78a78284d208455e6d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-tpcds-fractional-and-refresh",
         "datagen-lib-query-integration",
@@ -32278,7 +32283,7 @@
         "datagen-adr-reconcile-20261201"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Switch the TPC-H and TPC-DS default backend to benchbox-datagen and make the library a required dependency"
     },
     "datagen-parquet-partitioned-row-groups": {
