@@ -31648,12 +31648,7 @@
       "title": "Conditional gate: bootstrap minimal BenchBox-dev/benchbox-datagen Rust package only if Phase 2 misses budget"
     },
     "datagen-p2-ssb-versioned-migration": {
-      "claim": {
-        "expires_at": "2026-12-04T04:25:06Z",
-        "generation": "bf90cb1a94db4f56ae94d1171208f8bf",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
-      },
+      "claim": null,
       "needs": [
         "datagen-lib-ssb-and-synthetic-framework",
         "datagen-lib-benchbox-integration",
@@ -31661,7 +31656,7 @@
         "datagen-adr-reconcile-20261201"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Wire native SSB into BenchBox: generator version, spec row counts, SSB_EXPECTED_ROW_COUNTS"
     },
     "datagen-p2-vectorize-synthetic-generators": {
