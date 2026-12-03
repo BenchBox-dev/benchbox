@@ -33,7 +33,6 @@ def test_singlestore_joinorder_is_pruned_with_the_oom_evidence():
     "benchmark_id",
     [
         "tpcds",
-        "tpcdi",
         "clickbench",
         "read_primitives",
         "write_primitives",

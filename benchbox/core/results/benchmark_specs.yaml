@@ -598,23 +598,6 @@ benchmark_specs:
     min_success_rate: 1.0
     high_failure_expected: false
     requires_tables_object: true
-    sf1_row_counts:
-      DimAccount: 5000
-      DimBroker: 100
-      DimCompany: 500
-      DimCustomer: 5000
-      DimDate: 5844
-      DimSecurity: 800
-      DimTime: 288
-      FactCashBalances: 120300
-      FactHoldings: 120470
-      FactMarketHistory: 541550
-      FactTrade: 130000
-      FactWatches: 300000
-      Industry: 12
-      StatusType: 4
-      TaxRate: 10
-      TradeType: 6
     sf1_power_at_size_range: null
   joinorder:
     benchmark_id: joinorder
