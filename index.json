@@ -36854,15 +36854,10 @@
       "title": "Owner decision: keep the fast-tier baseline merged in #4381 or refresh again"
     },
     "fast-baseline-refresh-4548-land-and-weekly-repeat-20261126": {
-      "claim": {
-        "expires_at": "2026-12-04T15:18:11Z",
-        "generation": "c89091108aef43f4a972c0411cfd4faf",
-        "renewals": 0,
-        "worker": "mcp:mcp:joe@joe-mac-mini.local:8be900ab0636e5d7883f72f3"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Verify a scheduled fast-tier refresh merges on a summary-only review"
     },
     "fast-baseline-refresh-commit-identity-owner-setting-20261120": {

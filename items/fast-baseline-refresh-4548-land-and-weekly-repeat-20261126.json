@@ -4,6 +4,7 @@
     "Verify the refresh merged on hosted summary-only SHIP and successful reproduction inside tooling with no stand-in. Record the exact head, review and reproduce runs, and merge commit.",
     "If fewer than 10 runs qualified, record the approved budget change and a later scheduled run meeting the minimum; otherwise keep the budget unchanged."
   ],
+  "closing_note": "Scheduled run 46494859318 opened #4580 and kept 14 qualifying inputs, so no scan-budget change was triggered. Its final stale-PR alert failed because #4548 was still open; that workflow gap remains in duration-refresh-workflow-closes-superseded-prs-20261110. #4548 was closed as superseded. #4580 merged on 2026-12-01 as ea196f554115fd29101314266a41572575040b27. On head 53e6234d932720147dd81233538f69dfd8bb551a hosted review said “SHIP · summary only · data attested by Reproduce the fast-tier duration baseline, not read” (46495401729); review-gate passed on that SHIP and tooling/reproduce passed (CI run 46495400851, reproduce job 142687051380). No stand-in comment was posted.",
   "context": "Filed 2026-11-26 from the close-out of `theseus-derived-paths-reproduce-review-20261125`.\n- The selection of source runs is not bound, by owner ruling (ADR 0001); #4541's body records this as an accepted residual risk.\n- Related items: `duration-refresh-workflow-closes-superseded-prs-20261110` and `medium-shard-refresh-prs-never-armed-20261124`.\n\nScheduled proof: https://github.com/BenchBox-dev/benchbox/actions/runs/46494859318 was triggered by schedule on 2026-11-30. Its fast job 142116906206 opened #4580 with 14 qualifying merged-PR source runs (minimum 10; 78 of 160 API calls), then failed its final stale-PR check because #4548 was open. Operational cleanup is tracked separately in duration-refresh-workflow-closes-superseded-prs-20261110. The fast generation/reproduction/review path passed; this is not evidence that the overall scheduled workflow was green. #4548 was closed as superseded.",
   "description": "Problem: prove that a scheduled fast-tier refresh can generate a reviewable summary and merge without a stand-in. The manual #4548 run was superseded by scheduled #4580. Track the stale-PR alert separately in duration-refresh-workflow-closes-superseded-prs-20261110.\n\nDecision gates: keep scan and API budgets unchanged if at least 10 source runs qualify; if below 10, propose both settings for owner approval and verify on a later scheduled run. A full-read verdict or missing reproduction cannot count as proof. Hold release and arming must follow current repository authority for that PR and head.\n\nGuardrails: use hosted evidence on the exact merged head. Do not post a stand-in, edit generated data by hand, alter thresholds, re-author bot commits, bypass required checks, or report a red workflow as green.",
   "links": [
@@ -54,6 +55,15 @@
       "client": "mcp",
       "op": "update",
       "op_id": "6694b5cb7e3c4d1fb09a1f68014ef69c",
+      "session_id": "f5150073b1704e23b0aa4ff23b804da3"
+    },
+    {
+      "actor": "mcp:mcp:joe@joe-mac-mini.local:8be900ab0636e5d7883f72f3",
+      "at": "2026-12-03T15:18:18Z",
+      "client": "mcp",
+      "generation": "c89091108aef43f4a972c0411cfd4faf",
+      "op": "finish",
+      "op_id": "d4dafd16d1354426ab2a64e9fe640095",
       "session_id": "f5150073b1704e23b0aa4ff23b804da3"
     }
   ]
