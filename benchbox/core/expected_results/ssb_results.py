@@ -16,25 +16,28 @@ logger = logging.getLogger(__name__)
 SSB_QUERY_IDS: frozenset[str] = frozenset(QUERY_IDS["ssb"])
 
 
-def ssb_expected_row_counts(scale_factor: float) -> dict[str, int] | None:
-    if not has_reference("ssb", scale_factor):
+SSB_NATIVE_PROVIDER_KEY = "ssb_native"
+
+
+def ssb_expected_row_counts(scale_factor: float, *, native: bool = False) -> dict[str, int] | None:
+    if not has_reference("ssb", scale_factor, native=native):
         return None
-    return dict(load_row_count_reference("ssb", scale_factor).streams[0].row_counts)
+    return dict(load_row_count_reference("ssb", scale_factor, native=native).streams[0].row_counts)
 
 
 def normalize_ssb_query_id(query_id: object) -> str:
     return str(query_id).strip().upper().removeprefix("Q")
 
 
-def get_ssb_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResults | None:
-    if not has_reference("ssb", scale_factor):
+def _ssb_expected_results(scale_factor: float, native: bool) -> BenchmarkExpectedResults | None:
+    if not has_reference("ssb", scale_factor, native=native):
         logger.info(
             f"SSB expected results only available for scale factors "
-            f"{list(reference_scales('ssb'))}. Validation will be skipped for SF={scale_factor}."
+            f"{list(reference_scales('ssb', native=native))}. Validation will be skipped for SF={scale_factor}."
         )
         return None
 
-    reference = load_row_count_reference("ssb", scale_factor)
+    reference = load_row_count_reference("ssb", scale_factor, native=native)
     query_results = expected_query_results(reference, 0)
     return BenchmarkExpectedResults(
         benchmark_name="ssb",
@@ -50,6 +53,15 @@ def get_ssb_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResu
     )
 
 
+def get_ssb_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResults | None:
+    return _ssb_expected_results(scale_factor, native=False)
+
+
+def get_ssb_native_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResults | None:
+    return _ssb_expected_results(scale_factor, native=True)
+
+
 from benchbox.core.expected_results.registry import register_benchmark_provider
 
 register_benchmark_provider("ssb", get_ssb_expected_results)
+register_benchmark_provider(SSB_NATIVE_PROVIDER_KEY, get_ssb_native_expected_results)

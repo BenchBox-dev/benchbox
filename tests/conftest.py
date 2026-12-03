@@ -140,6 +140,7 @@ def _format_lock_refusal(test_lock_path, holder_info, exc, waited_note) -> str:
         f"    \u2022 Wait for the other run to finish and retry; raise BENCHBOX_TEST_LOCK_WAIT_SECONDS to wait longer.\n"
         f"    \u2022 Check who holds the host lock:  make heavy-status\n"
         f"    \u2022 Run heavy work through the gate:  make heavy-run CMD='...'\n"
+        f"    \u2022 Committed branch waiting on make pr-preflight? Run it and pr-open in a Claude cloud session:  make cloud-handoff\n"
         f"    \u2022 Rules for heavy work: docs/agent/heavy-work.md\n\n"
     )
 

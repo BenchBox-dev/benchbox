@@ -29,6 +29,7 @@ TRUST_PROMPT = "Itrustthisfolder"
 FINAL_STATES = {"success": 0, "failure": 1, "error": 1}
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 class HandoffError(Exception):
@@ -130,7 +131,16 @@ def _stop(proc: subprocess.Popen[bytes]) -> None:
         proc.wait()
 
 
-def create_session(prompt: str, cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
+def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
+    command = ["claude", "--cloud", prompt]
+    if model:
+        command += ["--model", model]
+    if effort:
+        command += ["--effort", effort]
+    return command
+
+
+def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
     if shutil.which("claude") is None:
         raise HandoffError("the claude CLI is not on PATH")
     import fcntl
@@ -140,7 +150,7 @@ def create_session(prompt: str, cwd: Path, timeout: float = CREATE_TIMEOUT_SECON
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
     env = {**os.environ, "TERM": os.environ.get("TERM") or "xterm-256color"}
     proc = subprocess.Popen(
-        ["claude", "--cloud", prompt],
+        list(command),
         cwd=cwd,
         stdin=slave,
         stdout=slave,
@@ -182,7 +192,7 @@ def create_session(prompt: str, cwd: Path, timeout: float = CREATE_TIMEOUT_SECON
     raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
 
 
-def start(dry_run: bool) -> int:
+def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
@@ -197,7 +207,7 @@ def start(dry_run: bool) -> int:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
     print(f"cloud-handoff: pushed {branch} at {sha}")
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
-    session = create_session(prompt, clone)
+    session = create_session(cloud_command(prompt, model, effort), clone)
     url = f"https://claude.ai/code/{session}"
     push_report(sha, f"pending: cloud session started\n\nSession: {url}")
     print(f"cloud-handoff: session {session} {url}")
@@ -244,6 +254,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     start_parser = commands.add_parser("start")
     start_parser.add_argument("--dry-run", action="store_true")
+    start_parser.add_argument("--model", default="")
+    start_parser.add_argument("--effort", choices=EFFORTS, default=None)
     wait_parser = commands.add_parser("wait")
     wait_parser.add_argument("--sha", required=True)
     wait_parser.add_argument("--timeout-minutes", type=float, default=90.0)
@@ -251,7 +263,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "start":
-            return start(args.dry_run)
+            return start(args.dry_run, args.model, args.effort or "")
         return wait(args.sha, args.timeout_minutes, args.interval_seconds)
     except HandoffError as exc:
         print(f"cloud-handoff: {exc}", file=sys.stderr)

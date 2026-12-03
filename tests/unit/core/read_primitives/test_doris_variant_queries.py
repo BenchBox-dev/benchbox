@@ -4,7 +4,7 @@ import pytest
 
 from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 DORIS_VARIANT_IDS = (
     "window_moving_frame",

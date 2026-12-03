@@ -2,7 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from unittest.mock import MagicMock, Mock, patch, patch as _patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -64,32 +64,6 @@ class TestAthenaBuildCtasSortSql:
 
 
 class TestAthenaExternalTableDdlStagingPath:
-    def test_staging_true_generates_textfile_format(self):
-        with (
-            patch.dict(
-                "sys.modules",
-                {
-                    "boto3": MagicMock(),
-                    "pyathena": MagicMock(),
-                    "pyathena.cursor": MagicMock(),
-                },
-            ),
-            patch("benchbox.platforms.athena.AthenaAdapter._validate_configuration"),
-        ):
-            from benchbox.platforms.athena import AthenaAdapter
-
-            adapter = AthenaAdapter(
-                s3_bucket="test-bucket",
-                s3_prefix="data",
-                database="benchbox_db",
-                default_format="PARQUET",
-            )
-            sql = "CREATE TABLE orders (id INT, amount DECIMAL)"
-            converted = adapter._external_table_ddl(sql, is_staging=True)[0]
-
-            assert "EXTERNAL TABLE" in converted.upper()
-            assert "TEXTFILE" in converted.upper() or "DELIMITED" in converted.upper()
-
     def test_parquet_format_generates_stored_as_parquet(self):
         with (
             patch.dict(

@@ -107,6 +107,14 @@ def _native_run_backend() -> BoundDatagenBackend | None:
     return backend if backend is not None and backend.is_native else None
 
 
+def reference_registry_key(benchmark_type: str) -> str:
+    from benchbox.core.expected_results.ssb_results import SSB_NATIVE_PROVIDER_KEY
+
+    if benchmark_type.strip().lower() == "ssb" and _native_run_backend() is not None:
+        return SSB_NATIVE_PROVIDER_KEY
+    return benchmark_type
+
+
 def unverified_native_query_generator(version: str | None) -> bool:
     return version is None or version not in VERIFIED_QUERY_GENERATOR_VERSIONS
 
