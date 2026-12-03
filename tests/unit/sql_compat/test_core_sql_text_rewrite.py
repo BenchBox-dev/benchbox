@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -332,14 +333,6 @@ def scan_source(source: str, path: str) -> set[Finding]:
     return {Finding(path, scope, kind, count) for (scope, kind), count in counts.items()}
 
 
-def scan_core() -> set[Finding]:
-    findings: set[Finding] = set()
-    for file in sorted(CORE_ROOT.rglob("*.py")):
-        relative = file.relative_to(REPO_ROOT).as_posix()
-        findings |= scan_source(file.read_text(encoding="utf-8"), relative)
-    return findings
-
-
 PER_PLATFORM_REPLACE_FIXTURE = """
 def adapt(query, platform):
     if platform == "clickhouse":
@@ -509,6 +502,20 @@ def test_lower_occurrence_count_is_stale() -> None:
     assert not _stale(findings, {TWO_REWRITES_KEY: Accepted(2, "reviewed")})
 
 
+def test_allowlists_are_disjoint_and_reasoned() -> None:
+    assert not set(REVIEWED_ALLOWLIST) & set(UNRESOLVED_VIOLATIONS)
+    assert all(entry.reason.strip() and entry.count > 0 for entry in ACCEPTED.values())
+
+
+@functools.cache
+def scan_core() -> frozenset[Finding]:
+    findings: set[Finding] = set()
+    for file in sorted(CORE_ROOT.rglob("*.py")):
+        relative = file.relative_to(REPO_ROOT).as_posix()
+        findings |= scan_source(file.read_text(encoding="utf-8"), relative)
+    return frozenset(findings)
+
+
 def test_core_has_no_unreviewed_sql_text_rewrite() -> None:
     unexpected = _excess(scan_core(), ACCEPTED)
     assert not unexpected, (
@@ -521,8 +528,3 @@ def test_core_has_no_unreviewed_sql_text_rewrite() -> None:
 def test_core_allowlists_have_no_stale_entries() -> None:
     stale = _stale(scan_core(), ACCEPTED)
     assert not stale, "Lower or remove entries that no longer match the recorded count:\n  " + "\n  ".join(stale)
-
-
-def test_allowlists_are_disjoint_and_reasoned() -> None:
-    assert not set(REVIEWED_ALLOWLIST) & set(UNRESOLVED_VIOLATIONS)
-    assert all(entry.reason.strip() and entry.count > 0 for entry in ACCEPTED.values())

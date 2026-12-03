@@ -13,7 +13,7 @@ from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 BUNDLES = script.CHECKOUT_ROOT / script.BUNDLES_DIR

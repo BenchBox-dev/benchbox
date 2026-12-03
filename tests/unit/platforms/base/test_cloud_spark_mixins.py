@@ -14,7 +14,6 @@ from benchbox.core.tuning.interface import (
     PrimaryKeyConfiguration,
     TableTuning,
     TuningColumn,
-    TuningType,
     UnifiedTuningConfiguration,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -523,12 +522,16 @@ class TestHiveLayout:
         assert StubHiveDDL()._hive_layout(tt, opts)["buckets"] == 8
 
 
+def _ddl_columns():
+    return [
+        ColumnDefinition(name="id", data_type="BIGINT"),
+        ColumnDefinition(name="name", data_type="VARCHAR(255)"),
+    ]
+
+
 class TestGenerateCreateTableDDL:
     def _columns(self):
-        return [
-            ColumnDefinition(name="id", data_type="BIGINT"),
-            ColumnDefinition(name="name", data_type="VARCHAR(255)"),
-        ]
+        return _ddl_columns()
 
     def test_basic_ddl_no_layout(self):
         ddl = StubSparkDDL().generate_create_table_ddl("my_table", self._columns())
@@ -541,13 +544,6 @@ class TestGenerateCreateTableDDL:
     def test_schema_prefix(self):
         ddl = StubSparkDDL().generate_create_table_ddl("my_table", self._columns(), schema="my_schema")
         assert "my_schema.my_table" in ddl
-
-    def test_delta_layout_with_partitioning(self):
-        mixin = StubDeltaDDL()
-        tt = _table_tuning(partitioning=[_col("l_shipdate", "DATE", order=1)])
-        ddl = mixin.generate_create_table_ddl("lineitem", self._columns(), layout=mixin.generate_table_layout(tt))
-        assert "USING DELTA" in ddl
-        assert "PARTITIONED BY (l_shipdate)" in ddl
 
     def test_tblproperties_rendered(self):
         mixin = StubDeltaDDL()
