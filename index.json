@@ -29239,8 +29239,8 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
-      "title": "Add advisory function-length and parameter-count reporting to complexity-report"
+      "status": "open",
+      "title": "Enforce hard delta caps on Python function length and arity"
     },
     "complexity-stress-testing-wide-tables-large-catalogs-in-data": {
       "claim": null,
