@@ -32496,7 +32496,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Consolidate transactional lock helpers and exact benchmark/dryrun helper clones"
+      "title": "Reuse the core DataFrame hook predicate in the platform mixin"
     },
     "dedup-wave2-dataframe-platform": {
       "claim": null,
