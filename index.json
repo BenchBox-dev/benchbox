@@ -32437,6 +32437,13 @@
       "status": "done",
       "title": "Three documented surfaces do not exist: benchbox admin, explorer build, and the TPC-DI parallel API"
     },
+    "decision-clickbench-q43-limit-offset-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Owner decision: ClickBench Q43 LIMIT 10 OFFSET 1000 vs documented synthetic-workload deviation (#4502 / #4503)"
+    },
     "declare-undeclared-runtime-imports": {
       "claim": null,
       "needs": [],
