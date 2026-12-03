@@ -71,6 +71,8 @@ jobs:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
         run: |
           set -euo pipefail
+          validator=$(git rev-parse HEAD)
+          test "$validator" = "$BASE_SHA"
           uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
             --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
           git restore --source="$HEAD_SHA" --worktree -- results-data/bundles results-data/corpus-inventory.json results-data/compliance-classes.json
@@ -79,8 +81,8 @@ jobs:
           uv run --locked -- python results-data/validate_corpus.py
           added=$(git -c core.quotepath=off diff --diff-filter=A --name-only "$SOURCE_PARENT" "$HEAD_SHA" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
           jq -cn --arg repo "$GITHUB_REPOSITORY" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg producer "$SOURCE_PARENT" --arg added "$added" \
-            --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --slurpfile report "$RUNNER_TEMP/evidence.json" \
-            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$base,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:1,verified:$report[0]}' \
+            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --slurpfile report "$RUNNER_TEMP/evidence.json" \
+            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:1,verified:$report[0]}' \
             > "$RUNNER_TEMP/seed-receipt.json"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
