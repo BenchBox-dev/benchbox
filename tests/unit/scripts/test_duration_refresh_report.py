@@ -142,9 +142,15 @@ def commit_manifest(
         (repo / MEDIUM_FILE).write_text(
             json.dumps(
                 {
-                    "generated_at": stamp(when),
-                    "tests": {"tests/m.py::t": {"p95_seconds": medium_sum}},
+                    "tests": {},
                     "default_seconds": 0.1,
+                    "normalized_trend": {
+                        "generated_at": stamp(when),
+                        "normalized_sum": medium_sum / 2.0,
+                        "median_raw_seconds": medium_sum,
+                        "runs": 5,
+                        "skipped_runs": 0,
+                    },
                 }
             ),
             encoding="utf-8",
@@ -224,8 +230,15 @@ def test_history_points_include_the_working_tree_refresh(tmp_path: Path) -> None
     assert trends["fast"].alarm
 
 
-def write_medium_run(root: Path, run_id: int, sha: str, ids: list[str], timings: dict[str, float]) -> None:
+def write_medium_run(
+    root: Path, run_id: int, sha: str, ids: list[str], timings: dict[str, float], best: float | None = 2.0
+) -> None:
     run_dir = root / f"run-{run_id}"
+    if best is not None:
+        (run_dir / "trunk-fast").mkdir(parents=True)
+        (run_dir / "trunk-fast" / "calibration.json").write_text(
+            json.dumps({"workload": {"best_seconds": best}}), encoding="utf-8"
+        )
     (run_dir / "nodeids").mkdir(parents=True)
     (run_dir / "nodeids" / "medium-nodeids.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
     (run_dir / "sha.txt").write_text(sha + "\n", encoding="utf-8")
@@ -436,3 +449,57 @@ def test_over_ceiling_issue_command_reads_the_baselines_and_the_merge_history(tm
     text = out.read_text(encoding="utf-8")
     assert "| `tests/a.py::t` | 2.00 s |" in text
     assert "| #88 | 0.0 s | 1.5 s | 1 | 0 |" in text
+
+
+def test_medium_point_is_normalized_by_each_runs_own_calibration_and_skips_uncalibrated_runs(tmp_path: Path) -> None:
+    prefix = "tests/test_m.py::"
+    write_medium_run(tmp_path, 1, "a" * 40, [prefix + "a"], {"a": 10.0}, best=1.0)
+    write_medium_run(tmp_path, 2, "b" * 40, [prefix + "a"], {"a": 30.0}, best=2.0)
+    write_medium_run(tmp_path, 3, "c" * 40, [prefix + "a"], {"a": 99.0}, best=None)
+    runs = report.load_medium_runs(tmp_path, [1, 2, 3])
+    assert [run.best_seconds for run in runs] == [1.0, 2.0, None]
+    point = report.medium_normalized_trend(runs, "2026-12-01T00:00:00Z")
+    assert point == {
+        "generated_at": "2026-12-01T00:00:00Z",
+        "normalized_sum": 12.5,
+        "median_raw_seconds": 20.0,
+        "runs": 2,
+        "skipped_runs": 1,
+    }
+    assert report.medium_normalized_trend(runs[2:], "2026-12-01T00:00:00Z") is None
+
+
+def test_medium_report_records_the_point_in_the_durations_file_and_reports_skips(tmp_path: Path) -> None:
+    prefix = "tests/test_m.py::"
+    write_medium_run(tmp_path, 1, "a" * 40, [prefix + "a"], {"a": 10.0}, best=1.0)
+    write_medium_run(tmp_path, 2, "b" * 40, [prefix + "a"], {"a": 10.0}, best=None)
+    repo = history_repo(tmp_path / "h", [(1000.0, 200.0)])
+    (tmp_path / "ids.txt").write_text("1\n2\n", encoding="utf-8")
+    out = tmp_path / "medium.md"
+    argv = [
+        "medium-report",
+        "--medium-dir",
+        str(tmp_path),
+        "--run-ids",
+        str(tmp_path / "ids.txt"),
+        "--baseline",
+        str(repo / FAST_DIR),
+        "--medium-durations",
+        str(repo / MEDIUM_FILE),
+        "--repo",
+        str(repo),
+        "--out",
+        str(out),
+        "--generated-at",
+        "2026-12-01T00:00:00Z",
+    ]
+    assert report.main(argv) == 0
+    recorded = json.loads((repo / MEDIUM_FILE).read_text(encoding="utf-8"))["normalized_trend"]
+    assert recorded["normalized_sum"] == 10.0
+    assert recorded["skipped_runs"] == 1
+    assert "1 skipped without a calibration" in out.read_text(encoding="utf-8")
+
+
+def test_a_medium_file_without_a_recorded_point_yields_no_trend_point() -> None:
+    assert report._medium_point({"tests": {"x": {"p95_seconds": 1.0}}}) is None
+    assert report._medium_point({"normalized_trend": {"generated_at": "bad", "normalized_sum": 1}}) is None

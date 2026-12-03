@@ -2546,6 +2546,7 @@ jobs:
             tests/__init__.py
             tests/duration_policy.py
             tests/fixtures/fast_tier_baseline/
+            quality/fast-duration-ceiling.json
           sparse-checkout-cone-mode: false
 
       - name: Checkout the pull request head for its committed baseline only
@@ -2585,6 +2586,7 @@ jobs:
             --previous "$BASELINE_DIR" \
             --workdir "$RUNNER_TEMP/reproduce" \
             --collected-ids "$RUNNER_TEMP/collected/collected-ids.txt" \
+            --ceiling quality/fast-duration-ceiling.json \
             --not-after "$EVENT_UPDATED_AT"
 
   tooling:

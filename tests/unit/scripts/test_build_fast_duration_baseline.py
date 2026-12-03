@@ -827,6 +827,7 @@ def test_ceiling_growth_counts_absent_files_from_zero_and_keeps_fifteen() -> Non
 
 SHA = [f"{index:040x}" for index in range(1, 11)]
 CEILING_STATE = {"over": False, "total_seconds": 1.0, "ceiling_seconds": 1000.0, "issue": None}
+CEILING_PAYLOAD = {"schema": 1, "ceiling_seconds": 1000, "reference_calibration_best_seconds": 0.75, "reason": "x"}
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
 NOT_AFTER = datetime(2026, 11, 1, tzinfo=timezone.utc)
 RUN_PATH = "repos/o/r/actions/runs/100"
@@ -894,10 +895,13 @@ class ReproduceFixture:
         self.repo = tmp_path / "repo"
         self.directory = self.repo / "tests" / "fixtures" / "fast_tier_baseline"
         built, _ = baseline.build_baseline(self.entries, GENERATED_AT)
-        built["ceiling_state"] = dict(CEILING_STATE)
+        self.ids = {record["id"] for record in built["tests"]}
+        self.ceiling = tmp_path / "ceiling.json"
+        self.ceiling.write_text(json.dumps(CEILING_PAYLOAD), encoding="utf-8")
+        self.state = baseline.ceiling_state(baseline.ceiling_report(built, self.ids, self.ceiling), None)
+        built["ceiling_state"] = dict(self.state)
         baseline.write_sharded_baseline(self.directory, built)
         baseline.write_summary(self.previous, self.directory)
-        self.ids = {record["id"] for record in built["tests"]}
         git(self.repo, "init", "-q")
         self.commit()
         self.attempts = 0
@@ -964,6 +968,7 @@ class ReproduceFixture:
             api=api or self.api(),
             fetch=fetch or self.fetch,
             collected_ids=self.ids,
+            ceiling_path=self.ceiling,
             not_after=not_after,
         )
 
@@ -1086,7 +1091,7 @@ def test_reproduce_counts_only_usable_runs_toward_the_minimum(reproduce: Reprodu
     entries = [{**reproduce.entries[0], "dir": str(unusable)}, *reproduce.entries[1:]]
     built, rejected = baseline.build_baseline(entries, GENERATED_AT)
     assert len(rejected) == 1
-    built["ceiling_state"] = dict(CEILING_STATE)
+    built["ceiling_state"] = dict(reproduce.state)
     baseline.write_sharded_baseline(reproduce.directory, built)
     baseline.write_summary(reproduce.previous, reproduce.directory)
     reproduce.commit()
@@ -1101,6 +1106,7 @@ def test_reproduce_requires_a_fresh_working_directory_outside_the_checkout(repro
         "api": reproduce.api(),
         "fetch": reproduce.fetch,
         "collected_ids": reproduce.ids,
+        "ceiling_path": reproduce.ceiling,
         "not_after": NOT_AFTER,
     }
     with pytest.raises(baseline.BaselineError, match="outside the current directory"):
@@ -1186,7 +1192,37 @@ def commit_state(reproduce: ReproduceFixture, state: object) -> None:
 
 
 def test_reproduce_accepts_an_over_ceiling_state_that_names_its_issue(reproduce: ReproduceFixture) -> None:
-    commit_state(reproduce, {**CEILING_STATE, "over": True, "ceiling_seconds": 0.5, "issue": 4700})
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
+    built = baseline.read_sharded_baseline(reproduce.directory)
+    state = baseline.ceiling_state(baseline.ceiling_report(built, reproduce.ids, reproduce.ceiling), 4700)
+    assert state["over"] is True
+    commit_state(reproduce, state)
+    assert reproduce.problems() == []
+
+
+def test_reproduce_rejects_a_state_that_hides_an_over_ceiling_baseline(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
+    assert "ceiling state: over differs from the rebuilt baseline against the ceiling" in reproduce.problems()
+
+
+def test_reproduce_rejects_a_state_recorded_against_another_ceiling(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 2000}), encoding="utf-8")
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "ceiling_seconds differs" in problems[0]
+
+
+def test_reproduce_rejects_a_total_outside_tolerance_of_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.5})
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "total_seconds is outside tolerance" in problems[0]
+
+
+def test_reproduce_verifies_the_state_even_without_a_malformed_shape(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.95})
     assert reproduce.problems() == []
 
 
@@ -1211,7 +1247,7 @@ def test_reproduce_rejects_a_malformed_ceiling_state(reproduce: ReproduceFixture
 
 
 def test_reproduce_carries_the_committed_ceiling_state_byte_for_byte(reproduce: ReproduceFixture) -> None:
-    commit_state(reproduce, {**CEILING_STATE, "total_seconds": 2.5})
+    commit_state(reproduce, {**reproduce.state, "total_seconds": float(reproduce.state["total_seconds"]) * 0.98})
     assert reproduce.problems() == []
     manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
     assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
@@ -1290,6 +1326,8 @@ def test_reproduce_command_reports_problems_and_exit_codes(
             str(reproduce.tmp_path / workdir),
             "--collected-ids",
             str(collected),
+            "--ceiling",
+            str(reproduce.ceiling),
             "--repo",
             "o/r",
             "--not-after",

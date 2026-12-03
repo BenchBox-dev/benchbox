@@ -404,10 +404,27 @@ def test_refresh_takes_its_run_bounds_from_the_script_and_fails_below_the_floor(
 def test_medium_fetch_declares_and_counts_every_call_within_its_bound() -> None:
     fetch = step_named("Fetch the five newest", "medium")
     env = fetch["env"]
-    per_kept_run = 4 + 1 + 1
+    per_kept_run = 4 + 1 + 1 + 1
     bound = 1 + int(env["MAX_RUNS_SCAN"]) + int(env["SOURCE_RUNS"]) * per_kept_run
     assert int(env["API_CALL_BUDGET"]) == bound
     run = fetch["run"]
     assert '"$calls" -gt "$API_CALL_BUDGET"' in run
-    gh_calls = len(re.findall(r"^\s*(?:names=\$\()?gh (?:run|api)\b|\$\(gh run list", run, re.MULTILINE))
+    gh_calls = len(re.findall(r"^\s*(?:names=\$\(|if ! )?gh (?:run|api)\b|\$\(gh run list", run, re.MULTILINE))
     assert len(re.findall(r"^\s*api_call \"", run, re.MULTILINE)) == gh_calls
+
+
+def test_medium_fetch_downloads_each_runs_trunk_fast_calibration_and_tolerates_a_missing_one() -> None:
+    run = step_named("Fetch the five newest", "medium")["run"]
+    assert "fast-junit-trunk-${name#t2-medium-nodeids-}" in run
+    assert "trunk-fast" in run
+    assert 'rm -rf "fast-refresh/medium/run-$run_id/trunk-fast"' in run
+
+
+def test_trend_issue_is_closed_only_when_the_alarm_is_armed_and_quiet() -> None:
+    report = step_named("Report CPU-model medians")["run"]
+    assert "armed=$(jq -r .armed fast-refresh/alarm.json)" in report
+    step = step_named("Open, update or close the normalized trend issue")
+    assert step["env"]["ARMED"] == "${{ steps.report.outputs.armed }}"
+    text = step["run"]
+    assert 'elif [ "$ARMED" = "true" ] && [ -n "$EXISTING" ]; then' in text
+    assert text.index("gh issue close") > text.index('"$ARMED" = "true"')

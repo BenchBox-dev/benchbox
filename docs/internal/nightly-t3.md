@@ -178,8 +178,10 @@ These are reviewed baseline changes, not an automatic waiver for a failing PR.
 The refresh also sums the refreshed baseline over the currently collected fast
 tests and compares it with the ceiling, then records `ceiling_state` (`over`,
 `total_seconds`, `ceiling_seconds`, `issue`) in the baseline `manifest.json`;
-`reproduce-fast-baseline` rejects a malformed state, an over-ceiling state without
-an issue number, and a state inconsistent with the baseline. The manifest also
+`reproduce-fast-baseline` rejects a malformed state and recomputes it from the
+rebuilt baseline, the PR's collected ids and the base checkout's ceiling file,
+failing when `over` or `ceiling_seconds` differ or `total_seconds` is outside the
+gate tolerance (an over-ceiling baseline still reproduces). The manifest also
 records each source run's `cpu_model` from `calibration.json`. When the sum is
 over, the refresh still commits the baseline and opens or updates one issue
 titled "Fast-tier duration is over its ceiling" that lists the collected tests
@@ -192,8 +194,10 @@ Each refresh summary (job summary and pull-request body, produced by
 `scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
 per CPU model for source pull-request runs and recent Trunk runs, the collection
 time trend from `calibration.json`, and the normalized fast and medium sum trend
-(sum of per-test seconds over the reference runner calibration, read from the
-committed baseline history). The medium job adds the medium path median (the
+(fast: sum of per-test p50 seconds over the reference runner calibration; medium:
+median over Trunk runs of the summed shard test seconds over that run's own
+`fast-junit-trunk-<sha>` calibration, recorded as `normalized_trend` in
+`medium_shard_durations.json`, runs without a calibration skipped and counted). The medium job adds the medium path median (the
 `medium-collect` job plus the slowest `medium-test` shard) and the medium growth
 per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
 removed tests priced by their Trunk shard p50. The fast refresh opens, updates or

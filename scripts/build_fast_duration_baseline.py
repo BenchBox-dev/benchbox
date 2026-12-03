@@ -644,6 +644,7 @@ def reproduce_problems(
     api: Api,
     fetch: Fetch,
     collected_ids: set[str],
+    ceiling_path: Path,
     not_after: datetime,
 ) -> list[str]:
     tree = committed_tree(baseline_dir, rev)
@@ -683,6 +684,7 @@ def reproduce_problems(
     state_problems = ceiling_state_problems(manifest.get("ceiling_state"), baseline_tests_map(rebuilt))
     if state_problems:
         return state_problems
+    recomputed = ceiling_state(ceiling_report(rebuilt, collected_ids, ceiling_path), manifest["ceiling_state"]["issue"])
     rebuilt["ceiling_state"] = manifest["ceiling_state"]
     write_sharded_baseline(scratch_dir, rebuilt)
     write_summary(previous_dir, scratch_dir)
@@ -699,6 +701,9 @@ def reproduce_problems(
         problems.append("gate check: the baseline sum is outside tolerance of the source runs")
     if not report["coverage_within_minimum"]:
         problems.append("gate check: coverage of the collected fast tier is below the minimum")
+    problems += ceiling_state_differences(
+        manifest["ceiling_state"], recomputed, check_total=bool(report["coverage_within_minimum"])
+    )
     return problems
 
 
@@ -1834,6 +1839,22 @@ def ceiling_state_problems(state: object, tests: dict[str, float]) -> list[str]:
     return problems
 
 
+def ceiling_state_differences(
+    recorded: dict[str, Any], recomputed: dict[str, object], *, check_total: bool = True
+) -> list[str]:
+    problems: list[str] = []
+    if abs(float(recorded["ceiling_seconds"]) - float(recomputed["ceiling_seconds"])) > 1e-5:
+        problems.append("ceiling state: ceiling_seconds differs from the ceiling file rescaled to the rebuilt baseline")
+    if recorded["over"] != recomputed["over"]:
+        problems.append("ceiling state: over differs from the rebuilt baseline against the ceiling")
+    expected = float(recomputed["total_seconds"])
+    if check_total and abs(float(recorded["total_seconds"]) - expected) > expected * GATE_SUM_TOLERANCE:
+        problems.append(
+            "ceiling state: total_seconds is outside tolerance of the rebuilt baseline over the collected tier"
+        )
+    return problems
+
+
 def ceiling_state_command(args: argparse.Namespace) -> int:
     directory = Path(args.baseline)
     current = read_sharded_baseline(directory)
@@ -1898,6 +1919,7 @@ def reproduce_command(args: argparse.Namespace) -> int:
         api=github_api,
         fetch=github_artifact_zip,
         collected_ids=read_collected_ids(Path(args.collected_ids)),
+        ceiling_path=Path(args.ceiling),
         not_after=not_after,
     )
     if problems:
@@ -1959,6 +1981,7 @@ def main(argv: list[str] | None = None) -> int:
     reproduce_parser.add_argument("--workdir", required=True)
     reproduce_parser.add_argument("--not-after", default=None)
     reproduce_parser.add_argument("--collected-ids", required=True)
+    reproduce_parser.add_argument("--ceiling", required=True)
     reproduce_parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
     reproduce_parser.add_argument("--rev", default="HEAD")
     reproduce_parser.set_defaults(handler=reproduce_command)

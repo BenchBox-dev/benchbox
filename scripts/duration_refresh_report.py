@@ -8,7 +8,7 @@ import statistics
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -234,20 +234,16 @@ def _fast_point(manifest: object) -> TrendPoint | None:
     return TrendPoint(date, float(total) / float(reference), float(total), float(reference))
 
 
-def _medium_point(durations: object, fast_manifest: object) -> TrendPoint | None:
-    records = durations.get("tests") if isinstance(durations, dict) else None
-    reference = fast_manifest.get("reference_calibration_best_seconds") if isinstance(fast_manifest, dict) else None
-    date = _utc(durations.get("generated_at")) if isinstance(durations, dict) else None
-    if date is None or not isinstance(records, dict) or isinstance(reference, bool):
+def _medium_point(durations: object) -> TrendPoint | None:
+    trend = durations.get("normalized_trend") if isinstance(durations, dict) else None
+    if not isinstance(trend, dict):
         return None
-    if not isinstance(reference, (int, float)) or reference <= 0:
+    date = _utc(trend.get("generated_at"))
+    normalized, raw = trend.get("normalized_sum"), trend.get("median_raw_seconds")
+    numbers = (normalized, raw)
+    if date is None or any(isinstance(n, bool) or not isinstance(n, (int, float)) or n <= 0 for n in numbers):
         return None
-    total = sum(
-        float(record["p95_seconds"])
-        for record in records.values()
-        if isinstance(record, dict) and isinstance(record.get("p95_seconds"), (int, float))
-    )
-    return TrendPoint(date, total / float(reference), total, float(reference))
+    return TrendPoint(date, float(normalized), float(raw), float(raw) / float(normalized))
 
 
 def history_points(
@@ -261,16 +257,14 @@ def history_points(
         if point is not None:
             fast[point.date] = point
     for rev in _git(repo, "log", f"-n{limit}", "--format=%H", "--", MEDIUM_DURATIONS_PATH).split():
-        medium_point = _medium_point(
-            _git_blob(repo, rev, MEDIUM_DURATIONS_PATH), _git_blob(repo, rev, fast_manifest_path)
-        )
+        medium_point = _medium_point(_git_blob(repo, rev, MEDIUM_DURATIONS_PATH))
         if medium_point is not None:
             medium[medium_point.date] = medium_point
     current_manifest = _optional_json(current_baseline / "manifest.json")
     current_fast = _fast_point(current_manifest)
     if current_fast is not None:
         fast[current_fast.date] = current_fast
-    current_medium_point = _medium_point(_optional_json(current_medium), current_manifest)
+    current_medium_point = _medium_point(_optional_json(current_medium))
     if current_medium_point is not None:
         medium[current_medium_point.date] = current_medium_point
     if not fast:
@@ -302,9 +296,10 @@ def evaluate_trends(history: dict[str, list[TrendPoint]]) -> list[Trend]:
 
 def trend_markdown(trends: list[Trend]) -> list[str]:
     lines = [
-        f"Normalized sum = sum of per-test p50 (fast) or p95 (medium) seconds divided by the reference runner "
-        f"calibration seconds recorded with the fast baseline. The alarm stays silent until {TREND_MIN_HISTORY_DAYS} "
-        f"days of normalized history exist and fires when the latest sum is more than "
+        f"Normalized sum is in runner-calibration units: fast = sum of per-test p50 seconds divided by the reference "
+        f"calibration seconds recorded with the baseline; medium = median over Trunk runs of the summed shard test "
+        f"seconds divided by that run's own fast calibration best_seconds. The alarm stays silent until "
+        f"{TREND_MIN_HISTORY_DAYS} days of normalized history exist and fires when the latest sum is more than "
         f"{TREND_RISE_THRESHOLD:.0%} above the median of the earlier points.",
         "",
         "| tier | points | history days | previous median | latest | change | alarm |",
@@ -375,6 +370,29 @@ class MediumRun:
     ids: set[str]
     measured: dict[str, float]
     path_seconds: float | None
+    best_seconds: float | None
+
+
+def read_best_seconds(run_dir: Path) -> float | None:
+    payload = _optional_json(run_dir / "calibration.json")
+    workload = payload.get("workload") if isinstance(payload, dict) else None
+    best = workload.get("best_seconds") if isinstance(workload, dict) else None
+    usable = isinstance(best, (int, float)) and not isinstance(best, bool) and math.isfinite(best) and best > 0
+    return float(best) if usable else None
+
+
+def medium_normalized_trend(runs: list[MediumRun], generated_at: str) -> dict[str, object] | None:
+    raw = [sum(run.measured.values()) for run in runs if run.best_seconds]
+    normalized = [sum(run.measured.values()) / run.best_seconds for run in runs if run.best_seconds]
+    if not normalized:
+        return None
+    return {
+        "generated_at": generated_at,
+        "normalized_sum": round(float(statistics.median(normalized)), 3),
+        "median_raw_seconds": round(float(statistics.median(raw)), 3),
+        "runs": len(normalized),
+        "skipped_runs": len(runs) - len(normalized),
+    }
 
 
 def load_medium_runs(root: Path, run_ids: list[int]) -> list[MediumRun]:
@@ -397,6 +415,7 @@ def load_medium_runs(root: Path, run_ids: list[int]) -> list[MediumRun]:
                 read_collected_ids(ids_paths[0]),
                 measured,
                 medium_path_seconds(_optional_json(run_dir / "jobs.json")),
+                read_best_seconds(run_dir / "trunk-fast"),
             )
         )
     return runs
@@ -433,7 +452,9 @@ def medium_growth(runs: list[MediumRun], default_seconds: float) -> list[dict[st
     return rows
 
 
-def medium_report_markdown(runs: list[MediumRun], default_seconds: float, trends: list[Trend]) -> str:
+def medium_report_markdown(
+    runs: list[MediumRun], default_seconds: float, trends: list[Trend], point: dict[str, object] | None = None
+) -> str:
     paths = [run.path_seconds for run in runs if run.path_seconds is not None]
     lines = [
         "## Medium path",
@@ -460,6 +481,14 @@ def medium_report_markdown(runs: list[MediumRun], default_seconds: float, trends
             f"{row['added_seconds']:.2f} | {row['removed_seconds']:.2f} | {row['net_seconds']:+.2f} | "
             f"{row['unpriced']} |"
             for row in rows
+        ]
+    if point is None:
+        lines += ["", "No Trunk run had a fast-junit calibration, so no normalized medium point was recorded."]
+    else:
+        lines += [
+            "",
+            f"Normalized medium point recorded from {point['runs']} Trunk runs "
+            f"({point['skipped_runs']} skipped without a calibration): {point['normalized_sum']}.",
         ]
     lines += ["", "## Normalized tier sum trend", "", *trend_markdown(trends)]
     return "\n".join(lines) + "\n"
@@ -628,8 +657,14 @@ def medium_report_command(args: argparse.Namespace) -> int:
     runs = load_medium_runs(root, ids)
     recorded = read_json(Path(args.medium_durations))
     default = float(recorded.get("default_seconds") or 0.0)
+    point = medium_normalized_trend(
+        runs, args.generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    if point is not None:
+        recorded["normalized_trend"] = point
+        Path(args.medium_durations).write_text(json.dumps(recorded, indent=2) + "\n", encoding="utf-8")
     trends = evaluate_trends(history_points(Path(args.repo), Path(args.baseline), Path(args.medium_durations)))
-    _write_outputs(medium_report_markdown(runs, default, trends), args.out, trends, None)
+    _write_outputs(medium_report_markdown(runs, default, trends, point), args.out, trends, None)
     return 0
 
 
@@ -653,6 +688,7 @@ def main(argv: list[str] | None = None) -> int:
     medium.add_argument("--medium-durations", default=MEDIUM_DURATIONS_PATH)
     medium.add_argument("--repo", default=".")
     medium.add_argument("--out", default=None)
+    medium.add_argument("--generated-at", default=None)
     medium.set_defaults(handler=medium_report_command)
     issue = subparsers.add_parser("over-ceiling-issue", help="Issue body for an over-ceiling refresh.")
     issue.add_argument("--baseline", required=True)
