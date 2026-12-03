@@ -1118,13 +1118,20 @@ def fixture_path(item: dict[str, Any]) -> str:
     return str(item["location"]).rpartition(":")[0]
 
 
-def judged_fixture_seconds(phases: dict[str, Any] | None, touched_paths: list[str] | None) -> dict[str, float]:
+def judged_fixture_seconds(
+    phases: dict[str, Any] | None, touched_paths: list[str] | None, warn_seconds: float
+) -> dict[str, float]:
     if phases is None or touched_paths is None:
         return {}
     touched = set(touched_paths)
+    longest: dict[tuple[str, str], float] = {}
+    for item in phases["fixtures"]:
+        key = (fixture_path(item), item["name"])
+        if key[0] in touched:
+            longest[key] = max(longest.get(key, 0.0), item["seconds"])
     judged: dict[str, float] = {}
     for item in phases["fixtures"]:
-        if item["test"] and fixture_path(item) in touched:
+        if item["test"] and longest.get((fixture_path(item), item["name"]), 0.0) > warn_seconds:
             judged[item["test"]] = judged.get(item["test"], 0.0) + item["seconds"]
     return judged
 
@@ -1386,7 +1393,7 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
-        fixture_seconds=judged_fixture_seconds(phases, touched_paths),
+        fixture_seconds=judged_fixture_seconds(phases, touched_paths, bucket_warn_seconds),
     )
     fixture_report = new_fixture_report(
         phases,

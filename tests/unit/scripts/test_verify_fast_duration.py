@@ -1547,6 +1547,29 @@ def test_added_test_is_judged_on_full_time_when_its_fixture_is_from_an_unchanged
     assert report["new_fixture_count"] == 0
 
 
+def test_small_new_fixtures_stay_in_the_triggering_tests_bucket_time(tmp_path: Path) -> None:
+    fixtures = [{**new_fixture(0.9), "name": f"small{index}"} for index in range(3)]
+    _run, report = fixture_run(tmp_path, fixtures, first_user_seconds=3.2)
+
+    slowest_added = report["slowest_added"]
+    assert isinstance(slowest_added, list)
+    slowest = {item["id"]: item["seconds"] for item in slowest_added}
+    assert slowest[FIRST_USER] == pytest.approx(3.2)
+    assert report["bucket_would_block_count"] == 1
+    assert report["new_fixture_warn_count"] == 0
+
+
+def test_flagged_new_fixture_is_subtracted_from_the_triggering_tests_bucket_time(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.0)], first_user_seconds=3.2)
+
+    slowest_added = report["slowest_added"]
+    assert isinstance(slowest_added, list)
+    slowest = {item["id"]: item["seconds"] for item in slowest_added}
+    assert slowest[FIRST_USER] == pytest.approx(1.2)
+    assert report["bucket_would_block_count"] == 0
+    assert report["new_fixture_warn_count"] == 1
+
+
 def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
     base = ids(100, 0.3)
     first = "tests/test_sample.py::test_new_first"
