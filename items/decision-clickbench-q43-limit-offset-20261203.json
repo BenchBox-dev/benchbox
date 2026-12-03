@@ -19,6 +19,14 @@
       "op": "create",
       "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50c",
       "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:50:37Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50f",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
     }
   ]
 }
