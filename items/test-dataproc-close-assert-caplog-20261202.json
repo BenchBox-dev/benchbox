@@ -5,7 +5,7 @@
     "The target test now asserts a WARNING record from the adapter logger with the simulated failure detail; removing the warning would make the test fail. Do not use an added-test-only checker as evidence about this existing test.",
     "`make comment-policy-check`, `make ci-lint`, and `make pr-preflight` exit 0."
   ],
-  "context": "Filed 2026-12-02 from the recent-work forensic audit. The test landed 2026-11-21 in #4435 (`4a6fe5496b`), predating #4587 (`check_added_test_usefulness.py`). Standalone non-soundness test fix.",
+  "context": "Filed 2026-12-02 from the recent-work forensic audit. The test landed 2026-11-21 in #4435 (`4a6fe5496b`), predating #4587 (`check_added_test_usefulness.py`). Standalone non-soundness test fix.\n\n2026-12-03: Implemented and committed local fix 8e83345854 on branch test/dataproc-close-assert-caplog in /Users/joe/Developer/worktrees/BenchBox.wt-test-dataproc-close-assert-caplog. Targeted pytest (35 passed), ruff, ty, lint-imports, lint-markers, and make comment-policy-check passed. Temporarily blocked on make pr-preflight Exit 76 (host heavy-work admission refused: memory pressure level 2, swap ~95-97% used). Will revisit once host memory pressure clears.",
   "description": "## Problem\n`tests/unit/platforms/gcp/test_dataproc_coverage.py::test_close_logs_a_failed_cluster_delete_instead_of_raising` (added 2026-11-21 in #4435, before #4587 introduced the added-test usefulness guard) is an assertion-free (`S1`) test: it patches `adapter._delete_cluster` to raise `RuntimeError(\"forbidden\")` and calls `adapter.close()`, verifying only that no exception escapes without asserting that the failure was actually logged.\n\n## Prior art\n- `tests/usefulness_policy.py` (added in #4587) flags this test as `S1` (assertion-free).\n- DataprocAdapter.close() emits a logger.warning containing the delete failure. Capture that record rather than incidental formatting.\n\n## Change\n- Inject `caplog` into `test_close_logs_a_failed_cluster_delete_instead_of_raising`, capture the logger used by `DataprocAdapter.close()`, and assert both the log level and that `\"forbidden\"` (or the exact logged failure detail) appears in `caplog.text`.\n\nNon-goals: changing `DataprocAdapter.close()` production behavior, editing other test files, or touching `tests/usefulness_policy.py`.\n\n## Decision gates\n- Verify by reading `DataprocAdapter.close()` in `benchbox/platforms/gcp/dataproc_adapter.py` which logger and level it emits on delete failure before writing the assertion. If `close()` silently swallows the exception without logging, STOP and record a product defect instead of weakening the test.\n\n## Verification rubric\nPass: `test_close_logs_a_failed_cluster_delete_instead_of_raising` fails if the log call in `DataprocAdapter.close()` is removed and passes with it intact; `uv run -- python -m pytest tests/unit/platforms/gcp/test_dataproc_coverage.py -q`, `make comment-policy-check`, and `make pr-preflight` exit 0.\nFail: Any tautological assertion (`assert True`), changing `DataprocAdapter.close()` behavior without an approved bug fix, or adding explanatory comments/docstrings.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. Follow BenchBox's no-comments/no-docstrings rule (`make comment-policy-check`), commit identity rules, and narrow PR scope (only `tests/unit/platforms/gcp/test_dataproc_coverage.py`).",
   "links": [
     "tests/unit/platforms/gcp/test_dataproc_coverage.py",
@@ -43,6 +43,14 @@
       "generation": "00367fd434254ff1b77651ab3b624b30",
       "op": "take",
       "op_id": "b2010000000000000000000000000001",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T14:23:17Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2010000000000000000000000000002",
       "session_id": "8940fbb430814bbfbf60098efd073c9b"
     }
   ]
