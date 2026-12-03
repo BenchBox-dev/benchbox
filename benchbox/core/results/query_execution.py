@@ -6,7 +6,7 @@ from dataclasses import asdict, is_dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from benchbox.core.results.fetch_mode import parse_fetch_mode
-from benchbox.core.results.query_status import within_range_warning
+from benchbox.core.results.query_status import passed_stream_check_matches, within_range_warning
 from benchbox.core.results.timing_fields import platform_timing_problems
 
 if TYPE_CHECKING:
@@ -15,8 +15,14 @@ if TYPE_CHECKING:
 DURATION_CONSISTENCY_TOLERANCE_MS = 1.0
 ROW_COUNT_VALIDATION_MESSAGE_MAX_CHARS = 500
 ROW_COUNT_VALIDATION_STATUSES = frozenset({"PASSED", "FAILED", "SKIPPED", "UNVALIDATED", "ERROR"})
-ROW_COUNT_VALIDATION_FIELDS = frozenset({"status", "expected", "actual", "error", "warning"})
+ROW_COUNT_VALIDATION_FIELDS = frozenset(
+    {"status", "expected", "actual", "error", "warning", "check", "bound", "seed", "streams_index"}
+)
 ROW_COUNT_VALIDATION_REQUIRED_FIELDS = frozenset({"status", "expected", "actual"})
+ROW_COUNT_VALIDATION_STREAM_FIELDS = frozenset({"check", "bound", "seed", "streams_index"})
+ROW_COUNT_VALIDATION_CHECKS = frozenset({"exact", "invariant", "range", "never_empty", "structural"})
+ROW_COUNT_VALIDATION_COUNT_CHECKS = frozenset({"exact", "invariant"})
+ROW_COUNT_VALIDATION_BOUND_MAX_CHARS = 120
 
 COMPACT_V2_QUERY_FIELDS = frozenset(
     {
@@ -26,6 +32,7 @@ COMPACT_V2_QUERY_FIELDS = frozenset(
         "iter",
         "stream",
         "run_type",
+        "run",
         "test_type",
         "status",
         "digest",
@@ -174,6 +181,7 @@ LEGACY_QUERY_FIELDS = frozenset(
         "position",
         "run_type",
         "runType",
+        "run",
         "is_warmup",
         "error_message",
         "error",
@@ -345,6 +353,100 @@ def normalize_fetch_mode(value: Any) -> str | None:
         raise QueryExecutionContractError(str(exc)) from exc
 
 
+STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds"})
+STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
+    {"benchmark", "scale_factor", "file", "sha256", "data_stamp", "query_generation_hash", "sample_draws"}
+)
+_HEX_64 = frozenset("0123456789abcdef")
+
+
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and set(value) <= _HEX_64
+
+
+def normalize_stream_checks(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or set(value) != {"references", "checks"}:
+        raise QueryExecutionContractError("validation.stream_checks must hold exactly references and checks")
+    references = value["references"]
+    if not isinstance(references, list):
+        raise QueryExecutionContractError("validation.stream_checks.references must be a list")
+    normalized_references = []
+    for reference in references:
+        if not isinstance(reference, Mapping) or set(reference) != STREAM_CHECKS_REFERENCE_FIELDS:
+            raise QueryExecutionContractError(
+                f"validation.stream_checks.references entries must hold {sorted(STREAM_CHECKS_REFERENCE_FIELDS)}"
+            )
+        scale = reference["scale_factor"]
+        if (
+            reference["benchmark"] not in STREAM_CHECKS_BENCHMARKS
+            or isinstance(scale, bool)
+            or not isinstance(scale, int | float)
+            or scale <= 0
+            or not isinstance(reference["file"], str)
+            or not reference["file"]
+            or not _is_sha256(reference["sha256"])
+            or not _is_sha256(reference["data_stamp"])
+            or not _is_sha256(reference["query_generation_hash"])
+            or isinstance(reference["sample_draws"], bool)
+            or not isinstance(reference["sample_draws"], int)
+            or reference["sample_draws"] < 1
+        ):
+            raise QueryExecutionContractError("validation.stream_checks.references entry is malformed")
+        normalized_references.append(dict(reference))
+    checks = value["checks"]
+    if not isinstance(checks, Mapping) or not set(checks) <= ROW_COUNT_VALIDATION_CHECKS:
+        raise QueryExecutionContractError("validation.stream_checks.checks must count known check kinds")
+    if any(isinstance(count, bool) or not isinstance(count, int) or count < 1 for count in checks.values()):
+        raise QueryExecutionContractError("validation.stream_checks.checks counts must be positive integers")
+    return {"references": normalized_references, "checks": dict(checks)}
+
+
+def _normalize_stream_check_fields(value: Mapping[str, Any]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    if "check" in value:
+        if value["check"] not in ROW_COUNT_VALIDATION_CHECKS:
+            raise QueryExecutionContractError(f"Unknown row_count_validation.check: {value['check']!r}")
+        bound = value.get("bound")
+        if not isinstance(bound, str) or not bound or len(bound) > ROW_COUNT_VALIDATION_BOUND_MAX_CHARS:
+            raise QueryExecutionContractError(
+                f"row_count_validation.bound must be a non-empty string of at most "
+                f"{ROW_COUNT_VALIDATION_BOUND_MAX_CHARS} characters when check is present"
+            )
+        fields["check"] = value["check"]
+        fields["bound"] = bound
+    elif "bound" in value:
+        raise QueryExecutionContractError("row_count_validation.bound requires row_count_validation.check")
+    for name in ("seed", "streams_index"):
+        if name in value:
+            raw = value[name]
+            if raw is not None and (isinstance(raw, bool) or not isinstance(raw, int) or raw < 0):
+                raise QueryExecutionContractError(f"row_count_validation.{name} must be a non-negative integer or null")
+            fields[name] = raw
+    return fields
+
+
+def _normalize_passed_status(
+    status: str, check: str | None, bound: str | None, counts: dict[str, int | None]
+) -> tuple[str, bool]:
+    if status != "PASSED":
+        return status, False
+    if check in ("range", "never_empty"):
+        if counts["expected"] is not None:
+            raise QueryExecutionContractError(f"PASSED {check} row_count_validation must not carry an expected count")
+        if not passed_stream_check_matches(check, bound, counts["actual"]):
+            raise QueryExecutionContractError(f"PASSED {check} row_count_validation actual must satisfy the bound")
+        return status, False
+    if check == "structural":
+        raise QueryExecutionContractError("a structural check alone cannot pass row_count_validation")
+    if counts["expected"] is None:
+        return "SKIPPED", True
+    if counts["actual"] != counts["expected"]:
+        raise QueryExecutionContractError(
+            "PASSED row_count_validation requires equal integer expected and actual counts"
+        )
+    return status, False
+
+
 def normalize_row_count_validation(value: Any, *, rows_returned: int | None) -> dict[str, Any] | None:
     if value is None:
         return None
@@ -376,15 +478,12 @@ def normalize_row_count_validation(value: Any, *, rows_returned: int | None) -> 
         raise QueryExecutionContractError(
             f"row_count_validation.actual ({counts['actual']!r}) must match rows_returned ({rows_returned!r})"
         )
-    range_checked = status == "PASSED" and counts["expected"] is None
-    if range_checked:
-        status = "SKIPPED"
-    elif status == "PASSED" and counts["actual"] != counts["expected"]:
-        raise QueryExecutionContractError(
-            "PASSED row_count_validation requires equal integer expected and actual counts"
-        )
+    stream_fields = _normalize_stream_check_fields(value)
+    status, range_checked = _normalize_passed_status(
+        status, stream_fields.get("check"), stream_fields.get("bound"), counts
+    )
 
-    normalized: dict[str, Any] = {"status": status, **counts}
+    normalized: dict[str, Any] = {"status": status, **counts, **stream_fields}
     for field in ("error", "warning"):
         if field not in value:
             continue
@@ -415,6 +514,14 @@ def normalize_status(raw_status: Any) -> str:
     return status
 
 
+def normalize_run(raw_value: Any) -> int | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, bool) or raw_value not in (1, 2):
+        raise QueryExecutionContractError(f"run must be 1 or 2, got {raw_value!r}")
+    return int(raw_value)
+
+
 def normalize_stream_id(raw_value: Any) -> str | int | None:
     if raw_value is None:
         return None
@@ -443,6 +550,7 @@ def validate_query_execution(execution: QueryExecution) -> QueryExecution:
         error_message=execution.error_message,
         iteration=execution.iteration,
         run_type=execution.run_type,
+        run=execution.run,
         row_count_validation=execution.row_count_validation,
         cost=execution.cost,
         query_plan=execution.query_plan,
@@ -498,6 +606,7 @@ def legacy_query_execution_mapping(value: Any) -> Mapping[str, Any]:
         "execution_order",
         "run_type",
         "runType",
+        "run",
         "is_warmup",
         "error_message",
         "error",
@@ -625,6 +734,7 @@ def query_execution_from_legacy_dict(
         error_message=error_message,
         iteration=iteration,
         run_type=run_type,
+        run=normalize_run(source.get("run")),
         row_count_validation=source.get("row_count_validation"),
         cost=source.get("cost"),
         query_plan=source["query_plan"] if source.get("query_plan") is not None else source.get("query_plan_raw"),
@@ -669,6 +779,7 @@ def query_execution_to_legacy_dict(
         "iteration",
         "stream_id",
         "run_type",
+        "run",
         "execution_order",
         "resource_usage",
         "error_type",
@@ -724,6 +835,8 @@ def query_execution_to_compact_v2(execution: QueryExecution) -> dict[str, Any]:
         result["stream"] = execution.stream_id
     if execution.run_type is not None:
         result["run_type"] = execution.run_type
+    if execution.run == 2:
+        result["run"] = execution.run
     if execution.test_type is not None:
         result["test_type"] = execution.test_type
     result["status"] = execution.status
@@ -759,6 +872,7 @@ __all__ = [
     "normalize_non_negative_integer",
     "normalize_platform_timing",
     "normalize_row_count_validation",
+    "normalize_run",
     "normalize_status",
     "normalize_stream_id",
     "query_duration_ms_from_legacy",

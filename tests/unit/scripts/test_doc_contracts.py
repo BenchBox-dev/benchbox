@@ -53,11 +53,6 @@ def test_two_builds_are_byte_identical(contracts: dict[str, Any]) -> None:
     assert doc_contracts.render_contracts(contracts) == doc_contracts.render_contracts()
 
 
-def test_write_contracts_round_trips_to_the_rendered_text(tmp_path: Path) -> None:
-    written = doc_contracts.write_contracts(tmp_path / "nested" / "doc-contracts.json")
-    assert written.read_text(encoding="utf-8") == doc_contracts.render_contracts()
-
-
 def test_schema_rejects_a_missing_section(contracts: dict[str, Any]) -> None:
     broken = copy.deepcopy(contracts)
     del broken["mcp"]
@@ -71,11 +66,6 @@ def test_schema_rejects_a_wrong_type_and_an_unknown_field(contracts: dict[str, A
     errors = doc_contracts.validate_contracts(broken)
     assert any("platforms/count_summary/total" in error for error in errors)
     assert any("unreviewed" in error for error in errors)
-
-
-def test_check_flag_passes_for_the_live_tree(capsys: pytest.CaptureFixture[str]) -> None:
-    assert doc_contracts.main(["--check"]) == 0
-    assert "deterministic, schema-valid" in capsys.readouterr().out
 
 
 def test_registry_facts_equal_the_live_registries(contracts: dict[str, Any]) -> None:
@@ -109,7 +99,7 @@ def test_benchmark_facts_are_internally_consistent(contracts: dict[str, Any]) ->
 def test_platform_option_kinds_capture_the_hook_registry(contracts: dict[str, Any]) -> None:
     databend = contracts["platform_options"]["platforms"]["databend"]
     assert databend["disable_result_cache"]["value_kind"] == "boolean"
-    assert databend["compute_resource"]["aliases"] == ["warehouse"]
+    assert databend["compute_resource"]["aliases"] == []
     kinds = {
         spec["value_kind"]
         for options in contracts["platform_options"]["platforms"].values()
@@ -123,8 +113,14 @@ def test_execution_vocabulary_facts(contracts: dict[str, Any]) -> None:
     assert execution["default_engine"] == "default"
     assert execution["default_engine"] not in execution["engine_classes"]
     assert execution["engines"]["databricks"]["selectable"] == sorted(execution["engines"]["databricks"]["selectable"])
-    assert execution["compute"]["databricks"]["resource_aliases"] == ["warehouse_id"]
+    assert execution["compute"]["databricks"]["native_resource_keys"] == ["warehouse_id"]
     assert {"engine", "mode", "backend", "runtime", "executor", "warehouse"} == set(execution["reserved_option_keys"])
+    assert execution["removed_in"] == "0.6.0"
+    removed = {(item["platform"], item["key"]): item["replacement"] for item in execution["removed_options"]}
+    assert removed[("snowflake", "warehouse")] == "'compute_resource'"
+    assert ("clickhouse", "mode") in removed
+    assert ("polars", "streaming") in removed
+    assert ("databricks", "warehouse_id") in removed
 
 
 def test_cli_commands_expose_the_documented_surface(contracts: dict[str, Any]) -> None:
@@ -178,6 +174,19 @@ def test_collecting_mcp_facts_leaves_logging_quiet_mode_and_tracing_unchanged(mo
     before = state()
     doc_contracts._mcp()
     assert state() == before
+
+
+def test_collecting_tuning_facts_leaves_the_sqlglot_logger_level_unchanged() -> None:
+    import logging
+
+    sqlglot_logger = logging.getLogger("sqlglot")
+    previous = sqlglot_logger.level
+    sqlglot_logger.setLevel(logging.NOTSET)
+    try:
+        doc_contracts._tuning()
+        assert sqlglot_logger.level == logging.NOTSET
+    finally:
+        sqlglot_logger.setLevel(previous)
 
 
 def test_public_symbols_match_the_inventory_file(contracts: dict[str, Any]) -> None:
@@ -400,3 +409,16 @@ def test_schema_rejects_a_malformed_path_privacy_section(contracts: dict[str, An
         broken = copy.deepcopy(contracts)
         mutate(broken)
         assert doc_contracts.validate_contracts(broken) != []
+
+
+pytest.importorskip("mcp", reason="MCP SDK not installed. Install with: uv add benchbox --extra mcp")
+
+
+def test_write_contracts_round_trips_to_the_rendered_text(tmp_path: Path) -> None:
+    written = doc_contracts.write_contracts(tmp_path / "nested" / "doc-contracts.json")
+    assert written.read_text(encoding="utf-8") == doc_contracts.render_contracts()
+
+
+def test_check_flag_passes_for_the_live_tree(capsys: pytest.CaptureFixture[str]) -> None:
+    assert doc_contracts.main(["--check"]) == 0
+    assert "deterministic, schema-valid" in capsys.readouterr().out

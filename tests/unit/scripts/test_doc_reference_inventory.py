@@ -113,18 +113,6 @@ def test_pointer_exists_handles_escapes_and_lists() -> None:
     assert not inventory.pointer_exists(document, "/x/y")
 
 
-def test_unclassified_references_fail_the_build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    rules = {"schema": 1, "extra_targets": [], "rules": []}
-    rules_path = tmp_path / "rules.json"
-    rules_path.write_text(json.dumps(rules), encoding="utf-8")
-    monkeypatch.setattr(inventory, "RULES_PATH", rules_path)
-    committed = json.loads(inventory.INVENTORY_PATH.read_text(encoding="utf-8"))
-    referencing = sorted(entry["path"] for entry in committed["files"])
-    monkeypatch.setattr(inventory, "tracked_files", lambda: referencing)
-    with pytest.raises(ValueError, match="unclassified references"):
-        inventory.build_inventory()
-
-
 def test_rules_with_unknown_disposition_or_missing_fields_are_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -138,14 +126,6 @@ def test_rules_with_unknown_disposition_or_missing_fields_are_rejected(
     rules_path.write_text(json.dumps(missing), encoding="utf-8")
     with pytest.raises(ValueError, match="without contract_fields"):
         inventory.load_rules()
-
-
-def test_committed_inventory_is_current_and_fully_dispositioned() -> None:
-    committed = json.loads(inventory.INVENTORY_PATH.read_text(encoding="utf-8"))
-    assert inventory.render(inventory.build_inventory()) == inventory.INVENTORY_PATH.read_text(encoding="utf-8")
-    assert committed["summary"]["unclassified"] == 0
-    assert {entry["disposition"] for entry in committed["files"]} <= set(inventory.DISPOSITIONS)
-    assert all(entry["rule"] for entry in committed["files"])
 
 
 def test_every_lock_test_file_has_a_lock_test_disposition() -> None:
@@ -238,3 +218,36 @@ def test_tracked_files_decode_smart_quote_names(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(inventory, "ROOT", repo)
     monkeypatch.setattr(inventory, "subprocess", SimpleNamespace(run=_windows_locale_run(subprocess.run)))
     assert quoted in inventory.tracked_files()
+
+
+def test_scan_skips_the_generated_fast_tier_baseline(
+    targets: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = tmp_path / "tests" / "fixtures" / "fast_tier_baseline"
+    baseline.mkdir(parents=True)
+    (baseline / "SUMMARY.md").write_text("see docs/guide/page.md\n", encoding="utf-8")
+    other = tmp_path / "tests" / "fixtures" / "other.md"
+    other.write_text("see docs/guide/page.md\n", encoding="utf-8")
+    monkeypatch.setattr(inventory, "ROOT", tmp_path)
+    rows = inventory.scan(["tests/fixtures/fast_tier_baseline/SUMMARY.md", "tests/fixtures/other.md"], targets)
+    assert list(rows) == ["tests/fixtures/other.md"]
+
+
+def test_unclassified_references_fail_the_build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    rules = {"schema": 1, "extra_targets": [], "rules": []}
+    rules_path = tmp_path / "rules.json"
+    rules_path.write_text(json.dumps(rules), encoding="utf-8")
+    monkeypatch.setattr(inventory, "RULES_PATH", rules_path)
+    committed = json.loads(inventory.INVENTORY_PATH.read_text(encoding="utf-8"))
+    referencing = sorted(entry["path"] for entry in committed["files"])
+    monkeypatch.setattr(inventory, "tracked_files", lambda: referencing)
+    with pytest.raises(ValueError, match="unclassified references"):
+        inventory.build_inventory()
+
+
+def test_committed_inventory_is_current_and_fully_dispositioned() -> None:
+    committed = json.loads(inventory.INVENTORY_PATH.read_text(encoding="utf-8"))
+    assert inventory.render(inventory.build_inventory()) == inventory.INVENTORY_PATH.read_text(encoding="utf-8")
+    assert committed["summary"]["unclassified"] == 0
+    assert {entry["disposition"] for entry in committed["files"]} <= set(inventory.DISPOSITIONS)
+    assert all(entry["rule"] for entry in committed["files"])

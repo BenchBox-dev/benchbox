@@ -14,14 +14,12 @@ from typing import Any, Callable, Optional
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.plan_capture_phase import (
     propagate_query_execution_metadata,
+    propagate_row_count_validation,
 )
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.platform_timing import deferred_platform_timing
-from benchbox.core.validation.query_validation import (
-    clear_reference_seed_context,
-    set_reference_seed_context,
-)
+from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
 
@@ -86,12 +84,14 @@ class TPCDSPowerTest:
         warm_up: bool = True,
         validation: bool = True,
         query_subset: Optional[list[str]] = None,
+        official_stream: Optional[list[tuple[Any, str]]] = None,
     ) -> None:
         if scale_factor <= 0:
             raise ValueError("scale_factor must be a positive number")
 
         self.benchmark = benchmark
         self._pregenerated_queries: dict[tuple[Any, Any], str] = {}
+        self._official_stream = official_stream
 
         if connection_string is not None:
             conn_str = connection_string
@@ -143,11 +143,16 @@ class TPCDSPowerTest:
             self.logger.info(f"Scale factor: {self.config.scale_factor}")
             self.logger.info(f"Seed: {self.config.seed}")
 
-        available_query_ids = self._determine_available_query_ids()
-        if self.config.verbose:
-            self.logger.info(f"Found {len(available_query_ids)} queries to execute")
-
-        queries_to_execute = self._build_queries_to_execute(available_query_ids)
+        if self._official_stream is not None:
+            available_query_ids: list[int] = []
+            queries_to_execute = [
+                (stream_query.query_id, stream_query.variant) for stream_query, _ in self._official_stream
+            ]
+        else:
+            available_query_ids = self._determine_available_query_ids()
+            if self.config.verbose:
+                self.logger.info(f"Found {len(available_query_ids)} queries to execute")
+            queries_to_execute = self._build_queries_to_execute(available_query_ids)
 
         if not queries_to_execute:
             error_msg = (
@@ -163,8 +168,13 @@ class TPCDSPowerTest:
             self.logger.error(error_msg)
             return result
 
-        self._pregenerated_queries = {}
-        self._preflight_validate_generation(available_query_ids)
+        if self._official_stream is not None:
+            self._pregenerated_queries = {
+                (stream_query.query_id, stream_query.variant): sql for stream_query, sql in self._official_stream
+            }
+        else:
+            self._pregenerated_queries = {}
+            self._preflight_validate_generation(available_query_ids)
 
         try:
             connection = self.connection_factory()
@@ -300,28 +310,31 @@ class TPCDSPowerTest:
             query_result["start_monotonic"] = query_start
             try:
                 if hasattr(connection, "set_query_context"):
-                    connection.set_query_context(query_display_id, stream_id=self.config.stream_id)
-                from benchbox.core.expected_results.tpcds_results import tpcds_subscale_reference_seed
+                    connection.set_query_context(
+                        query_display_id,
+                        stream_id=self.config.stream_id,
+                        generation=(
+                            QueryGeneration(seed=self.config.seed, streams_index=0)
+                            if self._official_stream is not None
+                            else QueryGeneration(seed=stream_param_seed)
+                        ),
+                    )
+                cursor = connection.execute(query_text)
 
-                set_reference_seed_context(tpcds_subscale_reference_seed(self.config.seed, self.config.stream_id))
-                try:
-                    cursor = connection.execute(query_text)
+                if hasattr(cursor, "platform_result"):
+                    result_dict = cursor.platform_result
+                    propagate_row_count_validation(result_dict, query_result)
+                    if result_dict.get("status") == "FAILED":
+                        error_msg = result_dict.get(
+                            "error", result_dict.get("row_count_validation_error", "Query validation failed")
+                        )
+                        raise RuntimeError(error_msg)
+                    propagate_query_execution_metadata(result_dict, query_result)
 
-                    if hasattr(cursor, "platform_result"):
-                        result_dict = cursor.platform_result
-                        if result_dict.get("status") == "FAILED":
-                            error_msg = result_dict.get(
-                                "error", result_dict.get("row_count_validation_error", "Query validation failed")
-                            )
-                            raise RuntimeError(error_msg)
-                        propagate_query_execution_metadata(result_dict, query_result)
+                result_count = cursor_result_count(cursor)
 
-                    result_count = cursor_result_count(cursor)
-
-                    if hasattr(connection, "commit"):
-                        connection.commit()
-                finally:
-                    clear_reference_seed_context()
+                if hasattr(connection, "commit"):
+                    connection.commit()
             finally:
                 self.captured_items.append((label, query_text))
 

@@ -105,7 +105,6 @@ class TestThroughputTestConfig:
         assert config.verbose is False
         assert config.max_workers is None
         assert config.queries_per_stream is None
-        assert config.enable_preflight is True
         assert config.min_success_rate == 0.70
         assert config.cancel_on_timeout is False
 
@@ -386,7 +385,7 @@ class TestStreamSuccessRequiresNoFailedQuery:
             return conn
 
         test = TPCDSThroughputTest(benchmark=tpcds_benchmark, connection_factory=factory, num_streams=2)
-        config = TPCDSThroughputTestConfig(num_streams=2, min_success_rate=0.5, enable_preflight=False)
+        config = TPCDSThroughputTestConfig(num_streams=2, min_success_rate=0.5)
 
         successful_stream = TPCDSThroughputStreamResult(
             stream_id=0,
@@ -409,7 +408,10 @@ class TestStreamSuccessRequiresNoFailedQuery:
             error="stream failure",
         )
 
-        with patch.object(test, "_execute_stream", side_effect=[successful_stream, failing_stream]):
+        with (
+            patch.object(test, "_pregenerate_stream_queries", return_value={}),
+            patch.object(test, "_execute_stream", side_effect=[successful_stream, failing_stream]),
+        ):
             result = test.run(config)
 
         assert result.success is False
@@ -447,7 +449,7 @@ class TestCooperativeCancellation:
         factory = self._connection_factory(connections)
 
         test = TPCDSThroughputTest(benchmark=tpcds_benchmark, connection_factory=factory, num_streams=1)
-        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=True, enable_preflight=False)
+        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=True)
         config._stream_cancel_events = {0: threading.Event()}
         config._stream_cancel_events[0].set()
         test._pregenerated_queries = {0: [(self._stream_query(1), "SELECT 1"), (self._stream_query(2), "SELECT 2")]}
@@ -473,7 +475,7 @@ class TestCooperativeCancellation:
         factory = self._connection_factory(connections, execute_side_effect=execute_side_effect)
 
         test = TPCDSThroughputTest(benchmark=tpcds_benchmark, connection_factory=factory, num_streams=1)
-        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=True, enable_preflight=False)
+        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=True)
         config._stream_cancel_events = {0: cancel_event}
         test._pregenerated_queries = {
             0: [
@@ -494,7 +496,7 @@ class TestCooperativeCancellation:
         factory = self._connection_factory(connections)
 
         test = TPCDSThroughputTest(benchmark=tpcds_benchmark, connection_factory=factory, num_streams=1)
-        config = TPCDSThroughputTestConfig(num_streams=1, enable_preflight=False)
+        config = TPCDSThroughputTestConfig(num_streams=1)
         test._pregenerated_queries = {0: [(self._stream_query(1), "SELECT 1"), (self._stream_query(2), "SELECT 2")]}
 
         stream_result = test._execute_stream(stream_id=0, seed=1, config=config)
@@ -508,7 +510,7 @@ class TestCooperativeCancellation:
 
         test = TPCDSThroughputTest(benchmark=tpcds_benchmark, connection_factory=factory, num_streams=1)
 
-        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=False, enable_preflight=False)
+        config = TPCDSThroughputTestConfig(num_streams=1, cancel_on_timeout=False)
         config._stream_cancel_events = {0: threading.Event()}
         config._stream_cancel_events[0].set()
         test._pregenerated_queries = {0: [(self._stream_query(1), "SELECT 1"), (self._stream_query(2), "SELECT 2")]}

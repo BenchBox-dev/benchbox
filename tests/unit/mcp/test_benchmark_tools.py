@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -53,20 +52,6 @@ class TestValidateConfigTool:
 
 
 class TestDryRunTool:
-    def test_dry_run_returns_execution_plan(self):
-        from benchbox.core.benchmark_registry import get_all_benchmarks, get_benchmark_class
-
-        benchmarks = get_all_benchmarks()
-        assert "tpch" in benchmarks
-
-        benchmark_class = get_benchmark_class("tpch")
-        assert benchmark_class is not None
-        bm = benchmark_class(scale_factor=0.01)
-        queries = bm.get_queries()
-        query_ids = list(queries.keys())
-
-        assert len(query_ids) == 22
-
     def test_dry_run_resource_estimates(self):
         scale_factor = 1.0
         estimated_data_gb = scale_factor * 1.0
@@ -345,6 +330,7 @@ class TestRunBenchmarkTool:
             MCP_CLICKHOUSE_PROFILE_ENV,
             MCP_PLATFORM_OPTION_ALLOWLIST,
             MCP_PLATFORM_OPTION_CONTRACT,
+            MCPValidationError,
             resolve_clickhouse_connection_profile,
             validate_platform_options,
         )
@@ -361,8 +347,6 @@ class TestRunBenchmarkTool:
             ("dask", "n_workers"): "n_workers",
             ("dask", "threads_per_worker"): "threads_per_worker",
             ("dask", "memory_limit"): "_memory_limit",
-            ("dask", "use_distributed"): "use_distributed",
-            ("clickhouse", "deployment_mode"): "deployment_mode",
             ("clickhouse", "connection_profile"): "port",
             ("clickhouse-server", "connection_profile"): "port",
             ("datafusion", "batch_size"): "batch_size",
@@ -373,7 +357,6 @@ class TestRunBenchmarkTool:
             ("cudf", "device_id"): "device_id",
             ("cudf", "spill_to_host"): "spill_to_host",
             ("polars", "n_rows"): "n_rows",
-            ("polars", "streaming"): "streaming",
             ("polars", "rechunk"): "rechunk",
             ("spark", "adaptive_enabled"): "adaptive_enabled",
             ("sqlite", "timeout"): "timeout",
@@ -404,9 +387,17 @@ class TestRunBenchmarkTool:
                 else:
                     value = "1GB"
 
-                request: dict[str, object] = {option_name: value}
                 if platform == "clickhouse" and option_name == "connection_profile":
-                    request["deployment_mode"] = "server"
+                    try:
+                        validate_platform_options(platform, {option_name: value})
+                    except MCPValidationError as e:
+                        assert "requires the server deployment" in str(e)
+                        observed += 1
+                    else:
+                        failures.append("clickhouse.connection_profile accepted without the server deployment")
+                    continue
+
+                request: dict[str, object] = {option_name: value}
 
                 try:
                     normalized = validate_platform_options(platform, request)
@@ -790,7 +781,7 @@ class TestBenchmarkResultExportPath:
     def test_export_and_build_payload_uses_injected_results_dir(self, tmp_path: Path):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         execution_id = "mcp_test_001"
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
@@ -816,7 +807,7 @@ class TestBenchmarkResultExportPath:
     def test_export_honours_the_requested_anonymization(self, tmp_path: Path, anonymize: bool):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
 

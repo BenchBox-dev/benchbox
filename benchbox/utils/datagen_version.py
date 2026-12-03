@@ -10,14 +10,29 @@ DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 
+NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2}
+
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
-        ("tpch", "4.0.0"): frozenset({0.01, 0.1, 1.0}),
-        ("tpcds", "4.0.0"): frozenset({1.0}),
+        ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0}),
+        ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0}),
     }
 )
 
-_BENCHBOX_PARQUET_WRITERS: frozenset[str] = frozenset({"benchbox-legacy", "benchbox-streaming"})
+VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0"})
+
+PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
+PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
+_CURRENT_PARQUET_WRITERS = frozenset({PARQUET_WRITER, PARTITIONED_PARQUET_WRITER})
+_BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
+    {
+        "benchbox-legacy",
+        "benchbox-streaming",
+        "benchbox-duckdb-streaming",
+        "benchbox-pyarrow-streaming",
+        "benchbox-pyarrow-partitioned",
+    }
+)
 
 
 _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
@@ -26,7 +41,6 @@ _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
         "benchbox/core/tpch/generator_specs.yaml",
         "benchbox/core/tpch_skew/generator_specs.yaml",
     ),
-    "tpcdi": ("benchbox/core/tpcdi/generator_specs.yaml",),
     "tsbs_devops": ("benchbox/core/tsbs_devops/generator_specs.yaml",),
     "tsbs": ("benchbox/core/tsbs_devops/generator_specs.yaml",),
 }
@@ -92,10 +106,17 @@ def generator_binary_digest(benchmark: str | None) -> str | None:
         return None
 
 
-def get_benchmark_datagen_version(benchmark: str | None) -> int:
+def _is_native_backend(backend: str | None) -> bool:
+    return backend is not None and str(backend).strip().lower() in {"native", "benchbox-datagen"}
+
+
+def get_benchmark_datagen_version(benchmark: str | None, backend: str | None = None) -> int:
     if not benchmark:
         return 1
-    return int(BENCHMARK_DATAGEN_VERSIONS.get(str(benchmark).lower(), 1))
+    key = str(benchmark).lower()
+    if _is_native_backend(backend) and key in NATIVE_BENCHMARK_DATAGEN_VERSIONS:
+        return int(NATIVE_BENCHMARK_DATAGEN_VERSIONS[key])
+    return int(BENCHMARK_DATAGEN_VERSIONS.get(key, 1))
 
 
 def is_byte_identical_source_data(
@@ -115,7 +136,8 @@ def is_byte_identical_source_data(
 def is_benchbox_parquet_writer(parquet_writer: str | None) -> bool:
     if parquet_writer is None:
         return True
-    return str(parquet_writer).strip().lower() in _BENCHBOX_PARQUET_WRITERS
+    parts = [part.strip().lower() for part in str(parquet_writer).split("+") if part.strip()]
+    return bool(parts) and all(part in _BENCHBOX_PARQUET_WRITERS for part in parts)
 
 
 def is_byte_identical_backend_output(
@@ -134,15 +156,15 @@ def is_byte_identical_backend_output(
     )
 
 
-def compute_base_constants_hash(benchmark: str | None = None) -> str:
+def compute_base_constants_hash(benchmark: str | None = None, backend: str | None = None) -> str:
 
     digest = hashlib.sha256(f"datagen-v{DATA_GENERATION_VERSION}".encode())
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         digest.update(f"benchmark-datagen-v{benchmark_version}".encode())
     for path in _spec_files_for(benchmark):
         try:
-            digest.update(path.read_bytes())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
         except OSError:
             continue
     return digest.hexdigest()
@@ -156,9 +178,9 @@ def current_datagen_stamp(
 ) -> dict[str, Any]:
     stamp: dict[str, Any] = {
         "data_generation_version": DATA_GENERATION_VERSION,
-        "base_constants_hash": compute_base_constants_hash(benchmark),
+        "base_constants_hash": compute_base_constants_hash(benchmark, backend),
     }
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         stamp["benchmark_datagen_version"] = benchmark_version
     if backend is not None:
@@ -184,11 +206,11 @@ def compute_datagen_identity_hash(
 ) -> str:
 
     payload: dict[str, Any] = {
-        "base_constants_hash": compute_base_constants_hash(benchmark),
+        "base_constants_hash": compute_base_constants_hash(benchmark, backend),
         "configuration": dict(configuration) if configuration is not None else None,
         "data_generation_version": DATA_GENERATION_VERSION,
     }
-    benchmark_version = get_benchmark_datagen_version(benchmark)
+    benchmark_version = get_benchmark_datagen_version(benchmark, backend)
     if benchmark_version > 1:
         payload["benchmark_datagen_version"] = benchmark_version
     if parquet_writer is not None:
@@ -218,12 +240,13 @@ def _backend_staleness(
     *,
     expected_backend: str | None,
     expected_backend_version: str | None,
+    expected_table_format: str | None = None,
 ) -> str | None:
-    from benchbox.utils.datagen_backend import get_default_datagen_backend
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, get_default_datagen_backend, manifest_backend_name
 
-    recorded_backend = str(manifest.get("generator_backend") or "legacy").lower()
-    wanted_backend = (
-        str(expected_backend).lower() if expected_backend is not None else get_default_datagen_backend(benchmark)
+    recorded_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
+    wanted_backend = manifest_backend_name(
+        expected_backend if expected_backend is not None else get_default_datagen_backend(benchmark)
     )
     scale_factor_raw = manifest.get("scale_factor")
     scale_factor = (
@@ -235,6 +258,16 @@ def _backend_staleness(
     native_version = (
         manifest.get("generator_backend_version") if recorded_backend != "legacy" else expected_backend_version
     )
+    if (
+        recorded_backend != wanted_backend
+        and NATIVE_BACKEND_NAME in {recorded_backend, wanted_backend}
+        and expected_table_format is not None
+        and str(expected_table_format).strip().lower() == "parquet"
+    ):
+        return (
+            f"cached dataset was generated with backend '{recorded_backend}'; "
+            f"Parquet from backend '{wanted_backend}' needs data it generated"
+        )
     if recorded_backend != wanted_backend and is_byte_identical_backend_output(
         benchmark,
         backend_version=str(native_version) if native_version is not None else None,
@@ -256,12 +289,52 @@ def _backend_staleness(
     return None
 
 
+def _manifest_has_parquet(manifest: Mapping[str, Any]) -> bool:
+    for key in ("formats", "format_preference"):
+        values = manifest.get(key)
+        if isinstance(values, (list, tuple)) and any(str(v).lower() == "parquet" for v in values):
+            return True
+    tables = manifest.get("tables")
+    if isinstance(tables, Mapping):
+        for table_entry in tables.values():
+            if not isinstance(table_entry, Mapping):
+                continue
+            table_formats = table_entry.get("formats")
+            if isinstance(table_formats, Mapping) and "parquet" in table_formats:
+                return True
+    return False
+
+
+def _parquet_layout_staleness(manifest: Mapping[str, Any], *, expected_table_format: str | None) -> str | None:
+    if expected_table_format is None or str(expected_table_format).strip().lower() != "parquet":
+        return None
+    if not _manifest_has_parquet(manifest):
+        return None
+    parquet_writer = manifest.get("parquet_writer")
+    parquet_rg = manifest.get("parquet_row_group_size")
+    if (
+        not isinstance(parquet_writer, str)
+        or not parquet_writer.strip()
+        or not isinstance(parquet_rg, int)
+        or isinstance(parquet_rg, bool)
+    ):
+        return (
+            "cached Parquet files predate streaming row-group layout stamping; "
+            "regenerating with the current Parquet layout"
+        )
+    writer = parquet_writer.strip().lower()
+    if is_benchbox_parquet_writer(writer) and writer not in _CURRENT_PARQUET_WRITERS:
+        return f"cached Parquet files were written by {writer}; regenerating with the current Parquet writer"
+    return None
+
+
 def manifest_datagen_is_current(
     manifest: Mapping[str, Any] | None,
     benchmark: str | None = None,
     *,
     expected_backend: str | None = None,
     expected_backend_version: str | None = None,
+    expected_table_format: str | None = None,
 ) -> bool:
     return (
         describe_datagen_staleness(
@@ -269,6 +342,7 @@ def manifest_datagen_is_current(
             benchmark=benchmark,
             expected_backend=expected_backend,
             expected_backend_version=expected_backend_version,
+            expected_table_format=expected_table_format,
         )
         is None
     )
@@ -304,6 +378,7 @@ def describe_datagen_staleness(
     *,
     expected_backend: str | None = None,
     expected_backend_version: str | None = None,
+    expected_table_format: str | None = None,
 ) -> str | None:
 
     if not isinstance(manifest, Mapping):
@@ -319,30 +394,59 @@ def describe_datagen_staleness(
             f"does not match current version {DATA_GENERATION_VERSION}"
         )
     name = benchmark if benchmark is not None else manifest.get("benchmark")
-    expected_benchmark_version = get_benchmark_datagen_version(name)
+    recorded_backend = manifest.get("generator_backend")
+    expected_benchmark_version = get_benchmark_datagen_version(name, recorded_backend)
     recorded_benchmark_version = manifest.get("benchmark_datagen_version", 1)
     if recorded_benchmark_version != expected_benchmark_version:
         return (
             f"benchmark '{name}' datagen version {recorded_benchmark_version!r} "
             f"does not match current version {expected_benchmark_version}"
         )
-    if manifest.get("base_constants_hash") != compute_base_constants_hash(name):
+    if manifest.get("base_constants_hash") != compute_base_constants_hash(name, recorded_backend):
         return "datagen base constants changed since this data was generated"
     binary_reason = _generator_binary_staleness(manifest, name)
     if binary_reason is not None:
         return binary_reason
-    return _backend_staleness(
+    backend_reason = _backend_staleness(
         manifest,
         name,
         expected_backend=expected_backend,
         expected_backend_version=expected_backend_version,
+        expected_table_format=expected_table_format,
     )
+    if backend_reason is not None:
+        return backend_reason
+    return _parquet_layout_staleness(manifest, expected_table_format=expected_table_format)
 
 
-def resolve_manifest_datagen_hash(manifest: Mapping[str, Any]) -> str | None:
-    identity_hash = manifest.get("data_generation_identity_hash")
-    if isinstance(identity_hash, str) and identity_hash:
-        return identity_hash
+_DELIMITED_FORMATS: frozenset[str] = frozenset({"tbl", "csv", "dat"})
+
+
+def _manifest_is_parquet_only(manifest: Mapping[str, Any]) -> bool:
+    formats = manifest.get("formats")
+    if isinstance(formats, (list, tuple)) and formats:
+        normalized = {str(fmt).strip().lower() for fmt in formats if str(fmt).strip()}
+        if normalized:
+            return "parquet" in normalized and not bool(normalized & _DELIMITED_FORMATS)
+    tables = manifest.get("tables")
+    if isinstance(tables, Mapping) and tables:
+        found: set[str] = set()
+        for table_entry in tables.values():
+            if not isinstance(table_entry, Mapping):
+                continue
+            table_formats = table_entry.get("formats")
+            if isinstance(table_formats, Mapping):
+                found.update(str(k).strip().lower() for k in table_formats)
+        if found:
+            return "parquet" in found and not bool(found & _DELIMITED_FORMATS)
+    return False
+
+
+def resolve_manifest_datagen_hash(
+    manifest: Mapping[str, Any],
+    *,
+    table_format: str | None = None,
+) -> str | None:
     benchmark = manifest.get("benchmark")
     backend = manifest.get("generator_backend")
     backend_version = manifest.get("generator_backend_version")
@@ -356,24 +460,43 @@ def resolve_manifest_datagen_hash(manifest: Mapping[str, Any]) -> str | None:
     benchmark_version = manifest.get("benchmark_datagen_version", 1)
     scale_raw = manifest.get("scale_factor")
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
-    byte_identical = is_byte_identical_backend_output(
+    configuration_raw = manifest.get("skew_configuration")
+    configuration = configuration_raw if isinstance(configuration_raw, Mapping) else None
+
+    use_parquet_identity = (table_format is not None and str(table_format).strip().lower() == "parquet") or (
+        table_format is None and _manifest_is_parquet_only(manifest)
+    )
+    if use_parquet_identity:
+        parquet_identity_hash = manifest.get("parquet_data_generation_identity_hash")
+        if isinstance(parquet_identity_hash, str) and parquet_identity_hash:
+            return parquet_identity_hash
+        if parquet_writer is not None or parquet_row_group_size is not None:
+            return compute_datagen_identity_hash(
+                benchmark,
+                configuration,
+                backend=str(backend) if backend is not None else None,
+                backend_version=str(backend_version) if backend_version is not None else None,
+                parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
+                parquet_row_group_size=parquet_row_group_size,
+                scale_factor=scale_factor,
+            )
+
+    identity_hash = manifest.get("data_generation_identity_hash")
+    if isinstance(identity_hash, str) and identity_hash:
+        return identity_hash
+    source_byte_identical = is_byte_identical_source_data(
         benchmark,
         backend_version=str(backend_version) if backend_version is not None else None,
-        parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
         scale_factor=scale_factor,
     )
-    if (
-        (backend is not None and str(backend).lower() != "legacy" and not byte_identical)
-        or (isinstance(benchmark_version, int) and not isinstance(benchmark_version, bool) and benchmark_version > 1)
-        or parquet_writer is not None
-        or parquet_row_group_size is not None
+    if (backend is not None and str(backend).lower() != "legacy" and not source_byte_identical) or (
+        isinstance(benchmark_version, int) and not isinstance(benchmark_version, bool) and benchmark_version > 1
     ):
         return compute_datagen_identity_hash(
             benchmark,
+            configuration,
             backend=str(backend) if backend is not None else None,
             backend_version=str(backend_version) if backend_version is not None else None,
-            parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
-            parquet_row_group_size=parquet_row_group_size,
             scale_factor=scale_factor,
         )
     base_hash = manifest.get("base_constants_hash")

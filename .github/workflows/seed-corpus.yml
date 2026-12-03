@@ -200,8 +200,10 @@ jobs:
             --phases "$SEED_PHASES" \
             --compression zstd:9)
           if [ "${{ matrix.official }}" = "true" ]; then
-            command+=(--official --seed 42)
+            command+=(--official)
             command+=(--streams "${{ matrix.streams }}")
+          else
+            command+=(--capture-plans)
           fi
           if [ "${{ matrix.official }}" = "true" ] && [ "${{ matrix.benchmark }}" = "tpch" ]; then
             command+=(--benchmark-option tpch_refresh_functions=true)

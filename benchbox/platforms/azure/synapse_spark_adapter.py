@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +17,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms._spark_helpers import adaptive_enabled_from_config, spark_aqe_conf_entries
 from benchbox.platforms.azure._credentials import AzureTokenProvider
 from benchbox.platforms.azure._livy_mixin import LivyStatementMixin
@@ -29,6 +29,7 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
+from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -66,6 +67,8 @@ class SynapseLivySessionState:
 
 
 class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
+    remote_cleanup_label = "Synapse Spark"
+
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -74,7 +77,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
     def __init__(
         self,
         workspace_name: str | None = None,
-        spark_pool_name: str | None = None,
+        compute_resource: str | None = None,
         storage_account: str | None = None,
         storage_container: str | None = None,
         storage_path: str | None = None,
@@ -86,6 +89,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
         adaptive_enabled: bool = True,
         **kwargs: Any,
     ) -> None:
+        reject_removed_adapter_keywords(type(self), kwargs)
         if not AZURE_IDENTITY_AVAILABLE:
             deps_satisfied, missing = check_platform_dependencies("synapse-spark")
             if not deps_satisfied:
@@ -94,8 +98,8 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
         if not workspace_name:
             raise ConfigurationError("workspace_name is required (Synapse workspace name)")
 
-        if not spark_pool_name:
-            raise ConfigurationError("spark_pool_name is required (Synapse Spark pool name)")
+        if not compute_resource:
+            raise ConfigurationError("compute_resource is required (Synapse Spark pool name)")
 
         if not storage_account:
             raise ConfigurationError("storage_account is required (ADLS Gen2 storage account name)")
@@ -104,7 +108,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
             raise ConfigurationError("storage_container is required (ADLS Gen2 container name)")
 
         self.workspace_name = workspace_name
-        self.spark_pool_name = spark_pool_name
+        self.spark_pool_name = compute_resource
         self.storage_account = storage_account
         self.storage_container = storage_container
         self.storage_path = storage_path or "benchbox"
@@ -135,6 +139,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
 
         self._session_id: int | None = None
         self._session_created_by_us = False
+        self._started_work = StartedRemoteWork()
 
         self._query_count = 0
         self._total_statement_time_seconds = 0.0
@@ -198,7 +203,9 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
 
         logger.info(f"Creating Livy session in Synapse workspace {self.workspace_name}")
 
-        response = requests.post(
+        from benchbox.platforms.azure.spark_execution_utils import livy_post
+
+        response = livy_post(
             self.livy_endpoint,
             headers=self._get_headers(),
             json=session_config,
@@ -210,43 +217,13 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
 
         session = response.json()
         session_id = session["id"]
+        self._session_id = session_id
+        self._session_created_by_us = True
 
         self._wait_for_session_state(session_id, [SynapseLivySessionState.IDLE])
-        self._session_created_by_us = True
 
         logger.info(f"Livy session created: {session_id}")
         return session_id
-
-    def _wait_for_session_state(
-        self,
-        session_id: int,
-        target_states: list[str],
-        timeout_seconds: int = 600,
-    ) -> str:
-        start_time = mono_time()
-        session_url = f"{self.livy_endpoint}/{session_id}"
-
-        while elapsed_seconds(start_time) < timeout_seconds:
-            response = requests.get(
-                session_url,
-                headers=self._get_headers(),
-                timeout=30,
-            )
-
-            if response.status_code != 200:
-                raise ConfigurationError(f"Failed to get session status: {response.status_code}")
-
-            session = response.json()
-            state = session["state"]
-
-            if state in target_states:
-                return state
-            if state in [SynapseLivySessionState.ERROR, SynapseLivySessionState.DEAD, SynapseLivySessionState.KILLED]:
-                raise ConfigurationError(f"Session is in {state} state")
-
-            time.sleep(5)
-
-        raise ConfigurationError(f"Timeout waiting for session {session_id}")
 
     def _ensure_session(self) -> int:
         if self._session_id is not None:
@@ -506,12 +483,6 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
             dest="workspace_name",
         )
         parser.add_argument(
-            "--spark-pool",
-            help="Spark pool name",
-            dest="spark_pool_name",
-            required=True,
-        )
-        parser.add_argument(
             "--storage-account",
             help="ADLS Gen2 storage account name",
             dest="storage_account",
@@ -549,13 +520,11 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> SynapseSparkAdapter:
-        from benchbox.core.compute_resource import normalize_compute_options
         from benchbox.platforms.base.config_utils import forward_plan_options
 
-        config = normalize_compute_options("synapse-spark", config)
         params: dict[str, Any] = {
             "workspace_name": config.get("workspace_name"),
-            "spark_pool_name": config.get("compute_resource") or config.get("spark_pool_name"),
+            "compute_resource": config.get("compute_resource"),
             "storage_account": config.get("storage_account"),
             "storage_container": config.get("storage_container"),
             "storage_path": config.get("storage_path"),

@@ -90,6 +90,7 @@ class QueryResultInput(QueryExecution):
         request_count: int | None = None,
         result_bytes: int | None = None,
         platform_timing: dict[str, Any] | None = None,
+        run: int | None = None,
     ) -> None:
         super().__init__(
             query_id=query_id,
@@ -117,6 +118,7 @@ class QueryResultInput(QueryExecution):
             request_count=request_count,
             result_bytes=result_bytes,
             platform_timing=platform_timing,
+            run=run,
         )
 
     @classmethod
@@ -147,6 +149,7 @@ class QueryResultInput(QueryExecution):
             request_count=execution.request_count,
             result_bytes=execution.result_bytes,
             platform_timing=execution.platform_timing,
+            run=execution.run,
         )
 
 

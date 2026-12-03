@@ -34,8 +34,8 @@ Refusing BenchBox write preflight in the primary clone:
   $top_abs
 
 Create a disposable worktree before write work:
-  make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug
-  cd <WORKTREE_PATH>
+  make worktree-create BRANCH=fix/descriptive-slug
+  cd <the WORKTREE_PATH it prints>
 
 If this is instead a disposable, ephemeral clone with no canonical clone to
 protect -- a remote agent session or a CI runner -- declare that:
@@ -55,8 +55,8 @@ Refusing BenchBox write preflight: this is a plain clone, not a registered
 linked worktree.
 
 Create a disposable worktree before write work:
-  make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug
-  cd <WORKTREE_PATH>
+  make worktree-create BRANCH=fix/descriptive-slug
+  cd <the WORKTREE_PATH it prints>
 EOF
   exit 1
 fi

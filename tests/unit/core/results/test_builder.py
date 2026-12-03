@@ -60,7 +60,7 @@ def test_failed_warmup_validation_is_exported_without_corrupting_measurement_met
     validation = ValidationResult("test")
     _validate_execution_consistency(payload, validation)
     assert not validation.ok
-    assert any("row_count_validation.status='FAILED'" in error for error in validation.errors)
+    assert any("1 failed row-count check" in error for error in validation.errors)
 
 
 def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
@@ -69,7 +69,7 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
     from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
     builder = ResultBuilder(
-        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=10.0),
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=100.0),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
     builder.add_query_results(
@@ -95,15 +95,45 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
     result = builder.build()
     payload = build_result_payload(result)
 
-    assert result.validation_status == "NOT_VALIDATED"
-    assert payload["summary"]["validation"] == "not_validated"
+    assert result.validation_status == "NO_REFERENCE"
+    assert payload["summary"]["validation"] == "no_reference"
+    assert result.validation_details["reason"] == "no row-count reference at this scale factor"
     assert payload["queries"][0]["row_count_validation"]["status"] == "UNVALIDATED"
     assert result_cli_failure_reason(result) is None
-    assert result_unvalidated_reason(result) == "validation_status=not_validated"
+    assert result_unvalidated_reason(result) is None
     payload["summary"]["validation"] = "passed"
     validation = ValidationResult("test")
     _validate_execution_consistency(payload, validation)
-    assert any("counts queries[0] as validated" in error for error in validation.errors)
+    assert any("no row-count reference" in error for error in validation.errors)
+
+
+@pytest.mark.parametrize(
+    ("scale_factor", "expected"), [(0.01, "NOT_VALIDATED"), (1.0, "NOT_VALIDATED"), (100.0, "NO_REFERENCE")]
+)
+def test_builder_records_no_reference_only_where_the_reference_data_records_none(scale_factor, expected):
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=scale_factor),
+        platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
+    )
+    builder.add_query_results(
+        [
+            normalize_query_result(
+                {
+                    "query_id": "2",
+                    "status": "SUCCESS",
+                    "iteration": 1,
+                    "execution_time_seconds": 0.5,
+                    "rows_returned": 100,
+                    "row_count_validation": {"status": "UNVALIDATED", "expected": None, "actual": 100},
+                }
+            )
+        ]
+    )
+
+    result = builder.build()
+
+    assert result.validation_status == expected
+    assert ("reason" in (result.validation_details or {})) is (expected == "NO_REFERENCE")
 
 
 class TestNormalizeBenchmarkId:
@@ -263,7 +293,7 @@ class TestResultBuilder:
             ("ERROR", 1, "PARTIAL"),
             ("TIMEOUT", 1, "PARTIAL"),
             ("UNKNOWN", 1, "PARTIAL"),
-            ("SKIPPED", 0, "PASSED"),
+            ("SKIPPED", 0, "NOT_VALIDATED"),
         ],
     )
     def test_build_counts_failure_statuses_without_counting_skipped(
@@ -735,6 +765,32 @@ class TestRunConfigInputExternalFormat:
         assert config.get("external_format") == "tbl"
 
 
+class TestOfficialSeedRecord:
+    def _payload(self, run_config: RunConfigInput, execution_context: dict | None = None) -> dict:
+        from benchbox.core.results.schema import build_result_payload
+
+        builder = ResultBuilder(
+            benchmark=BenchmarkInfoInput(name="tpch", scale_factor=1.0),
+            platform=PlatformInfoInput(name="DuckDB", execution_mode="sql"),
+        )
+        builder.set_run_config(run_config)
+        builder.mark_started()
+        builder.mark_completed()
+        result = builder.build()
+        result.execution_context = execution_context or {}
+        return build_result_payload(result)
+
+    def test_a_load_end_seed_is_recorded_with_its_source(self):
+        payload = self._payload(RunConfigInput(seed=1202090507, seed_source="load_end_time", phases=["power"]))
+        assert payload["execution"]["seed"] == 1202090507
+        assert payload["execution"]["seed_source"] == "load_end_time"
+
+    def test_a_user_seed_is_recorded_without_a_source(self):
+        payload = self._payload(RunConfigInput(seed=42, phases=["power"]), {"seed": 42})
+        assert payload["execution"]["seed"] == 42
+        assert "seed_source" not in payload["execution"]
+
+
 class TestRunConfigInputTableFormat:
     def test_table_format_fields_included_in_dict(self):
         rc = RunConfigInput(
@@ -923,4 +979,4 @@ def test_all_skipped_row_counts_are_never_summarised_as_passed():
     payload["summary"]["validation"] = "passed"
     validation = ValidationResult("test")
     _validate_execution_consistency(payload, validation)
-    assert any("every recorded row count was skipped" in error for error in validation.errors)
+    assert any("no row count was checked" in error for error in validation.errors)

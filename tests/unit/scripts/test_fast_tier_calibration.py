@@ -56,3 +56,30 @@ def test_calibration_records_which_attempt_measured_it(tmp_path, monkeypatch) ->
         == 0
     )
     assert json.loads(output.read_text(encoding="utf-8"))["measured_in"] == {"run_id": "77", "run_attempt": "3"}
+
+
+def test_cpu_model_is_read_from_cpuinfo_and_normalized_like_the_perf_smoke_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cpuinfo = tmp_path / "cpuinfo"
+    cpuinfo.write_text("processor\t: 0\nmodel name\t:  AMD  EPYC 7763   64-Core Processor\n", encoding="utf-8")
+    monkeypatch.setattr(calibration.platform, "system", lambda: "Linux")
+
+    assert calibration.read_cpu_model(cpuinfo) == "amd epyc 7763 64-core processor"
+
+
+def test_cpu_model_falls_back_to_the_processor_name_or_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(calibration.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(calibration.platform, "processor", lambda: "ARM  M2")
+    assert calibration.read_cpu_model(tmp_path / "absent") == "arm m2"
+
+    monkeypatch.setattr(calibration.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(calibration.platform, "processor", lambda: "")
+    assert calibration.read_cpu_model(tmp_path / "absent") is None
+
+
+def test_the_record_carries_the_cpu_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(calibration, "CALIBRATION_ITERATIONS", 1000)
+    monkeypatch.setattr(calibration, "read_cpu_model", lambda: "test cpu")
+
+    assert calibration.build_record(tmp_path / "missing.jsonl")["cpu_model"] == "test cpu"

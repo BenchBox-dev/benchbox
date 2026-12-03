@@ -10,6 +10,7 @@ from benchbox.core.results.fetch_mode import (
     summarize_fetch_modes,
 )
 from benchbox.core.results.maintenance_method import LEGACY_MAINTENANCE_METHOD
+from benchbox.core.results.power_stream_policy import bundle_power_sequence, results_power_sequence
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 
 
@@ -119,6 +120,7 @@ RUN_MODE_FIELDS: tuple[ModeField, ...] = (
     ModeField("timing method", bundle_timing_method, results_timing_method),
     ModeField("maintenance method", bundle_maintenance_method, results_maintenance_method),
     ModeField("run configuration capture", bundle_config_capture, results_config_capture),
+    ModeField("power sequence", bundle_power_sequence, results_power_sequence),
 )
 
 

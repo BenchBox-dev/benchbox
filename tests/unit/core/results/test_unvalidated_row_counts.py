@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 
 from benchbox.core.results.query_execution import normalize_row_count_validation
-from benchbox.core.results.query_status import unvalidated_measurement_query_ids
-from benchbox.core.runner.runner import _finalize_validation_metadata
+from benchbox.core.results.query_status import row_evidence_roll_up
+from benchbox.core.runner.runner import _finalize_validation_metadata, _mark_unvalidated_queries
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
@@ -37,17 +37,6 @@ def test_unvalidated_status_is_a_valid_row_count_validation_status():
     }
 
 
-def test_unvalidated_measurement_query_ids_ignores_warmups_and_other_statuses():
-    rows = [
-        _row("1", "UNVALIDATED"),
-        _row("2", "PASSED"),
-        _row("3", "SKIPPED"),
-        _row("4", "UNVALIDATED", run_type="warmup"),
-    ]
-
-    assert unvalidated_measurement_query_ids(rows) == ["1"]
-
-
 def test_passed_run_with_unvalidated_queries_is_not_reported_as_passed():
     result = make_benchmark_results(
         validation_status="PASSED",
@@ -57,8 +46,9 @@ def test_passed_run_with_unvalidated_queries_is_not_reported_as_passed():
 
     finalized = _finalize_validation_metadata(result, [])
 
-    assert finalized.validation_status == "NOT_VALIDATED"
-    assert any("2 queries unvalidated" in warning for warning in finalized.validation_details["warnings"])
+    assert finalized.validation_status == "NO_REFERENCE"
+    assert finalized.validation_details["reason"] == "no row-count reference at this scale factor"
+    assert any("no row-count reference" in warning for warning in finalized.validation_details["warnings"])
 
 
 def test_aggregated_passed_records_do_not_restore_passed_over_unvalidated_queries():
@@ -72,7 +62,7 @@ def test_aggregated_passed_records_do_not_restore_passed_over_unvalidated_querie
 
     finalized = _finalize_validation_metadata(result, [("post_load", ValidationResult(is_valid=True))])
 
-    assert finalized.validation_status == "NOT_VALIDATED"
+    assert finalized.validation_status == "NO_REFERENCE"
 
 
 def test_fully_validated_run_stays_passed():
@@ -108,6 +98,8 @@ def test_range_checked_pass_is_recorded_as_skipped_with_a_documented_reason():
 
 def test_passed_run_whose_row_counts_were_all_skipped_is_not_reported_as_passed():
     result = make_benchmark_results(
+        benchmark_name="TPC-H",
+        scale_factor=1.0,
         validation_status="PASSED",
         validation_details={"row_count_matches": True},
         query_results=[_row("1", "SKIPPED"), _row("2", "SKIPPED")],
@@ -118,11 +110,43 @@ def test_passed_run_whose_row_counts_were_all_skipped_is_not_reported_as_passed(
     assert finalized.validation_status == "NOT_VALIDATED"
 
 
-def test_passed_run_with_skipped_beside_passed_row_counts_stays_passed():
+def test_passed_run_with_an_undocumented_skip_beside_passed_row_counts_is_not_reported_as_passed():
     result = make_benchmark_results(
         validation_status="PASSED",
         validation_details={"row_count_matches": True},
         query_results=[_row("1", "PASSED"), _row("2", "SKIPPED")],
     )
 
-    assert _finalize_validation_metadata(result, []).validation_status == "PASSED"
+    assert _finalize_validation_metadata(result, []).validation_status == "NOT_VALIDATED"
+
+
+@pytest.mark.parametrize(
+    ("scale_factor", "rows", "expected"),
+    [
+        (0.01, [_row("1", "UNVALIDATED")], "NOT_VALIDATED"),
+        (
+            0.01,
+            [{"query_id": "1", "status": "SUCCESS", "run_type": "measurement", "rows_returned": 4}],
+            "NOT_VALIDATED",
+        ),
+        (100.0, [_row("1", "UNVALIDATED")], "NO_REFERENCE"),
+        (
+            100.0,
+            [{"query_id": "1", "status": "SUCCESS", "run_type": "measurement", "rows_returned": 4}],
+            "NO_REFERENCE",
+        ),
+    ],
+)
+def test_no_reference_is_recorded_only_where_the_reference_data_records_none(scale_factor, rows, expected):
+    result = make_benchmark_results(
+        benchmark_name="TPC-H",
+        scale_factor=scale_factor,
+        validation_status="PASSED",
+        validation_details={},
+        query_results=rows,
+    )
+
+    finalized = _mark_unvalidated_queries(result)
+
+    assert finalized.validation_status == expected
+    assert ("reason" in finalized.validation_details) is (expected == "NO_REFERENCE")

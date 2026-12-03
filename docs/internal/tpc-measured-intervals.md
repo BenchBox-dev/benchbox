@@ -38,6 +38,7 @@ Every site in `tpch`, `tpcds`, `tpcdi` and `throughput` that starts or stops a m
 | TPC-DI 7.2.3.6 | The initialization phase is not timed. |
 | TPC-DI 7.2.4.1, 7.2.4.3 | The Historical Load transforms Batch1 Source Data read from the Staging Area and is timed per 7.5.2. |
 | TPC-DI 7.2.5.4 | Each Incremental Update is timed per 7.5.3. |
+| TPC-DI 7.3.3 to 7.3.7 | Data Visibility queries run on a separate session during the Incremental Updates, at no more than 300 s intervals; BenchBox schedules 60 s plus 5 s of lateness. |
 | TPC-DI 7.4.2 | The batch validation query is included in the phase it runs in. |
 | TPC-DI 7.5.1 to 7.5.3 | Phase times are differences of completion timestamps from the PCR records in `DImessages`. |
 | TPC-DI 1.2.2.4 | The automated audit phase is not timed. |
@@ -46,7 +47,7 @@ Every site in `tpch`, `tpcds`, `tpcdi` and `throughput` that starts or stops a m
 
 The accepted locality ADR amendment "Round Trip Removed and Platform Timings", item 6: timers measure only the query; adapters move tag setup, stats lookups, validation, plan capture and power-test query generation out of the timer; runs record `run.timing_method` and are compared and ranked within one method. The ADR moved to the site repository in #3545; earlier text: `docs/development/adr/adr-client-link-locality-disclosure.md` at `e4a8a09091^`.
 
-- Query generation: out of the timer for TPC-H and TPC-DS power (`power-test-times-query-generation-20261031`; earlier versions include it), TPC-H throughput (pre-generated), TPC-DS throughput only while `enable_preflight` is true (F3).
+- Query generation: out of the timer for TPC-H and TPC-DS power (`power-test-times-query-generation-20261031`; earlier versions include it), TPC-H throughput (pre-generated) and TPC-DS throughput (always pre-generated; F3 resolved).
 - Fetch timing (owner decision 2026-11-06, `fetch-timing-contract-decision-20261103`): full result receipt stays inside every query interval whether the driver returns rows or Arrow; Arrow-to-rows conversion for digests and validation is excluded: the runners at H1, H5 and the TPC-DS power and throughput query sites subtract the conversion time that `ConversionClock` collected during the interval. Results record `queries[].fetch_mode` and `run.fetch_mode` (rows|arrow|mixed), and comparison, regression detection and rankings work within one fetch mode only; mixed modes are refused. Delivered by `perf-arrow-aware-result-capture-20261030`. Arrow is the default only where a rows-versus-Arrow digest parity run over the 22 TPC-H queries at SF 0.01 passed: DuckDB, DataFusion, GizmoSQL and chDB (`clickhouse` local mode, locked chDB 4.1.6 on Linux aarch64 and chDB 3.7.2 on macOS arm64: 22 of 22 identical on both; the rows path used to convert the Arrow result through pandas, which turned the NULL of Q17's empty aggregate into NaN, and now builds rows straight from the Arrow table). ClickHouse server stays on rows. Cloud adapters stay on rows until `perf-arrow-fetch-cloud-adapters-20261107` runs parity against live services. The InfluxDB FlightSQL path builds rows column-wise and has no Arrow switch.
 - Timer scope (delivered by `result-schema-2-4-producer-20261022`): validation, digests, tag and session setup, statistics and history lookups and per-query plan capture run under `outside_query_timer()` (`results/timer_scope.py`), which records the excluded time on the active `ConversionClock`; the runners above subtract it exactly like conversion time, and adapters keep their own timers around the query request and full result receipt only. An adapter declares `timing_method = 2` only after its per-query paths meet this scope and carry `request_count` and `result_bytes`; every other adapter records `run.timing_method` 1. Compare, report, rankings and publication group by timing method and refuse to mix them.
 
@@ -76,8 +77,8 @@ Deviation column: tracker item id, `none`, `K<n>` (known deviations) or `F<n>` (
 |---|---|---|---|---|---|
 | D1 | `tpcds/power_test.py` `TPCDSPowerTest._execute_one_query` | 7.4.7.1, 7.4.7.2 | `set_query_context`, reference-seed context, `execute`, platform-result check and metadata, result receipt in rows or Arrow (`fetch_mode`), result-count lookup (`cursor_result_count`), `commit` | dsqgen generation and translation (`_preflight_validate_generation`; a miss in `_generate_query` runs before `query_start`) | K1; K7; K8 (delivered here) |
 | D2 | `tpcds/power_test.py` `TPCDSPowerTest.run`, `_finalize_power_metrics` | 7.4.5.1 | `start_time` at the top of `run`: stream building, preflight, connection open and close are inside `total_time` | Nothing; TPower starts only before the first query | F2 |
-| D3 | `tpcds/throughput_test.py` `TPCDSThroughputTest._execute_stream` (window) with `StreamRunner.compute_metrics` | 7.4.7.3 to 7.4.7.5 | Starts after `connection_factory()`, ends in `finally` before close; earliest start to latest end | Connection open and close; with `enable_preflight` true, `_pregenerate_stream_queries` | F3 (preflight false: `_build_stream_queries` runs inside the window) |
-| D4 | `tpcds/throughput_test.py` `TPCDSThroughputTest._execute_single_query` | 7.4.7.1 | `_cached_query_text`, `set_query_context`, `execute`, platform-result check, `cursor_result_count`, `commit`, metadata propagation | Generation when preflight is on | F3 (confirmed: preflight false, `_get_stream_query_text` generates after `query_start`); K1; K7; `fetch-timing-contract-decision-20261103` |
+| D3 | `tpcds/throughput_test.py` `TPCDSThroughputTest._execute_stream` (window) with `StreamRunner.compute_metrics` | 7.4.7.3 to 7.4.7.5 | Starts after `connection_factory()`, ends in `finally` before close; earliest start to latest end | Connection open and close; `_pregenerate_stream_queries` | None (F3 resolved) |
+| D4 | `tpcds/throughput_test.py` `TPCDSThroughputTest._execute_single_query` | 7.4.7.1 | Pre-generated text lookup, `set_query_context`, `execute`, platform-result check, `cursor_result_count`, `commit`, metadata propagation | Generation and translation | K1; K7; `fetch-timing-contract-decision-20261103` |
 | D5 | `tpcds/throughput_test.py` `TPCDSThroughputTest.run` | 7.4.7.3 | `start_time` at the top; used only when no stream interval exists, and for the error-path `total_time` | n/a | none |
 | D6 | `tpcds/maintenance_test.py` `TPCDSMaintenanceTest._execute_function` | 7.4.9.1, 5.2.3, 5.2.5, 5.2.7 | Staging table creation, the generic load of the function's dsdgen refresh files, `BEGIN`, the function's set-based statements and `COMMIT`; the interval starts at or before the load's first read of the refresh file (the delete guard's separate read of the delete-range rows happens before the interval, see Outside) | dsdgen generation of every refresh set (`generate_refresh_sets`, before the first interval), connection open, the row-count reads before and after, the pre-delete predicate counts (`_expected_removals`, run before the interval against the refresh file's rows inlined as a derived table, compared with the row deltas after the interval), staging cleanup, connection close | `tpcds-maintenance-dsdgen-refresh-data-20261103` (delivered here; method `dsdgen_refresh_sets`, so timings from the earlier synthetic-row method are not comparable); `tpcds-maintenance-data-source-decision-20261103`; the delete over-count guard (`_expected_removals`) is a deliberate deviation: it needs the pre-delete image, so its reads run before the interval and can leave the delete predicate's pages cache-warm, as the preceding power and throughput runs already do |
 | D7 | `tpcds/maintenance_test.py` `TPCDSMaintenanceTest.run`, `_finalize` | 7.4.9.2 (DI(s)) | No clock read: `total_time` runs from the earliest function start to the latest function end across the refresh runs | dsdgen generation; `validate_data_integrity` after the last function | `tpcds-maintenance-dsdgen-refresh-data-20261103` (delivered here; the clock reads in `run` and the finalizer were removed) |
@@ -90,27 +91,21 @@ Deviation column: tracker item id, `none`, `K<n>` (known deviations) or `F<n>` (
 
 | # | File and symbol | Clause | Inside | Outside | Deviation |
 |---|---|---|---|---|---|
-| I1 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_etl_pipeline` | 7.2.4.1, 7.2.4.3, 7.2.5.4, 7.4.2; untimed 1.2.2.1.1 | `total_duration` covers `generate_source_data` (extract phase), `_transform_source_data`, `_load_transformed_data`, `backend.validate_results()` | Schema creation | F7 |
-| I2 | `tpcdi/benchmark.py` `TPCDIBenchmark._execute_etl_stage_queries` | 7.5.2, 7.5.3 | One `run_etl_pipeline` call per stage (historical, incremental, scd); `execution_time_seconds` is its `total_duration`, generation included | n/a | F7, F8 |
-| I3 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_full_benchmark` | none (untimed 1.2.2.1.2) | Whole run: initialization, schema creation, ETL, validation, metrics | n/a | F7 |
-| I4 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_etl_benchmark` (`datetime.now()` pair around `_execute_etl_stage_queries`) | 7.5.1 | `ETLResult.total_execution_time` as a wall-timestamp difference | n/a | F8 |
-| I5 | `tpcdi/benchmark.py` `TPCDIBenchmark.run_enhanced_etl_pipeline` | none (BenchBox phases) | Enhanced processing, SCD, incremental loading, optional quality monitoring | n/a | none |
-| I6 | `tpcdi/loader.py` `TPCDIDataLoader._load_data`, `load_csv_file` | 7.2.4.1 (load step) | Per-table counts, normalization, insert; CSV read for `load_csv_file` | n/a | none; diagnostic |
+| I1 | `tpcdi/phases.py` `complete_phase` | 7.4.2, 7.5.1 to 7.5.3 | Appendix B validation, then `mono_time()` taken once the validation statements committed; the PCR timestamp is read back for the record | Initialization (batch 0) interval start only | none |
+| I2 | `tpcdi/platform_power.py` `execute_tpcdi_power_test`, `timed_row` | 7.5.2, 7.5.3, 7.2.5.4 | `TDI_HISTORICAL` = historical PCR minus initialization PCR; `TDI_INCREMENTAL_1` = update 1 PCR minus historical PCR; `TDI_INCREMENTAL_2` = update 2 PCR minus update 1 PCR, all monotonic | Opening the visibility session, the audit | none |
+| I3 | `tpcdi/visibility.py` `VisibilityRunner` | 7.3.3 to 7.3.7, 7.2.6.5 | Visibility_1 at the start of update 1, Visibility_2 every 60 s and at the update boundary, on a second session; gaps are start to start in `mono_time()` and are late above 65 s | Queries inside the update intervals are not subtracted from them; the final Visibility_1 at the audit start | none |
+| I4 | `tpcdi/validity.py` `evaluate_validity`, `incremental_timings` | 7.1.1, 7.2.2, 7.5.3.3 | `reported = ceil(elapsed x 10) / 10`; an update above 3600 s makes the run FAILED; under 1800 s is flagged | Wall clocks (used for event timestamps only) | none |
 
 ## Not a measured interval
 
-Clock readers that define no specification interval, listed so the grep count reconciles (`datetime.now()` labels aside, except the I4 pair).
+Clock readers that define no specification interval, listed so the grep count reconciles (`datetime.now()` labels aside).
 
 | File and symbol | Reason |
 |---|---|
-| `tpcdi/_legacy_etl/data_quality_monitor.py` `DataQualityRuleEngine.execute_rule`, `DataQualityMonitor.run_quality_check_batch` | Quality monitor durations. |
-| `tpcdi/_legacy_etl/incremental_loader.py` `IncrementalDataLoader._process_table_incremental_changes` | Per-table statistic. |
-| `tpcdi/_legacy_etl/scd_processor.py` `EnhancedSCDType2Processor._analyze_dimension_changes` | Analysis duration statistic. |
 | `tpcds/power_test.py` `TPCDSPowerTest._execute_query` | No caller on the `run` path (unit tests only); `run` uses D1. |
 | `tpcds/qualification/runner.py` `worker`, `supervise`, `main` | Qualification harness elapsed reporting and deadlines. |
-| `tpcds/c_tools.py` `DSQGenBinary._generate_parameter_variations` | `time.time()` seeds a random generator; not a duration. |
 
-Coverage: 127 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 44 file-and-symbol pairs. 105 sites in 34 symbols are covered by the 26 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11, I1 to I3, I5, I6; I4 is a `datetime.now()` pair with no counted call site, and D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 22 sites in 10 symbols are in the table above.
+Coverage: 95 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 41 file-and-symbol pairs. 78 sites in 34 symbols are covered by the 25 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11, I1 to I4; D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 10 sites in 4 symbols are in the table above. The remaining 7 sites in 3 symbols (`tpcdi/sources/digen.py` `generate`, `tpcdi/etl/staging.py` `run_step`, `tpch/dataframe_refresh.py` `execute_refresh_function`) have no row yet.
 
 ## QphDS@Size
 
@@ -134,9 +129,11 @@ Official-export rule: `qphds_at_size` is exported in `summary.tpc_metrics` only 
 The full sequence (load, Power Test, Throughput Test 1, Data Maintenance Test 1, Throughput Test 2, Data Maintenance Test 2) was run end to end on DuckDB at scale factor 1 with the `notuning` configuration (no enforced primary keys, so the maintenance key guard does not refuse):
 
 ```
-benchbox run --official --platform duckdb --benchmark tpcds --scale 1 --seed 42 --concurrency 4 \
+benchbox run --official --platform duckdb --benchmark tpcds --scale 1 --concurrency 4 \
   --phases generate,load,power,throughput,maintenance --output <dir>
 ```
+
+The recorded run passed `--seed 42`. Official mode now takes the query seed from the load end time and refuses `--seed`, so the command above omits it.
 
 The run exported `qphds_at_size` = 511776 with `power_at_size` 221398.7 and `throughput_at_size` 202342.4. Each term traces to its phase in the result: T_PT = 4 x `phases.power_test.duration_ms` (2566 ms), T_TT = `throughput_test` (7045 ms) + `throughput_test_2` (5673 ms), T_DM = `maintenance_test` (779 ms) + `maintenance_test_2` (825 ms), T_LD = 0.04 x (`schema_creation` 707 ms + `data_loading` 6482 ms), Q = 99 x 4 = 396.
 
@@ -165,12 +162,11 @@ Cost, not a deviation: `perf-tpch-rf1-bulk-load-20261031` (batched `INSERT ... V
 |---|---|
 | F1 | K1 has no tracker owner. |
 | F2 | `TPCDSPowerTest.run` `total_time` runs from before stream construction and preflight to after the connection closes; Power@Size is unaffected, but it is not 7.4.5.1 TPower. |
-| F3 | Confirmed: with `enable_preflight` false in `tpcds/throughput_test.py`, `_build_stream_queries` runs inside the stream window and `_get_stream_query_text` generates SQL after `query_start`, so generation is inside both timers. With preflight on (default) it precedes both. |
+| F3 | Resolved: `tpcds/throughput_test.py` always pre-generates every stream with `_pregenerate_stream_queries` before any stream window opens. The fallback that built and generated stream queries inside the window is removed. |
 | F4 | Legacy `TPCDSBenchmark.run_power_test` and `_execute_power_test_query` use `time.time()`, time `get_query` inside the interval and compute Power@Size from whole-run elapsed time; `PlatformAdapter.run_power_test` and `run_official_benchmark` reach them. |
 | F5 | TPC-DS maintenance `total_time` runs from the first function start to the last function end, so it includes the per-function connect, row-count reads and staging cleanup between intervals. |
 | F6 | `TPCDSOfficialBenchmark.run_official_benchmark` runs power, throughput and maintenance once each; 7.4.6.2 and 7.4.7.6 to 7.4.7.8 put Throughput Test 2 after Data Maintenance Test 1; not modelled. |
-| F7 | TPC-DI `run_etl_pipeline` times source data generation (the `extract` phase calls `generate_source_data`), which 1.2.2.1.1 and 7.2.1.1.2 exclude; `run_full_benchmark` also times schema creation (1.2.2.1.2). The Historical Load starts at the SUT reading Source Data from the Staging Area (7.2.4.1); timing itself uses PCR timestamps (7.5.1). |
-| F8 | TPC-DI 7.5.1 to 7.5.3 take phase times from PCR records in `DImessages`; `tpcdi` writes none, so phase times come from BenchBox clocks. |
+| F8 | TPC-DI 7.5.1 to 7.5.3 take phase times from PCR records in `DImessages`; Appendix B writes them and BenchBox stores each timestamp in the phase record, but the durations come from the monotonic clock read when the validation committed (I1), because wall clocks can step. |
 
 ## Refresh path
 

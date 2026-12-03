@@ -4,6 +4,7 @@ import pytest
 
 from tests.unit.sql_compat.golden_corpus import (
     METADATA,
+    area_cases,
     area_names,
     differences,
     recorded,
@@ -24,3 +25,8 @@ def test_legacy_and_fork_differences_equal_the_recorded_set(area: str):
         "Review the change, then run `uv run -- python -m tests.unit.sql_compat.golden_corpus "
         f"{area}` to record it."
     )
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_area_has_cases(area: str):
+    assert area_cases(area)

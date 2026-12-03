@@ -54,11 +54,7 @@ def fake_tpcds_components(monkeypatch, tmp_path):
             return f"SELECT {query_id}"
 
     class FakeTPCDSCTools:
-        def generate_data_table(self, table_name, scale_factor, output_dir):
-            output = Path(output_dir) / f"{table_name}.dat"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(f"{table_name}|{scale_factor}\n")
-            return [str(output)]
+        pass
 
     class FakeValidationEngine:
         def validate_preflight_conditions(self, *_, **__):

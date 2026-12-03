@@ -9,7 +9,7 @@ from benchbox.utils.dialect_utils import UnknownSqlDialectError
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 UNCHANGED_BY_ROUTING_DIALECTS = (

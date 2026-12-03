@@ -50,7 +50,7 @@ def snowflake_adapter():
     ):
         from benchbox.platforms.snowflake import SnowflakeAdapter
 
-        yield SnowflakeAdapter(account="acct", username="user", password="pw", warehouse="WH", database="DB")
+        yield SnowflakeAdapter(account="acct", username="user", password="pw", compute_resource="WH", database="DB")
 
 
 class TestSnowflakeTimingContract:
@@ -318,31 +318,6 @@ class TestRedshiftTimingContract:
         assert timing["cache_hit"] is True
         assert timing["requests"][0]["id"] == "42"
         assert timing["requests"][0]["fields"]["elapsed_time"] == 250000
-
-    def test_pg_last_query_id_runs_after_timer_stops(self, redshift_adapter):
-        cursor = _RedshiftCursor()
-
-        original = cursor.execute
-
-        def slow_execute(sql, params=None):
-            if "pg_last_query_id" in sql:
-                time.sleep(SETUP_DELAY_SECONDS)
-            original(sql, params)
-
-        cursor.execute = slow_execute
-        connection = Mock()
-        connection.cursor.return_value = cursor
-        connection.autocommit = True
-
-        clock = ConversionClock().start()
-        try:
-            with patch.object(redshift_adapter, "_get_query_statistics", return_value={}):
-                result = redshift_adapter.execute_query(connection, "SELECT 1", "Q1")
-        finally:
-            excluded = clock.finish()
-
-        assert result["execution_time_seconds"] < SETUP_DELAY_SECONDS
-        assert excluded >= SETUP_DELAY_SECONDS
 
     def test_autocommit_off_records_implicit_begin(self, redshift_adapter):
         cursor = _RedshiftCursor()

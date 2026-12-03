@@ -34,6 +34,7 @@ from benchbox.core.run_service import (
 from benchbox.core.schemas import ExecutionContext
 from benchbox.platforms import get_adapter, get_platform_adapter
 from benchbox.utils.cloud_storage import is_databricks_path
+from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.verbosity import VerbositySettings
 
@@ -104,9 +105,11 @@ class BenchmarkOrchestrator:
                 benchmark_instance.output_dir = shared_path
 
         if opts.get("datagen_backend") is not None:
-            benchmark_instance.datagen_backend = str(opts["datagen_backend"])
-        if opts.get("datagen_backend_version") is not None:
-            benchmark_instance.datagen_backend_version = str(opts["datagen_backend_version"])
+            bind_datagen_backend(
+                benchmark_instance,
+                str(opts["datagen_backend"]),
+                str(opts["datagen_backend_version"]) if opts.get("datagen_backend_version") is not None else None,
+            )
 
         return benchmark_instance
 
@@ -148,18 +151,22 @@ class BenchmarkOrchestrator:
         tuning_config: Optional[Any] = None,
         benchmark: Optional["BaseBenchmark"] = None,
     ) -> dict[str, Any]:
+        run_benchmark_name = benchmark_name
         if benchmark is not None:
             data_source = getattr(benchmark, "get_data_source_benchmark", lambda: None)()
             if data_source:
                 benchmark_name = data_source
 
-        return _core_get_platform_config(
+        platform_config = _core_get_platform_config(
             database_config,
             system_profile,
             benchmark_name=benchmark_name,
             scale_factor=scale_factor,
             tuning_config=tuning_config,
         )
+        if run_benchmark_name and run_benchmark_name != benchmark_name:
+            platform_config["run_benchmark_name"] = run_benchmark_name
+        return platform_config
 
     def _create_benchmark_instance(self, config: BenchmarkConfig, system_profile):
         return self._get_benchmark_instance(config, system_profile)
@@ -327,7 +334,7 @@ class BenchmarkOrchestrator:
     def _build_platform_adapter(
         self, database_config, execution_mode, output_root, opts, platform_cfg, benchmark, phases, config
     ):
-        if database_config is None or not (phases.load or phases.execute):
+        if database_config is None or not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             self.console.print("[cyan]Using DataFrame execution mode[/cyan]")

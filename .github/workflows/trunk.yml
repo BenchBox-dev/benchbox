@@ -64,6 +64,8 @@ jobs:
         run: uv run -- python scripts/theseus_cli.py --trusted-ref "$(git rev-parse HEAD)" path
 
       - name: Run fast tests
+        env:
+          BENCHBOX_MAX_XDIST_WORKERS: "4"
         run: |
           mkdir -p fast-junit
           uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=120 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl

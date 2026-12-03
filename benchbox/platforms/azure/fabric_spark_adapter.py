@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -21,6 +20,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms._spark_helpers import adaptive_enabled_from_config, spark_aqe_conf_entries
 from benchbox.platforms.azure._credentials import AzureTokenProvider
 from benchbox.platforms.azure._livy_mixin import LivyStatementMixin
@@ -31,6 +31,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -76,6 +77,8 @@ class LivySessionState:
 
 
 class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
+    remote_cleanup_label = "Fabric Spark"
+
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -91,13 +94,14 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
         tenant_id: str | None = None,
         livy_endpoint: str | None = None,
         onelake_path: str | None = None,
-        spark_pool_name: str | None = None,
+        compute_resource: str | None = None,
         timeout_minutes: int = 60,
         spark_config: dict[str, str] | None = None,
         table_format: str | None = None,
         adaptive_enabled: bool = True,
         **kwargs: Any,
     ) -> None:
+        reject_removed_adapter_keywords(type(self), kwargs)
         if not AZURE_IDENTITY_AVAILABLE:
             deps_satisfied, missing = check_platform_dependencies("fabric-spark")
             if not deps_satisfied:
@@ -112,7 +116,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
         self.workspace_id = workspace_id
         self.lakehouse_id = lakehouse_id
         self.tenant_id = tenant_id
-        self.spark_pool_name = spark_pool_name
+        self.spark_pool_name = compute_resource
         self.timeout_minutes = timeout_minutes
         self.table_format = table_format or "delta"
         self.user_spark_config = spark_config or {}
@@ -139,6 +143,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         self._session_id: int | None = None
         self._session_created_by_us = False
+        self._started_work = StartedRemoteWork()
 
         self._query_count = 0
         self._total_statement_time_seconds = 0.0
@@ -202,7 +207,9 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         logger.info("Creating Livy session in workspace %s", self.workspace_id)
 
-        response = requests.post(
+        from benchbox.platforms.azure.spark_execution_utils import livy_post
+
+        response = livy_post(
             self.livy_endpoint,
             headers=self._get_headers(),
             json=session_config,
@@ -214,43 +221,13 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         session = response.json()
         session_id = session["id"]
+        self._session_id = session_id
+        self._session_created_by_us = True
 
         self._wait_for_session_state(session_id, [LivySessionState.IDLE])
-        self._session_created_by_us = True
 
         logger.info("Livy session created: %s", session_id)
         return session_id
-
-    def _wait_for_session_state(
-        self,
-        session_id: int,
-        target_states: list[str],
-        timeout_seconds: int = 600,
-    ) -> str:
-        start_time = mono_time()
-        session_url = f"{self.livy_endpoint}/{session_id}"
-
-        while elapsed_seconds(start_time) < timeout_seconds:
-            response = requests.get(
-                session_url,
-                headers=self._get_headers(),
-                timeout=30,
-            )
-
-            if response.status_code != 200:
-                raise ConfigurationError(f"Failed to get session status: {response.status_code}")
-
-            session = response.json()
-            state = session["state"]
-
-            if state in target_states:
-                return state
-            if state in [LivySessionState.ERROR, LivySessionState.DEAD, LivySessionState.KILLED]:
-                raise ConfigurationError(f"Session is in {state} state")
-
-            time.sleep(5)
-
-        raise ConfigurationError(f"Timeout waiting for session {session_id}")
 
     def _ensure_session(self) -> int:
         if self._session_id is not None:
@@ -533,11 +510,6 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
             dest="tenant_id",
         )
         group.add_argument(
-            "--spark-pool",
-            help="Spark pool name",
-            dest="spark_pool_name",
-        )
-        group.add_argument(
             "--timeout",
             type=int,
             default=60,
@@ -554,17 +526,15 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> FabricSparkAdapter:
-        from benchbox.core.compute_resource import normalize_compute_options
         from benchbox.platforms.base.config_utils import forward_plan_options
 
-        config = normalize_compute_options("fabric-spark", config)
         params: dict[str, Any] = {
             "workspace_id": config.get("workspace_id"),
             "lakehouse_id": config.get("lakehouse_id"),
             "tenant_id": config.get("tenant_id"),
             "livy_endpoint": config.get("livy_endpoint"),
             "onelake_path": config.get("onelake_path"),
-            "spark_pool_name": config.get("compute_resource") or config.get("spark_pool_name"),
+            "compute_resource": config.get("compute_resource"),
             "timeout_minutes": config.get("timeout_minutes", 60),
             "spark_config": config.get("spark_config"),
             "table_format": config.get("table_format"),

@@ -59,7 +59,7 @@ class TestFabricSparkAdapterInitialization:
                 workspace_id="workspace-abc-123",
                 lakehouse_id="lakehouse-xyz-456",
                 tenant_id="tenant-789",
-                spark_pool_name="my-pool",
+                compute_resource="my-pool",
             )
 
             assert adapter.workspace_id == "workspace-abc-123"
@@ -145,7 +145,7 @@ class TestFabricSparkAdapterPlatformInfo:
             adapter = FabricSparkAdapter(
                 workspace_id="workspace-abc",
                 lakehouse_id="lakehouse-xyz",
-                spark_pool_name="my-pool",
+                compute_resource="my-pool",
             )
 
             info = adapter.get_platform_info()
@@ -321,7 +321,7 @@ class TestFabricSparkAdapterDataLoading:
             patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
             patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
-            patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+            patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
             patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
         ):
             mock_staging_instance = MagicMock()
@@ -371,7 +371,7 @@ class TestFabricSparkAdapterDataLoading:
             patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
             patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
-            patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+            patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
             patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
         ):
             mock_staging_instance = MagicMock()
@@ -502,8 +502,6 @@ class TestFabricSparkAdapterCLI:
                     "test-lakehouse",
                     "--tenant-id",
                     "test-tenant",
-                    "--spark-pool",
-                    "test-pool",
                     "--timeout",
                     "120",
                 ]
@@ -512,7 +510,6 @@ class TestFabricSparkAdapterCLI:
             assert args.workspace_id == "test-workspace"
             assert args.lakehouse_id == "test-lakehouse"
             assert args.tenant_id == "test-tenant"
-            assert args.spark_pool_name == "test-pool"
             assert args.timeout_minutes == 120
 
     def test_from_config(self):
@@ -531,7 +528,7 @@ class TestFabricSparkAdapterCLI:
                 "workspace_id": "config-workspace",
                 "lakehouse_id": "config-lakehouse",
                 "tenant_id": "config-tenant",
-                "spark_pool_name": "config-pool",
+                "compute_resource": "config-pool",
                 "timeout_minutes": 90,
             }
 
@@ -558,7 +555,7 @@ class TestFabricSparkAdapterCLI:
                 "workspace_id": "config-workspace",
                 "lakehouse_id": "config-lakehouse",
                 "tenant_id": "config-tenant",
-                "spark_pool_name": "config-pool",
+                "compute_resource": "config-pool",
             }
 
             adapter = FabricSparkAdapter.from_config({**base, "options": {"adaptive_enabled": False}})
@@ -690,7 +687,7 @@ class TestFabricSparkLivySessionConstants:
             patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
             patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
-            patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+            patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
         ):
             mock_response = MagicMock()
             mock_response.status_code = 201
@@ -717,7 +714,7 @@ class TestFabricSparkLivySessionConstants:
             patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
             patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
-            patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+            patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
         ):
             mock_response = MagicMock()
             mock_response.status_code = 201
@@ -753,7 +750,7 @@ class TestFabricSparkLivySessionConstants:
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
             patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
-            patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+            patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
         ):
             mock_staging.from_uri.return_value = MagicMock()
             mock_response = MagicMock()
@@ -783,7 +780,7 @@ def _create_fabric_session_conf(**adapter_kwargs):
         patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
         patch("benchbox.platforms.azure.fabric_spark_adapter.REQUESTS_AVAILABLE", True),
         patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
-        patch("benchbox.platforms.azure.fabric_spark_adapter.requests") as mock_requests,
+        patch("benchbox.platforms.azure.spark_execution_utils.requests") as mock_requests,
     ):
         mock_staging.from_uri.return_value = MagicMock()
         mock_response = MagicMock()
