@@ -37,12 +37,14 @@ started=$(date +%s)
 git config user.name "$name"
 git config user.email "$email"
 
-history=full
 history_started=$(date +%s)
 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
-  git fetch --quiet --no-tags --unshallow origin "+refs/heads/develop:refs/remotes/origin/develop" || history=shallow
-  [ "$history" = full ] ||
-    printf 'cloud-bootstrap: warning: the full history could not be fetched; tests that read older commits will fail\n' >&2
+  git fetch --quiet --no-tags --unshallow origin "+refs/heads/develop:refs/remotes/origin/develop" || true
+fi
+history=full
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  history=shallow
+  printf 'cloud-bootstrap: warning: the full history could not be fetched; tests that read older commits will fail\n' >&2
 fi
 history_seconds=$(($(date +%s) - history_started))
 

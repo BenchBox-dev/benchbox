@@ -143,7 +143,12 @@ def _shallow_feature_clone(tmp_path: Path, *, publish_develop: bool = True) -> t
     subprocess.run(["git", "-C", str(seed), "remote", "add", "origin", str(origin)], check=True)
     if publish_develop:
         subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "develop"], check=True)
-    subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "develop:refs/heads/feat/change"], check=True)
+    subprocess.run(
+        ["git", "-C", str(seed), "-c", "user.name=Seed", "-c", "user.email=seed@example.com"]
+        + ["commit", "-q", "--allow-empty", "-m", "feature work beyond develop"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "HEAD:refs/heads/feat/change"], check=True)
     clone = tmp_path / "clone"
     subprocess.run(
         ["git", "clone", "-q", "--depth", "1", "--single-branch", "--branch", "feat/change"]
