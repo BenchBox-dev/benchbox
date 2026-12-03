@@ -34665,7 +34665,11 @@
     },
     "docs-refresh-duplication-residuals-20261202": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "dedup-transactional-lock-and-exact-clones-20261202",
+        "dataproc-gcs-helpers-duplicated-20261125",
+        "scripts-dedup-github-client-20261202"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Refresh duplication-residuals.md after closed adapter-base and protocol TODOs"
