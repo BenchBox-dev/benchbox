@@ -31969,12 +31969,17 @@
       "title": "TPC-DI port M1: HR.csv, HR_audit.csv and the Batch1 reference tables (Date, Time, Industry, StatusType, TaxRate, TradeType) byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m2-prospect": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T19:40:02Z",
+        "generation": "a4fc38aa62a6471aa2440114bcfee8fc",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+      },
       "needs": [
         "datagen-lib-tpcdi-m1-hr-and-reference"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI port M2: Prospect.csv batches 1-3 byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m3-customermgmt": {
