@@ -56850,6 +56850,13 @@
       "status": "active",
       "title": "Theseus: large pull requests lose their per-file patch map, so every follow-up reviews every file"
     },
+    "theseus-patch-map-dropped-from-capped-marker-20261201-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Observe a patch-map changes-since follow-up on a BenchBox pull request with more than 161 files"
+    },
     "theseus-pinned-source-path-and-duplicate-defect-regex-20261111": {
       "claim": null,
       "needs": [

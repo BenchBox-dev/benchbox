@@ -11,7 +11,9 @@
       "from_item": "theseus-patch-map-dropped-from-capped-marker-20261201",
       "id": 1,
       "reason": "Owner decision 2026-12-03: close on unit-test evidence; no such pull request has appeared since the 12-02 promotion.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-03T15:14:00Z",
+      "resolved_item": "theseus-patch-map-dropped-from-capped-marker-20261201-deferral-1",
       "summary": "Record the first BenchBox follow-up on a pull request with more than 161 files that shows a changes-since scope after Theseus 0.2.25"
     }
   ],
@@ -76,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "49a50dd09aabbbc708b7387d1fd828e2",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-03T15:14:01Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "e73694c3774d50e13aab3f8e3c316fb6",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
     }
   ]

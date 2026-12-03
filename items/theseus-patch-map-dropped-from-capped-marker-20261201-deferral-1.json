@@ -1,0 +1,13 @@
+{
+  "description": "Promoted from deferral 1 on theseus-patch-map-dropped-from-capped-marker-20261201: Owner decision 2026-12-03: close on unit-test evidence; no such pull request has appeared since the 12-02 promotion.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-03T15:14:01Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "e73694c3774d50e13aab3f8e3c316fb6",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    }
+  ]
+}
