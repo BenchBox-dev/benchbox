@@ -421,7 +421,7 @@ def test_stale_cache_forces_regeneration_and_direct_generators_reject_stale_mani
     assert dummy.data_generator.force_regenerate is False
 
 
-def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
+def test_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
     data_file = tmp_path / "date.tbl"
     data_file.write_bytes(b"1|a|\n")
     manifest = {
@@ -463,6 +463,25 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
     )
     assert df_result.data_generation_version == DATA_GENERATION_VERSION
     assert df_result.data_generation_hash == compute_base_constants_hash("ssb")
+
+    class _FreshSQLAdapter:
+        platform_name = "DuckDB"
+        database_was_reused = False
+
+        def run_benchmark(self, benchmark: Any, **kwargs: Any):
+            return make_benchmark_results(benchmark_id="ssb", benchmark_name="Star Schema", scale_factor=0.01)
+
+    sql_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=_FreshSQLAdapter(),
+        phases=LifecyclePhases(generate=False, load=False, execute=True),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert sql_result.data_generation_version == DATA_GENERATION_VERSION
+    assert sql_result.data_generation_hash == compute_base_constants_hash("ssb")
 
     setup_result = run_benchmark_lifecycle(
         benchmark_config=cfg,
@@ -519,20 +538,6 @@ def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: 
     )
     assert reused_result.data_generation_version is None
     assert reused_result.data_generation_hash is None
-
-    no_load_adapter = _ReusedSQLAdapter()
-    no_load_adapter.database_was_reused = False
-    no_load_result = run_benchmark_lifecycle(
-        benchmark_config=cfg,
-        database_config=None,
-        system_profile=None,
-        platform_adapter=no_load_adapter,
-        phases=LifecyclePhases(generate=False, load=False, execute=True),
-        benchmark_instance=_Benchmark(),
-        enable_resource_monitoring=False,
-    )
-    assert no_load_result.data_generation_version is None
-    assert no_load_result.data_generation_hash is None
 
     meta_dir = tmp_path / "meta"
     meta_dir.mkdir()
