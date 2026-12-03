@@ -1,0 +1,13 @@
+{
+  "description": "Promoted from deferral 1 on crr-o5-cohort-power-stream-policy: crr-o6 is limited to methodology text with no rendering change; the site filter is needed before the first official spec-sequence result is published. No such result exists yet, and read model 22 is warn-and-continue for older sites.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf",
+      "at": "2026-12-03T07:24:34Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "5c57a92d9a2b479e9c2e0f189d2fcc9e",
+      "session_id": "51a05311b8f040aabf2f02456b50b932"
+    }
+  ]
+}

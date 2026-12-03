@@ -10,7 +10,9 @@
       "from_item": "crr-o5-cohort-power-stream-policy",
       "id": 1,
       "reason": "crr-o6 is limited to methodology text with no rendering change; the site filter is needed before the first official spec-sequence result is published. No such result exists yet, and read model 22 is warn-and-continue for older sites.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-03T07:24:34Z",
+      "resolved_item": "crr-o5-cohort-power-stream-policy-deferral-1",
       "summary": "Site: filter benchmark_rankings/matrix cells by power_sequence (read model 22) and accept &sequence=spec-sequence links"
     }
   ],
@@ -90,6 +92,14 @@
       "generation": "a622c61958cf49418913000d445edd57",
       "op": "take",
       "op_id": "c0e68fea40f244f2abd98e44fe670d70",
+      "session_id": "51a05311b8f040aabf2f02456b50b932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf",
+      "at": "2026-12-03T07:24:34Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "5c57a92d9a2b479e9c2e0f189d2fcc9e",
       "session_id": "51a05311b8f040aabf2f02456b50b932"
     }
   ]
