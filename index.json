@@ -46375,6 +46375,13 @@
       "status": "open",
       "title": "Find why TPC-Havoc 1_v7 hangs on a Presto C++ worker at SF1 once the REDUCE cap is raised"
     },
+    "presto-trino-bounded-varchar-load-cast-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Extract and verify the bounded VARCHAR(n) bulk-load cast for Presto from PR #4517"
+    },
     "presto-trino-platform-documentation": {
       "claim": null,
       "needs": [],

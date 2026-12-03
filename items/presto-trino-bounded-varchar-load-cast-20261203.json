@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "benchbox/platforms/presto_trino_bulk.py wraps the length-checked bounded VARCHAR CASE expression in CAST(... AS {type_name}) while preserving the fail(...) overflow branch before casting.",
+    "Unit tests in tests/unit/platforms/test_presto_trino_bulk.py assert valid bounded VARCHAR casting, NULL handling, and overlength fail(...) preservation.",
+    "Live Presto verification (via Docker integration or local Presto container) confirms valid rows load cleanly, NULL rows stay NULL, and overlength rows raise the expected length-check error rather than silently truncating.",
+    "No adapter-side runtime SQL rewrite layer or information_schema lookup is included in the PR."
+  ],
+  "context": "Extracted from held PR #4517 (alberttwong:fix/trino-presto-date-comparisons, 54d0b0d1) after dual review on 2026-12-03. PR #4517's runtime adapter rewrite layer imports deleted benchbox/utils/query_shape_rewrites.py (#4537) and carries GROUP BY/timestamp/regex defects, so it must not be rebased intact. The 2-line bounded VARCHAR load cast in presto_trino_bulk.py is clean, self-contained, and unblocks Presto external-table loads for trino-presto-release-gate-cell-restoration.",
+  "description": "## Problem\nPresto rejects `INSERT INTO` from external-table `SELECT` expressions whose type is unbounded `varchar` when the target column is bounded `VARCHAR(n)`. `benchbox/platforms/presto_trino_bulk.py` currently checks length via `CASE WHEN length(...) > n THEN fail(...) ELSE ... END` without casting the `CASE` result to the target `VARCHAR(n)` type. This clean 2-line fix was bundled inside PR #4517 alongside a rejected runtime SQL rewrite layer and must land independently.\n\n## Expected outcome\nExtract and land only the bounded `VARCHAR(n)` load cast (`CAST(CASE ... END AS {type_name})`) in `benchbox/platforms/presto_trino_bulk.py`, keeping the `fail(...)` overflow check inside the `CASE` before the cast, with unit tests and live Presto verification of valid, `NULL`, and overlength values.\n\n## Decision gate\n- Verify on live Presto that `CAST(CASE WHEN length(v) > n THEN fail(...) ELSE v END AS VARCHAR(n))` still triggers `fail(...)` on overlength strings and never silently truncates.\n- If Presto rejects the `fail(...)` expression type inside `CAST`, adjust the branch typing (e.g. `CAST(fail(...) AS VARCHAR)`) and re-prove all three cases (valid, `NULL`, overlength) before merging.\n\n## Verification rubric\n- `uv run -- python -m pytest -n 0 -q tests/unit/platforms/test_presto_trino_bulk.py` passes with assertions for bounded `VARCHAR(n)`, `NULL`, and overflow `fail(...)`.\n- Live Presto test (via `docker-integration.yml` Presto job or `make heavy-run` against pinned `docker/presto/docker-compose.yml`) confirms: (1) valid bounded string loads with exact value, (2) `NULL` stays `NULL`, (3) overlength string fails with length-overflow error instead of truncating.\n- `uv run -- ruff check`, `ruff format --check`, `ty check`, and `make comment-policy-check` pass.\n\n## Guardrails\n- Do NOT port PR #4517's `presto_family_rewrites.py`, `presto_trino_adapter_base.py` runtime `information_schema` rewrites, or `vector_search/queries.py` changes into this PR.\n- Preserve existing non-Presto / Trino bulk-load behavior and overflow safety; never replace length validation with silent truncation.\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.\n- Heavy/live Docker runs go through `make heavy-run` or CI; never bypass `[HEAVY-LOCK-001]`.",
+  "links": [
+    "benchbox/platforms/presto_trino_bulk.py",
+    "tests/unit/platforms/test_presto_trino_bulk.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/4517",
+    "https://github.com/BenchBox-dev/benchbox/issues/4508"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:47:35Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b504",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    }
+  ]
+}
