@@ -1163,6 +1163,7 @@ _QUERY_ACCEPTED = '{"id":"q1","nextUri":"http://localhost:8080/v1/statement/queu
 _QUERY_ANSWERED = '{"id":"q1","columns":[],"data":[[1]],"stats":{"state":"FINISHED"}}'
 _QUERY_FAILED = '{"id":"q1","error":{"message":"no nodes"}}'
 _QUERY_ENDED_WITHOUT_ANSWER = '{"id":"q1","stats":{"state":"FINISHED"}}'
+_QUERY_EMPTY_NEXT_URI = '{"id":"q1","nextUri":"","stats":{"state":"FINISHED"}}'
 
 
 def _trino_probe_script(source: str) -> str:
@@ -1176,8 +1177,13 @@ def _trino_probe_script(source: str) -> str:
 
 @pytest.mark.parametrize(
     ("poll_response", "expected_exit"),
-    [(_QUERY_ANSWERED, 0), (_QUERY_FAILED, 1), (_QUERY_ENDED_WITHOUT_ANSWER, 1)],
-    ids=["answered", "failed", "ended-without-answer"],
+    [
+        (_QUERY_ANSWERED, 0),
+        (_QUERY_FAILED, 1),
+        (_QUERY_ENDED_WITHOUT_ANSWER, 1),
+        (_QUERY_EMPTY_NEXT_URI, 1),
+    ],
+    ids=["answered", "failed", "ended-without-answer", "empty-next-uri"],
 )
 @pytest.mark.parametrize("source", ["compose-healthcheck", "readiness"])
 def test_trino_probe_needs_only_curl_and_sleep(source, poll_response, expected_exit, tmp_path):

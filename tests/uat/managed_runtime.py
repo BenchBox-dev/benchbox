@@ -45,6 +45,7 @@ while [ "$i" -lt 60 ]; do
   case "$r" in *'"nextUri":"'*) ;; *) echo "$r" >&2; exit 1;; esac
   n=${r#*'"nextUri":"'}
   n=${n%%'"'*}
+  [ -n "$n" ] || { echo "$r" >&2; exit 1; }
   sleep 1
   r=$(curl -fsS "http://localhost:8080/${n#*://*/}") || exit 1
   i=$((i+1))
