@@ -1338,7 +1338,7 @@ def _perform_comparison(
     if output_format != "json":
         generation = comparison.get("generation_compatibility") or {}
         if generation.get("warning"):
-            if generation.get("status") == "incompatible":
+            if generation.get("status") in {"incompatible", "partial"}:
                 console.print(f"[yellow]Warning: {generation['warning']}[/yellow]")
             else:
                 console.print(f"[dim]Note: {generation['warning']}[/dim]")
@@ -1646,6 +1646,27 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
             )
         lines.append("")
 
+    incomparable_queries = comparison.get("incomparable_queries", [])
+    if incomparable_queries:
+        lines.extend(
+            [
+                "## Workload Transitions (Separated Queries)",
+                "",
+                "| Query | Baseline Revision | Baseline (ms) | Current Revision | Current (ms) | Reason |",
+                "| --- | --- | ---: | --- | ---: | --- |",
+            ]
+        )
+        for query in incomparable_queries:
+            lines.append(
+                f"| {_markdown_cell(query['query_id'])} | "
+                f"{_markdown_cell(query.get('baseline_revision') or 'unspecified')} | "
+                f"{query['baseline_time_ms']:.2f} | "
+                f"{_markdown_cell(query.get('current_revision') or 'unspecified')} | "
+                f"{query['current_time_ms']:.2f} | "
+                f"{_markdown_cell(query.get('reason') or '')} |"
+            )
+        lines.append("")
+
     plan_comparison = comparison.get("plan_comparison")
     if plan_comparison:
         lines.extend(
@@ -1716,6 +1737,7 @@ def _format_text_comparison(comparison: dict[str, Any], baseline: Any, current: 
     query_comparisons = comparison.get("query_comparisons", [])
     _format_geometric_mean_section(lines, query_comparisons)
     _format_query_details_section(lines, query_comparisons, show_all)
+    _format_incomparable_queries_section(lines, comparison.get("incomparable_queries", []))
     _format_plan_analysis_section(lines, comparison)
 
     lines.append("=" * 80)
@@ -1869,6 +1891,26 @@ def _query_severity_and_change(improved: bool, change_pct: float) -> tuple[str, 
     return "⚪ SAME", "0.00%"
 
 
+def _format_incomparable_queries_section(lines: list[str], incomparable_queries: list[dict[str, Any]]) -> None:
+    if not incomparable_queries:
+        return
+    lines.append("-" * 80)
+    lines.append("WORKLOAD TRANSITIONS (SEPARATED QUERIES)")
+    lines.append("-" * 80)
+    lines.append(f"{'Query':10s} {'Baseline':>22s} {'Current':>22s}")
+    lines.append("-" * 80)
+    for query in incomparable_queries:
+        query_id = str(query["query_id"])
+        base_rev = str(query.get("baseline_revision") or "unspecified")
+        curr_rev = str(query.get("current_revision") or "unspecified")
+        base_cell = f"{query['baseline_time_ms']:.2f} ms ({base_rev})"
+        curr_cell = f"{query['current_time_ms']:.2f} ms ({curr_rev})"
+        lines.append(f"{query_id:10s} {base_cell:>22s} {curr_cell:>22s}")
+        if query.get("reason"):
+            lines.append(f"  {query['reason']}")
+    lines.append("")
+
+
 def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) -> None:
     plan_comparison = comparison.get("plan_comparison")
     if not plan_comparison:
@@ -1960,6 +2002,7 @@ def _format_html_comparison(comparison: dict[str, Any], baseline: Any, current: 
     _append_html_generation_section(html, comparison)
     _append_html_summary_table(html, comparison)
     _append_html_query_comparison(html, comparison)
+    _append_html_incomparable_queries(html, comparison)
     _append_html_plan_section(html, comparison)
     html.append("</body>")
     html.append("</html>")
@@ -2050,6 +2093,28 @@ def _append_html_query_comparison(html: list[str], comparison: dict[str, Any]) -
         html.append(f"<td>{severity}</td>")
         html.append("</tr>")
 
+    html.append("</table>")
+
+
+def _append_html_incomparable_queries(html: list[str], comparison: dict[str, Any]) -> None:
+    incomparable_queries = comparison.get("incomparable_queries", [])
+    if not incomparable_queries:
+        return
+    html.append("<h2>Workload Transitions (Separated Queries)</h2>")
+    html.append("<table>")
+    html.append(
+        "<tr><th>Query</th><th>Baseline Revision</th><th>Baseline (ms)</th>"
+        "<th>Current Revision</th><th>Current (ms)</th><th>Reason</th></tr>"
+    )
+    for query in incomparable_queries:
+        html.append("<tr>")
+        html.append(f"<td>{_escape_html(query['query_id'])}</td>")
+        html.append(f"<td>{_escape_html(query.get('baseline_revision') or 'unspecified')}</td>")
+        html.append(f"<td>{query['baseline_time_ms']:.2f}</td>")
+        html.append(f"<td>{_escape_html(query.get('current_revision') or 'unspecified')}</td>")
+        html.append(f"<td>{query['current_time_ms']:.2f}</td>")
+        html.append(f"<td>{_escape_html(query.get('reason') or '')}</td>")
+        html.append("</tr>")
     html.append("</table>")
 
 

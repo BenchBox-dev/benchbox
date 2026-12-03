@@ -34,6 +34,10 @@ from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
 )
+from benchbox.core.results.query_workload_policy import (
+    find_results_query_revision_transitions,
+    match_query_transition,
+)
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
 
 logger = logging.getLogger(__name__)
@@ -66,6 +70,7 @@ class PlatformComparison:
         self.config = config or ComparisonConfig()
         self._validation_result: Optional[ValidationResult] = None
         self._comparison_report: Optional[ComparisonReport] = None
+        self._workload_transitions: dict[str, dict[str, Any]] = {}
 
     @classmethod
     def from_files(
@@ -164,9 +169,27 @@ class PlatformComparison:
         common_queries = set.intersection(*query_sets)
         all_queries = set.union(*query_sets)
 
+        transitions = find_results_query_revision_transitions(self.results)
+        self._workload_transitions = transitions
+        benchmark_id = self.results[0].benchmark_id or self.results[0].benchmark_name
+        separated = {
+            query_id
+            for query_id in common_queries
+            if match_query_transition(transitions, benchmark_id, query_id) is not None
+        }
+        if separated:
+            common_queries -= separated
+            for query_id in sorted(separated):
+                detail = match_query_transition(transitions, benchmark_id, query_id) or {}
+                revisions = " vs ".join(detail.get("revisions") or ())
+                warnings.append(
+                    f"Separated query {query_id} across workload transition ({revisions}); "
+                    "unchanged queries remain comparable."
+                )
+
         if not common_queries:
             errors.append("No common queries found across all platforms")
-        elif len(common_queries) < len(all_queries):
+        elif len(common_queries) < len(all_queries) - len(separated):
             missing_pct = (1 - len(common_queries) / len(all_queries)) * 100
             warnings.append(
                 f"Only {len(common_queries)}/{len(all_queries)} queries "
@@ -264,6 +287,7 @@ class PlatformComparison:
             metadata={
                 "num_platforms": len(self.platforms),
                 "num_queries_compared": len(common_queries),
+                **({"workload_transitions": self._workload_transitions} if self._workload_transitions else {}),
                 "config": {
                     "significance_level": self.config.significance_level,
                     "outlier_method": self.config.outlier_method,

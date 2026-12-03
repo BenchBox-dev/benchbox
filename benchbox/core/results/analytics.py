@@ -336,6 +336,8 @@ def compare_results(
         "stable": len(stable),
         "threshold_percent": threshold_percent,
     }
+    if comparison.get("incomparable_queries"):
+        comparison["summary"]["separated_queries"] = len(comparison["incomparable_queries"])
     comparison["regressions"] = [q for q in regressions if q]
     comparison["improvements"] = [q for q in improvements if q]
 
@@ -374,8 +376,29 @@ def detect_regressions(
     newer_run = runs[0]
     older_run = runs[1]
 
+    from benchbox.core.results.query_workload_policy import find_query_revision_transitions, match_query_transition
+
     older_timings = _extract_keyed_timings(older_run["data"])
     newer_timings = _extract_keyed_timings(newer_run["data"])
+
+    transitions = find_query_revision_transitions(older_run["data"], newer_run["data"])
+    separated_queries: list[dict[str, Any]] = []
+    if transitions:
+        benchmark_id = older_run.get("benchmark") or newer_run.get("benchmark")
+        for query_id in sorted(set(older_timings) | set(newer_timings)):
+            transition = match_query_transition(transitions, benchmark_id, query_id)
+            if transition is None:
+                continue
+            separated_queries.append(
+                {
+                    "query_id": query_id,
+                    "baseline_revision": transition["baseline_revision"],
+                    "current_revision": transition["current_revision"],
+                    "baseline_time_ms": older_timings.pop(query_id, None),
+                    "current_time_ms": newer_timings.pop(query_id, None),
+                    "reason": transition["reason"],
+                }
+            )
 
     regressions, improvements, stable = _classify_query_changes(older_timings, newer_timings, threshold_percent)
 
@@ -384,7 +407,7 @@ def detect_regressions(
     total_new = sum(newer_timings.values())
     total_delta_pct = ((total_new - total_old) / total_old * 100) if total_old > 0 else 0
 
-    return {
+    payload: dict[str, Any] = {
         "status": "completed",
         "comparison": {
             "baseline": {
@@ -413,6 +436,9 @@ def detect_regressions(
         "regressions": regressions,
         "improvements": improvements[:5],
     }
+    if separated_queries:
+        payload["separated_queries"] = separated_queries
+    return payload
 
 
 def get_performance_trends(
