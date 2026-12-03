@@ -18542,6 +18542,7 @@
     "tpcdi-reopen-r2": {
       "accepted_members": {
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120": "bc413d8488004b6c3aa11d797579705d6190f80c",
+        "tpcdi-32-core-docs-and-adr-20261120": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
         "tpcdi-metric-and-result-block-20261121": "8775e54749540c0a6331eb3d12316167346f5ab4",
         "tpcdi-validator-admission-and-results-database-20261121": "26794dbbe599f77ae92bd8af192d6154f84a0f39"
       },
@@ -18605,6 +18606,20 @@
           ],
           "integration_head": "4c6c3f68ffd4359265b43230b4415a90fc4d1d6c",
           "integration_seq": 7
+        },
+        "tpcdi-32-core-docs-and-adr-20261120": {
+          "accepted_head": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
+          "changed_files": [
+            "README.md",
+            "_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md",
+            "_sources/README.md",
+            "changelog.d/feat-tpcdi-reopen--tpcdi-32-core-docs-and-adr-20261120.json",
+            "docs/internal/tpc-measured-intervals.md",
+            "results-data/SEED_CORPUS_SPEC.md",
+            "tests/unit/core/tpcdi/test_provenance_record.py"
+          ],
+          "integration_head": "f41924aa57d98911cdeb29b184c2bcd9ef2048dc",
+          "integration_seq": 8
         },
         "tpcdi-metric-and-result-block-20261121": {
           "accepted_head": "8775e54749540c0a6331eb3d12316167346f5ab4",
@@ -18689,7 +18704,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "4c6c3f68ffd4359265b43230b4415a90fc4d1d6c",
+      "integration_head": "f41924aa57d98911cdeb29b184c2bcd9ef2048dc",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -19079,6 +19094,15 @@
           "op_id": "9e326ff027da44b68b12d8c95544c9ed",
           "previous_head": "467ef7ef8f423e89b6c7abd834d0a4cfa5975e88",
           "seq": 7
+        },
+        {
+          "at": "2026-12-03T04:24:17Z",
+          "head": "f41924aa57d98911cdeb29b184c2bcd9ef2048dc",
+          "kind": "prepare",
+          "member": "tpcdi-32-core-docs-and-adr-20261120",
+          "op_id": "56bb119a17524228a45b411a06e09ea7",
+          "previous_head": "4c6c3f68ffd4359265b43230b4415a90fc4d1d6c",
+          "seq": 8
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
@@ -57822,17 +57846,12 @@
       "title": "TPC-DI step 42: DataFrame mode on Polars"
     },
     "tpcdi-32-core-docs-and-adr-20261120": {
-      "claim": {
-        "expires_at": "2026-12-04T04:05:16Z",
-        "generation": "52d0973ac39b4efca18790c62f0ddce1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI step 28: core documentation and decision record"
     },
     "tpcdi-33-site-pages-20261120": {

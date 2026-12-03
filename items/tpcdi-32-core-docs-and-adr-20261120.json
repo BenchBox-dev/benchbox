@@ -22,6 +22,88 @@
     }
   ],
   "description": "## Problem\nInternal docs describe the old TPC-DI; the decisions behind the rework are in the tracker and a short provenance record.\n\n## Owner decisions (choice dialogs, 2026-11-20 and 2026-11-21)\nAll decisions on tpcdi-correction-plan-20261120.\n- Docs sentence: \"BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT).\" Label: \"Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results.\"\n\n## Change\nRewrite the TPC-DI rows of `docs/internal/tpc-measured-intervals.md`; update the TPC-DI section of `_sources/README.md` and the results-data docs; extend the provenance step's decision record with: the run boundary (what is timed, XML parsing, extensions), the timing source and how it differs from the completion-record timestamps, the audit substitution and modification policy, the answer-key corrections, the departures kept, the shipped tools and their licence conditions, and what is not attempted (ACID tests, pricing, full disclosure report, independent audit). Write the user guide as the TPC-DI section of README.md (owner R3 \"readme\": no new docs/ page; the site page stays with tpcdi-33): Java 8 requirement (the user's own Java 8; the tools ship in the wheel, nothing is downloaded from the TPC), the licence notice and where the licence texts are, the PDGF conditions, scale factors (3/5/10/100 standard, other DIGen whole scales non-standard and unranked, no floor), the single-command rule, the XML extension setting, the result label and result schema 2.8. Changelog fragment.\n\n## Decision gates\nThe decision record states owner decisions verbatim and adds none. If the docs build needs a page listed in `docs/publish-allowlist.txt`, list it only if it is for users.\n\n## Verification rubric\nPass: the named files exist and state the label, the validity rule, the publication gate and the licence conditions; README.md's TPC-DI section states the Java 8 prerequisite, the label, the scale rules without any floor and result schema 2.8; no new docs/ page; each quoted decision (including the 2026-11-28 R1-R5 and the 2026-12-01 decisions) equals the text on tpcdi-correction-plan-20261120 (diff stated in the pull request); `make docs-check` passes; the docs state the attribution sentence verbatim; `make pr-preflight` passes.\n\n## Guardrails (owner, 2026-11-20 and 2026-11-21)\n- The agent never posts a stand-in review, closes and reopens a pull request to restart CI, uses `--no-verify`, force-pushes, rewrites an author, or deletes anything under `~/Developer/benchmark_runs`.\n- Arming: `make pr-arm` once; one more attempt only when the refusal named a cause, the agent reported it and the cause is cleared; never a third without asking. `make pr-rerun` at most once and only for a job the runner never ran or cancelled, never for a failed test.\n- Review threads: reply; resolve only after the bot's review of the new head does not raise the finding again.\n- Subagents are read-only. No file edit by script; use the edit tool. Do not edit a pull request description while its CI is starting; post a comment.\n- Any limit, default, threshold, status token, message, label text or name (option, configuration key, result field, file name, test hook) the owner has not already chosen is chosen by the implementer following existing BenchBox conventions and the specification, and is listed in the pull request (owner, 2026-11-21: no stop for these). Texts the owner has chosen (see tpcdi-correction-plan-20261120) are used verbatim.\n- A blocked step stops this item; no workaround. No live cloud run. Heavy work only through `make heavy-run`. Delivery follows the batch plan on tpcdi-correction-plan-20261120: a batch member ends at a landing report and its batch has one final pull request; a serial item has its own pull request.\n- From the quarantine step until the reopening step, no TPC-DI entry point may produce a result that reads PASSED or is admitted for publication.\n- Sources. SQL derived from the Databricks project (`src/incremental_batches/**` at commit 8e0f944, treated as MIT on the owner's instruction) may be committed only after the provenance step has merged, only under `benchbox/core/tpcdi/etl/`, with every file listed in `PROVENANCE.json` and with all comments removed.\n- TPC and bankmark files (DIGen, PDGF, dictionaries, configuration, EULA, appendix SQL) come only from the official archive the owner supplies, are committed unmodified and only in `_sources/tpc-di/`, `benchbox/_binaries/tpc-di/` and `benchbox/_binaries/tpc-di/tools/`. Never copy from the Databricks project or the DuckDB implementation: their copies of the tools or the tools zip, DIGen output, generated reference files, audit snapshots, their copy or rewrite of the appendix SQL, or any generator code (`src/tools/**`). Never commit DIGen output.\n- The specification wins over the Databricks project without asking. Each behaviour of the project that is kept and each change made to follow the specification is one row in `benchbox/core/tpcdi/etl/DEPARTURES.yaml`, which the owner approves at the milestone stop.\n- Owner, 2026-11-21: \"The specification wins without asking. Every difference, and any behaviour of the project that is kept, goes in a catalogue I approve at the milestone stop. A difference from the DuckDB implementation not in the catalogue is a finding that blocks the step.\" The catalogue is `DEPARTURES.yaml`; every entry of the comparison's expected-differences list must cite a catalogue row. After the milestone stop, a new catalogue row in which BenchBox follows the specification is listed in the pull request; a row that would keep behaviour of the Databricks project that departs from the specification stops for the owner's approval (owner, 2026-11-21).\n- The agent never contacts bankmark, the TPC or the Databricks project's author.\n- Staging files produced by DIGen are never edited. The official audit, validation and visibility SQL is never edited in the repository.\n",
+  "prepared": {
+    "accepted_head": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
+    "batch_id": "tpcdi-reopen-r2",
+    "changed_files": [
+      "README.md",
+      "_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md",
+      "_sources/README.md",
+      "changelog.d/feat-tpcdi-reopen--tpcdi-32-core-docs-and-adr-20261120.json",
+      "docs/internal/tpc-measured-intervals.md",
+      "results-data/SEED_CORPUS_SPEC.md",
+      "tests/unit/core/tpcdi/test_provenance_record.py"
+    ],
+    "integration_head": "f41924aa57d98911cdeb29b184c2bcd9ef2048dc",
+    "integration_seq": 8,
+    "member_id": "tpcdi-32-core-docs-and-adr-20261120",
+    "overlaps": [
+      {
+        "kind": "member",
+        "member": "tpcdi-validator-admission-and-results-database-20261121",
+        "paths": [
+          "results-data/SEED_CORPUS_SPEC.md"
+        ]
+      }
+    ],
+    "owner_epoch": 1,
+    "schema": "prepared_work_v2",
+    "scope_hash": "cd693ca037250fd7a8571caffb5d25f8e238d7682143954db93bb9b25f8bd0ce",
+    "source_base": "4c6c3f68ffd4359265b43230b4415a90fc4d1d6c",
+    "source_revision": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
+    "source_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-r2-docs",
+    "verification": {
+      "clean": true,
+      "command": [
+        "uv",
+        "run",
+        "--",
+        "python",
+        "-m",
+        "pytest",
+        "-n",
+        "0",
+        "-q",
+        "tests/unit/cli/test_logo.py",
+        "tests/unit/cli/test_shipped_docs_urls.py",
+        "tests/unit/core/test_benchmark_dependency_errors.py",
+        "tests/unit/core/test_platform_registry.py",
+        "tests/unit/core/test_tpc_notices.py",
+        "tests/unit/core/tpcdi/test_provenance_record.py",
+        "tests/unit/docs/test_readme_quickstart_installs_what_it_uses.py",
+        "tests/unit/publication/test_validator_parity.py",
+        "tests/unit/scripts/test_check_mirror_validator_parity.py",
+        "tests/unit/scripts/test_corpus_drift.py",
+        "tests/unit/scripts/test_corpus_drift_canary.py",
+        "tests/unit/scripts/test_doc_contracts.py",
+        "tests/unit/scripts/test_docs_ownership.py",
+        "tests/unit/scripts/test_inert_paths.py",
+        "tests/unit/scripts/test_inert_paths.py::test_checked_in_readers_match_the_rebuilt_index",
+        "tests/unit/scripts/test_release_flow.py",
+        "tests/unit/scripts/test_release_probe.py",
+        "tests/unit/scripts/test_release_probe_launch.py",
+        "tests/unit/scripts/test_update_version.py",
+        "tests/unit/test_import_isolation.py",
+        "tests/unit/test_release_infrastructure.py",
+        "tests/unit/test_sync_results_workflow.py",
+        "tests/unit/test_version_management.py",
+        "tests/unit/utils/test_utils_version_management.py"
+      ],
+      "review": {
+        "base_sha": "4c6c3f68ffd4359265b43230b4415a90fc4d1d6c",
+        "head_sha": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
+        "head_tree": "f47caca75ce88441fd99941b0b830cc2d86117ec",
+        "outcome": "clear",
+        "patch_digest": "95a50274e52fca9373cfafa62d942612",
+        "reason": "decided SHIP WITH FIXES with no Critical or High findings",
+        "schema": "benchbox_member_review_v1",
+        "trusted_sha": "ac1fa8ded7aaccbc559e17c60dd7bda3caa3b318"
+      },
+      "revision": "b0f1fd8e1353d5127a1cb1794b99a92bb5a82e2d",
+      "status": "passed",
+      "suite": "member-tests"
+    }
+  },
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a2d9b179a7e76625f10f9840",
@@ -136,6 +218,15 @@
       "generation": "52d0973ac39b4efca18790c62f0ddce1",
       "op": "take",
       "op_id": "92fa4352b9fa41059929ceb0d86373a7",
+      "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+      "at": "2026-12-03T04:24:17Z",
+      "client": "omp-coding-agent",
+      "generation": "52d0973ac39b4efca18790c62f0ddce1",
+      "op": "prepare",
+      "op_id": "56bb119a17524228a45b411a06e09ea7",
       "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
     }
   ]
