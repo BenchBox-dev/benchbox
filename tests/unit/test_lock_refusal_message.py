@@ -17,5 +17,6 @@ def test_refusal_lists_only_compliant_steps():
     assert "make heavy-status" in text
     assert "make heavy-run" in text
     assert "docs/agent/heavy-work.md" in text
+    assert "make cloud-handoff" in text
     assert "BENCHBOX_TEST_LOCK_WAIT_SECONDS" in text
     assert "/tmp/lock" in text and "pid 1 pytest" in text

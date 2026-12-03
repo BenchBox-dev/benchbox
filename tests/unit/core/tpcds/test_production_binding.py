@@ -79,7 +79,7 @@ class _StubDSQGen:
             44: {"STORE.01": "4", "NULLCOLSS.01": "ss_hdemo_sk"},
             93: {"REASON.01": f"reason for seed {kwargs['seed']}"},
         }[query_id]
-        return SimpleNamespace(substitutions=values)
+        return SimpleNamespace(substitutions=values, wrapped=False)
 
 
 @pytest.fixture
@@ -350,3 +350,106 @@ def test_nested_parameter_bindings_restore_the_outer_scope_after_failure():
             assert get_parameters(93).get("reason") == "outer"
             assert get_parameters(44).get("store_sk") == 888
     assert get_parameters(93).get("reason") == default
+
+
+class TestBackendAndGeneratorCacheIsolation:
+    def test_legacy_and_native_backends_do_not_collide_in_binding_cache(self, tmp_path, monkeypatch):
+        from benchbox.core.tpcds.dataframe_queries.production_binding import bind_power_stream
+
+        legacy_bin = tmp_path / "dsqgen-legacy"
+        native_bin = tmp_path / "dsqgen-native"
+        legacy_bin.write_bytes(b"legacy-binary")
+        native_bin.write_bytes(b"native-binary")
+
+        class _BackendStub:
+            def __init__(self, path, reason, *, wrapped):
+                self.dsqgen_path = path
+                self.reason = reason
+                self.wrapped = wrapped
+                self.calls = []
+
+            def generate_parameter_log(self, query_id, **kwargs):
+                self.calls.append((query_id, kwargs))
+                return SimpleNamespace(substitutions={"REASON.01": self.reason}, wrapped=self.wrapped)
+
+        legacy_gen = _BackendStub(legacy_bin, "legacy-reason", wrapped=False)
+        native_gen = _BackendStub(native_bin, "native-reason", wrapped=True)
+        monkeypatch.setattr(
+            "benchbox.core.tpcds.dataframe_queries.production_binding.dsqgen_for_backend",
+            lambda backend: native_gen if backend in ("native", "benchbox-datagen") else legacy_gen,
+        )
+
+        legacy_binding = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend="legacy")[93]
+        native_binding = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend="native")[93]
+        legacy_default = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend=None)[93]
+
+        assert legacy_binding.parameters == {"reason": "legacy-reason"}
+        assert legacy_binding.wrapped is False
+        assert native_binding.parameters == {"reason": "native-reason"}
+        assert native_binding.wrapped is True
+        assert legacy_binding.dsqgen_sha256 != native_binding.dsqgen_sha256
+        assert legacy_default == legacy_binding
+        assert len(legacy_gen.calls) == 1
+        assert len(native_gen.calls) == 1
+
+    def test_explicit_generators_stay_isolated_and_record_their_own_provenance(self, tmp_path):
+        from benchbox.core.tpcds.dataframe_queries.production_binding import bind_power_stream
+        from benchbox.utils.query_generation import NativeQueryProvenance
+
+        bin_a = tmp_path / "native-a.so"
+        bin_b = tmp_path / "native-b.so"
+        bin_a.write_bytes(b"native-a")
+        bin_b.write_bytes(b"native-b")
+
+        class _ExplicitStub:
+            def __init__(self, path, reason, *, wrapped):
+                self.dsqgen_path = path
+                self.reason = reason
+                self.wrapped = wrapped
+                self.calls = []
+                self.provenance = NativeQueryProvenance("1.0.0")
+
+            def generate_parameter_log(self, query_id, **kwargs):
+                self.calls.append((query_id, kwargs))
+                self.provenance.record_draw()
+                if self.wrapped:
+                    self.provenance.record_wrapped(str(query_id), kwargs["scale_factor"], kwargs["seed"], None)
+                return SimpleNamespace(substitutions={"REASON.01": self.reason}, wrapped=self.wrapped)
+
+        gen_a = _ExplicitStub(bin_a, "from-a", wrapped=True)
+        gen_b = _ExplicitStub(bin_b, "from-b", wrapped=True)
+
+        first = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, dsqgen=gen_a)[93]
+        cached_first = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, dsqgen=gen_a)[93]
+        second = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, dsqgen=gen_b)[93]
+
+        assert first.parameters == {"reason": "from-a"}
+        assert cached_first == first
+        assert second.parameters == {"reason": "from-b"}
+        assert first.dsqgen_sha256 != second.dsqgen_sha256
+        assert len(gen_a.calls) == 1
+        assert len(gen_b.calls) == 1
+        assert len(gen_a.provenance.as_dict()["wrapped_queries"]) == 1
+        assert len(gen_b.provenance.as_dict()["wrapped_queries"]) == 1
+
+    def test_unweakrefable_explicit_generator_does_not_fail_or_collide(self, tmp_path):
+        from benchbox.core.tpcds.dataframe_queries.production_binding import bind_power_stream
+
+        bin_path = tmp_path / "slotted.so"
+        bin_path.write_bytes(b"slotted")
+
+        class _SlottedGen:
+            __slots__ = ("dsqgen_path", "reason")
+
+            def __init__(self, path, reason):
+                self.dsqgen_path = path
+                self.reason = reason
+
+            def generate_parameter_log(self, query_id, **kwargs):
+                return SimpleNamespace(substitutions={"REASON.01": self.reason}, wrapped=False)
+
+        first = bind_power_stream([93], scale_factor=1.0, seed=7, stream_id=0, dsqgen=_SlottedGen(bin_path, "one"))[93]
+        second = bind_power_stream([93], scale_factor=1.0, seed=7, stream_id=0, dsqgen=_SlottedGen(bin_path, "two"))[93]
+
+        assert first.parameters == {"reason": "one"}
+        assert second.parameters == {"reason": "two"}

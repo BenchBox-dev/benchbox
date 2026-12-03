@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from benchbox.core.expected_results.loader import TpcdsAnswerBlock
-from benchbox.core.tpcds.qualification import runner
+from benchbox.core.tpcds.qualification import library, runner
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcds]
 
@@ -30,23 +30,23 @@ def test_reference_sql_types_control_text_conversion_without_converting_numeric_
             "rows": [["0007", "12.34", "7", "2000-01-02", "%", "NaN"]],
             "null_tokens": ["%"],
         }
-        expected = runner.convert_rows(answer, types)
+        expected = library.convert_rows(answer, types)
         assert expected[0][:5] == ("0007", Decimal("12.34"), 7, date(2000, 1, 2), None)
         assert math.isnan(expected[0][5]) and math.isnan(actual[0][5])
-        assert runner.compare_rows([expected[0][:5]], [actual[0][:5]], "1", "SELECT 1")["status"] == "match"
-        assert runner.compare_rows(expected, actual, "1", "SELECT 1")["status"] == "mismatch"
+        assert library.compare_rows([expected[0][:5]], [actual[0][:5]], "1", "SELECT 1")["status"] == "match"
+        assert library.compare_rows(expected, actual, "1", "SELECT 1")["status"] == "mismatch"
         wrong = [(*actual[0][:4], float("nan"), actual[0][5])]
-        assert runner.compare_rows(expected, wrong, "1", "SELECT 1")["status"] == "mismatch"
+        assert library.compare_rows(expected, wrong, "1", "SELECT 1")["status"] == "mismatch"
     finally:
         connection.close()
 
 
 def test_pinned_null_spellings_are_explicit_and_string_values_remain_strings():
-    assert runner.convert_cell("NULL", "VARCHAR", []) == "NULL"
-    assert runner.convert_cell("NULL", "VARCHAR", ["NULL"]) is None
-    assert runner.convert_cell("%", "VARCHAR", []) == "%"
+    assert library.convert_cell("NULL", "VARCHAR", []) == "NULL"
+    assert library.convert_cell("NULL", "VARCHAR", ["NULL"]) is None
+    assert library.convert_cell("%", "VARCHAR", []) == "%"
     with pytest.raises(ValueError):
-        runner.convert_cell("unknown-null", "DOUBLE", ["%"])
+        library.convert_cell("unknown-null", "DOUBLE", ["%"])
 
 
 @pytest.mark.parametrize(
@@ -54,16 +54,16 @@ def test_pinned_null_spellings_are_explicit_and_string_values_remain_strings():
 )
 def test_malformed_or_unknown_typed_cells_refuse_conversion(text, kind):
     with pytest.raises(ValueError):
-        runner.convert_cell(text, kind, [])
+        library.convert_cell(text, kind, [])
 
 
 def test_malformed_official_width_refuses_conversion():
     with pytest.raises(ValueError, match="width"):
-        runner.convert_rows({"columns": ["a", "b"], "rows": [["1"]], "null_tokens": []}, ["INTEGER", "INTEGER"])
+        library.convert_rows({"columns": ["a", "b"], "rows": [["1"]], "null_tokens": []}, ["INTEGER", "INTEGER"])
 
 
 def test_printed_precision_is_reported_as_mismatch_without_rounding_reference():
-    result = runner.compare_rows([(Decimal("325552631"),)], [(Decimal("325552630.64"),)], "86", "SELECT 1")
+    result = library.compare_rows([(Decimal("325552631"),)], [(Decimal("325552630.64"),)], "86", "SELECT 1")
     assert result["status"] == "mismatch"
     assert "325552630.64" in result["detail"]
 
@@ -71,8 +71,8 @@ def test_printed_precision_is_reported_as_mismatch_without_rounding_reference():
 def test_reversed_order_and_wrong_values_fail_the_existing_validator():
     sql = "SELECT a,b FROM x ORDER BY a"
     expected = [(1, "a"), (2, "b")]
-    assert runner.compare_rows(expected, list(reversed(expected)), "1", sql)["status"] == "mismatch"
-    assert runner.compare_rows(expected, [(1, "a"), (2, "wrong")], "1", sql)["status"] == "mismatch"
+    assert library.compare_rows(expected, list(reversed(expected)), "1", sql)["status"] == "mismatch"
+    assert library.compare_rows(expected, [(1, "a"), (2, "wrong")], "1", sql)["status"] == "mismatch"
 
 
 @pytest.mark.parametrize("printed", [False, True])
@@ -87,7 +87,7 @@ def test_sql_decimal_and_typed_printed_rows_share_numeric_tie_order_without_hidi
     types = [str(column[1]) for column in cursor.description]
     reference = cursor.fetchall()
     if printed:
-        reference = runner.convert_rows(
+        reference = library.convert_rows(
             {
                 "columns": ["channel", "id", "amount"],
                 "rows": [["catalog", "NULL", "9.00"], ["catalog", "NULL", "32.00"], ["web", "customer", "0.00"]],
@@ -96,48 +96,48 @@ def test_sql_decimal_and_typed_printed_rows_share_numeric_tie_order_without_hidi
             types,
         )
     actual = [("catalog", None, 9.0), ("catalog", None, 32.0), ("web", "customer", 0.0)]
-    assert runner.compare_rows(reference, actual, "77", sql)["status"] == "match"
+    assert library.compare_rows(reference, actual, "77", sql)["status"] == "match"
     wrong = [("catalog", None, 9.25), *actual[1:]]
-    assert runner.compare_rows(reference, wrong, "77", sql)["status"] == "mismatch"
-    assert runner.compare_rows(reference, list(reversed(actual)), "77", sql)["status"] == "mismatch"
+    assert library.compare_rows(reference, wrong, "77", sql)["status"] == "mismatch"
+    assert library.compare_rows(reference, list(reversed(actual)), "77", sql)["status"] == "mismatch"
 
 
 def test_parameter_hash_covers_values_and_ignores_dictionary_insertion_order():
-    assert runner.parameter_hash({"YEAR.01": "2002", "CATEGORY.01": "Books"}) == runner.parameter_hash(
+    assert library.parameter_hash({"YEAR.01": "2002", "CATEGORY.01": "Books"}) == library.parameter_hash(
         {"CATEGORY.01": "Books", "YEAR.01": "2002"}
     )
-    assert runner.parameter_hash({"YEAR.01": "2002"}) != runner.parameter_hash({"YEAR.01": "1999"})
+    assert library.parameter_hash({"YEAR.01": "2002"}) != library.parameter_hash({"YEAR.01": "1999"})
 
 
 def test_parameter_file_changes_cannot_claim_pinned_qualification_values(tmp_path):
     path = tmp_path / "params.json"
     path.write_text('{"values": {"1": {"YEAR.01": "2002"}}}', encoding="utf-8")
     with pytest.raises(ValueError, match="pinned"):
-        runner.qualification_parameters(path, {"parameters_sha256": "0" * 64})
+        library.qualification_parameters(path, {"parameters_sha256": "0" * 64})
     with pytest.raises(ValueError, match="inventory"):
-        runner.qualification_parameters(path, {"parameters_sha256": runner.sha256(path)})
+        library.qualification_parameters(path, {"parameters_sha256": library.sha256(path)})
 
 
 def test_missing_official_inventory_fails_before_a_partial_cache_can_run(tmp_path):
     with pytest.raises(ValueError, match="inventory"):
-        runner.official_inventory(tmp_path, {"answers": {"1.ans": {"sha256": "0" * 64}}})
+        library.official_inventory(tmp_path, {"answers": {"1.ans": {"sha256": "0" * 64}}})
 
 
 @pytest.mark.parametrize("change", ["missing", "extra"])
 def test_template_pin_inventory_must_cover_exactly_all_99_queries_before_preparation(tmp_path, monkeypatch, change):
-    inputs = json.loads(runner._INPUTS.read_text(encoding="utf-8"))
+    inputs = json.loads(library._INPUTS.read_text(encoding="utf-8"))
     if change == "missing":
         del inputs["templates"]["query99.tpl"]
     else:
         inputs["templates"]["query100.tpl"] = inputs["templates"]["query99.tpl"]
     manifest = tmp_path / "inputs.json"
     manifest.write_text(json.dumps(inputs), encoding="utf-8")
-    monkeypatch.setattr(runner, "_INPUTS", manifest)
+    monkeypatch.setattr(library, "_INPUTS", manifest)
 
     def entered_preparation(**kwargs):
         raise AssertionError("Template inventory must be checked before parameter preparation")
 
-    monkeypatch.setattr(runner, "qualification_parameters", entered_preparation)
+    monkeypatch.setattr(library, "qualification_parameters", entered_preparation)
     with pytest.raises(ValueError, match="template inventory"):
         runner.prepare(_ANSWERS)
 
@@ -145,21 +145,21 @@ def test_template_pin_inventory_must_cover_exactly_all_99_queries_before_prepara
 def test_official_hash_changes_fail_before_parsing(tmp_path):
     (tmp_path / "1.ans").write_text("A|B\n1|2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="hash differs"):
-        runner.official_inventory(tmp_path, {"answers": {"1.ans": {"sha256": "0" * 64}}})
+        library.official_inventory(tmp_path, {"answers": {"1.ans": {"sha256": "0" * 64}}})
 
 
 def test_multi_statement_blocks_remain_separate_and_single_statement_pages_keep_file_order():
     first = TpcdsAnswerBlock(("A",), (("1",), ("2",)))
     second = TpcdsAnswerBlock(("A",), (("3",),))
     inputs = {"block_rows": {"39": [2, 1], "98": [2, 1]}}
-    assert runner.mapped_blocks(39, (first, second), inputs) == (first, second)
-    assert runner.mapped_blocks(98, (first, second), inputs) == (TpcdsAnswerBlock(("A",), (("1",), ("2",), ("3",))),)
+    assert library.mapped_blocks(39, (first, second), inputs) == (first, second)
+    assert library.mapped_blocks(98, (first, second), inputs) == (TpcdsAnswerBlock(("A",), (("1",), ("2",), ("3",))),)
     with pytest.raises(ValueError, match="shape"):
-        runner.mapped_blocks(39, (first,), inputs)
+        library.mapped_blocks(39, (first,), inputs)
     with pytest.raises(ValueError, match="columns"):
-        runner.mapped_blocks(98, (first, TpcdsAnswerBlock(("B",), (("3",),))), inputs)
+        library.mapped_blocks(98, (first, TpcdsAnswerBlock(("B",), (("3",),))), inputs)
     with pytest.raises(ValueError, match="statement blocks"):
-        runner.mapped_blocks(23, (first,), inputs)
+        library.mapped_blocks(23, (first,), inputs)
 
 
 def test_query_timeout_terminates_a_stalled_worker_and_retains_the_query(tmp_path):
@@ -199,7 +199,7 @@ _ANSWERS = Path(__file__).resolve().parents[4] / "_sources/tpc-ds/answer_sets"
 
 @pytest.mark.skipif(not _ANSWERS.exists(), reason="official answer files are absent")
 def test_frozen_official_pack_maps_all_103_statements_with_both_null_order_files():
-    inventory = runner.official_inventory(_ANSWERS, json.loads(runner._INPUTS.read_text(encoding="utf-8")))
+    inventory = library.official_inventory(_ANSWERS, json.loads(library._INPUTS.read_text(encoding="utf-8")))
     assert len(inventory) == 103
     assert len(inventory["39a"][0]["rows"]) == 243
     assert len(inventory["39b"][0]["rows"]) == 14
@@ -283,7 +283,7 @@ def test_native_datafusion_arrow_collection_uses_shared_scalar_and_column_order_
 
 
 def test_actual_qualification_parameter_map_matches_the_complete_specification_receipt():
-    document = runner.qualification_parameters()
+    document = library.qualification_parameters()
     assert len(document["values"]) == 99
     assert sum(map(len, document["values"].values())) == 829
     assert document["values"]["75"] == {"CATEGORY.01": "Books", "YEAR.01": "2002"}
@@ -300,7 +300,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
     from benchbox.tpcds import TPCDS
 
-    values = runner.qualification_parameters()["values"]["1"]
+    values = library.qualification_parameters()["values"]["1"]
     benchmark = TPCDS(scale_factor=1.0)
     raw = DSQGenBinary().generate_with_parameters(1, values)
     sql = benchmark._impl.translate_query_text(raw, "netezza", "duckdb")
@@ -333,14 +333,14 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
         generated.append(path)
     job = tmp_path / "inputs.json"
     prepared = {
-        "binaries": {"dsqgen": {"path": str(binary), "sha256": runner.sha256(binary)}},
+        "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
         "parameters": {"values": {"1": values}},
         "sql": {"1": sql},
         "answers": {
             "1": [
                 {
                     "file": "fixture.ans",
-                    "sha256": runner.sha256(binary),
+                    "sha256": library.sha256(binary),
                     "null_order": "unspecified",
                     "null_tokens": [],
                     "columns": ["C_CUSTOMER_ID"],
@@ -361,7 +361,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     def loaded(*args, **kwargs):
         connection = duckdb.connect()
         for name, frame in tables.items():
-            connection.register(name, frame.to_arrow())
+            connection.from_arrow(frame.to_arrow()).create(name)
         return connection
 
     monkeypatch.setattr("benchbox.tpcds.TPCDS", FixtureBenchmark)
@@ -372,8 +372,8 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     assert runner.worker(job, "polars", events, data_dir) == 0
     loaded_event = json.loads(events.read_text(encoding="utf-8").splitlines()[0])
     assert loaded_event["data_sha256"] == {
-        "first/customer.dat": runner.sha256(generated[0]),
-        "second/customer.dat": runner.sha256(generated[1]),
+        "first/customer.dat": library.sha256(generated[0]),
+        "second/customer.dat": library.sha256(generated[1]),
     }
     assert len(loaded_event["table_data_sha256"]) == 24
     result = json.loads(events.read_text(encoding="utf-8").splitlines()[-1])
@@ -449,12 +449,12 @@ def test_engine_identity_records_generator_metadata_but_rejects_schema_table_dri
         if engine == "pandas" and table_changed:
             table_files["customer"][1].write_text("changed-table-content", encoding="utf-8")
         identity = {
-            name: {path.relative_to(data_dir).as_posix(): runner.sha256(path) for path in paths}
+            name: {path.relative_to(data_dir).as_posix(): library.sha256(path) for path in paths}
             for name, paths in table_files.items()
         }
         version = data_dir / "dbgen_version.dat"
         version.write_text(f"generation-timestamp-{engine}", encoding="utf-8")
-        metadata = {"dbgen_version.dat": runner.sha256(version)}
+        metadata = {"dbgen_version.dat": library.sha256(version)}
         runner.emit(
             events,
             {
@@ -499,27 +499,27 @@ def test_compare_rows_checks_order_for_a_case_sort_key():
     columns = [("total", "DOUBLE"), ("category", "VARCHAR"), ("level", "INTEGER"), ("rnk", "BIGINT")]
     reference = [(90.0, None, 2, 1), (60.0, "Music", 1, 1), (30.0, "Books", 1, 2)]
     misordered = [reference[0], reference[2], reference[1]]
-    assert runner.compare_rows(reference, reference, "86", sql, columns)["status"] == "match"
-    result = runner.compare_rows(reference, misordered, "86", sql, columns)
+    assert library.compare_rows(reference, reference, "86", sql, columns)["status"] == "match"
+    result = library.compare_rows(reference, misordered, "86", sql, columns)
     assert result["status"] == "mismatch"
     assert "breaks the ORDER BY" in result["detail"]
-    assert runner.compare_rows(reference, misordered, "86", sql)["status"] == "match"
+    assert library.compare_rows(reference, misordered, "86", sql)["status"] == "match"
 
 
 def test_display_rounding_classifies_only_printed_precision():
     types = ["VARCHAR", "DOUBLE", "DECIMAL(17,2)"]
     answer = {"columns": ["k", "ratio", "total"], "rows": [["a", "2551.86333", "31428816.3"]], "null_tokens": []}
-    expected = runner.convert_rows(answer, types)
+    expected = library.convert_rows(answer, types)
     actual = [("a", 2551.8633333333332, Decimal("31428816.29"))]
-    assert runner.compare_rows(expected, actual, "13", "SELECT 1")["status"] == "mismatch"
+    assert library.compare_rows(expected, actual, "13", "SELECT 1")["status"] == "mismatch"
     assert (
-        runner.compare_rows(expected, runner.display_rounded(actual, answer, types), "13", "SELECT 1")["status"]
+        library.compare_rows(expected, library.display_rounded(actual, answer, types), "13", "SELECT 1")["status"]
         == "match"
     )
 
     wrong = [("a", 2551.8643333333332, Decimal("31428816.29"))]
     assert (
-        runner.compare_rows(expected, runner.display_rounded(wrong, answer, types), "13", "SELECT 1")["status"]
+        library.compare_rows(expected, library.display_rounded(wrong, answer, types), "13", "SELECT 1")["status"]
         == "mismatch"
     )
 
@@ -527,7 +527,7 @@ def test_display_rounding_classifies_only_printed_precision():
 def test_display_rounding_leaves_rows_unpaired_when_counts_differ():
     answer = {"columns": ["ratio"], "rows": [["0.5"], ["0.25"]], "null_tokens": []}
     actual = [(0.50001,)]
-    assert runner.display_rounded(actual, answer, ["DOUBLE"]) == actual
+    assert library.display_rounded(actual, answer, ["DOUBLE"]) == actual
 
 
 def test_kill_worker_tolerates_a_worker_that_already_exited(monkeypatch):

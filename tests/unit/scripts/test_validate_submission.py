@@ -3591,7 +3591,7 @@ def _row_count_bundle(status: str, row_statuses: list[str | None], scale_factor:
     data = _minimal_bundle()
     data["summary"]["validation"] = status
     if scale_factor is None:
-        scale_factor = 10.0 if status == "no_reference" else 1.0
+        scale_factor = 100.0 if status == "no_reference" else 1.0
     data["benchmark"]["scale_factor"] = scale_factor
     for index, row in enumerate(data["queries"]):
         row.pop("row_count_validation", None)
@@ -3674,7 +3674,7 @@ class TestValidationStatusVocabulary:
 
     @pytest.mark.parametrize("flags", [{}, {"allow_partial_validation": True}])
     def test_no_reference_is_accepted_where_no_reference_exists(self, flags):
-        vr = self._validate(_row_count_bundle("no_reference", [], scale_factor=10.0), **flags)
+        vr = self._validate(_row_count_bundle("no_reference", [], scale_factor=100.0), **flags)
         assert not any("contradicts the recorded row-count evidence" in e for e in vr.errors)
 
     @pytest.mark.parametrize("status", ["passed", "no_reference"])

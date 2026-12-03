@@ -221,25 +221,3 @@ def test_unified_comparison_plotter_validates_inputs_and_delegates(tmp_path) -> 
     assert charts == {"performance_bar": tmp_path / "chart.txt"}
     normalize.assert_called_once_with([result])
     generate.assert_called_once_with(["normalized"], tmp_path, theme="dark")
-
-
-def test_core_tpcds_validate_c_tools_warns_for_missing_templates_and_runtime_errors(tmp_path) -> None:
-    missing_templates = SimpleNamespace(templates_dir=tmp_path / "missing_templates")
-
-    with (
-        patch.object(core_tpcds_pkg, "DSQGenBinary", return_value=missing_templates),
-        patch("warnings.warn") as warn_missing,
-    ):
-        core_tpcds_pkg._validate_c_tools()
-
-    assert "query templates not found" in warn_missing.call_args.args[0]
-
-    with (
-        patch.object(core_tpcds_pkg, "DSQGenBinary", side_effect=RuntimeError("boom")),
-        patch("warnings.warn") as warn_tools,
-    ):
-        core_tpcds_pkg._validate_c_tools()
-
-    message = warn_tools.call_args.args[0]
-    assert "TPC-DS tools unavailable: boom" in message
-    assert "make dsqgen" in message

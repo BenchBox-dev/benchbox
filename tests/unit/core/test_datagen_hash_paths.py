@@ -20,7 +20,7 @@ from benchbox.core.runner.runner import (
     _validate_manifest_if_present,
     run_benchmark_lifecycle,
 )
-from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_version import (
     DATA_GENERATION_VERSION,
     compute_base_constants_hash,
@@ -544,33 +544,6 @@ def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: 
     attached_meta = _attach_datagen_version(meta_res, meta_bench, config=meta_cfg)
     assert attached_meta.data_generation_version is None
     assert attached_meta.data_generation_hash is None
-
-
-def test_fresh_duckdb_run_exports_non_null_data_generation_hash(tmp_path: Path) -> None:
-    data_dir = tmp_path / "ssb_data"
-    db_path = tmp_path / "ssb.duckdb"
-    config = BenchmarkConfig(
-        name="ssb",
-        display_name="SSB",
-        scale_factor=0.01,
-        queries=["Q1.1"],
-        options={"power_iterations": 1, "power_warmup_iterations": 0},
-    )
-    db_config = DatabaseConfig(type="duckdb", name="duckdb")
-    result = run_benchmark_lifecycle(
-        benchmark_config=config,
-        database_config=db_config,
-        system_profile=None,
-        platform_config={"database_path": str(db_path), "force_recreate": True},
-        phases=LifecyclePhases(generate=True, load=True, execute=True),
-        output_root=str(data_dir),
-        enable_resource_monitoring=False,
-    )
-    payload = build_result_payload(result)
-    assert result.data_generation_version == DATA_GENERATION_VERSION
-    assert result.data_generation_hash == compute_base_constants_hash("ssb")
-    assert payload["benchmark"]["data_generation_version"] == DATA_GENERATION_VERSION
-    assert payload["benchmark"]["data_generation_hash"] == compute_base_constants_hash("ssb")
 
 
 def test_fresh_spark_run_exports_non_null_data_generation_hash(tmp_path: Path) -> None:

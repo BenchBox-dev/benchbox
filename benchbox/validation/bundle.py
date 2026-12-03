@@ -22,17 +22,21 @@ def _load_schema_policy_helpers():
     try:
         from benchbox.core.results.schema_policy import (
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
+            predates_qualification_receipt,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
         )
 
         return (
+            predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
@@ -47,9 +51,11 @@ def _load_schema_policy_helpers():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return (
+        module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
         module.supports_capture_and_vendor_fields,
+        module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
         module.supports_tpcdi_block,
@@ -57,9 +63,11 @@ def _load_schema_policy_helpers():
 
 
 (
+    predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
@@ -1306,7 +1314,7 @@ def _validate_capture_and_vendor_fields(
         vr.error("execution.timeout requires schema version 2.6 or later")
     benchmark = data.get("benchmark")
     if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
-        vr.error("benchmark.tpcdi requires schema version 2.8 or later")
+        vr.error("benchmark.tpcdi requires schema version 2.9 or later")
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
@@ -1823,12 +1831,31 @@ def _validate_compliance_section(
             f"expected one of {sorted(KNOWN_COMPLIANCE_CLASSES)}"
         )
         return
+    config = data.get("config")
+    query_generator = config.get("query_generator") if isinstance(config, dict) else None
+    if _SUBSCALE_POLICY.native_query_generator_used(query_generator):
+        if compliance == "official":
+            vr.error(
+                "benchmark.compliance_class='official' is not valid with native query generation "
+                "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
+            )
+        elif not (allow_partial_validation or internal_source):
+            vr.error(
+                "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
+                "for public submissions; only results generated with the TPC-supplied query generators may be submitted"
+            )
     benchmark_id = benchmark.get("id")
     scale_factor = benchmark.get("scale_factor")
     facts = _corpus_rule.facts_from_result(data)
     outcome = _corpus_rule.derive_outcome(facts)
     refusal = _corpus_rule.public_refusal_for_facts(facts)
-    if _tpcdi_evidence_refusal(facts):
+    if (
+        compliance == "official"
+        and not predates_qualification_receipt(result_schema_version_value(data))
+        and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
+    ):
+        vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
+    if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
@@ -2613,6 +2640,26 @@ def _validate_stream_check_evidence(index: int, evidence: dict[str, Any], versio
             vr.error(f"queries[{index}].row_count_validation.{field} must be a non-negative integer or null")
 
 
+def _validate_qualification_receipt(data: dict, version: Any, vr: ValidationResult) -> None:
+    validation = data["validation"]
+    if "qualification" not in validation:
+        return
+    if not supports_qualification_receipt(version):
+        vr.error("validation.qualification requires schema version 2.8 or later")
+        return
+    run = data.get("run") if isinstance(data.get("run"), dict) else {}
+    benchmark = data.get("benchmark") if isinstance(data.get("benchmark"), dict) else {}
+    platform = data.get("platform") if isinstance(data.get("platform"), dict) else {}
+    for problem in _query_status.qualification_receipt_problems(
+        validation["qualification"],
+        benchmark_id=benchmark.get("id"),
+        run_id=run.get("id"),
+        run_timestamp=run.get("timestamp"),
+        platform=platform.get("name"),
+    ):
+        vr.error(problem)
+
+
 def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResult) -> None:
     if "validation" not in data:
         return
@@ -2620,8 +2667,12 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation requires schema version 2.7 or later")
         return
     validation = data["validation"]
-    if not isinstance(validation, dict) or set(validation) != {"stream_checks"}:
-        vr.error("validation must hold exactly stream_checks")
+    allowed = sorted(_query_status.VALIDATION_BLOCK_KEYS)
+    if not isinstance(validation, dict) or not validation or set(validation) - set(allowed):
+        vr.error(f"validation must hold only {allowed}")
+        return
+    _validate_qualification_receipt(data, version, vr)
+    if "stream_checks" not in validation:
         return
     stream_checks = validation["stream_checks"]
     if not isinstance(stream_checks, dict) or set(stream_checks) != {"references", "checks"}:
@@ -3236,6 +3287,7 @@ def _validate_execution_consistency(
             _bundle_benchmark_id(data), _bundle_scale_factor(data)
         ),
         failed_queries=failed,
+        validation=data.get("validation"),
     )
     recorded = _query_status.NO_REFERENCE_VALIDATION_STATUS if no_reference else _query_status.PASSED_VALIDATION_STATUS
     carries_evidence = isinstance(queries, list) and any(

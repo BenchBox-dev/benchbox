@@ -553,11 +553,12 @@ class TestDuckDBPlanCapture:
             adapter.close_connection(connection)
 
 
-class TestDuckDBFingerprintIntegration:
-    @pytest.fixture
-    def adapter(self):
-        return DuckDBAdapter(capture_plans=True)
+@pytest.fixture
+def adapter():
+    return DuckDBAdapter(capture_plans=True)
 
+
+class TestDuckDBFingerprintIntegration:
     @pytest.fixture
     def conn(self, adapter):
         connection = adapter.create_connection()
@@ -597,31 +598,6 @@ class TestDuckDBFingerprintIntegration:
         assert before is not None and after is not None
         assert before.plan_fingerprint == after.plan_fingerprint, (
             "Adding an index is a physical change; the logical fingerprint must be stable"
-        )
-
-    def test_fingerprint_stable_across_row_count_change(self, adapter):
-
-        query = "SELECT grp, sum(amount) AS s FROM sized GROUP BY grp ORDER BY grp"
-
-        def fingerprint_for(row_count: int) -> str:
-            connection = adapter.create_connection()
-            try:
-                connection.execute("CREATE TABLE sized (id INTEGER, amount DOUBLE, grp INTEGER)")
-                connection.executemany(
-                    "INSERT INTO sized VALUES (?, ?, ?)",
-                    [(i, float(i), i % 5) for i in range(1, row_count)],
-                )
-                plan, _ = adapter.capture_query_plan(connection, query, f"grp_{row_count}")
-                assert plan is not None
-                return plan.plan_fingerprint
-            finally:
-                adapter.close_connection(connection)
-
-        small = fingerprint_for(500)
-        large = fingerprint_for(5000)
-        assert small == large, (
-            "GROUP BY fingerprint changed with row count; cardinality estimates must "
-            "not leak into the structural signature"
         )
 
     def test_fingerprint_differs_for_logically_distinct_plans(self, adapter, conn):

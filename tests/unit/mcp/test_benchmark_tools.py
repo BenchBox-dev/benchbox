@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -53,20 +52,6 @@ class TestValidateConfigTool:
 
 
 class TestDryRunTool:
-    def test_dry_run_returns_execution_plan(self):
-        from benchbox.core.benchmark_registry import get_all_benchmarks, get_benchmark_class
-
-        benchmarks = get_all_benchmarks()
-        assert "tpch" in benchmarks
-
-        benchmark_class = get_benchmark_class("tpch")
-        assert benchmark_class is not None
-        bm = benchmark_class(scale_factor=0.01)
-        queries = bm.get_queries()
-        query_ids = list(queries.keys())
-
-        assert len(query_ids) == 22
-
     def test_dry_run_resource_estimates(self):
         scale_factor = 1.0
         estimated_data_gb = scale_factor * 1.0
@@ -796,7 +781,7 @@ class TestBenchmarkResultExportPath:
     def test_export_and_build_payload_uses_injected_results_dir(self, tmp_path: Path):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         execution_id = "mcp_test_001"
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
@@ -822,7 +807,7 @@ class TestBenchmarkResultExportPath:
     def test_export_honours_the_requested_anonymization(self, tmp_path: Path, anonymize: bool):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
 

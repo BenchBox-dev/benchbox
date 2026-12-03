@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.2.25, which keeps the per-file patch map for large pull requests so that follow-up reviews of a pull request with up to about 700 files review only the files changed since the last review instead of every file."}

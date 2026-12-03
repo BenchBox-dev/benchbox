@@ -707,6 +707,15 @@ Global test configuration including:
 4. **Handle resources**: Ensure proper cleanup of temporary files and connections
 5. **Performance awareness**: Use performance markers for resource-intensive tests
 
+### Assertion Usefulness Rule
+
+`scripts/check_added_test_usefulness.py` (CI `lint` job step, `make ci-lint`, and `make pr-preflight` when `tests/` changed) checks only the test functions and methods a PR adds, in any tier, and blocks two shapes (rules in `tests/usefulness_policy.py`, cases in `tests/unit/test_usefulness_rule.py`). A test counts as added when its qualified name, including methods inherited from base classes and mixins, is absent from the same module at the merge base; a new file adds all its tests and a renamed file is compared with its old path.
+
+- **S1, assertion-free**: no `assert`, `pytest.raises/warns/fail/deprecated_call`, `raise AssertionError`, or call whose name contains `assert` or starts with `check`, `verify`, `validate`, `ensure`, `expect` or `require`. Same-module functions, `self.` methods and functions imported from `tests.*` are followed up to four calls deep.
+- **S2, tautology**: `assert True` or another non-empty literal, `X or <truthy constant>`, identical call-free operands under `==`, `is`, `>=`, `<=`, `len(x) >= 0`, `isinstance(C(...), C)`, `C(...) is not None`, and a test whose only assertions are `x is not None`, `isinstance(x, C)` or bare `x` for an `x = C(...)` that is its only binding of `x`. Identical operands that contain calls (determinism and caching checks) are not flagged.
+
+Fix the test by asserting the outcome. Tests that already exist are not checked, so there is no allowlist. Run it locally with `BASE_REF=origin/develop uv run -- python scripts/check_added_test_usefulness.py`.
+
 ### Faking External Effects and the Network Guard
 
 Fake external effects at a boundary the code under test owns: an injectable

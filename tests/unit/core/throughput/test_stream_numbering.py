@@ -269,7 +269,7 @@ def test_tpch_power_uses_platform_refresh_connection_factory_only_for_final_meas
     from benchbox.core.tpch import power_test as power_test_module, refresh
 
     update_set = SimpleNamespace(set_id=1)
-    monkeypatch.setattr(refresh, "generate_refresh_update_sets", lambda *_args: {1: update_set})
+    monkeypatch.setattr(refresh, "generate_refresh_update_sets", lambda *_args, **_options: {1: update_set})
     monkeypatch.setattr(refresh, "require_refresh_support", lambda _adapter: None)
     calls = []
 

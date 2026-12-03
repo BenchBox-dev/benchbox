@@ -334,7 +334,7 @@ class BenchmarkOrchestrator:
     def _build_platform_adapter(
         self, database_config, execution_mode, output_root, opts, platform_cfg, benchmark, phases, config
     ):
-        if database_config is None or not (phases.load or phases.execute):
+        if database_config is None or not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             self.console.print("[cyan]Using DataFrame execution mode[/cyan]")

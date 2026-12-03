@@ -27,6 +27,7 @@ from benchbox.core.power_harnesses import (
 )
 from benchbox.core.results.builder import benchmark_family, normalize_benchmark_id
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, QUERY_RUN_TYPE_WARMUP
+from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.throughput.containment import await_quiescence, check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
@@ -43,6 +44,7 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import SQLTranslationError, UnknownSqlDialectError, expand_multi_statement_queries
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.run_deadline import (
@@ -631,6 +633,7 @@ class TestDriversMixin:
                     "test_type": "maintenance",
                     "operation_type": operation.operation_type,
                     "table_name": operation.table_name,
+                    "row_count_validation": maintenance_row_count_validation(operation.rows_affected),
                 }
                 if not operation.success:
                     platform_result["error"] = operation.error or "Unknown error"
@@ -717,6 +720,7 @@ class TestDriversMixin:
                 output_dir=Path(output_dir) if isinstance(output_dir, str) else output_dir,
                 verbose=verbose,
                 first_set=first_set,
+                backend=resolve_bound_backend(benchmark, run_config),
             )
 
             result = maintenance_test.run_maintenance_test(
@@ -749,6 +753,7 @@ class TestDriversMixin:
                         "status": TIMED_OUT_QUERY_STATUS if op.timed_out else ("SUCCESS" if op.success else "FAILED"),
                         "rows_returned": op.rows_affected,
                         "test_type": "maintenance",
+                        "row_count_validation": maintenance_row_count_validation(op.rows_affected),
                         **({} if op.success else {"error": getattr(op, "error", None) or "Unknown error"}),
                     }
                 )

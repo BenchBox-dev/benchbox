@@ -31463,19 +31463,6 @@
       "removal": "Remove when the executable-payload adapter can resolve the bundled binary path statically."
     },
     {
-      "path": "benchbox/core/tpch/streams.py",
-      "symbol": "TPCHStreams._generate_stream_queries_qgen",
-      "text": "unresolved executable source: str(qgen_exe)",
-      "payload": "sha256:b5d8dcf930f26fe39448d8a43f321620e011f54372256f44906a9d11deabdd63",
-      "finding_kind": "payload-error",
-      "kind": "fixture",
-      "consumer": "benchbox/core/tpch/streams.py",
-      "necessity": "The platform-selected qgen path is resolved at runtime. This exact module-AST fixture is for the modulo-indexed invocation; the code is constrained by a reviewed argv entry and a bundled-binary integration test.",
-      "alternative": "Use a statically resolved executable path; that would stop this code from using the platform-specific qgen binary returned by the compiler.",
-      "owner": "BenchBox maintainers",
-      "removal": "Remove when the immutable-base scanner recognizes the modulo-indexed qgen argv entry."
-    },
-    {
       "path": "tests/unit/core/test_registry_lazy_load.py",
       "symbol": "_run",
       "text": "unresolved executable source: code",
@@ -31713,7 +31700,7 @@
       "path": "tests/unit/test_import_isolation.py",
       "symbol": "_run_entrypoint",
       "text": "unresolved executable source: code",
-      "payload": "sha256:59a6c5809f1ecab2f3278bf5b068e90cbb1b2b9a92bdabbca0e348797b5df218",
+      "payload": "sha256:0c45833ed093110ba6a2d6add8f3e8e7d76e244b3563748534b6215ebb36c930",
       "finding_kind": "payload-error",
       "kind": "fixture",
       "consumer": "tests/unit/test_import_isolation.py",

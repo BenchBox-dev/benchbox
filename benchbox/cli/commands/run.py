@@ -97,7 +97,7 @@ from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
-from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec, require_official_datagen_backend
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
@@ -608,7 +608,7 @@ def _validate_non_interactive(s: types.SimpleNamespace) -> None:
     phase_list = [p.strip() for p in s.phases.split(",") if p.strip()]
     is_data_only = phase_list == ["generate"] or (
         "generate" in phase_list
-        and not set(phase_list) & {"load", "statistics", "warmup", "power", "throughput", "maintenance"}
+        and not set(phase_list) & {"qualify", "load", "statistics", "warmup", "power", "throughput", "maintenance"}
     )
 
     missing_args = []
@@ -940,9 +940,16 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         return
     plan: ResolvedRunPlan = s.resolved_run_plan
     benchmark = normalize_benchmark_name(plan.benchmark) if plan.benchmark else None
-    if not (plan.platform_key and plan.benchmark):
-        return
+    resolved_backend = getattr(s, "resolved_datagen_backend", None)
+    datagen_backend = resolved_backend.backend if resolved_backend is not None else getattr(s, "datagen_backend", None)
     if not {"warmup", "power", "standard", "throughput", "maintenance"} & set(plan.phases):
+        try:
+            require_official_datagen_backend(benchmark, datagen_backend)
+        except ValueError as exc:
+            fatal(f"❌ {exc}")
+            s.ctx.exit(1)
+        return
+    if not (plan.platform_key and plan.benchmark):
         return
     try:
         require_full_spec(
@@ -953,6 +960,7 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
             streams=plan.concurrency,
             query_subset=plan.queries,
             refresh_functions=refresh_functions_enabled({"benchmark_options": s.parsed_benchmark_options or {}}),
+            datagen_backend=datagen_backend,
         )
     except ValueError as exc:
         fatal(f"❌ {exc}")
@@ -1781,7 +1789,10 @@ def _data_or_load_handle_result(
     "--phases",
     type=str,
     default="power",
-    help=f"Phases: {','.join(VALID_PHASES)}",
+    help=(
+        f"Phases: {','.join(VALID_PHASES)}. Official TPC-H and TPC-DS runs always run qualify; "
+        "add it elsewhere to check a separate scale factor 1 database against the specification answers"
+    ),
 )
 @click.option(
     "--queries",

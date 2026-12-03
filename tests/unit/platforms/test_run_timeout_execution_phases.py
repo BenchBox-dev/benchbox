@@ -705,14 +705,18 @@ class _ClockedStreamDriver(_StreamDriver):
 
 
 class TestDataFrameThroughputStopsAtTheDeadline:
-    def test_a_dataframe_throughput_run_stops_at_the_deadline_with_the_in_flight_query_marked(self) -> None:
+    def test_a_dataframe_throughput_run_stops_at_the_deadline_with_the_in_flight_query_marked(
+        self, monkeypatch, clock
+    ) -> None:
         gate = threading.Event()
         calls: list[Any] = []
         lock = threading.Lock()
+        running = threading.Semaphore(0)
 
         def execute_query(snapshot: Any, query: Any) -> dict[str, Any]:
             with lock:
                 calls.append(query)
+            running.release()
             gate.wait(timeout=30)
             return {"query_id": "Q1", "status": "SUCCESS", "rows_returned": 1, "execution_time_seconds": 0.0}
 
@@ -723,6 +727,14 @@ class TestDataFrameThroughputStopsAtTheDeadline:
         )
         deadline = RunDeadline(1)
         deadline.enter_phase("execute")
+
+        def deadline_after_both_streams_run(futures: Any, timeout: float | None = None) -> Any:
+            for _ in range(2):
+                assert running.acquire(timeout=30)
+            clock.now += 2
+            raise concurrent.futures.TimeoutError()
+
+        monkeypatch.setattr(throughput_runner, "wait_for_completed", deadline_after_both_streams_run)
 
         try:
             with active_run_deadline(deadline):

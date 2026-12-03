@@ -19,11 +19,20 @@ from benchbox.core.results.query_execution import (
     STREAM_CHECKS_BENCHMARKS,
     STREAM_CHECKS_REFERENCE_FIELDS,
 )
+from benchbox.core.results.query_status import (
+    EXPECTED_STATEMENT_COUNTS,
+    MAX_RUN_LEAD_SECONDS,
+    QUALIFICATION_ERROR_STATUS as ERROR,
+    QUALIFICATION_FAILED_STATUS as FAILED,
+    QUALIFICATION_PASSED_STATUS as PASSED,
+    RECEIPT_KEYS,
+)
 from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
@@ -196,6 +205,42 @@ def _row_count_validation_schema() -> dict[str, Any]:
     return schema
 
 
+def _qualification_schema() -> dict[str, Any]:
+    statement = _object(
+        ("statement", "verdict"),
+        {"statement": _NON_EMPTY_STRING, "verdict": _NON_EMPTY_STRING},
+    )
+    return _object(
+        tuple(sorted(RECEIPT_KEYS)),
+        {
+            "benchmark": {"enum": sorted(EXPECTED_STATEMENT_COUNTS)},
+            "status": {"enum": [PASSED, FAILED, ERROR]},
+            "specification": _object((), {}),
+            "parameters": _object((), {}),
+            "answers": _object((), {}),
+            "templates": _object((), {}),
+            "generator": _object((), {}),
+            "totals": _object((), {}),
+            "expected_statements": {"type": "array", "items": _NON_EMPTY_STRING},
+            "statements": {"type": "array", "items": statement},
+            "started_at": _NON_EMPTY_STRING,
+            "ended_at": _NON_EMPTY_STRING,
+            "database": _object(("name", "scale_factor"), {"name": _NON_EMPTY_STRING, "scale_factor": {"const": 1}}),
+            "identity": _object(("platform",), {"platform": _NON_EMPTY_STRING}),
+            "run": _object(
+                ("id", "timestamp", "load_started_at", "lead_seconds"),
+                {
+                    "id": _NON_EMPTY_STRING,
+                    "timestamp": _NON_EMPTY_STRING,
+                    "load_started_at": _NON_EMPTY_STRING,
+                    "lead_seconds": {"type": "number", "minimum": 0, "maximum": MAX_RUN_LEAD_SECONDS},
+                },
+            ),
+        },
+        closed=True,
+    )
+
+
 def _validation_schema() -> dict[str, Any]:
     sha256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
     reference = _object(
@@ -223,7 +268,10 @@ def _validation_schema() -> dict[str, Any]:
         },
         closed=True,
     )
-    return _object(("stream_checks",), {"stream_checks": stream_checks}, closed=True)
+    return {
+        **_object((), {"stream_checks": stream_checks, "qualification": _qualification_schema()}, closed=True),
+        "minProperties": 1,
+    }
 
 
 def _query_schema() -> dict[str, Any]:
@@ -362,6 +410,14 @@ def _version_gates() -> list[dict[str, Any]]:
                     },
                     **_forbid_keys(("validation",)),
                 },
+            }
+        )
+    without_qualification = _versions_where(lambda v: not supports_qualification_receipt(v))
+    if without_qualification:
+        gates.append(
+            {
+                "if": _version_in(without_qualification),
+                "then": _forbid_keys(("qualification",), under="validation"),
             }
         )
     without_timeout_marker = _versions_where(lambda v: not supports_run_timeout_marker(v))

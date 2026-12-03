@@ -41,7 +41,9 @@ def engine_versions() -> dict[str, str]:
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
 
 
-def load_engine(work_dir: Path, platform: str, benchmark: str, scale_factor: float) -> Path:
+def load_engine(
+    work_dir: Path, platform: str, benchmark: str, scale_factor: float, extra_args: tuple[str, ...] = ()
+) -> Path:
     root = work_dir / platform
     if next(iter((root / "databases").glob("*/*")), None) is not None and next(
         iter((root / "datagen").glob(f"*/{MANIFEST_NAME}")), None
@@ -65,6 +67,7 @@ def load_engine(work_dir: Path, platform: str, benchmark: str, scale_factor: flo
         "--phases",
         "generate,load",
         "--non-interactive",
+        *extra_args,
     ]
     print(f"Running: {' '.join(command[3:])} (output {root})", file=sys.stderr, flush=True)
     proc = subprocess.run(
@@ -131,38 +134,75 @@ def generator_identity(benchmark: str, data_generator: str, query_generator: str
     }
 
 
+NATIVE_STAMP_KEYS = (
+    "data_generation_version",
+    "base_constants_hash",
+    "benchmark_datagen_version",
+    "generator_backend",
+    "generator_backend_version",
+)
+LEGACY_STAMP_KEYS = ("generator_version", "data_generation_version", "generator_binary_sha256", "base_constants_hash")
+
+
 def generator_stamp(datagen: Path) -> dict[str, Any]:
     manifest = json.loads((datagen / MANIFEST_NAME).read_text(encoding="utf-8"))
-    return {
-        key: manifest[key]
-        for key in ("generator_version", "data_generation_version", "generator_binary_sha256", "base_constants_hash")
-        if key in manifest
-    }
+    keys = NATIVE_STAMP_KEYS if manifest.get("generator_backend") else LEGACY_STAMP_KEYS
+    return {key: manifest[key] for key in keys if key in manifest}
 
 
-def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQuery], Callable[[], None]]:
+FetchRows = Callable[[str], list[tuple[Any, ...]]]
+
+
+def _open_engines(
+    root_by_engine: Mapping[str, Path], *, materialize: bool
+) -> tuple[dict[str, Callable[[str], Any]], Callable[[], None]]:
     import duckdb
-    from datafusion import SessionContext
+    from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext
 
-    counters: dict[str, CountQuery] = {}
+    runners: dict[str, Callable[[str], Any]] = {}
     closers: list[Callable[[], None]] = []
     if "duckdb" in root_by_engine:
         database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
-        connection = duckdb.connect(str(database), read_only=True)
-        counters["duckdb"] = lambda sql: len(connection.execute(sql).fetchall())
+        connection = duckdb.connect(
+            str(database),
+            read_only=True,
+            config={
+                "memory_limit": "3GiB",
+                "threads": 2,
+                "temp_directory": str(database.with_suffix(".spill")),
+            },
+        )
+        runners["duckdb"] = (
+            (lambda sql: connection.execute(sql).fetchall())
+            if materialize
+            else (lambda sql: len(connection.execute(sql).fetchall()))
+        )
         closers.append(connection.close)
     if "datafusion" in root_by_engine:
         directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
-        context = SessionContext()
+        runtime = RuntimeEnvBuilder().with_fair_spill_pool(4 * 1024**3).with_temp_file_path(directory.parent)
+        context = SessionContext(SessionConfig().with_target_partitions(2), runtime)
         for parquet_file in sorted(directory.glob("*.parquet")):
             context.register_parquet(parquet_file.stem, str(parquet_file))
-        counters["datafusion"] = lambda sql: sum(batch.num_rows for batch in context.sql(sql).collect())
+        runners["datafusion"] = (
+            (lambda sql: [tuple(row.values()) for batch in context.sql(sql).collect() for row in batch.to_pylist()])
+            if materialize
+            else (lambda sql: sum(batch.num_rows for batch in context.sql(sql).collect()))
+        )
 
     def close_all() -> None:
         for close in closers:
             close()
 
-    return counters, close_all
+    return runners, close_all
+
+
+def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQuery], Callable[[], None]]:
+    return _open_engines(root_by_engine, materialize=False)
+
+
+def open_fetchers(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, FetchRows], Callable[[], None]]:
+    return _open_engines(root_by_engine, materialize=True)
 
 
 def count_cache_key(engine: str, data_sha256: str, sql: str, label: str, query_id: str) -> str:

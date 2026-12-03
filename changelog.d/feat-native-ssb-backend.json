@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`--datagen-backend native` generates Star Schema Benchmark data with the benchbox-datagen library. Table row counts follow the SSB specification (`part` is 200,000 x floor(1 + log2 SF) from scale factor 1, `date` has 2,556 rows), the manifest records `generator_backend` and the library version, and native SSB data carries its own row-count references, checked for exact DuckDB and DataFusion agreement across all 13 queries at scale factors 0.01, 0.1, 1 and 10. Native SSB data differs from the legacy generator's, so cached data and references are kept separate per backend; legacy output and the default backend are unchanged.",
+      "benchmarks": ["ssb"]
+    }
+  ]
+}

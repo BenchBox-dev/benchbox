@@ -256,6 +256,7 @@ jobs:
       tuning-paths-changed: ${{ steps.path-flags.outputs.tuning-paths-changed }}
       generator-volume-needed: ${{ steps.path-flags.outputs.generator-volume-needed }}
       native-datagen-parity-needed: ${{ steps.path-flags.outputs.native-datagen-parity-needed }}
+      native-datagen-pin-changed: ${{ steps.path-flags.outputs.native-datagen-pin-changed }}
       sql-evidence-paths-changed: ${{ steps.path-flags.outputs.sql-evidence-paths-changed }}
       snowflake-connector5-needed: ${{ steps.path-flags.outputs.snowflake-connector5-needed }}
       windows-leg-needed: ${{ steps.windows-select.outputs.windows-leg-needed }}
@@ -435,8 +436,16 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(tpch|tpcds)/|benchbox/core/validation/|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_datagen_backend\.py|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_(backend_plugin|parity_scales)\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
+          native_datagen_pin=false
+          if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
+            datagen_pin() { git show "$1:$2" 2>/dev/null | grep -E -A2 '^name = "benchbox-datagen"|"benchbox-datagen[=<>~ !]' || true; }
+            for pin_file in pyproject.toml uv.lock; do
+              if [ "$(datagen_pin "$EVENT_BASE_SHA" "$pin_file")" != "$(datagen_pin HEAD "$pin_file")" ]; then native_datagen_pin=true; fi
+            done
+          fi
+          echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
         id: units
@@ -947,6 +956,13 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
+      - name: Check added tests for assertion-free and tautological bodies
+        id: guard-added-test-usefulness
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/check_added_test_usefulness.py
+
       - name: Complexity policy and report
         id: guard-complexity-policy
         continue-on-error: true
@@ -1127,7 +1143,7 @@ jobs:
           ) &
           sampler=$!
           status=0
-          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
+          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl --head-ids fast-junit/head-ids.json -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
           kill "$sampler" 2>/dev/null || true
           total_mib=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
           if [ -s "$RUNNER_TEMP/mem-available-min-kb" ]; then
@@ -1738,9 +1754,71 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev --extra duckdb --extra native-datagen
 
-      - name: Verify native datagen parity against bundled dbgen
+      - name: Verify native datagen parity against the bundled dbgen and dsdgen
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
+
+      - name: Verify native SSB golden hashes, specification row counts and recorded query row counts
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0 -v
+
+      - name: Replay the query corpus and published bundle parameters through the library
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
+
+      - name: Run the derived TPC consumer smoke suites on the native backend
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          -m "not stress and not live_integration and not resource_heavy"
+          tests/integration/test_native_derived_consumers.py
+          tests/integration/test_tpchavoc_duckdb.py
+          tests/integration/test_read_primitives_integration.py
+          tests/integration/test_write_primitives_duckdb.py
+          tests/integration/test_transaction_primitives_duckdb.py
+          tests/integration/test_datavault_duckdb.py
+          tests/integration/test_tpcds_obt_etl.py
+
+      - name: Generate and dry-run ai_primitives without a query generator
+        run: |
+          uv run --no-sync -- benchbox datagen --benchmark ai_primitives --scale 0.01 --output "$RUNNER_TEMP/ai_primitives_data"
+          uv run --no-sync -- benchbox run --platform duckdb --benchmark ai_primitives --scale 0.01 --dry-run "$RUNNER_TEMP/ai_primitives_dry_run"
+
+  native-datagen-pin-parity:
+    name: native-datagen-pin-parity
+    needs: ci-paths
+    if: ${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Free runner disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install dependencies
+        run: uv sync --group dev --extra duckdb --extra native-datagen
+
+      - name: Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.1,1,10'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
 
   generator-volume:
@@ -1965,7 +2043,7 @@ jobs:
 
   core:
     name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'core (text edit)' || 'core' }}
-    needs: [ci-paths, code-lint, code-test, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
+    needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -2056,6 +2134,7 @@ jobs:
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
+            --expect collect-fast-tier-base-ids=${{ needs.ci-paths.outputs.code-tests-needed == 'true' && github.event_name == 'pull_request' }} \
             --expect medium-collect=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
             --expect medium-test=${{ needs.ci-paths.outputs.medium-shards != '[]' }} \
             --expect correctness-gate=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
@@ -2064,6 +2143,7 @@ jobs:
             --expect snowflake-connector5=${{ needs.ci-paths.outputs.snowflake-connector5-needed == 'true' }} \
             --expect generator-volume=${{ needs.ci-paths.outputs.generator-volume-needed == 'true' }} \
             --expect native-datagen-parity=${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }} \
+            --expect native-datagen-pin-parity=${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }} \
             --expect sql-execution-evidence=${{ needs.ci-paths.outputs.sql-evidence-paths-changed == 'true' }} \
             --expect windows-tests=${{ needs.ci-paths.outputs.windows-leg-needed == 'true' }} \
             --expect package-smoke=${{ needs.ci-paths.outputs.packaging-needed == 'true' || needs.ci-paths.outputs.first-command-needed == 'true' }} \
@@ -2094,6 +2174,14 @@ jobs:
           name: fast-junit-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-junit
 
+      - name: Download fast-tier base ids for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: fast-tier-ids
+
       - name: verify-fast-duration
         if: ${{ github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
         timeout-minutes: 2
@@ -2102,6 +2190,8 @@ jobs:
             --baseline tests/fixtures/fast_tier_baseline \
             --ceiling quality/fast-duration-ceiling.json \
             --run-dir fast-junit \
+            --base-manifest fast-tier-ids/base-manifest.json \
+            --head-ids fast-junit/head-ids.json \
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -2359,6 +2449,60 @@ jobs:
           path: ${{ runner.temp }}/collected/collected-ids.txt
           if-no-files-found: error
           retention-days: 1
+
+  collect-fast-tier-base-ids:
+    name: Collect the base tree markers at the first parent
+    needs: ci-paths
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request merge commit with its first parent
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Collect the base tree markers once in a clean worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fast-tier-base"
+          base_tree="$RUNNER_TEMP/fast-tier-base-tree"
+          git worktree add --detach "$base_tree" HEAD^1
+          cd "$base_tree"
+          uv sync --group dev
+          uv run -- python -m pytest --collect-only -q -p no:warnings -p no:cacheprovider -n 0 --assert=plain \
+            -p tests.utilities.marker_manifest \
+            --marker-manifest="$RUNNER_TEMP/fast-tier-base/base-manifest.json" tests/ > /dev/null
+          wc -c "$RUNNER_TEMP/fast-tier-base/base-manifest.json"
+
+      - name: Upload the base marker manifest
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/fast-tier-base/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
 
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline

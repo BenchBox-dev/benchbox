@@ -35,6 +35,7 @@ from benchbox.core.results.schema_policy import (
     TPCDI_METRIC_KEYS,
     is_loader_supported_result_schema,
     result_schema_version_value,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_stream_checks,
@@ -164,6 +165,9 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
+        if not supports_qualification_receipt(version):
+            raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
     if not supports_stream_checks(version):
         if "validation" in data:
             raise ValueError(f"validation requires schema version 2.7 or later, got {version!r}")
@@ -195,7 +199,7 @@ def reconstruct_benchmark_results(
     run_section = data.get("run", {})
     benchmark_section = data.get("benchmark", {})
     if "tpcdi" in benchmark_section and not supports_tpcdi_block(result_schema_version_value(data)):
-        raise ResultLoadError("benchmark.tpcdi requires schema version 2.8 or later")
+        raise ResultLoadError("benchmark.tpcdi requires schema version 2.9 or later")
     platform_section = data.get("platform", {})
     summary_section = data.get("summary", {})
     execution_section = data.get("execution", {})
@@ -223,6 +227,12 @@ def reconstruct_benchmark_results(
         execution_metadata["run_config"] = {
             **execution_metadata.get("run_config", {}),
             "execution_engine": config_section["execution_engine"],
+        }
+    if isinstance(config_section.get("query_generator"), dict) and config_section["query_generator"]:
+        execution_metadata = execution_metadata or {}
+        execution_metadata["run_config"] = {
+            **execution_metadata.get("run_config", {}),
+            "query_generator": config_section["query_generator"],
         }
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
@@ -367,6 +377,9 @@ def _extract_validation_details(execution_section: dict[str, Any], validation: A
     stream_checks = validation.get("stream_checks") if isinstance(validation, dict) else None
     if isinstance(stream_checks, dict):
         details["stream_checks"] = dict(stream_checks)
+    qualification = validation.get("qualification") if isinstance(validation, dict) else None
+    if isinstance(qualification, dict):
+        details["qualification"] = dict(qualification)
     return details or None
 
 

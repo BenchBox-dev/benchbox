@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import psutil
 import pytest
 
 from benchbox.utils.host_lock import EXIT_ADMISSION
@@ -379,10 +380,9 @@ def test_a_sigterm_during_the_cleanup_does_not_abort_it_and_keeps_the_status(tmp
 def _stop_pid_alive(tmp_path: Path) -> bool:
     pid = int((tmp_path / "calls.log.stop.pid").read_text(encoding="utf-8"))
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
         return False
-    return True
 
 
 @posix_only

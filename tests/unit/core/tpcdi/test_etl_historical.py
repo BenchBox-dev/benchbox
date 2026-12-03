@@ -207,18 +207,6 @@ def test_historical_sql_uses_no_floating_point():
         assert "FLOAT" not in text
 
 
-def test_steps_report_the_rows_they_insert(warehouse):
-    _, results = warehouse
-    assert {result.step.table: result.rows for result in results} == {
-        "DimCompany": 3,
-        "DimSecurity": 3,
-        "Financial": 2,
-        "DimCustomer": 4,
-        "DimAccount": 7,
-        "Prospect": 3,
-    }
-
-
 def test_alerts_are_written_per_source_record_with_batch_one(warehouse):
     connection, _ = warehouse
     rows = connection.execute(

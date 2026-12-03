@@ -108,9 +108,8 @@ Clock readers that define no specification interval, listed so the grep count re
 |---|---|
 | `tpcds/power_test.py` `TPCDSPowerTest._execute_query` | No caller on the `run` path (unit tests only); `run` uses D1. |
 | `tpcds/qualification/runner.py` `worker`, `supervise`, `main` | Qualification harness elapsed reporting and deadlines. |
-| `tpcds/c_tools.py` `DSQGenBinary._generate_parameter_variations` | `time.time()` seeds a random generator; not a duration. |
 
-Coverage: 88 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 35 file-and-symbol pairs. 75 sites in 29 symbols are covered by the 21 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11; D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 13 sites in 6 symbols are in the table above.
+Coverage: 95 clock call sites (`mono_time()`, `elapsed_seconds()`, `time.time()`, excluding imports and helper definitions) in 41 file-and-symbol pairs. 78 sites in 34 symbols are covered by the 25 rows with a counted call site (H1 to H11, D1 to D6, D8 to D11, I1 to I4; D7 reads no clock; `TPCHThroughputTest._execute_stream` splits across H4 and H5). The other 10 sites in 4 symbols are in the table above. The remaining 7 sites in 3 symbols (`tpcdi/sources/digen.py` `generate`, `tpcdi/etl/staging.py` `run_step`, `tpch/dataframe_refresh.py` `execute_refresh_function`) have no row yet.
 
 ## QphDS@Size
 

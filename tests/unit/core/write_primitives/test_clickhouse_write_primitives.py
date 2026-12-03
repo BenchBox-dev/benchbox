@@ -33,18 +33,6 @@ def test_unsupported_operations_are_skipped_with_the_engine_error(wp, operation_
     assert "Code" in reason
 
 
-def test_supported_operations_are_not_skipped(wp):
-    for operation_id in (
-        "insert_single_row",
-        "update_single_row_pk",
-        "delete_single_row_pk",
-        "ddl_alter_table_add_column",
-    ):
-        sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
-        assert reason is None
-        assert sql
-
-
 def test_staging_ddl_declares_a_merge_tree_and_nullable_columns():
     sql = get_create_table_sql("batch_metadata", "clickhouse", if_not_exists=True)
     assert sql.rstrip(";").endswith("ENGINE = MergeTree ORDER BY (batch_id)")

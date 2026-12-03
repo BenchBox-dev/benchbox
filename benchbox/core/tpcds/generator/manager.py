@@ -10,7 +10,7 @@ from typing import Any
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
@@ -280,7 +280,7 @@ class TPCDSDataGenerator(
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         generation = write_native_tables("tpcds", self.scale_factor, target_dir)
-        self.datagen_backend_version = generation.version
+        self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpcds",

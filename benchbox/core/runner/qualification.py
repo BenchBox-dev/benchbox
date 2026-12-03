@@ -1,0 +1,203 @@
+from __future__ import annotations
+
+import os
+import shutil
+from collections.abc import Callable, Mapping
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from benchbox.core.qualification.execution import Executor, cursor_executor, lookup_executor
+from benchbox.core.qualification.receipt import bind_receipt
+from benchbox.core.results.builder import normalize_benchmark_id
+from benchbox.core.results.execution_variant import strip_dataframe_display_suffix
+from benchbox.core.results.query_status import (
+    QUALIFICATION_SCALE_FACTOR,
+    is_qualification_database_name,
+)
+from benchbox.utils.database_naming import QUALIFICATION_DATABASE_SUFFIX
+from benchbox.utils.scale_factor import format_scale_factor
+
+DATABASE_IDENTITY_KEYS = ("database_path", "database", "schema", "dataset", "database_name")
+DATAFRAME_DIALECT = "ansi"
+QUALIFIED_BENCHMARKS = ("tpch", "tpcds")
+
+
+def qualification_benchmark_id(benchmark_name: str) -> str:
+    benchmark_id = normalize_benchmark_id(benchmark_name)
+    if benchmark_id not in QUALIFIED_BENCHMARKS:
+        raise ValueError(f"The qualify phase is defined for TPC-H and TPC-DS only, not {benchmark_name!r}")
+    return benchmark_id
+
+
+def _suffixed(identity: str) -> str:
+    root, extension = os.path.splitext(identity)
+    return f"{root}{QUALIFICATION_DATABASE_SUFFIX}{extension}"
+
+
+def qualification_platform_config(platform_config: Mapping[str, Any] | None, benchmark_id: str) -> dict[str, Any]:
+    config = dict(platform_config or {})
+    config["benchmark"] = f"{benchmark_id}{QUALIFICATION_DATABASE_SUFFIX}"
+    config["scale_factor"] = QUALIFICATION_SCALE_FACTOR
+    config["force"] = True
+    config["force_recreate"] = False
+    for key in DATABASE_IDENTITY_KEYS:
+        if config.get(key):
+            config[key] = _suffixed(str(config[key]))
+    return config
+
+
+def qualification_benchmark_config(benchmark_config: Any) -> Any:
+    return benchmark_config.model_copy(
+        update={"scale_factor": QUALIFICATION_SCALE_FACTOR, "queries": None, "test_execution_type": "standard"}
+    )
+
+
+def database_identity(adapter: Any) -> str | None:
+    for key in DATABASE_IDENTITY_KEYS:
+        value = getattr(adapter, key, None)
+        if isinstance(value, (str, os.PathLike)) and str(value) and str(value) != ":memory:":
+            return str(value)
+    return None
+
+
+def database_name(identity: str) -> str:
+    return Path(identity).stem
+
+
+def _database_record(identity: str | None, benchmark_id: str) -> dict[str, Any]:
+    name = database_name(identity) if identity else f"{benchmark_id}{QUALIFICATION_DATABASE_SUFFIX}"
+    return {"name": name, "scale_factor": QUALIFICATION_SCALE_FACTOR}
+
+
+def qualification_data_directory(benchmark: Any, benchmark_name: str) -> Path:
+    return Path(benchmark.output_dir).parent / f"{benchmark_name}_{format_scale_factor(QUALIFICATION_SCALE_FACTOR)}"
+
+
+def _qualify(
+    benchmark_id: str, execute: Executor, dialect: str, database: dict[str, Any], identity: dict[str, Any]
+) -> dict[str, Any]:
+    if benchmark_id == "tpch":
+        from benchbox.core.tpch.qualification import qualify_tpch
+
+        return qualify_tpch(execute, dialect, database, identity).to_dict()
+    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
+    from benchbox.core.tpcds.qualification.library import qualify_tpcds
+
+    return qualify_tpcds(execute, _find_tpcds_answers_dir(), dialect, database, identity).to_dict()
+
+
+def qualify_sql(
+    *,
+    benchmark_id: str,
+    adapter: Any,
+    benchmark: Any,
+    main_identity: str | None,
+    connection_config: Mapping[str, Any],
+) -> dict[str, Any]:
+    identity = database_identity(adapter)
+    database = _database_record(identity, benchmark_id)
+    if main_identity is not None and (identity == main_identity or database_name(main_identity) == database["name"]):
+        raise RuntimeError("The qualification database must differ from the run's own database")
+    if not is_qualification_database_name(database["name"]):
+        raise RuntimeError(
+            f"The qualification database {database['name']!r} must be named with the token "
+            f"'<name>{QUALIFICATION_DATABASE_SUFFIX}'"
+        )
+    local_path = adapter.get_database_path(**connection_config)
+    if identity is None and local_path != ":memory:":
+        raise RuntimeError("Cannot identify the isolated qualification database")
+    path = Path(local_path) if local_path and local_path != ":memory:" else None
+    wal = path.with_name(f"{path.name}.wal") if path is not None else None
+    if path is not None and (
+        not is_qualification_database_name(path.stem)
+        or path.is_symlink()
+        or (main_identity is not None and path.resolve() == Path(main_identity).resolve())
+    ):
+        raise RuntimeError("The local qualification database path is not isolated")
+    if wal is not None and (wal.exists() or wal.is_symlink()):
+        raise RuntimeError("The local qualification database write-ahead log already exists")
+    if adapter.check_database_exists(**connection_config):
+        raise RuntimeError(f"Qualification database {database['name']!r} already exists")
+    connection = None
+    try:
+        connection = adapter.open_loaded_database(benchmark, **connection_config)
+        return _qualify(
+            benchmark_id,
+            cursor_executor(connection),
+            adapter.get_target_dialect(),
+            database,
+            {"execution": "sql"},
+        )
+    finally:
+        try:
+            if connection is not None:
+                adapter.close_connection(connection)
+        finally:
+            if path is not None:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
+                if wal is not None:
+                    wal.unlink(missing_ok=True)
+            elif identity is not None and adapter.check_database_exists(**connection_config):
+                adapter.drop_database(**connection_config)
+
+
+def dataframe_runners(benchmark_id: str, context: Any, family: str) -> dict[str, Callable[[], Any]]:
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+
+    if benchmark_id != "tpch":
+        raise ValueError("The qualify phase on a DataFrame platform is defined for TPC-H only")
+    import importlib
+
+    from benchbox.core.tpch.benchmark import TPCHBenchmark
+    from benchbox.core.tpch.qualification import STATEMENTS
+
+    importlib.import_module("benchbox.core.dataframe.benchmark_suite")
+    from benchbox.core.tpch.dataframe_queries import TPCH_DATAFRAME_QUERIES, set_scale_factor_for_benchmark
+
+    set_scale_factor_for_benchmark("tpch", QUALIFICATION_SCALE_FACTOR)
+    sql_source = TPCHBenchmark(scale_factor=QUALIFICATION_SCALE_FACTOR)
+    runners: dict[str, Callable[[], Any]] = {}
+    for statement in STATEMENTS:
+        definition = TPCH_DATAFRAME_QUERIES.get_or_raise(f"Q{statement}")
+        sql = sql_source.get_query(int(statement), scale_factor=QUALIFICATION_SCALE_FACTOR, dialect=DATAFRAME_DIALECT)
+        runners[sql] = lambda definition=definition: materialize_rows(definition.get_impl_for_family(family)(context))
+    return runners
+
+
+def qualify_dataframe(*, benchmark_id: str, adapter: Any, benchmark: Any, data_directory: Path) -> dict[str, Any]:
+    context = adapter.load_benchmark_into_context(benchmark, data_directory, scale_factor=QUALIFICATION_SCALE_FACTOR)
+    try:
+        runners = dataframe_runners(benchmark_id, context, adapter.family)
+        return _qualify(
+            benchmark_id,
+            lookup_executor(runners),
+            DATAFRAME_DIALECT,
+            _database_record(None, benchmark_id),
+            {"execution": "dataframe", "family": adapter.family},
+        )
+    finally:
+        context.clear_tables()
+
+
+def attach_qualification(result: Any, receipt: dict[str, Any], load_started_at: datetime) -> Any:
+    bound = bind_receipt(
+        receipt,
+        run_id=result.execution_id,
+        run_timestamp=result.timestamp,
+        load_started_at=load_started_at,
+        platform=strip_dataframe_display_suffix(result.platform),
+    )
+    result.validation_details = {**(result.validation_details or {}), "qualification": bound}
+    return result
+
+
+def assign_execution_id(result: Any, execution_id: str) -> None:
+    result.execution_id = execution_id
+    receipt = (result.validation_details or {}).get("qualification")
+    if isinstance(receipt, Mapping) and isinstance(receipt.get("run"), Mapping):
+        rebound = {**receipt, "run": {**receipt["run"], "id": execution_id}}
+        result.validation_details = {**result.validation_details, "qualification": rebound}
