@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "In the actual background launch mode (or the replacement delivery channel), prove a multiline or paged readiness note is found and the recipient is notified once only after both tracker and develop prerequisites are true. Show delivery or acknowledgement after the initiating session exits.",
+    "Prove that an absent note stays pending; transport/authentication, stale or malformed response and failed develop reads are separately visible and never count as absent or ready. Prove that reaching the stated cut-off stops the check and reports expiry rather than executing a PR action.",
+    "Record the chosen approach, evidence or limits on the original cause, redacted proof of the scenarios, and the role that acknowledges the handoff. No production PR mutations in the verification."
+  ],
+  "description": "Problem: a two-hour background watcher kept reporting ready_note=0 after the tracker had a READY FOR REFRESH PRS note and develop met both prerequisites. The equivalent read found the note interactively. The watcher hid stderr, so the cause is unknown; the refresh landed elsewhere and the watcher was stopped. A handoff receiver must be able to distinguish waiting from a failed read and know who takes over.\n\nOutcome and prior art: extend the tracker-backed handoff described in docs/agent/handoffs.md. Prefer an existing durable notification or explicit sender-to-receiver acknowledgement if it survives session exit and records readiness and expiry; only retain polling if that cannot meet the same outcome. Compare the actual background MCP launch, bound store, response paging, exit status and environment with the interactive read before attributing a cause. The person responsible for the refresh receives and acknowledges the handoff.\n\nDecision gates: choose the smallest delivery mechanism that can prove delivery after session exit. If reproducing the original miss is impossible, record the limits and prove the replacement against the observed failure modes, without asserting a historical cause. If persistence or credentials require an owner decision, stop before changing them.\n\nGuardrails: use read-only checks of the project-bound tracker and develop, not a polling loop around pr-arm. Treat stale, malformed, paged-incomplete or failed reads as unknown rather than absent or ready. Do not log credentials or arbitrary tracker contents. A notification is not permission to post a stand-in, alter a hold, push, arm, close or merge a PR. Keep the existing hosted review and required checks.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4580",
+    "docs/agent/handoffs.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:benchbox-tracker-closeout:joe@joe-mac-mini.local:239985caaafc9f0965032464",
+      "at": "2026-12-03T15:16:58Z",
+      "client": "benchbox-tracker-closeout",
+      "op": "create",
+      "op_id": "5a17ce6a99c645fa82f1745275653f91",
+      "session_id": "90136a83cac6420596d1584347962a40"
+    }
+  ]
+}

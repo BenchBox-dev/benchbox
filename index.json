@@ -32791,6 +32791,15 @@
       "status": "open",
       "title": "Make benchmarks derived from TPC-H read the source data folder and stop keeping their own copy"
     },
+    "derived-path-readiness-watcher-misses-tracker-note": {
+      "claim": null,
+      "needs": [
+        "theseus-derived-paths-reproduce-review-20261125"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make derived-path readiness handoffs observable and reliable"
+    },
     "derived-power-export-rounding-20261017": {
       "claim": null,
       "needs": [],
