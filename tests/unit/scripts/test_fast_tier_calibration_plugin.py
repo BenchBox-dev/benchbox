@@ -98,3 +98,51 @@ def test_plugin_writes_collected_and_deselected_ids_once(tmp_path: Path, workers
     assert payload["collected"] == ["test_sample.py::test_a", "test_sample.py::test_d[1]", "test_sample.py::test_d[2]"]
     assert payload["deselected"] == ["test_sample.py::test_b", "test_sample.py::test_c"]
     assert not list(head_ids.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_plugin_writes_phases_with_test_phases_and_non_function_fixtures(tmp_path: Path, workers: int) -> None:
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "test_sample.py").write_text(
+        "import pytest\n\n"
+        "@pytest.fixture(scope='module')\ndef shared():\n    return 1\n\n"
+        "@pytest.fixture\ndef local():\n    return 2\n\n"
+        "def test_a(shared, local):\n    pass\n\n"
+        "def test_b(shared):\n    pass\n",
+        encoding="utf-8",
+    )
+    phases = tmp_path / "out" / "phases.jsonl"
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(suite),
+        "-p",
+        "scripts.fast_tier_calibration",
+        "--phases",
+        str(phases),
+        "-n",
+        str(workers),
+        "-q",
+        "--rootdir",
+        str(suite),
+        "-c",
+        os.devnull,
+    ]
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+
+    result = subprocess.run(command, cwd=suite, env=env, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = [json.loads(line) for line in phases.read_text(encoding="utf-8").splitlines()]
+    tests = {record["nodeid"]: record for record in records if record["kind"] == "test"}
+    fixtures = [record for record in records if record["kind"] == "fixture"]
+    assert set(tests) == {"test_sample.py::test_a", "test_sample.py::test_b"}
+    assert all(record["setup"] >= 0 and record["call"] >= 0 and record["teardown"] >= 0 for record in tests.values())
+    assert {record["worker"] for record in tests.values()} <= ({"main"} if workers == 0 else {"gw0", "gw1"})
+    assert {record["name"] for record in fixtures} == {"shared"}
+    assert {record["location"] for record in fixtures} == {"test_sample.py:3"}
+    assert {record["scope"] for record in fixtures} == {"module"}
+    assert all(record["test"].startswith("test_sample.py::test_") and record["seconds"] >= 0 for record in fixtures)
+    assert not list(phases.parent.glob("*.tmp"))

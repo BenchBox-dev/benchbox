@@ -1462,3 +1462,97 @@ def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_u
     assert report["marker_credit_refused_unpriced"] == [unbaselined]
     assert report["marker_credit_refused_unpriced_count"] == 1
     assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
+
+
+FIRST_USER = "tests/test_sample.py::TestSample::test_first_user"
+
+
+def write_phases(run: Path, fixtures: list[dict[str, object]]) -> None:
+    lines = [json.dumps({"kind": "header", "schema": 1})]
+    lines += [json.dumps({"kind": "fixture", "scope": "module", "worker": "main", **item}) for item in fixtures]
+    (run / "phases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def fixture_run(
+    tmp_path: Path, fixtures: list[dict[str, object]], first_user_seconds: float
+) -> tuple[Path, dict[str, object]]:
+    baseline_dir = committed_baseline(tmp_path, cases(1000, 0.328))
+    run = write_run(
+        tmp_path,
+        "fixture_run",
+        {**cases(1000, 0.328), "test_first_user": first_user_seconds, "test_second_user": 0.1},
+        best_seconds=0.5,
+    )
+    write_phases(run, fixtures)
+    decision = tmp_path / "decision.json"
+    decision.write_text(json.dumps({"changed_paths": ["tests/test_sample.py"]}), encoding="utf-8")
+    base_ids = {nodeid for nodeid in baseline.read_run_samples(run) if "_user" not in nodeid}
+    base_path, head_path = id_paths(run, base=base_ids)
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run), decision)
+    return run, report
+
+
+def new_fixture(seconds: float, location: str = "tests/test_sample.py:7") -> dict[str, object]:
+    return {"name": "corpus", "location": location, "seconds": seconds, "test": FIRST_USER}
+
+
+def test_new_module_fixture_is_charged_to_the_net_and_not_to_its_first_user(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+
+    assert report["new_fixture_count"] == 1
+    assert report["new_fixture_seconds"] == pytest.approx(2.9)
+    slowest = {item["id"]: item["seconds"] for item in report["slowest_added"]}
+    assert slowest[FIRST_USER] == pytest.approx(0.1)
+    assert report["added_seconds"] == pytest.approx(0.2)
+    assert report["net_added_seconds"] == pytest.approx(0.2)
+    assert report["net_with_new_fixtures_seconds"] == pytest.approx(3.1)
+    assert report["bucket_would_block_count"] == 0
+    assert report["new_fixture_warn_count"] == 1
+    assert report["new_fixture_would_block_count"] == 0
+    assert report["verdict"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("seconds", "blocking", "warning"), [(3.5, 1, 0), (3.0, 0, 1), (1.5, 0, 1), (1.0, 0, 0), (0.4, 0, 0)]
+)
+def test_new_fixture_setup_buckets_are_report_only(tmp_path: Path, seconds: float, blocking: int, warning: int) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(seconds)], first_user_seconds=seconds + 0.1)
+
+    assert report["new_fixture_would_block_count"] == blocking
+    assert report["new_fixture_warn_count"] == warning
+    assert report["new_fixture_would_block"] is bool(blocking)
+    assert report["verdict"] == "pass"
+    assert "New non-function fixtures" in baseline.verify_markdown(report)
+
+
+def test_fixtures_in_unchanged_files_are_not_charged_but_leave_the_first_user_bucket(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.9, "tests/other.py:3")], first_user_seconds=3.0)
+
+    assert report["new_fixture_count"] == 0
+    assert report["new_fixture_seconds"] == 0.0
+    assert report["added_seconds"] == pytest.approx(0.2)
+
+
+def test_run_without_phases_keeps_junit_time_and_says_fixtures_were_not_computed(tmp_path: Path) -> None:
+    run, _report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+    (run / "phases.jsonl").unlink()
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run))
+
+    assert report["added_seconds"] == pytest.approx(3.1)
+    assert report["fixture_phases_available"] is False
+    assert "no phases.jsonl" in baseline.verify_markdown(report)
+
+
+def test_unreadable_phases_are_reported_and_do_not_change_the_verdict(tmp_path: Path) -> None:
+    run, _report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+    (run / "phases.jsonl").write_text("not json\n", encoding="utf-8")
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run))
+
+    assert report["verdict"] == "pass"
+    assert "not JSON" in baseline.verify_markdown(report)
