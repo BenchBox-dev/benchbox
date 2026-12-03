@@ -5,7 +5,7 @@
     "If a drift check is added, it is wired into required CI (`code-lint` and `make ci-lint`) in the same PR.",
     "`make complexity-check`, `make docs-reference-inventory-check`, `make ci-lint`, and `make pr-preflight` exit 0."
   ],
-  "context": "2026-12-02 note: Verified on origin/develop (e923bd7973) that `docs/internal/quality-gate-policy.md` calls `quality/complexity/classification-matrix.yaml` historical and non-gating, and zero unit tests reference it. Keep the existing guardrail (metadata refresh, not deletion) unless the owner explicitly decides to retire and delete the file instead.",
+  "context": "2026-12-02 note: Verified on origin/develop (e923bd7973) that `docs/internal/quality-gate-policy.md` calls `quality/complexity/classification-matrix.yaml` historical and non-gating, and zero unit tests reference it. Keep the existing guardrail (metadata refresh, not deletion) unless the owner explicitly decides to retire and delete the file instead.\n\nMetadata refresh is ready without further approval. Only deletion/retirement needs a new owner decision; do not retire the matrix.",
   "description": "## Problem\n`quality/complexity/classification-matrix.yaml` records stale line numbers that no longer locate their target functions (for example, `benchbox/platforms/dataframe/unified_frame.py` entries cite lines beyond the end of the file, and other modules may have drifted similarly). Readers following a rationale or re-review trigger land on the wrong line or past EOF.\n\n## Prior art\n- `docs/internal/quality-gate-policy.md` states that `_project/scripts/check_complexity.py` is the single complexity gate authority and `quality/complexity/classification-matrix.yaml` is historical metadata that gates nothing.\n- Zero unit tests reference `classification-matrix.yaml`; only `docs/internal/quality-gate-policy.md` cites it.\n\n## Change\n- Inspect every entry in `quality/complexity/classification-matrix.yaml` against the current tree.\n- Either refresh every `line` value from current AST definitions or drop the brittle `line` field in favor of the durable `file:function` key already present in each entry.\n- Report every entry whose function no longer exists and remove or re-key it accurately.\n\nNon-goals: re-classifying functions, changing `max_complexity`, or deleting `quality/complexity/classification-matrix.yaml` without an explicit owner decision.\n\n## Decision gates\n- STOP before deleting `quality/complexity/classification-matrix.yaml`: deletion supersedes this item's metadata-refresh scope and requires an explicit owner decision recorded on this item.\n- STOP before changing any existing classification, band, or rationale: this is a metadata refresh, not a re-review.\n- If a new drift check is introduced, wire it into required CI (`code-lint` and `make ci-lint`) in the same PR; do not leave an unwired script.\n\n## Verification rubric\nPass: Zero stale or out-of-bounds `line` values remain (either every `line` resolves to the named function in the current tree or `line` is removed cleanly); missing-function entries are explicitly enumerated in the PR summary; every retained entry preserves its prior classification and rationale; `make complexity-check`, `make docs-reference-inventory-check`, `make ci-lint`, and `make pr-preflight` exit 0.\nFail: Any altered classification/rationale, unverified line numbers remaining, silent deletion of the matrix without owner approval, or an unwired drift check.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. Follow commit identity, no-attribution, comment-policy, and heavy-work lock rules. Stage only authorized paths; never `git add -A`.",
   "links": [
     "quality/complexity/classification-matrix.yaml"
@@ -34,6 +34,14 @@
       "op": "update",
       "op_id": "a101000000000000000000000000000e",
       "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:79219e228c2568d2f0372d34",
+      "at": "2026-12-03T13:48:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9da7506c96b448cc83bad00e7aabe4e1",
+      "session_id": "2b3471c44ebb41e79c42fd0f9ef0ee8c"
     }
   ]
 }
