@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 
 from benchbox.core.run_service import execute_run, validate_stream_count
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpc_spec import (
+    OFFICIAL_POWER_OPTIONS,
+    SEED_SOURCE_LOAD_END_TIME,
     TPCH_MIN_STREAMS,
+    apply_load_end_seed,
     full_spec_violations,
+    load_end_seed,
     min_streams_for_scale,
     refresh_functions_enabled,
     require_full_spec,
@@ -20,7 +26,7 @@ TPCDS_PHASES = ("load", "power", "throughput", "maintenance")
 
 def _tpch(**overrides):
     kwargs = {
-        "seed": 42,
+        "seed": None,
         "phases": TPCH_PHASES,
         "streams": 5,
         "query_subset": None,
@@ -31,7 +37,7 @@ def _tpch(**overrides):
 
 
 def _tpcds(**overrides):
-    kwargs = {"seed": 42, "phases": TPCDS_PHASES, "streams": 4, "query_subset": None}
+    kwargs = {"seed": None, "phases": TPCDS_PHASES, "streams": 4, "query_subset": None}
     kwargs.update(overrides)
     return full_spec_violations("tpcds", 100.0, **kwargs)
 
@@ -70,8 +76,10 @@ class TestFullSpecViolations:
         assert full_spec_violations("ssb", 1.0, seed=None, phases=(), streams=None, query_subset=["Q1"]) == []
 
     @pytest.mark.parametrize("builder", [_tpch, _tpcds])
-    def test_missing_seed_refused(self, builder):
-        assert any("seed" in item for item in builder(seed=None))
+    def test_a_user_seed_is_refused_because_the_seed_comes_from_the_load_end_time(self, builder):
+        violations = [item for item in builder(seed=42) if "--seed" in item]
+        assert len(violations) == 1
+        assert "load end time" in violations[0]
 
     @pytest.mark.parametrize("builder", [_tpch, _tpcds])
     def test_query_subset_refused(self, builder):
@@ -82,6 +90,14 @@ class TestFullSpecViolations:
 
     def test_tpch_missing_power_phase_refused(self):
         assert any("power" in item for item in _tpch(phases=("load", "throughput")))
+
+    def test_tpch_maintenance_phase_refused(self):
+        violations = _tpch(phases=(*TPCH_PHASES, "maintenance"))
+
+        assert any("no separate maintenance phase" in item for item in violations)
+
+    def test_tpch_without_maintenance_has_no_maintenance_violation(self):
+        assert not any("maintenance" in item for item in _tpch())
 
     def test_tpcds_missing_maintenance_phase_refused(self):
         assert any("maintenance" in item for item in _tpcds(phases=("load", "power", "throughput")))
@@ -116,7 +132,7 @@ class TestFullSpecViolations:
             require_full_spec(
                 "tpch",
                 100.0,
-                seed=None,
+                seed=7,
                 phases=("power",),
                 streams=2,
                 query_subset=["1"],
@@ -149,7 +165,7 @@ class TestExecuteRunGate:
             "scale_factor": 100.0,
             "concurrency": 5,
             "official": True,
-            "options": {"seed": 1, "benchmark_options": {"tpch_refresh_functions": True}},
+            "options": {"benchmark_options": {"tpch_refresh_functions": True}},
         }
         kwargs.update(overrides)
         return BenchmarkConfig(**kwargs)
@@ -175,16 +191,18 @@ class TestExecuteRunGate:
         with pytest.raises(ValueError, match="query subsets"):
             self._run(self._config(queries=["1"]), ["load", "power", "throughput"])
 
-    def test_official_missing_seed_refused(self):
-        with pytest.raises(ValueError, match="seed"):
-            self._run(self._config(options={}), ["load", "power", "throughput"])
+    def test_official_user_seed_refused(self):
+        with pytest.raises(ValueError, match="--seed cannot be used"):
+            self._run(
+                self._config(options={"seed": 1, "benchmark_options": {"tpch_refresh_functions": True}}),
+                ["load", "power", "throughput"],
+            )
 
     def test_official_native_datagen_backend_refused(self):
         with pytest.raises(ValueError, match="--datagen-backend legacy"):
             self._run(
                 self._config(
                     options={
-                        "seed": 1,
                         "datagen_backend": "native",
                         "benchmark_options": {"tpch_refresh_functions": True},
                     }
@@ -195,3 +213,64 @@ class TestExecuteRunGate:
     def test_official_native_datagen_backend_refused_on_generate_phase(self):
         with pytest.raises(ValueError, match="--datagen-backend legacy"):
             self._run(self._config(options={"datagen_backend": "native"}), ["generate"])
+
+    def _lifecycle_options(self, monkeypatch, config, phases):
+        captured: dict = {}
+
+        def lifecycle(**kwargs):
+            captured.update(kwargs["benchmark_config"].options or {})
+            return object()
+
+        monkeypatch.setattr("benchbox.core.run_service.ensure_run_output_space", lambda *_a, **_k: None)
+        monkeypatch.setattr("benchbox.core.run_service.apply_driver_metadata", lambda *_a, **_k: None)
+        monkeypatch.setattr("benchbox.core.run_service.run_benchmark_lifecycle", lifecycle)
+        self._run(config, phases)
+        return captured
+
+    def test_an_official_run_runs_the_power_test_once_without_a_warm_up(self, monkeypatch):
+        options = self._lifecycle_options(monkeypatch, self._config(), ["load", "power", "throughput"])
+        assert {key: options[key] for key in OFFICIAL_POWER_OPTIONS} == OFFICIAL_POWER_OPTIONS
+
+    def test_a_non_official_run_keeps_its_warm_up_and_iteration_defaults(self, monkeypatch):
+        options = self._lifecycle_options(monkeypatch, self._config(official=False), ["load", "power", "throughput"])
+        assert not set(OFFICIAL_POWER_OPTIONS) & set(options)
+
+
+class TestOfficialPowerSettings:
+    @pytest.mark.parametrize(
+        ("power_options", "fragment"),
+        [({"power_iterations": 3}, "--iterations"), ({"power_warmup_iterations": 1}, "no warm-up")],
+    )
+    def test_a_conflicting_power_setting_is_refused(self, power_options, fragment):
+        assert any(fragment in violation for violation in _tpch(power_options=power_options))
+        assert any(fragment in violation for violation in _tpcds(power_options=power_options))
+
+    def test_the_official_power_settings_are_accepted(self):
+        assert _tpch(power_options=dict(OFFICIAL_POWER_OPTIONS)) == []
+        assert _tpcds(power_options=dict(OFFICIAL_POWER_OPTIONS)) == []
+
+
+class TestLoadEndSeed:
+    LOAD_END = datetime(2026, 12, 2, 9, 5, 7, 345678)
+
+    def test_tpch_seed_is_mmddhhmmss(self):
+        assert load_end_seed("tpch", self.LOAD_END) == 1202090507
+
+    def test_tpcds_seed_is_mmddhhmmsss_with_tenths(self):
+        assert load_end_seed("tpcds", self.LOAD_END) == 12020905073
+
+    @pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
+    def test_an_official_tpc_run_gets_a_recorded_load_end_seed(self, benchmark_name):
+        options = {"power_iterations": 1}
+        assert apply_load_end_seed(options, benchmark_name, official=True) is True
+        assert isinstance(options["seed"], int)
+        assert options["seed_source"] == SEED_SOURCE_LOAD_END_TIME
+        assert options["power_iterations"] == 1
+
+    @pytest.mark.parametrize(
+        ("benchmark_name", "official"), [("tpch", False), ("tpcds", False), ("ssb", True), (None, True)]
+    )
+    def test_other_runs_keep_their_seed(self, benchmark_name, official):
+        options = {"seed": 42}
+        assert apply_load_end_seed(options, benchmark_name, official=official) is False
+        assert options == {"seed": 42}

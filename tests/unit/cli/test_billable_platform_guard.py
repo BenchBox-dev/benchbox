@@ -273,8 +273,6 @@ class TestRunOfficialAcknowledgement:
                 "power,throughput",
                 "--streams",
                 "2",
-                "--seed",
-                "1",
                 *extra,
             ],
         )

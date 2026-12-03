@@ -127,6 +127,16 @@ Qualification refuses an existing scratch database. After the check it closes an
 the scratch database, or clears the separate DataFrame context, even if qualification failed.
 Server platforms may require additional privileges to create and drop that database.
 
+### Second performance run (schema 2.9)
+
+An official TPC-H run performs two performance runs (power, throughput, power, throughput) and reports the
+run with the lower QphH@Size. Run 2 is stored as `phases.power_test_2` and `phases.throughput_test_2`; its
+query rows carry `run: 2` (Run 1 rows carry no `run`). Run 2 throughput streams use ids S+1 to 2S and reuse
+the query permutation and seed of Run 1 stream n; refresh update sets continue after Run 1's. The writer
+records `summary.tpc_metrics.reported_run` (1 or 2) and takes the power and throughput lanes, Power@Size and
+Throughput@Size from that run. The validator requires `power_test_2` and `throughput_test_2` together, equal
+stream counts, continuing stream ids and refresh sets that follow Run 1.
+
 ### Settling a disputed stream check
 
 A false failure from an invariant or must-return-rows check is possible when a count varies less

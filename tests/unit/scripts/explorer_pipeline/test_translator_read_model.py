@@ -76,22 +76,22 @@ def _design_results_columns() -> list[str]:
     return [line.split()[0] for line in block.splitlines() if line.strip()]
 
 
-def test_default_build_emits_read_model_21_with_translator_columns(tmp_path: Path) -> None:
+def test_default_build_emits_read_model_22_with_translator_columns(tmp_path: Path) -> None:
     db = _build(tmp_path, _corpus(tmp_path))
 
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (21,)
-    assert EXPLORER_READ_MODEL_VERSION == 21
-    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 21
+        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (22,)
+    assert EXPLORER_READ_MODEL_VERSION == 22
+    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 22
     assert EXPLORER_BUILD_CONTRACT["read_model_compatibility"]["minimum_supported"] == 17
     assert _columns(db) == _design_results_columns()
     assert set(TRANSLATOR_COLUMNS) <= set(_columns(db))
 
 
-def test_selecting_21_explicitly_matches_the_default(tmp_path: Path) -> None:
+def test_selecting_22_explicitly_matches_the_default(tmp_path: Path) -> None:
     data = _corpus(tmp_path)
     default = _columns(_build(tmp_path, data))
-    explicit = _columns(_build(tmp_path, data, read_model_version=21))
+    explicit = _columns(_build(tmp_path, data, read_model_version=22))
 
     assert explicit == default
 
@@ -163,8 +163,8 @@ def test_read_model_21_leaves_every_other_column_unchanged(tmp_path: Path) -> No
 
 
 def test_an_unsupported_read_model_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="unsupported read model version 22"):
-        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=22)
+    with pytest.raises(ValueError, match="unsupported read model version 23"):
+        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=23)
 
 
 def test_the_build_command_selects_the_read_model(tmp_path: Path) -> None:

@@ -26,6 +26,7 @@ query_key_order:
 - iter
 - stream
 - run_type
+- run
 - test_type
 - status
 - execution_engine

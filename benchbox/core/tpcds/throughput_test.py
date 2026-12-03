@@ -46,7 +46,7 @@ class TPCDSThroughputTestConfig:
     cancel_on_timeout: bool = False
     query_subset: Optional[list[str]] = None
     queries_per_stream: Optional[int] = None
-    enable_preflight: bool = True
+    official: bool = False
     min_success_rate: float = 0.70
     data_refreshed: bool = False
 
@@ -122,7 +122,7 @@ class TPCDSThroughputTest:
             self.logger.setLevel(logging.INFO)
         self.captured_items: list[tuple[str, str]] = []
 
-        self._pregenerated_queries: Optional[dict[int, list[tuple[Any, Any]]]] = None
+        self._pregenerated_queries: dict[int, list[tuple[Any, str]]] = {}
 
         self._capture_lock = threading.Lock()
 
@@ -169,9 +169,7 @@ class TPCDSThroughputTest:
         except Exception:
             raise
 
-        self._pregenerated_queries = None
-        if config.enable_preflight:
-            self._pregenerated_queries = self._pregenerate_stream_queries(config)
+        self._pregenerated_queries = self._pregenerate_stream_queries(config)
 
         try:
             StreamRunner.execute(self._execute_stream, config, result, self.logger)
@@ -202,48 +200,28 @@ class TPCDSThroughputTest:
 
             return result
 
-    def _preflight_validate_generation(self, config: TPCDSThroughputTestConfig) -> None:
-        failures = []
-
-        if config.verbose:
-            self.logger.info(
-                f"Preflight validation: checking all 99 queries × {config.num_streams} streams "
-                f"= {99 * config.num_streams} total validations"
-            )
-
-        try:
-            available_query_ids = list(range(1, 100))
-
-            for stream_id in throughput_stream_ids(config.num_streams, config.first_stream_id):
-                for position, query_id in enumerate(available_query_ids):
-                    stream_seed = config.base_seed + stream_id * 1000 + position
-                    try:
-                        _ = self.benchmark.get_query(
-                            query_id, seed=stream_seed, scale_factor=config.scale_factor, dialect=self.target_dialect
-                        )
-                    except Exception as e:
-                        failures.append(f"stream {stream_id} q{query_id} pos {position + 1}: {e}")
-        except Exception as e:
-            raise RuntimeError(f"Throughput preflight internal error: {e}") from e
-
-        if failures:
-            msg = (
-                f"TPC-DS ThroughputTest preflight failed for {len(failures)} queries. "
-                f"Examples: {', '.join(failures[:3])}"
-            )
-            raise RuntimeError(msg)
-
     def _pregenerate_stream_queries(self, config: TPCDSThroughputTestConfig) -> dict[int, list[tuple[Any, str]]]:
-        from benchbox.core.tpcds.streams import DSQGenStreamsError, generate_dsqgen_streams
+        from benchbox.core.tpcds.streams import (
+            DSQGenStreamsError,
+            generate_dsqgen_streams,
+            official_query_streams,
+            translate_stream_query_sql,
+        )
         from benchbox.utils.query_generation import resolve_native_query_generator
 
         try:
-            all_streams = generate_dsqgen_streams(
-                num_streams=config.num_streams + config.first_stream_id,
-                scale_factor=config.scale_factor,
-                seed=config.base_seed,
-                native_generator=resolve_native_query_generator(self.benchmark),
-            )
+            native_generator = resolve_native_query_generator(self.benchmark)
+            if config.official:
+                all_streams = official_query_streams(
+                    config.num_streams, config.scale_factor, config.base_seed, native_generator
+                )
+            else:
+                all_streams = generate_dsqgen_streams(
+                    num_streams=config.num_streams + config.first_stream_id,
+                    scale_factor=config.scale_factor,
+                    seed=config.base_seed,
+                    native_generator=native_generator,
+                )
         except (DSQGenStreamsError, ValueError) as e:
             raise RuntimeError(f"TPC-DS ThroughputTest dsqgen -STREAMS generation failed: {e}") from e
 
@@ -258,7 +236,7 @@ class TPCDSThroughputTest:
             entries: list[tuple[Any, str]] = []
             for position, stream_query in enumerate(query_subset):
                 try:
-                    sql_text = self._translate_stream_query_sql(stream_query)
+                    sql_text = translate_stream_query_sql(self.benchmark, stream_query, self.target_dialect)
                     entries.append((stream_query, sql_text))
                 except Exception as e:
                     failures.append(f"stream {stream_id} q{stream_query.query_id} pos {position + 1}: {e}")
@@ -273,91 +251,6 @@ class TPCDSThroughputTest:
             raise RuntimeError(msg)
 
         return stream_queries
-
-    def _translate_stream_query_sql(self, stream_query: Any) -> str:
-        raw_sql = stream_query.sql
-        target = (self.target_dialect or "netezza").lower()
-
-        implementation = getattr(self.benchmark, "_impl", None)
-        translate_fn = getattr(self.benchmark, "translate_query_text", None)
-        if not callable(translate_fn) and implementation is not None:
-            translate_fn = getattr(implementation, "translate_query_text", None)
-        translated = translate_fn(raw_sql, "netezza", target) if callable(translate_fn) else raw_sql
-
-        override_fn = getattr(self.benchmark, "_apply_target_dialect_overrides", None)
-        if not callable(override_fn) and implementation is not None:
-            override_fn = getattr(implementation, "_apply_target_dialect_overrides", None)
-        if callable(override_fn):
-            translated = override_fn(stream_query.query_id, translated, target)
-
-        return translated
-
-    def _resolve_available_query_ids(self) -> list[int]:
-        try:
-            all_queries = self.benchmark.get_queries()
-            ids = [int(k) for k in all_queries if k.isdigit()]
-            return ids if ids else list(range(1, 100))
-        except Exception:
-            return list(range(1, 100))
-
-    def _resolve_query_manager(self):
-        if hasattr(self.benchmark, "query_manager"):
-            return self.benchmark.query_manager
-        if hasattr(self.benchmark, "_impl") and hasattr(self.benchmark._impl, "query_manager"):
-            return self.benchmark._impl.query_manager
-        raise RuntimeError("No query_manager found - ThroughputTest requires a TPCDSBenchmark instance")
-
-    def _build_stream_queries(self, stream_id: int, seed: int, config: TPCDSThroughputTestConfig) -> list:
-        from benchbox.core.tpcds.streams import create_standard_streams
-
-        available_query_ids = self._resolve_available_query_ids()
-        query_manager = self._resolve_query_manager()
-
-        query_range = (min(available_query_ids), max(available_query_ids)) if available_query_ids else (1, 99)
-        stream_manager = create_standard_streams(
-            query_manager=query_manager,
-            num_streams=config.num_streams + config.first_stream_id,
-            query_range=query_range,
-            base_seed=config.base_seed,
-        )
-
-        streams = stream_manager.generate_streams()
-        all_queries = _apply_query_subset(streams.get(stream_id, []), config.query_subset)
-
-        if config.queries_per_stream is not None:
-            subset = all_queries[: min(config.queries_per_stream, len(all_queries))]
-            if config.verbose:
-                self.logger.info(
-                    f"Stream {stream_id} using TPC-DS permutation with {len(subset)} queries "
-                    f"(limited by queries_per_stream={config.queries_per_stream})"
-                )
-            return subset
-        if config.verbose:
-            self.logger.info(
-                f"Stream {stream_id} using TPC-DS permutation with {len(all_queries)} queries (full query set)"
-            )
-        return all_queries
-
-    def _cached_query_text(self, stream_id: int, position: int) -> Optional[str]:
-        if self._pregenerated_queries is None:
-            return None
-        entries = self._pregenerated_queries.get(stream_id)
-        if entries is None or position >= len(entries):
-            return None
-        return entries[position][1]
-
-    def _get_stream_query_text(self, query_id: int, variant, stream_seed: int, scale_factor) -> str:
-        if variant is not None:
-            return self.benchmark.get_query(
-                query_id,
-                seed=stream_seed,
-                scale_factor=scale_factor,
-                variant=variant,
-                dialect=self.target_dialect,
-            )
-        return self.benchmark.get_query(
-            query_id, seed=stream_seed, scale_factor=scale_factor, dialect=self.target_dialect
-        )
 
     def _run_single_stream_query(
         self,
@@ -394,7 +287,6 @@ class TPCDSThroughputTest:
         stream_id: int,
         position: int,
         stream_query,
-        seed: int,
         config: TPCDSThroughputTestConfig,
         stream_result: TPCDSThroughputStreamResult,
     ) -> None:
@@ -415,14 +307,8 @@ class TPCDSThroughputTest:
         }
 
         try:
-            cached_text = self._cached_query_text(stream_id, position)
-            if cached_text is not None:
-                query_text = cached_text
-                generation = QueryGeneration(seed=config.base_seed, streams_index=stream_id)
-            else:
-                stream_seed = seed + stream_id * 1000 + position
-                query_text = self._get_stream_query_text(query_id, variant, stream_seed, config.scale_factor)
-                generation = QueryGeneration(seed=stream_seed)
+            query_text = self._pregenerated_queries[stream_id][position][1]
+            generation = QueryGeneration(seed=config.base_seed, streams_index=stream_id)
             label = f"Stream_{stream_id}_Position_{position + 1}_Query_{query_display_id}"
             try:
                 platform_result, row_count = self._run_single_stream_query(
@@ -531,13 +417,7 @@ class TPCDSThroughputTest:
             stream_result.start_time = mono_time()
             stream_result.start_wall_time = datetime.now().isoformat()
 
-            cached_entries = (
-                self._pregenerated_queries.get(stream_id) if self._pregenerated_queries is not None else None
-            )
-            if cached_entries is not None:
-                query_subset = [stream_query for stream_query, _sql in cached_entries]
-            else:
-                query_subset = self._build_stream_queries(stream_id, seed, config)
+            query_subset = [stream_query for stream_query, _sql in self._pregenerated_queries.get(stream_id, [])]
 
             cancel_event = stream_cancel_event(config, stream_id)
 
@@ -551,7 +431,7 @@ class TPCDSThroughputTest:
                             f"{position}/{len(query_subset)} queries"
                         )
                     break
-                self._execute_single_query(connection, stream_id, position, stream_query, seed, config, stream_result)
+                self._execute_single_query(connection, stream_id, position, stream_query, config, stream_result)
 
             self._finalize_stream_success(stream_id, stream_result, config, cancelled=cancelled)
         except Exception as e:
