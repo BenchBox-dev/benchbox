@@ -205,3 +205,53 @@ stays refused until that authorization exists; see
 [Fix-forward authorization](../agent/merge-authority.md#fix-forward-authorization).
 The revert flow is unchanged. The green-unmerged sweep does not report it.
 See [Merge and trunk governance](merge-queue-governance.md).
+
+## Fork PR sponsorship and GHCR image mirroring
+
+The `develop` branch ruleset requires `release-v2 probe`, and
+`.github/workflows/release-v2-probe.yml` refuses every fork pull request before
+checking whether release inputs changed because fork `GITHUB_TOKEN` credentials
+cannot write commit statuses or dispatch workflows. Fork pull requests that bump
+a pinned container image also lack `packages: write`, so
+`.github/workflows/mirror-ci-images.yml` cannot copy a new digest into
+`ghcr.io/benchbox-dev/`, while `.github/workflows/measurement.yml` and
+`.github/workflows/docker-integration.yml` pull with `packages: read` only.
+
+Never grant `packages: write`, `statuses: write`, or `pull_request_target`
+checkout-and-exec to untrusted fork pull requests, and never use a review
+stand-in to bypass missing tests or `release-v2 probe`. Instead, land vetted
+fork changes through a maintainer-sponsored upstream branch:
+
+1. **Review first.** Audit the fork PR head before sponsoring it. When
+   `maintainerCanModify` is true, push accepted fixes to the fork branch or
+   apply them cleanly on the sponsored branch while preserving contributor
+   attribution (`[COMMIT-IDENTITY-001]`).
+2. **Seed missing GHCR digests (when an image pin changes).**
+   - Check whether the exact multi-arch digest already exists in GHCR:
+     ```bash
+     gh api orgs/BenchBox-dev/packages/container/<service>/versions \
+       --jq '[.[] | {name, tags: .metadata.container.tags}]'
+     ```
+   - If absent, copy the exact immutable multi-arch digest without re-packing
+     manifests (or run `.github/workflows/mirror-ci-images.yml` from an upstream
+     branch):
+     ```bash
+     skopeo copy --all --preserve-digests \
+       docker://<upstream-repo>@sha256:<digest> \
+       docker://ghcr.io/benchbox-dev/<service>:digest-<digest>
+     ```
+   - Verify the mirrored index and its Linux `amd64`/`arm64` manifests resolve
+     under pull-scoped (`packages: read`) access matching `measurement.yml` and
+     `docker-integration.yml`. Keep the immutable `@sha256:` pin rather than
+     chasing moving tags unless a CVE or concrete bug justifies repinning.
+3. **Sponsor on an upstream branch.** Create a linked worktree from the reviewed
+   head (`make worktree-create`, `make agent-write-preflight`), run
+   `make pr-preflight` (or `make cloud-handoff` when local heavy-work host
+   admission refuses), open the PR with `make pr-open`, and confirm all required
+   `develop` checks (including `release-v2 probe`) plus `Docker integration` for
+   container-backed changes pass before arming with `make pr-arm`.
+4. **Keep dependent pins aligned.** When a sibling PR references the same
+   container image (for example `docker/<service>/docker-compose.yml` alongside
+   `.github/workflows/seed-corpus.yml` or `.github/workflows/measurement.yml`),
+   check whether the image-bump PR merged first and align the consumer pin so
+   workflow parity tests stay green.
