@@ -1118,24 +1118,6 @@ def fixture_path(item: dict[str, Any]) -> str:
     return str(item["location"]).rpartition(":")[0]
 
 
-def judged_fixture_seconds(
-    phases: dict[str, Any] | None, touched_paths: list[str] | None, warn_seconds: float
-) -> dict[str, float]:
-    if phases is None or touched_paths is None:
-        return {}
-    touched = set(touched_paths)
-    longest: dict[tuple[str, str], float] = {}
-    for item in phases["fixtures"]:
-        key = (fixture_path(item), item["name"])
-        if key[0] in touched:
-            longest[key] = max(longest.get(key, 0.0), item["seconds"])
-    judged: dict[str, float] = {}
-    for item in phases["fixtures"]:
-        if item["test"] and longest.get((fixture_path(item), item["name"]), 0.0) > warn_seconds:
-            judged[item["test"]] = judged.get(item["test"], 0.0) + item["seconds"]
-    return judged
-
-
 def new_fixture_report(
     phases: dict[str, Any] | None,
     touched_paths: list[str] | None,
@@ -1144,6 +1126,7 @@ def new_fixture_report(
     warn_seconds: float,
 ) -> dict[str, object]:
     new: dict[tuple[str, str], dict[str, Any]] = {}
+    by_test: dict[str, float] = {}
     if phases is not None and touched_paths is not None:
         touched = set(touched_paths)
         for item in phases["fixtures"]:
@@ -1157,6 +1140,8 @@ def new_fixture_report(
             entry["seconds"] += item["seconds"]
             entry["max_seconds"] = max(entry["max_seconds"], item["seconds"])
             entry["runs"] += 1
+            if item["test"]:
+                by_test[item["test"]] = by_test.get(item["test"], 0.0) + item["seconds"]
     entries = sorted(new.values(), key=lambda entry: (-entry["max_seconds"], entry["location"], entry["name"]))
     total = float(sum(entry["seconds"] for entry in entries))
     blocking = [entry for entry in entries if entry["max_seconds"] > block_seconds]
@@ -1169,6 +1154,7 @@ def new_fixture_report(
         "new_fixture_would_block_count": len(blocking),
         "new_fixture_warn_count": len(warning),
         "new_fixtures": entries[:VERIFY_SLOWEST_ADDED_LIMIT],
+        "new_fixture_seconds_by_test": by_test,
         "new_fixture_would_block": bool(blocking),
     }
 
@@ -1182,15 +1168,14 @@ def added_test_report(
     block_seconds: float,
     warn_seconds: float,
     net_budget_seconds: float,
-    fixture_seconds: dict[str, float] | None = None,
+    new_fixture_by_test: dict[str, float] | None = None,
 ) -> dict[str, object]:
     uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids)
     head_ids = head_ids | set(uncollected)
     added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests), set(pr_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
-    fixture_seconds = fixture_seconds or {}
+    new_fixture_by_test = new_fixture_by_test or {}
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
-    own_seconds = {nodeid: max(0.0, added_seconds[nodeid] - fixture_seconds.get(nodeid, 0.0)) for nodeid in added}
     added_total = float(sum(added_seconds.values()))
     removed_total = float(sum(baseline_tests.get(nodeid, 0.0) for nodeid in removed))
     moved_growth = float(
@@ -1202,13 +1187,13 @@ def added_test_report(
     )
     net = added_total - removed_total + moved_growth
     over_bucket = sorted(
-        (nodeid for nodeid in added if own_seconds[nodeid] > block_seconds), key=lambda n: -own_seconds[n]
+        (nodeid for nodeid in added if added_seconds[nodeid] > block_seconds), key=lambda n: -added_seconds[n]
     )
     in_warn_band = sorted(
-        (nodeid for nodeid in added if warn_seconds < own_seconds[nodeid] <= block_seconds),
-        key=lambda n: -own_seconds[n],
+        (nodeid for nodeid in added if warn_seconds < added_seconds[nodeid] <= block_seconds),
+        key=lambda n: -added_seconds[n],
     )
-    slowest = sorted(added, key=lambda nodeid: (-own_seconds[nodeid], nodeid))[:VERIFY_SLOWEST_ADDED_LIMIT]
+    slowest = sorted(added, key=lambda nodeid: (-added_seconds[nodeid], nodeid))[:VERIFY_SLOWEST_ADDED_LIMIT]
     bucket_would_block = bool(over_bucket)
     budget_would_block = net > net_budget_seconds
     return {
@@ -1222,7 +1207,14 @@ def added_test_report(
         "removed_baseline_seconds": removed_total,
         "moved_growth_seconds": moved_growth,
         "net_added_seconds": net,
-        "slowest_added": [{"id": nodeid, "seconds": own_seconds[nodeid]} for nodeid in slowest],
+        "slowest_added": [
+            {
+                "id": nodeid,
+                "seconds": added_seconds[nodeid],
+                "new_fixture_seconds": new_fixture_by_test.get(nodeid, 0.0),
+            }
+            for nodeid in slowest
+        ],
         "added_without_junit_count": len(without_junit),
         "added_without_junit": without_junit[:VERIFY_LISTED_ID_LIMIT],
         "bucket_block_seconds": block_seconds,
@@ -1385,6 +1377,12 @@ def verify_durations(
         and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
         and control_delta > VERIFY_TIGHT_DELTA_SECONDS
     )
+    fixture_report = new_fixture_report(
+        phases,
+        touched_paths,
+        block_seconds=bucket_block_seconds,
+        warn_seconds=bucket_warn_seconds,
+    )
     added_report = added_test_report(
         baseline_tests,
         pr_tests,
@@ -1393,13 +1391,7 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
-        fixture_seconds=judged_fixture_seconds(phases, touched_paths, bucket_warn_seconds),
-    )
-    fixture_report = new_fixture_report(
-        phases,
-        touched_paths,
-        block_seconds=bucket_block_seconds,
-        warn_seconds=bucket_warn_seconds,
+        new_fixture_by_test=fixture_report.pop("new_fixture_seconds_by_test"),
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
@@ -1725,8 +1717,7 @@ def fixtures_markdown(report: dict[str, object]) -> list[str]:
         "#### New non-function fixtures (report only)",
         "",
         "Fixtures defined in files this pull request changed are treated as new. Their setup is already inside the "
-        "net through the junit time of the test that triggered it, and is excluded only from that test's per-test "
-        "bucket time.",
+        "net and the per-test bucket time of the test that triggered it; the figures here are informational.",
         "",
         "| Metric | Value |",
         "| --- | --- |",
@@ -1771,7 +1762,15 @@ def added_markdown(report: dict[str, object]) -> list[str]:
     slowest = report["slowest_added"]
     if slowest:
         lines += ["", "Slowest added tests:", ""]
-        lines += [f"- `{item['id']}` {seconds(item['seconds'])}" for item in slowest]
+        lines += [
+            f"- `{item['id']}` {seconds(item['seconds'])}"
+            + (
+                f" (of which new-fixture setup {seconds(item['new_fixture_seconds'])})"
+                if item.get("new_fixture_seconds")
+                else ""
+            )
+            for item in slowest
+        ]
     if report.get("uncollected_measured_count"):
         lines += [
             "",

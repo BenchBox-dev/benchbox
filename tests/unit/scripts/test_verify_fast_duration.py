@@ -1496,19 +1496,20 @@ def new_fixture(seconds: float, location: str = "tests/test_sample.py:7") -> dic
     return {"name": "corpus", "location": location, "seconds": seconds, "test": FIRST_USER}
 
 
-def test_new_module_fixture_is_judged_on_own_time_but_stays_in_the_net(tmp_path: Path) -> None:
+def test_new_module_fixture_stays_in_the_net_and_the_users_bucket_and_is_listed(tmp_path: Path) -> None:
     _run, report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
 
     assert report["new_fixture_count"] == 1
     assert report["new_fixture_seconds"] == pytest.approx(2.9)
     slowest_added = report["slowest_added"]
     assert isinstance(slowest_added, list)
-    slowest = {item["id"]: item["seconds"] for item in slowest_added}
-    assert slowest[FIRST_USER] == pytest.approx(0.1)
+    slowest = {item["id"]: item for item in slowest_added}
+    assert slowest[FIRST_USER]["seconds"] == pytest.approx(3.0)
+    assert slowest[FIRST_USER]["new_fixture_seconds"] == pytest.approx(2.9)
     assert report["added_seconds"] == pytest.approx(3.1)
     assert report["net_added_seconds"] == pytest.approx(3.1)
     assert report["bucket_would_block_count"] == 0
-    assert report["bucket_warn_count"] == 0
+    assert report["bucket_warn_count"] == 1
     assert report["new_fixture_warn_count"] == 1
     assert report["new_fixture_would_block"] is False
     assert report["verdict"] == "pass"
@@ -1527,47 +1528,46 @@ def test_new_fixture_setup_buckets_are_report_only(tmp_path: Path, seconds: floa
     assert "New non-function fixtures" in baseline.verify_markdown(report)
 
 
-def test_fixture_in_an_unchanged_file_is_not_listed_and_still_counts_in_the_net(tmp_path: Path) -> None:
+BUCKET_KEYS = (
+    "added_seconds",
+    "net_added_seconds",
+    "bucket_would_block_count",
+    "bucket_warn_count",
+    "report_only_would_block",
+    "verdict",
+)
+FIXTURE_CASES = {
+    "split": [{**new_fixture(0.9), "name": f"small{index}"} for index in range(3)],
+    "two_warn": [{**new_fixture(1.5), "name": f"warn{index}"} for index in range(2)],
+    "single_flagged": [new_fixture(2.0)],
+    "unchanged_file": [new_fixture(2.0, "tests/other.py:3")],
+    "nested": [new_fixture(0.3, "tests/test_sample.py:3"), {**new_fixture(0.2), "name": "outer"}],
+}
+
+
+@pytest.mark.parametrize("case", sorted(FIXTURE_CASES))
+def test_phases_never_change_the_bucket_or_net(tmp_path: Path, case: str) -> None:
+    run, with_phases = fixture_run(tmp_path, FIXTURE_CASES[case], first_user_seconds=3.2)
+    (run / "phases.jsonl").unlink()
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+    decision = tmp_path / "decision.json"
+
+    without = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run), decision)
+
+    for key in BUCKET_KEYS:
+        assert with_phases[key] == without[key]
+    slowest_added = with_phases["slowest_added"]
+    assert isinstance(slowest_added, list)
+    assert slowest_added[0]["seconds"] == pytest.approx(3.2)
+    assert with_phases["bucket_would_block_count"] == 1
+
+
+def test_fixture_in_an_unchanged_file_is_not_listed(tmp_path: Path) -> None:
     _run, report = fixture_run(tmp_path, [new_fixture(2.9, "tests/other.py:3")], first_user_seconds=3.0)
 
     assert report["new_fixture_count"] == 0
     assert report["new_fixture_seconds"] == 0.0
-    assert report["added_seconds"] == pytest.approx(3.1)
-    assert report["net_added_seconds"] == pytest.approx(3.1)
-
-
-def test_added_test_is_judged_on_full_time_when_its_fixture_is_from_an_unchanged_file(tmp_path: Path) -> None:
-    _run, report = fixture_run(tmp_path, [new_fixture(2.0, "tests/other.py:3")], first_user_seconds=3.5)
-
-    slowest_added = report["slowest_added"]
-    assert isinstance(slowest_added, list)
-    slowest = {item["id"]: item["seconds"] for item in slowest_added}
-    assert slowest[FIRST_USER] == pytest.approx(3.5)
-    assert report["bucket_would_block_count"] == 1
-    assert report["new_fixture_count"] == 0
-
-
-def test_small_new_fixtures_stay_in_the_triggering_tests_bucket_time(tmp_path: Path) -> None:
-    fixtures = [{**new_fixture(0.9), "name": f"small{index}"} for index in range(3)]
-    _run, report = fixture_run(tmp_path, fixtures, first_user_seconds=3.2)
-
-    slowest_added = report["slowest_added"]
-    assert isinstance(slowest_added, list)
-    slowest = {item["id"]: item["seconds"] for item in slowest_added}
-    assert slowest[FIRST_USER] == pytest.approx(3.2)
-    assert report["bucket_would_block_count"] == 1
-    assert report["new_fixture_warn_count"] == 0
-
-
-def test_flagged_new_fixture_is_subtracted_from_the_triggering_tests_bucket_time(tmp_path: Path) -> None:
-    _run, report = fixture_run(tmp_path, [new_fixture(2.0)], first_user_seconds=3.2)
-
-    slowest_added = report["slowest_added"]
-    assert isinstance(slowest_added, list)
-    slowest = {item["id"]: item["seconds"] for item in slowest_added}
-    assert slowest[FIRST_USER] == pytest.approx(1.2)
-    assert report["bucket_would_block_count"] == 0
-    assert report["new_fixture_warn_count"] == 1
 
 
 def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
