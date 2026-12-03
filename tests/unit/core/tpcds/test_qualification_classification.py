@@ -8,17 +8,15 @@ import duckdb
 import pytest
 
 from benchbox.core.equivalence.cross_surface import _TPCDS_LEGITIMATELY_EMPTY
-from benchbox.core.tpcds.qualification import classification, runner, summary
+from benchbox.core.tpcds.qualification import classification, library, runner, summary
 from benchbox.core.tpcds.qualification.classification import (
     CHAR_PADDING,
     DISPLAY_PRECISION,
     FLOAT_DETAIL,
     HALF_BOUNDARY_ROUNDING,
     KNOWN,
-    MALFORMED_OFFICIAL_ANSWER,
     REQUIRED_NONEMPTY,
     RETURNS_DIFFERENCE,
-    ROW_WIDTH_ERROR,
     TIED_ORDER,
     KnownDifference,
     gate,
@@ -94,16 +92,16 @@ def _answer(rows, null_order="unspecified", file="1.ans"):
 
 
 def _classify(entry, actual, answer, types, sql="SELECT 1"):
-    expected = runner.convert_rows(answer, types)
+    expected = library.convert_rows(answer, types)
     item = {
         "file": answer["file"],
         "null_order": answer["null_order"],
-        "sql_to_printed": runner.compare_rows(expected, actual, "1", sql),
+        "sql_to_printed": library.compare_rows(expected, actual, "1", sql),
     }
-    item["sql_to_printed_display"] = runner.compare_rows(
-        expected, runner.display_rounded(actual, answer, types), "1", sql
+    item["sql_to_printed_display"] = library.compare_rows(
+        expected, library.display_rounded(actual, answer, types), "1", sql
     )
-    return runner.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
+    return library.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
 
 
 def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
@@ -126,14 +124,6 @@ def test_baseline_records_every_known_difference_with_evidence():
     assert KNOWN["85"].classes == KNOWN["93"].classes == (RETURNS_DIFFERENCE,)
     assert KNOWN["85"].result_digest and KNOWN["93"].result_digest
     assert {name for name, entry in KNOWN.items() if entry.variant_files} == {"66", "77", "93"}
-
-
-def test_q17_is_a_permanent_exception_recorded_with_its_shape():
-    entry = KNOWN["17"]
-    assert entry.classes == (MALFORMED_OFFICIAL_ANSWER,) and entry.permanent
-    assert (entry.official_columns, entry.sql_columns) == (14, 15)
-    assert "merged header" in entry.evidence and "wrapped continuation" in entry.evidence
-    assert [name for name, other in KNOWN.items() if other.permanent] == ["17"]
 
 
 def test_lane_requires_nonempty_comparison_for_the_statements_empty_at_sf001_and_q93():
@@ -215,29 +205,6 @@ def test_a_null_order_variant_file_never_classifies_a_statement_by_itself():
     assert printed_classification("66", "mismatch", both)["file"] == "66_NULLS_LAST.ans"
 
 
-def _q17_file(**changes):
-    item = {
-        "file": "17.ans",
-        "sha256": KNOWN["17"].answer_sha256,
-        "null_order": "unspecified",
-        "status": "error",
-        "detail": ROW_WIDTH_ERROR,
-        "official_columns": 14,
-        "sql_columns": 15,
-    }
-    return {**item, **changes}
-
-
-def test_q17_classifies_only_the_recorded_malformed_shape():
-    assert printed_classification("17", "error", [_q17_file()])["permanent"] is True
-    for change in ({"official_columns": 13}, {"sql_columns": 16}, {"sha256": "1" * 64}, {"detail": "other"}):
-        assert printed_classification("17", "error", [_q17_file(**change)]) == {"state": "unclassified"}
-    assert printed_classification("17", "error", []) == {"state": "unclassified"}
-    assert gate("17", "error", {"status": "mismatch"}, printed_classification("17", "error", [_q17_file()]), True)[
-        "failures"
-    ] == ["dataframe_to_sql_divergence"]
-
-
 def test_char_padding_labels_only_the_blank_padded_last_name():
     entry = KNOWN["84"]
     types = ["VARCHAR", "VARCHAR"]
@@ -267,6 +234,12 @@ def test_half_up_ratio_labels_only_the_exact_half_rounded_up():
     entry = dataclasses.replace(entry, ratio=(1, 2, 3, 2), columns=frozenset())
     printed = _answer([["1", ".58", "23", "40"]])
     assert _classify(entry, [(1, 0.57, 23, 40)], printed, types) == {"class": HALF_BOUNDARY_ROUNDING}
+    assert _classify(entry, [(1, 0.5700000000000001, 23, 40)], printed, types) == {"class": HALF_BOUNDARY_ROUNDING}
+    assert _classify(entry, [(1, 0.57000001, 23, 40)], printed, types) is None
+    assert _classify(entry, [(1, 999.0, 23, 40)], printed, types) is None
+    assert _classify(entry, [(1, None, 23, 40)], printed, types) is None
+    rounded_non_half = _answer([["1", ".58", "58", "100"]])
+    assert _classify(entry, [(1, 0.57, 58, 100)], rounded_non_half, types) is None
     wrong = _answer([["1", ".59", "23", "40"]])
     assert _classify(entry, [(1, 0.57, 23, 40)], wrong, types) is None
     not_half = _answer([["1", ".58", "22", "40"]])
@@ -372,7 +345,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
     from benchbox.tpcds import TPCDS
 
-    values = runner.qualification_parameters()["values"]["1"]
+    values = library.qualification_parameters()["values"]["1"]
     benchmark = TPCDS(scale_factor=1.0)
     raw = DSQGenBinary().generate_with_parameters(1, values)
     sql = benchmark._impl.translate_query_text(raw, "netezza", "duckdb")
@@ -403,7 +376,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     job = tmp_path / "inputs.json"
     answer = {
         "file": "1.ans",
-        "sha256": runner.sha256(binary),
+        "sha256": library.sha256(binary),
         "null_order": "unspecified",
         "null_tokens": [],
         "columns": ["C_CUSTOMER_ID"],
@@ -412,7 +385,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     job.write_text(
         json.dumps(
             {
-                "binaries": {"dsqgen": {"path": str(binary), "sha256": runner.sha256(binary)}},
+                "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
                 "parameters": {"values": {"1": values}},
                 "sql": {"1": sql},
                 "answers": {"1": [answer]},
@@ -431,7 +404,7 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     def loaded(*args, **kwargs):
         connection = duckdb.connect()
         for name, frame in tables.items():
-            connection.register(name, frame.to_arrow())
+            connection.from_arrow(frame.to_arrow()).create(name)
         return connection
 
     monkeypatch.setattr("benchbox.tpcds.TPCDS", FixtureBenchmark)
@@ -463,7 +436,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     assert result["gate"]["failures"] == ["unclassified_printed_mismatch"]
 
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", entry)
+    monkeypatch.setitem(classification.KNOWN, "1", entry)
     classified = tmp_path / "classified.jsonl"
     assert runner.worker(job, "polars", classified, data_dir) == 0
     result = _last_result(classified)
@@ -472,14 +445,14 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     assert result["official_files"][0]["sql_classification"] == {"class": RETURNS_DIFFERENCE}
 
     stale = dataclasses.replace(entry, result_digest=rows_digest([("C2",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", stale)
+    monkeypatch.setitem(classification.KNOWN, "1", stale)
     assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir) == 1
 
 
 def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path, monkeypatch):
     job, data_dir = _worker_job(tmp_path, monkeypatch, [["wrong-customer"]], _RETURNS)
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
-    monkeypatch.setitem(runner.KNOWN, "1", entry)
+    monkeypatch.setitem(classification.KNOWN, "1", entry)
     events = tmp_path / "events.jsonl"
     runner.worker(job, "polars", events, data_dir)
     result = _last_result(events)

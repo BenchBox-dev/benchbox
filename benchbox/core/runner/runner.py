@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
 import uuid
-from collections.abc import Callable, Mapping
-from copy import copy
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Literal
 
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
@@ -29,6 +30,8 @@ from benchbox.core.contracts import (
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.results.builder import normalize_benchmark_id
+from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.driver_metadata import apply_driver_metadata
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -36,7 +39,12 @@ from benchbox.core.results.models import (
     SetupPhase,
 )
 from benchbox.core.results.platform_options import build_platform_options_capture
-from benchbox.core.results.query_status import unchecked_row_count_evidence, unvalidated_measurement_query_ids
+from benchbox.core.results.query_status import (
+    NO_REFERENCE_VALIDATION_STATUS,
+    NOT_VALIDATED_VALIDATION_STATUS,
+    qualification_failed,
+    row_evidence_roll_up,
+)
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import (
     BenchmarkConfig,
@@ -72,6 +80,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -80,6 +89,7 @@ from benchbox.utils.dialect_utils import (
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.printing import emit
+from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
@@ -94,6 +104,9 @@ _STATUS_PRIORITY = {
     "NOT_RUN": 1,
     "UNKNOWN": 0,
 }
+
+
+ManifestPresence = Literal["missing", "foreign", "present"]
 
 
 def _resolve_manifest_allowed_names(benchmark: Any, config: BenchmarkConfig) -> set[str]:
@@ -188,6 +201,7 @@ def _run_postload_validation(
     adapter: object | None,
     benchmark_config: BenchmarkConfig,
     platform_config: dict[str, Any] | None,
+    benchmark: Any = None,
 ) -> ValidationResult | None:
 
     if adapter is None:
@@ -203,7 +217,12 @@ def _run_postload_validation(
     try:
         connection = connection_lifecycle.create_connection(**(platform_config or {}))
         engine = DatabaseValidationEngine()
-        return engine.validate_loaded_data(connection, benchmark_config.name.lower(), benchmark_config.scale_factor)
+        return engine.validate_loaded_data(
+            connection,
+            benchmark_config.name.lower(),
+            benchmark_config.scale_factor,
+            datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
+        )
     except Exception as exc:
         return ValidationResult(
             is_valid=False,
@@ -219,28 +238,96 @@ def _run_postload_validation(
                 pass
 
 
+def _row_count_reference_exists(result: BenchmarkResults) -> bool:
+    name = result.benchmark_name
+    return isinstance(name, str) and row_count_reference_exists(normalize_benchmark_id(name), result.scale_factor)
+
+
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
-    unvalidated = unvalidated_measurement_query_ids(result.query_results)
-    all_skipped = unchecked_row_count_evidence(result.query_results)
-    if not unvalidated and not all_skipped:
+    status, reason = row_evidence_roll_up(
+        result.query_results,
+        reference_exists=_row_count_reference_exists(result),
+        validation=result.validation_details,
+    )
+    if qualification_failed(result.validation_details):
+        result.validation_status = status
+        return result
+    if status not in {NO_REFERENCE_VALIDATION_STATUS, NOT_VALIDATED_VALIDATION_STATUS}:
         return result
     if (result.validation_status or "").upper() not in {"PASSED", "WARNINGS"}:
         return result
-    result.validation_status = "NOT_VALIDATED"
+    result.validation_status = status
     result.validation_details = result.validation_details or {}
+    if status == NO_REFERENCE_VALIDATION_STATUS:
+        result.validation_details.setdefault("reason", reason)
     warnings = result.validation_details.setdefault("warnings", [])
     if isinstance(warnings, list):
-        if unvalidated:
-            noun = "query" if len(unvalidated) == 1 else "queries"
-            warnings.append(
-                f"{len(unvalidated)} {noun} unvalidated: no reference answers for this benchmark and scale factor; "
-                "row counts were not checked and are not counted as passed."
-            )
-        else:
-            warnings.append(
-                "Every recorded row count was skipped; row counts were not checked and are not counted as passed."
-            )
+        warnings.append(f"{reason}; row counts were not checked and are not counted as passed.")
     return result
+
+
+def _attach_qualification(
+    result: BenchmarkResults, receipt: dict[str, Any] | None, load_started_at: datetime
+) -> BenchmarkResults:
+    if receipt is None:
+        return result
+    from benchbox.core.runner.qualification import attach_qualification
+
+    return _mark_unvalidated_queries(attach_qualification(result, receipt, load_started_at))
+
+
+def _run_qualification_phase(
+    *,
+    benchmark: Any,
+    benchmark_config: BenchmarkConfig,
+    database_config: DatabaseConfig | None,
+    system_profile: SystemProfile | None,
+    platform_config: dict[str, Any] | None,
+    adapter: Any | None,
+    is_dataframe_adapter: bool,
+    validation_opts: ValidationOptions,
+    verbosity_settings: VerbositySettings,
+    table_mode: str,
+) -> dict[str, Any]:
+    from benchbox.core.runner import qualification
+
+    benchmark_id = qualification.qualification_benchmark_id(benchmark_config.name)
+    qualification_config = qualification.qualification_benchmark_config(benchmark_config)
+    if benchmark_config.scale_factor == qualification_config.scale_factor:
+        qualification_benchmark, data_directory = benchmark, Path(benchmark.output_dir)
+    else:
+        data_directory = qualification.qualification_data_directory(benchmark, benchmark_config.name)
+        qualification_benchmark = get_benchmark_instance(
+            qualification_config, system_profile, output_dir=data_directory
+        )
+        _ensure_data_generated(qualification_benchmark, qualification_config)
+    if is_dataframe_adapter:
+        return qualification.qualify_dataframe(
+            benchmark_id=benchmark_id,
+            adapter=adapter,
+            benchmark=qualification_benchmark,
+            data_directory=data_directory,
+        )
+    if database_config is None:
+        raise ValueError("The qualify phase needs a platform to load the qualification database into")
+    scratch_config = qualification.qualification_platform_config(platform_config, benchmark_id)
+    scratch_adapter, _ = _configure_lifecycle_adapter(
+        None,
+        database_config,
+        scratch_config,
+        qualification_benchmark,
+        qualification_config,
+        validation_opts,
+        verbosity_settings,
+        table_mode,
+    )
+    return qualification.qualify_sql(
+        benchmark_id=benchmark_id,
+        adapter=scratch_adapter,
+        benchmark=qualification_benchmark,
+        main_identity=qualification.database_identity(adapter),
+        connection_config={"database_path": scratch_config.get("database_path")},
+    )
 
 
 def _finalize_validation_metadata(
@@ -334,35 +421,68 @@ def _resolve_strict_translation_mode(options: Mapping[str, Any]) -> bool:
     return False
 
 
-def _manifest_matches_result(manifest: Any, result: BenchmarkResults, benchmark: Any = None) -> bool:
+def _manifest_benchmark_slug(value: Any) -> str | None:
     import re as _re
 
-    if not isinstance(manifest, dict):
-        return False
+    if value is None:
+        return None
+    return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    def _slug(value: Any) -> str | None:
-        if value is None:
-            return None
-        return _re.sub(r"[^a-z0-9]", "", str(value).lower()) or None
 
-    manifest_benchmark = _slug(manifest.get("benchmark"))
-    allowed = {_slug(getattr(result, "benchmark_name", None))}
-    if benchmark is not None:
-        getter = getattr(benchmark, "get_data_source_benchmark", None)
+def _collect_manifest_benchmark_slugs(
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> set[str]:
+    allowed: set[str] = set()
+
+    def _add(value: Any) -> None:
+        if not isinstance(value, str) or not value.strip():
+            return
+        for candidate in (value, normalize_benchmark_id(value)):
+            slug = _manifest_benchmark_slug(candidate)
+            if slug:
+                allowed.add(slug)
+
+    _add(getattr(result, "benchmark_id", None))
+    _add(getattr(result, "benchmark_name", None))
+    if config is not None:
+        _add(getattr(config, "name", None))
+    if benchmark is None:
+        return allowed
+
+    for attr, skip in (
+        ("_get_benchmark_name", False),
+        ("get_data_source_benchmark", getattr(benchmark, "GENERATES_OWN_OUTPUT", False) is True),
+    ):
+        if skip:
+            continue
+        getter = getattr(benchmark, attr, None)
         if callable(getter):
             try:
-                allowed.add(_slug(getter()))
+                _add(getter())
             except Exception as exc:
-                logger.debug("ignoring data-source alias lookup failure: %s", exc)
-    allowed.discard(None)
+                logger.debug("ignoring %s lookup failure: %s", attr, exc)
+    return allowed
+
+
+def _manifest_matches_result(
+    manifest: Any,
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    config: Any = None,
+) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    manifest_benchmark = _manifest_benchmark_slug(manifest.get("benchmark"))
+    allowed = _collect_manifest_benchmark_slugs(result, benchmark=benchmark, config=config)
     if manifest_benchmark and allowed and manifest_benchmark not in allowed:
         return False
     try:
         manifest_scale = manifest.get("scale_factor")
         result_scale = getattr(result, "scale_factor", None)
-        if manifest_scale is not None and result_scale is not None:
-            if float(manifest_scale) != float(result_scale):
-                return False
+        if manifest_scale is not None and result_scale is not None and float(manifest_scale) != float(result_scale):
+            return False
     except (TypeError, ValueError):
         return False
     return True
@@ -401,15 +521,70 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
     return table_stats
 
 
+def _resolve_effective_table_format(
+    manifest: Mapping[str, Any],
+    manifest_path: Any,
+    config_options: Mapping[str, Any],
+    *,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
+) -> str | None:
+    requested = config_options.get("table_format")
+    if isinstance(requested, str) and requested.strip():
+        return requested.strip().lower()
+    if not platform_name:
+        return None
+    normalized_platform = str(platform_name).strip().lower()
+    if not normalized_platform or normalized_platform == "data_only":
+        return None
+    tables = manifest.get("tables")
+    if not isinstance(tables, Mapping) or not tables or manifest_path is None:
+        return None
+    try:
+        from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
+
+        loaded_manifest = load_manifest(manifest_path)
+        if not isinstance(loaded_manifest, ManifestV2):
+            return None
+        table_mode = str(config_options.get("table_mode") or "native").strip().lower()
+        prefer_platform_defaults = table_mode == "native"
+        selected_formats = {
+            fmt.strip().lower()
+            for table_name in loaded_manifest.tables
+            if (
+                fmt := get_preferred_format(
+                    loaded_manifest,
+                    table_name,
+                    normalized_platform,
+                    table_mode=table_mode,
+                    platform_config=platform_config,
+                    prefer_platform_defaults=prefer_platform_defaults,
+                )
+            )
+        }
+        if "parquet" in selected_formats:
+            return "parquet"
+        if len(selected_formats) == 1:
+            return next(iter(selected_formats))
+    except Exception as exc:
+        logger.debug("could not resolve platform preferred format from manifest: %s", exc)
+    return None
+
+
 def _attach_datagen_version(
-    result: BenchmarkResults, benchmark: Any = None, *, dataset_identity_established: bool = True
+    result: BenchmarkResults,
+    benchmark: Any = None,
+    *,
+    config: Any = None,
+    platform_config: Mapping[str, Any] | None = None,
+    dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
         if not dataset_identity_established:
             return result
         if getattr(result, "data_generation_version", None) is not None:
             return result
-        from benchbox.utils.datagen_version import manifest_datagen_is_current
+        from benchbox.utils.datagen_version import manifest_datagen_is_current, resolve_manifest_datagen_hash
 
         output_dir = getattr(benchmark, "output_dir", None) if benchmark is not None else None
         if output_dir is None:
@@ -421,15 +596,32 @@ def _attach_datagen_version(
 
         with manifest_path.open("r", encoding="utf-8") as handle:
             manifest = _json.load(handle)
-        if not manifest_datagen_is_current(manifest):
+        config_options = (getattr(config, "options", None) or {}) if config is not None else {}
+        bound_backend = resolve_bound_backend(benchmark, config_options)
+        effective_table_format = _resolve_effective_table_format(
+            manifest,
+            manifest_path,
+            config_options,
+            platform_name=getattr(result, "platform", None),
+            platform_config=platform_config,
+        )
+        if not manifest_datagen_is_current(
+            manifest,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
+            expected_table_format=effective_table_format,
+        ):
             return result
-        if not _manifest_matches_result(manifest, result, benchmark):
+        if not _manifest_matches_result(manifest, result, benchmark, config=config):
             return result
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
             return result
         result.data_generation_version = manifest.get("data_generation_version")
-        result.data_generation_hash = manifest.get("data_generation_identity_hash", manifest.get("base_constants_hash"))
+        result.data_generation_hash = resolve_manifest_datagen_hash(
+            manifest,
+            table_format=effective_table_format,
+        )
         if str(manifest.get("benchmark", "")).lower() == "tpcdi":
             seed = manifest.get("seed")
             if isinstance(seed, int) and not isinstance(seed, bool):
@@ -441,10 +633,39 @@ def _attach_datagen_version(
     return result
 
 
-def _attach_power_stream_policy(result: BenchmarkResults) -> BenchmarkResults:
+def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | None) -> str:
+    from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP
+
+    if not established:
+        return UNESTABLISHED_DATA_STAMP
+    try:
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
+
+        manifest_path = benchmark.output_dir.joinpath("_datagen_manifest.json")
+        with manifest_path.open("r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        pre_run_backend = resolve_bound_backend(benchmark)
+        if not manifest_datagen_is_current(
+            manifest,
+            expected_backend=pre_run_backend.name,
+            expected_backend_version=pre_run_backend.version,
+            expected_table_format=table_format,
+        ):
+            return UNESTABLISHED_DATA_STAMP
+        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
+        if callable(identity_matches) and not identity_matches(manifest):
+            return UNESTABLISHED_DATA_STAMP
+        source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
+        return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
+    except Exception as exc:
+        logger.debug("data stamp of the run is not established: %s", exc)
+        return UNESTABLISHED_DATA_STAMP
+
+
+def _attach_power_stream_policy(result: BenchmarkResults, *, official: bool) -> BenchmarkResults:
     from benchbox.core.results.power_stream_policy import current_power_stream_policy
 
-    policy = current_power_stream_policy(result.benchmark_id)
+    policy = current_power_stream_policy(result.benchmark_id, official=official)
     if policy is not None:
         result.power_stream_policy = policy
     return result
@@ -480,7 +701,10 @@ def _attach_translation_metadata(
         result.execution_metadata = {}
     result.execution_metadata["translation"] = summary
 
-    if summary.get("status") in {"fallback", "failed"} and (result.validation_status or "").upper() == "PASSED":
+    if summary.get("status") in {"fallback", "failed"} and (result.validation_status or "").upper() in {
+        "PASSED",
+        NO_REFERENCE_VALIDATION_STATUS,
+    }:
         result.validation_status = "UNCERTAIN"
         result.validation_details = result.validation_details or {}
         warnings = result.validation_details.setdefault("warnings", [])
@@ -700,6 +924,7 @@ def _execute_load_only_mode(
                     connection,
                     benchmark_config.name.lower(),
                     benchmark_config.scale_factor,
+                    datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
                 )
 
         data_loading_phase: dict[str, Any] = {
@@ -792,7 +1017,32 @@ def _execute_load_only_mode(
             connection_lifecycle.close_connection(connection)
 
 
-def _get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]]:
+def _normalize_table_schema(table_name: str, table_def: Any) -> dict[str, Any]:
+    if isinstance(table_def, dict):
+        return table_def
+    raw_columns = getattr(table_def, "columns", None)
+    if raw_columns is None:
+        raise RuntimeError(f"Unsupported schema entry for table '{table_name}': {type(table_def)}")
+    columns: list[dict[str, Any]] = []
+    for col in raw_columns:
+        if isinstance(col, dict):
+            columns.append(col)
+            continue
+        sql_type = col.sql_type() if callable(getattr(col, "sql_type", None)) else getattr(col, "type", None)
+        if sql_type is None:
+            data_type = getattr(col, "data_type", None)
+            sql_type = getattr(data_type, "value", data_type)
+        columns.append(
+            {
+                "name": col.name,
+                "type": str(sql_type),
+                "nullable": bool(getattr(col, "nullable", True)),
+            }
+        )
+    return {"name": getattr(table_def, "name", table_name), "columns": columns}
+
+
+def get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any]]:
     if not hasattr(benchmark, "get_schema"):
         raise RuntimeError(f"Benchmark {type(benchmark).__name__} does not provide get_schema() method")
 
@@ -802,9 +1052,9 @@ def _get_table_schemas_from_benchmark(benchmark: Any) -> dict[str, dict[str, Any
         raise RuntimeError(f"Failed to get schema from benchmark: {e}") from e
 
     if isinstance(schema, dict):
-        return schema
+        return {name: _normalize_table_schema(name, table_def) for name, table_def in schema.items()}
     elif isinstance(schema, list):
-        return {table["name"].lower(): table for table in schema}
+        return {table["name"].lower(): _normalize_table_schema(table["name"].lower(), table) for table in schema}
     else:
         raise RuntimeError(f"Unexpected schema format: {type(schema)}")
 
@@ -835,7 +1085,7 @@ def _run_format_conversion(
         return None
 
     try:
-        schemas = _get_table_schemas_from_benchmark(benchmark)
+        schemas = get_table_schemas_from_benchmark(benchmark)
     except RuntimeError as e:
         logger.error(f"Format conversion failed: {e}")
         return None
@@ -878,6 +1128,7 @@ class LifecyclePhases:
     load: bool = True
     execute: bool = True
     statistics: bool = False
+    qualify: bool = False
 
 
 @dataclass
@@ -946,10 +1197,8 @@ def _build_run_config_from_options(
         options.get("power_iterations", GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
         or GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
     )
-    warmups = int(
-        options.get("power_warmup_iterations", GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS)
-        or GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS
-    )
+    warmups_raw = options.get("power_warmup_iterations")
+    warmups = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS if warmups_raw is None else int(warmups_raw)
     seed_raw = options.get("seed")
     platform_options, platform_option_sources = build_platform_options_capture(
         requested_options=options.get("platform_options"),
@@ -968,6 +1217,7 @@ def _build_run_config_from_options(
         test_execution_type=test_type,
         scale_factor=benchmark_config.scale_factor,
         seed=(int(seed_raw) if seed_raw is not None else None),
+        official=benchmark_config.official,
         platform_options=platform_options or None,
         platform_option_sources=platform_option_sources or None,
         options=run_options,
@@ -1068,6 +1318,8 @@ def _run_data_generation_phase(
     monitor: Any,
     validation_records: list[tuple[str, ValidationResult]],
     before_generate: Callable[[], None] | None = None,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[float, bool, bool]:
     datagen_start = time.monotonic()
 
@@ -1082,11 +1334,23 @@ def _run_data_generation_phase(
     manifest_reused = False
     if monitor is not None:
         with monitor.time_operation("data_generation"):
-            freshly_generated, manifest_reused = _ensure_data_generated(benchmark, benchmark_config, before_generate)
+            freshly_generated, manifest_reused = _ensure_data_generated(
+                benchmark,
+                benchmark_config,
+                before_generate,
+                platform_name=platform_name,
+                platform_config=platform_config,
+            )
             if freshly_generated:
                 monitor.increment_counter("tables_generated", len(getattr(benchmark, "tables", []) or []))
     else:
-        freshly_generated, manifest_reused = _ensure_data_generated(benchmark, benchmark_config, before_generate)
+        freshly_generated, manifest_reused = _ensure_data_generated(
+            benchmark,
+            benchmark_config,
+            before_generate,
+            platform_name=platform_name,
+            platform_config=platform_config,
+        )
 
     if validation_opts.enable_postgen_manifest_validation:
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
@@ -1128,7 +1392,7 @@ def _build_data_only_result(
     result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=None, database_config=database_config)
     if execution_context is not None:
         result_obj.execution_context = execution_context.model_dump()
-    return _attach_datagen_version(result_obj, benchmark)
+    return _attach_datagen_version(result_obj, benchmark, config=benchmark_config)
 
 
 def _clickhouse_load_failure_details(
@@ -1216,12 +1480,14 @@ def _build_clickhouse_load_failure_result(
 
 def _build_setup_only_result(
     benchmark: Any,
+    benchmark_config: BenchmarkConfig,
     adapter: Any,
     database_config: DatabaseConfig | None,
     platform_config: Mapping[str, Any] | None,
     phases: LifecyclePhases,
     validation_records: list[tuple[str, ValidationResult]],
     execution_context: ExecutionContext | None,
+    dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     if phases.execute and adapter is None:
         raise RuntimeError(
@@ -1245,7 +1511,13 @@ def _build_setup_only_result(
     )
     if execution_context is not None:
         result_obj.execution_context = execution_context.model_dump()
-    return result_obj
+    return _attach_datagen_version(
+        result_obj,
+        benchmark,
+        config=benchmark_config,
+        platform_config=platform_config,
+        dataset_identity_established=dataset_identity_established,
+    )
 
 
 def _run_load_only_mode(
@@ -1518,6 +1790,11 @@ def run_benchmark_lifecycle(
     datagen_duration = 0.0
     freshly_generated = False
     manifest_reused = False
+    target_platform_name = (
+        getattr(database_config, "type", None)
+        or getattr(platform_adapter, "platform_name", None)
+        or (platform_config.get("name") if isinstance(platform_config, Mapping) else None)
+    )
     if needs_data or phases.generate:
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
@@ -1529,6 +1806,8 @@ def run_benchmark_lifecycle(
             monitor=monitor,
             validation_records=validation_records,
             before_generate=_dataframe_generation_guard(platform_adapter, benchmark, benchmark_config),
+            platform_name=target_platform_name,
+            platform_config=platform_config,
         )
     dataset_identity_established = bool(phases.load) and (freshly_generated or manifest_reused)
 
@@ -1555,6 +1834,29 @@ def run_benchmark_lifecycle(
         verbosity_settings,
         table_mode,
     )
+
+    qualification = None
+    if phases.qualify:
+        enter_run_phase("qualify")
+        qualification = _run_qualification_phase(
+            benchmark=benchmark,
+            benchmark_config=benchmark_config,
+            database_config=database_config,
+            system_profile=system_profile,
+            platform_config=platform_config,
+            adapter=adapter,
+            is_dataframe_adapter=is_dataframe_adapter,
+            validation_opts=validation_opts,
+            verbosity_settings=verbosity_settings,
+            table_mode=table_mode,
+        )
+
+    load_started_at = datetime.now().astimezone()
+
+    def identity_established() -> bool:
+        return (
+            dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
+        ) and not _adapter_reused_database(adapter)
 
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
@@ -1590,6 +1892,7 @@ def run_benchmark_lifecycle(
                     execution_context=execution_context,
                 )
             raise
+        result_obj = _attach_qualification(result_obj, qualification, load_started_at)
         result_obj = _finalize_validation_metadata(result_obj, validation_records)
         result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
         result_obj = _enrich_normalized_runtime_metadata(
@@ -1601,22 +1904,30 @@ def run_benchmark_lifecycle(
             result_obj.execution_context = execution_context.model_dump()
         result_obj = _attach_translation_metadata(result_obj, translation_outcomes, strict_mode=strict_translation)
         result_obj = _attach_variant_comparability_metadata(result_obj, benchmark)
-        result_obj = _attach_power_stream_policy(result_obj)
+        result_obj = _attach_power_stream_policy(result_obj, official=benchmark_config.official)
         return _attach_datagen_version(
             result_obj,
             benchmark,
-            dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+            config=benchmark_config,
+            platform_config=platform_config,
+            dataset_identity_established=identity_established(),
         )
 
     if adapter is None or (not phases.execute and not phases.load):
-        return _build_setup_only_result(
-            benchmark=benchmark,
-            adapter=adapter,
-            database_config=database_config,
-            platform_config=platform_config,
-            phases=phases,
-            validation_records=validation_records,
-            execution_context=execution_context,
+        return _attach_qualification(
+            _build_setup_only_result(
+                benchmark=benchmark,
+                benchmark_config=benchmark_config,
+                adapter=adapter,
+                database_config=database_config,
+                platform_config=platform_config,
+                phases=phases,
+                validation_records=validation_records,
+                execution_context=execution_context,
+                dataset_identity_established=freshly_generated or manifest_reused,
+            ),
+            qualification,
+            load_started_at,
         )
 
     table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
@@ -1636,8 +1947,27 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
+    from benchbox.core.validation.stream_checks import (
+        UNESTABLISHED_DATA_STAMP,
+        run_data_stamp_context,
+        run_query_backend_context,
+    )
+
+    data_stamp = _pre_run_data_stamp(
+        benchmark,
+        dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)),
+        table_format,
+    )
+
     try:
-        with sql_translation_context(strict=strict_translation) as translation_outcomes:
+        with (
+            sql_translation_context(strict=strict_translation) as translation_outcomes,
+            run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
+            run_query_backend_context(
+                resolve_bound_backend(benchmark, benchmark_config.options),
+                lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
+            ),
+        ):
             result_obj = _execute_via_adapter(
                 adapter=adapter,
                 benchmark=benchmark,
@@ -1664,8 +1994,9 @@ def run_benchmark_lifecycle(
             )
         raise
 
+    result_obj = _attach_qualification(result_obj, qualification, load_started_at)
     if validation_opts.enable_postload_validation and not is_dataframe_adapter:
-        postload_result = _run_postload_validation(adapter, benchmark_config, platform_config)
+        postload_result = _run_postload_validation(adapter, benchmark_config, platform_config, benchmark)
         if postload_result is not None:
             validation_records.append(("post_load", postload_result))
 
@@ -1681,11 +2012,13 @@ def run_benchmark_lifecycle(
     )
     finalized = _attach_translation_metadata(finalized, translation_outcomes, strict_mode=strict_translation)
     finalized = _attach_variant_comparability_metadata(finalized, benchmark)
-    finalized = _attach_power_stream_policy(finalized)
+    finalized = _attach_power_stream_policy(finalized, official=benchmark_config.official)
     return _attach_datagen_version(
         finalized,
         benchmark,
-        dataset_identity_established=dataset_identity_established and not _adapter_reused_database(adapter),
+        config=benchmark_config,
+        platform_config=platform_config,
+        dataset_identity_established=identity_established(),
     )
 
 
@@ -1787,16 +2120,75 @@ def _run_ensure_auxiliary_hook(benchmark: Any) -> None:
         )
 
 
+@contextlib.contextmanager
+def _temporary_force_regenerate(benchmark: Any, enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    targets: list[tuple[Any, Any]] = []
+    seen: set[int] = set()
+    candidates = [benchmark]
+    impl = getattr(benchmark, "_impl", None)
+    if impl is not None:
+        candidates.append(impl)
+    for obj in list(candidates):
+        obj_dict = getattr(obj, "__dict__", {})
+        for attr in ("data_generator", "_data_generator", "downloader", "tpch_generator", "_tpch_generator"):
+            if attr in obj_dict:
+                child = obj_dict[attr]
+            elif hasattr(type(obj), attr):
+                child = getattr(obj, attr, None)
+            else:
+                continue
+            if child is not None:
+                candidates.append(child)
+    for target in candidates:
+        if id(target) in seen:
+            continue
+        seen.add(id(target))
+        if "force_regenerate" in getattr(target, "__dict__", {}) or hasattr(type(target), "force_regenerate"):
+            previous = target.force_regenerate
+            try:
+                target.force_regenerate = True
+            except (AttributeError, TypeError):
+                continue
+            targets.append((target, previous))
+    try:
+        yield
+    finally:
+        for target, previous in targets:
+            with contextlib.suppress(AttributeError, TypeError):
+                target.force_regenerate = previous
+
+
 def _ensure_data_generated(
-    benchmark: Any, config: BenchmarkConfig, before_generate: Callable[[], None] | None = None
+    benchmark: Any,
+    config: BenchmarkConfig,
+    before_generate: Callable[[], None] | None = None,
+    *,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[bool, bool]:
+
     options = getattr(config, "options", {}) or {}
+
+    native_backend = resolve_bound_backend(benchmark, options).is_native
+    if native_backend:
+        generator = getattr(benchmark, "data_generator", None)
+        check_options = getattr(generator, "require_native_compatible_options", None)
+        if callable(check_options):
+            check_options()
     force_regenerate_flag = bool(options.get("force_regenerate"))
     no_regenerate_flag = bool(options.get("no_regenerate"))
     populated_tables_invalid = False
 
     if getattr(benchmark, "tables", None) and not force_regenerate_flag:
-        tables_usable, tables_reuse_manifest = _populated_tables_are_valid(benchmark, config)
+        tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
+            benchmark,
+            config,
+            platform_name=platform_name,
+            platform_config=platform_config,
+        )
         if tables_usable:
             _run_ensure_auxiliary_hook(benchmark)
             return False, tables_reuse_manifest
@@ -1807,12 +2199,16 @@ def _ensure_data_generated(
 
     output_dir = getattr(benchmark, "output_dir", None)
     manifest_valid = False
-    manifest_found = False
+    manifest_presence: ManifestPresence = "missing"
     manifest_data: dict | None = None
 
     if output_dir and not force_regenerate_flag and not populated_tables_invalid:
-        manifest_valid, manifest_data, manifest_found = _validate_manifest_if_present(
-            benchmark, config, quiet=no_regenerate_flag
+        manifest_valid, manifest_data, manifest_presence = _validate_manifest_if_present(
+            benchmark,
+            config,
+            quiet=no_regenerate_flag,
+            platform_name=platform_name,
+            platform_config=platform_config,
         )
         if manifest_valid:
             summary = _populate_tables_from_manifest(benchmark, manifest_data)
@@ -1824,10 +2220,10 @@ def _ensure_data_generated(
             return False, True
 
     if no_regenerate_flag and not force_regenerate_flag:
-        reason = "manifest is invalid or stale" if manifest_found else "manifest is missing"
+        reason = "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale"
         raise RuntimeError(f"no_regenerate is set but {reason}")
 
-    if manifest_found and not manifest_valid:
+    if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
     if before_generate is not None:
@@ -1835,32 +2231,60 @@ def _ensure_data_generated(
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
-    benchmark.generate_data()
+    missing_manifest_with_files = False
+    if output_dir and manifest_presence == "missing":
+        output_path = Path(output_dir)
+        if output_path.is_dir():
+            missing_manifest_with_files = any(output_path.iterdir())
+    should_force_regen = (
+        force_regenerate_flag
+        or populated_tables_invalid
+        or (manifest_presence == "present" and not manifest_valid)
+        or missing_manifest_with_files
+    )
+    with _temporary_force_regenerate(benchmark, should_force_regen):
+        benchmark.generate_data()
+    if native_backend:
+        generated_valid, _, _ = _validate_manifest_if_present(
+            benchmark, config, platform_name=platform_name, platform_config=platform_config
+        )
+        if not generated_valid:
+            raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 
 
-def _populated_tables_are_valid(benchmark: Any, config: BenchmarkConfig) -> tuple[bool, bool]:
+def _populated_tables_are_valid(
+    benchmark: Any,
+    config: BenchmarkConfig,
+    *,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
+) -> tuple[bool, bool]:
     tables = getattr(benchmark, "tables", None)
     table_mode = str((getattr(config, "options", {}) or {}).get("table_mode", "native") or "native").lower()
     if not tables or not _table_mapping_paths_exist(tables, allow_cloud_uris=table_mode == "external"):
         return False, False
 
-    if table_mode == "external":
-        return True, False
-
     output_dir = getattr(benchmark, "output_dir", None)
     if not output_dir:
         return True, False
 
-    manifest_valid, manifest_data, _manifest_found = _validate_manifest_if_present(benchmark, config, quiet=True)
+    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
+        benchmark,
+        config,
+        quiet=True,
+        platform_name=platform_name,
+        platform_config=platform_config,
+    )
     if not manifest_valid or manifest_data is None:
-        return False, False
+        return (True, False) if table_mode == "external" else (False, False)
 
-    manifest_benchmark = copy(benchmark)
-    manifest_benchmark.tables = None
-    _populate_tables_from_manifest(manifest_benchmark, manifest_data)
-    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(getattr(manifest_benchmark, "tables", None))
+    manifest_probe = SimpleNamespace(output_dir=output_dir, tables=None)
+    _populate_tables_from_manifest(manifest_probe, manifest_data)
+    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_probe.tables)
+    if table_mode == "external":
+        return True, reuse
     return reuse, reuse
 
 
@@ -1884,8 +2308,12 @@ def _table_mapping_paths_exist(value: Any, *, allow_cloud_uris: bool = False) ->
 def _normalize_table_mapping(value: Any) -> Any:
     if isinstance(value, Mapping):
         return {str(key): _normalize_table_mapping(child) for key, child in sorted(value.items())}
-    if isinstance(value, (list, tuple, set)):
-        return [_normalize_table_mapping(child) for child in value]
+    if isinstance(value, (list, tuple)):
+        normalized = [_normalize_table_mapping(child) for child in value]
+        return normalized[0] if len(normalized) == 1 else normalized
+    if isinstance(value, set):
+        normalized = sorted(_normalize_table_mapping(child) for child in value)
+        return normalized[0] if len(normalized) == 1 else normalized
     return str(value)
 
 
@@ -2032,49 +2460,75 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
 
 
 def _validate_manifest_if_present(
-    benchmark: Any, config: BenchmarkConfig, *, quiet: bool = False
-) -> tuple[bool, dict | None, bool]:
+    benchmark: Any,
+    config: BenchmarkConfig,
+    *,
+    quiet: bool = False,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
+) -> tuple[bool, dict | None, ManifestPresence]:
     try:
         output_dir = getattr(benchmark, "output_dir", None)
         if not output_dir:
-            return False, None, False
+            return False, None, "missing"
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
         manifest_found = bool(hasattr(manifest_path, "exists") and manifest_path.exists())
         if not manifest_found:
-            return False, None, False
+            return False, None, "missing"
         if generation_in_progress(output_dir):
             logger.warning(
                 "Data generation did not finish (%s is present); regenerating", GENERATION_IN_PROGRESS_MARKER
             )
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
-            return False, None, True
+            return False, None, "present"
         with manifest_path.open("r") as f:
             manifest = json.load(f)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
         if manifest_benchmark not in allowed_names:
-            return False, None, True
+            return False, None, "foreign"
 
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
-            return False, None, True
+            return False, None, "foreign"
 
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
-        if not manifest_datagen_is_current(manifest, benchmark=manifest_benchmark):
-            reason = describe_datagen_staleness(manifest, benchmark=manifest_benchmark)
+        config_options = getattr(config, "options", None) or {}
+        bound_backend = resolve_bound_backend(benchmark, config_options)
+        expected_table_format = _resolve_effective_table_format(
+            manifest,
+            manifest_path,
+            config_options,
+            platform_name=platform_name,
+            platform_config=platform_config,
+        )
+        if not manifest_datagen_is_current(
+            manifest,
+            benchmark=manifest_benchmark,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
+            expected_table_format=expected_table_format,
+        ):
+            reason = describe_datagen_staleness(
+                manifest,
+                benchmark=manifest_benchmark,
+                expected_backend=bound_backend.name,
+                expected_backend_version=bound_backend.version,
+                expected_table_format=expected_table_format,
+            )
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
         if callable(identity_matches) and not identity_matches(manifest):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")
-            return False, None, True
+            return False, None, "present"
 
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2082,11 +2536,11 @@ def _validate_manifest_if_present(
         for table_name in tables.keys():
             for entry in get_table_files(manifest, table_name):
                 if not _validate_manifest_entry(entry, output_dir, table_name):
-                    return False, None, True
+                    return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
-            return False, None, True
+            return False, None, "present"
 
-        return True, manifest, True
+        return True, manifest, "present"
     except Exception:
-        return False, None, bool(locals().get("manifest_found", False))
+        return False, None, "present" if locals().get("manifest_found") else "missing"

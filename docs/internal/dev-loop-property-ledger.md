@@ -56,7 +56,7 @@ Owner decisions of 2026-10-27:
 
 - The per-test 0.5 s duration requirement (dlv2-13) is superseded by the aggregate fast-duration gate:
   `scripts/build_fast_duration_baseline.py`, `fast-duration-baseline-refresh.yml`, the `verify-fast-duration`
-  verdict, `tests/fixtures/fast_tier_baseline` and the absolute ceiling in `quality/fast-duration-ceiling.json`. Evidence is PR #3625 and the "Fast-test duration policy" section
+  verdict, `tests/fixtures/fast_tier_baseline` and the added-test attribution from the `collect-fast-tier-base-ids` base and head IDs; the absolute ceiling in `quality/fast-duration-ceiling.json` blocks only a PR with net added fast time while the tier is over it, and applies at the baseline refresh. Evidence is PR #3625 and the "Fast-test duration policy" section
   of `docs/internal/nightly-t3.md`. `tests/fixtures/test_durations.json` and the `duration_exempt` marker are removed.
 - The browser check is ported to the site repository (`dlv2-site-browser-check`) and the Explorer-token lint is
   retired. The `t3:browser` check (Explorer Firefox and WebKit smoke) is now
@@ -143,6 +143,7 @@ with maintainer and release-manager escalation as described in
 | `ci.yml` | product-safety | Pull-request path selection, fast and medium tests, correctness and required-case evidence, lint and required five-unit aggregation |
 | `comment-policy-nightly.yml` | tooling | Nightly and on-demand whole-tree comment-policy scan of develop; the backstop for files a pull request leaves unchanged |
 | `corpus-drift-check.yml` | product-safety | Corpus drift detection |
+| `datagen-wheel-budgets.yml` | tooling | Measures the released `benchbox-datagen` wheel (installed by hash) with the library's tagged budget harness, the legacy generators for the same benchmarks, and the legacy TPC-H Parquet converter, on `ubuntu-latest` x86_64 at SF 1 and SF 10 with three runs per cell; runs on manual dispatch and on pull requests that change the workflow; uploads raw results; read-only token, no secrets; evidence for the ADR performance gate, not a required check |
 | `cross-surface-baseline-autodetect.yml` | tooling | Baseline maintenance support |
 | `docker-integration.yml` | product-safety | Container integration coverage |
 | `extension-smoke.yml` | product-safety | Extension smoke coverage |
@@ -363,7 +364,7 @@ with maintainer and release-manager escalation as described in
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
-| `generate_standard_scales.py` | product-safety | Fails when the standard-scale projection read by the registry-less published-results validator differs from the benchmark registry |
+| `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |
 | `check_sqlglot_upstream_freshness.py` | product-safety | Bundled SQLGlot freshness release gate |
 | `check_sqlglot_advisories.py` | product-safety | Bundled SQLGlot published-advisory release gate |

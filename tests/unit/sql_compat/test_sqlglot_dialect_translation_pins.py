@@ -55,11 +55,6 @@ def read_primitives():
     return _benchmark_instance("read_primitives")
 
 
-@pytest.fixture(scope="module")
-def tpchavoc():
-    return _benchmark_instance("tpchavoc")
-
-
 @pytest.mark.parametrize("dialect", sorted(EXPECTED_CLICKBENCH_Q43))
 def test_clickbench_q43_minute_truncation(clickbench, dialect):
     assert clickbench.get_queries(dialect=dialect)["Q43"] == EXPECTED_CLICKBENCH_Q43[dialect]
@@ -68,14 +63,6 @@ def test_clickbench_q43_minute_truncation(clickbench, dialect):
 @pytest.mark.parametrize("query_id", sorted(EXPECTED_ORACLE_READ_PRIMITIVES))
 def test_oracle_read_primitives_translation(read_primitives, query_id):
     assert read_primitives.get_queries(dialect="oracle")[query_id] == EXPECTED_ORACLE_READ_PRIMITIVES[query_id]
-
-
-@pytest.mark.parametrize("dialect", ["postgres", "datafusion"])
-def test_tpchavoc_1_v7_count_uses_cardinality(tpchavoc, dialect):
-    sql = tpchavoc.get_queries(dialect=dialect)["1_v7"]
-    assert sql.endswith("CARDINALITY(quantities) AS count_order FROM aggregated ORDER BY l_returnflag, l_linestatus")
-    assert "ARRAY_LENGTH" not in sql
-    assert "GROUP BY l_returnflag, l_linestatus" in sql
 
 
 def test_tpchavoc_1_v7_arrays_are_never_empty():

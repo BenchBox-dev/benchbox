@@ -458,6 +458,25 @@ def test_wait_on_fd_timeout_reports_holder(lock_file: Path) -> None:
 
 
 @posix_only
+@pytest.mark.parametrize("handoff_hint", [True, False])
+def test_a_long_preflight_wait_names_the_cloud_handoff_once(
+    lock_file: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], handoff_hint: bool
+) -> None:
+    monkeypatch.setattr(hl, "HANDOFF_HINT_SECONDS", 0.05)
+    lock_file.parent.mkdir(parents=True)
+    holder_fd = os.open(str(lock_file), os.O_CREAT | os.O_RDWR, 0o644)
+    assert hl.try_lock(holder_fd)
+    try:
+        waiter_fd = os.open(str(lock_file), os.O_RDWR)
+        with pytest.raises(TimeoutError):
+            hl.wait_on_fd(waiter_fd, lock_file, 0.6, handoff_hint=handoff_hint)
+    finally:
+        os.close(holder_fd)
+
+    assert capsys.readouterr().err.count("make cloud-handoff") == (1 if handoff_hint else 0)
+
+
+@posix_only
 def test_clear_inactive_lock_keeps_path_for_competing_openers(lock_file: Path) -> None:
     lock_file.parent.mkdir(parents=True)
     lock_file.write_text("stale holder", encoding="utf-8")

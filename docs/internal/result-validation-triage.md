@@ -6,6 +6,35 @@ walks you from raw GitHub artifact to resolution.
 See also: [Cross-Platform Result Validation](https://benchbox.dev/docs/development/result-validation.html) for
 background on the comparator and tolerance model.
 
+## TPC specification qualification
+
+The SF 1 qualification library compares fixed-parameter SQL results with the
+TPC printed answer sets, separately from measured-stream row-count checks.
+`benchbox.core.tpcds.qualification.library.qualify_tpcds` uses the pinned
+Appendix B parameters and answer inventory; `benchbox.core.tpch.qualification.qualify_tpch`
+uses qgen defaults and the pinned TPC-H answers. Both accept an executor and
+the target SQL dialect and return a receipt containing statement verdicts and
+input, generator, database and run identity information.
+
+TPC-DS printed-answer classifications are distinct from the DataFrame-to-SQL
+parity verdict used by the existing qualification matrix. The pinned TPC-DS Q17
+answer has a merged column heading and one wrapped row. The matrix retains its
+malformed-answer classification and still requires DataFrame-to-SQL parity.
+The SQL-only qualification has no parity side, so it restores the boundaries
+in the pinned answer and compares every returned value, including the null cells.
+For Q78, the rounding exception applies only when the source quantities give
+an exact halfway ratio and the returned value is the opposite rounded result.
+The source-checkout matrix verifies the specification PDF; the installed library
+verifies the pinned parameters and answers without needing the PDF.
+For computed `ORDER BY` terms, install `benchbox[duckdb]`. This uses DuckDB
+only to check the order of returned rows, not to execute qualification queries
+against the benchmark data.
+
+TPC-H comparisons apply the specification's aggregate tolerances. Q17 must meet
+both the SUM and ratio limits, and exact numeric fields are not rounded.
+A passing library receipt is not by itself a claim that a benchmark run is
+officially compliant.
+
 ## 1. Locate the failure
 
 On a failed run:

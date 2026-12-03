@@ -305,6 +305,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
+	uv run -- python scripts/check_added_test_usefulness.py; \
+	[ $$? -eq 0 ] || failed="$$failed added-test-usefulness"; \
 	uv run -- python scripts/check_patch_safety.py; \
 	[ $$? -eq 0 ] || failed="$$failed patch-safety"; \
 	$(MAKE) spellcheck; \

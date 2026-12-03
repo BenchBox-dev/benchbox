@@ -188,6 +188,46 @@ class TestDataValidationEngine:
         assert not result.is_valid
         assert any("lists no tables" in error for error in result.errors)
 
+    @pytest.mark.parametrize("backend", ["legacy", "benchbox-datagen"])
+    def test_manifest_cannot_waive_required_tpch_tables(self, tmp_path, backend):
+        (tmp_path / "region.tbl").write_bytes(b"region row\n")
+        manifest_path = tmp_path / "_datagen_manifest.json"
+        required = self.engine.BENCHMARK_EXPECTATIONS["tpch"].critical_tables
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "benchmark": "tpch",
+                    "generator_backend": backend,
+                    "excluded_tables": [table for table in required if table != "region"],
+                    "tables": {"region": [{"path": "region.tbl", "size_bytes": 11, "row_count": 1}]},
+                }
+            )
+        )
+        result = self.engine.validate_generated_data(manifest_path)
+        assert not result.is_valid
+        assert any("Missing critical tables:" in error and "lineitem" in error for error in result.errors)
+
+    @pytest.mark.parametrize("missing_format", ["tbl", "parquet"])
+    def test_generated_data_checks_each_listed_format(self, tmp_path, missing_format):
+        tables = {}
+        for table in self.engine.BENCHMARK_EXPECTATIONS["tpch"].critical_tables:
+            tables[table] = {"formats": {}}
+            for fmt in ("tbl", "parquet"):
+                path = tmp_path / f"{table}.{fmt}"
+                path.write_bytes(b"sample row\n")
+                tables[table]["formats"][fmt] = [{"path": path.name, "size_bytes": 11, "row_count": 1}]
+        manifest_path = tmp_path / "_datagen_manifest.json"
+        manifest_path.write_text(
+            json.dumps({"version": 2, "benchmark": "tpch", "format_preference": ["parquet", "tbl"], "tables": tables})
+        )
+        assert self.engine.validate_generated_data(manifest_path).is_valid
+
+        missing = tmp_path / f"lineitem.{missing_format}"
+        missing.unlink()
+        result = self.engine.validate_generated_data(manifest_path)
+        assert not result.is_valid
+        assert f"Data file missing: {missing.name}" in result.errors
+
     def test_validate_generated_data_missing_manifest(self, tmp_path):
         missing_manifest = tmp_path / "missing_manifest.json"
 
@@ -296,6 +336,30 @@ class TestDatabaseValidationEngine:
         mock_table_list.assert_called_once_with(mock_connection)
         assert result.details["benchmark_type"] == "tpcds"
         assert result.details["scale_factor"] == 1.0
+
+    @pytest.mark.parametrize(("backend", "valid"), [("native", True), ("legacy", False)])
+    def test_native_tpcds_database_requires_only_the_24_data_tables(self, backend, valid):
+        tables = DataValidationEngine.BENCHMARK_EXPECTATIONS["tpcds"].critical_tables
+        with (
+            patch.object(self.engine, "_get_table_list", return_value=[t for t in tables if t != "dbgen_version"]),
+            patch.object(self.engine, "_get_table_row_count", return_value=1),
+        ):
+            result = self.engine.validate_loaded_data(Mock(), "tpcds", 1.0, datagen_backend=backend)
+        assert result.is_valid is valid
+        if not valid:
+            assert any("dbgen_version" in error for error in result.errors)
+
+    def test_native_tpcds_database_still_requires_benchmark_tables(self):
+        tables = DataValidationEngine.BENCHMARK_EXPECTATIONS["tpcds"].critical_tables
+        with (
+            patch.object(
+                self.engine, "_get_table_list", return_value=[t for t in tables if t not in {"dbgen_version", "item"}]
+            ),
+            patch.object(self.engine, "_get_table_row_count", return_value=1),
+        ):
+            result = self.engine.validate_loaded_data(Mock(), "tpcds", 1.0, datagen_backend="native")
+        assert not result.is_valid
+        assert any("item" in error for error in result.errors)
 
     @patch("benchbox.core.validation.DatabaseValidationEngine._get_table_list")
     def test_validate_loaded_data_connection_error(self, mock_table_list):

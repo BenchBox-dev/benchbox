@@ -23,6 +23,7 @@ from benchbox.core.results.models import (
     ThroughputTestPhase,
 )
 from benchbox.core.results.query_execution import (
+    ROW_COUNT_VALIDATION_STREAM_FIELDS,
     query_execution_from_compact_v2,
     query_execution_to_legacy_dict,
 )
@@ -33,8 +34,11 @@ from benchbox.core.results.schema_policy import (
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
     is_loader_supported_result_schema,
     result_schema_version_value,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
+    supports_stream_checks,
+    two_run_field_problem,
 )
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
@@ -151,6 +155,9 @@ def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] |
 
 def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     version = str(result_schema_version_value(data) or "")
+    two_run_problem = two_run_field_problem(data, version)
+    if two_run_problem:
+        raise ValueError(two_run_problem)
     if not supports_round_trip_timing_fields(version):
         timing_paths = bundle_timing_field_paths(data)
         if timing_paths:
@@ -160,6 +167,19 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
+        if not supports_qualification_receipt(version):
+            raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
+    if not supports_stream_checks(version):
+        if "validation" in data:
+            raise ValueError(f"validation requires schema version 2.7 or later, got {version!r}")
+        for index, query in enumerate(data.get("queries", [])):
+            evidence = query.get("row_count_validation") if isinstance(query, dict) else None
+            if isinstance(evidence, dict) and ROW_COUNT_VALIDATION_STREAM_FIELDS & set(evidence):
+                raise ValueError(
+                    f"queries[{index}].row_count_validation stream-check fields require schema version 2.7 or "
+                    f"later, got {version!r}"
+                )
     if supports_row_count_validation(version):
         return
 
@@ -203,6 +223,12 @@ def reconstruct_benchmark_results(
             **execution_metadata.get("run_config", {}),
             "execution_engine": config_section["execution_engine"],
         }
+    if isinstance(config_section.get("query_generator"), dict) and config_section["query_generator"]:
+        execution_metadata = execution_metadata or {}
+        execution_metadata["run_config"] = {
+            **execution_metadata.get("run_config", {}),
+            "query_generator": config_section["query_generator"],
+        }
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
@@ -244,12 +270,13 @@ def reconstruct_benchmark_results(
         qph_at_size=tpc["qph_at_size"],
         refresh_included=tpc["refresh_included"],
         qphh_unavailable=tpc["qphh_unavailable"],
+        reported_run=tpc["reported_run"],
         qphds_unavailable=tpc["qphds_unavailable"],
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
         test_execution_type=benchmark_section.get("mode", "standard"),
         validation_status=summary_section.get("validation", "NOT_RUN"),
-        validation_details=_extract_timeout_details(execution_section),
+        validation_details=_extract_validation_details(execution_section, data.get("validation")),
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
         platform_deployment=platform_section.get("deployment"),
@@ -297,6 +324,7 @@ def reconstruct_benchmark_results(
         self_run=provenance_section.get("self_run"),
         execution_engine=read_execution_engine(data),
     )
+    result._corpus_rule_data = data
     mark_legacy_tpcdi_result(result)
     return result
 
@@ -335,9 +363,18 @@ def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, 
     return metadata or None
 
 
-def _extract_timeout_details(execution_section: dict[str, Any]) -> dict[str, Any] | None:
+def _extract_validation_details(execution_section: dict[str, Any], validation: Any) -> dict[str, Any] | None:
+    details: dict[str, Any] = {}
     timeout = execution_section.get("timeout")
-    return {"timeout": dict(timeout)} if isinstance(timeout, dict) else None
+    if isinstance(timeout, dict):
+        details["timeout"] = dict(timeout)
+    stream_checks = validation.get("stream_checks") if isinstance(validation, dict) else None
+    if isinstance(stream_checks, dict):
+        details["stream_checks"] = dict(stream_checks)
+    qualification = validation.get("qualification") if isinstance(validation, dict) else None
+    if isinstance(qualification, dict):
+        details["qualification"] = dict(qualification)
+    return details or None
 
 
 def _parse_timestamp(timestamp_str: str) -> datetime:
@@ -368,6 +405,7 @@ def _extract_tpc_metrics(summary_section: dict[str, Any]) -> dict[str, Any]:
         "qph_at_size": tpc.get("qphh_at_size") or tpc.get("qphds_at_size"),
         "refresh_included": tpc.get("refresh_included"),
         "qphh_unavailable": tpc.get("qphh_unavailable"),
+        "reported_run": tpc.get("reported_run"),
         "qphds_unavailable": tpc.get("qphds_unavailable"),
         "qphds_terms": tpc.get("qphds_terms"),
         "geometric_mean_execution_time": geometric_mean_ms / 1000.0 if geometric_mean_ms else None,
@@ -674,7 +712,15 @@ def iter_query_results(results: Any) -> list[dict[str, Any]]:
 
 
 _RECONSTRUCTED_PHASES = frozenset(
-    {"power_test", "throughput_test", "throughput_test_2", "maintenance_test", "maintenance_test_2", "migration"}
+    {
+        "power_test",
+        "power_test_2",
+        "throughput_test",
+        "throughput_test_2",
+        "maintenance_test",
+        "maintenance_test_2",
+        "migration",
+    }
 )
 
 
@@ -757,33 +803,44 @@ def _reconstruct_maintenance_phase(data: dict[str, Any]) -> MaintenanceTestPhase
     )
 
 
+def _reconstruct_power_phase(
+    power_data: dict[str, Any], summary_section: dict[str, Any], *, reported: bool
+) -> PowerTestPhase:
+    tpc_metrics = summary_section.get("tpc_metrics", {})
+    timing = summary_section.get("timing", {})
+    power_at_size = power_data.get("power_at_size", tpc_metrics.get("power_at_size") if reported else None)
+    geometric_mean_ms = timing.get("geometric_mean_ms", 0.0)
+    return PowerTestPhase(
+        start_time="",
+        end_time="",
+        duration_ms=power_data.get("duration_ms", 0),
+        query_executions=[],
+        geometric_mean_time=power_data.get("geometric_mean_time", (geometric_mean_ms or 0.0) / 1000.0),
+        power_at_size=power_at_size or 0.0,
+        refresh_first_set=power_data.get("refresh_first_set"),
+        refresh_functions=power_data.get("refresh_functions"),
+        validation=power_data.get("validation"),
+        query_count=power_data.get("query_count"),
+        success=power_data.get("status") == "COMPLETED",
+    )
+
+
 def _reconstruct_execution_phases(
     phases_section: dict[str, Any], summary_section: dict[str, Any] | None = None
 ) -> ExecutionPhases | None:
     if not phases_section:
         return None
 
+    summary_section = summary_section or {}
     power = None
     power_data = phases_section.get("power_test")
     if power_data and power_data.get("status") != "NOT_RUN":
-        summary_section = summary_section or {}
-        tpc_metrics = summary_section.get("tpc_metrics", {})
-        timing = summary_section.get("timing", {})
-        power_at_size = power_data.get("power_at_size", tpc_metrics.get("power_at_size"))
-        geometric_mean_ms = timing.get("geometric_mean_ms", 0.0)
-        power = PowerTestPhase(
-            start_time="",
-            end_time="",
-            duration_ms=power_data.get("duration_ms", 0),
-            query_executions=[],
-            geometric_mean_time=power_data.get("geometric_mean_time", (geometric_mean_ms or 0.0) / 1000.0),
-            power_at_size=power_at_size or 0.0,
-            refresh_first_set=power_data.get("refresh_first_set"),
-            refresh_functions=power_data.get("refresh_functions"),
-            validation=power_data.get("validation"),
-            query_count=power_data.get("query_count"),
-            success=power_data.get("status") == "COMPLETED",
-        )
+        power = _reconstruct_power_phase(power_data, summary_section, reported=True)
+
+    power_2 = None
+    power_2_data = phases_section.get("power_test_2")
+    if power_2_data and power_2_data.get("status") != "NOT_RUN":
+        power_2 = _reconstruct_power_phase(power_2_data, summary_section, reported=False)
 
     migration = None
     mig = phases_section.get("migration")
@@ -825,6 +882,7 @@ def _reconstruct_execution_phases(
         and throughput is None
         and maintenance is None
         and throughput_2 is None
+        and power_2 is None
         and maintenance_2 is None
     ):
         return None
@@ -836,6 +894,7 @@ def _reconstruct_execution_phases(
         throughput_test=throughput,
         maintenance_test=maintenance,
         throughput_test_2=throughput_2,
+        power_test_2=power_2,
         maintenance_test_2=maintenance_2,
     )
 

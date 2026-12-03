@@ -1,0 +1,936 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from benchbox.core.benchmark_loader import get_benchmark_instance
+from benchbox.core.benchmark_registry import BENCHMARK_METADATA, get_benchmark_metadata
+from benchbox.core.manifest import ManifestV1, load_manifest, upgrade_v1_to_v2, write_manifest
+from benchbox.core.results.schema import build_result_payload
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import (
+    LifecyclePhases,
+    _attach_datagen_version,
+    _ensure_data_generated,
+    _populated_tables_are_valid,
+    _validate_manifest_if_present,
+    run_benchmark_lifecycle,
+)
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_version import (
+    DATA_GENERATION_VERSION,
+    compute_base_constants_hash,
+    current_datagen_stamp,
+    manifest_datagen_is_current,
+)
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.fast,
+]
+
+
+class _FakeCompiler:
+    def __init__(self, paths: dict[str, Path], delegate: Any) -> None:
+        self._paths = paths
+        self._delegate = delegate
+
+    def get_binary_path(self, binary_name: str) -> Path | None:
+        if binary_name in self._paths:
+            return self._paths[binary_name]
+        return self._delegate.get_binary_path(binary_name)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._delegate, name)
+
+
+@pytest.fixture
+def fake_tpc_binaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    from benchbox.utils import tpc_compilation
+
+    real_get_tpc_compiler = tpc_compilation.get_tpc_compiler
+    dbgen = tmp_path / "_bin" / "dbgen"
+    dsdgen = tmp_path / "_bin" / "dsdgen"
+    dbgen.parent.mkdir(parents=True, exist_ok=True)
+    dbgen.write_bytes(b"dbgen-test-binary")
+    dsdgen.write_bytes(b"dsdgen-test-binary")
+    paths = {"dbgen": dbgen, "dsdgen": dsdgen}
+    monkeypatch.setattr(
+        "benchbox.utils.tpc_compilation.get_tpc_compiler",
+        lambda **kwargs: _FakeCompiler(paths, real_get_tpc_compiler(**kwargs)),
+    )
+    return paths
+
+
+@pytest.mark.parametrize(
+    "benchmark_id",
+    [
+        "ssb",
+        "tpch_skew",
+        "amplab",
+        "h2odb",
+        "flightdata",
+        "nyctaxi",
+        "joinorder_synthetic",
+        "joinorder",
+        "tpcds_obt",
+    ],
+)
+def test_attach_datagen_version_matches_canonical_benchmark_id(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], benchmark_id: str
+) -> None:
+    meta = get_benchmark_metadata(benchmark_id)
+    assert meta is not None
+    scale_factor = 1.0 if benchmark_id == "joinorder" else 0.01
+    config = BenchmarkConfig(
+        name=benchmark_id,
+        display_name=meta["display_name"],
+        scale_factor=scale_factor,
+        options={},
+    )
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+
+    manifest: dict[str, Any] = {
+        "benchmark": benchmark_id,
+        "scale_factor": scale_factor,
+        **current_datagen_stamp(benchmark_id),
+    }
+    if benchmark_id == "tpch_skew":
+        from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+        identity = benchmark.data_generator.skew_config.datagen_identity()
+        manifest["skew_configuration"] = identity
+        manifest["skew_configuration_hash"] = benchmark.data_generator.skew_config.datagen_identity_hash()
+        manifest["data_generation_identity_hash"] = compute_datagen_identity_hash(
+            "tpch_skew",
+            identity,
+            scale_factor=scale_factor,
+        )
+    elif benchmark_id == "flightdata":
+        expected_months = [f"{year}-{month:02d}" for year, month in benchmark.downloader._months]
+        manifest["source_contract_id"] = benchmark.downloader.source_contract_id()
+        manifest["source_provenance"] = {
+            "source_mode": "synthetic",
+            "source_contract_id": benchmark.downloader.source_contract_id(),
+            "months_requested": expected_months,
+            "months_downloaded": 0,
+            "months_synthetic": len(expected_months),
+            "downloaded_months": [],
+            "synthetic_months": expected_months,
+            "expected_sha256": {},
+            "observed_sha256": {},
+            "promotion_eligible": False,
+        }
+    elif benchmark_id == "joinorder":
+        import hashlib
+
+        stub_bytes = b"PAR1canonical"
+        stub_sha = hashlib.sha256(stub_bytes).hexdigest()
+        manifest["manifest_hash"] = benchmark._data_manifest.manifest_hash
+        manifest["tables"] = {}
+        for table in benchmark._data_manifest.tables:
+            (tmp_path / table.file).write_bytes(stub_bytes)
+            object.__setattr__(table, "sha256", stub_sha)
+            manifest["tables"][table.name] = {"formats": {"parquet": [{"path": table.file}]}}
+    elif benchmark_id == "tpcds_obt":
+        from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+
+        manifest["dimension_mode"] = benchmark.dimension_mode
+        manifest["channels"] = list(benchmark.channels)
+        manifest["output_format"] = benchmark.output_format
+        (tmp_path / f"{OBT_TABLE_NAME}_manifest.json").write_text(
+            json.dumps(
+                {
+                    "table": OBT_TABLE_NAME,
+                    "mode": benchmark.dimension_mode,
+                    "channels": list(benchmark.channels),
+                    "column_count": len(get_obt_columns(benchmark.dimension_mode)),
+                    "coverage": {"enforced": False},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, benchmark, config=config)
+
+    assert attached.data_generation_version == DATA_GENERATION_VERSION
+    assert isinstance(attached.data_generation_hash, str) and len(attached.data_generation_hash) == 64
+    if benchmark_id == "flightdata":
+        assert attached.flightdata_source_provenance == manifest["source_provenance"]
+
+
+def test_tpcds_obt_rejects_raw_tpcds_manifest(tmp_path: Path, fake_tpc_binaries: dict[str, Path]) -> None:
+    config = BenchmarkConfig(name="tpcds_obt", display_name="TPC-DS-OBT", scale_factor=0.01, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+
+    (tmp_path / "_datagen_manifest.json").write_text(
+        json.dumps({"benchmark": "tpcds", "scale_factor": 0.01, **current_datagen_stamp("tpcds")}),
+        encoding="utf-8",
+    )
+
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, benchmark, config=config)
+
+    assert attached.data_generation_version is None
+    assert attached.data_generation_hash is None
+
+
+def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path]
+) -> None:
+    config = BenchmarkConfig(name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+
+    assert BENCHMARK_METADATA["tpchavoc"]["data_source"] == "tpch"
+    assert benchmark.get_data_source_benchmark() == "tpch"
+
+    (tmp_path / "nation.tbl").write_bytes(b"0|ALGERIA|0|comment|\n")
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {"nation": {"formats": {"tbl": [{"path": "nation.tbl", "size_bytes": 21, "row_count": 1}]}}},
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    valid, _data, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (True, "present")
+
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, benchmark, config=config)
+    assert attached.data_generation_version == DATA_GENERATION_VERSION
+    assert attached.data_generation_hash == compute_base_constants_hash("tpch")
+
+
+def test_v1_to_v2_manifest_upgrade_and_conversion_preserve_provenance(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path]
+) -> None:
+    from benchbox.core.ssb.generator import SSBDataGenerator
+    from benchbox.core.tpcds.generator.filesystem import FileArtifactMixin
+
+    ssb_dir = tmp_path / "ssb"
+    ssb_dir.mkdir()
+    date_file = ssb_dir / "date.tbl"
+    date_file.write_text(
+        "19920101|January 1, 1992|Wednesday|January|1992|199201|Jan1992|4|1|1|1|1992|Winter|0|0|1|0|\n",
+        encoding="utf-8",
+    )
+    SSBDataGenerator(scale_factor=0.01, output_dir=ssb_dir)._write_manifest(ssb_dir, {"date": date_file})
+    ssb_manifest_path = ssb_dir / "_datagen_manifest.json"
+
+    loaded_v1 = load_manifest(ssb_manifest_path)
+    assert isinstance(loaded_v1, ManifestV1)
+    upgraded = upgrade_v1_to_v2(loaded_v1)
+    assert upgraded.extra_fields.get("data_generation_version") == DATA_GENERATION_VERSION
+    assert upgraded.extra_fields.get("base_constants_hash") == compute_base_constants_hash("ssb")
+
+    from benchbox.core.ssb.benchmark import SSBBenchmark
+
+    ssb_bench = SSBBenchmark(scale_factor=0.01, output_dir=ssb_dir)
+    orchestrator = FormatConversionOrchestrator()
+    orchestrator.convert_benchmark_tables(
+        manifest_path=ssb_manifest_path,
+        output_dir=ssb_dir,
+        target_format="parquet",
+        schemas=ssb_bench.get_schema(),
+    )
+
+    converted_manifest = json.loads(ssb_manifest_path.read_text(encoding="utf-8"))
+    assert converted_manifest["data_generation_version"] == DATA_GENERATION_VERSION
+    assert converted_manifest["base_constants_hash"] == compute_base_constants_hash("ssb")
+    assert manifest_datagen_is_current(converted_manifest, benchmark="ssb", expected_table_format="parquet") is True
+
+    tpcds_dir = tmp_path / "tpcds"
+    tpcds_dir.mkdir()
+    dat_file = tpcds_dir / "store_sales.dat"
+    dat_file.write_bytes(b"1|2|3|\n")
+
+    class _Writer(FileArtifactMixin):
+        def __init__(self) -> None:
+            self.scale_factor = 0.01
+            self.parallel = 1
+            self._manifest_entries: dict[str, Any] = {}
+
+        def should_use_compression(self) -> bool:
+            return False
+
+    _Writer()._write_manifest(tpcds_dir, {"store_sales": [dat_file]})
+    tpcds_manifest_path = tpcds_dir / "_datagen_manifest.json"
+    tpcds_v2 = upgrade_v1_to_v2(load_manifest(tpcds_manifest_path))
+    write_manifest(tpcds_v2, tpcds_manifest_path)
+    rewritten_tpcds = json.loads(tpcds_manifest_path.read_text(encoding="utf-8"))
+    assert manifest_datagen_is_current(rewritten_tpcds, benchmark="tpcds") is True
+
+
+def test_tpcds_obt_writes_stamped_datagen_manifest(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+
+    out_dir = tmp_path / "tpcds_obt"
+    src_dir = tmp_path / "tpcds_src"
+    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=out_dir, tpcds_source_dir=src_dir, output_format="parquet")
+
+    monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+
+    def _fake_transform(**kwargs: Any) -> dict[str, Path]:
+        table_path = out_dir / f"{OBT_TABLE_NAME}.parquet"
+        table_path.write_bytes(b"PAR1fake")
+        obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
+        obt_manifest_path.write_text(
+            json.dumps(
+                {
+                    "table": OBT_TABLE_NAME,
+                    "mode": "full",
+                    "channels": list(bench.channels),
+                    "column_count": len(get_obt_columns("full")),
+                    "rows_total": 42,
+                    "output_file": table_path.name,
+                    "output_format": "parquet",
+                    "file_size_bytes": table_path.stat().st_size,
+                    "scale_factor": 0.01,
+                    "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return {"table": table_path, "manifest": obt_manifest_path}
+
+    monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+
+    bench.generate_data()
+
+    manifest_path = out_dir / "_datagen_manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["benchmark"] == "tpcds_obt"
+    assert manifest_datagen_is_current(manifest, benchmark="tpcds_obt", expected_table_format="parquet") is True
+
+    config = BenchmarkConfig(name="tpcds_obt", display_name="TPC-DS-OBT", scale_factor=0.01, options={})
+    result = bench.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, bench, config=config)
+    assert attached.data_generation_version == DATA_GENERATION_VERSION
+    assert isinstance(attached.data_generation_hash, str) and len(attached.data_generation_hash) == 64
+
+    manifest_path.unlink()
+    assert bench._existing_obt("parquet") is False
+
+
+def test_joinorder_writes_stamped_datagen_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
+
+    bench = JoinOrderBenchmark(scale_factor=1.0, output_dir=tmp_path)
+    stub_bytes = b"PAR1stub"
+    stub_sha = hashlib.sha256(stub_bytes).hexdigest()
+    for table in bench._data_manifest.tables:
+        (tmp_path / table.file).write_bytes(stub_bytes)
+        object.__setattr__(table, "sha256", stub_sha)
+
+    monkeypatch.setattr(bench, "_fetch_and_verify_data", lambda: tmp_path)
+    bench.generate_data()
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["benchmark"] == "joinorder"
+    assert manifest["manifest_hash"] == bench._data_manifest.manifest_hash
+    assert manifest_datagen_is_current(manifest, benchmark="joinorder", expected_table_format="parquet") is True
+
+    config = BenchmarkConfig(name="joinorder", display_name="JoinOrder", scale_factor=1.0, options={})
+    result = bench.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, bench, config=config)
+    assert attached.data_generation_version == DATA_GENERATION_VERSION
+    assert isinstance(attached.data_generation_hash, str) and len(attached.data_generation_hash) == 64
+
+
+def test_stale_cache_forces_regeneration_and_direct_generators_reject_stale_manifests(tmp_path: Path) -> None:
+    from benchbox.core.datavault.benchmark import DataVaultBenchmark
+    from benchbox.core.tsbs_devops.generator import TSBSDevOpsDataGenerator
+    from benchbox.core.tsbs_devops.schema import TABLE_ORDER
+
+    tsbs_dir = tmp_path / "tsbs"
+    tsbs_dir.mkdir()
+    for table in TABLE_ORDER:
+        (tsbs_dir / f"{table}.csv").write_text("col\n1\n", encoding="utf-8")
+    gen = TSBSDevOpsDataGenerator(scale_factor=0.01, output_dir=tsbs_dir, force_regenerate=False)
+    assert gen._check_existing_data() is False
+
+    dv_dir = tmp_path / "dv"
+    dv_dir.mkdir()
+    (dv_dir / "_datagen_manifest.json").write_text(
+        json.dumps({"benchmark": "datavault", "scale_factor": 0.01, "tables": {}}),
+        encoding="utf-8",
+    )
+    dv = DataVaultBenchmark(scale_factor=0.01, output_dir=dv_dir, force_regenerate=False)
+    assert dv._check_existing_manifest() is None
+
+    stale_dir = tmp_path / "runner_stale"
+    stale_dir.mkdir()
+    (stale_dir / "nation.tbl").write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    (stale_dir / "_datagen_manifest.json").write_text(
+        json.dumps(
+            {
+                "benchmark": "ssb",
+                "scale_factor": 0.01,
+                "tables": {"nation": {"formats": {"tbl": [{"path": "nation.tbl", "size_bytes": 21}]}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    observed_force_flags: list[bool] = []
+
+    class _DummyGenerator:
+        def __init__(self) -> None:
+            self.force_regenerate = False
+
+    class _DummyBenchmark:
+        def __init__(self) -> None:
+            self.output_dir = stale_dir
+            self.tables = None
+            self.force_regenerate = False
+            self.data_generator = _DummyGenerator()
+
+        def generate_data(self) -> list[Path]:
+            observed_force_flags.append(bool(self.force_regenerate and self.data_generator.force_regenerate))
+            return [stale_dir / "nation.tbl"]
+
+    dummy = _DummyBenchmark()
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+    freshly_generated, manifest_reused = _ensure_data_generated(dummy, cfg)
+    assert (freshly_generated, manifest_reused) == (True, False)
+    assert observed_force_flags == [True]
+    assert dummy.force_regenerate is False
+    assert dummy.data_generator.force_regenerate is False
+
+
+def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
+    data_file = tmp_path / "date.tbl"
+    data_file.write_bytes(b"1|a|\n")
+    manifest = {
+        "version": 2,
+        "benchmark": "ssb",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {"date": {"formats": {"tbl": [{"path": "date.tbl", "size_bytes": 5, "row_count": 1}]}}},
+        **current_datagen_stamp("ssb"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    class _Benchmark:
+        output_dir = tmp_path
+        tables: dict[str, Path] | None = None
+
+        def create_enhanced_benchmark_result(self, platform: str, query_results: list[Any], **kwargs: Any):
+            return make_benchmark_results(benchmark_id="ssb", benchmark_name="Star Schema", scale_factor=0.01)
+
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+
+    class _FakeDFAdapter:
+        is_dataframe_adapter = True
+        platform_name = "Polars"
+        family = "expression"
+
+        def run_benchmark(self, benchmark: Any, **kwargs: Any):
+            return make_benchmark_results(benchmark_id="ssb", benchmark_name="ssb", scale_factor=0.01)
+
+    df_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=_FakeDFAdapter(),
+        phases=LifecyclePhases(generate=False, load=False, execute=True),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert df_result.data_generation_version == DATA_GENERATION_VERSION
+    assert df_result.data_generation_hash == compute_base_constants_hash("ssb")
+
+    setup_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=None,
+        phases=LifecyclePhases(generate=True, load=False, execute=False),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert setup_result.data_generation_version == DATA_GENERATION_VERSION
+    assert setup_result.data_generation_hash == compute_base_constants_hash("ssb")
+
+    ext_bench = _Benchmark()
+    ext_bench.tables = {"date": data_file}
+    ext_cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external"})
+    assert _populated_tables_are_valid(ext_bench, ext_cfg) == (True, True)
+
+
+def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: Path) -> None:
+    data_file = tmp_path / "date.tbl"
+    data_file.write_bytes(b"1|a|\n")
+    manifest = {
+        "version": 2,
+        "benchmark": "ssb",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {"date": {"formats": {"tbl": [{"path": "date.tbl", "size_bytes": 5, "row_count": 1}]}}},
+        **current_datagen_stamp("ssb"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    class _Benchmark:
+        output_dir = tmp_path
+        tables: dict[str, Path] | None = None
+
+    class _ReusedSQLAdapter:
+        platform_name = "DuckDB"
+        database_was_reused = True
+
+        def run_benchmark(self, benchmark: Any, **kwargs: Any):
+            return make_benchmark_results(benchmark_id="ssb", benchmark_name="Star Schema", scale_factor=0.01)
+
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+    reused_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=_ReusedSQLAdapter(),
+        phases=LifecyclePhases(generate=False, load=True, execute=True),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert reused_result.data_generation_version is None
+    assert reused_result.data_generation_hash is None
+
+    no_load_adapter = _ReusedSQLAdapter()
+    no_load_adapter.database_was_reused = False
+    no_load_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=no_load_adapter,
+        phases=LifecyclePhases(generate=False, load=False, execute=True),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert no_load_result.data_generation_version is None
+    assert no_load_result.data_generation_hash is None
+
+    meta_dir = tmp_path / "meta"
+    meta_dir.mkdir()
+    meta_cfg = BenchmarkConfig(name="metadata_primitives", display_name="Metadata", scale_factor=1.0, options={})
+    meta_bench = get_benchmark_instance(meta_cfg, None)
+    meta_bench.output_dir = meta_dir
+    meta_bench.generate_data()
+    meta_res = meta_bench.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached_meta = _attach_datagen_version(meta_res, meta_bench, config=meta_cfg)
+    assert attached_meta.data_generation_version is None
+    assert attached_meta.data_generation_hash is None
+
+
+def test_fresh_spark_run_exports_non_null_data_generation_hash(tmp_path: Path) -> None:
+    data_dir = tmp_path / "ssb_spark_data"
+    config = BenchmarkConfig(
+        name="ssb",
+        display_name="SSB",
+        scale_factor=0.01,
+        queries=["Q1.1"],
+        options={"table_format": "parquet", "power_iterations": 1, "power_warmup_iterations": 0},
+    )
+
+    class _FreshSparkSQLAdapter:
+        platform_name = "Spark"
+        database_was_reused = False
+        requested_table_format: str | None = None
+        table_mode: str = "native"
+
+        def run_benchmark(self, benchmark: Any, **kwargs: Any):
+            return benchmark.create_enhanced_benchmark_result(
+                platform="Spark",
+                query_results=[
+                    {"query_id": "Q1.1", "execution_time_seconds": 0.01, "rows_returned": 1, "status": "SUCCESS"}
+                ],
+                duration_seconds=0.01,
+            )
+
+    result = run_benchmark_lifecycle(
+        benchmark_config=config,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=_FreshSparkSQLAdapter(),
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        output_root=str(data_dir),
+        enable_resource_monitoring=False,
+    )
+    payload = build_result_payload(result)
+    assert result.data_generation_version == DATA_GENERATION_VERSION
+    assert isinstance(result.data_generation_hash, str) and len(result.data_generation_hash) == 64
+    assert payload["benchmark"]["data_generation_version"] == DATA_GENERATION_VERSION
+    assert payload["benchmark"]["data_generation_hash"] == result.data_generation_hash
+
+
+def test_tpcds_obt_identity_distinguishes_mode_channels_and_preserves_source_binary(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+    from benchbox.tpcds_obt import TPCDSOBT
+
+    src_dir = tmp_path / "tpcds_src"
+    src_dir.mkdir()
+    recorded_source_binary = "a" * 64
+    (src_dir / "_datagen_manifest.json").write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "benchmark": "tpcds",
+                "scale_factor": 0.01,
+                "generator_backend": "legacy",
+                "generator_binary_sha256": recorded_source_binary,
+                "data_generation_identity_hash": "b" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def _run_obt(out_dir: Path, *, mode: str, channels: list[str]) -> dict[str, Any]:
+        bench = TPCDSOBTBenchmark(
+            scale_factor=0.01,
+            output_dir=out_dir,
+            tpcds_source_dir=src_dir,
+            dimension_mode=mode,
+            channels=channels,
+            output_format="parquet",
+        )
+        monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+
+        def _fake_transform(**kwargs: Any) -> dict[str, Path]:
+            table_path = out_dir / f"{OBT_TABLE_NAME}.parquet"
+            table_path.write_bytes(b"PAR1fake")
+            obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
+            obt_manifest_path.write_text(
+                json.dumps(
+                    {
+                        "table": OBT_TABLE_NAME,
+                        "mode": mode,
+                        "channels": list(channels),
+                        "column_count": len(get_obt_columns(mode)),
+                        "rows_total": 42,
+                        "output_file": table_path.name,
+                        "output_format": "parquet",
+                        "file_size_bytes": table_path.stat().st_size,
+                        "scale_factor": 0.01,
+                        "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            return {"table": table_path, "manifest": obt_manifest_path}
+
+        monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+        bench.generate_data()
+        return json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+
+    store_dir = tmp_path / "obt_store"
+    all_dir = tmp_path / "obt_all"
+    store_manifest = _run_obt(store_dir, mode="full", channels=["store"])
+    all_manifest = _run_obt(all_dir, mode="full", channels=["store", "web", "catalog"])
+
+    assert store_manifest["generator_binary_sha256"] == recorded_source_binary
+    assert store_manifest["data_generation_identity_hash"] != all_manifest["data_generation_identity_hash"]
+
+    same_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="full",
+        channels=["store"],
+        output_format="parquet",
+    )
+    different_channels_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="full",
+        channels=["store", "web"],
+        output_format="parquet",
+    )
+    different_mode_wrapper = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=store_dir,
+        tpcds_source_dir=src_dir,
+        dimension_mode="minimal",
+        channels=["store"],
+        output_format="parquet",
+    )
+    assert same_wrapper.manifest_matches_datagen_identity(store_manifest) is True
+    assert different_channels_wrapper.manifest_matches_datagen_identity(store_manifest) is False
+    assert different_mode_wrapper.manifest_matches_datagen_identity(store_manifest) is False
+
+
+def test_joinorder_manifest_identity_verifies_table_checksums(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
+
+    bench = JoinOrderBenchmark(scale_factor=1.0, output_dir=tmp_path)
+    expected_bytes = b"PAR1canonical"
+    expected_sha = hashlib.sha256(expected_bytes).hexdigest()
+    for table in bench._data_manifest.tables:
+        (tmp_path / table.file).write_bytes(expected_bytes)
+        object.__setattr__(table, "sha256", expected_sha)
+
+    monkeypatch.setattr(bench, "_fetch_and_verify_data", lambda: tmp_path)
+    bench.generate_data()
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["parquet_row_group_size"] == 100_000
+    assert bench.manifest_matches_datagen_identity(manifest) is True
+
+    first_table = bench._data_manifest.tables[0]
+    alt_file = tmp_path / "alternate.parquet"
+    alt_file.write_bytes(b"PAR1alternate")
+    tampered_manifest = json.loads(json.dumps(manifest))
+    tampered_manifest["tables"][first_table.name]["formats"]["parquet"][0]["path"] = alt_file.name
+    assert bench.manifest_matches_datagen_identity(tampered_manifest) is False
+
+    (tmp_path / first_table.file).write_bytes(b"PAR1tampered!")
+    assert bench.manifest_matches_datagen_identity(manifest) is False
+
+
+def test_tpcds_obt_format_override_retains_manifest_identity(
+    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+
+    src_dir = tmp_path / "tpcds_src"
+    src_dir.mkdir()
+    out_dir = tmp_path / "obt_dat"
+    bench = TPCDSOBTBenchmark(
+        scale_factor=0.01,
+        output_dir=out_dir,
+        tpcds_source_dir=src_dir,
+        output_format="parquet",
+    )
+    monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+
+    def _fake_transform(**kwargs: Any) -> dict[str, Path]:
+        fmt = kwargs["output_format"]
+        table_path = out_dir / f"{OBT_TABLE_NAME}.{fmt}"
+        table_path.write_text("1|2|\n", encoding="utf-8")
+        obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
+        obt_manifest_path.write_text(
+            json.dumps(
+                {
+                    "table": OBT_TABLE_NAME,
+                    "mode": bench.dimension_mode,
+                    "channels": list(bench.channels),
+                    "column_count": len(get_obt_columns(bench.dimension_mode)),
+                    "rows_total": 1,
+                    "output_file": table_path.name,
+                    "output_format": fmt,
+                    "file_size_bytes": table_path.stat().st_size,
+                    "scale_factor": 0.01,
+                    "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return {"table": table_path, "manifest": obt_manifest_path}
+
+    monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+    bench.generate_data(output_format="dat")
+    manifest = json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["output_format"] == "dat"
+    assert bench.manifest_matches_datagen_identity(manifest) is True
+
+
+def test_external_table_singleton_list_matches_manifest_probe(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populated_tables_are_valid
+    from benchbox.tpchavoc import TPCHavoc
+
+    cached_file = tmp_path / "nation.tbl"
+    cached_file.write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {
+            "nation": {
+                "formats": {"tbl": [{"path": "nation.tbl", "size_bytes": cached_file.stat().st_size, "row_count": 1}]}
+            }
+        },
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    wrapper = TPCHavoc(scale_factor=0.01, output_dir=tmp_path)
+    wrapper.tables = {"nation": [cached_file]}
+    config = BenchmarkConfig(
+        name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
+    )
+
+    usable, reuse = _populated_tables_are_valid(wrapper, config)
+    assert (usable, reuse) == (True, True)
+
+
+def test_conversion_preserves_tpcds_obt_variant_identity(tmp_path: Path) -> None:
+    from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
+    from benchbox.core.runner.conversion import FormatConversionOrchestrator
+    from benchbox.utils.format_converters import ConversionOptions, ConversionResult
+
+    orchestrator = FormatConversionOrchestrator()
+    out_file = tmp_path / "tpcds_sales_returns_obt.parquet"
+    out_file.write_bytes(b"PAR1")
+
+    def _stamp(channels: list[str], mode: str) -> str:
+        manifest = ManifestV2(
+            benchmark="tpcds_obt",
+            scale_factor=0.01,
+            tables={
+                "tpcds_sales_returns_obt": TableFormats(
+                    formats={
+                        "dat": [ConvertedFileEntry(path="tpcds_sales_returns_obt.dat", size_bytes=10, row_count=1)]
+                    }
+                )
+            },
+            format_preference=["dat"],
+            extra_fields={
+                "dimension_mode": mode,
+                "channels": channels,
+                "source_identity": "b" * 64,
+                "generator_backend": "legacy",
+            },
+        )
+        result = ConversionResult(
+            output_files=[out_file],
+            row_count=1,
+            source_size_bytes=10,
+            output_size_bytes=4,
+            source_format="dat",
+            converted_at="2026-11-29T00:00:00Z",
+            conversion_options={"compression": "snappy", "row_group_size": 122880},
+            metadata={"row_groups": 1},
+        )
+        orchestrator._update_manifest_with_results(
+            manifest,
+            {"tpcds_sales_returns_obt": result},
+            target_format="parquet",
+            output_dir=tmp_path,
+            effective_options=ConversionOptions(row_group_size=122880),
+        )
+        return str(manifest.extra_fields["parquet_data_generation_identity_hash"])
+
+    store_full = _stamp(["store"], "full")
+    all_full = _stamp(["store", "web", "catalog"], "full")
+    store_minimal = _stamp(["store"], "minimal")
+    assert len({store_full, all_full, store_minimal}) == 3
+
+
+def test_get_table_schemas_from_benchmark_normalizes_obt_table(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
+    from benchbox.utils.format_converters.parquet_converter import ParquetConverter
+
+    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    schemas = get_table_schemas_from_benchmark(bench)
+    assert OBT_TABLE_NAME in schemas
+    table_schema = schemas[OBT_TABLE_NAME]
+    assert isinstance(table_schema, dict)
+    assert isinstance(table_schema["columns"], list) and len(table_schema["columns"]) > 0
+    ParquetConverter().validate_schema(table_schema)
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected_force"),
+    [
+        (None, [True]),
+        ({"benchmark": "write_primitives", "scale_factor": 0.01, "tables": {}}, [False]),
+        ({"benchmark": "tpch", "scale_factor": 1.0, "tables": {}}, [False]),
+        ({"benchmark": "tpch", "scale_factor": 0.01, "tables": {}}, [True]),
+    ],
+    ids=["missing", "other-benchmark", "other-scale", "own-stale"],
+)
+def test_ensure_data_generated_forces_regen_only_for_unmanifested_or_own_stale_data(
+    tmp_path: Path, manifest: dict | None, expected_force: list[bool]
+) -> None:
+    from benchbox.core.runner.runner import _ensure_data_generated
+
+    (tmp_path / "nation.tbl").write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    if manifest is not None:
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    seen_force: list[bool] = []
+
+    class _StubBenchmark:
+        def __init__(self) -> None:
+            self.output_dir = tmp_path
+            self.tables: dict[str, Path] = {}
+            self.force_regenerate = False
+
+        def generate_data(self) -> None:
+            seen_force.append(bool(self.force_regenerate))
+
+    benchmark = _StubBenchmark()
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
+    generated, reused = _ensure_data_generated(benchmark, config)
+    assert (generated, reused) == (True, False)
+    assert seen_force == expected_force
+    assert benchmark.force_regenerate is False
+
+
+def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populated_tables_are_valid
+    from benchbox.tpchavoc import TPCHavoc
+
+    cached_file = tmp_path / "nation.tbl"
+    cached_file.write_text("0|ALGERIA|0|comment|\n", encoding="utf-8")
+    custom_file = tmp_path / "custom_nation.tbl"
+    custom_file.write_text("0|CUSTOM|0|comment|\n", encoding="utf-8")
+
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {
+            "nation": {
+                "formats": {"tbl": [{"path": "nation.tbl", "size_bytes": cached_file.stat().st_size, "row_count": 1}]}
+            }
+        },
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    wrapper = TPCHavoc(scale_factor=0.01, output_dir=tmp_path)
+    wrapper.tables = {"nation": custom_file}
+    config = BenchmarkConfig(
+        name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
+    )
+
+    usable, reuse = _populated_tables_are_valid(wrapper, config)
+    assert (usable, reuse) == (True, False)
+    assert wrapper.tables == {"nation": custom_file}
+    assert wrapper._impl.tables == {"nation": custom_file}

@@ -475,6 +475,7 @@ def lint_steps(repo: Path, paths: list[str]) -> list[str]:
         selected.append("lint-markers")
     if any(path.startswith("tests/") for path in python):
         selected.append("lint-markers-strategy")
+        selected.append("added-test-usefulness")
     return selected
 
 
@@ -500,6 +501,9 @@ def map_tests(repo: Path, paths: list[str], *, doc_readers: bool = False) -> lis
         if _is_test_file(path):
             if (repo / path).is_file():
                 selected.add(path)
+            sibling = str(pure.with_name(f"{pure.stem}_medium.py"))
+            if sibling in test_files:
+                selected.add(sibling)
         elif pure.parts[:1] == (TESTS_ROOT,):
             if pure.name in {"conftest.py", "__init__.py"}:
                 subtree = _package_subtree(path, test_files)
@@ -515,6 +519,7 @@ def map_tests(repo: Path, paths: list[str], *, doc_readers: bool = False) -> lis
             module = pure.stem
             if module != "__init__":
                 selected.update(index.get(f"test_{module}.py", ()))
+                selected.update(index.get(f"test_{module}_medium.py", ()))
             selected.update(_platform_smoke_tests(path, test_files))
             selected.update(_guard_tests(path, test_files))
         else:

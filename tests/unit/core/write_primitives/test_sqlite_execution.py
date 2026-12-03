@@ -81,6 +81,19 @@ def sqlite_wp(tmp_path: Path):
     conn.close()
 
 
+@pytest.mark.parametrize(
+    ("operation_id", "shifted"),
+    [
+        ("update_date_arithmetic", "DATE(\"o_orderdate\", '7 DAY')"),
+        ("merge_date_arithmetic", "DATE(\"o_orderdate\", '30 DAY')"),
+    ],
+)
+def test_date_shift_operations_translate_to_date_arithmetic_on_sqlite(operation_id, shifted, tmp_path):
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    operation = bench.operations_manager.get_operation(operation_id)
+    assert shifted in bench.translate_query_text(operation.write_sql, "sqlite")
+
+
 def test_every_catalog_operation_runs_or_is_skipped_on_sqlite(sqlite_wp):
     bench, conn = sqlite_wp
     broken: dict[str, str] = {}

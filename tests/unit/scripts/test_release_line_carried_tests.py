@@ -90,16 +90,6 @@ def _referencing_tests() -> set[str]:
     return set(_referencing_tests_cached())
 
 
-def test_every_test_that_names_a_carried_file_is_carried_or_declared_unrelated() -> None:
-    carried_tests = set(consumer.CREATION_REVIEW_TESTS) | set(consumer.CREATION_LANDING_TESTS)
-    unclassified = _referencing_tests() - carried_tests - set(NOT_CARRIED)
-    assert not unclassified, (
-        f"{sorted(unclassified)} name a file a release line carries from develop; add each to "
-        "CREATION_REVIEW_TESTS in scripts/release_artifact_consumer.py when it pins that file's content, "
-        "or to NOT_CARRIED here when its subject is something else"
-    )
-
-
 def test_the_declarations_do_not_overlap_or_go_stale() -> None:
     referencing = _referencing_tests()
     carried = set(consumer.CREATION_REVIEW_TESTS)
@@ -186,6 +176,7 @@ def test_every_file_a_carried_test_reads_from_the_tree_is_carried_too() -> None:
 LANDING_TARGETS = ("pr-open", "pr-preflight", "pr-arm")
 LANDING_MAKEFILE = "make/pr-landing.mk"
 LEFT_AT_TAG = {
+    "tests/__init__.py": "a package marker the line keeps; the carried check script loads tests/usefulness_policy.py by file path",
     "scripts/changelog_fragments.py": "pr-open and the line's CI both run the line's copy, so they agree",
     "scripts/check_docs_ownership.py": "a guard of the line's own documents",
     "_project/scripts/check_project_references.py": "a guard of the line's own references",
@@ -195,6 +186,7 @@ LEFT_AT_TAG = {
     "scripts/typecheck.py": "the line's own type check: it runs the line's ty configuration over the files pr-preflight passes it",
 }
 READ_AT_TAG = {
+    ".github/workflows/ci.yml": "the line's own CI; creation verification requires it to attest every derived path the carried policy declares",
     "Makefile": "a line keeps its own Makefile; carried tests passed against the v0.5.1 one",
     ".github/PULL_REQUEST_TEMPLATE.md": "read as a tag document",
     "CHANGELOG.md": "read as a tag document",
@@ -365,3 +357,13 @@ def test_the_landing_declarations_exist_do_not_overlap_and_each_test_names_a_lan
         test for test in tests if not test.endswith(".py") and not any(Path(test).name in text for text in sources)
     ]
     assert not unread, unread
+
+
+def test_every_test_that_names_a_carried_file_is_carried_or_declared_unrelated() -> None:
+    carried_tests = set(consumer.CREATION_REVIEW_TESTS) | set(consumer.CREATION_LANDING_TESTS)
+    unclassified = _referencing_tests() - carried_tests - set(NOT_CARRIED)
+    assert not unclassified, (
+        f"{sorted(unclassified)} name a file a release line carries from develop; add each to "
+        "CREATION_REVIEW_TESTS in scripts/release_artifact_consumer.py when it pins that file's content, "
+        "or to NOT_CARRIED here when its subject is something else"
+    )

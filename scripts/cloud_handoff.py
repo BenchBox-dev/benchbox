@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import select
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from collections.abc import Sequence
+from pathlib import Path
+from string import Template
+
+REPORT_REF = "refs/heads/cloud-handoff/{sha}"
+PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
+CLONE_ROOT_ENV = "BENCHBOX_CLOUD_HANDOFF_DIR"
+DEFAULT_CLONE_ROOT = Path.home() / ".cache" / "benchbox" / "cloud-handoff"
+PROTECTED_BRANCH = re.compile(r"develop|main|master|published-results|release/.+")
+MEMBER_BRANCH = re.compile(r"feat/[^/]+--.+")
+GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<repo>[^/:]+/[^/]+?)(?:\.git)?/?$")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>]")
+SESSION = re.compile(r"(?:--teleport\s+|claude\.ai/code/)(?P<id>session_[A-Za-z0-9]+)(?=[^A-Za-z0-9])")
+SHA = re.compile(r"[0-9a-f]{40}")
+TRUST_PROMPT = "Itrustthisfolder"
+FINAL_STATES = {"success": 0, "failure": 1, "error": 1}
+STALLED_EXIT = 3
+CREATE_TIMEOUT_SECONDS = 180.0
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+class HandoffError(Exception):
+    pass
+
+
+def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
+    proc = subprocess.run(
+        list(cmd), cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
+    if proc.returncode != 0:
+        raise HandoffError(f"{' '.join(cmd[:3])} failed: {(proc.stderr or proc.stdout).strip()}")
+    return proc.stdout.strip()
+
+
+def repository_slug(remote_url: str) -> str:
+    match = GITHUB_REMOTE.search(remote_url.strip())
+    if match is None:
+        raise HandoffError(f"origin is not a GitHub repository: {remote_url!r}")
+    return match.group("repo")
+
+
+def check_publishable(branch: str, porcelain: str) -> None:
+    if not branch:
+        raise HandoffError("HEAD is detached; check out the branch to hand off")
+    if PROTECTED_BRANCH.fullmatch(branch):
+        raise HandoffError(f"{branch} is a protected branch; hand off a feature branch")
+    if MEMBER_BRANCH.fullmatch(branch):
+        raise HandoffError(f"{branch} is a batch member branch; batch members open no pull request")
+    if porcelain:
+        raise HandoffError(
+            "the worktree has uncommitted or untracked files; only pushed commits reach the cloud session"
+        )
+
+
+def render_prompt(repo: str, branch: str, sha: str) -> str:
+    return Template(PROMPT.read_text(encoding="utf-8")).substitute(repo=repo, branch=branch, sha=sha)
+
+
+def session_id(output: str) -> str | None:
+    match = SESSION.search(ANSI.sub("", output).replace("\r", "\n"))
+    return match.group("id") if match else None
+
+
+def trust_prompt_shown(output: str) -> bool:
+    return TRUST_PROMPT in re.sub(r"\s+", "", ANSI.sub("", output))
+
+
+def parse_report(message: str) -> tuple[str, str]:
+    first = message.strip().splitlines()[0] if message.strip() else ""
+    state, _, description = first.partition(":")
+    if state.strip() not in (*FINAL_STATES, "pending"):
+        return "error", f"unreadable report: {first[:200]!r}"
+    return state.strip(), description.strip()
+
+
+def final_exit(state: str) -> int | None:
+    return FINAL_STATES.get(state)
+
+
+def push_report(sha: str, message: str) -> None:
+    empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
+    commit = _run(["git", "commit-tree", empty_tree, "-m", message])
+    _run(["git", "push", "--quiet", "--no-verify", "--force", "origin", f"{commit}:{REPORT_REF.format(sha=sha)}"])
+
+
+def read_report(sha: str) -> tuple[str, str] | None:
+    ref = REPORT_REF.format(sha=sha)
+    listed = _run(["git", "ls-remote", "origin", ref]).split()
+    if not listed:
+        return None
+    _run(["git", "fetch", "--quiet", "--no-tags", "origin", ref])
+    return listed[0], _run(["git", "log", "-1", "--format=%B", "FETCH_HEAD"])
+
+
+def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
+    clone = root / repo.replace("/", "-").lower()
+    if (clone / ".git").is_dir():
+        _run(["git", "fetch", "--quiet", "--depth", "1", "origin", branch], cwd=clone)
+        _run(["git", "checkout", "--quiet", "--force", "-B", branch, "FETCH_HEAD"], cwd=clone)
+    else:
+        root.mkdir(parents=True, exist_ok=True)
+        url = f"https://github.com/{repo}.git"
+        _run(["git", "clone", "--quiet", "--depth", "1", "--branch", branch, url, str(clone)])
+    head = _run(["git", "rev-parse", "HEAD"], cwd=clone)
+    if head != sha:
+        raise HandoffError(f"the dispatch clone is at {head[:12]}, not the pushed {sha[:12]}")
+    return clone
+
+
+def _stop(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
+def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
+    command = ["claude", "--cloud", prompt]
+    if model:
+        command += ["--model", model]
+    if effort:
+        command += ["--effort", effort]
+    return command
+
+
+def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
+    if shutil.which("claude") is None:
+        raise HandoffError("the claude CLI is not on PATH")
+    import fcntl
+    import termios
+
+    master, slave = os.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
+    env = {**os.environ, "TERM": os.environ.get("TERM") or "xterm-256color"}
+    proc = subprocess.Popen(
+        list(command),
+        cwd=cwd,
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        env=env,
+        start_new_session=True,
+    )
+    os.close(slave)
+    output = ""
+    answered_trust = False
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 1.0)
+            if not ready:
+                if proc.poll() is not None:
+                    break
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output += chunk.decode("utf-8", "replace")
+            if not answered_trust and trust_prompt_shown(output):
+                time.sleep(0.8)
+                os.write(master, b"\x1b[B")
+                time.sleep(0.4)
+                os.write(master, b"\r")
+                answered_trust = True
+            found = session_id(output)
+            if found:
+                return found
+    finally:
+        _stop(proc)
+        os.close(master)
+    tail = re.sub(r"\s+", " ", ANSI.sub("", output))[-300:]
+    raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
+
+
+def start(dry_run: bool, model: str = "", effort: str = "") -> int:
+    branch = _run(["git", "branch", "--show-current"])
+    check_publishable(branch, _run(["git", "status", "--porcelain"]))
+    repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
+    sha = _run(["git", "rev-parse", "HEAD"])
+    prompt = render_prompt(repo, branch, sha)
+    if dry_run:
+        print(prompt)
+        return 0
+    _run(["git", "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"])
+    remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
+    if not remote or remote[0] != sha:
+        raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
+    print(f"cloud-handoff: pushed {branch} at {sha}")
+    clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
+    session = create_session(cloud_command(prompt, model, effort), clone)
+    url = f"https://claude.ai/code/{session}"
+    push_report(sha, f"pending: cloud session started\n\nSession: {url}")
+    print(f"cloud-handoff: session {session} {url}")
+    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
+    return 0
+
+
+def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
+    if not SHA.fullmatch(sha):
+        raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
+    deadline = time.monotonic() + timeout_minutes * 60
+    seen = ""
+    link = ""
+    while True:
+        try:
+            report = read_report(sha)
+        except HandoffError as exc:
+            print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
+            report = None
+        if report is not None and report[0] != seen:
+            seen, message = report
+            link = link or next(
+                (line.split(":", 1)[1].strip() for line in message.splitlines() if line.startswith("Session:")), ""
+            )
+            state, description = parse_report(message)
+            print(f"cloud-handoff: {state}: {description}", flush=True)
+            code = final_exit(state)
+            if code is not None:
+                print(message)
+                _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
+                return code
+        if time.monotonic() >= deadline:
+            print(
+                f"cloud-handoff: stalled: no final report after {timeout_minutes:g} minutes; open {link or 'the session'}"
+            )
+            return STALLED_EXIT
+        time.sleep(interval_seconds)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Hand a committed branch to a Claude cloud session for preflight and pr-open."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    start_parser = commands.add_parser("start")
+    start_parser.add_argument("--dry-run", action="store_true")
+    start_parser.add_argument("--model", default="")
+    start_parser.add_argument("--effort", choices=EFFORTS, default=None)
+    wait_parser = commands.add_parser("wait")
+    wait_parser.add_argument("--sha", required=True)
+    wait_parser.add_argument("--timeout-minutes", type=float, default=90.0)
+    wait_parser.add_argument("--interval-seconds", type=float, default=60.0)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "start":
+            return start(args.dry_run, args.model, args.effort or "")
+        return wait(args.sha, args.timeout_minutes, args.interval_seconds)
+    except HandoffError as exc:
+        print(f"cloud-handoff: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
@@ -47,6 +48,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
     def __init__(self, **config):
         super().__init__(**config)
+        self._started_work = StartedRemoteWork()
 
         available, missing = check_platform_dependencies("fabric_dw")
         if not available:
@@ -57,7 +59,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
         self.server = config.get("server")
         self.workspace = config.get("workspace")
-        self.database = config.get("database") or config.get("warehouse")
+        self.database = config.get("database")
         self.warehouse = self.database
         self.port = config.get("port") if config.get("port") is not None else 1433
 
@@ -71,11 +73,6 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 UserWarning,
                 stacklevel=2,
             )
-
-        if config.get("warehouse") and not config.get("database"):
-            from benchbox.core.compute_resource import warn_deprecated_compute_alias
-
-            warn_deprecated_compute_alias("fabric_dw", "warehouse", "database")
 
         self.auth_method = config.get("auth_method") or "default_credential"
         self.tenant_id = config.get("tenant_id")
@@ -168,11 +165,6 @@ class FabricWarehouseAdapter(PlatformAdapter):
             help="Fabric warehouse endpoint (e.g., workspace-guid.datawarehouse.fabric.microsoft.com)",
         )
         fabric_group.add_argument("--workspace", type=str, help="Fabric workspace name or GUID")
-        fabric_group.add_argument(
-            "--warehouse",
-            type=str,
-            help="Deprecated alias of --database (removed in 0.6.0)",
-        )
         fabric_group.add_argument("--database", type=str, help="Database/warehouse name")
         fabric_group.add_argument(
             "--auth-method",
@@ -190,18 +182,14 @@ class FabricWarehouseAdapter(PlatformAdapter):
     def from_config(cls, config: dict[str, Any]):
         from benchbox.platforms.base.config_utils import build_adapter_config
 
-        adapter_source = config
-        if not config.get("database") and config.get("warehouse"):
-            adapter_source = {**config, "database": config["warehouse"]}
-
         return cls(
             **build_adapter_config(
-                adapter_source,
+                config,
                 platform="fabric_dw",
                 fields=[
                     "server",
                     "workspace",
-                    "warehouse",
+                    "database",
                     "port",
                     "schema",
                     "auth_method",
@@ -476,6 +464,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
         start_time = mono_time()
 
         try:
+            self._started_work.add(str(id(cursor)), cursor)
             ledger.add_request()
             cursor.execute(query)
 
@@ -507,6 +496,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 "error_type": type(e).__name__,
             }
         finally:
+            self._started_work.discard(str(id(cursor)))
             cursor.close()
 
         self._merge_plan_capture_into_result(result_dict, connection, query, query_id)
@@ -836,6 +826,9 @@ class FabricWarehouseAdapter(PlatformAdapter):
             self.logger.debug(f"Updated statistics for {table_name}")
         finally:
             cursor.close()
+
+    def cancel_remote_work(self) -> None:
+        self._started_work.cancel_all("Fabric Warehouse", lambda _key, cursor: cursor.cancel())
 
     def close_connection(self, connection: Any) -> None:
         if connection:
