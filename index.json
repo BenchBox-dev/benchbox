@@ -24938,6 +24938,13 @@
       "status": "done",
       "title": "Retire the oracle names BenchBox still uses after its migration to Theseus review-* names"
     },
+    "benchbox-review-app-installation-scope-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "benchbox-review App installation now covers all organisation repositories; confirm or narrow it"
+    },
     "benchbox-review-format-dual-read-20261110": {
       "claim": null,
       "needs": [],
