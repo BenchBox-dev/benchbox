@@ -35019,6 +35019,13 @@
       "status": "done",
       "title": "Make DataFrame-mode dry runs check platform options against the DataFrame adapter"
     },
+    "duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Restore green develop after DuckDB 2.0.1 (#4630) broke trunk tpcds-parity-draws on Q78"
+    },
     "duckdb-2-behaviour-changes-audit-20261112": {
       "claim": null,
       "needs": [],
