@@ -30758,9 +30758,9 @@
     },
     "crr-o5-cohort-power-stream-policy": {
       "claim": {
-        "expires_at": "2026-12-04T07:24:05Z",
-        "generation": "ca44f2efca32418a93b9db18452f530f",
-        "renewals": 0,
+        "expires_at": "2026-12-04T07:24:17Z",
+        "generation": "a622c61958cf49418913000d445edd57",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
       },
       "needs": [
