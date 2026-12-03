@@ -149,7 +149,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "zero throughput": (_zero_throughput, "The metric th is missing or not positive."),
     "missing timed row": (_missing_timed_row, "The timed query rows are missing: TDI_INCREMENTAL_2."),
     "altered label": (_altered_label, "The result label is not the TPC-DI derived-result label."),
-    "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.8 or later."),
+    "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.9 or later."),
 }
 
 
@@ -207,7 +207,7 @@ def test_a_broken_result_never_reads_passed_and_is_not_admitted(
     try:
         result = _load(tmp_path, payload)
     except Exception as error:
-        assert "requires schema version 2.8" in str(error)
+        assert "requires schema version 2.9" in str(error)
         return
 
     assert result.validation_status == "NOT_VALIDATED"

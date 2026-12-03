@@ -131,7 +131,7 @@ by stream count, because both composite metrics already contain the stream count
   benchmark. A TPC-DI cohort with one platform is a documented shallow cohort and
   needs no defect sidecar. A TPC-DI bundle is admitted only when the registry status
   of `tpcdi` is not `document_only` and the evidence rule `tpcdi_evidence_problems`
-  finds nothing wrong. That rule needs result schema 2.8 or later and the
+  finds nothing wrong. That rule needs result schema 2.9 or later and the
   `benchmark.tpcdi` block with these properties:
   - every audit test is evaluated and OK, and none is excluded or failed;
   - the run is valid: no incremental update over 3600 s and no late visibility query;

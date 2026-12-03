@@ -188,7 +188,7 @@ result; not comparable to TPC Benchmark Results."
   extension only when `allow_third_party_extensions` is true and never enables
   the setting for you. Without it, the run stops with a message that names the
   setting.
-- **Result.** A TPC-DI run writes result schema 2.8. The `benchmark.tpcdi` block
+- **Result.** A TPC-DI run writes result schema 2.9. The `benchmark.tpcdi` block
   holds the source, timing, audit, visibility and validity evidence, and
   `summary.tpc_metrics` holds `th`, `ti1`, `ti2` and `tpc_di_rps`. The timed rows
   are `TDI_HISTORICAL`, `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2`. The metric

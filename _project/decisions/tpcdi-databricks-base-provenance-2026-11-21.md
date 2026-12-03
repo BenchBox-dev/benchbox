@@ -78,7 +78,7 @@ Decision on the appendix SQL source of 2026-11-21:
 
 > "rely on the shared common versions for now and file a tracker to follow up on this later and settle it"
 
-## Owner decisions of 2026-11-20, 2026-11-28 and 2026-12-01, verbatim
+## Owner decisions of 2026-11-20, 2026-11-28, 2026-12-01 and 2026-12-03, verbatim
 
 Decisions of 2026-11-20, first rounds. Each line is the tracker's text for that decision, or the quoted part of it:
 
@@ -105,6 +105,10 @@ Decisions of 2026-12-01:
 > 1. Result schema: "renumber-2.8". Develop's #4570 took result schema 2.7 for row-count evidence. Merge develop into feat/tpcdi-reopen-r2 and move the benchmark.tpcdi block and summary.tpc_metrics to schema 2.8; one version means one contract.
 > 3. Data source and Java: owner: "How does a BenchBox user generate TPC-DI data? It was a HARD requirement that downloading and installing a tool from TPC was not an acceptable user experience." Follow-up answer "system-java-ci-setup": DIGen and PDGF stay shipped in the wheel (no TPC download); the user's own Java 8 stays a documented prerequisite for now (no-manual-install-prerequisites-20261128 stays separate);
 > 6. Platform audit changes that alter what a test checks: "approve-if-duckdb-equal". Pre-approved when the original and the modified test give the same outcome on BenchBox's audited DuckDB warehouse at SF3 and SF5; recorded in the result under the audit block. Otherwise the platform member stops.
+
+Decision of 2026-12-03, which replaces the schema version of the 2026-12-01 decision 1:
+
+> - Result schema: "renumber-2.9". Develop's #4606 (TPC qualification receipt) took result schema 2.8 before the reopen batch merged. The TPC-DI block moves to 2.9, the next free version, by the same rule as "renumber-2.8".
 
 ## Licence texts the decision to ship the tools rests on
 
