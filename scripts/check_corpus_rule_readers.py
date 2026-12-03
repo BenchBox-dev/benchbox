@@ -82,14 +82,20 @@ def _lookup_key(node: ast.AST) -> tuple[ast.AST, ast.AST] | None:
 
 
 def _unwrapped(node: ast.AST) -> ast.AST:
-    while isinstance(node, ast.Call):
-        if isinstance(node.func, ast.Name) and node.func.id == "str" and len(node.args) == 1:
+    while True:
+        if isinstance(node, ast.Attribute) and node.attr == "value":
+            node = node.value
+        elif not isinstance(node, ast.Call):
+            return node
+        elif isinstance(node.func, ast.Name) and (
+            (node.func.id == "str" and len(node.args) == 1)
+            or (node.func.id == "getattr" and len(node.args) >= 2 and _key_name(node.args[1]) == "value")
+        ):
             node = node.args[0]
         elif isinstance(node.func, ast.Attribute) and node.func.attr in STRING_NORMALIZERS:
             node = node.func.value
         else:
-            break
-    return node
+            return node
 
 
 def _is_stored_field(node: ast.AST, names: frozenset[str]) -> bool:
@@ -234,7 +240,7 @@ _SCRIPT_FIELD_RE = re.compile(
     re.IGNORECASE,
 )
 _SCRIPT_TEST_RE = re.compile(r"===?|!==?|\.includes\(|\.has\(|\bcase\b|\bin\b|\bif\s*\(|&&|\|\||\?\s|\[")
-_SCRIPT_KEY_RE = re.compile(r"(?:^|[{,\s])(?:" + "|".join(sorted(DISTINCT_VALUES)) + r")\s*:")
+_SCRIPT_KEY_RE = re.compile(r"(?:^|[{,\s])[\"']?(?:" + "|".join(sorted(DISTINCT_VALUES)) + r")[\"']?\s*:")
 _SCRIPT_DISTINCT_RE = re.compile("|".join(_QUOTED.format(value=re.escape(value)) for value in sorted(DISTINCT_VALUES)))
 _SCRIPT_SHARED_RE = re.compile("|".join(_QUOTED.format(value=re.escape(value)) for value in sorted(SHARED_VALUES)))
 

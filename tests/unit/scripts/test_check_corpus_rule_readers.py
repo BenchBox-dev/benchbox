@@ -37,6 +37,8 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         'SCORES = {"power_only": "power_at_size"}\n',
         'if str(result.compliance_class) == "official":\n    rank()\n',
         'if data["benchmark"]["compliance_class"].strip().lower() == "official":\n    rank()\n',
+        'if result.compliance_class.value == "official":\n    rank()\n',
+        'cls = result.compliance_class\nif str(getattr(cls, "value", cls)) == "official":\n    rank()\n',
     ],
     ids=[
         "stored-equality",
@@ -48,6 +50,8 @@ def _check(tmp_path: Path, relative: str, source: str, entries: list[dict[str, s
         "class-table",
         "str-wrapped",
         "normalized",
+        "enum-value",
+        "getattr-value",
     ],
 )
 def test_a_new_python_reader_fails(tmp_path: Path, source: str) -> None:
@@ -64,8 +68,9 @@ def test_a_new_python_reader_fails(tmp_path: Path, source: str) -> None:
         "const ranked = row.lanes.includes('power_only');\n",
         "if (lane === 'combined') { rank(row); }\n",
         "const words = { power_only: 'Power test only' };\n",
+        "const words = { \"power_only\": 'Power test only' };\n",
     ],
-    ids=["stored-equality", "class-membership", "lane-word", "class-table"],
+    ids=["stored-equality", "class-membership", "lane-word", "class-table", "quoted-class-table"],
 )
 def test_a_new_typescript_reader_fails(tmp_path: Path, source: str) -> None:
     problems = _check(tmp_path, "site/reader.ts", source)
