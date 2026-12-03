@@ -51358,6 +51358,13 @@
       "status": "open",
       "title": "Give agents a way to cancel their own pr-preflight; a pattern kill on 2026-11-25 stopped other sessions' preflights"
     },
+    "scripts-dedup-github-client-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Deduplicate GitHub REST client and token resolver between green_unmerged_sweep and soundness_drain_report"
+    },
     "secure-credential-handling": {
       "claim": null,
       "needs": [],
