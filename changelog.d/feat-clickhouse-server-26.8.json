@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The local ClickHouse server stack runs ClickHouse 26.8 LTS, and Write Primitives runs update_conditional_multi_column and delete_with_aggregation on ClickHouse."
+      "text": "The local ClickHouse server stack runs ClickHouse 26.8 LTS, and Write Primitives now executes update_conditional_multi_column and delete_with_aggregation on ClickHouse (verified on 26.8.46.6; because write-primitive skips are not version-aware, those two operations can fail against ClickHouse 25.8 servers)."
     }
   ]
 }

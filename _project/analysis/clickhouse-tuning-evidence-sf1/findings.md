@@ -2,7 +2,7 @@
 
 Measured 2026-11-12 with `scripts.tuning_evidence`, seed 42, on a ClickHouse server (25.8.33.6) in a
 Mocker 0.7.2 container (guest `memory.max` 5637144576, zero OOM kills in every cell) on a 16 GiB macOS
-27.0.1 host. Scope of every verdict below: SF1, 5.25 GiB container, ClickHouse 25.8.33.6.
+27.0.1 host. Scope of the 25.8.33.6 verdicts before the ClickHouse 26.8.46.6 section below: SF1, 5.25 GiB container, ClickHouse 25.8.33.6.
 
 Arms: `N` notuning, `N2` notuning (in-run A/A calibration), `S` tuned layout with the notuning session,
 `T` the full tuned template (layout and session). Load time is counted: the verdict rule compares load
@@ -149,9 +149,11 @@ change). The fix does not touch timing.
 ## ClickHouse 26.8.46.6 (GitHub-hosted runners)
 
 Measured 2026-11-25 with the arms, seed and 5.25 GiB container limit above (`memory.max` 5637144576, zero
-OOM kills), server image 26.8, commit `62a0c9b0f8`. The runs are in `alberttwong/benchbox`: 45551429443,
-and 45552947311 for the TPC-H repeat. The runner class is the same for every cell but the CPU is not, so
-compare arms only within a cell. No query fails and no answer differs in any cell.
+OOM kills), server image 26.8 (`26.8.46.6`), measured tree `62a0c9b0f8`. The runs are in
+`alberttwong/benchbox`: run 45551429443 (workflow revision `62a0c9b0f8`) and run 45552947311 for the
+15-round TPC-H repeat (workflow revision `ffd7eb6f40`, which checked out measured tree `62a0c9b0f8`). The
+runner class is the same for every cell but the CPU is not, so compare arms only within a cell. No query
+fails and no answer differs in any cell.
 
 | Cell | CPU | A/A | `S` vs `N` | `T` vs `N` | Verdict for `T` |
 |---|---|---|---|---|---|
@@ -164,7 +166,7 @@ compare arms only within a cell. No query fails and no answer differs in any cel
 - The 9-round TPC-H cell failed its A/A and was repeated once at 15 rounds, as the SSB cell was on
   25.8.33.6. Q18 is 1.55x (1.32 to 1.74) in the uncalibrated cell and 1.28x (1.18 to 1.45) in the repeat,
   with 1.95 times the rows read in both.
-- TPC-DS was a small benefit on 25.8.33.6 and is neutral on 26.8.46.6. Q69 is a named loser at 1.50x
+- TPC-DS was a small benefit on 25.8.33.6 and is neutral on 26.8.46.6. Q69 is a named loser at 1.502x
   (1.335 to 1.802), cause unproven.
 - Q21 passes in every arm with the reference 100 rows at 0.07 to 0.08 GiB peak, against 3.40 GiB on
   25.8.33.6.

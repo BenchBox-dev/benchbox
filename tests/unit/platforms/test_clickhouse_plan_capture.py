@@ -28,10 +28,43 @@ class _FakeConn:
 
 
 class _OlderServerConn(_FakeConn):
+    def __init__(self, rejected_option: str = "pretty", fallback_error: Exception | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._rejected_option = rejected_option
+        self._fallback_error = fallback_error
+
     def execute(self, sql, params=None, query_id=None):
-        if "pretty" in sql:
-            raise RuntimeError("Code: 115. DB::Exception: Unknown setting 'pretty'")
+        if self._rejected_option in sql:
+            self.executed.append(sql)
+            raise RuntimeError(
+                f'Code: 115. DB::Exception: Unknown setting "{self._rejected_option}" '
+                "for EXPLAIN PLAN query. Supported settings: header, description, actions."
+            )
+        if self._fallback_error is not None and sql.strip().upper().startswith("EXPLAIN"):
+            self.executed.append(sql)
+            raise self._fallback_error
         return super().execute(sql, params, query_id)
+
+
+class _ErrorConn(_FakeConn):
+    def __init__(self, error: Exception, **kwargs):
+        super().__init__(**kwargs)
+        self._error = error
+
+    def execute(self, sql, params=None, query_id=None):
+        self.executed.append(sql)
+        raise self._error
+
+
+class _BrokenRows:
+    def __iter__(self):
+        raise ValueError("broken explain row stream")
+
+
+class _BrokenRowsConn(_FakeConn):
+    def execute(self, sql, params=None, query_id=None):
+        self.executed.append(sql)
+        return _BrokenRows()
 
 
 def _make(mode, **kwargs):
@@ -74,12 +107,48 @@ class TestClickHouseParserWiring:
         assert explains == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
 
     @pytest.mark.parametrize("mode", ALL_MODES)
-    def test_get_query_plan_falls_back_when_the_server_rejects_the_classic_options(self, mode):
-        conn = _OlderServerConn()
+    @pytest.mark.parametrize("rejected_option", ["pretty", "compact"])
+    def test_get_query_plan_falls_back_when_the_server_rejects_the_classic_options(self, mode, rejected_option):
+        conn = _OlderServerConn(rejected_option=rejected_option)
         plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
         assert plan is not None
         assert "ReadFromMergeTree" in plan
-        assert conn.executed[-1] == "EXPLAIN PLAN SELECT 1"
+        assert conn.executed == [
+            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN SELECT 1",
+        ]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RuntimeError("Code: 60. DB::Exception: Unknown table expression identifier 'missing'"),
+            RuntimeError("Code: 115. DB::Exception: Unknown setting 'pretty'"),
+            RuntimeError("Code: 115. DB::Exception: Unknown setting 'max_threads_typo'"),
+        ],
+    )
+    def test_get_query_plan_does_not_retry_unrelated_errors(self, mode, error):
+        conn = _ErrorConn(error)
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    def test_get_query_plan_does_not_retry_row_conversion_errors(self, mode):
+        conn = _BrokenRowsConn()
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    def test_get_query_plan_returns_none_when_fallback_fails(self, mode):
+        conn = _OlderServerConn(fallback_error=RuntimeError("Code: 60. DB::Exception: Unknown table"))
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == [
+            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN SELECT 1",
+        ]
 
 
 class TestClickHouseExecuteQueryCapture:

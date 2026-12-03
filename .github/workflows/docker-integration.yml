@@ -42,10 +42,12 @@ on:
       - 'benchbox/platforms/presto_trino_bulk.py'
       - 'benchbox/platforms/clickhouse/**'
       - 'benchbox/platforms/clickhouse_cloud.py'
+      - 'benchbox/core/query_plans/parsers/clickhouse.py'
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
       - 'tests/integration/platforms/test_clickhouse_live.py'
+      - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
   schedule:
     - cron: '0 7 * * *'
 
@@ -258,6 +260,24 @@ jobs:
             | tee /tmp/ch_docker_output.txt
           if ! grep -Eq '[0-9]+ passed' /tmp/ch_docker_output.txt; then
             echo "::error::ClickHouse Docker integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run ClickHouse live plan capture tests
+        env:
+          CLICKHOUSE_HOST: localhost
+          CLICKHOUSE_PORT: "9000"
+          CLICKHOUSE_USER: default
+          CLICKHOUSE_PASSWORD: benchbox
+          CLICKHOUSE_DATABASE: default
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveClickHouseQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/ch_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/ch_plan_capture_output.txt; then
+            echo "::error::ClickHouse live plan capture produced no passing tests."
             exit 1
           fi
 

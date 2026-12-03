@@ -92,7 +92,7 @@ _NATIVE_MODEL_BENCHMARK_EVIDENCE = (
     "benchbox/core/ai_primitives/specs.yaml unsupported_platforms; "
     "benchbox/platforms/datafusion.py DataFusionConnectionCompat; "
     "benchbox/platforms/clickhouse_local.py embedded chDB local adapter; "
-    "benchbox/core/transaction_primitives/catalog operations (BEGIN on ClickHouse Server 26.8.46.6, Code 48); "
+    "benchbox/core/transaction_primitives/catalog operations (ClickHouse Server 26.8.46.6: 20 Code 48, 3 Code 62); "
     "benchbox/core/vector_search/queries.py and schema_specs.yaml"
 )
 

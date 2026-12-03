@@ -47,6 +47,22 @@ def test_supported_operations_are_not_skipped(wp):
         assert sql
 
 
+def test_correlated_mutation_skips_record_code_48_and_clause(wp):
+    sql_filter, reason_filter = wp._get_effective_write_sql(
+        wp.get_operation("update_from_select"), platform_key="clickhouse"
+    )
+    assert sql_filter is None
+    assert "Code 48 NOT_IMPLEMENTED" in reason_filter
+    assert "mutation filter" in reason_filter
+
+    sql_update, reason_update = wp._get_effective_write_sql(
+        wp.get_operation("update_with_subquery"), platform_key="clickhouse"
+    )
+    assert sql_update is None
+    assert "Code 48 NOT_IMPLEMENTED" in reason_update
+    assert "mutation update" in reason_update
+
+
 def test_staging_ddl_declares_a_merge_tree_and_nullable_columns():
     sql = get_create_table_sql("batch_metadata", "clickhouse", if_not_exists=True)
     assert sql.rstrip(";").endswith("ENGINE = MergeTree ORDER BY (batch_id)")
