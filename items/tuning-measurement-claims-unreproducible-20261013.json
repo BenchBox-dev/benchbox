@@ -1,12 +1,15 @@
 {
   "acceptance": [
-    "Every tuned/untuned number quoted in ADRs links to a committed or published result bundle and has a matching template_evidence.yaml entry, or is removed."
+    "Every tuned-versus-notuning figure quoted in repo ADRs (and benchbox-site ADR-003 addenda) cites its exact engine version, scale factor, memory rung, workflow run ID, and committed summary path matching benchbox/core/tuning/profiles/template_evidence.yaml, or is explicitly removed.",
+    "No ADR claims a template is measured where template_evidence.yaml has measurements: [].",
+    "tests/unit/core/tuning/test_template_evidence.py and doc contract checks pass."
   ],
-  "context": "Found 2026-10-13 by an adversarial review of ClickHouse/DuckDB tuning at origin/develop 77048bfb9.",
-  "description": "## Problem\n- The ADR-003 addendum quotes ClickHouse tuned/untuned numbers, yet `benchbox/core/tuning/profiles/template_evidence.yaml` has `measurements: []` for every template, and runs are labelled \"unmeasured\", which contradicts the ADR.\n- No raw result files backing the numbers are in the repository.\n- The measurements are SF1 on a single 16 GB host.\n\n## Change\n- Commit or link the result bundles behind each quoted number.\n- Fill the registry entries (state, scale, memory, engine version, date, evidence link).\n- Either qualify the ADR claims to what the evidence supports, or remove them.",
+  "context": "Found 2026-10-13 by an adversarial review of ClickHouse/DuckDB tuning at origin/develop 77048bfb9.\n\n2026-12-03 update: template_evidence.yaml is no longer empty for every template — ClickHouse (25.8.33.6, 26.8.46.6 in PR #4518), DuckDB (v1.5.5), Snowflake (10.37.102), and StarRocks (4.1.8-b16342f in PR #4500) now have recorded measurements backed by workflow runs and committed summaries. Remaining work is auditing and reconciling ADR-003 / benchbox-site addenda prose against the populated registry entries so no stale or unbacked numbers remain.",
+  "description": "## Problem\nADR-003 and its addenda originally quoted ClickHouse and DuckDB tuned-versus-notuning numbers that were not backed by committed measurement summaries or `benchbox/core/tuning/profiles/template_evidence.yaml`. While `template_evidence.yaml` now records reproducible SF1/SF10/SF100 measurements for ClickHouse (25.8.33.6, 26.8.46.6), DuckDB (`v1.5.5`), Snowflake (`10.37.102`), and StarRocks (`4.1.8-b16342f` in PR #4500), ADR-003 prose (including the `benchbox-site` addendum noted in `_project/analysis/clickhouse-tuning-evidence-sf1/findings.md`) still needs reconciliation so every quoted number matches the registry and cites its exact run provenance.\n\n## Decision gate\n- Audit every numeric tuned-template claim in `docs/internal/adr/` and `BenchBox-dev/benchbox-site`.\n- For each claim: if backed by a `template_evidence.yaml` entry and committed summary/run ID, align the prose to the exact recorded scale, memory rung, engine version, CI, and caveats; if unbacked (for example, platforms with `measurements: []`), either qualify it as unmeasured or remove the numeric claim.\n- Do not fabricate or extrapolate numbers across engine versions, scales, or memory rungs.\n\n## Verification rubric\n- Diff every ADR numeric claim against `benchbox/core/tuning/profiles/template_evidence.yaml` and `_project/analysis/*/` summaries; confirm zero contradictions in state (`measured-benefit` / `measured-neutral` / `measured-regression` / `unmeasured`), geometric mean, 95% CI, or named slow queries.\n- Run `uv run -- python -m pytest -n 0 -q tests/unit/core/tuning/test_template_evidence.py` and doc link checks.\n- Record any cross-repo `benchbox-site` PR URL in context before closing.\n\n## Guardrails\n- Work in linked worktrees (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.\n- Never alter historical `template_evidence.yaml` rows without a new valid measurement run under ADR-3 rules.\n- Keep `benchbox-site` changes in a separate PR in `BenchBox-dev/benchbox-site`.\n- Stage explicit paths only; never `git add -A`.",
   "links": [
     "benchbox/core/tuning/profiles/template_evidence.yaml",
-    "docs/internal/adr"
+    "docs/internal/adr",
+    "_project/analysis/clickhouse-tuning-evidence-sf1/findings.md"
   ],
   "sessions": [
     {
@@ -16,6 +19,14 @@
       "op": "create",
       "op_id": "f51fcd8cd98b484eb926086174e5ef58",
       "session_id": "3b13441e52334ef899d57ca2e329a7f1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:47:16Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b502",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
     }
   ]
 }
