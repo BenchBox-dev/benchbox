@@ -819,7 +819,8 @@ def test_gateway_socket_path_stays_short_for_a_long_git_dir(tmp_path: Path) -> N
 
 def test_gateway_never_hands_the_proxy_to_the_omp_install(tmp_path: Path) -> None:
     repo = _gateway_clone(tmp_path)
-    env = _gateway_env(tmp_path)
+    ambient_proxies = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+    env = _gateway_env(tmp_path, **dict.fromkeys(ambient_proxies))
     try:
         result = _run(GATEWAY, cwd=repo, env=env)
 
