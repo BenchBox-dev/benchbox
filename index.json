@@ -59850,7 +59850,9 @@
     },
     "trino-presto-release-gate-cell-restoration": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "presto-trino-bounded-varchar-load-cast-20261203"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Fix Trino and Presto failures and restore their pruned cells to the release gate"
