@@ -31897,6 +31897,13 @@
       "status": "done",
       "title": "Extract shared rolling average helper for TPC-DS Q47/Q57 pandas implementations"
     },
+    "dedup-transactional-lock-and-exact-clones-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Consolidate transactional lock helpers and exact benchmark/dryrun helper clones"
+    },
     "dedup-wave2-dataframe-platform": {
       "claim": null,
       "needs": [
