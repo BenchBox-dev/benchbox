@@ -55816,6 +55816,13 @@
       "status": "done",
       "title": "Starburst Platform Adapter"
     },
+    "starrocks-4-1-8-acceptance-doris-clear-and-site-docs-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run remaining StarRocks 4.1.8 acceptance cells, verify Doris metadata clear, and update benchbox-site StarRocks docs"
+    },
     "starrocks-backend-blacklisted-tpchavoc-sf1": {
       "claim": null,
       "needs": [],

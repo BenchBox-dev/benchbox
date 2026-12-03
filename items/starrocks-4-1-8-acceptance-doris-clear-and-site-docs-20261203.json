@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Live StarRocks 4.1.8 acceptance results are recorded for the unverified cells (ClickBench, FlightData, NYC Taxi, TPC-DS OBT, vector_search, TPC-Havoc rules, full-text queries, and scales > SF 0.01), with any newly passing or failing skip rules updated and tested.",
+    "Live Apache Doris verification confirms whether benchbox/core/tuning/metadata.py tuning-metadata clear works with DELETE ... WHERE TRUE or requires TRUNCATE, and records the result without breaking StarRocks.",
+    "A follow-up PR in BenchBox-dev/benchbox-site updates the StarRocks platform documentation to reflect 4.1.8 explicit-transaction UPDATE/DELETE support."
+  ],
+  "context": "Follow-up from PR #4500 (StarRocks 4.1.8 + tuned TPC-H/SSB templates, head 6d1918b3). PR #4500 fixed engine_version propagation, smoke cursor, packaging discovery/inventories, measurement readiness (Alive: true), dual-SHA provenance, and harness error tests, while intentionally leaving broader 4.1.8 acceptance cells, unverified Doris metadata cleanup, and cross-repo benchbox-site docs as follow-up work. Also clarifies Issue #4498 (StarRocks is already supported; benchmark comparisons remain separate).",
+  "description": "## Problem\nPR #4500 upgrades StarRocks to `4.1.8` (`sha256:9e529a11...`), adds measured SF1 tuned templates for TPC-H and SSB, and switches StarRocks tuning-metadata clear to `TRUNCATE`. Three verified follow-up gaps remain outside PR #4500's scope:\n1. Broad StarRocks 4.1.8 live acceptance coverage: ClickBench, FlightData, NYC Taxi, TPC-DS OBT, `vector_search`, TPC-Havoc skip rules, full-text queries, and scales above SF 0.01 were not exercised on 4.1.8.\n2. Apache Doris tuning-metadata clear (`benchbox/core/tuning/metadata.py`) still uses `DELETE ... WHERE TRUE`, which was not verified against a live Doris server when StarRocks moved to `TRUNCATE`.\n3. Cross-repo documentation in `BenchBox-dev/benchbox-site` still reflects pre-4.1.8 StarRocks transaction limitations (explicit-transaction `UPDATE`/`DELETE` now supported in 4.1.8).\n\n## Expected outcome\n1. Run focused live StarRocks 4.1.8 acceptance checks for the listed unverified benchmarks and reconcile any stale skip rules or compatibility notes.\n2. Probe live Apache Doris tuning-metadata clear (`DELETE ... WHERE TRUE` vs `TRUNCATE`) and fix Doris only if live evidence shows failure.\n3. Open a clean PR in `BenchBox-dev/benchbox-site` updating the StarRocks platform page for 4.1.8 explicit-transaction `UPDATE`/`DELETE` behavior.\n\n## Decision gate\n- Keep StarRocks 4.1.8 acceptance changes and any Doris fix in separate, narrowly verified PRs if Doris requires a code change.\n- For `--statistics` experiments on StarRocks: keep optional statistics work separate from shipped TPC-H/SSB templates unless a dedicated ADR-3 measurement shows benefit and includes `load_seconds` accounting.\n- Update `benchbox-site` only after PR #4500 merges to `develop` (or clearly state version 4.1.8 in docs).\n\n## Verification rubric\n- Context records exact live StarRocks 4.1.8 test commands, versions, and pass/skip/fail outcomes for each listed benchmark cell.\n- Context records exact live Doris version and outcome of tuning-metadata clear probe (`DELETE ... WHERE TRUE` vs `TRUNCATE`).\n- Any core PR passes `uv run -- python -m pytest -m fast -q`, `ruff`, `ty`, and `make comment-policy-check`.\n- `BenchBox-dev/benchbox-site` PR URL is recorded and passes site CI/build checks.\n\n## Guardrails\n- Do NOT touch Doris code in `benchbox/core/tuning/metadata.py` without live Doris evidence reproducing a failure.\n- Do NOT modify `template_evidence.yaml` StarRocks 4.1.8 measurements without a full ADR-3 re-measurement.\n- Run local container work via `make heavy-run` / `mocker` or hosted CI; delete temporary `datagen/` / `databases/` before close-out (`[RUN-DATA-001]`).\n- Work in linked worktrees (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.",
+  "links": [
+    "benchbox/core/tuning/metadata.py",
+    "benchbox/platforms/starrocks/metadata.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/4500",
+    "https://github.com/BenchBox-dev/benchbox/issues/4498"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:49:27Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50a",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    }
+  ]
+}
