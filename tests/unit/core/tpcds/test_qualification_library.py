@@ -143,3 +143,13 @@ def test_prepared_inputs_follow_the_resolved_default_backend():
     assert prepared["generator"]["backend"] == expected
     assert "binaries" not in prepared
     assert library.receipt_generator(prepared["generator"])["backend"] == expected
+
+
+@pytest.mark.parametrize("backend", ["native", "legacy"])
+def test_prepared_inputs_use_the_backend_of_the_qualified_run(backend):
+    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
+
+    prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb", backend)
+    expected = "benchbox-datagen" if backend == "native" else "legacy"
+    assert prepared["generator"]["backend"] == expected
+    assert ("dsdgen" in prepared["generator"]["binaries"]) == (backend == "legacy")

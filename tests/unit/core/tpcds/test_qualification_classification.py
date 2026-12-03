@@ -385,7 +385,11 @@ def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     job.write_text(
         json.dumps(
             {
-                "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
+                "generator": {
+                    "backend": "legacy",
+                    "version": None,
+                    "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
+                },
                 "parameters": {"values": {"1": values}},
                 "sql": {"1": sql},
                 "answers": {"1": [answer]},

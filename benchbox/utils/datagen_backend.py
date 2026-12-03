@@ -195,21 +195,39 @@ def manifest_backend_name(backend: str | None) -> str | None:
 
 NATIVE_MAX_SEED = 2**31 - 2
 LEGACY_MAX_SEED = 2**31 - 1
-TPCH_STREAM_SEED_STRIDE = 1000
 TPCH_MAX_QUERY_POSITION = 21
+TPCDS_MAX_QUERY_POSITION = 102
+
+
+def seed_offset_for_streams(benchmark: str | None, streams: int | None = None) -> int:
+    key = str(benchmark).strip().lower() if benchmark else ""
+    if key == "tpch":
+        from benchbox.core.throughput.result import throughput_stream_ids
+        from benchbox.core.tpch.throughput_test import TPCHThroughputTestConfig, _derive_query_seed
+
+        count = int(streams) if streams else TPCHThroughputTestConfig().num_streams
+        return max(
+            _derive_query_seed(stream_id, stream_id, TPCH_MAX_QUERY_POSITION)
+            for stream_id in throughput_stream_ids(max(count, 1))
+        )
+    if key == "tpcds":
+        from benchbox.core.throughput.result import throughput_stream_ids
+        from benchbox.core.tpcds.power_test import power_parameter_seed
+        from benchbox.core.tpcds.throughput_test import TPCDSThroughputTestConfig
+
+        count = int(streams) if streams else TPCDSThroughputTestConfig().num_streams
+        stream_ids = throughput_stream_ids(max(count, 1))
+        throughput = max(stream_id + stream_id * 1000 + TPCDS_MAX_QUERY_POSITION for stream_id in stream_ids)
+        power = max(power_parameter_seed(1, stream_id) - 1 for stream_id in (0, *stream_ids))
+        return max(throughput, power)
+    return 0
 
 
 def max_seed_for_backend(backend: str | None, benchmark: str | None, *, streams: int | None = None) -> int:
     key = str(benchmark).strip().lower() if benchmark else ""
     if resolve_effective_backend(backend, key) != "native":
         return LEGACY_MAX_SEED
-    base = NATIVE_MAX_SEED
-    last_stream = max(int(streams or 1), 1) - 1
-    if key == "tpch":
-        return base - last_stream * TPCH_STREAM_SEED_STRIDE - TPCH_MAX_QUERY_POSITION
-    if key == "tpcds":
-        return base - last_stream
-    return base
+    return NATIVE_MAX_SEED - seed_offset_for_streams(key, streams)
 
 
 def validate_seed_for_backend(
@@ -229,7 +247,7 @@ def validate_seed_for_backend(
         label = "benchbox-datagen" if resolved == "native" else "legacy"
         raise DatagenBackendError(
             f"Seed {seed} is outside 0..{limit}, the range the {label} generator accepts for {key or 'this benchmark'}"
-            f" with {max(int(streams or 1), 1)} stream(s); per-stream and per-query seed offsets are added to the base seed"
+            f" once the per-stream and per-query seed offsets of the run's streams are added to the base seed"
         )
 
 

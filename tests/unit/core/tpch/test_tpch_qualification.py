@@ -83,3 +83,17 @@ def test_receipt_records_the_generator_that_produced_the_sql():
         assert generator["backend"] == "legacy"
         assert len(generator["qgen"]) == 64
         assert receipt["parameters"]["source"] == "qgen -d"
+
+
+@pytest.mark.parametrize("backend", ["native", "legacy"])
+def test_receipt_follows_the_backend_of_the_qualified_run(backend):
+    from benchbox.core.tpch.qualification import qualify_tpch
+
+    receipt = qualify_tpch(_failing_execute, "duckdb", {"name": "q"}, {}, backend=backend).to_dict()
+    if backend == "native":
+        assert receipt["generator"]["backend"] == "benchbox-datagen"
+        assert "version" in receipt["generator"]
+    else:
+        assert receipt["generator"]["backend"] == "legacy"
+        assert len(receipt["generator"]["qgen"]) == 64
+        assert receipt["parameters"]["source"] == "qgen -d"

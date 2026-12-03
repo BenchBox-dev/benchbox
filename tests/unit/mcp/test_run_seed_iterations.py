@@ -41,7 +41,7 @@ class TestSeedAndIterationsValidation:
         monkeypatch.setattr(datagen_backend, "get_default_datagen_backend", lambda *a, **k: "native")
         with pytest.raises(MCPValidationError, match="benchbox-datagen"):
             validate_seed(MAX_SEED, "tpcds", 1.0)
-        assert validate_seed(MAX_SEED - 1, "tpcds", 1.0) == MAX_SEED - 1
+        assert validate_seed(MAX_SEED - 1 - 4106, "tpcds", 1.0) == MAX_SEED - 1 - 4106
         monkeypatch.setattr(datagen_backend, "get_default_datagen_backend", lambda *a, **k: "legacy")
         assert validate_seed(MAX_SEED, "tpcds", 1.0) == MAX_SEED
 

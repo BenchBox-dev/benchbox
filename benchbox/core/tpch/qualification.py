@@ -117,10 +117,13 @@ def qualify_tpch(
     database: dict[str, Any],
     identity: dict[str, Any],
     answers_dir: Path | None = None,
+    backend: str | None = None,
+    backend_version: str | None = None,
 ) -> QualificationReceipt:
     from benchbox.core.tpch.benchmark import TPCHBenchmark
     from benchbox.core.tpch.queries import QGenBinary
     from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name, resolve_bound_backend
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
     started_at = utc_now()
     pinned = json.loads(_INPUTS.read_text(encoding="utf-8"))
@@ -131,6 +134,8 @@ def qualify_tpch(
             raise ValueError(f"TPC-H answer hash differs: {name}")
         answers[name] = parse_tpch_answer_values(directory / name)
     benchmark = TPCHBenchmark(scale_factor=1.0)
+    if backend is not None:
+        bind_datagen_backend(benchmark, backend, backend_version)
     if manifest_backend_name(resolve_bound_backend(benchmark).name) == NATIVE_BACKEND_NAME:
         from benchbox.core.tpch.native_qgen import NativeQGen
         from benchbox.utils.native_datagen import load_benchbox_datagen

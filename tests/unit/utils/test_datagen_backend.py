@@ -24,6 +24,7 @@ from benchbox.utils.datagen_backend import (
     get_default_datagen_backend,
     is_native_module_available,
     manifest_backend_name,
+    max_seed_for_backend,
     normalize_datagen_backend,
     resolve_backend_output_dir,
     resolve_datagen_backend,
@@ -582,13 +583,27 @@ def test_native_rejects_the_seed_the_generator_rejects(family: str) -> None:
     validate_seed_for_backend(2**31 - 1, family, "legacy")
 
 
-def test_native_tpch_seed_leaves_room_for_query_position_and_stream_offsets() -> None:
-    validate_seed_for_backend(2**31 - 2 - 21, "tpch", "native")
+def test_native_tpch_seed_leaves_room_for_every_throughput_stream_seed() -> None:
+    from benchbox.core.throughput.result import throughput_stream_ids
+    from benchbox.core.tpch.throughput_test import _derive_query_seed
+
+    for streams in (None, 1, 4):
+        count = 2 if streams is None else streams
+        worst = max(_derive_query_seed(sid, sid, 21) for sid in throughput_stream_ids(count))
+        limit = 2**31 - 2 - worst
+        validate_seed_for_backend(limit, "tpch", "native", streams=streams)
+        with pytest.raises(DatagenBackendError):
+            validate_seed_for_backend(limit + 1, "tpch", "native", streams=streams)
+    assert max_seed_for_backend("native", "tpch", streams=4) == 2**31 - 2 - (4 * 1001 + 21)
+
+
+def test_native_tpcds_seed_leaves_room_for_throughput_and_power_seeds() -> None:
+    assert max_seed_for_backend("native", "tpcds", streams=4) == 2**31 - 2 - (4 * 1001 + 102)
+    assert max_seed_for_backend("native", "tpcds") == max_seed_for_backend("native", "tpcds", streams=4)
+    assert max_seed_for_backend("native", "tpcds", streams=1) == 2**31 - 2 - (1001 + 102)
+    validate_seed_for_backend(max_seed_for_backend("native", "tpcds", streams=2), "tpcds", "native", streams=2)
     with pytest.raises(DatagenBackendError):
-        validate_seed_for_backend(2**31 - 2 - 20, "tpch", "native")
-    validate_seed_for_backend(2**31 - 2 - 21 - 3000, "tpch", "native", streams=4)
-    with pytest.raises(DatagenBackendError, match="4 stream"):
-        validate_seed_for_backend(2**31 - 2 - 21 - 2999, "tpch", "native", streams=4)
+        validate_seed_for_backend(max_seed_for_backend("native", "tpcds", streams=2) + 1, "tpcds", "native", streams=2)
 
 
 def test_legacy_seed_range_is_unchanged_by_stream_offsets() -> None:

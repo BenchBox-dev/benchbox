@@ -504,7 +504,7 @@ def render_statements(values: dict[str, Any], dialect: str, backend: str) -> dic
     return sqls
 
 
-def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
+def prepare_inputs(answers_dir: Path, dialect: str, backend: str | None = None) -> dict[str, Any]:
     from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
     from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, dsqgen_for_backend
     from benchbox.utils.datagen_backend import resolve_effective_backend
@@ -516,7 +516,7 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
     answers = official_inventory(answers_dir, inputs)
     if set(ADAPTERS) != set(range(1, 100)):
         raise ValueError("Qualification adapters must cover all 99 queries")
-    backend = resolve_effective_backend(None, "tpcds")
+    backend = resolve_effective_backend(backend, "tpcds")
     dsqgen = dsqgen_for_backend(backend)
     generator = generator_identity(backend, dsqgen)
     for name, digest in inputs["templates"].items():
@@ -635,9 +635,10 @@ def qualify_tpcds(
     dialect: str,
     database: dict[str, Any],
     identity: dict[str, Any],
+    backend: str | None = None,
 ) -> QualificationReceipt:
     started_at = utc_now()
-    inputs = prepare_inputs(answers_dir, dialect)
+    inputs = prepare_inputs(answers_dir, dialect, backend)
     results = []
     for query in STATEMENTS:
         sql = inputs["sql"][query]

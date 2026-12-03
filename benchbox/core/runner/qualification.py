@@ -74,17 +74,45 @@ def qualification_data_directory(benchmark: Any, benchmark_name: str) -> Path:
     return Path(benchmark.output_dir).parent / f"{benchmark_name}_{format_scale_factor(QUALIFICATION_SCALE_FACTOR)}"
 
 
+def run_generator(benchmark: Any) -> tuple[str, str | None]:
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name, resolve_bound_backend
+
+    bound = resolve_bound_backend(benchmark)
+    backend = "native" if manifest_backend_name(bound.name) == NATIVE_BACKEND_NAME else "legacy"
+    return backend, bound.version
+
+
+def require_run_generator_data(benchmark: Any, data_directory: Path) -> tuple[str, str | None]:
+    from benchbox.utils.datagen_manifest import read_source_generator
+
+    backend, version = run_generator(benchmark)
+    written_backend, written_version = read_source_generator(data_directory)
+    written = "native" if written_backend == "benchbox-datagen" else (written_backend or "legacy")
+    if written != backend or (version is not None and written_version is not None and written_version != version):
+        raise RuntimeError(
+            f"The qualification data in {data_directory} was written by {written_backend or 'legacy'} "
+            f"{written_version or ''}, not the run's {backend} generator"
+        )
+    return backend, version
+
+
 def _qualify(
-    benchmark_id: str, execute: Executor, dialect: str, database: dict[str, Any], identity: dict[str, Any]
+    benchmark_id: str,
+    execute: Executor,
+    dialect: str,
+    database: dict[str, Any],
+    identity: dict[str, Any],
+    generator: tuple[str, str | None],
 ) -> dict[str, Any]:
+    backend, version = generator
     if benchmark_id == "tpch":
         from benchbox.core.tpch.qualification import qualify_tpch
 
-        return qualify_tpch(execute, dialect, database, identity).to_dict()
+        return qualify_tpch(execute, dialect, database, identity, backend=backend, backend_version=version).to_dict()
     from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
     from benchbox.core.tpcds.qualification.library import qualify_tpcds
 
-    return qualify_tpcds(execute, _find_tpcds_answers_dir(), dialect, database, identity).to_dict()
+    return qualify_tpcds(execute, _find_tpcds_answers_dir(), dialect, database, identity, backend=backend).to_dict()
 
 
 def qualify_sql(
@@ -121,6 +149,7 @@ def qualify_sql(
         raise RuntimeError(f"Qualification database {database['name']!r} already exists")
     connection = None
     try:
+        generator = require_run_generator_data(benchmark, Path(benchmark.output_dir))
         connection = adapter.open_loaded_database(benchmark, **connection_config)
         return _qualify(
             benchmark_id,
@@ -128,6 +157,7 @@ def qualify_sql(
             adapter.get_target_dialect(),
             database,
             {"execution": "sql"},
+            generator,
         )
     finally:
         try:
@@ -145,7 +175,9 @@ def qualify_sql(
                 adapter.drop_database(**connection_config)
 
 
-def dataframe_runners(benchmark_id: str, context: Any, family: str) -> dict[str, Callable[[], Any]]:
+def dataframe_runners(
+    benchmark_id: str, context: Any, family: str, generator: tuple[str, str | None] | None = None
+) -> dict[str, Callable[[], Any]]:
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
 
     if benchmark_id != "tpch":
@@ -160,6 +192,10 @@ def dataframe_runners(benchmark_id: str, context: Any, family: str) -> dict[str,
 
     set_scale_factor_for_benchmark("tpch", QUALIFICATION_SCALE_FACTOR)
     sql_source = TPCHBenchmark(scale_factor=QUALIFICATION_SCALE_FACTOR)
+    if generator is not None:
+        from benchbox.utils.native_datagen import bind_datagen_backend
+
+        bind_datagen_backend(sql_source, *generator)
     runners: dict[str, Callable[[], Any]] = {}
     for statement in STATEMENTS:
         definition = TPCH_DATAFRAME_QUERIES.get_or_raise(f"Q{statement}")
@@ -169,15 +205,17 @@ def dataframe_runners(benchmark_id: str, context: Any, family: str) -> dict[str,
 
 
 def qualify_dataframe(*, benchmark_id: str, adapter: Any, benchmark: Any, data_directory: Path) -> dict[str, Any]:
+    generator = require_run_generator_data(benchmark, data_directory)
     context = adapter.load_benchmark_into_context(benchmark, data_directory, scale_factor=QUALIFICATION_SCALE_FACTOR)
     try:
-        runners = dataframe_runners(benchmark_id, context, adapter.family)
+        runners = dataframe_runners(benchmark_id, context, adapter.family, generator)
         return _qualify(
             benchmark_id,
             lookup_executor(runners),
             DATAFRAME_DIALECT,
             _database_record(None, benchmark_id),
             {"execution": "dataframe", "family": adapter.family},
+            generator,
         )
     finally:
         context.clear_tables()

@@ -107,7 +107,11 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"args": args})
 
     receipt = qualification.qualify_sql(
-        benchmark_id="tpch", adapter=adapter, benchmark=None, main_identity=None, connection_config={}
+        benchmark_id="tpch",
+        adapter=adapter,
+        benchmark=SimpleNamespace(output_dir=tmp_path),
+        main_identity=None,
+        connection_config={},
     )
 
     assert closed == ["connection"]
@@ -116,11 +120,12 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
         "dialect-a",
         {"name": "run_qualification", "scale_factor": 1.0},
         {"execution": "sql"},
+        ("legacy", None),
     )
 
 
 @pytest.mark.parametrize("status", ["passed", "failed"])
-def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch, status):
+def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch, tmp_path, status):
     calls = []
 
     def open_database(benchmark, **config):
@@ -138,7 +143,11 @@ def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch
     )
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": status})
     receipt = qualification.qualify_sql(
-        benchmark_id="tpch", adapter=adapter, benchmark=None, main_identity="run", connection_config={}
+        benchmark_id="tpch",
+        adapter=adapter,
+        benchmark=SimpleNamespace(output_dir=tmp_path),
+        main_identity="run",
+        connection_config={},
     )
     assert receipt["status"] == status
     assert calls == ["open", "close", "drop"]
@@ -206,3 +215,42 @@ def test_a_passing_receipt_does_not_fail_the_run():
     result = _mark_unvalidated_queries(qualification.attach_qualification(_result(), make_receipt(), LOAD_STARTED_AT))
 
     assert result.validation_status != "FAILED"
+
+
+def _manifest(directory, backend, version="1.0"):
+    import json
+
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+    payload = {"generator_backend_version": version}
+    if backend is not None:
+        payload["generator_backend"] = backend
+    (directory / MANIFEST_FILENAME).write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _bound(backend, version):
+    from benchbox.utils.datagen_backend import BoundDatagenBackend
+
+    return SimpleNamespace(datagen_binding=BoundDatagenBackend(backend, version))
+
+
+def test_run_generator_follows_the_benchmarks_bound_backend():
+    assert qualification.run_generator(_bound("native", "1.0")) == ("native", "1.0")
+    assert qualification.run_generator(_bound("legacy", None)) == ("legacy", None)
+    assert qualification.run_generator(SimpleNamespace()) == ("legacy", None)
+
+
+def test_qualification_data_must_come_from_the_runs_generator(tmp_path):
+    _manifest(tmp_path, "benchbox-datagen")
+    assert qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path) == ("native", "1.0")
+    with pytest.raises(RuntimeError, match="not the run's legacy generator"):
+        qualification.require_run_generator_data(_bound("legacy", None), tmp_path)
+    with pytest.raises(RuntimeError, match="not the run's native generator"):
+        qualification.require_run_generator_data(_bound("native", "2.0"), tmp_path)
+
+
+def test_legacy_manifest_without_a_recorded_backend_matches_a_legacy_run(tmp_path):
+    _manifest(tmp_path, None)
+    assert qualification.require_run_generator_data(_bound("legacy", None), tmp_path) == ("legacy", None)
+    with pytest.raises(RuntimeError):
+        qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path)
