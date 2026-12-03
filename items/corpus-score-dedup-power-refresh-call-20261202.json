@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "`benchbox/core/results/corpus_score.py::power_at_size` invokes `power_refresh_evidence(power_phase)` at most once per call and stores the result in a local variable.",
+    "`benchbox/core/results/corpus_score.py` remains stdlib-only and `uv run -- python scripts/check_mirror_validator_parity.py` exits 0.",
+    "`uv run -- python -m pytest tests/unit/core/results/test_corpus_score.py -q`, `uv run -- python scripts/corpus_compliance_snapshot.py --check`, `make complexity-check`, and `make pr-preflight` exit 0 with zero diff in stored corpus outcomes.",
+    "PR merges with `benchbox-review` success on its exact head (soundness path)."
+  ],
+  "context": "Filed 2026-12-02 from the complexity audit and adversarial plan review. Conflict awareness: active unmerged batch branch `feat/official-sequence` (`crr-o1-official-power-after-load` through `crr-o5`) edits `benchbox/core/results/corpus_score.py` (`power_at_size`) and still has the duplicate call; wait until `feat/official-sequence` lands (or fold into it if the batch leader agrees) to avoid merge conflicts. Soundness path and `published-results` mirrored file.",
+  "description": "## Problem\nIn `benchbox/core/results/corpus_score.py::power_at_size`, `power_refresh_evidence(power_phase)` is called twice back-to-back (evaluating the same refresh evidence check once in the rejection branch and a second time immediately after on the next line). Because `corpus_score.py` is a soundness path mirrored to `published-results`, any cleanup here must be isolated, behavior-preserving, and stdlib-only.\n\n## Prior art\n- `benchbox/core/results/corpus_score.py` is stdlib-only and mirrored by `.github/workflows/sync-results-data-to-published.yml` alongside `corpus_rule.py` and `bundle.py`.\n- `scripts/check_mirror_validator_parity.py` verifies stdlib-only / no-`benchbox`-package-load isolation under `python -I -S`.\n\n## Change\n- Call `power_refresh_evidence(power_phase)` once in `power_at_size`, bind its result to a local variable, and reuse it for both the failure guard and the refresh-duration inclusion branch.\n- Optionally extract small stdlib-only helper predicates inside `corpus_score.py` if doing so clearly improves readability of `power_at_size` / `throughput_refresh_evidence` without changing any return value or adding imports.\n\nNon-goals: changing scoring formulas, changing any corpus snapshot outcome, touching `bundle.py`, or introducing non-stdlib imports.\n\n## Decision gates\n- Behavior-preserving refactor only: if `scripts/corpus_compliance_snapshot.py --check` shows ANY changed outcome or score, STOP immediately — do not regenerate the snapshot.\n- Do not introduce any non-stdlib import or package-relative import that fails `scripts/check_mirror_validator_parity.py`.\n- Coordinate with `feat/official-sequence` (`crr-o1-official-power-after-load`): if that branch is unmerged when claiming this item, confirm whether to wait for it to land first so `corpus_score.py` does not incur duplicate soundness review.\n\n## Verification rubric\nPass: `power_refresh_evidence` appears once in `power_at_size`; `uv run -- python -m pytest tests/unit/core/results/test_corpus_score.py -q`, `uv run -- python scripts/corpus_compliance_snapshot.py --check`, `uv run -- python scripts/check_mirror_validator_parity.py`, `make complexity-check`, `make comment-policy-check`, and `make pr-preflight` all exit 0; `benchbox-review` posts success on the exact PR head.\nFail: Any non-stdlib import, any corpus snapshot diff, any `check_mirror_validator_parity.py` failure, or bundling unrelated files into this soundness-path PR.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. `benchbox/core/results/corpus_score.py` is a soundness path and a mirrored published-results file: keep the PR tightly scoped to `corpus_score.py` (and its unit test if needed), follow comment-policy and commit identity rules, and arm only after `benchbox-review` success on the exact head.",
+  "links": [
+    "benchbox/core/results/corpus_score.py",
+    "tests/unit/core/results/test_corpus_score.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T02:01:02Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1010000000000000000000000000004",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    }
+  ]
+}

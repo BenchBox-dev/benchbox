@@ -29384,6 +29384,13 @@
       "status": "open",
       "title": "Cut the corpus rule's fast-tier test time without weakening what the tests prove"
     },
+    "corpus-score-dedup-power-refresh-call-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Eliminate redundant power_refresh_evidence call in corpus_score.power_at_size"
+    },
     "corpus-sync-dispatch-20261026": {
       "claim": null,
       "needs": [],
