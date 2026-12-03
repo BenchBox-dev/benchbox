@@ -1,9 +1,12 @@
 {
   "acceptance": [
-    "Every `line` in the matrix points at the named function in the current tree, or the field is removed and `make complexity-check` still passes.",
-    "The number of entries whose function no longer exists is reported and each is removed or re-keyed."
+    "Every `line` in `quality/complexity/classification-matrix.yaml` points at the named function in the current tree, or the `line` field is removed and `make complexity-check` still passes.",
+    "Every entry whose function no longer exists in the repository is reported with its fate (removed or re-keyed), and every surviving function keeps its existing classification and rationale unchanged.",
+    "If a drift check is added, it is wired into required CI (`code-lint` and `make ci-lint`) in the same PR.",
+    "`make complexity-check`, `make docs-reference-check`, `make ci-lint`, and `make pr-preflight` exit 0."
   ],
-  "description": "Stale metadata. The matrix records `benchbox/platforms/dataframe/unified_frame.py` functions at lines 2761 (`join`), 3348 (`_datafusion_join_with_exprs`), 2428, 3806 (`sort`) and 2553, but the file has 2,556 lines. The entries' `line` fields no longer locate the functions, so a reader following a rationale or a re-review trigger lands nowhere, and any tool that joins on line would miss. Other files in the matrix were not checked.\n\nExpected: the matrix is regenerated from the current tree, or `line` is dropped in favour of the `file:function` key it already has.\n\nGuardrails: keep every existing classification and rationale; this is a metadata refresh, not a re-review. If a check is added for drift, wire it into required CI in the same change.",
+  "context": "2026-12-02 note: Verified on origin/develop (e923bd7973) that `docs/internal/quality-gate-policy.md` calls `quality/complexity/classification-matrix.yaml` historical and non-gating, and zero unit tests reference it. Keep the existing guardrail (metadata refresh, not deletion) unless the owner explicitly decides to retire and delete the file instead.",
+  "description": "## Problem\n`quality/complexity/classification-matrix.yaml` records stale line numbers that no longer locate their target functions (for example, `benchbox/platforms/dataframe/unified_frame.py` entries cite lines beyond the end of the file, and other modules may have drifted similarly). Readers following a rationale or re-review trigger land on the wrong line or past EOF.\n\n## Prior art\n- `docs/internal/quality-gate-policy.md` states that `_project/scripts/check_complexity.py` is the single complexity gate authority and `quality/complexity/classification-matrix.yaml` is historical metadata that gates nothing.\n- Zero unit tests reference `classification-matrix.yaml`; only `docs/internal/quality-gate-policy.md` cites it.\n\n## Change\n- Inspect every entry in `quality/complexity/classification-matrix.yaml` against the current tree.\n- Either refresh every `line` value from current AST definitions or drop the brittle `line` field in favor of the durable `file:function` key already present in each entry.\n- Report every entry whose function no longer exists and remove or re-key it accurately.\n\nNon-goals: re-classifying functions, changing `max_complexity`, or deleting `quality/complexity/classification-matrix.yaml` without an explicit owner decision.\n\n## Decision gates\n- STOP before deleting `quality/complexity/classification-matrix.yaml`: deletion supersedes this item's metadata-refresh scope and requires an explicit owner decision recorded on this item.\n- STOP before changing any existing classification, band, or rationale: this is a metadata refresh, not a re-review.\n- If a new drift check is introduced, wire it into required CI (`code-lint` and `make ci-lint`) in the same PR; do not leave an unwired script.\n\n## Verification rubric\nPass: Zero stale or out-of-bounds `line` values remain (either every `line` resolves to the named function in the current tree or `line` is removed cleanly); missing-function entries are explicitly enumerated in the PR summary; every retained entry preserves its prior classification and rationale; `make complexity-check`, `make docs-reference-check`, `make ci-lint`, and `make pr-preflight` exit 0.\nFail: Any altered classification/rationale, unverified line numbers remaining, silent deletion of the matrix without owner approval, or an unwired drift check.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. Follow commit identity, no-attribution, comment-policy, and heavy-work lock rules. Stage only authorized paths; never `git add -A`.",
   "links": [
     "quality/complexity/classification-matrix.yaml"
   ],
@@ -15,6 +18,14 @@
       "op": "create",
       "op_id": "8a7bfe78dcc246daae148bdcd1bf6a5b",
       "session_id": "512d9ad0b25247538901b68a758a6fbb"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0",
+      "at": "2026-12-03T02:00:54Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "a1010000000000000000000000000002",
+      "session_id": "8940fbb430814bbfbf60098efd073c9b"
     }
   ]
 }
