@@ -25909,15 +25909,10 @@
       "title": "Add a make target that prints the failing lines of a PR's or run's CI jobs"
     },
     "ci-fast-baseline-jobs-gate-at-ci-paths": {
-      "claim": {
-        "expires_at": "2026-12-03T23:20:19Z",
-        "generation": "de71aafaf2a14c3984fe672e2ab70a1f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Start the fast-baseline reproduction jobs only when a pull request changes the baseline"
     },
     "ci-fast-baseline-refresh-pr-not-self-sufficient-20261028": {
