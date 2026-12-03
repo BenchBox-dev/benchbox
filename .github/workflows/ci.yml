@@ -2394,7 +2394,7 @@ jobs:
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline
     needs: [ci-paths, collect-fast-tier-ids]
-    if: ${{ !cancelled() && needs.ci-paths.outputs.fast-baseline-changed == 'true' && needs.collect-fast-tier-ids.result == 'success' }}
+    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2403,9 +2403,15 @@ jobs:
       pull-requests: read
     env:
       BASELINE_DIR: tests/fixtures/fast_tier_baseline
-      CEILING_PATH: quality/fast-duration-ceiling.json
     steps:
+      - name: Require the upstream jobs
+        if: needs.ci-paths.result != 'success' || (needs.ci-paths.outputs.fast-baseline-changed != 'true' && needs.ci-paths.outputs.fast-baseline-changed != 'false') || (needs.ci-paths.outputs.fast-baseline-changed == 'true' && needs.collect-fast-tier-ids.result != 'success')
+        run: |
+          echo "::error::The change detection or the fast-tier collection did not succeed, so the baseline cannot be reproduced."
+          exit 1
+
       - name: Checkout the base commit that supplies the reproduction script
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -2418,32 +2424,35 @@ jobs:
             tests/__init__.py
             tests/duration_policy.py
             tests/fixtures/fast_tier_baseline/
+            quality/fast-duration-ceiling.json
           sparse-checkout-cone-mode: false
 
-      - name: Checkout the pull request head for its committed baseline and ceiling only
+      - name: Checkout the pull request head for its committed baseline only
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           path: head
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: |
-            tests/fixtures/fast_tier_baseline/
-            quality/fast-duration-ceiling.json
+          sparse-checkout: tests/fixtures/fast_tier_baseline/
           sparse-checkout-cone-mode: false
 
       - name: Set up Python 3.12
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
       - name: Download the collected ids
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: fast-baseline-collected-ids
           path: ${{ runner.temp }}/collected
 
       - name: Reproduce the baseline from its source runs
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         working-directory: base
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2455,7 +2464,7 @@ jobs:
             --previous "$BASELINE_DIR" \
             --workdir "$RUNNER_TEMP/reproduce" \
             --collected-ids "$RUNNER_TEMP/collected/collected-ids.txt" \
-            --ceiling "../head/$CEILING_PATH" \
+            --ceiling quality/fast-duration-ceiling.json \
             --not-after "$EVENT_UPDATED_AT"
 
   tooling:
@@ -2487,7 +2496,7 @@ jobs:
             --needs "$NEEDS_JSON" \
             --always ci-paths \
             --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
-            --expect reproduce-fast-baseline=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
+            --always reproduce-fast-baseline \
             --always short-checks.comment-policy \
             --always short-checks.copy-guard \
             --expect content-guard=${{ needs.ci-paths.outputs.content-guard-needed == 'true' }} \

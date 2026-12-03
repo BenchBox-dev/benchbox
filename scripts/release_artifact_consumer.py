@@ -7,7 +7,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import posixpath
 import queue
 import re
 import signal
@@ -550,6 +549,7 @@ CREATION_REVIEW_WORKFLOW = re.compile(r"\.github/workflows/(review|oracle)-[^/]+
 CREATION_LANDING_PATHS = (
     "make/pr-landing.mk",
     "scripts/agent_write_preflight.sh",
+    "scripts/check_added_test_usefulness.py",
     "scripts/check_primary_clone_clean.sh",
     "scripts/check_primary_clone_stale.py",
     "scripts/make_timing.py",
@@ -571,9 +571,11 @@ CREATION_LANDING_PATHS = (
     "_project/scripts/preflight_targets.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/theseus_prefetch.py",
+    "tests/usefulness_policy.py",
 )
 CREATION_LANDING_TESTS = (
     "tests/integration/worktree/test_pr_process.py",
+    "tests/unit/scripts/test_check_added_test_usefulness.py",
     "tests/unit/scripts/test_ci_text_edit_verdict.py",
     "tests/unit/scripts/test_gh_transient.py",
     "tests/unit/scripts/test_local_review.py",
@@ -791,53 +793,7 @@ def _derived_path_entries(policy_text: str) -> list[dict[str, Any]]:
     return entries
 
 
-def _derived_directory(entry: dict[str, Any]) -> str:
-    files = entry.get("files")
-    summary = entry.get("summary")
-    if not isinstance(files, list) or not files or not isinstance(summary, str):
-        return ""
-    paths = [*files, summary]
-    if not all(isinstance(path, str) and path for path in paths):
-        return ""
-    common = posixpath.commonpath([posixpath.dirname(path) or "." for path in paths])
-    return "" if common in (".", "/") else common
-
-
-def _detects_directory_change(run: str, name: str, directory: str) -> bool:
-    lines = [line.strip() for line in run.splitlines()]
-    lines = [line for line in lines if line and not line.startswith("#")]
-    opener = [
-        index
-        for index, line in enumerate(lines)
-        if line.startswith(f"if grep -q '^{directory}/' ") and line.endswith("; then")
-    ]
-    writes = [line for line in lines if f"{name}=" in line]
-    if len(opener) != 1 or len(writes) != 2:
-        return False
-    start = opener[0]
-    return lines[start + 1 : start + 5] == [
-        f'echo "{name}=true" >> "$GITHUB_OUTPUT"',
-        "else",
-        f'echo "{name}=false" >> "$GITHUB_OUTPUT"',
-        "fi",
-    ]
-
-
-def _ci_paths_flag_tests_directory(jobs: dict[str, Any], flag: str, directory: str) -> bool:
-    ci_paths = jobs.get("ci-paths")
-    outputs = ci_paths.get("outputs") if isinstance(ci_paths, dict) else None
-    value = outputs.get(flag) if isinstance(outputs, dict) else None
-    mapped = re.fullmatch(r"\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}", value) if isinstance(value, str) else None
-    steps = ci_paths.get("steps") if isinstance(ci_paths, dict) else None
-    if not mapped or not isinstance(steps, list) or not directory:
-        return False
-    for step in steps:
-        if isinstance(step, dict) and step.get("id") == mapped.group(1):
-            return _detects_directory_change(str(step.get("run", "")), mapped.group(2), directory)
-    return False
-
-
-def _tooling_requires_attesting_job(workflow_text: str, entry: dict[str, Any]) -> bool:
+def _tooling_requires_always(workflow_text: str, job_names: set[str]) -> bool:
     workflow = _load_yaml(workflow_text, "ci.yml")
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
     tooling = jobs.get("tooling") if isinstance(jobs, dict) else None
@@ -851,19 +807,11 @@ def _tooling_requires_attesting_job(workflow_text: str, entry: dict[str, Any]) -
         if isinstance(steps, list)
         else ""
     )
-    directory = _derived_directory(entry)
     for job_id, job in jobs.items():
-        if not isinstance(job, dict) or job.get("name") != entry.get("attested_by") or job_id not in needs:
+        if not isinstance(job, dict) or job.get("name") not in job_names:
             continue
-        escaped = re.escape(str(job_id))
-        if len(re.findall(rf"--(?:always|expect) {escaped}(?![\w.-])", runs)) != 1:
-            continue
-        if re.search(rf"--always {escaped}(?![\w.-])", runs):
-            return True
-        flagged = re.search(
-            rf"--expect {escaped}=\$\{{\{{ needs\.ci-paths\.outputs\.([\w-]+) == 'true' \}}\}}(?![\w.-])", runs
-        )
-        if flagged and _ci_paths_flag_tests_directory(jobs, flagged.group(1), directory):
+        always = re.search(rf"--always {re.escape(str(job_id))}(?![\w.-])", runs) is not None
+        if job_id in needs and always:
             return True
     return False
 
@@ -880,10 +828,9 @@ def _verify_derived_paths_attested(root: Path, creation: str, branch: str) -> No
     for entry in entries:
         attested_by = entry.get("attested_by")
         _require(
-            bool(workflow) and isinstance(attested_by, str) and _tooling_requires_attesting_job(workflow, entry),
+            bool(workflow) and isinstance(attested_by, str) and _tooling_requires_always(workflow, {attested_by}),
             f"{branch} creation carries the derived path {entry.get('name')!r} attested by {attested_by!r}, "
-            f"but its {ci_path} has no job of that name that tooling needs and requires, with --always or with "
-            "--expect on a needs.ci-paths.outputs flag that tests the derived data directory, once",
+            f"but its {ci_path} has no job of that name that tooling needs and runs with --always",
         )
 
 

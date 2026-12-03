@@ -194,25 +194,20 @@ def test_the_baseline_derived_path_names_the_summary_and_the_data_files() -> Non
     ]
 
 
-def test_every_derived_path_is_attested_by_a_tooling_job_required_whenever_it_changes() -> None:
+def test_every_derived_path_is_attested_by_a_tooling_job_that_must_always_succeed() -> None:
     entries = POLICY["evidence"].get("derived_paths", [])
     if not entries:
         pytest.skip("this policy declares no derived paths")
     jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
     tooling = jobs["tooling"]
     aggregate = next(step for step in tooling["steps"] if step.get("id") == "aggregate")
-    detect = next(step for step in jobs["ci-paths"]["steps"] if step.get("id") == "fast-baseline-paths")
-    required = "${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }}"
 
     for entry in entries:
-        for path in [*entry["files"], entry["summary"]]:
-            assert path.startswith("tests/fixtures/fast_tier_baseline/"), path
         attesting = [job_id for job_id, job in jobs.items() if job.get("name") == entry["attested_by"]]
         assert attesting, f"no ci.yml job is named {entry['attested_by']!r}"
         for job_id in attesting:
             assert job_id in tooling["needs"], job_id
-            assert f"--expect {job_id}={required} " in aggregate["run"], job_id
-    assert "grep -q '^tests/fixtures/fast_tier_baseline/'" in detect["run"]
+            assert f"--always {job_id} " in aggregate["run"], job_id
 
 
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:

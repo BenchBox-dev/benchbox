@@ -126,11 +126,12 @@ These are reviewed baseline changes, not an automatic waiver for a failing PR.
 In the pull request workflow, `ci-paths` flags a change under
 `tests/fixtures/fast_tier_baseline/` in its `fast-baseline-changed` output,
 computed from a `git diff` step that runs before any step that executes
-repository scripts. Only then do `collect-fast-tier-ids` and
-`reproduce-fast-baseline` start; `tooling` expects both to succeed when the
-flag is true and accepts them skipped when it is false. A change to
-`quality/fast-duration-ceiling.json` alone does not start them. When they run,
-the reproduction reads the ceiling from the pull request head.
+repository scripts. Only then does `collect-fast-tier-ids` start; `tooling`
+expects it to succeed when the flag is true and accepts it skipped when it is
+false. `reproduce-fast-baseline` runs on every pull request and `tooling`
+always requires it: it does nothing when the flag is false, and fails when the
+flag is true and the collection did not succeed or when `ci-paths` did not
+succeed. The reproduction reads the ceiling from the base commit.
 
 The refresh also sums the refreshed baseline over the currently collected fast
 tests and compares it with the ceiling. When the sum is over, the refresh opens

@@ -39,9 +39,8 @@ def test_the_reproduce_job_has_the_exact_attested_name() -> None:
     assert jobs()[REPRODUCE]["name"] == REPRODUCE_NAME
 
 
-@pytest.mark.parametrize("name", GATED_JOBS)
-def test_each_job_has_a_job_level_condition_on_the_ci_paths_baseline_output(name: str) -> None:
-    job = jobs()[name]
+def test_the_collection_job_has_a_job_level_condition_on_the_ci_paths_baseline_output() -> None:
+    job = jobs()[COLLECT]
     assert "ci-paths" in job["needs"]
     assert "!cancelled()" in job["if"]
     assert "needs.ci-paths.outputs.fast-baseline-changed == 'true'" in job["if"]
@@ -71,13 +70,14 @@ def test_the_ci_paths_output_comes_from_a_step_that_precedes_every_step_running_
     assert run.count("fast-baseline-changed=") == 2
 
 
-def test_tooling_needs_both_jobs_and_expects_them_only_when_the_baseline_changed() -> None:
+def test_tooling_requires_the_reproduction_always_and_the_collection_only_when_the_baseline_changed() -> None:
     tooling = jobs()["tooling"]
     aggregate = next(step for step in tooling["steps"] if step.get("id") == "aggregate")
-    for name in GATED_JOBS:
-        assert name in tooling["needs"]
-        assert f"--always {name}" not in aggregate["run"]
-        assert f"--expect {name}=${{{{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }}}}" in aggregate["run"]
+    assert COLLECT in tooling["needs"] and REPRODUCE in tooling["needs"]
+    assert f"--always {REPRODUCE}" in aggregate["run"]
+    assert f"--expect {REPRODUCE}" not in aggregate["run"]
+    assert f"--always {COLLECT}" not in aggregate["run"]
+    assert f"--expect {COLLECT}=${{{{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }}}}" in aggregate["run"]
     assert "fast-baseline-changes" not in tooling["needs"]
 
 
@@ -95,24 +95,33 @@ def test_the_attesting_jobs_and_the_aggregate_cannot_fail_open() -> None:
 
 def test_tooling_fails_when_a_changed_baseline_was_not_reproduced_and_passes_when_nothing_changed() -> None:
     for changed in (True, False):
-        expectations = {COLLECT: changed, REPRODUCE: changed}
         for results, ok in (
             ({COLLECT: "success", REPRODUCE: "success"}, True),
+            ({COLLECT: "skipped", REPRODUCE: "success"}, not changed),
             ({COLLECT: "success", REPRODUCE: "failure"}, False),
-            ({COLLECT: "success", REPRODUCE: "skipped"}, not changed),
-            ({COLLECT: "skipped", REPRODUCE: "skipped"}, not changed),
-            ({COLLECT: "failure", REPRODUCE: "skipped"}, False),
+            ({COLLECT: "success", REPRODUCE: "skipped"}, False),
+            ({COLLECT: "skipped", REPRODUCE: "skipped"}, False),
+            ({COLLECT: "failure", REPRODUCE: "failure"}, False),
         ):
             needs = {name: {"result": result} for name, result in results.items()}
-            problems, _cancelled = evaluate(needs, expectations, [])
+            problems, _cancelled = evaluate(needs, {COLLECT: changed}, [REPRODUCE])
             assert (problems == []) is ok, (changed, results)
 
 
-def test_the_reproduce_job_runs_only_after_a_successful_collection_of_a_changed_baseline() -> None:
+def test_the_reproduce_job_always_runs_and_does_nothing_unless_the_baseline_changed() -> None:
     job = jobs()[REPRODUCE]
     assert job["needs"] == ["ci-paths", COLLECT]
-    assert "needs.collect-fast-tier-ids.result == 'success'" in job["if"]
-    assert not any(step["name"] == "Require the upstream jobs" for step in job["steps"])
+    assert job["if"] == "${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}"
+    guard, *rest = job["steps"]
+    assert guard["name"] == "Require the upstream jobs"
+    assert "needs.ci-paths.result != 'success'" in guard["if"]
+    assert (
+        "needs.ci-paths.outputs.fast-baseline-changed == 'true' && needs.collect-fast-tier-ids.result != 'success'"
+        in (guard["if"])
+    )
+    assert "exit 1" in guard["run"]
+    for step in rest:
+        assert step["if"] == "needs.ci-paths.outputs.fast-baseline-changed == 'true'", step["name"]
 
 
 def test_the_collection_job_runs_pull_request_code_without_any_token() -> None:
@@ -141,12 +150,11 @@ def test_the_reproduce_job_never_runs_pull_request_code() -> None:
             assert step["with"]["persist-credentials"] is False
     head = step_named(REPRODUCE, "Checkout the pull request head")
     assert head["with"]["path"] == "head"
-    head_paths = head["with"]["sparse-checkout"].split()
-    assert head_paths == ["tests/fixtures/fast_tier_baseline/", "quality/fast-duration-ceiling.json"]
+    assert head["with"]["sparse-checkout"].strip() == "tests/fixtures/fast_tier_baseline/"
     base = step_named(REPRODUCE, "Checkout the base commit")
     assert base["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
     assert "scripts/build_fast_duration_baseline.py" in base["with"]["sparse-checkout"]
-    assert "quality/fast-duration-ceiling.json" not in base["with"]["sparse-checkout"]
+    assert "quality/fast-duration-ceiling.json" in base["with"]["sparse-checkout"]
 
 
 def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() -> None:
@@ -158,13 +166,13 @@ def test_the_reproduction_runs_the_base_script_and_downloads_artifacts_itself() 
     assert '--previous "$BASELINE_DIR"' in run
     assert '--workdir "$RUNNER_TEMP/reproduce"' in run
     assert "--collected-ids" in run
-    assert '--ceiling "../head/$CEILING_PATH"' in run
+    assert "--ceiling quality/fast-duration-ceiling.json" in run
     assert reproduce["env"] == {
         "GH_TOKEN": "${{ github.token }}",
         "GITHUB_REPOSITORY": "${{ github.repository }}",
         "EVENT_UPDATED_AT": "${{ github.event.pull_request.updated_at }}",
     }
-    assert jobs()[REPRODUCE]["env"]["CEILING_PATH"] == "quality/fast-duration-ceiling.json"
+    assert "CEILING_PATH" not in jobs()[REPRODUCE]["env"]
     assert '--not-after "$EVENT_UPDATED_AT"' in run
     assert reproduce["env"]["EVENT_UPDATED_AT"] == "${{ github.event.pull_request.updated_at }}"
     text = "\n".join(step.get("run", "") for step in steps(REPRODUCE))

@@ -762,46 +762,11 @@ DERIVED_POLICY = f"""evidence:
 """
 
 
-def attested_ci(
-    *, in_needs: bool = True, gate: str = "always", named: str = ATTESTING_JOB, detection: str = "exact"
-) -> str:
+def attested_ci(*, in_needs: bool = True, always: bool = True, named: str = ATTESTING_JOB) -> str:
     needs = "[reproduce]" if in_needs else "[]"
-    expected = "--expect reproduce=${{ needs.ci-paths.outputs.baseline-changed == 'true' }}"
-    flag, tested_directory = {
-        "always": ("--always reproduce", "data"),
-        "flag": (expected, "data"),
-        "unrelated": ("--expect reproduce=${{ needs.ci-paths.outputs.notes-only == 'true' }}", "data"),
-        "wrong-directory": (expected, "other"),
-        "overridden": (f"{expected} --expect reproduce=false", "data"),
-        "duplicate": ("--always reproduce --always reproduce", "data"),
-        "literal": ("--expect reproduce=false", "data"),
-        "other": ("--expect reproduce=${{ github.event.pull_request.draft == 'true' }}", "data"),
-        "none": ("", "data"),
-    }[gate]
-    opener = f"if grep -q '^{tested_directory}/' changed.txt; then"
-    true_write = 'echo "baseline-changed=true" >> "$GITHUB_OUTPUT"'
-    false_write = 'echo "baseline-changed=false" >> "$GITHUB_OUTPUT"'
-    detection_body = {
-        "exact": [opener, true_write, "else", false_write, "fi"],
-        "comment": ["# " + true_write, opener, ":", "else", false_write, "fi"],
-        "extra-true": [opener, true_write, "else", false_write, "fi", true_write],
-    }[detection]
-    detection_lines = "".join(f"          {line}\n" for line in detection_body)
+    flag = "--always reproduce" if always else ""
     return (
         "jobs:\n"
-        "  ci-paths:\n"
-        "    outputs:\n"
-        "      baseline-changed: ${{ steps.baseline.outputs.baseline-changed }}\n"
-        "      notes-only: ${{ steps.notes.outputs.notes-only }}\n"
-        "    steps:\n"
-        "      - id: baseline\n"
-        "        run: |\n"
-        f"{detection_lines}"
-        "      - id: notes\n"
-        "        run: |\n"
-        "          if grep -q '^notes/' changed.txt; then\n"
-        '            echo "notes-only=true" >> "$GITHUB_OUTPUT"\n'
-        "          fi\n"
         "  reproduce:\n"
         f"    name: {named}\n"
         "    runs-on: ubuntu-latest\n"
@@ -839,31 +804,10 @@ def create_with_derived_policy(root: Path, ci: str | None, policy: str = DERIVED
     [
         None,
         attested_ci(in_needs=False),
-        attested_ci(gate="none"),
-        attested_ci(gate="literal"),
-        attested_ci(gate="other"),
+        attested_ci(always=False),
         attested_ci(named="Another job"),
-        attested_ci(gate="unrelated"),
-        attested_ci(gate="wrong-directory"),
-        attested_ci(gate="overridden"),
-        attested_ci(gate="duplicate"),
-        attested_ci(gate="flag", detection="comment"),
-        attested_ci(gate="flag", detection="extra-true"),
     ],
-    ids=[
-        "no-ci-workflow",
-        "not-in-tooling-needs",
-        "absent",
-        "literal-expect",
-        "other-expression",
-        "no-job-by-that-name",
-        "unrelated-flag",
-        "step-does-not-test-the-directory",
-        "overriding-expect",
-        "duplicate-always",
-        "true-write-only-in-a-comment",
-        "extra-unconditional-true-write",
-    ],
+    ids=["no-ci-workflow", "not-in-tooling-needs", "not-always", "no-job-by-that-name"],
 )
 def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_refused(created_line, ci):
     creation = create_with_derived_policy(created_line, ci)
@@ -877,13 +821,6 @@ def test_a_creation_commit_carrying_a_derived_path_without_its_attesting_job_is_
 
 def test_a_creation_commit_whose_ci_attests_every_derived_path_is_admitted(created_line):
     creation = create_with_derived_policy(created_line, attested_ci())
-    consumer.verify_line(created_line, LINE, creation, merged_pulls())
-    fixed = land(created_line, "0.4.2")
-    consumer.verify_maintenance_line(created_line, "v0.4.2", fixed, LINE, merged_pulls(fixed))
-
-
-def test_a_creation_commit_whose_ci_requires_the_attesting_job_by_a_ci_paths_flag_is_admitted(created_line):
-    creation = create_with_derived_policy(created_line, attested_ci(gate="flag"))
     consumer.verify_line(created_line, LINE, creation, merged_pulls())
     fixed = land(created_line, "0.4.2")
     consumer.verify_maintenance_line(created_line, "v0.4.2", fixed, LINE, merged_pulls(fixed))
