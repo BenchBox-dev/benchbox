@@ -96,12 +96,13 @@ from benchbox.core.constants import (
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
+from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
 from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend, validate_seed_for_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure

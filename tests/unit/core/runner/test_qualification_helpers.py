@@ -120,7 +120,7 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
         "dialect-a",
         {"name": "run_qualification", "scale_factor": 1.0},
         {"execution": "sql"},
-        ("legacy", None),
+        ("legacy", None, {"backend": "legacy", "version": None}),
     )
 
 
@@ -242,15 +242,97 @@ def test_run_generator_follows_the_benchmarks_bound_backend():
 
 def test_qualification_data_must_come_from_the_runs_generator(tmp_path):
     _manifest(tmp_path, "benchbox-datagen")
-    assert qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path) == ("native", "1.0")
-    with pytest.raises(RuntimeError, match="not the run's legacy generator"):
-        qualification.require_run_generator_data(_bound("legacy", None), tmp_path)
+    generator = qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path, "tpch")
+    assert generator == ("native", "1.0", {"backend": "benchbox-datagen", "version": "1.0"})
     with pytest.raises(RuntimeError, match="not the run's native generator"):
-        qualification.require_run_generator_data(_bound("native", "2.0"), tmp_path)
+        qualification.require_run_generator_data(_bound("native", "2.0"), tmp_path, "tpch")
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
+def test_byte_identical_data_from_the_other_backend_is_accepted_and_attributed_to_its_writer(tmp_path, benchmark_id):
+    _manifest(tmp_path, "legacy")
+    manifest = tmp_path / "_datagen_manifest.json"
+    import json
+
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload.update({"benchmark": benchmark_id, "scale_factor": 1.0, "generator_binary_sha256": "ab"})
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+    native_run = qualification.require_run_generator_data(_bound("native", "0.1.0"), tmp_path, benchmark_id)
+    assert native_run.backend == "native"
+    assert native_run.data["backend"] == "legacy"
+
+    _manifest(tmp_path, "benchbox-datagen", "0.1.0")
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload.update({"benchmark": benchmark_id, "scale_factor": 1.0})
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+    legacy_run = qualification.require_run_generator_data(_bound("legacy", None), tmp_path, benchmark_id)
+    assert legacy_run.backend == "legacy"
+    assert legacy_run.data == {"backend": "benchbox-datagen", "version": "0.1.0"}
 
 
 def test_legacy_manifest_without_a_recorded_backend_matches_a_legacy_run(tmp_path):
     _manifest(tmp_path, None)
-    assert qualification.require_run_generator_data(_bound("legacy", None), tmp_path) == ("legacy", None)
+    generator = qualification.require_run_generator_data(_bound("legacy", None), tmp_path, "tpch")
+    assert generator.data["backend"] == "legacy"
     with pytest.raises(RuntimeError):
-        qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path)
+        qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path, "tpch")
+
+
+def test_receipt_records_the_actual_data_writer_next_to_the_run_generator(monkeypatch):
+    from benchbox.core.qualification.receipt import QualificationReceipt
+
+    receipt = QualificationReceipt(
+        benchmark="tpch",
+        specification={},
+        parameters={},
+        answers={},
+        generator={"backend": "legacy"},
+        database={},
+        identity={},
+        expected_statements=(),
+        statements=(),
+        started_at="a",
+        ended_at="b",
+    )
+    monkeypatch.setattr("benchbox.core.tpch.qualification.qualify_tpch", lambda *a, **k: receipt)
+    generator = qualification.RunGenerator("legacy", None, {"backend": "benchbox-datagen", "version": "0.1.0"})
+    result = qualification._qualify("tpch", None, "d", {}, {}, generator)
+    assert result["generator"] == {"backend": "legacy", "data": {"backend": "benchbox-datagen", "version": "0.1.0"}}
+
+
+def test_separate_qualification_benchmark_is_bound_to_the_runs_backend(monkeypatch, tmp_path):
+    from benchbox.core.runner import runner
+    from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
+
+    main = SimpleNamespace(
+        output_dir=tmp_path / "tpch_sf10" / "data", datagen_binding=BoundDatagenBackend("legacy", None)
+    )
+    created = SimpleNamespace(output_dir=tmp_path / "tpch_sf1", datagen_binding=BoundDatagenBackend("native", "0.1.0"))
+    seen = {}
+
+    def ensure(benchmark, config):
+        seen["at_generation"] = resolve_bound_backend(benchmark).name
+
+    def qualify(**kwargs):
+        seen["qualified"] = qualification.run_generator(kwargs["benchmark"])
+        return {"status": "passed"}
+
+    config = SimpleNamespace(
+        name="tpch", scale_factor=10.0, model_copy=lambda update: SimpleNamespace(name="tpch", **update)
+    )
+    monkeypatch.setattr(runner, "get_benchmark_instance", lambda *a, **k: created)
+    monkeypatch.setattr(runner, "_ensure_data_generated", ensure)
+    monkeypatch.setattr(qualification, "qualify_dataframe", qualify)
+    runner._run_qualification_phase(
+        benchmark=main,
+        benchmark_config=config,
+        database_config=None,
+        system_profile=None,
+        platform_config=None,
+        adapter=None,
+        is_dataframe_adapter=True,
+        validation_opts=None,
+        verbosity_settings=None,
+        table_mode="",
+    )
+    assert seen == {"at_generation": "legacy", "qualified": ("legacy", None)}

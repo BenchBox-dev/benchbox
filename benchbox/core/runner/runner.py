@@ -290,6 +290,7 @@ def _run_qualification_phase(
     table_mode: str,
 ) -> dict[str, Any]:
     from benchbox.core.runner import qualification
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
     benchmark_id = qualification.qualification_benchmark_id(benchmark_config.name)
     qualification_config = qualification.qualification_benchmark_config(benchmark_config)
@@ -300,6 +301,7 @@ def _run_qualification_phase(
         qualification_benchmark = get_benchmark_instance(
             qualification_config, system_profile, output_dir=data_directory
         )
+        bind_datagen_backend(qualification_benchmark, *qualification.run_generator(benchmark))
         _ensure_data_generated(qualification_benchmark, qualification_config)
     if is_dataframe_adapter:
         return qualification.qualify_dataframe(

@@ -350,6 +350,24 @@ def manifest_datagen_is_current(
     )
 
 
+def manifest_backend_is_current(
+    manifest: Mapping[str, Any] | None,
+    benchmark: str | None = None,
+    *,
+    expected_backend: str | None = None,
+    expected_backend_version: str | None = None,
+) -> bool:
+    return (
+        _backend_staleness(
+            manifest or {},
+            benchmark,
+            expected_backend=expected_backend,
+            expected_backend_version=expected_backend_version,
+        )
+        is None
+    )
+
+
 def _generator_binary_staleness(manifest: Mapping[str, Any], benchmark: str | None) -> str | None:
     binary_name = _generator_binary_name(benchmark)
     if binary_name is None:

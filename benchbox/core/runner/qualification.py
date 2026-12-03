@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from benchbox.core.qualification.execution import Executor, cursor_executor, lookup_executor
 from benchbox.core.qualification.receipt import bind_receipt
@@ -82,18 +83,33 @@ def run_generator(benchmark: Any) -> tuple[str, str | None]:
     return backend, bound.version
 
 
-def require_run_generator_data(benchmark: Any, data_directory: Path) -> tuple[str, str | None]:
-    from benchbox.utils.datagen_manifest import read_source_generator
+class RunGenerator(NamedTuple):
+    backend: str
+    version: str | None
+    data: dict[str, str | None]
+
+
+def require_run_generator_data(benchmark: Any, data_directory: Path, benchmark_id: str) -> RunGenerator:
+    from benchbox.utils.datagen_backend import manifest_backend_name
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+    from benchbox.utils.datagen_version import manifest_backend_is_current
 
     backend, version = run_generator(benchmark)
-    written_backend, written_version = read_source_generator(data_directory)
-    written = "native" if written_backend == "benchbox-datagen" else (written_backend or "legacy")
-    if written != backend or (version is not None and written_version is not None and written_version != version):
+    try:
+        manifest = load_manifest(Path(data_directory) / MANIFEST_FILENAME)
+    except (OSError, ValueError):
+        manifest = {}
+    written_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
+    written_version = manifest.get("generator_backend_version")
+    if not manifest_backend_is_current(
+        manifest, benchmark_id, expected_backend=backend, expected_backend_version=version
+    ):
         raise RuntimeError(
-            f"The qualification data in {data_directory} was written by {written_backend or 'legacy'} "
+            f"The qualification data in {data_directory} was written by {written_backend} "
             f"{written_version or ''}, not the run's {backend} generator"
         )
-    return backend, version
+    data = {"backend": written_backend, "version": str(written_version) if written_version is not None else None}
+    return RunGenerator(backend, version, data)
 
 
 def _qualify(
@@ -102,17 +118,22 @@ def _qualify(
     dialect: str,
     database: dict[str, Any],
     identity: dict[str, Any],
-    generator: tuple[str, str | None],
+    generator: RunGenerator,
 ) -> dict[str, Any]:
-    backend, version = generator
     if benchmark_id == "tpch":
         from benchbox.core.tpch.qualification import qualify_tpch
 
-        return qualify_tpch(execute, dialect, database, identity, backend=backend, backend_version=version).to_dict()
-    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
-    from benchbox.core.tpcds.qualification.library import qualify_tpcds
+        receipt = qualify_tpch(
+            execute, dialect, database, identity, backend=generator.backend, backend_version=generator.version
+        )
+    else:
+        from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
+        from benchbox.core.tpcds.qualification.library import qualify_tpcds
 
-    return qualify_tpcds(execute, _find_tpcds_answers_dir(), dialect, database, identity, backend=backend).to_dict()
+        receipt = qualify_tpcds(
+            execute, _find_tpcds_answers_dir(), dialect, database, identity, backend=generator.backend
+        )
+    return dataclasses.replace(receipt, generator={**receipt.generator, "data": generator.data}).to_dict()
 
 
 def qualify_sql(
@@ -149,7 +170,7 @@ def qualify_sql(
         raise RuntimeError(f"Qualification database {database['name']!r} already exists")
     connection = None
     try:
-        generator = require_run_generator_data(benchmark, Path(benchmark.output_dir))
+        generator = require_run_generator_data(benchmark, Path(benchmark.output_dir), benchmark_id)
         connection = adapter.open_loaded_database(benchmark, **connection_config)
         return _qualify(
             benchmark_id,
@@ -205,10 +226,10 @@ def dataframe_runners(
 
 
 def qualify_dataframe(*, benchmark_id: str, adapter: Any, benchmark: Any, data_directory: Path) -> dict[str, Any]:
-    generator = require_run_generator_data(benchmark, data_directory)
+    generator = require_run_generator_data(benchmark, data_directory, benchmark_id)
     context = adapter.load_benchmark_into_context(benchmark, data_directory, scale_factor=QUALIFICATION_SCALE_FACTOR)
     try:
-        runners = dataframe_runners(benchmark_id, context, adapter.family, generator)
+        runners = dataframe_runners(benchmark_id, context, adapter.family, (generator.backend, generator.version))
         return _qualify(
             benchmark_id,
             lookup_executor(runners),

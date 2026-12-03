@@ -631,7 +631,8 @@ def validate_phases(phases: str | None) -> str | None:
 
 
 def validate_seed(seed: object, benchmark: str | None = None, scale_factor: float | None = None) -> int | None:
-    from benchbox.utils.datagen_backend import DatagenBackendError, validate_seed_for_backend
+    from benchbox.core.seed_limits import validate_seed_for_backend
+    from benchbox.utils.datagen_backend import DatagenBackendError
 
     if seed is None:
         return None
