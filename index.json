@@ -27418,6 +27418,13 @@
       "status": "done",
       "title": "Record ClickHouse key-derived ORDER BY as evidence for the primary-key intent"
     },
+    "clickhouse-q21-hash-join-override-retirement-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Evaluate retiring the ClickHouse TPC-H Q21 join_algorithm=hash override on 26.8 LTS"
+    },
     "clickhouse-read-primitives-dialect-fixes": {
       "claim": null,
       "needs": [],
