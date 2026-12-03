@@ -3,7 +3,7 @@
     "The owner's choice (a, b or c) is recorded with the 12-10 figures and the cause of missing patch prints on promotion pull requests.",
     "For (b) or (c): Theseus tests pin that every promotion round still requires reading the upstream code; the change is released, and the next BenchBox promotion pull request's rounds are recorded here."
   ],
-  "context": "Filed 2026-12-02 from the adversarial review of the follow-up scope fixes (finding 10; review-protocol rule REVIEW-NARROWING-001: re-home dropped scope or record why). Held until the convergence re-measurement window closes.\n\n2026-12-02: owner dropped the 12-10 hold. This item is ready now; use the late-findings replay of the latest merged pull requests in place of the 12-10 figures.\n\n2026-12-02 correction: the sample cited here as 'BenchBox #4522-#4591' was in fact the 60 most recently merged pull requests as of 2026-12-02T00:37Z, numbered #4477-#4592 (it includes #4521 and #4477). The figures quoted are for that set.",
+  "context": "Filed 2026-12-02 from the adversarial review of the follow-up scope fixes (finding 10; review-protocol rule REVIEW-NARROWING-001: re-home dropped scope or record why). Held until the convergence re-measurement window closes.\n\n2026-12-02: owner dropped the 12-10 hold. This item is ready now; use the late-findings replay of the latest merged pull requests in place of the 12-10 figures.\n\n2026-12-02 correction: the sample cited here as 'BenchBox #4522-#4591' was in fact the 60 most recently merged pull requests as of 2026-12-02T00:37Z, numbered #4477-#4592 (it includes #4521 and #4477). The figures quoted are for that set.\n\nOwner decision 2026-12-03: stop reading upstream Theseus code in consumer reviews of lock-promotion pull requests, because Theseus is intended to be a stand-alone app. This supersedes the guardrail 'no weakening of the upstream-code read requirement' and needs an amendment to ADR 0001's input-trust text. Cause of the missing prints (now moot): cli.py adds upstream_files to the reviewed paths, and those files have no consumer-tree print, so every follow-up was a full review. Figures: 10 of 39 late findings in #4522-#4591 came from promotion rules.",
   "description": "#### Problem\nLock-promotion pull requests never get a scoped follow-up. Each new head, even one with an unchanged patch after a develop merge, restarts a full first review (\"promotion pull requests cannot carry across heads\", protocol.py). Their records can also carry `missing` patch prints, which force full rounds.\n\nThis is deliberate: the reviewer must read the new upstream Theseus code each time. But it was raised on 2026-12-01 as needing the owner's call and was never asked.\n\nMeasured on BenchBox #4522-#4591, these produced 10 of the 39 late findings on unchanged code: 6 from the #4541 cycle-2 restart (5 later fixed) and 4 from full rounds with missing prints (2 later fixed).\n\n#### Decision gate (owner, after 2026-12-10)\nPresent the 12-10 figures, then the options:\n- **(a)** Keep the current rule.\n- **(b)** Carry a promotion pull request's verdict across a head whose patch is unchanged (for example, a develop merge), while still restarting when the lock or upstream code changes.\n- **(c)** Scope follow-ups on promotion pull requests to changed files plus the upstream code.\n\nShow the owner why `missing` prints occur on these pull requests before any change.\n\n#### Guardrails\n- No weakening of the upstream-code read requirement.\n- Any change is a Theseus release under the release procedure, with BenchBox adoption by lock promotion.\n- No heuristic file-dependency scan (closed by the owner on 2026-11-12; see theseus-close-known-defects-trigger-scan-20261112).\n\n#### Verification rubric\n- **Pass:** the owner's choice is recorded with the figures. For (b) or (c), deterministic tests show the upstream code is still a required read in every promotion round, and the next promotion pull request's rounds are recorded.\n- **Fail:** any promotion round that does not require reading the upstream code.",
   "sessions": [
     {
@@ -28,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f92e42e79580c13ccfbab04863da550b",
+      "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
+      "at": "2026-12-03T14:53:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4652ba77429edbca63bd01100edb7ac1",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
     }
   ]
