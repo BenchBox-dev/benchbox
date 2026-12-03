@@ -31,6 +31,14 @@
       "reason": "Seen twice, unexplained, outside the hand-off change; pr-open still proceeds on slot 1.",
       "resolution": "open",
       "summary": "Cloud pr-open local review slot 2 reports fail with no detail (pilot 1 and PR #4617); slot 1 verdict carried both. Find why slot 2 never runs in cloud"
+    },
+    {
+      "created_at": "2026-12-03T04:18:17Z",
+      "from_item": "cloud-dev-loop-pilot-20261019",
+      "id": 4,
+      "reason": "Owner-approved pilot follow-up; docs now tell builders to check the proxy port, but status should probe 127.0.0.1:<port> and rewrite the marker.",
+      "resolution": "open",
+      "summary": "cloud_gateway.sh status cats the marker without probing, so a restarted session still reports gateway=reachable with the daemon gone"
     }
   ],
   "description": "Run agent-instruction-audit-git-identity-return-type then harden-complexity-checker-cli-arguments-20260811 in Claude cloud sessions. Builders implement/test/self-review/open PRs, closer obtains independent head-bound review then uses live remote close-out on eligible PRs. No local item implementation worktrees. Exercise at least one genuine review/CI hand-back before accepting the full pilot; do not fabricate a failure. Derive coverage-map work from exact cloud test failures afterward; run Codex Cloud pilot after Claude.",
@@ -129,6 +137,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "86e338fddfd34a31bf11a475c7ab1325",
+      "session_id": "72cfde07818f4648932237a0a69fee5a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6373ec8ad81e53bddffb7dfe",
+      "at": "2026-12-03T04:18:17Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "9dce275120a1478eaac4b50a8ce1838a",
       "session_id": "72cfde07818f4648932237a0a69fee5a"
     }
   ]
