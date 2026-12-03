@@ -1,22 +1,27 @@
 metadata:
+  status: historical_non_gating
+  policy_note: Historical complexity classification record; gates nothing and is not an active exception list (see docs/internal/quality-gate-policy.md).
   generated_date: '2026-02-20'
   updated_date: '2026-12-03'
-  total_functions_scanned: 4907
-  flagged_count: 176
-  failure_count: 70
-  warning_count: 106
+  baseline_functions_scanned_2026_02_20: 4907
+  entry_count: 224
   warn_threshold: 15
   max_threshold: 20
   pre_excluded_functions:
   - benchbox/cli/commands/run.py:run (score 258, Click dispatch)
+  band_summary:
+    failure: 56
+    warning: 128
+    ceiling: 40
   classification_summary:
-    simplify_now: 48
-    ignore_with_rationale: 116
+    simplify_now: 39
+    ignore_with_rationale: 97
     defer_with_owner: 3
-    pending: 106
+    pending: 85
 functions:
 - key: benchbox/core/tpcds/parameter_extractor.py:_extract_common_params
   file: benchbox/core/tpcds/parameter_extractor.py
+  line: 213
   function: _extract_common_params
   score: 76
   band: failure
@@ -29,6 +34,7 @@ functions:
   re_review_trigger: When new TPC-DS parameter types are added.
 - key: benchbox/core/results/schema.py:build_result_payload
   file: benchbox/core/results/schema.py
+  line: 339
   function: build_result_payload
   score: 63
   band: failure
@@ -41,6 +47,7 @@ functions:
   re_review_trigger: When schema version changes (v3.0) or new payload sections are added.
 - key: benchbox/core/visualization/ascii_runtime.py:render_ascii_chart_from_results
   file: benchbox/core/visualization/ascii_runtime.py
+  line: 55
   function: render_ascii_chart_from_results
   score: 51
   band: failure
@@ -53,6 +60,7 @@ functions:
   re_review_trigger: When new chart types are added.
 - key: benchbox/platforms/redshift.py:load_data
   file: benchbox/platforms/redshift.py
+  line: 1699
   function: load_data
   score: 47
   band: failure
@@ -64,6 +72,7 @@ functions:
   re_review_trigger: New cloud storage backend or file format requiring different COPY options.
 - key: benchbox/core/visualization/exporters.py:render_ascii_chart
   file: benchbox/core/visualization/exporters.py
+  line: 311
   function: render_ascii_chart
   score: 43
   band: failure
@@ -76,6 +85,7 @@ functions:
   re_review_trigger: When new chart types are added or when ascii_runtime dispatch is refactored.
 - key: benchbox/platforms/dataframe/benchmark_mixin.py:_load_data_phase
   file: benchbox/platforms/dataframe/benchmark_mixin.py
+  line: 900
   function: _load_data_phase
   score: 43
   band: failure
@@ -87,6 +97,7 @@ functions:
   re_review_trigger: New data source type or new fallback strategy added.
 - key: benchbox/core/platform_registry.py:auto_register_platforms
   file: benchbox/core/platform_registry.py
+  line: 927
   function: auto_register_platforms
   score: 41
   band: failure
@@ -99,6 +110,7 @@ functions:
   re_review_trigger: When a platform needs conditional registration logic beyond simple import availability.
 - key: benchbox/core/runner/runner.py:run_benchmark_lifecycle
   file: benchbox/core/runner/runner.py
+  line: 1747
   function: run_benchmark_lifecycle
   score: 39
   band: failure
@@ -111,6 +123,7 @@ functions:
   re_review_trigger: When a third execution mode is added or adapter interface is refactored.
 - key: benchbox/platforms/base/execution.py:_execute_all_queries
   file: benchbox/platforms/base/execution.py
+  line: 1359
   function: _execute_all_queries
   score: 38
   band: failure
@@ -123,6 +136,7 @@ functions:
   re_review_trigger: New query execution mode or new filtering dimension.
 - key: benchbox/platforms/databricks/adapter.py:load_data
   file: benchbox/platforms/databricks/adapter.py
+  line: 1808
   function: load_data
   score: 36
   band: failure
@@ -135,6 +149,7 @@ functions:
   re_review_trigger: New staging location type or DatabricksPath variant.
 - key: benchbox/platforms/base/result_capture.py:_summarize_performance_characteristics
   file: benchbox/platforms/base/result_capture.py
+  line: 945
   function: _summarize_performance_characteristics
   score: 34
   band: failure
@@ -146,6 +161,7 @@ functions:
   re_review_trigger: Addition of new metric types requiring new aggregation passes.
 - key: benchbox/platforms/dataframe/benchmark_mixin.py:_execute_queries_phase
   file: benchbox/platforms/dataframe/benchmark_mixin.py
+  line: 1064
   function: _execute_queries_phase
   score: 34
   band: failure
@@ -157,6 +173,7 @@ functions:
   re_review_trigger: New skip-list source or iteration phase type.
 - key: benchbox/core/dryrun.py:_extract_tuning_config
   file: benchbox/core/dryrun.py
+  line: 941
   function: _extract_tuning_config
   score: 33
   band: failure
@@ -169,6 +186,7 @@ functions:
   re_review_trigger: When a new tuning dimension is added.
 - key: benchbox/core/tpcds/power_test.py:run
   file: benchbox/core/tpcds/power_test.py
+  line: 126
   function: run
   score: 33
   band: failure
@@ -181,6 +199,7 @@ functions:
   re_review_trigger: When TPC-DS spec changes query sequencing rules.
 - key: benchbox/platforms/bigquery.py:load_data
   file: benchbox/platforms/bigquery.py
+  line: 971
   function: load_data
   score: 33
   band: failure
@@ -191,6 +210,7 @@ functions:
   re_review_trigger: New BigQuery loading format or compression type.
 - key: benchbox/platforms/dataframe/unified_frame.py:join
   file: benchbox/platforms/dataframe/unified_frame.py
+  line: 1909
   function: join
   score: 33
   band: failure
@@ -202,6 +222,7 @@ functions:
   re_review_trigger: Addition of 4th DataFrame platform or new join type.
 - key: benchbox/cli/commands/compare.py:_format_text_comparison
   file: benchbox/cli/commands/compare.py
+  line: 1708
   function: _format_text_comparison
   score: 31
   band: failure
@@ -214,6 +235,7 @@ functions:
   re_review_trigger: New output sections added or threshold logic diverges.
 - key: benchbox/cli/dryrun.py:_display_tuning_config
   file: benchbox/cli/dryrun.py
+  line: 536
   function: _display_tuning_config
   score: 31
   band: failure
@@ -224,6 +246,7 @@ functions:
   re_review_trigger: Additional tuning categories added.
 - key: benchbox/platforms/base/adapter.py:run_enhanced_benchmark
   file: benchbox/platforms/base/adapter.py
+  line: 576
   function: run_enhanced_benchmark
   score: 31
   band: failure
@@ -235,6 +258,7 @@ functions:
   re_review_trigger: New benchmark phase or result format.
 - key: benchbox/platforms/databricks/adapter.py:_upload_to_uc_volume
   file: benchbox/platforms/databricks/adapter.py
+  line: 1359
   function: _upload_to_uc_volume
   score: 31
   band: failure
@@ -247,6 +271,7 @@ functions:
   re_review_trigger: New sharding pattern or upload validation requirement.
 - key: benchbox/platforms/presto_trino_adapter_base.py:load_data
   file: benchbox/platforms/presto_trino_adapter_base.py
+  line: 577
   function: load_data
   score: 31
   band: failure
@@ -258,6 +283,7 @@ functions:
   re_review_trigger: New data type requiring different escaping or new bulk load mechanism.
 - key: benchbox/cli/output.py:_display_enhanced_result
   file: benchbox/cli/output.py
+  line: 42
   function: _display_enhanced_result
   score: 30
   band: failure
@@ -269,6 +295,7 @@ functions:
   re_review_trigger: New enhanced result sections added.
 - key: benchbox/core/ai_primitives/catalog/loader.py:load_ai_catalog
   file: benchbox/core/ai_primitives/catalog/loader.py
+  line: 155
   function: load_ai_catalog
   score: 29
   band: failure
@@ -281,6 +308,7 @@ functions:
   re_review_trigger: When new catalog fields are added or schema validation library adopted.
 - key: benchbox/mcp/tools/discovery.py:register_discovery_tools
   file: benchbox/mcp/tools/discovery.py
+  line: 237
   function: register_discovery_tools
   score: 29
   band: failure
@@ -292,6 +320,7 @@ functions:
   re_review_trigger: If tool count exceeds 5-6, consider splitting into sub-modules.
 - key: benchbox/mcp/tools/visualization.py:register_visualization_tools
   file: benchbox/mcp/tools/visualization.py
+  line: 303
   function: register_visualization_tools
   score: 29
   band: failure
@@ -304,6 +333,7 @@ functions:
   re_review_trigger: More chart types added.
 - key: benchbox/core/cost/integration.py:_calculate_phase_costs
   file: benchbox/core/cost/integration.py
+  line: 687
   function: _calculate_phase_costs
   score: 28
   band: failure
@@ -316,6 +346,7 @@ functions:
   re_review_trigger: When a new benchmark phase type is added.
 - key: benchbox/cli/commands/compare_plans.py:compare_plans
   file: benchbox/cli/commands/compare_plans.py
+  line: 31
   function: compare_plans
   score: 27
   band: failure
@@ -327,6 +358,7 @@ functions:
   re_review_trigger: If deprecation is reversed.
 - key: benchbox/platforms/athena.py:load_data
   file: benchbox/platforms/athena.py
+  line: 659
   function: load_data
   score: 27
   band: failure
@@ -338,6 +370,7 @@ functions:
   re_review_trigger: New Athena data format or partition strategy.
 - key: benchbox/cli/commands/results.py:show_cli
   file: benchbox/cli/commands/results.py
+  line: 184
   function: show_cli
   score: 26
   band: failure
@@ -348,6 +381,7 @@ functions:
   re_review_trigger: Schema v3 format support added.
 - key: benchbox/core/tpcds/maintenance_test.py:validate_data_integrity
   file: benchbox/core/tpcds/maintenance_test.py
+  line: 425
   function: validate_data_integrity
   score: 26
   band: failure
@@ -360,6 +394,7 @@ functions:
   re_review_trigger: When new integrity checks are added for TPC-DS maintenance.
 - key: benchbox/cli/commands/compare.py:_guided_file_selection
   file: benchbox/cli/commands/compare.py
+  line: 738
   function: _guided_file_selection
   score: 25
   band: failure
@@ -371,6 +406,7 @@ functions:
   re_review_trigger: Additional filter dimensions added.
 - key: benchbox/core/tpcds/c_tools.py:_generate_with_binary
   file: benchbox/core/tpcds/c_tools.py
+  line: 449
   function: _generate_with_binary
   score: 25
   band: failure
@@ -382,6 +418,7 @@ functions:
   re_review_trigger: When dsqgen is replaced with pure-Python generator or binary interface changes.
 - key: benchbox/platforms/snowflake.py:load_data
   file: benchbox/platforms/snowflake.py
+  line: 1047
   function: load_data
   score: 25
   band: failure
@@ -392,6 +429,7 @@ functions:
   re_review_trigger: New Snowflake file format or stage type.
 - key: benchbox/cli/orchestrator.py:execute_benchmark
   file: benchbox/cli/orchestrator.py
+  line: 177
   function: execute_benchmark
   score: 24
   band: failure
@@ -403,6 +441,7 @@ functions:
   re_review_trigger: Cloud storage abstraction is refactored.
 - key: benchbox/core/tpcds/benchmark/runner.py:run_official_benchmark
   file: benchbox/core/tpcds/benchmark/runner.py
+  line: 611
   function: run_official_benchmark
   score: 24
   band: failure
@@ -414,6 +453,7 @@ functions:
   re_review_trigger: When new benchmark phases are added.
 - key: benchbox/core/tpcds/throughput_test.py:_execute_stream
   file: benchbox/core/tpcds/throughput_test.py
+  line: 390
   function: _execute_stream
   score: 24
   band: failure
@@ -424,6 +464,7 @@ functions:
   re_review_trigger: When TPC-DS stream specification changes or async execution needed.
 - key: benchbox/platforms/base/result_capture.py:_collect_resource_utilization
   file: benchbox/platforms/base/result_capture.py
+  line: 467
   function: _collect_resource_utilization
   score: 24
   band: failure
@@ -435,6 +476,7 @@ functions:
   re_review_trigger: Addition of GPU metrics or container-aware resource collection.
 - key: benchbox/platforms/credentials/redshift.py:setup_redshift_credentials
   file: benchbox/platforms/credentials/redshift.py
+  line: 212
   function: setup_redshift_credentials
   score: 24
   band: failure
@@ -446,6 +488,7 @@ functions:
   re_review_trigger: New authentication method or credential field.
 - key: benchbox/platforms/redshift.py:get_platform_info
   file: benchbox/platforms/redshift.py
+  line: 465
   function: get_platform_info
   score: 24
   band: failure
@@ -457,6 +500,7 @@ functions:
   re_review_trigger: New Redshift deployment type.
 - key: benchbox/utils/format_converters/iceberg_converter.py:convert
   file: benchbox/utils/format_converters/iceberg_converter.py
+  line: 176
   function: convert
   score: 24
   band: failure
@@ -468,6 +512,7 @@ functions:
   re_review_trigger: Support for additional Iceberg catalog backends.
 - key: benchbox/core/query_plans/parsers/datafusion.py:_extract_operator_info
   file: benchbox/core/query_plans/parsers/datafusion.py
+  line: 213
   function: _extract_operator_info
   score: 23
   band: failure
@@ -478,6 +523,7 @@ functions:
   re_review_trigger: When DataFusion plan format changes or new operator types need extraction.
 - key: benchbox/platforms/bigquery.py:get_platform_info
   file: benchbox/platforms/bigquery.py
+  line: 331
   function: get_platform_info
   score: 23
   band: failure
@@ -489,6 +535,7 @@ functions:
   re_review_trigger: New BigQuery metadata source.
 - key: benchbox/platforms/dataframe/unified_frame.py:_datafusion_join_with_exprs
   file: benchbox/platforms/dataframe/unified_frame.py
+  line: 2261
   function: _datafusion_join_with_exprs
   score: 23
   band: failure
@@ -500,6 +547,7 @@ functions:
   re_review_trigger: DataFusion adding native expression-based join support.
 - key: benchbox/cli/commands/compare.py:_run_platform_comparison
   file: benchbox/cli/commands/compare.py
+  line: 1017
   function: _run_platform_comparison
   score: 22
   band: failure
@@ -511,6 +559,7 @@ functions:
   re_review_trigger: New output formats added.
 - key: benchbox/cli/commands/export.py:export
   file: benchbox/cli/commands/export.py
+  line: 88
   function: export
   score: 22
   band: failure
@@ -522,6 +571,7 @@ functions:
   re_review_trigger: Additional source resolution modes added.
 - key: benchbox/core/tpcds/benchmark/runner.py:run_throughput_test
   file: benchbox/core/tpcds/benchmark/runner.py
+  line: 797
   function: run_throughput_test
   score: 22
   band: failure
@@ -533,6 +583,7 @@ functions:
   re_review_trigger: When async/concurrent execution model changes.
 - key: benchbox/core/tpcds/benchmark/runner.py:run_power_test
   file: benchbox/core/tpcds/benchmark/runner.py
+  line: 886
   function: run_power_test
   score: 22
   band: failure
@@ -543,6 +594,7 @@ functions:
   re_review_trigger: When power test specification changes.
 - key: benchbox/mcp/tools/analytics.py:register_analytics_tools
   file: benchbox/mcp/tools/analytics.py
+  line: 63
   function: register_analytics_tools
   score: 22
   band: failure
@@ -554,6 +606,7 @@ functions:
   re_review_trigger: If tool count exceeds 5.
 - key: benchbox/platforms/credentials/redshift.py:validate_redshift_credentials
   file: benchbox/platforms/credentials/redshift.py
+  line: 350
   function: validate_redshift_credentials
   score: 22
   band: failure
@@ -565,6 +618,7 @@ functions:
   re_review_trigger: New authentication method requiring different validation steps.
 - key: benchbox/core/results/display.py:print_dry_run_summary
   file: benchbox/core/results/display.py
+  line: 182
   function: print_dry_run_summary
   score: 21
   band: failure
@@ -576,6 +630,7 @@ functions:
   re_review_trigger: When dry-run result structure gains significantly more sections.
 - key: benchbox/core/results/driver_metadata.py:apply_driver_metadata
   file: benchbox/core/results/driver_metadata.py
+  line: 18
   function: apply_driver_metadata
   score: 21
   band: failure
@@ -588,6 +643,7 @@ functions:
   re_review_trigger: When new driver metadata fields are added.
 - key: benchbox/core/tpch/maintenance_test.py:validate_data_integrity
   file: benchbox/core/tpch/maintenance_test.py
+  line: 379
   function: validate_data_integrity
   score: 21
   band: failure
@@ -599,6 +655,7 @@ functions:
   re_review_trigger: When new integrity checks needed for TPC-H maintenance.
 - key: benchbox/platforms/clickhouse/metadata.py:get_platform_info
   file: benchbox/platforms/clickhouse/metadata.py
+  line: 117
   function: get_platform_info
   score: 21
   band: failure
@@ -610,6 +667,7 @@ functions:
   re_review_trigger: New ClickHouse deployment mode.
 - key: benchbox/platforms/credentials/bigquery.py:validate_bigquery_credentials
   file: benchbox/platforms/credentials/bigquery.py
+  line: 250
   function: validate_bigquery_credentials
   score: 21
   band: failure
@@ -621,6 +679,7 @@ functions:
   re_review_trigger: New GCP service requiring validation or new credential type.
 - key: benchbox/platforms/databricks/adapter.py:apply_table_tunings
   file: benchbox/platforms/databricks/adapter.py
+  line: 3052
   function: apply_table_tunings
   score: 21
   band: failure
@@ -632,6 +691,7 @@ functions:
   re_review_trigger: New Databricks optimization mechanism.
 - key: benchbox/platforms/dataframe/benchmark_mixin.py:_get_queries_for_benchmark
   file: benchbox/platforms/dataframe/benchmark_mixin.py
+  line: 1643
   function: _get_queries_for_benchmark
   score: 21
   band: failure
@@ -644,6 +704,7 @@ functions:
   re_review_trigger: 4th benchmark added or TPC-DS variant resolution changing.
 - key: benchbox/core/benchmark_result_validation.py:create_enhanced_benchmark_result
   file: benchbox/core/benchmark_result_validation.py
+  line: 22
   function: create_enhanced_benchmark_result
   score: 20
   band: warning
@@ -654,6 +715,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/compare.py:_run_file_comparison
   file: benchbox/cli/commands/compare.py
+  line: 1215
   function: _run_file_comparison
   score: 20
   band: warning
@@ -664,6 +726,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/tuning.py:run_dataframe_write_wizard
   file: benchbox/cli/tuning.py
+  line: 530
   function: run_dataframe_write_wizard
   score: 20
   band: warning
@@ -674,6 +737,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dataframe/tuning/interface.py:get_enabled_settings
   file: benchbox/core/dataframe/tuning/interface.py
+  line: 397
   function: get_enabled_settings
   score: 20
   band: warning
@@ -684,6 +748,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/runner/runner.py:_enrich_driver_runtime_metadata
   file: benchbox/core/runner/runner.py
+  line: 717
   function: _enrich_driver_runtime_metadata
   score: 20
   band: warning
@@ -694,6 +759,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpcds/generator/manager.py:_generate_local
   file: benchbox/core/tpcds/generator/manager.py
+  line: 147
   function: _generate_local
   score: 20
   band: warning
@@ -704,6 +770,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/resources/registry.py:register_all_resources
   file: benchbox/mcp/resources/registry.py
+  line: 241
   function: register_all_resources
   score: 20
   band: warning
@@ -714,6 +781,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/analytics.py:_get_performance_trends_impl
   file: benchbox/mcp/tools/analytics.py
+  line: 461
   function: _get_performance_trends_impl
   score: 20
   band: warning
@@ -724,6 +792,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/credentials/athena.py:setup_athena_credentials
   file: benchbox/platforms/credentials/athena.py
+  line: 158
   function: setup_athena_credentials
   score: 20
   band: warning
@@ -734,6 +803,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/credentials/bigquery.py:setup_bigquery_credentials
   file: benchbox/platforms/credentials/bigquery.py
+  line: 150
   function: setup_bigquery_credentials
   score: 20
   band: warning
@@ -744,6 +814,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/dataframe/unified_frame.py:sort
   file: benchbox/platforms/dataframe/unified_frame.py
+  line: 2457
   function: sort
   score: 20
   band: warning
@@ -754,6 +825,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/utils/format_converters/ducklake_converter.py:convert
   file: benchbox/utils/format_converters/ducklake_converter.py
+  line: 24
   function: convert
   score: 20
   band: warning
@@ -764,6 +836,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/output.py:_display_platform_result
   file: benchbox/cli/output.py
+  line: 213
   function: _display_platform_result
   score: 19
   band: warning
@@ -774,6 +847,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/primitives/generator_base.py:_generate_special_test_files
   file: benchbox/core/primitives/generator_base.py
+  line: 679
   function: _generate_special_test_files
   score: 19
   band: warning
@@ -782,18 +856,9 @@ functions:
   rationale: ''
   refactor_strategy: ''
   re_review_trigger: ''
-- key: benchbox/platforms/dataframe/benchmark_mixin.py:_get_queries_for_benchmark
-  file: benchbox/platforms/dataframe/benchmark_mixin.py
-  function: _get_queries_for_benchmark
-  score: 19
-  band: warning
-  module_family: benchbox/platforms/dataframe
-  classification: pending
-  rationale: ''
-  refactor_strategy: ''
-  re_review_trigger: ''
 - key: benchbox/core/tpch_skew/benchmark.py:compare_with_uniform
   file: benchbox/core/tpch_skew/benchmark.py
+  line: 116
   function: compare_with_uniform
   score: 19
   band: warning
@@ -804,6 +869,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/visualization.py:suggest_charts
   file: benchbox/mcp/tools/visualization.py
+  line: 311
   function: suggest_charts
   score: 19
   band: warning
@@ -814,6 +880,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/shell.py:shell
   file: benchbox/cli/commands/shell.py
+  line: 299
   function: shell
   score: 18
   band: warning
@@ -824,6 +891,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/composite_params.py:parse
   file: benchbox/cli/composite_params.py
+  line: 69
   function: parse
   score: 18
   band: warning
@@ -834,6 +902,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/tuning_resolver.py:resolve_tuning
   file: benchbox/cli/tuning_resolver.py
+  line: 221
   function: resolve_tuning
   score: 18
   band: warning
@@ -844,6 +913,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/cost/integration.py:add_cost_estimation_to_results
   file: benchbox/core/cost/integration.py
+  line: 56
   function: add_cost_estimation_to_results
   score: 18
   band: warning
@@ -854,6 +924,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dryrun.py:_extract_ddl_preview
   file: benchbox/core/dryrun.py
+  line: 1105
   function: _extract_ddl_preview
   score: 18
   band: warning
@@ -864,6 +935,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/manifest/io.py:_manifest_v2_to_dict
   file: benchbox/core/manifest/io.py
+  line: 233
   function: _manifest_v2_to_dict
   score: 18
   band: warning
@@ -874,6 +946,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpcds/throughput_test.py:run
   file: benchbox/core/tpcds/throughput_test.py
+  line: 141
   function: run
   score: 18
   band: warning
@@ -884,6 +957,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/generator.py:_finalize_generation
   file: benchbox/core/tpch/generator.py
+  line: 919
   function: _finalize_generation
   score: 18
   band: warning
@@ -894,6 +968,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/maintenance_test.py:_execute_rf1
   file: benchbox/core/tpch/maintenance_test.py
+  line: 269
   function: _execute_rf1
   score: 18
   band: warning
@@ -904,6 +979,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/power_test.py:run
   file: benchbox/core/tpch/power_test.py
+  line: 236
   function: run
   score: 18
   band: warning
@@ -914,6 +990,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/throughput_test.py:run
   file: benchbox/core/tpch/throughput_test.py
+  line: 174
   function: run
   score: 18
   band: warning
@@ -924,6 +1001,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/analytics.py:_aggregate_results_impl
   file: benchbox/mcp/tools/analytics.py
+  line: 480
   function: _aggregate_results_impl
   score: 18
   band: warning
@@ -934,6 +1012,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/calculate_qphh.py:calculate_qphh
   file: benchbox/cli/commands/calculate_qphh.py
+  line: 22
   function: calculate_qphh
   score: 17
   band: warning
@@ -944,6 +1023,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/compare.py:_format_html_comparison
   file: benchbox/cli/commands/compare.py
+  line: 1956
   function: _format_html_comparison
   score: 17
   band: warning
@@ -954,6 +1034,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/metrics.py:qphh
   file: benchbox/cli/commands/metrics.py
+  line: 115
   function: qphh
   score: 17
   band: warning
@@ -964,6 +1045,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/ai_primitives/benchmark.py:run_benchmark
   file: benchbox/core/ai_primitives/benchmark.py
+  line: 258
   function: run_benchmark
   score: 17
   band: warning
@@ -974,6 +1056,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dataframe/validation.py:compare_dataframes
   file: benchbox/core/dataframe/validation.py
+  line: 236
   function: compare_dataframes
   score: 17
   band: warning
@@ -984,6 +1067,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/query_plans/parsers/datafusion.py:_convert_to_logical_operator
   file: benchbox/core/query_plans/parsers/datafusion.py
+  line: 317
   function: _convert_to_logical_operator
   score: 17
   band: warning
@@ -994,6 +1078,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/results/schema.py:_build_config_block
   file: benchbox/core/results/schema.py
+  line: 1159
   function: _build_config_block
   score: 17
   band: warning
@@ -1004,6 +1089,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/schemas.py:populate_driver_metadata
   file: benchbox/core/schemas.py
+  line: 202
   function: populate_driver_metadata
   score: 17
   band: warning
@@ -1014,6 +1100,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpcds/generator/streaming.py:_generate_single_table_chunk_streaming
   file: benchbox/core/tpcds/generator/streaming.py
+  line: 181
   function: _generate_single_table_chunk_streaming
   score: 17
   band: warning
@@ -1024,6 +1111,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/throughput_test.py:_execute_stream
   file: benchbox/core/tpch/throughput_test.py
+  line: 597
   function: _execute_stream
   score: 17
   band: warning
@@ -1034,6 +1122,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/transaction_primitives/benchmark.py:setup
   file: benchbox/core/transaction_primitives/benchmark.py
+  line: 283
   function: setup
   score: 17
   band: warning
@@ -1044,6 +1133,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/analytics.py:_detect_regressions_impl
   file: benchbox/mcp/tools/analytics.py
+  line: 449
   function: _detect_regressions_impl
   score: 17
   band: warning
@@ -1054,6 +1144,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/base/result_capture.py:capture_query_plan
   file: benchbox/platforms/base/result_capture.py
+  line: 671
   function: capture_query_plan
   score: 17
   band: warning
@@ -1064,6 +1155,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/databend/adapter.py:load_data
   file: benchbox/platforms/databend/adapter.py
+  line: 301
   function: load_data
   score: 17
   band: warning
@@ -1074,6 +1166,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/influxdb/adapter.py:load_data
   file: benchbox/platforms/influxdb/adapter.py
+  line: 118
   function: load_data
   score: 17
   band: warning
@@ -1084,17 +1177,8 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/aggregate.py:aggregate
   file: benchbox/cli/commands/aggregate.py
+  line: 69
   function: aggregate
-  score: 16
-  band: warning
-  module_family: benchbox/cli/commands
-  classification: pending
-  rationale: ''
-  refactor_strategy: ''
-  re_review_trigger: ''
-- key: benchbox/cli/commands/tuning_group.py:show_defaults
-  file: benchbox/cli/commands/tuning_group.py
-  function: show_defaults
   score: 16
   band: warning
   module_family: benchbox/cli/commands
@@ -1104,6 +1188,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/verbose_logging.py:setup_verbose_logging
   file: benchbox/cli/verbose_logging.py
+  line: 9
   function: setup_verbose_logging
   score: 16
   band: warning
@@ -1114,6 +1199,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/shell.py:_launch_sqlite_shell
   file: benchbox/cli/commands/shell.py
+  line: 554
   function: _launch_sqlite_shell
   score: 16
   band: warning
@@ -1124,6 +1210,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/tuning_group.py:show_defaults
   file: benchbox/cli/commands/tuning_group.py
+  line: 390
   function: show_defaults
   score: 16
   band: warning
@@ -1134,6 +1221,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/visualize.py:_render_ascii_charts
   file: benchbox/cli/commands/visualize.py
+  line: 19
   function: _render_ascii_charts
   score: 16
   band: warning
@@ -1144,6 +1232,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/dryrun.py:generate_cli_command
   file: benchbox/cli/dryrun.py
+  line: 27
   function: generate_cli_command
   score: 16
   band: warning
@@ -1154,6 +1243,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/ai_primitives/dataframe_operations.py:extract_entities
   file: benchbox/core/ai_primitives/dataframe_operations.py
+  line: 310
   function: extract_entities
   score: 16
   band: warning
@@ -1164,6 +1254,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/experimental/load_testing/analyzer.py:analyze_scaling
   file: benchbox/experimental/load_testing/analyzer.py
+  line: 230
   function: analyze_scaling
   score: 16
   band: warning
@@ -1174,6 +1265,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/metadata_primitives/generator.py:_find_objects_with_prefix
   file: benchbox/core/metadata_primitives/generator.py
+  line: 539
   function: _find_objects_with_prefix
   score: 16
   band: warning
@@ -1184,6 +1276,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/query_plans/parsers/postgresql.py:_extract_operator_specific_info
   file: benchbox/core/query_plans/parsers/postgresql.py
+  line: 155
   function: _extract_operator_specific_info
   score: 16
   band: warning
@@ -1194,6 +1287,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/schemas.py:to_cli_args
   file: benchbox/core/schemas.py
+  line: 466
   function: to_cli_args
   score: 16
   band: warning
@@ -1204,6 +1298,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpc_validation.py:validate
   file: benchbox/core/tpc_validation.py
+  line: 359
   function: validate
   score: 16
   band: warning
@@ -1214,6 +1309,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/benchmark.py:get_query
   file: benchbox/core/tpch/benchmark.py
+  line: 275
   function: get_query
   score: 16
   band: warning
@@ -1224,6 +1320,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tuning/interface.py:get_enabled_tuning_types
   file: benchbox/core/tuning/interface.py
+  line: 1416
   function: get_enabled_tuning_types
   score: 16
   band: warning
@@ -1234,6 +1331,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/benchmark.py:_run_benchmark_impl
   file: benchbox/mcp/tools/benchmark.py
+  line: 784
   function: _run_benchmark_impl
   score: 16
   band: warning
@@ -1244,6 +1342,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/base/data_loading.py:get_data_source
   file: benchbox/platforms/base/data_loading.py
+  line: 289
   function: get_data_source
   score: 16
   band: warning
@@ -1254,6 +1353,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/credentials/snowflake.py:setup_snowflake_credentials
   file: benchbox/platforms/credentials/snowflake.py
+  line: 16
   function: setup_snowflake_credentials
   score: 16
   band: warning
@@ -1264,6 +1364,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/databricks/adapter.py:_auto_detect_databricks_config
   file: benchbox/platforms/databricks/adapter.py
+  line: 605
   function: _auto_detect_databricks_config
   score: 16
   band: warning
@@ -1274,6 +1375,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/firebolt.py:_load_data_via_insert
   file: benchbox/platforms/firebolt.py
+  line: 762
   function: _load_data_via_insert
   score: 16
   band: warning
@@ -1284,6 +1386,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/utils/data_validation.py:validate_data_directory
   file: benchbox/utils/data_validation.py
+  line: 123
   function: validate_data_directory
   score: 16
   band: warning
@@ -1294,6 +1397,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/commands/shell.py:_launch_duckdb_shell
   file: benchbox/cli/commands/shell.py
+  line: 406
   function: _launch_duckdb_shell
   score: 15
   band: warning
@@ -1304,6 +1408,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/exceptions.py:_handle_cli_error
   file: benchbox/cli/exceptions.py
+  line: 169
   function: _handle_cli_error
   score: 15
   band: warning
@@ -1314,6 +1419,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/platform.py:numbered_platform_select
   file: benchbox/cli/platform.py
+  line: 186
   function: numbered_platform_select
   score: 15
   band: warning
@@ -1324,6 +1430,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/benchmark_mixins.py:load_data_to_database
   file: benchbox/core/benchmark_mixins.py
+  line: 75
   function: load_data_to_database
   score: 15
   band: warning
@@ -1334,6 +1441,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dataframe/data_loader.py:convert_csv_to_parquet
   file: benchbox/core/dataframe/data_loader.py
+  line: 264
   function: convert_csv_to_parquet
   score: 15
   band: warning
@@ -1344,6 +1452,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dataframe/data_loader.py:_convert_data
   file: benchbox/core/dataframe/data_loader.py
+  line: 873
   function: _convert_data
   score: 15
   band: warning
@@ -1354,6 +1463,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/dryrun.py:save_dry_run_results
   file: benchbox/core/dryrun.py
+  line: 305
   function: save_dry_run_results
   score: 15
   band: warning
@@ -1364,6 +1474,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/query_plans/insights.py:compute_complexity_score
   file: benchbox/core/query_plans/insights.py
+  line: 96
   function: compute_complexity_score
   score: 15
   band: warning
@@ -1374,6 +1485,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/query_plans/visualization.py:render_comparison
   file: benchbox/core/query_plans/visualization.py
+  line: 173
   function: render_comparison
   score: 15
   band: warning
@@ -1384,6 +1496,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/results/loader.py:reconstruct_benchmark_results
   file: benchbox/core/results/loader.py
+  line: 194
   function: reconstruct_benchmark_results
   score: 15
   band: warning
@@ -1394,6 +1507,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpc_validation.py:validate
   file: benchbox/core/tpc_validation.py
+  line: 612
   function: validate
   score: 15
   band: warning
@@ -1404,6 +1518,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpcds/benchmark/runner.py:get_query
   file: benchbox/core/tpcds/benchmark/runner.py
+  line: 171
   function: get_query
   score: 15
   band: warning
@@ -1414,6 +1529,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/tpch/reporting.py:_validate_result
   file: benchbox/core/tpch/reporting.py
+  line: 322
   function: _validate_result
   score: 15
   band: warning
@@ -1424,6 +1540,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/core/write_primitives/benchmark.py:execute_operation
   file: benchbox/core/write_primitives/benchmark.py
+  line: 904
   function: execute_operation
   score: 15
   band: warning
@@ -1434,6 +1551,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/prompts/registry.py:register_all_prompts
   file: benchbox/mcp/prompts/registry.py
+  line: 253
   function: register_all_prompts
   score: 15
   band: warning
@@ -1444,6 +1562,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/analytics.py:get_query_plan
   file: benchbox/mcp/tools/analytics.py
+  line: 120
   function: get_query_plan
   score: 15
   band: warning
@@ -1454,6 +1573,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/mcp/tools/benchmark.py:_validate_config_impl
   file: benchbox/mcp/tools/benchmark.py
+  line: 982
   function: _validate_config_impl
   score: 15
   band: warning
@@ -1464,6 +1584,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/base/sorted_ingestion.py:apply_ctas_sort
   file: benchbox/platforms/base/sorted_ingestion.py
+  line: 109
   function: apply_ctas_sort
   score: 15
   band: warning
@@ -1474,6 +1595,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/credentials/athena.py:validate_athena_credentials
   file: benchbox/platforms/credentials/athena.py
+  line: 188
   function: validate_athena_credentials
   score: 15
   band: warning
@@ -1484,6 +1606,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/platforms/firebolt.py:__init__
   file: benchbox/platforms/firebolt.py
+  line: 137
   function: __init__
   score: 15
   band: warning
@@ -1494,6 +1617,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/utils/database_naming.py:_get_optimizations_suffix
   file: benchbox/utils/database_naming.py
+  line: 102
   function: _get_optimizations_suffix
   score: 15
   band: warning
@@ -1504,6 +1628,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/utils/file_format.py:has_trailing_delimiter
   file: benchbox/utils/file_format.py
+  line: 150
   function: has_trailing_delimiter
   score: 15
   band: warning
@@ -1514,6 +1639,7 @@ functions:
   re_review_trigger: ''
 - key: benchbox/cli/benchmarks.py:prompt_table_format
   file: benchbox/cli/benchmarks.py
+  line: 1073
   function: prompt_table_format
   score: 13
   band: warning
@@ -1525,6 +1651,7 @@ functions:
   re_review_trigger: When format selection moves out of the CLI wizard or new format families are added.
 - key: benchbox/cli/composite_params.py:parse
   file: benchbox/cli/composite_params.py
+  line: 69
   function: parse
   score: 13
   band: warning
@@ -1536,6 +1663,7 @@ functions:
   re_review_trigger: When plan-config grows beyond the current key set or adopts a schema-driven parser.
 - key: benchbox/cli/config.py:create_sample_unified_tuning_config
   file: benchbox/cli/config.py
+  line: 611
   function: create_sample_unified_tuning_config
   score: 13
   band: warning
@@ -1547,6 +1675,7 @@ functions:
   re_review_trigger: When sample config generation is moved to declarative capability metadata.
 - key: benchbox/cli/platform.py:setup_platforms
   file: benchbox/cli/platform.py
+  line: 894
   function: setup_platforms
   score: 13
   band: warning
@@ -1558,6 +1687,7 @@ functions:
   re_review_trigger: When platform setup is rewritten as a declarative menu or non-interactive workflow.
 - key: benchbox/core/dataframe/capabilities.py:check_sufficient_memory
   file: benchbox/core/dataframe/capabilities.py
+  line: 304
   function: check_sufficient_memory
   score: 13
   band: warning
@@ -1569,6 +1699,7 @@ functions:
   re_review_trigger: When memory checking is moved into per-platform capability objects.
 - key: benchbox/core/dryrun.py:_extract_queries
   file: benchbox/core/dryrun.py
+  line: 477
   function: _extract_queries
   score: 13
   band: warning
@@ -1580,6 +1711,7 @@ functions:
   re_review_trigger: When maintenance and combined flows are unified behind a benchmark execution strategy.
 - key: benchbox/core/metadata_primitives/dataframe_operations.py:execute_get_schema
   file: benchbox/core/metadata_primitives/dataframe_operations.py
+  line: 412
   function: execute_get_schema
   score: 13
   band: warning
@@ -1591,6 +1723,7 @@ functions:
   re_review_trigger: When schema extraction moves behind a common DataFrame protocol.
 - key: benchbox/core/query_plans/parsers/duckdb.py:_convert_to_logical_operator
   file: benchbox/core/query_plans/parsers/duckdb.py
+  line: 386
   function: _convert_to_logical_operator
   score: 13
   band: warning
@@ -1602,6 +1735,7 @@ functions:
   re_review_trigger: When DuckDB operator parsing is replaced with a table-driven descriptor registry.
 - key: benchbox/core/query_plans/parsers/duckdb.py:_harmonize_duckdb_operator
   file: benchbox/core/query_plans/parsers/duckdb.py
+  line: 461
   function: _harmonize_duckdb_operator
   score: 13
   band: warning
@@ -1613,6 +1747,7 @@ functions:
   re_review_trigger: When DuckDB operator names stabilize enough for a generated lookup table.
 - key: benchbox/core/results/query_plan_models.py:get_structural_signature
   file: benchbox/core/results/query_plan_models.py
+  line: 224
   function: get_structural_signature
   score: 13
   band: warning
@@ -1624,6 +1759,7 @@ functions:
   re_review_trigger: When structural signatures move to a descriptor-based fingerprint definition.
 - key: benchbox/core/results/schema.py:validate
   file: benchbox/core/results/schema.py
+  line: 178
   function: validate
   score: 13
   band: warning
@@ -1635,6 +1771,7 @@ functions:
   re_review_trigger: When schema validation moves to a declarative schema library.
 - key: benchbox/core/results/schema.py:_build_execution_from_context
   file: benchbox/core/results/schema.py
+  line: 969
   function: _build_execution_from_context
   score: 13
   band: warning
@@ -1646,6 +1783,7 @@ functions:
   re_review_trigger: When execution block serialization is generated from schema metadata.
 - key: benchbox/core/results/schema.py:_build_config_block
   file: benchbox/core/results/schema.py
+  line: 1159
   function: _build_config_block
   score: 13
   band: warning
@@ -1657,6 +1795,7 @@ functions:
   re_review_trigger: When run config serialization becomes schema-driven.
 - key: benchbox/core/results/schema.py:_build_phases_block
   file: benchbox/core/results/schema.py
+  line: 1235
   function: _build_phases_block
   score: 13
   band: warning
@@ -1668,6 +1807,7 @@ functions:
   re_review_trigger: When execution phases adopt a uniform iterable representation.
 - key: benchbox/core/schemas.py:to_cli_args
   file: benchbox/core/schemas.py
+  line: 466
   function: to_cli_args
   score: 13
   band: warning
@@ -1679,6 +1819,7 @@ functions:
   re_review_trigger: When CLI reconstruction is generated from argument metadata.
 - key: benchbox/core/tpc_validation.py:validate
   file: benchbox/core/tpc_validation.py
+  line: 129
   function: validate
   score: 13
   band: warning
@@ -1690,6 +1831,7 @@ functions:
   re_review_trigger: When completeness validation moves to a declarative rule registry.
 - key: benchbox/core/tpc_validation.py:validate
   file: benchbox/core/tpc_validation.py
+  line: 232
   function: validate
   score: 13
   band: warning
@@ -1701,6 +1843,7 @@ functions:
   re_review_trigger: When query result validation is expressed through a rule engine.
 - key: benchbox/core/tpcds/generator/streaming.py:_generate_parent_table_chunk_with_children
   file: benchbox/core/tpcds/generator/streaming.py
+  line: 316
   function: _generate_parent_table_chunk_with_children
   score: 13
   band: warning
@@ -1712,6 +1855,7 @@ functions:
   re_review_trigger: When parent/child chunk handling is replaced by a unified artifact writer.
 - key: benchbox/core/tpch/generator.py:_run_dbgen_native
   file: benchbox/core/tpch/generator.py
+  line: 515
   function: _run_dbgen_native
   score: 13
   band: warning
@@ -1723,6 +1867,7 @@ functions:
   re_review_trigger: When native generation is abstracted behind a strategy object per mode.
 - key: benchbox/core/tpch/maintenance_test.py:_execute_rf2
   file: benchbox/core/tpch/maintenance_test.py
+  line: 306
   function: _execute_rf2
   score: 13
   band: warning
@@ -1734,6 +1879,7 @@ functions:
   re_review_trigger: When maintenance operations share a common transactional executor.
 - key: benchbox/core/transaction_primitives/benchmark.py:execute_operation
   file: benchbox/core/transaction_primitives/benchmark.py
+  line: 454
   function: execute_operation
   score: 13
   band: warning
@@ -1745,6 +1891,7 @@ functions:
   re_review_trigger: When transaction operations move to a shared execution pipeline with reusable stage hooks.
 - key: benchbox/core/tuning/generators/doris.py:generate_tuning_clauses
   file: benchbox/core/tuning/generators/doris.py
+  line: 287
   function: generate_tuning_clauses
   score: 13
   band: warning
@@ -1756,6 +1903,7 @@ functions:
   re_review_trigger: When Doris tuning clauses are driven from a declarative capability map.
 - key: benchbox/core/tuning/generators/redshift.py:generate_tuning_clauses
   file: benchbox/core/tuning/generators/redshift.py
+  line: 95
   function: generate_tuning_clauses
   score: 13
   band: warning
@@ -1767,6 +1915,7 @@ functions:
   re_review_trigger: When tuning clause generation is moved to declarative adapter capability metadata.
 - key: benchbox/core/write_primitives/benchmark.py:setup
   file: benchbox/core/write_primitives/benchmark.py
+  line: 591
   function: setup
   score: 13
   band: warning
@@ -1778,6 +1927,7 @@ functions:
   re_review_trigger: When write-primitives setup is split into reusable lock/create/populate stages.
 - key: benchbox/platforms/azure_synapse.py:load_data
   file: benchbox/platforms/azure_synapse.py
+  line: 438
   function: load_data
   score: 13
   band: warning
@@ -1789,6 +1939,7 @@ functions:
   re_review_trigger: When Synapse loading shares a common manifest/staging abstraction with other cloud adapters.
 - key: benchbox/platforms/base/connection_lifecycle.py:handle_existing_database
   file: benchbox/platforms/base/connection_lifecycle.py
+  line: 137
   function: handle_existing_database
   score: 13
   band: warning
@@ -1800,6 +1951,7 @@ functions:
   re_review_trigger: When database lifecycle decisions are externalized into a reuse policy object.
 - key: benchbox/platforms/base/execution.py:_execute_combined_test
   file: benchbox/platforms/base/execution.py
+  line: 960
   function: _execute_combined_test
   score: 13
   band: warning
@@ -1811,6 +1963,7 @@ functions:
   re_review_trigger: When combined execution uses benchmark strategy objects instead of adapter branching.
 - key: benchbox/platforms/base/execution.py:_execute_tpcds_power_test
   file: benchbox/platforms/base/execution.py
+  line: 303
   function: _execute_tpcds_power_test
   score: 13
   band: warning
@@ -1822,6 +1975,7 @@ functions:
   re_review_trigger: When TPC-DS power test wrapping is moved to a shared runner adapter.
 - key: benchbox/platforms/base/execution.py:_execute_tpcds_throughput_test
   file: benchbox/platforms/base/execution.py
+  line: 315
   function: _execute_tpcds_throughput_test
   score: 13
   band: warning
@@ -1833,6 +1987,7 @@ functions:
   re_review_trigger: When throughput test wrapping is consolidated into a shared result-normalization layer.
 - key: benchbox/platforms/base/spark_execution_mixin.py:_load_data_spark
   file: benchbox/platforms/base/spark_execution_mixin.py
+  line: 245
   function: _load_data_spark
   score: 13
   band: warning
@@ -1844,6 +1999,7 @@ functions:
   re_review_trigger: When Spark loading is routed entirely through per-format loader classes.
 - key: benchbox/platforms/bigquery.py:apply_table_tunings
   file: benchbox/platforms/bigquery.py
+  line: 2220
   function: apply_table_tunings
   score: 13
   band: warning
@@ -1855,6 +2011,7 @@ functions:
   re_review_trigger: When post-create tuning moves to a declarative capability system.
 - key: benchbox/platforms/clickhouse_cloud.py:_create_external_tables_via_gcs
   file: benchbox/platforms/clickhouse_cloud.py
+  line: 502
   function: _create_external_tables_via_gcs
   score: 13
   band: warning
@@ -1866,6 +2023,7 @@ functions:
   re_review_trigger: When external-source resolution is unified behind a cloud table source abstraction.
 - key: benchbox/platforms/databricks/adapter.py:_upload_to_uc_volume
   file: benchbox/platforms/databricks/adapter.py
+  line: 1359
   function: _upload_to_uc_volume
   score: 13
   band: warning
@@ -1877,6 +2035,7 @@ functions:
   re_review_trigger: When UC volume uploads share a common cloud staging abstraction.
 - key: benchbox/platforms/dataframe/polars_maintenance.py:_do_merge
   file: benchbox/platforms/dataframe/polars_maintenance.py
+  line: 251
   function: _do_merge
   score: 13
   band: warning
@@ -1888,6 +2047,7 @@ functions:
   re_review_trigger: When Polars gains a native MERGE API or a reusable merge planner.
 - key: benchbox/platforms/datafusion.py:_convert_and_register_parquet
   file: benchbox/platforms/datafusion.py
+  line: 1254
   function: _convert_and_register_parquet
   score: 13
   band: warning
@@ -1899,6 +2059,7 @@ functions:
   re_review_trigger: When DataFusion file conversion and registration are handled by shared load utilities.
 - key: benchbox/platforms/duckdb.py:execute_query
   file: benchbox/platforms/duckdb.py
+  line: 1100
   function: execute_query
   score: 13
   band: warning
@@ -1910,6 +2071,7 @@ functions:
   re_review_trigger: When execution, result shaping, and plan capture are split into reusable adapter stages.
 - key: benchbox/platforms/firebolt.py:_resolve_data_files
   file: benchbox/platforms/firebolt.py
+  line: 743
   function: _resolve_data_files
   score: 13
   band: warning
@@ -1921,6 +2083,7 @@ functions:
   re_review_trigger: When Firebolt staging shares a common file-resolution abstraction with other cloud adapters.
 - key: benchbox/platforms/firebolt.py:_load_data_via_insert
   file: benchbox/platforms/firebolt.py
+  line: 762
   function: _load_data_via_insert
   score: 13
   band: warning
@@ -1932,6 +2095,7 @@ functions:
   re_review_trigger: When Firebolt gains a shared bulk-load execution pipeline.
 - key: benchbox/platforms/influxdb/client.py:to_line_protocol
   file: benchbox/platforms/influxdb/client.py
+  line: 61
   function: to_line_protocol
   score: 13
   band: warning
@@ -1943,6 +2107,7 @@ functions:
   re_review_trigger: When line protocol serialization is delegated to a typed encoder library.
 - key: benchbox/platforms/presto_trino_adapter_base.py:get_platform_info
   file: benchbox/platforms/presto_trino_adapter_base.py
+  line: 176
   function: get_platform_info
   score: 13
   band: warning
@@ -1954,6 +2119,7 @@ functions:
   re_review_trigger: When platform info collection moves to a common probe registry.
 - key: benchbox/platforms/redshift.py:configure_for_benchmark
   file: benchbox/platforms/redshift.py
+  line: 1757
   function: configure_for_benchmark
   score: 13
   band: warning
@@ -1965,6 +2131,7 @@ functions:
   re_review_trigger: When benchmark session tuning is represented by declarative setting groups.
 - key: benchbox/platforms/snowflake.py:get_platform_info
   file: benchbox/platforms/snowflake.py
+  line: 369
   function: get_platform_info
   score: 13
   band: warning
@@ -1976,6 +2143,7 @@ functions:
   re_review_trigger: When Snowflake info collection is moved to a common probe framework.
 - key: benchbox/platforms/snowflake.py:apply_table_tunings
   file: benchbox/platforms/snowflake.py
+  line: 2009
   function: apply_table_tunings
   score: 13
   band: warning
@@ -1987,6 +2155,7 @@ functions:
   re_review_trigger: When table tuning is expressed through a shared Snowflake capability descriptor.
 - key: benchbox/cli/commands/run_official.py:run_official
   file: benchbox/cli/commands/run_official.py
+  line: 56
   function: run_official
   score: 12
   band: ceiling
@@ -1996,6 +2165,7 @@ functions:
     refactoring deprecated code.
 - key: benchbox/cli/commands/convert.py:convert
   file: benchbox/cli/commands/convert.py
+  line: 158
   function: convert
   score: 12
   band: ceiling
@@ -2005,6 +2175,7 @@ functions:
     try/except guards a distinct operation.'
 - key: benchbox/cli/tuning.py:_run_simple_wizard
   file: benchbox/cli/tuning.py
+  line: 209
   function: _run_simple_wizard
   score: 12
   band: ceiling
@@ -2014,6 +2185,7 @@ functions:
     with distinct optimization types per platform.
 - key: benchbox/core/dataframe/benchmark_suite.py:_benchmark_query
   file: benchbox/core/dataframe/benchmark_suite.py
+  line: 406
   function: _benchmark_query
   score: 12
   band: ceiling
@@ -2023,6 +2195,7 @@ functions:
     (Polars-specific), and row count on first iteration. Extraction would lose measurement precision.'
 - key: benchbox/core/dataframe/benchmark_suite.py:_run_df_query
   file: benchbox/core/dataframe/benchmark_suite.py
+  line: 874
   function: _run_df_query
   score: 12
   band: ceiling
@@ -2032,6 +2205,7 @@ functions:
     phase is 5-10 lines; extracting creates trivially small helpers.
 - key: benchbox/core/metadata_primitives/benchmark.py:run_dataframe_benchmark
   file: benchbox/core/metadata_primitives/benchmark.py
+  line: 1255
   function: run_dataframe_benchmark
   score: 12
   band: ceiling
@@ -2041,6 +2215,7 @@ functions:
     catalog ops don't need them).
 - key: benchbox/core/metadata_primitives/dataframe_operations.py:execute_complex_type_introspection
   file: benchbox/core/metadata_primitives/dataframe_operations.py
+  line: 835
   function: execute_complex_type_introspection
   score: 12
   band: ceiling
@@ -2050,6 +2225,7 @@ functions:
     fundamentally different type inspection mechanics.
 - key: benchbox/core/query_plans/insights.py:detect_antipatterns
   file: benchbox/core/query_plans/insights.py
+  line: 141
   function: detect_antipatterns
   score: 12
   band: ceiling
@@ -2059,6 +2235,7 @@ functions:
     depth threshold). Each check has different operator type conditions and cannot be uniformly data-driven.
 - key: benchbox/core/query_plans/parsers/duckdb.py:_parse_json_node
   file: benchbox/core/query_plans/parsers/duckdb.py
+  line: 127
   function: _parse_json_node
   score: 12
   band: ceiling
@@ -2068,6 +2245,7 @@ functions:
     JSON keys to extract. Dict dispatch would move CC to extractors without real simplification.'
 - key: benchbox/core/read_primitives/benchmark.py:_load_data
   file: benchbox/core/read_primitives/benchmark.py
+  line: 321
   function: _load_data
   score: 12
   band: ceiling
@@ -2077,6 +2255,7 @@ functions:
     → per-table file format resolution → commit. Phases are distinct but small.'
 - key: benchbox/core/runner/runner.py:_execute_load_only_mode
   file: benchbox/core/runner/runner.py
+  line: 861
   function: _execute_load_only_mode
   score: 12
   band: ceiling
@@ -2086,6 +2265,7 @@ functions:
     creation, calls different adapter methods, populates different phase metadata).
 - key: benchbox/cli/commands/compare_plans.py:_output_summary_text
   file: benchbox/cli/commands/compare_plans.py
+  line: 209
   function: _output_summary_text
   score: 12
   band: ceiling
@@ -2097,6 +2277,7 @@ functions:
     becomes text-only + dispatch.
 - key: benchbox/cli/config.py:validate_config
   file: benchbox/cli/config.py
+  line: 343
   function: validate_config
   score: 12
   band: ceiling
@@ -2108,6 +2289,7 @@ functions:
     a single validation loop.
 - key: benchbox/cli/dryrun.py:generate_cli_command
   file: benchbox/cli/dryrun.py
+  line: 27
   function: generate_cli_command
   score: 12
   band: ceiling
@@ -2119,6 +2301,7 @@ functions:
     with 3 loops.
 - key: benchbox/cli/preferences.py:format_last_run_summary
   file: benchbox/cli/preferences.py
+  line: 191
   function: format_last_run_summary
   score: 12
   band: ceiling
@@ -2130,6 +2313,7 @@ functions:
     delta logic.
 - key: benchbox/core/analysis/statistics.py:calculate_confidence_interval
   file: benchbox/core/analysis/statistics.py
+  line: 118
   function: calculate_confidence_interval
   score: 12
   band: ceiling
@@ -2141,6 +2325,7 @@ functions:
     Use bisect or linear scan for lookup.
 - key: benchbox/core/dataframe/benchmark_suite.py:get_summary
   file: benchbox/core/dataframe/benchmark_suite.py
+  line: 536
   function: get_summary
   score: 12
   band: ceiling
@@ -2152,6 +2337,7 @@ functions:
     compute geomeans → build matrix → find winners → construct summary.'
 - key: benchbox/core/tpcds/dataframe_queries/rollup_helper.py:expand_rollup_pandas
   file: benchbox/core/tpcds/dataframe_queries/rollup_helper.py
+  line: 97
   function: expand_rollup_pandas
   score: 12
   band: ceiling
@@ -2161,6 +2347,7 @@ functions:
     adapter semantics and Dask scalar materialization. The branches mirror real execution modes of the operation.
 - key: benchbox/core/tpcds/generator/streaming.py:_generate_parent_table_with_children
   file: benchbox/core/tpcds/generator/streaming.py
+  line: 97
   function: _generate_parent_table_with_children
   score: 12
   band: ceiling
@@ -2170,6 +2357,7 @@ functions:
     bookkeeping, missing-table cleanup, and verbose reporting. The branching follows the required data-generation workflow.
 - key: benchbox/core/tpch/generator.py:_generate_local
   file: benchbox/core/tpch/generator.py
+  line: 658
   function: _generate_local
   score: 12
   band: ceiling
@@ -2179,6 +2367,7 @@ functions:
     fallback, and streaming-vs-file generation completion. The control flow reflects the generation lifecycle.
 - key: benchbox/core/tpch/maintenance_test.py:run_maintenance_test
   file: benchbox/core/tpch/maintenance_test.py
+  line: 112
   function: run_maintenance_test
   score: 12
   band: ceiling
@@ -2188,6 +2377,7 @@ functions:
     accounting, and optional integrity validation. The branching is driven by the benchmark protocol.
 - key: benchbox/core/tpch/power_test.py:__init__
   file: benchbox/core/tpch/power_test.py
+  line: 154
   function: __init__
   score: 12
   band: ceiling
@@ -2197,6 +2387,7 @@ functions:
     and verbosity warnings. Those branches are part of the TPC-H validation contract.
 - key: benchbox/platforms/adapter_factory.py:get_adapter
   file: benchbox/platforms/adapter_factory.py
+  line: 81
   function: get_adapter
   score: 12
   band: ceiling
@@ -2206,6 +2397,7 @@ functions:
     dispatch in one place. The decision tree is the public platform-resolution contract.
 - key: benchbox/platforms/base/phase_tracking.py:_create_enhanced_data_generation_phase
   file: benchbox/platforms/base/phase_tracking.py
+  line: 80
   function: _create_enhanced_data_generation_phase
   score: 12
   band: ceiling
@@ -2216,6 +2408,7 @@ functions:
     requirements.
 - key: benchbox/platforms/databend/adapter.py:_insert_files_batched
   file: benchbox/platforms/databend/adapter.py
+  line: 361
   function: _insert_files_batched
   score: 12
   band: ceiling
@@ -2225,6 +2418,7 @@ functions:
     flush-boundary execution. The branches are part of the loading protocol rather than abstractable business rules.
 - key: benchbox/platforms/databricks/credentials.py:setup_databricks_credentials
   file: benchbox/platforms/databricks/credentials.py
+  line: 16
   function: setup_databricks_credentials
   score: 12
   band: ceiling
@@ -2234,6 +2428,7 @@ functions:
     optional catalog/schema defaults, and validation feedback. The branching is inherent to the credential workflow.
 - key: benchbox/platforms/dataframe/benchmark_mixin.py:_get_tpcds_queries
   file: benchbox/platforms/dataframe/benchmark_mixin.py
+  line: 1656
   function: _get_tpcds_queries
   score: 12
   band: ceiling
@@ -2243,6 +2438,7 @@ functions:
     lookup, and optional parity fallback. Those branches are driven by benchmark semantics and registry availability.
 - key: benchbox/platforms/datafusion.py:create_connection
   file: benchbox/platforms/datafusion.py
+  line: 394
   function: create_connection
   score: 12
   band: ceiling
@@ -2252,6 +2448,7 @@ functions:
     configuration, and session-option wiring. The complexity reflects version-dependent platform setup.
 - key: benchbox/platforms/duckdb.py:validate_platform_capabilities
   file: benchbox/platforms/duckdb.py
+  line: 1545
   function: validate_platform_capabilities
   score: 12
   band: ceiling
@@ -2261,6 +2458,7 @@ functions:
     before assembling a structured ValidationResult. The branches correspond to separate validation rules.
 - key: benchbox/platforms/fabric_warehouse.py:load_data
   file: benchbox/platforms/fabric_warehouse.py
+  line: 600
   function: load_data
   score: 12
   band: ceiling
@@ -2270,6 +2468,7 @@ functions:
     and special handling for read-only Lakehouse endpoints. The branches are platform-specific loading semantics.
 - key: benchbox/platforms/firebolt.py:_load_data_via_s3
   file: benchbox/platforms/firebolt.py
+  line: 1069
   function: _load_data_via_s3
   score: 12
   band: ceiling
@@ -2279,6 +2478,7 @@ functions:
     for per-file load results. The workflow is inherently tied to Firebolt's external-table ingestion path.
 - key: benchbox/platforms/postgresql.py:validate_platform_capabilities
   file: benchbox/platforms/postgresql.py
+  line: 1312
   function: validate_platform_capabilities
   score: 12
   band: ceiling
@@ -2288,6 +2488,7 @@ functions:
     building structured validation details. The branches correspond to separate validator rules.
 - key: benchbox/platforms/redshift.py:__init__
   file: benchbox/platforms/redshift.py
+  line: 124
   function: __init__
   score: 12
   band: ceiling
@@ -2297,6 +2498,7 @@ functions:
     defaults while preserving serverless and provisioned semantics. The branches come from platform configuration requirements.
 - key: benchbox/platforms/starburst.py:_configure_starburst_defaults
   file: benchbox/platforms/starburst.py
+  line: 43
   function: _configure_starburst_defaults
   score: 12
   band: ceiling
@@ -2306,6 +2508,7 @@ functions:
     validation messages. The branches are the platform's configuration contract.
 - key: benchbox/utils/format_converters/delta_converter.py:convert
   file: benchbox/utils/format_converters/delta_converter.py
+  line: 24
   function: convert
   score: 12
   band: ceiling
@@ -2315,6 +2518,7 @@ functions:
     Delta writer configuration, and result reporting. Each branch guards a distinct conversion stage.'
 - key: benchbox/utils/format_converters/vortex_converter.py:convert
   file: benchbox/utils/format_converters/vortex_converter.py
+  line: 105
   function: convert
   score: 12
   band: ceiling
@@ -2324,6 +2528,7 @@ functions:
     validation, cleanup of partial outputs, and result metadata. The branches reflect distinct failure-handling stages.
 - key: benchbox/utils/runtime_env.py:discover_isolated_runtime
   file: benchbox/utils/runtime_env.py
+  line: 139
   function: discover_isolated_runtime
   score: 12
   band: ceiling
@@ -2333,6 +2538,7 @@ functions:
     and reject ABI-mismatched environments. The branches are filesystem- and runtime-compatibility driven.
 - key: benchbox/utils/runtime_env.py:ensure_driver_version
   file: benchbox/utils/runtime_env.py
+  line: 357
   function: ensure_driver_version
   score: 12
   band: ceiling
@@ -2342,6 +2548,7 @@ functions:
     policy, and fallback error reporting. The branching is the contract for deterministic driver selection.
 - key: benchbox/core/visualization/ascii_runtime.py:_extract_phase_timings_ms
   file: benchbox/core/visualization/ascii_runtime.py
+  line: 642
   function: _extract_phase_timings_ms
   score: 12
   band: ceiling
@@ -2353,6 +2560,7 @@ functions:
     as a simple first-match selector.
 - key: benchbox/platforms/databricks/adapter.py:_get_remote_file_uris_from_manifest
   file: benchbox/platforms/databricks/adapter.py
+  line: 1731
   function: _get_remote_file_uris_from_manifest
   score: 12
   band: ceiling
