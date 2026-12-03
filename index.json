@@ -30710,18 +30710,13 @@
       "title": "Site: show median rows, a version view with a version chart, and a trend view keyed by identity"
     },
     "crr-b6-duckdb-median-files": {
-      "claim": {
-        "expires_at": "2026-12-04T08:57:49Z",
-        "generation": "3d39a7b788574c7999b658ea1c89e2b4",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-b5-site-median-rows-version-view-and-trend",
         "crr-a5-published-results-mirror"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Replace the stored DuckDB median files with their individual runs where every run exists, under the owner's freeze release"
     },
     "crr-c1-validation-status-vocabulary": {
