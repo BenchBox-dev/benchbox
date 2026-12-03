@@ -83,7 +83,8 @@ def test_a_one_run_bundle_needs_no_second_run() -> None:
 def test_only_an_official_spec_sequence_result_must_record_the_second_run(
     compliance_class: str, policy: str, refused: bool
 ) -> None:
-    data = combined_bundle(benchmark="tpch", compliance_class=compliance_class)
+    data = combined_bundle(benchmark="tpch")
+    data["benchmark"]["compliance_class"] = compliance_class
     data["benchmark"]["power_stream_policy"] = policy
 
     defects = bundle_module.throughput_stream_defects(data)

@@ -87,25 +87,37 @@ try:
 except ImportError:
     EXECUTION_CLASSES = ("native", "container")
 
+try:
+    from benchbox.core.results.power_stream_policy import POWER_STREAM_POLICY_SPEC_SEQUENCE
+except ImportError:
+    POWER_STREAM_POLICY_SPEC_SEQUENCE = "spec-sequence"
+
 KNOWN_COMPLIANCE_CLASSES = frozenset({"official", "unofficial_nonstandard", "unofficial_subscale"})
 
 
-def _load_results_helper(filename: str, module_name: str, purpose: str):
-    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / filename
-    spec = importlib.util.spec_from_file_location(module_name, helper_path)
+def _load_query_status_module():
+    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / "query_status.py"
+    spec = importlib.util.spec_from_file_location("_benchbox_query_status", helper_path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load {purpose} from {helper_path}")
+        raise ImportError(f"Cannot load failed-query policy from {helper_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_corpus_rule_module():
+    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / "corpus_rule.py"
+    spec = importlib.util.spec_from_file_location("_benchbox_corpus_rule", helper_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load corpus rule from {helper_path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-_query_status = _load_results_helper("query_status.py", "_benchbox_query_status", "failed-query policy")
-_corpus_rule = _load_results_helper("corpus_rule.py", "_benchbox_corpus_rule", "corpus rule")
-_power_stream_policy = _load_results_helper(
-    "power_stream_policy.py", "_benchbox_power_stream_policy", "power stream policy"
-)
+_query_status = _load_query_status_module()
+_corpus_rule = _load_corpus_rule_module()
 MIN_THROUGHPUT_STREAMS = _corpus_rule.min_throughput_streams()
 bundle_failed_query_count = _query_status.bundle_failed_query_count
 documented_exclusions_cover_failures = _query_status.documented_exclusions_cover_failures
@@ -2966,8 +2978,7 @@ def _validate_tpch_second_run(data: dict[str, Any], phases: dict[str, Any], vr: 
         if (
             isinstance(benchmark, dict)
             and benchmark.get("compliance_class") == "official"
-            and _power_stream_policy.bundle_power_sequence(data)
-            == _power_stream_policy.POWER_STREAM_POLICY_SPEC_SEQUENCE
+            and benchmark.get("power_stream_policy") == POWER_STREAM_POLICY_SPEC_SEQUENCE
         ):
             vr.error(
                 "an official spec-sequence TPC-H result must record phases.power_test_2 and phases.throughput_test_2"
