@@ -28660,6 +28660,13 @@
       "status": "done",
       "title": "Reduce complexity in query plan and TPC-DS functions (complexity batch 10)"
     },
+    "complexity-report-advisory-length-and-arity-20261202": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Add advisory function-length and parameter-count reporting to complexity-report"
+    },
     "complexity-stress-testing-wide-tables-large-catalogs-in-data": {
       "claim": null,
       "needs": [],
