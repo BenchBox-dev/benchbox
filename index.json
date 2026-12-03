@@ -32454,7 +32454,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Owner decision: ClickBench Q43 LIMIT 10 OFFSET 1000 vs documented synthetic-workload deviation (#4502 / #4503)"
+      "title": "Adopt upstream ClickBench Q43 pagination with a workload transition (#4502 / #4503)"
     },
     "declare-undeclared-runtime-imports": {
       "claim": null,
