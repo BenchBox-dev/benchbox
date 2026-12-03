@@ -27451,7 +27451,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Find why TPC-DS Q10 exceeds the 5.25 GiB envelope on ClickHouse server at SF1"
+      "title": "Reconcile ADR-3 TPC-DS row with Linux ClickHouse Q10 pass evidence (5.25 GiB, SF1)"
     },
     "clickhouse-server-tpch-q21-fails-at-5-25gib-20261117": {
       "claim": null,
