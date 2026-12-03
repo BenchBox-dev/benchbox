@@ -1,23 +1,41 @@
 metadata:
   status: historical_non_gating
-  policy_note: Historical complexity classification record; gates nothing and is not an active exception list (see docs/internal/quality-gate-policy.md).
+  policy_note: Historical complexity triage record from 2026-02-20 / 2026-03-12; gates nothing and is NOT an active exception
+    list (see docs/internal/quality-gate-policy.md). Only file/line pointers and removed-function pruning were refreshed on
+    2026-12-03; every entry score, band, classification, and rationale remains the verbatim historical value from the 2026-02-20
+    / 2026-03-12 snapshot and does not reflect current cyclomatic complexity (currently enforced at max 18 by _project/scripts/check_complexity.py).
   generated_date: '2026-02-20'
-  updated_date: '2026-12-03'
-  baseline_functions_scanned_2026_02_20: 4907
-  entry_count: 224
+  classification_updated_date: '2026-03-12'
   warn_threshold: 15
   max_threshold: 20
   pre_excluded_functions:
   - benchbox/cli/commands/run.py:run (score 258, Click dispatch)
-  band_summary:
-    failure: 56
-    warning: 128
-    ceiling: 40
-  classification_summary:
-    simplify_now: 39
-    ignore_with_rationale: 97
-    defer_with_owner: 3
-    pending: 85
+  historical_baseline_2026_02_20:
+    total_functions_scanned: 4907
+    flagged_count: 176
+    failure_count: 70
+    warning_count: 106
+    classification_summary:
+      simplify_now: 48
+      ignore_with_rationale: 116
+      defer_with_owner: 3
+      pending: 106
+  pointer_refresh_2026_12_03:
+    refresh_date: '2026-12-03'
+    scope: AST line numbers refreshed, 15 moved functions re-keyed, 40 deleted/superseded entries pruned; classifications,
+      bands, scores, and rationales unchanged.
+    surviving_entry_count: 224
+    rekeyed_count: 15
+    removed_count: 40
+    surviving_band_summary:
+      failure: 56
+      warning: 128
+      ceiling: 40
+    surviving_classification_summary:
+      simplify_now: 39
+      ignore_with_rationale: 97
+      defer_with_owner: 3
+      pending: 85
 functions:
 - key: benchbox/core/tpcds/parameter_extractor.py:_extract_common_params
   file: benchbox/core/tpcds/parameter_extractor.py
