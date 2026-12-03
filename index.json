@@ -27415,7 +27415,7 @@
         "tuning-evidence-benefit-rule-20261008"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Find why TPC-DS Q10 exceeds the 5.25 GiB envelope on ClickHouse server at SF1"
     },
     "clickhouse-server-tpch-q21-fails-at-5-25gib-20261117": {
