@@ -18704,7 +18704,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "c61a83e719b42e8d983620d713aabc1d3eb956b0",
+      "integration_head": "8c2a431971d239bdd1d267f74c355ac36c3e3985",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -19566,6 +19566,28 @@
             "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
           ],
           "seq": 11
+        },
+        {
+          "at": "2026-12-03T07:46:27Z",
+          "changed_files": [
+            "benchbox/core/results/corpus_rule.py",
+            "benchbox/core/tpcdi/metric.py",
+            "benchbox/core/tpcdi/validity.py",
+            "tests/integration/core/test_tpcdi_phases_digen_output.py",
+            "tests/uat/test_no_cli_surface_drift.py",
+            "tests/unit/core/results/test_tpcdi_evidence_rule.py",
+            "tests/unit/scripts/test_explorer_tpcdi_ranking.py"
+          ],
+          "head": "8c2a431971d239bdd1d267f74c355ac36c3e3985",
+          "kind": "fix",
+          "op_id": "ad526842acdf4f15ab7240b34059e248",
+          "previous_head": "c61a83e719b42e8d983620d713aabc1d3eb956b0",
+          "requires_acceptance": [
+            "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
+            "tpcdi-metric-and-result-block-20261121",
+            "tpcdi-validator-admission-and-results-database-20261121"
+          ],
+          "seq": 12
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
