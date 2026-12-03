@@ -37,6 +37,15 @@ started=$(date +%s)
 git config user.name "$name"
 git config user.email "$email"
 
+history=full
+history_started=$(date +%s)
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  git fetch --quiet --no-tags --unshallow origin "+refs/heads/develop:refs/remotes/origin/develop" || history=shallow
+  [ "$history" = full ] ||
+    printf 'cloud-bootstrap: warning: the full history could not be fetched; tests that read older commits will fail\n' >&2
+fi
+history_seconds=$(($(date +%s) - history_started))
+
 sync_started=$(date +%s)
 uv sync --locked --group dev
 sync_seconds=$(($(date +%s) - sync_started))
@@ -53,6 +62,8 @@ sh scripts/cloud_gateway.sh up || gateway_rc=$?
   printf 'head=%s\n' "$(git rev-parse HEAD)"
   printf 'node=%s\n' "$node_version"
   printf 'author=%s\n' "$(git var GIT_AUTHOR_IDENT | sed 's/ [0-9]* [-+][0-9]*$//')"
+  printf 'history=%s\n' "$history"
+  printf 'history_seconds=%s\n' "$history_seconds"
   printf 'uv_sync_seconds=%s\n' "$sync_seconds"
   printf 'total_seconds=%s\n' "$(($(date +%s) - started))"
   cat "$git_dir/theseus-cloud-gateway.status" 2>/dev/null || printf 'gateway=unavailable\n'
