@@ -57822,12 +57822,17 @@
       "title": "TPC-DI step 42: DataFrame mode on Polars"
     },
     "tpcdi-32-core-docs-and-adr-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T04:05:16Z",
+        "generation": "52d0973ac39b4efca18790c62f0ddce1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153"
+      },
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 28: core documentation and decision record"
     },
     "tpcdi-33-site-pages-20261120": {

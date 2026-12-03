@@ -128,6 +128,15 @@
       "op": "defer",
       "op_id": "6f85f5627f0c4d25bca5f0d729575248",
       "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+      "at": "2026-12-03T04:05:16Z",
+      "client": "omp-coding-agent",
+      "generation": "52d0973ac39b4efca18790c62f0ddce1",
+      "op": "take",
+      "op_id": "92fa4352b9fa41059929ceb0d86373a7",
+      "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
     }
   ]
 }
