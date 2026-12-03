@@ -24,7 +24,7 @@ from benchbox.core.query_catalog import (
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _ALL_BENCHMARK_IDS = sorted(
-    benchmark_id for benchmark_id, entry in get_all_benchmarks().items() if entry["support_status"] != "document_only"
+    benchmark_id for benchmark_id, entry in get_all_benchmarks().items() if entry["num_queries"] > 0
 )
 
 

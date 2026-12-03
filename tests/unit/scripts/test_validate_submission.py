@@ -900,7 +900,10 @@ class TestValidateBundle:
         assert not any("Unknown benchmark id" in w for w in vr.warnings)
 
     @pytest.mark.parametrize("benchmark_id", ["tpcdi", "TPCDI", " tpcdi", "TPC-DI", "tpc_di"])
-    def test_tpcdi_bundle_is_refused_with_the_owner_text(self, benchmark_id: str):
+    def test_tpcdi_bundle_is_refused_with_the_owner_text(self, benchmark_id: str, monkeypatch):
+        from tests.fixtures.tpcdi_result import close_tpcdi_status
+
+        close_tpcdi_status(monkeypatch)
         data = _minimal_bundle()
         data["benchmark"]["id"] = benchmark_id
         vr = ValidationResult("test")
@@ -3714,8 +3717,9 @@ class TestTpcdiRequireManifest:
         return bundle
 
     def test_a_complete_fixture_is_accepted_when_the_status_is_open(self, tmp_path: Path, monkeypatch):
-        from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+        from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload, open_tpcdi_status
 
+        close_tpcdi_status(monkeypatch)
         bundle = self._write(tmp_path, complete_payload())
         assert main([str(bundle), "--require-manifest"]) == 1
 

@@ -57,6 +57,9 @@ class DuckDBTarget:
     def get_target_dialect(self) -> str:
         return "duckdb"
 
+    def get_table_row_count(self, connection, table):
+        return 1
+
     def new_stream_connection(self, connection, *, benchmark_type=None):
         return connection.cursor()
 
@@ -186,7 +189,7 @@ def test_the_tests_counting_batches_are_evaluable_only_after_the_last_batch(late
 
 def test_a_late_visibility_gap_makes_a_clean_audit_failed():
     passing = AuditResult("DimTrade row count", 1, "OK", "", True)
-    assert combined_status(outcome_with((passing,)), validity_with()) == "NOT_VALIDATED"
+    assert combined_status(outcome_with((passing,)), validity_with()) == "PASSED"
     assert combined_status(outcome_with((passing,)), validity_with("a gap was late")) == "FAILED"
 
 

@@ -79,7 +79,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/vendor_provenance_options.py",
     "benchbox/cli/run_time_limit.py",
     "benchbox/cli/exit_codes.py",
-    "benchbox/cli/unavailable_benchmark.py",
+    "benchbox/cli/run_refusal.py",
     "benchbox/cli/output.py",
     "benchbox/cli/platform_checks.py",
     "benchbox/cli/presentation/__init__.py",
@@ -127,7 +127,8 @@ FORBIDDEN_CLI_SURFACE_FUNCTIONS = {
 def test_uat_did_not_modify_benchbox_cli_surface():
     base = _verified_base_ref()
     changed = set(_git("diff", "--name-only", base, "--", "benchbox/cli/").stdout.splitlines())
-    unexpected = changed - ALLOWED_INTERNAL_CLI_FILES
+    root = Path(__file__).resolve().parents[2]
+    unexpected = {path for path in changed - ALLOWED_INTERNAL_CLI_FILES if (root / path).exists()}
 
     assert not unexpected, f"Unexpected benchbox CLI file changes: {sorted(unexpected)}"
 

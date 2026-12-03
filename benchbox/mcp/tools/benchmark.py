@@ -29,7 +29,7 @@ from benchbox.core.results.integrity_validator import ResultIntegrityValidator, 
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.run_selection import RunSelection, resolve_run_selection
-from benchbox.core.run_service import unavailable_benchmark_message
+from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.mcp.errors import (
     ErrorCode,
@@ -140,8 +140,6 @@ def register_benchmark_tools(
         iterations: int | None = None,
         timeout_seconds: int | None = None,
     ) -> dict[str, Any]:
-        if (unavailable := _unavailable_benchmark_response(benchmark)) is not None:
-            return unavailable
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -162,6 +160,9 @@ def register_benchmark_tools(
             )
             response["status"] = "failed"
             return response
+
+        if (refused := _run_refusal_response(benchmark, platform, phases, iterations)) is not None:
+            return refused
 
         if validate_only or dry_run:
             scale_note, scale_message = _check_scale_factor(benchmark, scale_factor)
@@ -375,30 +376,30 @@ def _as_tool_result(response: dict[str, Any]) -> dict[str, Any]:
 
 
 def _query_details_refusal(benchmark: str, all_benchmarks: Mapping[str, Any]) -> dict[str, Any] | None:
-    unavailable = _unavailable_benchmark_response(benchmark)
-    if unavailable is not None:
-        return unavailable
     if benchmark.lower() not in all_benchmarks:
         return make_not_found_error("benchmark", benchmark, available=list(all_benchmarks.keys()))
     return None
 
 
-def _unavailable_benchmark_response(benchmark: str) -> dict[str, Any] | None:
-    message = unavailable_benchmark_message(benchmark)
-    if message is None:
-        return None
-    metadata = get_all_benchmarks().get(benchmark.lower().replace("-", "").replace("_", ""), {})
-    response = make_error(
-        ErrorCode.VALIDATION_ERROR,
-        message,
-        details={
-            "benchmark": benchmark,
-            "support_status": metadata.get("support_status"),
-            "query_count": metadata.get("num_queries", 0),
-        },
-    )
-    response["status"] = "failed"
-    return response
+def _run_refusal_response(
+    benchmark: str, platform: str, phases: str | list[str] | None, iterations: int | None
+) -> dict[str, Any] | None:
+    try:
+        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+    except RunRefusedError as exc:
+        metadata = get_all_benchmarks().get(benchmark.lower().replace("-", "").replace("_", ""), {})
+        response = make_error(
+            ErrorCode.VALIDATION_ERROR,
+            str(exc),
+            details={
+                "benchmark": benchmark,
+                "platform": platform,
+                "support_status": metadata.get("support_status"),
+            },
+        )
+        response["status"] = "failed"
+        return response
+    return None
 
 
 def _make_failed_response(error_response: dict[str, Any], execution_id: str) -> dict[str, Any]:
@@ -801,8 +802,6 @@ def _run_benchmark_impl(
     billable_acknowledgement: Mapping[str, object] | None = None,
 ) -> dict[str, Any]:
     execution_id = execution_id or f"mcp_{uuid.uuid4().hex[:8]}"
-    if (unavailable := _unavailable_benchmark_response(benchmark)) is not None:
-        return _make_failed_response(unavailable, execution_id)
     start_time = mono_time()
 
     try:
@@ -831,6 +830,8 @@ def _run_benchmark_impl(
             if resolved_mode == "data_only"
             else [phase.strip() for phase in (phases or "load,power").split(",")]
         )
+        if (refused := _run_refusal_response(benchmark, platform, phases_list, iterations)) is not None:
+            return _make_failed_response(refused, execution_id)
         return _execute_mcp_run_via_core(
             platform=platform,
             benchmark=benchmark_lower,

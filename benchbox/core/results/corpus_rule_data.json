@@ -273,7 +273,7 @@
     "nyctaxi": "beta",
     "read_primitives": "beta",
     "ssb": "stable",
-    "tpcdi": "document_only",
+    "tpcdi": "experimental",
     "tpcds": "stable",
     "tpcds_obt": "experimental",
     "tpch": "stable",

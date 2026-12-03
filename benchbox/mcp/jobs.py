@@ -22,7 +22,7 @@ from mcp.types import ToolAnnotations
 
 from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.run_selection import resolve_run_selection
-from benchbox.core.run_service import unavailable_benchmark_message
+from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.throughput.containment import await_quiescence, track_outstanding_results, tracked_stream_ids
 from benchbox.mcp.schemas import (
     validate_execution_engine,
@@ -1538,8 +1538,6 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         principal = authenticated_principal()
-        if (unavailable := unavailable_benchmark_message(benchmark)) is not None:
-            raise MCPError(-32602, unavailable)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -1549,6 +1547,10 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
             iterations = validate_iterations(iterations)
             timeout_seconds = validate_timeout_seconds(timeout_seconds)
         except ValueError as exc:
+            raise MCPError(-32602, str(exc)) from exc
+        try:
+            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+        except RunRefusedError as exc:
             raise MCPError(-32602, str(exc)) from exc
         request = {
             "platform": platform,
