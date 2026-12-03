@@ -30739,17 +30739,12 @@
       "title": "Official TPC-DS mode: run power as dsqgen stream 0 in Appendix D order from one dsqgen generation shared with both throughput tests"
     },
     "crr-o3-official-seed-from-load-end": {
-      "claim": {
-        "expires_at": "2026-12-04T07:23:51Z",
-        "generation": "72654f2c039d4026b5601aa17f1c7c33",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-o2-official-tpcds-stream-zero"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Official mode: take the query seed from the load end time, refuse --seed, and seed each TPC-H throughput stream with seed0+n"
     },
     "crr-o4-official-tpch-two-runs": {
