@@ -37592,6 +37592,13 @@
       "status": "done",
       "title": "Fix load phase duration metrics missing from results JSON"
     },
+    "fix-locked-nodeenv-node27-alpha-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Upgrade locked nodeenv in uv.lock from 1.10.0 to 1.12.0 to fix Node 27 alpha pre-commit failures (#4516)"
+    },
     "fix-manifest-validation-for-directory-based-formats": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "uv.lock upgrades nodeenv from 1.10.0 to 1.12.0 (or >=1.11.1) with zero unintended package changes.",
+    "pre-commit markdownlint hook runs cleanly against a fresh pre-commit cache (PRE_COMMIT_HOME=<tmp>) without failing to parse Node 27 alpha versions.",
+    "uv lock --check and pre-commit run markdownlint --files README.md pass."
+  ],
+  "context": "Reported in Issue #4516 (2026-12-03). Confirmed uv.lock currently locks nodeenv 1.10.0; upstream ekalinin/nodeenv#454 fixed prerelease Node version parsing in >=1.11.1 (1.12.0). Lock-only update; no changelog fragment needed unless user-facing packaging changes.",
+  "description": "## Problem\n`uv.lock` currently pins `nodeenv` at `1.10.0`, which cannot parse Node 27 alpha prerelease version strings returned by upstream Node release listings. As a result, `pre-commit` commits running the `markdownlint` hook fail when initializing a fresh Node environment (Issue #4516). Upstream fixed prerelease version parsing in `ekalinin/nodeenv#454` (`>= 1.11.1`, current release `1.12.0`).\n\n## Expected outcome\nUpgrade only `nodeenv` in `uv.lock` to `1.12.0` (`uv lock --upgrade-package nodeenv`) and verify `markdownlint` runs cleanly in a fresh pre-commit cache.\n\n## Decision gate\n- Confirm `git diff uv.lock` moves only `nodeenv` (and any direct required metadata) without upgrading unrelated dependencies.\n- If `nodeenv` upgrade pulls in unexpected transitive bumps or fails `uv.lock` revision downgrade guard, stop and investigate before committing.\n\n## Verification rubric\n- `uv.lock` records `nodeenv` version `>= 1.11.1` (target `1.12.0`) and passes `uv lock --check`.\n- Running `PRE_COMMIT_HOME=/tmp/pre-commit-nodeenv-check uv run -- pre-commit run markdownlint --files README.md` initializes a fresh Node environment and passes with exit code 0 (clean up `/tmp/pre-commit-nodeenv-check` after).\n- `pre-commit` `uv.lock revision downgrade guard` hook passes.\n\n## Guardrails\n- Do NOT hand-edit `uv.lock`; use `uv lock --upgrade-package nodeenv`.\n- Do NOT weaken or disable the `markdownlint` pre-commit hook or pin an arbitrary old Node version as a workaround.\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.\n- Stage explicit paths only (`uv.lock`); never `git add -A`.",
+  "links": [
+    "uv.lock",
+    ".pre-commit-config.yaml",
+    "https://github.com/BenchBox-dev/benchbox/issues/4516",
+    "https://github.com/ekalinin/nodeenv/pull/454"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345",
+      "at": "2026-12-03T13:50:06Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50b",
+      "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    }
+  ]
+}
