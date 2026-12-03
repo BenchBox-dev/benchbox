@@ -188,3 +188,42 @@ def test_wrapped_fixture_is_located_at_its_own_definition(tmp_path: Path) -> Non
     records = [json.loads(line) for line in phases.read_text(encoding="utf-8").splitlines()]
     fixtures = [record for record in records if record["kind"] == "fixture"]
     assert [record["location"] for record in fixtures] == ["test_sample.py:4"]
+
+
+def test_nested_fixture_setup_is_recorded_exclusively(tmp_path: Path) -> None:
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "test_sample.py").write_text(
+        "import time\nimport pytest\n\n"
+        "@pytest.fixture(scope='module')\ndef inner():\n    time.sleep(0.3)\n\n"
+        "@pytest.fixture(scope='module')\ndef outer(inner):\n    time.sleep(0.2)\n\n"
+        "def test_a(outer):\n    pass\n",
+        encoding="utf-8",
+    )
+    phases = tmp_path / "phases.jsonl"
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        str(suite),
+        "-p",
+        "scripts.fast_tier_calibration",
+        "--phases",
+        str(phases),
+        "-n",
+        "0",
+        "-q",
+        "--rootdir",
+        str(suite),
+        "-c",
+        os.devnull,
+    ]
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+
+    result = subprocess.run(command, cwd=suite, env=env, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = [json.loads(line) for line in phases.read_text(encoding="utf-8").splitlines()]
+    seconds = {record["name"]: record["seconds"] for record in records if record["kind"] == "fixture"}
+    assert seconds["inner"] == pytest.approx(0.3, abs=0.1)
+    assert seconds["outer"] == pytest.approx(0.2, abs=0.1)

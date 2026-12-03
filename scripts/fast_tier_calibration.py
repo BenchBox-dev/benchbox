@@ -97,6 +97,7 @@ class PhaseRecorder:
         self._worker = getattr(config, "workerinput", {}).get("workerid", "main")
         self._tests: dict[str, list[float]] = {}
         self._fixtures: list[list[object]] = []
+        self._nested: list[float] = []
         self._payloads: list[dict[str, object]] = []
 
     def _controller(self) -> bool:
@@ -117,8 +118,13 @@ class PhaseRecorder:
             yield
             return
         start = self._now()
+        self._nested.append(0.0)
         yield
-        seconds = self._elapsed(start)
+        inner = self._nested.pop()
+        total = self._elapsed(start)
+        seconds = max(0.0, total - inner)
+        if self._nested:
+            self._nested[-1] += total
         item = getattr(request, "_pyfuncitem", None)
         self._fixtures.append(
             [
