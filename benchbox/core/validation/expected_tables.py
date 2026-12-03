@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version, resolve_bound_backend
 
-def expected_table_names(benchmark: Any) -> list[str] | None:
+
+def _declared_table_names(benchmark: Any) -> list[str] | None:
     try:
         if hasattr(benchmark, "get_schema") and callable(benchmark.get_schema):
             schema = benchmark.get_schema()
@@ -28,3 +30,10 @@ def expected_table_names(benchmark: Any) -> list[str] | None:
         except (TypeError, AttributeError):
             pass
     return None
+
+
+def expected_table_names(benchmark: Any) -> list[str] | None:
+    names = _declared_table_names(benchmark)
+    if names is not None and backend_omits_dbgen_version(resolve_bound_backend(benchmark).name):
+        return [name for name in names if name != "dbgen_version"]
+    return names

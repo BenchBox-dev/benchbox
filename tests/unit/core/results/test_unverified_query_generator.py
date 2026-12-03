@@ -48,19 +48,29 @@ def test_verified_native_generator_stays_ranked_and_publishable() -> None:
     assert publish_admission(result, "community").allowed
 
 
-@pytest.mark.parametrize(
-    ("version", "held"), [(VERIFIED, None), ("9.9.9", corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR)]
-)
-def test_facts_hold_only_unverified_versions(version: str, held: str | None) -> None:
+@pytest.mark.parametrize(("version", "unverified"), [(VERIFIED, False), ("9.9.9", True), (None, True)])
+def test_facts_carry_the_recorded_generator_version(version: str | None, unverified: bool) -> None:
     facts = corpus_rule.facts_from_result(
         {
             "benchmark": {"id": "tpch", "scale_factor": 1.0},
             "config": {"query_generator": _generator(version)},
-            "phases": {"power": {"status": "completed"}},
+            "phases": {},
             "queries": [],
         }
     )
-    assert facts.unverified_native_query_generator is (held is not None)
+    assert facts.unverified_native_query_generator is unverified
+
+
+@pytest.mark.parametrize(
+    ("unverified", "held"), [(False, None), (True, corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR)]
+)
+def test_only_unverified_facts_are_held_and_refused(unverified: bool, held: str | None) -> None:
+    facts = corpus_rule.Facts(
+        benchmark="tpch",
+        scale_factor=1.0,
+        phases=frozenset({"power"}),
+        unverified_native_query_generator=unverified,
+    )
     assert corpus_rule.derive_outcome(facts).held_reason == held
     assert corpus_rule.public_refusal_for_facts(facts) == held
 

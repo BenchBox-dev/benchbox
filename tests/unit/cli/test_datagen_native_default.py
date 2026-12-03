@@ -101,8 +101,6 @@ def _official_dry_run_backend(benchmark_name: str, backend: str | None, tmp_path
         "--scale",
         "1",
         "--official",
-        "--seed",
-        "1",
         *_OFFICIAL_FULL_SPEC_ARGS[benchmark_name],
         "--dry-run",
         str(tmp_path / "dry"),

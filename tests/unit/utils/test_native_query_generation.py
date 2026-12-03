@@ -197,7 +197,7 @@ def test_legacy_runs_record_no_query_generator(library: FakeLibrary) -> None:
 
 
 def test_result_builder_reports_the_query_generator_in_the_run_config() -> None:
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_wrapped("46", 1.0, 42, None)
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -213,7 +213,7 @@ def test_result_builder_reports_the_query_generator_in_the_run_config() -> None:
     run_config = builder._build_execution_metadata()["run_config"]
 
     assert run_config["query_generator"]["name"] == "benchbox-datagen"
-    assert run_config["query_generator"]["version"] == "1.2.3"
+    assert run_config["query_generator"]["version"] == "0.1.0"
     assert run_config["query_generator"]["wrapped_queries"][0]["query"] == "46"
 
 
@@ -303,7 +303,7 @@ def test_native_query_provenance_is_recorded_and_the_official_result_stays_offic
     from benchbox.core.results.subscale_policy import result_compliance_class
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -347,7 +347,7 @@ def test_native_query_provenance_is_recorded_and_the_official_result_stays_offic
     result = builder.build()
 
     recorded = result.execution_metadata["run_config"]["query_generator"]
-    assert (recorded["backend"], recorded["name"], recorded["version"]) == ("native", "benchbox-datagen", "1.2.3")
+    assert (recorded["backend"], recorded["name"], recorded["version"]) == ("native", "benchbox-datagen", "0.1.0")
     assert result.compliance_class == "official"
     assert result_compliance_class(result) == "official"
     assert classify_loaded_result(result) is not SubmitTerminalState.unofficial
@@ -607,7 +607,7 @@ def test_data_only_consumers_never_construct_a_query_generator(monkeypatch: pyte
 def _native_tpcds_result(validation_status: str) -> Any:
     from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ThroughputTestPhase
 
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -673,7 +673,7 @@ def test_native_and_legacy_results_get_the_same_refusals() -> None:
 def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> None:
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    native_cfg = {"query_generator": NativeQueryProvenance("1.2.3").as_dict()}
+    native_cfg = {"query_generator": NativeQueryProvenance("0.1.0").as_dict()}
     vr = ValidationResult(Path("bundle.json"))
     _validate_compliance_section(
         {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": compliance}, "config": native_cfg},

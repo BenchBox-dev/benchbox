@@ -14,6 +14,7 @@ pytestmark = [
 def test_data_only_consumers_never_construct_a_query_generator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from benchbox import TPCDS, TPCH
     from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
     constructed: list[str] = []
 
@@ -38,6 +39,7 @@ def test_data_only_consumers_never_construct_a_query_generator(monkeypatch: pyte
     assert ai.generate_data()
     assert constructed == []
 
+    bind_datagen_backend(tpch, "legacy", None)
     with pytest.raises(AssertionError, match="absent in a data-only run"):
         tpch._impl.query_manager.get_query(1, seed=1)
     assert constructed == ["qgen"]
