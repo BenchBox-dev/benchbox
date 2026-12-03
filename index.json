@@ -24932,10 +24932,15 @@
       "title": "Re-lock BenchBox to Theseus v0.1.8 with config trimming, batch-land preflight and the review-depth decision record"
     },
     "benchbox-residual-oracle-names-20261106": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-04T14:23:44Z",
+        "generation": "99236d29e57944fe86f5a7b6bee6d8e2",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:14f3b8913fc93ecf45edc0c0"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Retire the oracle names BenchBox still uses after its migration to Theseus review-* names"
     },
     "benchbox-review-format-dual-read-20261110": {
