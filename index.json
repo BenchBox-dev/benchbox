@@ -54475,6 +54475,13 @@
       "status": "done",
       "title": "Unblock benchbox-sqlglot adoption and land the newest delivered wheel (30.36.0.2)"
     },
+    "sqlglot-adopt-30-36-0-3-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Adopt benchbox-sqlglot 30.36.0.3 (SQLite generator restructure, output unchanged)"
+    },
     "sqlglot-adoption-blocked-by-golden-corpus-change-20261117": {
       "claim": null,
       "needs": [],

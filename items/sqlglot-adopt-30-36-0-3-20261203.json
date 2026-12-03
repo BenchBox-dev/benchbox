@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner's dispatch-or-wait choice is recorded here.",
+    "BenchBox develop's sqlglot.json pins version 30.36.0.3 with sha256 a84473d66800553d650281391d88ba51a1bd7b2d37da403a053d4f236a3910c7 and fork_sha d7944e4e5357ee7470fe57b273ee2709edf74f57, merged through the normal flow (PR number recorded).",
+    "The adoption PR's CI shows no SQL-output test change; if any expectation changed, the reason and the fork defect item are recorded."
+  ],
+  "context": "Follow-up of sqlglot-adopt-30-36-0-2-20261201 (done) and fork item sqlite-generator-hook-adoption-20261202 (done).",
+  "description": "## Problem\nThe fork delivered benchbox-sqlglot 30.36.0.3 on 2026-12-02 (fork merge d7944e4e5357ee7470fe57b273ee2709edf74f57, wheel sha256 a84473d66800553d650281391d88ba51a1bd7b2d37da403a053d4f236a3910c7). It moves the fork's SQLite generator logic into `sqlglot/generators/sqlite_benchbox.py` behind a one-line hook; 39,666 SQLite generations were identical to 30.36.0.2 in both the pure-Python and the compiled build. A dry run of `.github/workflows/sqlglot-delivery.yml` (run 46919816170) verified the delivery and prepared `chore(deps): adopt benchbox-sqlglot 30.36.0.3` on `chore/sqlglot-30.36.0.3`. No adoption PR exists: the workflow's schedule (`37 0,6,12,18 * * *`) last ran at 03:29Z on 2026-12-02 and had not run again 22 hours later.\n\n## Change\n1. Decision gate first: ask the owner (choice dialog) whether to wait for the schedule (keeps delivery hands-off) or dispatch `sqlglot-delivery.yml` with `dry_run=false` now (a routine manual command; it does not count toward sqlglot-e2e-first-release-certification).\n2. Let the App-opened PR run BenchBox's ordinary review and CI. If a hand-written expectation fails because of an intentional fork output change, follow the manual route used for 30.36.0.2 (#4599: the delivery's own files plus the updated expectations, on a branch outside `chore/sqlglot-*`), record why, and close the App PR as superseded. No expectation change is expected here; any SQL difference is a defect to report to the fork, not to absorb.\n\n## Decision gates\n- The dispatch-or-wait choice is the owner's.\n- Any generated-SQL difference against 30.36.0.2 stops the adoption: record the query and file a fork defect.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:6688542c49514cc5a5d5ea15",
+      "at": "2026-12-03T17:51:18Z",
+      "client": "omp-sgw",
+      "op": "create",
+      "op_id": "1fabba2752104bae8b323e384c999074",
+      "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    }
+  ]
+}
