@@ -30757,12 +30757,7 @@
       "title": "Official TPC-H mode: run the performance test as two runs and report the run with the lower QphH"
     },
     "crr-o5-cohort-power-stream-policy": {
-      "claim": {
-        "expires_at": "2026-12-04T07:24:17Z",
-        "generation": "a622c61958cf49418913000d445edd57",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1aa1b7754325244256f109cf"
-      },
+      "claim": null,
       "needs": [
         "crr-o1-official-power-after-load",
         "crr-o2-official-tpcds-stream-zero",
@@ -30770,7 +30765,7 @@
         "crr-b1-identity-and-comparison-version"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Separate spec-sequence official results from warm results by adding the power-stream policy to the comparison identity"
     },
     "crr-o5-cohort-power-stream-policy-deferral-1": {
