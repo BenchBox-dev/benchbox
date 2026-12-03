@@ -53,11 +53,6 @@ def test_two_builds_are_byte_identical(contracts: dict[str, Any]) -> None:
     assert doc_contracts.render_contracts(contracts) == doc_contracts.render_contracts()
 
 
-def test_write_contracts_round_trips_to_the_rendered_text(tmp_path: Path) -> None:
-    written = doc_contracts.write_contracts(tmp_path / "nested" / "doc-contracts.json")
-    assert written.read_text(encoding="utf-8") == doc_contracts.render_contracts()
-
-
 def test_schema_rejects_a_missing_section(contracts: dict[str, Any]) -> None:
     broken = copy.deepcopy(contracts)
     del broken["mcp"]
@@ -71,11 +66,6 @@ def test_schema_rejects_a_wrong_type_and_an_unknown_field(contracts: dict[str, A
     errors = doc_contracts.validate_contracts(broken)
     assert any("platforms/count_summary/total" in error for error in errors)
     assert any("unreviewed" in error for error in errors)
-
-
-def test_check_flag_passes_for_the_live_tree(capsys: pytest.CaptureFixture[str]) -> None:
-    assert doc_contracts.main(["--check"]) == 0
-    assert "deterministic, schema-valid" in capsys.readouterr().out
 
 
 def test_registry_facts_equal_the_live_registries(contracts: dict[str, Any]) -> None:
@@ -419,3 +409,16 @@ def test_schema_rejects_a_malformed_path_privacy_section(contracts: dict[str, An
         broken = copy.deepcopy(contracts)
         mutate(broken)
         assert doc_contracts.validate_contracts(broken) != []
+
+
+pytest.importorskip("mcp", reason="MCP SDK not installed. Install with: uv add benchbox --extra mcp")
+
+
+def test_write_contracts_round_trips_to_the_rendered_text(tmp_path: Path) -> None:
+    written = doc_contracts.write_contracts(tmp_path / "nested" / "doc-contracts.json")
+    assert written.read_text(encoding="utf-8") == doc_contracts.render_contracts()
+
+
+def test_check_flag_passes_for_the_live_tree(capsys: pytest.CaptureFixture[str]) -> None:
+    assert doc_contracts.main(["--check"]) == 0
+    assert "deterministic, schema-valid" in capsys.readouterr().out

@@ -68,7 +68,7 @@ def _python_prefilter() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[st
     )
     dict_key = re.compile(rf"""["'](?:{alternation})["']\s*[:\]]""")
     kwarg = re.compile(
-        rf"(?:get_adapter|create_adapter|from_config|\w*Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)"
+        rf"(?:get_adapter|create_adapter|from_config|Adapter|DatabaseConfig)\([^#]{{0,300}}?\b(?:{alternation})\s*=(?!=)"
     )
     return context, dict_key, kwarg
 
@@ -182,6 +182,7 @@ def _calls_under_raises(tree: ast.Module) -> set[int]:
     return covered
 
 
+FACTORY_NAMES = {"get_adapter", "create_adapter", "from_config", "DatabaseConfig"}
 FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -219,6 +220,13 @@ def _unparsable_python_hits(source: str, label: str, line_offset: int) -> list[s
     return hits
 
 
+def _may_carry_options(call: ast.Call) -> bool:
+    name = _call_name(call)
+    if name in FACTORY_NAMES or name in _adapter_class_platforms():
+        return True
+    return any(kw.arg in (PLATFORM_CONFIG_KEYWORD, "platform") for kw in call.keywords)
+
+
 def _python_hits(source: str, label: str, line_offset: int = 0) -> list[str]:
     if not _may_use_removed_keys(source):
         return []
@@ -228,6 +236,8 @@ def _python_hits(source: str, label: str, line_offset: int = 0) -> list[str]:
         return _unparsable_python_hits(source, label, line_offset)
     candidates: list[tuple[ast.Call, list[str]]] = []
     for call, named in _scoped_calls(tree):
+        if not _may_carry_options(call):
+            continue
         found = _call_keys(call, named)
         if found is None:
             continue
@@ -325,13 +335,18 @@ def _scan_files() -> Iterator[Path]:
 
 @lru_cache(maxsize=1)
 def _raw_repository_hits() -> dict[str, list[str]]:
-    needles = re.compile("|".join(sorted(map(re.escape, (*_all_removed_keys(), POLARS_STREAMING_FLAG)))))
+    needles = re.compile("|".join(sorted(map(re.escape, (*_all_removed_keys(), POLARS_STREAMING_FLAG)))).encode())
+    entrypoints = re.compile(
+        rb"--platform-option|--polars-streaming|get_adapter|create_adapter|from_config|Adapter\(|DatabaseConfig"
+        rb"|platform_config|platform_options"
+    )
     prefix = len(ROOT.as_posix()) + 1
     result: dict[str, list[str]] = {}
     for path in _scan_files():
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if not needles.search(text):
+        data = path.read_bytes()
+        if not needles.search(data) or not entrypoints.search(data):
             continue
+        text = data.decode("utf-8", errors="replace")
         rel = path.as_posix()[prefix:]
         hits = scan_text(path, text, rel)
         if hits:
