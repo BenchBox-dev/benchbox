@@ -101,7 +101,7 @@ def test_every_audit_test_is_evaluable_and_ok(run):
     audit = run.tpcdi["audit"]
     assert audit["excluded"] == []
     assert audit["tests_total"] == audit["tests_ok"] > 0
-    assert run.validation_status == "NOT_VALIDATED"
+    assert run.validation_status == "PASSED"
     assert audit["status"] == "OK"
     assert run.tpcdi["source"]["staging_unchanged"] is True
 

@@ -4,8 +4,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from benchbox.core.results.corpus_rule import TPCDI_INCREMENTAL_TARGET_SECONDS
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome
-from benchbox.core.tpcdi.metric import INCREMENTAL_TARGET_SECONDS, reported_seconds
+from benchbox.core.tpcdi.metric import reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.visibility import VisibilityEvidence
 from benchbox.utils.clock import elapsed_seconds
@@ -65,7 +66,7 @@ def incremental_timings(phases: Sequence[PhaseRecord]) -> tuple[IncrementalUpdat
                 elapsed_seconds=elapsed,
                 reported_seconds=reported,
                 over_limit=reported > INCREMENTAL_LIMIT_SECONDS,
-                below_1800_seconds=reported < INCREMENTAL_TARGET_SECONDS,
+                below_1800_seconds=reported < TPCDI_INCREMENTAL_TARGET_SECONDS,
             )
         )
     return tuple(timings)

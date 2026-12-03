@@ -6,6 +6,8 @@ import math
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import ROUND_CEILING, Decimal
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import ModuleType
@@ -86,6 +88,10 @@ TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens T
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
+TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
+TPCDI_TENTHS_PER_SECOND = 10
+TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")
+TPCDI_ROW_COUNT_KEYS = ("rh", "ri1", "ri2")
 TPCDI_TIMED_ROWS = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
 
 DELEGATE_TPCDI = "tpcdi"
@@ -494,7 +500,50 @@ def _tpcdi_visibility_problems(visibility: Mapping[str, Any]) -> list[str]:
     return problems
 
 
-def _tpcdi_metric_problems(data: Mapping[str, Any]) -> list[str]:
+def tpcdi_reported_tenths(elapsed: float) -> int:
+    return int((Decimal(str(elapsed)) * TPCDI_TENTHS_PER_SECOND).to_integral_value(rounding=ROUND_CEILING))
+
+
+def tpcdi_throughputs(row_counts: Sequence[int], tenths: Sequence[int]) -> tuple[Fraction, Fraction, Fraction, int]:
+    historical, update_1, update_2 = row_counts
+    eh_tenths, ei1_tenths, ei2_tenths = tenths
+    floor_tenths = TPCDI_INCREMENTAL_TARGET_SECONDS * TPCDI_TENTHS_PER_SECOND
+    th = Fraction(historical * TPCDI_TENTHS_PER_SECOND, eh_tenths)
+    ti1 = Fraction(update_1 * TPCDI_TENTHS_PER_SECOND, max(ei1_tenths, floor_tenths))
+    ti2 = Fraction(update_2 * TPCDI_TENTHS_PER_SECOND, max(ei2_tenths, floor_tenths))
+    product = th * min(ti1, ti2)
+    return th, ti1, ti2, math.isqrt(product.numerator // product.denominator)
+
+
+def _tpcdi_recomputed_metric_problems(metrics: Mapping[str, Any], block: Mapping[str, Any]) -> list[str]:
+    counts = _mapping(block.get("row_counts"))
+    rows = [counts.get(key) for key in TPCDI_ROW_COUNT_KEYS]
+    if any(isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in rows):
+        return ["The row counts rh, ri1 and ri2 are missing or not whole numbers."]
+    timing = _mapping(block.get("timing"))
+    measured = _mapping(timing.get("monotonic_seconds"))
+    reported = _mapping(timing.get("reported_seconds"))
+    tenths: list[int] = []
+    problems: list[str] = []
+    for key in TPCDI_ELAPSED_KEYS:
+        seconds, shown = _number(measured.get(key)), _number(reported.get(key))
+        if seconds is None or seconds <= 0 or shown is None:
+            return [f"The measured or reported time {key} is missing."]
+        tenths.append(tpcdi_reported_tenths(seconds))
+        if shown != tenths[-1] / TPCDI_TENTHS_PER_SECOND:
+            problems.append(f"The reported time {key} is not its measured time rounded up to 0.1 s.")
+    if problems:
+        return problems
+    th, ti1, ti2, rps = tpcdi_throughputs(rows, tenths)
+    if metrics.get("tpc_di_rps") != rps:
+        problems.append("The metric tpc_di_rps does not follow from the row counts and reported times.")
+    for key, value in (("th", th), ("ti1", ti1), ("ti2", ti2)):
+        if not math.isclose(float(metrics[key]), float(value), rel_tol=1e-9):
+            problems.append(f"The metric {key} does not follow from the row counts and reported times.")
+    return problems
+
+
+def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) -> list[str]:
     metrics = _mapping(_mapping(data.get("summary")).get("tpc_metrics"))
     rps = metrics.get("tpc_di_rps")
     problems: list[str] = []
@@ -504,7 +553,7 @@ def _tpcdi_metric_problems(data: Mapping[str, Any]) -> list[str]:
         value = _number(metrics.get(key))
         if value is None or value <= 0:
             problems.append(f"The metric {key} is missing or not positive.")
-    return problems
+    return problems or _tpcdi_recomputed_metric_problems(metrics, block)
 
 
 def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -535,7 +584,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any]) -> tuple[str, ...]:
             "The run is not valid: " + ("; ".join(_names(validity.get("reasons"))) or "no validity record.")
         )
     if run_valid and not audit_problems:
-        problems.extend(_tpcdi_metric_problems(data))
+        problems.extend(_tpcdi_metric_problems(data, block))
     queries = data.get("queries")
     recorded = (
         {query.get("id") for query in queries if isinstance(query, Mapping)} if isinstance(queries, list) else set()

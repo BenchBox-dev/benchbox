@@ -14,6 +14,7 @@ from _project.scripts.explorer_pipeline.pipeline import (
 )
 from _project.scripts.explorer_pipeline.transformer import _tpc_di_rps
 from benchbox.core.results.anonymization import AnonymizationManager
+from benchbox.core.tpcdi.metric import compute_metric
 from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -44,20 +45,29 @@ def test_other_benchmarks_keep_their_metrics() -> None:
     assert get_ranking_config("clickbench", "power").primary_metric == "display_geomean_ms"
 
 
-def _platform_run(name: str, rps: int) -> dict:
+def _platform_run(name: str, historical_factor: int) -> dict:
     payload = complete_payload()
     payload["platform"].update(name=name, variant=name, version="1.2.0")
     payload["run"]["id"] = f"tpcdi-{name}"
-    payload["summary"]["tpc_metrics"]["tpc_di_rps"] = rps
+    block = payload["benchmark"]["tpcdi"]
+    block["row_counts"]["rh"] *= historical_factor
+    measured = block["timing"]["monotonic_seconds"]
+    metric = compute_metric(
+        (block["row_counts"]["rh"], block["row_counts"]["ri1"], block["row_counts"]["ri2"]),
+        measured["eh"],
+        measured["ei1"],
+        measured["ei2"],
+    )
+    payload["summary"]["tpc_metrics"].update(th=metric.th, ti1=metric.ti1, ti2=metric.ti2, tpc_di_rps=metric.tpc_di_rps)
     return payload
 
 
-def _tpcdi_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rates: dict[str, int]) -> Path:
+def _tpcdi_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: dict[str, dict]) -> Path:
     open_tpcdi_status(monkeypatch)
     bundles = tmp_path / "data" / "bundles"
     bundles.mkdir(parents=True)
-    for name, rps in rates.items():
-        (bundles / f"{name}.json").write_text(json.dumps(_platform_run(name, rps)), encoding="utf-8")
+    for name, payload in runs.items():
+        (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
     ExplorerPipeline().run(tmp_path / "data", tmp_path / "out")
     return tmp_path / "out" / "results.duckdb"
 
@@ -65,15 +75,22 @@ def _tpcdi_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rates: dict
 def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rates = {"engine-a": 900, "engine-b": 2500, "engine-c": 1500, "engine-d": 400}
-    db = _tpcdi_database(tmp_path, monkeypatch, rates)
+    runs = {
+        name: _platform_run(name, factor)
+        for name, factor in {"engine-a": 4, "engine-b": 25, "engine-c": 9, "engine-d": 1}.items()
+    }
+    rates = {name: payload["summary"]["tpc_metrics"]["tpc_di_rps"] for name, payload in runs.items()}
+    db = _tpcdi_database(tmp_path, monkeypatch, runs)
 
     with duckdb.connect(str(db), read_only=True) as con:
         lane_scores = con.execute("SELECT lane, score, score_source FROM result_lane_scores ORDER BY score").fetchall()
         medians = con.execute("SELECT platform_id, median_score, rank FROM identity_medians ORDER BY rank").fetchall()
 
+    assert len(set(rates.values())) == len(rates)
     assert lane_scores == [("own", float(rps), "tpc_di_rps") for rps in sorted(rates.values())]
-    assert [(median, rank) for _, median, rank in medians] == [(2500.0, 1), (1500.0, 2), (900.0, 3), (400.0, 4)]
+    assert [(median, rank) for _, median, rank in medians] == [
+        (float(rps), rank) for rank, rps in enumerate(sorted(rates.values(), reverse=True), start=1)
+    ]
 
 
 def test_a_complete_tpcdi_bundle_passes_the_public_anonymizer_with_its_audit_role() -> None:

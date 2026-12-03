@@ -110,6 +110,22 @@ def _float_rps(payload: dict[str, Any]) -> None:
     payload["summary"]["tpc_metrics"]["tpc_di_rps"] = 2501.5
 
 
+def _inflated_rps(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["tpc_di_rps"] += 1
+
+
+def _inflated_throughput(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["ti2"] *= 2
+
+
+def _shortened_reported_time(payload: dict[str, Any]) -> None:
+    _block(payload)["timing"]["reported_seconds"]["eh"] -= 1
+
+
+def _inflated_row_count(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] *= 4
+
+
 def _missing_timed_row(payload: dict[str, Any]) -> None:
     payload["queries"] = [row for row in payload["queries"] if row["id"] != "TDI_INCREMENTAL_2"]
 
@@ -147,6 +163,19 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "no metric": (_no_metric, "The metric tpc_di_rps is missing or not a positive integer."),
     "float metric": (_float_rps, "The metric tpc_di_rps is missing or not a positive integer."),
     "zero throughput": (_zero_throughput, "The metric th is missing or not positive."),
+    "inflated metric": (_inflated_rps, "The metric tpc_di_rps does not follow from the row counts and reported times."),
+    "inflated throughput": (
+        _inflated_throughput,
+        "The metric ti2 does not follow from the row counts and reported times.",
+    ),
+    "shortened reported time": (
+        _shortened_reported_time,
+        "The reported time eh is not its measured time rounded up to 0.1 s.",
+    ),
+    "inflated row count": (
+        _inflated_row_count,
+        "The metric tpc_di_rps does not follow from the row counts and reported times.",
+    ),
     "missing timed row": (_missing_timed_row, "The timed query rows are missing: TDI_INCREMENTAL_2."),
     "altered label": (_altered_label, "The result label is not the TPC-DI derived-result label."),
     "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.9 or later."),
