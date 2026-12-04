@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed TPC-DS Q78 on the DataFrame platforms disagreeing with DuckDB 2.0.1 on the ratio column. DuckDB 2.0.1 rounds the stored floating-point value, so a ratio such as 19/40, stored just below 0.475, rounds to 0.47. The DataFrame platforms rounded the value after scaling it by 100 and returned 0.48. They now round the stored value half up, as DuckDB 2.0.1 does."
+    }
+  ]
+}
