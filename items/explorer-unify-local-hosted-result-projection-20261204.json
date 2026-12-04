@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Paired producer fixtures rendered through both readers agree on common metrics, units, validation and derived-result labels, including TPC-DI; negative fixtures expose missing or incompatible evidence.",
+    "Both input formats retain dedicated validation and unknown-version rejection. Local preview remains on-device; hosted-only provenance is not inferred for uploads. Site checks and actual UI proof pass; no deployment or publication."
+  ],
+  "description": "The hosted database reader and local raw-bundle importer have distinct inputs but duplicate user-facing projection decisions. Trace both into the UI; unify shared metric, unit, validation and label semantics without conflating schema versions or data access. Decision gate: preserve intentional differences for unavailable data and trust context; escalate any public contract change.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T12:51:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "713f56ef6fdb41809b31f43d44f2dd02",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    }
+  ]
+}

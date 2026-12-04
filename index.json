@@ -36864,6 +36864,15 @@
       "status": "done",
       "title": "Explorer: unified <ChartPanel> driven by CHART_REGISTRY across all pages"
     },
+    "explorer-unify-local-hosted-result-projection-20261204": {
+      "claim": null,
+      "needs": [
+        "tpcdi-34-explorer-display-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Unify the result projection used by hosted Explorer and local bundle preview"
+    },
     "explorer-unify-visualization-foundations": {
       "claim": null,
       "needs": [
