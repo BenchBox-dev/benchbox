@@ -3,7 +3,7 @@
     "One implementation resolves DataFrame hooks; consumer tests preserve positive and negative selection, including mock children.",
     "make lint-imports and make duplicate-check-delta pass without new exclusions. No transactional lock or dry-run changes."
   ],
-  "context": "Scope narrowed on 69cf514fcb. #4623 merged; no branch wait.\n\n2026-12-03 13:05: Committed e4b5bba3c8 on branch refactor/reuse-core-dataframe-hook-predicate (worktree /Users/joe/Developer/worktrees/BenchBox.wt-refactor-reuse-core-dataframe-hook-predicate) and completed cloud-handoff (session_01XSrqkBA3W4cumYMx8fK66X). Local lint-imports (3 kept), duplicate-check-delta (-25 lines, 1818 -> 1793), comment-policy-check, and pytest test_benchmark_mixin.py (32 passed) passed; cloud pr-preflight passed (receipt 40f6ddf05c) and pr-open opened draft PR #4641 (https://github.com/BenchBox-dev/benchbox/pull/4641, local review SHIP). Blocked from mark-ready/make pr-arm solely because develop is red at PR #4630 (trunk run 47129384020).",
+  "context": "Scope narrowed on 69cf514fcb. #4623 merged; no branch wait.\n\n2026-12-03 13:05: Committed e4b5bba3c8 on branch refactor/reuse-core-dataframe-hook-predicate (worktree /Users/joe/Developer/worktrees/BenchBox.wt-refactor-reuse-core-dataframe-hook-predicate) and completed cloud-handoff (session_01XSrqkBA3W4cumYMx8fK66X). Local lint-imports (3 kept), duplicate-check-delta (-25 lines, 1818 -> 1793), comment-policy-check, and pytest test_benchmark_mixin.py (32 passed) passed; cloud pr-preflight passed (receipt 40f6ddf05c) and pr-open opened draft PR #4641 (https://github.com/BenchBox-dev/benchbox/pull/4641, local review SHIP). Blocked from mark-ready/make pr-arm solely because develop is red at PR #4630 (trunk run 47129384020).\n\n2026-12-03 20:32 closer note: Existing draft PR #4641 (e4b5bba3c8) is queued for local closeout by this session immediately after PR #4637 merges — do not open a replacement PR. Previous core failure (job 144502426168) hit verify-fast-duration ceiling: base tier 1404.2 s vs 1404.1 s ceiling with ~0.01 s added fast test (scripts/build_fast_duration_baseline.py:1304). Next action: take item, get a fresh exact-head CI run through normal closeout; if budget exhaustion recurs, route to fast-tier budget owner rather than demoting tests, raising the ceiling, or retry-looping.",
   "description": "Replace only _benchmark_defines_hook with benchmark_defines_dataframe_hook in the platform mixin. Verify class, instance, mock and missing hook behavior before moving the call; stop on divergence. Keep platforms → core import direction. Lock extraction is dropped: pk_capability_txn vs pk_capability, benchmark IDs and lock tables differ. Dry-run extraction is dropped: CLI says “stream 0 permutation”; core says “stream permutation”. Do not change those paths. Use repository worktree, scoped verification, review, and merge gates; no bypass, new ignore, unrelated cleanup or live service mutations.",
   "links": [
     "benchbox/core/dataframe/query_resolution.py",
@@ -51,6 +51,14 @@
       "op": "release",
       "op_id": "b201000000000000000000000000000f",
       "session_id": "8940fbb430814bbfbf60098efd073c9b"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:7fd1af84332774665fb50522",
+      "at": "2026-12-04T01:33:15Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2010000000000000000000000000017",
+      "session_id": "c740a6b968074c1691115cbde8a73d7b"
     }
   ]
 }
