@@ -156,3 +156,50 @@ class TestLiveTrinoBulkLoad:
         finally:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_bad_tbl")
             adapter.close_connection(connection)
+
+    def test_tpch_char_predicates_match_unpadded_literals(self, trino_adapter, tmp_path):
+        data_root = Path(os.getenv("BENCHBOX_DATA_DIR", str(tmp_path)))
+        test_dir = data_root / "trino_char_test"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        csv_file = test_dir / "trino_char_tbl.csv"
+        csv_file.write_text(
+            "1,BUILDING,MAIL,Brand#45\n2,AUTOMOBILE,SHIP,Brand#12\n3,BUILDING,TRUCK,Brand#23\n",
+            encoding="utf-8",
+        )
+        columns = "id INT, segment CHAR(10), shipmode CHAR(10), brand CHAR(10)"
+        benchmark = SmokeBenchmark(
+            name="SmokeBenchmark",
+            create_sql=f"CREATE TABLE trino_char_tbl ({columns})",
+            tables={"trino_char_tbl": csv_file},
+        )
+        adapter = TrinoAdapter(
+            host=trino_adapter.host,
+            port=trino_adapter.port,
+            user=trino_adapter.username,
+            catalog="memory",
+            schema="default",
+            source_catalog="hive",
+        )
+        adapter.skip_database_management = True
+        connection = adapter.create_connection()
+        cursor = connection.cursor()
+
+        def ids(predicate: str) -> list[int]:
+            cursor.execute(f"SELECT id FROM memory.default.trino_char_tbl WHERE {predicate} ORDER BY id")
+            return [row[0] for row in cursor.fetchall()]
+
+        try:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
+            cursor.execute(f"CREATE TABLE memory.default.trino_char_tbl ({columns})")
+            stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
+            assert stats.get("trino_char_tbl") == 3
+
+            assert ids("segment = 'BUILDING'") == [1, 3]
+            assert ids("shipmode IN ('MAIL', 'SHIP')") == [1, 2]
+            assert ids("brand <> 'Brand#45'") == [2, 3]
+
+            cursor.execute("SELECT segment FROM memory.default.trino_char_tbl WHERE id = 1")
+            assert cursor.fetchone()[0].rstrip() == "BUILDING"
+        finally:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
+            adapter.close_connection(connection)
