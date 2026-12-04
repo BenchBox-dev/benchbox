@@ -32681,7 +32681,8 @@
         "datagen-lib-tpch-qgen",
         "datagen-lib-ssb-and-synthetic-framework",
         "datagen-p3-legacy-retirement-decision",
-        "datagen-p3-legacy-python-generator-retirement"
+        "datagen-p3-legacy-python-generator-retirement",
+        "datagen-lib-tpcdi-digen-port"
       ],
       "priority": "low",
       "status": "open",
