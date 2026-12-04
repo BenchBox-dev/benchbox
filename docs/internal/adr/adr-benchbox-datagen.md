@@ -416,6 +416,15 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
      10 joins the byte-identical scales for `benchbox-datagen` 0.1.0 and the CI
      parity scale lists.
+   - **SSB cutover:** `ssb` resolves the same `get_default_datagen_backend`
+     default as `tpch` and `tpcds`, with the same legacy conditions (no wheel,
+     old glibc, data organization, compression), on the CLI, the MCP tools,
+     unbound `SSB` objects and `--official` runs. `--datagen-backend legacy`
+     stays selectable. A native SSB run validates query row counts against the
+     native references (`ssb_native_row_counts_sf*.json`, regenerated from
+     `benchbox-datagen` 0.1.0 data at SF 0.01, 0.1, 1 and 10); a legacy run
+     validates against the legacy references. Published SSB results are
+     re-baselined once after the switch.
    - A benchmark's default moves to `native` only after it passes every gate
      below. At the first cutover `benchbox-datagen` becomes a required
      dependency on every platform with a wheel (environment markers), so the
