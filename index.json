@@ -18549,7 +18549,20 @@
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
-      "final_pr_history": [],
+      "final_pr": {
+        "head": "17d2aec21757bc71d0932f8f5a916f3d680ad30f",
+        "node_id": "PR_kwDOQ7J64c8AAAABUN3otA",
+        "number": 4672,
+        "repository": "BenchBox-dev/benchbox"
+      },
+      "final_pr_history": [
+        {
+          "at": "2026-12-04T18:01:21Z",
+          "head": "17d2aec21757bc71d0932f8f5a916f3d680ad30f",
+          "op_id": "1646e312882e4a67922198b23b67d762",
+          "previous_head": null
+        }
+      ],
       "integrated_members": {
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120": {
           "accepted_head": "bc413d8488004b6c3aa11d797579705d6190f80c",
