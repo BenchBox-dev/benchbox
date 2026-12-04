@@ -345,6 +345,42 @@ def test_submit_refuses_unvalidated_with_distinct_message(monkeypatch: pytest.Mo
     assert not out_dir.exists()
 
 
+def test_submit_names_why_row_counts_were_not_checked(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    src = tmp_path / "tpch_duckdb_unchecked.json"
+    src.write_text('{"schema_version": "2.0"}', encoding="utf-8")
+    unchecked = _fake_result()
+    unchecked.scale_factor = 0.01
+    unchecked.validation_status = "no_reference"
+    skipped = {
+        "status": "SKIPPED",
+        "expected": None,
+        "actual": 4,
+        "warning": "reference data differs: the run's data stamp is not the reference's data stamp. Actual rows returned: 4",
+    }
+    unchecked.query_results = [
+        {
+            "query_id": query_id,
+            "status": "SUCCESS",
+            "execution_time_ms": 5.0,
+            "run_type": "measurement",
+            "rows_returned": 4,
+            "row_count_validation": dict(skipped),
+        }
+        for query_id in ("1", "2")
+    ]
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (unchecked, {}))
+
+    out_dir = tmp_path / "submission"
+    result = CliRunner().invoke(sub.submit, [str(src), "--output", str(out_dir)])
+
+    assert result.exit_code == 1
+    output = " ".join(result.output.split())
+    assert "(None)" not in output
+    assert "row counts were not checked against the reference for this benchmark and scale" in output
+    assert "2 of 2 skipped rows: reference data differs" in output
+    assert not out_dir.exists()
+
+
 def test_submit_contributing_md_includes_canonical_required_items(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
