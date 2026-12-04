@@ -14167,11 +14167,22 @@
         "version-matrix-data-cleanup-residual-gaps-20261122",
         "derived-benchmark-data-copies-20261122"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:168e8ae0963ab5b908f95b5b",
-      "owner_epoch": 0,
-      "owner_generation": "b545ca16ba64f141fb05aea645571ab4",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "owner_epoch": 1,
+      "owner_generation": "8b03ef3656db16bb1f489b7f2728028c",
       "project_id": "benchbox",
-      "recoveries": [],
+      "recoveries": [
+        {
+          "at": "2026-12-04T18:04:28Z",
+          "client": "omp-coding-agent",
+          "epoch": 1,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+          "op_id": "2253fe117c6d4214bcd2d550ea6242ec",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:168e8ae0963ab5b908f95b5b",
+          "reason": "The leader session process ended on 2026-11-24 and its tracker worker identity cannot be resumed; the same agent continues the batch in a new session.",
+          "session_id": "f670489665fc41f79002b9a92c02f2ec"
+        }
+      ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
       "scope": {
         "derived-benchmark-data-copies-20261122": [

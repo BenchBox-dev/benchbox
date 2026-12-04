@@ -170,6 +170,16 @@
       "op": "update",
       "op_id": "e8975fbcbd8f96f3e10f44396c88dfdd",
       "session_id": "6eea49870d524551b5b5f6dbc4524650"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-04T18:04:28Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:168e8ae0963ab5b908f95b5b",
+      "op": "recover",
+      "op_id": "2253fe117c6d4214bcd2d550ea6242ec",
+      "reason": "The leader session process ended on 2026-11-24 and its tracker worker identity cannot be resumed; the same agent continues the batch in a new session.",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
 }
