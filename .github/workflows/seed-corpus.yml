@@ -214,14 +214,15 @@ jobs:
           echo "result_file=$RESULT" >> "$GITHUB_OUTPUT"
           echo "Found result bundle: $RESULT"
 
-      - name: Stage bundle under results-data/
+      - name: Stage bundle in a fresh temp directory
         if: env.SELECTED == 'true'
         shell: bash
         env:
           RESULT_FILE: ${{ steps.locate.outputs.result_file }}
           BENCHBOX_MACHINE_ID_SALT: ${{ secrets.BENCHBOX_MACHINE_ID_SALT }}
         run: |
-          DEST="results-data/bundles/${{ matrix.benchmark }}/${{ matrix.platform }}/sf${{ matrix.scale_factor }}"
+          DEST="$(mktemp -d "$RUNNER_TEMP/seed-bundle.XXXXXX")"
+          echo "stage_dir=$DEST" >> "$GITHUB_OUTPUT"
           uv run -- python scripts/stage_seed_corpus_bundle.py "$RESULT_FILE" "$DEST"
         id: stage
 
@@ -247,7 +248,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: seed-bundle--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
-          path: results-data/bundles/${{ matrix.benchmark }}/${{ matrix.platform }}/sf${{ matrix.scale_factor }}/
+          path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
   create-pr:
@@ -260,8 +261,19 @@ jobs:
       pull-requests: write
 
     steps:
+      - name: Require the PR token
+        env:
+          PR_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+        run: |
+          if [ -z "$PR_TOKEN" ]; then
+            echo "::error::CROSS_SURFACE_BASELINE_PR_TOKEN is not configured; the workflow token cannot open a PR that triggers CI."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
       - name: Download all bundle artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -339,7 +351,10 @@ jobs:
           git config user.name "benchbox-bot"
           git config user.email "bot@benchbox.dev"
           git checkout -b "$BRANCH"
-          git commit -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})"
+          git commit \
+            -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
+            -m "Seed-Run: ${{ github.run_id }}
+          Seed-Attempt: ${{ github.run_attempt }}"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
         id: commit
@@ -347,13 +362,13 @@ jobs:
       - name: Open pull request
         if: steps.check.outputs.no_changes == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
           ## Seed corpus update
 
-          Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})).
+          Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}), attempt ${{ github.run_attempt }}).
 
           ### Bundles included
 
@@ -385,8 +400,9 @@ jobs:
           ### Merging
 
           Merge into `develop` triggers `sync-results-data-to-published`, which
-          opens a draft PR mirroring these bundles onto the `published-results`
-          corpus branch. The owner merges that mirror PR in the same cycle.
+          opens a mirror PR onto the `published-results` corpus branch. That
+          workflow merges its own mirror PR once `corpus-mirror/validate-bundles`
+          passes and the proposal is fresh.
           After it merges, run `make ledger-seed-recut` on a branch from
           `develop` and open a PR with the re-cut `publication/ledger-seed.json`,
           so the new bundles move from `legacy_overlay` to `accepted`.

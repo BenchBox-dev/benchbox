@@ -146,7 +146,7 @@ def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
 
     workflow = _workflow()
     steps = workflow["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
     upload = next(step for step in steps if step.get("name") == "Upload bundle artifact")
     assert "scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert upload["if"] == "env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'"
@@ -366,7 +366,7 @@ def test_seed_workflow_reports_every_failed_cell() -> None:
 
 def test_seed_staging_runs_in_the_project_environment_with_the_salt_secret() -> None:
     steps = _workflow()["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
 
     assert "uv run -- python scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert stage["env"]["BENCHBOX_MACHINE_ID_SALT"] == "${{ secrets.BENCHBOX_MACHINE_ID_SALT }}"
@@ -548,10 +548,11 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_tells_the_owner_to_merge_the_mirror_and_recut() -> None:
-    body = _create_pr_steps()["Open pull request"]
+def test_seed_pr_body_says_the_mirror_merges_itself_then_recuts() -> None:
+    body = " ".join(_create_pr_steps()["Open pull request"].split())
 
-    assert "The owner merges that mirror PR in the same cycle." in body
+    assert "merges its own mirror PR" in body
+    assert "The owner merges that mirror PR" not in body
     assert "make ledger-seed-recut" in body
 
 

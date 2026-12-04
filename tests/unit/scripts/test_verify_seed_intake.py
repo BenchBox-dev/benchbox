@@ -1,0 +1,432 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import verify_seed_intake as verifier
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+CELL_REL = "tpch/duckdb/sf1/"
+CELL_PREFIX = verifier.BUNDLES_PREFIX + CELL_REL
+LEGACY = "tpch_sf1_duckdb_sql_20260101_000000_aaaaaaaa.json"
+NEW = "tpch_sf1_duckdb_sql_20260201_000000_bbbbbbbb.json"
+NEW_PLANS = NEW[: -len(".json")] + ".plans.json"
+SUFFIX = "tpch--duckdb--sf1"
+BUNDLE_ARTIFACT = f"seed-bundle--{SUFFIX}"
+STATUS_ARTIFACT = f"seed-status--{SUFFIX}"
+STATUS_FILE = f"{SUFFIX}.txt"
+DERIVED = {"inventory": verifier.INVENTORY_PATH, "compliance": verifier.COMPLIANCE_PATH, "ledger": verifier.LEDGER_PATH}
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def canon(payload: Any) -> bytes:
+    return (json.dumps(payload, indent=1, sort_keys=True) + "\n").encode()
+
+
+def primary_bytes(run_id: str) -> bytes:
+    return canon({"run": {"id": run_id}})
+
+
+def new_files() -> dict[str, bytes]:
+    return {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon({"run_id": "bbbbbbbb", "queries": {}})}
+
+
+def ranks(total: int) -> dict[str, Any]:
+    return {"own": {"cohort": "tpch/sf1/power", "rank": 1, "total": total, "score": 1.0, "exclusion_reason": None}}
+
+
+def compliance_doc(rels: list[str]) -> dict[str, Any]:
+    results = {
+        rel: {
+            "identity": {"result_id": rel},
+            "today": {"class": "none", "ranks": ranks(len(rels))},
+            "rule": {"class": "none", "labels": [], "ranks": ranks(len(rels))},
+        }
+        for rel in rels
+    }
+    return {"schema_version": 3, "results": results, "identity_medians": {"today": [], "rule": []}}
+
+
+def inventory_doc(rels: list[str]) -> dict[str, Any]:
+    bundles = [{"file": rel, "trust_label": "maintainer-run", "bundle_sha256": sha(rel.encode())} for rel in rels]
+    return {"schema_version": "2.4", "bundles": bundles, "cohorts": {}, "summary": {"total_bundles": len(bundles)}}
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "-C",
+            str(repo),
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
+
+
+def write(repo: Path, rel: str, data: bytes) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def commit_all(repo: Path, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+class World:
+    def __init__(self, tmp_path: Path) -> None:
+        self.repo = tmp_path / "repo"
+        self.artifacts = tmp_path / "artifacts"
+        self.report = tmp_path / "report.json"
+        self.ledger_module = verifier.load_ledger_module()
+
+    def advance_pub(self) -> str:
+        tip = git(self.repo, "commit-tree", "-p", "pub", "-m", "advance", "pub^{tree}")
+        git(self.repo, "branch", "-f", "pub", tip)
+        return tip
+
+    def docs(self, rels: list[str], main_commit: str) -> dict[str, Any]:
+        seed = self.ledger_module.build_seed("pub", repo_root=self.repo, main_ref=main_commit)
+        seed["main_source"] = verifier.LEDGER_MAIN_SOURCE
+        return {"inventory": inventory_doc(rels), "compliance": compliance_doc(rels), "ledger": seed}
+
+    def write_docs(self, docs: dict[str, Any]) -> None:
+        for key, path in DERIVED.items():
+            write(self.repo, path, (json.dumps(docs[key], indent=2) + "\n").encode())
+
+    def build(
+        self,
+        *,
+        docs_tweak: Callable[[dict[str, Any]], None] | None = None,
+        files_tweak: Callable[[dict[str, bytes]], None] | None = None,
+        extra_head: dict[str, bytes] | None = None,
+        artifact_tweak: Callable[[Path], None] | None = None,
+        status: str = "eligible",
+        base_after_advance: bool = False,
+    ) -> None:
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        write(self.repo, CELL_PREFIX + LEGACY, primary_bytes("aaaaaaaa"))
+        seed_commit = commit_all(self.repo, "legacy")
+        git(self.repo, "branch", "pub", seed_commit)
+        self.first_pub = seed_commit
+        if base_after_advance:
+            self.advance_pub()
+        self.write_docs(self.docs([CELL_REL + LEGACY], seed_commit))
+        self.base = commit_all(self.repo, "base")
+
+        added = new_files()
+        if files_tweak:
+            files_tweak(added)
+        for name, data in added.items():
+            write(self.repo, CELL_PREFIX + name, data)
+        stage = commit_all(self.repo, "stage")
+        docs = self.docs(
+            sorted([CELL_REL + LEGACY, *(CELL_REL + n for n in added if verifier.file_role(n) == "primary")]), stage
+        )
+        if docs_tweak:
+            docs_tweak(docs)
+        self.write_docs(docs)
+        for rel, data in (extra_head or {}).items():
+            write(self.repo, rel, data)
+        self.head = commit_all(self.repo, "head")
+
+        cell = self.artifacts / BUNDLE_ARTIFACT
+        cell.mkdir(parents=True)
+        state = self.artifacts / STATUS_ARTIFACT
+        state.mkdir()
+        (state / STATUS_FILE).write_text(f"tpch / duckdb / sf1\t{status}\n", encoding="utf-8")
+        if status == verifier.ELIGIBLE:
+            for name, data in added.items():
+                (cell / name).write_bytes(data)
+        self.cell = cell
+        self.state = state
+        if artifact_tweak:
+            artifact_tweak(self.artifacts)
+
+    def run(self, *extra: str) -> tuple[int, dict[str, Any]]:
+        argv = [
+            "--base",
+            self.base,
+            "--head",
+            self.head,
+            "--artifacts",
+            str(self.artifacts),
+            "--report",
+            str(self.report),
+            "--repo",
+            str(self.repo),
+            "--accepted-ref",
+            "pub",
+            *extra,
+        ]
+        code = verifier.main(argv)
+        return code, json.loads(self.report.read_text(encoding="utf-8"))
+
+
+def failing(world: World, fragment: str) -> dict[str, Any]:
+    code, report = world.run()
+    assert code == 1
+    assert report["status"] == "fail"
+    assert any(fragment in error for error in report["errors"]), report["errors"]
+    return report
+
+
+def test_clean_candidate_passes_with_bounded_report(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+    assert report["cells"] == {"tpch / duckdb / sf1": "eligible"}
+    assert report["new_files"] == {CELL_PREFIX + name: sha(data) for name, data in sorted(new_files().items())}
+    assert set(report["derived"]) == set(DERIVED.values())
+    assert all(set(entry) == {"base_sha256", "head_sha256"} for entry in report["derived"].values())
+    assert report["compliance"]["results_reranked"] == 1
+    assert len(report["compliance"]["results_reranked_sha256"]) == 64
+    assert report["ledger"]["source_advanced"] is False
+    assert len(json.dumps(report)) < 4000
+
+
+def test_non_eligible_cell_is_reported_not_failed(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    skipped = world.artifacts / "seed-status--ssb--duckdb--sf0.1"
+    skipped.mkdir()
+    (skipped / "ssb--duckdb--sf0.1.txt").write_text("ssb / duckdb / sf0.1\tjob_failed\n", encoding="utf-8")
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+    assert report["cells"]["ssb / duckdb / sf0.1"] == "job_failed"
+
+
+def test_ineligible_status_with_files_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: (world.state / STATUS_FILE).write_text("tpch / duckdb / sf1\tjob_failed\n"))
+    failing(world, "files were uploaded")
+
+
+def test_artifact_bytes_must_match_head_blob(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: (world.cell / NEW).write_bytes(primary_bytes("bbbbbbbb") + b" "))
+    failing(world, "head bytes differ")
+
+
+def test_symlink_in_artifacts_is_refused(tmp_path: Path) -> None:
+    def tweak(root: Path) -> None:
+        (world.cell / NEW_PLANS).unlink()
+        os.symlink(world.cell / NEW, world.cell / NEW_PLANS)
+
+    world = World(tmp_path)
+    world.build(artifact_tweak=tweak)
+    failing(world, "not a regular file")
+
+
+def test_companion_run_id_must_match_primary(tmp_path: Path) -> None:
+    def tweak(files: dict[str, bytes]) -> None:
+        files[NEW_PLANS] = canon({"run_id": "cccccccc"})
+
+    world = World(tmp_path)
+    world.build(files_tweak=tweak)
+    failing(world, "run_id does not match primary")
+
+
+def test_primary_run_id_must_match_file_name(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.update({NEW: primary_bytes("dddddddd")}))
+    failing(world, "does not match the file name run ID")
+
+
+@pytest.mark.parametrize("suffix", [".manifest.json", ".applied.json", ".override.json"])
+def test_manifest_and_override_files_are_refused(tmp_path: Path, suffix: str) -> None:
+    name = NEW[: -len(".json")] + suffix
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.update({name: canon({"bundle_file": NEW})}))
+    failing(world, "not an allowed primary or companion")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"README.md": b"x\n"},
+        {verifier.BUNDLES_PREFIX + "tpch/duckdb/sf10/tpch_sf10_duckdb_sql_20260201_000000_eeeeeeee.json": b"{}\n"},
+        {CELL_PREFIX + "tpch_sf1_duckdb_sql_20260301_000000_ffffffff.json": b"{}\n"},
+        {CELL_PREFIX + LEGACY: b"{}\n"},
+    ],
+    ids=["unrelated", "other-cell", "unlisted-in-cell", "modified-legacy"],
+)
+def test_head_changes_outside_trusted_artifacts_are_refused(tmp_path: Path, extra: dict[str, bytes]) -> None:
+    world = World(tmp_path)
+    world.build(extra_head=extra)
+    failing(world, "disallowed change")
+
+
+def test_executable_mode_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    git(world.repo, "update-index", "--chmod=+x", CELL_PREFIX + NEW)
+    git(world.repo, "commit", "-q", "-m", "mode")
+    world.head = git(world.repo, "rev-parse", "HEAD")
+    failing(world, "disallowed change")
+
+
+def test_vacuous_run_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: [(world.cell / name).unlink() for name in new_files()])
+    failing(world, "vacuous")
+
+
+def test_bundle_without_status_is_refused(tmp_path: Path) -> None:
+    import shutil
+
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: shutil.rmtree(root / STATUS_ARTIFACT))
+    failing(world, "has no status artifact")
+
+
+def test_status_cell_label_must_match_artifact(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: (world.state / STATUS_FILE).write_text("tpch / duckdb / sf10\teligible\n"))
+    failing(world, "status file names cell")
+
+
+def test_stray_artifact_root_entry_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(artifact_tweak=lambda root: (root / "other-artifact").mkdir())
+    failing(world, "unexpected artifacts root entry")
+
+
+def test_pinned_accepted_source_must_match(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    code, report = world.run("--expect-accepted-source", "0" * 40)
+    assert code == 1
+    assert any("expected" in error for error in report["errors"])
+
+
+def test_existing_inventory_entry_change_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(docs_tweak=lambda docs: docs["inventory"]["bundles"][0].update(trust_label="vendor"))
+    failing(world, "removed or changed")
+
+
+def test_compliance_change_beyond_rank_and_total_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["rule"].update({"class": "power_only"})
+    )
+    failing(world, "changes more than rank and total")
+
+
+@pytest.mark.parametrize("field", ["exclusion_reason", "score"])
+def test_ranking_withdrawal_or_score_change_is_refused(tmp_path: Path, field: str) -> None:
+    value = "withdrawn" if field == "exclusion_reason" else 2.0
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["own"].update(
+            {field: value}
+        )
+    )
+    failing(world, "changes more than rank and total")
+
+
+def test_losing_a_rank_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["own"].update(
+            rank=None
+        )
+    )
+    failing(world, "gains or loses a rank")
+
+
+def test_compliance_result_removal_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(docs_tweak=lambda docs: docs["compliance"]["results"].pop(CELL_REL + LEGACY))
+    failing(world, "withdraws")
+
+
+def test_compliance_added_results_must_be_new_primaries(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(docs_tweak=lambda docs: docs["compliance"]["results"].pop(CELL_REL + NEW))
+    failing(world, "added results differ")
+
+
+def test_accepted_ref_may_advance_after_seed_generation(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    world.advance_pub()
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+
+
+def test_head_ledger_may_claim_a_newer_reachable_source(tmp_path: Path) -> None:
+    def tweak(docs: dict[str, Any]) -> None:
+        world.advance_pub()
+        docs["ledger"] = world.docs([CELL_REL + LEGACY, CELL_REL + NEW], git(world.repo, "rev-parse", "HEAD"))["ledger"]
+
+    world = World(tmp_path)
+    world.build(docs_tweak=tweak)
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+    assert report["ledger"]["source_advanced"] is True
+
+
+def test_head_ledger_source_older_than_base_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(base_after_advance=True, docs_tweak=lambda docs: docs["ledger"].update(source=world.first_pub))
+    failing(world, "older than base source")
+
+
+def test_head_ledger_source_unreachable_from_accepted_ref_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    stray = git(world.repo, "commit-tree", "-p", "pub", "-m", "stray", "pub^{tree}")
+    ledger = json.loads(git(world.repo, "show", f"{world.head}:{verifier.LEDGER_PATH}"))
+    ledger["source"] = stray
+    write(world.repo, verifier.LEDGER_PATH, (json.dumps(ledger, indent=2) + "\n").encode())
+    world.head = commit_all(world.repo, "unreachable")
+    failing(world, "not reachable from pub")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda ledger: ledger.update(count=99),
+        lambda ledger: ledger["digests"].update({CELL_PREFIX + LEGACY: "0" * 64}),
+        lambda ledger: ledger.update(main_source="2" * 40),
+        lambda ledger: ledger.update(extra=[]),
+        lambda ledger: ledger.update(generated_at="not a time"),
+    ],
+    ids=["count", "digest", "main-source", "extra-field", "timestamp"],
+)
+def test_ledger_must_equal_full_regeneration(tmp_path: Path, change: Callable[[dict[str, Any]], Any]) -> None:
+    world = World(tmp_path)
+    world.build(docs_tweak=lambda docs: change(docs["ledger"]))
+    code, report = world.run()
+    assert code == 1
+    assert any("regenerated candidate ledger" in e or "ISO timestamp" in e for e in report["errors"])
