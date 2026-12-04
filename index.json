@@ -26677,10 +26677,10 @@
     },
     "ci-fast-baseline-jobs-gate-at-ci-paths": {
       "claim": {
-        "expires_at": "2026-12-04T08:14:50Z",
-        "generation": "c4b8642bf51a4005a01a92aba77b4399",
+        "expires_at": "2026-12-05T16:53:25Z",
+        "generation": "737fb7364a30483bb1d03f4eb1f056e3",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:10641b36757c93180be6be46"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
       },
       "needs": [],
       "priority": "high",
