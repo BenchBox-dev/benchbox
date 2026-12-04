@@ -37157,6 +37157,13 @@
       "status": "done",
       "title": "Test whether a scheduled baseline refresh merges without re-authoring its commit"
     },
+    "fast-baseline-refresh-starved-of-qualifying-source-runs-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Baseline refresh cannot run when too few recent PR runs qualify as sources"
+    },
     "fast-baseline-refresh-token-scope-20261126": {
       "claim": null,
       "needs": [
