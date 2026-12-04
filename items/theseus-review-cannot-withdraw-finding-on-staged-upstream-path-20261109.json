@@ -4,7 +4,7 @@
     "Resolving the finding needs no fresh PR.",
     "A test reproduces the demotion on the staged path and passes after the fix."
   ],
-  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.",
+  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.\n\nDependency: theseus-promotion-pr-review-scope-decision-20261202 removes the source of new staged-path findings. That is not proof that an already-open finding in a legacy review can be resolved. Before closing, exercise a pre-change record with an open upstream finding through the new path and show a valid resolution without opening a new PR. Do not retain upstream staging just to create new findings.",
   "description": "In a promotion review the upstream source is staged under `.review-promotion/new/`. A prior finding on that code can only be cleared by a withdrawal or fixed disposition that cites an examined head-commit file and line. On the v0.2.6 promotion the reviewer wrote that the finding was fixed, citing a bare `protocol.py:959-961`; Theseus demoted the withdrawal to not_fixed (evidence.py UNVERIFIED_WITHDRAWAL), the finding had no thread to dispute, and adjudication needs an escalated finding. The verdict stayed SHIP WITH FIXES with the finding open. The only exit was to close the PR and open a fresh one with the same commit, which the owner approved for that case. The next promotion whose review raises a finding on upstream code will hit the same dead end.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4047",
@@ -21,6 +21,14 @@
       "op": "create",
       "op_id": "fc32db96ee2d468ca5615a724aa4183b",
       "session_id": "02c14526fd7648f49c893339d8cfcf9e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T01:25:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5825dafa79534d77ac3c0113c134bbcf",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
 }
