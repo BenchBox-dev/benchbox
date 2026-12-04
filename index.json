@@ -35255,10 +35255,15 @@
       "title": "test_dsqgen_query_outliving_the_old_limit_is_not_stopped fails when it is the first dsqgen use in its worker"
     },
     "duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T13:20:47Z",
+        "generation": "ff0e4c21b42a4814abb8c589c86200b2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Resolve DuckDB 2.0.1 DOUBLE rounding parity on TPC-DS Q78 before re-attempting upgrade (reverted via #4648)"
     },
     "duckdb-2-behaviour-changes-audit-20261112": {
