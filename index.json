@@ -55505,6 +55505,13 @@
       "status": "open",
       "title": "SSB runs report validation not_validated, so seed-corpus SSB cells stop publishing"
     },
+    "ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "SSB runs record no row-count validation and no data-generation hash, even with generate,load,power"
+    },
     "ssb-sql-query-row-count-validation-20261017": {
       "claim": null,
       "needs": [],

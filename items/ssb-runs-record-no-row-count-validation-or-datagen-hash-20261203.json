@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Why SSB records no row_count_validation is named, with evidence.",
+    "Why SSB data_generation_hash is None is named, with evidence.",
+    "A fresh SSB SF 0.01 run records PASSED row counts or an explicit reason, and a regression test covers it."
+  ],
+  "description": "## Problem\nOn 2026-12-02, DuckDB SSB at SF 0.01 (seed 42, fresh output directory) recorded no `row_count_validation` on any query and `data_generation_hash` None, both with the CLI default `--phases power` and with `--phases generate,load,power`. TPC-H and TPC-DS on the same build recorded PASSED row counts and a hash with generate,load,power. Evidence: /tmp/dsrc_batch.log from the data-stamp root-cause work on fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202. Not investigated further.\n\n## Expected outcome\nAn SSB run on data that matches a shared reference checks row counts against it and records data-generation provenance, or the result states why SSB has no reference (for example no reference file for that scale), so a missing check is never silent.\n\n## Decision gate\n1. Find whether SSB has reference row counts at SF 0.01 (benchbox/core/expected_results/reference_row_counts/) and whether the runner reaches the row-count check for SSB at all.\n2. Find why `data_generation_hash` is None for SSB when TPC-H records one (manifest stamp, `compute_base_constants_hash(\"ssb\")`, or the attach gate).\n3. If SSB deliberately has no reference, record that and make the result say so instead of omitting the field; ask the owner before adding new reference files.\n\n## Verification rubric\n- A fresh DuckDB SSB SF 0.01 run (through make heavy-run) records either PASSED row counts or an explicit, truthful reason per query.\n- `data_generation_hash` is set on a fresh generate,load,power SSB run, or the reason it cannot be is recorded.\n- A regression test covers the corrected path.\n\n## Guardrails\nWork in a linked worktree; check open PRs for overlap (SSB native datagen #4615 touches SSB generation). No reference-file edits to match a run. Heavy runs only through make heavy-run.",
+  "links": [
+    "benchbox/core/runner/runner.py",
+    "benchbox/core/expected_results/row_count_references.py",
+    "#4615",
+    "#4644"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2",
+      "at": "2026-12-04T01:15:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "83fec787ad77abff95e10c6e801e1efc",
+      "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    }
+  ]
+}
