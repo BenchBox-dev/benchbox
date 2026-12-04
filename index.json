@@ -32171,7 +32171,7 @@
     "datagen-lib-review-gate-and-publishing-setup": {
       "claim": null,
       "needs": [],
-      "priority": "critical",
+      "priority": "high",
       "status": "open",
       "title": "Activate the review gate and merge ruleset on benchbox-datagen"
     },
