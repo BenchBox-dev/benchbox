@@ -1013,13 +1013,6 @@ VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
 VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
-VERIFY_RULE_MODES = {
-    "net_budget": "block",
-    "bucket": "report",
-    "marker_credit": "report",
-    "shared_growth": "report",
-    "tight_ratio": "report",
-}
 
 
 def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
@@ -1117,9 +1110,6 @@ def added_test_report(
     slowest = sorted(added, key=lambda nodeid: (-added_seconds[nodeid], nodeid))[:VERIFY_SLOWEST_ADDED_LIMIT]
     bucket_would_block = bool(over_bucket)
     budget_would_block = net > net_budget_seconds
-    report_only_hit = (bucket_would_block and VERIFY_RULE_MODES["bucket"] != "block") or (
-        budget_would_block and VERIFY_RULE_MODES["net_budget"] != "block"
-    )
     return {
         "added_test_count": len(added),
         "uncollected_measured_count": len(uncollected),
@@ -1141,8 +1131,8 @@ def added_test_report(
         "bucket_would_block": bucket_would_block,
         "net_budget_seconds": net_budget_seconds,
         "net_budget_would_block": budget_would_block,
-        "net_budget_rule_fired": budget_would_block and VERIFY_RULE_MODES["net_budget"] == "block",
-        "report_only_would_block": report_only_hit,
+        "net_budget_rule_fired": budget_would_block,
+        "report_only_would_block": bucket_would_block,
     }
 
 
@@ -1296,13 +1286,9 @@ def verify_durations(
         and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
         and control_delta > VERIFY_TIGHT_DELTA_SECONDS
     )
-    added_divisor = median_ratio if median_ratio is not None and median_ratio > 0 else 1.0
-    added_samples = (
-        pr_tests if added_divisor == 1.0 else {nodeid: value / added_divisor for nodeid, value in pr_tests.items()}
-    )
     added_report = added_test_report(
         baseline_tests,
-        added_samples,
+        pr_tests,
         base_ids,
         head_ids,
         block_seconds=bucket_block_seconds,
@@ -1327,8 +1313,6 @@ def verify_durations(
         "verdict": "would-block"
         if slower or ceiling_blocks or added_report["net_budget_rule_fired"]
         else ("pass" if ratio is not None else "neutral"),
-        "added_sample_divisor": added_divisor,
-        "rule_modes": dict(VERIFY_RULE_MODES),
         **(
             {}
             if ratio is not None
@@ -1559,7 +1543,7 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         "the ceiling never blocks a pull request whose net, including moved-test growth, is zero or negative."
     )
     lines.append(
-        f"The net budget ({rule_label('net_budget')}) {verb.lower()} when net added fast time exceeds "
+        f"The net budget (blocking) {verb.lower()} when net added fast time exceeds "
         f"{float(report['net_budget_seconds']):.1f} s"
         + (
             " (the fast tier is over its ceiling, so the budget is zero)."
@@ -1626,10 +1610,6 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
     return lines
 
 
-def rule_label(rule: str) -> str:
-    return "blocking" if VERIFY_RULE_MODES[rule] == "block" else "report only"
-
-
 def added_markdown(report: dict[str, object]) -> list[str]:
     def seconds(value: object) -> str:
         return f"{float(value):.2f} s"
@@ -1652,7 +1632,7 @@ def added_markdown(report: dict[str, object]) -> list[str]:
         f"| Per-test bucket (report only) | {report['bucket_would_block_count']} over "
         f"{seconds(report['bucket_block_seconds'])}, {report['bucket_warn_count']} over "
         f"{seconds(report['bucket_warn_seconds'])} (warn) |",
-        f"| Net budget ({rule_label('net_budget')}) | {seconds(report['net_budget_seconds'])}: "
+        f"| Net budget (blocking) | {seconds(report['net_budget_seconds'])}: "
         f"{'over budget' if report['net_budget_would_block'] else 'within budget'} |",
     ]
     slowest = report["slowest_added"]

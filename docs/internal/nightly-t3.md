@@ -131,16 +131,13 @@ removed tests, plus the growth of paired moved tests over their old baseline
 time, over 5.0 s fails the job. When the committed baseline manifest carries
 `ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
 `ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
-write `ceiling_state` yet, so the 0 s budget takes effect only once it does. Added, moved and
-measured-but-uncollected samples are divided by the run's median per-test ratio
-over shared tests (when above 0), the same divisor the tier total uses, so a
-slow runner does not inflate the net; removed tests stay at their baseline p50.
+write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
 The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
 warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
 are report-only and never change the job outcome. The marker-credit flag fires
 only when refusing credit for removed tests that stay collected under deselected
-markers is what pushes the net over the budget. `VERIFY_RULE_MODES` holds the
-mode of each rule and the step summary labels each one blocking or report only.
+markers is what pushes the net over the budget. The step summary labels the net budget
+blocking and the other rules report only.
 The step summary shows the added, removed and moved counts, the slowest added
 tests and the net.
 

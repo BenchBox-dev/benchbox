@@ -1524,7 +1524,6 @@ def test_a_single_3_48_second_test_with_a_net_under_budget_passes() -> None:
 
 
 def test_the_bucket_never_blocks_however_slow_the_added_test() -> None:
-    assert baseline.VERIFY_RULE_MODES["bucket"] == "report"
     base = ids(10, 1.0)
     removed = {f"tests/gone.py::test_{index}": 20.0 for index in range(2)}
     pr = {**base, "tests/new.py::test_big": 30.0}
@@ -1534,27 +1533,6 @@ def test_the_bucket_never_blocks_however_slow_the_added_test() -> None:
     assert report["bucket_would_block"] is True
     assert report["net_added_seconds"] < 0
     assert report["verdict"] == "pass"
-
-
-def test_added_samples_are_normalized_by_the_median_per_test_ratio() -> None:
-    base = ids(100, 1.0)
-    added = {f"tests/new.py::test_{index}": 0.3 for index in range(10)}
-    plain = check(base, {**base, **added})
-    slowed = check(base, {**dict.fromkeys(base, 1.3), **dict.fromkeys(added, 0.39)})
-
-    assert slowed["median_test_ratio"] == pytest.approx(1.3)
-    assert plain["net_added_seconds"] == pytest.approx(3.0)
-    assert slowed["net_added_seconds"] == pytest.approx(3.0)
-    assert slowed["added_seconds"] == pytest.approx(3.0)
-
-
-def test_removed_tests_stay_at_their_baseline_time_under_a_slow_run() -> None:
-    base = {**ids(100, 1.0), "tests/gone.py::test_old": 2.0}
-    pr = dict.fromkeys(ids(100, 1.0), 1.3)
-
-    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
-
-    assert report["net_added_seconds"] == pytest.approx(-2.0)
 
 
 def test_the_marker_flag_does_not_echo_a_net_budget_hit() -> None:
