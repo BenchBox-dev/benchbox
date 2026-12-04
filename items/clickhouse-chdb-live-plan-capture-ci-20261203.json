@@ -4,7 +4,7 @@
     "A workflow unit test pins the CHDB_LIVE=1 invocation, -n 0 flag, and no-passing-tests guard.",
     "CI run logs show all TestLiveChdbQueryPlanCapture cases (including scan_filter) executing and passing on locked chDB."
   ],
-  "context": "Identified during PR #4518 review (2026-12-03). PR #4518 wired TestLiveClickHouseQueryPlanCapture (server mode) into .github/workflows/docker-integration.yml, but TestLiveChdbQueryPlanCapture (in-process chDB 4.5.0 / ClickHouse 26.11) remains gated behind CHDB_LIVE=1 which no workflow sets. Wiring it on Linux avoids macOS chDB dlopen constraints and requires no Docker daemon.",
+  "context": "Identified during PR #4518 review (2026-12-03). PR #4518 wired TestLiveClickHouseQueryPlanCapture (server mode) into .github/workflows/docker-integration.yml, but TestLiveChdbQueryPlanCapture (in-process chDB 4.5.0 / ClickHouse 26.11) remains gated behind CHDB_LIVE=1 which no workflow sets. Wiring it on Linux avoids macOS chDB dlopen constraints and requires no Docker daemon.\n\n2026-12-04: #4518 is being landed as sponsored PR #4640 (open). #4640 wires only the server-mode TestLiveClickHouseQueryPlanCapture into docker-integration.yml (run 47169267288 passed 8 of 8); CHDB_LIVE is still set by no workflow, so this item is unchanged and independent of #4640's merge.",
   "description": "## Problem\n`tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture` exercises real in-process `chDB` (`clickhouse-local`, currently chDB 4.5.0 / ClickHouse 26.11) query plan capture and filter-node preservation, sharing `ClickHouseAdapter.get_query_plan`. However, the test class is gated behind `CHDB_LIVE=1`, and no workflow under `.github/workflows/` sets `CHDB_LIVE`, leaving local-mode ClickHouse plan capture untested in CI even though it needs no Docker container.\n\n## Expected outcome\nWire `TestLiveChdbQueryPlanCapture` with `CHDB_LIVE=1` and `-n 0` (to avoid xdist races on shared `benchbox_plan_orders`/`benchbox_plan_customers` tables) into an existing Linux CI job where `chdb` is installed, with a `no passing tests` guard and a unit test pinning the workflow step.\n\n## Decision gate\n- Choose the narrowest existing Linux CI job that already installs the `clickhouse` extra (or `chdb`), preferring a PR-triggered path-filtered job (`benchbox/platforms/clickhouse/**`, `benchbox/core/query_plans/parsers/clickhouse.py`, `uv.lock`) over adding a brand-new job if runtime is < 15 seconds.\n- If `chdb` exhibits the known `chdb-embedded-server-recursive-mutex-flake` in CI, diagnose or scope the job cleanly rather than adding blind retries or `xfail`.\n\n## Verification rubric\n- Workflow unit test asserts `CHDB_LIVE: \"1\"`, `TestLiveChdbQueryPlanCapture`, `-n 0`, and the `no passing tests` guard are present in the selected workflow.\n- Hosted Linux CI run on the PR executes `TestLiveChdbQueryPlanCapture` and reports all cases passing (including `scan_filter`, `join`, `aggregate`, `union`).\n- `uv run -- python -m pytest -m fast -q`, `ruff check`, `ruff format --check`, and `make comment-policy-check` pass.\n\n## Guardrails\n- NEVER run `TestLiveChdbQueryPlanCapture` with xdist parallelism (`-n auto`) while `_live_plan_shapes.py` shares fixed table names (`benchbox_plan_orders`, `benchbox_plan_customers`).\n- Keep `CHDB_LIVE` scoped to Linux CI jobs (do not break macOS runners affected by chDB `dlopen` issues).\n- Do not create a redundant standalone CI gate if an existing Linux workflow step fits cleanly.\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.",
   "links": [
     "tests/integration/test_plan_capture_synthetic_parsers_live.py",
@@ -20,6 +20,14 @@
       "op": "create",
       "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b508",
       "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:58:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6ff100b589712a4e795308bb82b5cb5c",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
 }
