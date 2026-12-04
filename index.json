@@ -49940,18 +49940,13 @@
       "title": "Execution lock: remediation items in progress by one closing session"
     },
     "remediation-pr-body-attribution-and-claim-cleanup-20261204": {
-      "claim": {
-        "expires_at": "2026-12-05T22:37:11Z",
-        "generation": "71e8db4e4ed74968849042528f7ae4d9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [
         "dedup-transactional-lock-and-exact-clones-20261202",
         "corpus-score-dedup-power-refresh-call-20261202"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove agent-attribution footers and false claims from remediation PR bodies"
     },
     "remediation-revised-plan-20261120": {
