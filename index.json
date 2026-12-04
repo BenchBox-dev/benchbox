@@ -27691,6 +27691,13 @@
       "status": "open",
       "title": "Add explicit Q43 workload identity site-first across benchbox-site and Explorer pipeline"
     },
+    "clickbench-q43-explorer-workload-identity-site-first-20261203-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Unify the Q43 revision encodings in query_workload_policy.py when a second query transition is added"
+    },
     "clickbench-q43-upstream-divergence-research-20261204": {
       "claim": null,
       "needs": [],

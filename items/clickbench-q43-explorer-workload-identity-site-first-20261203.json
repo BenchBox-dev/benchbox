@@ -11,7 +11,9 @@
       "from_item": "clickbench-q43-explorer-workload-identity-site-first-20261203",
       "id": 1,
       "reason": "Pre-merge review of #4649 found the module keeps a key string (Q43=limit-10-offset-1000) for trends and a tag (q43-limit-10-offset-1000) for lanes and Explorer. Both are correct today; merging them now would widen #4649.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-04T23:30:53Z",
+      "resolved_item": "clickbench-q43-explorer-workload-identity-site-first-20261203-deferral-1",
       "summary": "Unify the two Q43 revision encodings in query_workload_policy.py when a second query transition is added"
     }
   ],
@@ -54,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "56ef0039c7f3a3ab0cacccf0c0f1f440",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T23:30:54Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "f9875ee9aaadfcd15ccc1d95c645438e",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
