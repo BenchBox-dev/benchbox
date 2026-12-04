@@ -29477,7 +29477,10 @@
     },
     "complexity-report-advisory-length-and-arity-20261202": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fast-tier-interim-ceiling-raise-20261204",
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Enforce hard delta caps on Python function body length and arity"
