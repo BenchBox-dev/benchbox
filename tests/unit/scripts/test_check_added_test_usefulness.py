@@ -130,7 +130,7 @@ def test_main_exits_one_naming_the_violation(repo: Path, capsys: pytest.CaptureF
 
     captured = capsys.readouterr()
     assert "tests/unit/test_new.py::test_empty: S1" in captured.out
-    assert "1 added test(s)" in captured.err
+    assert "1 added or modified test(s)" in captured.err
 
 
 def test_main_exits_zero_when_nothing_added_is_flagged(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -138,7 +138,7 @@ def test_main_exits_zero_when_nothing_added_is_flagged(repo: Path, capsys: pytes
     _commit(repo, "add")
 
     assert checker.main(["--base-ref", "base", "--root", str(repo)]) == 0
-    assert "No added test" in capsys.readouterr().out
+    assert "No added or modified test" in capsys.readouterr().out
 
 
 def test_test_added_to_an_imported_mixin_is_flagged(repo: Path) -> None:
@@ -231,3 +231,113 @@ def test_helper_module_ignores_module_level_functions_and_flags_added_class_test
     _commit(repo, "helpers")
 
     assert _flagged(repo) == ["tests/helpers.py::Mixin::test_bad:S1"]
+
+
+def test_modified_test_removing_last_assertion_is_flagged(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/test_old.py",
+        EMPTY_TEST.format(name="legacy") + "\n\n" + EMPTY_TEST.format(name="ok"),
+    )
+    _commit(repo, "remove assertion from existing test")
+
+    assert _flagged(repo) == ["tests/unit/test_old.py::test_ok:S1"]
+
+
+def test_modified_test_introducing_tautology_is_flagged(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/test_old.py",
+        EMPTY_TEST.format(name="legacy") + "\n\ndef test_ok():\n    assert True\n",
+    )
+    _commit(repo, "replace assertion with tautology")
+
+    assert _flagged(repo) == ["tests/unit/test_old.py::test_ok:S2"]
+
+
+def test_legacy_s1_changed_to_tautology_is_flagged_as_s2(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/test_old.py",
+        "def test_legacy():\n    assert True\n\n" + ASSERTING_TEST.format(name="ok"),
+    )
+    _commit(repo, "mask legacy s1 with tautology")
+
+    assert _flagged(repo) == ["tests/unit/test_old.py::test_legacy:S2"]
+
+
+def test_unchanged_violation_in_edited_test_is_grandfathered(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/test_old.py",
+        "def test_legacy():\n    value = 1\n    _ = value\n\n" + ASSERTING_TEST.format(name="ok"),
+    )
+    _commit(repo, "edit legacy s1 body without introducing new rule")
+
+    assert _flagged(repo) == []
+
+
+def test_unchanged_legacy_tautology_in_edited_test_is_grandfathered(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/test_taut.py",
+        "def test_legacy_taut():\n    assert True\n\n" + ASSERTING_TEST.format(name="ok"),
+    )
+    _commit(repo, "add legacy tautology")
+    _git(repo, "branch", "-f", "base")
+    _write(
+        repo,
+        "tests/unit/test_taut.py",
+        "def test_legacy_taut():\n    x = 1\n    assert True\n\n" + ASSERTING_TEST.format(name="ok"),
+    )
+    _commit(repo, "edit legacy tautology")
+
+    assert _flagged(repo) == []
+
+
+def test_modified_test_moving_assertion_into_imported_helper_passes(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/unit/shared_helpers.py",
+        "def run_case(value):\n    assert value == 2\n",
+    )
+    _write(
+        repo,
+        "tests/unit/test_old.py",
+        "from tests.unit.shared_helpers import run_case\n\n"
+        + EMPTY_TEST.format(name="legacy")
+        + "\n\ndef test_ok():\n    run_case(1 + 1)\n",
+    )
+    _commit(repo, "delegate assertion to imported helper")
+
+    assert _flagged(repo) == []
+
+
+def test_renamed_file_stripping_assertion_from_existing_test_is_flagged(repo: Path) -> None:
+    _git(repo, "mv", "tests/unit/test_old.py", "tests/unit/test_renamed.py")
+    _write(
+        repo,
+        "tests/unit/test_renamed.py",
+        EMPTY_TEST.format(name="legacy") + "\n\n" + EMPTY_TEST.format(name="ok"),
+    )
+    _commit(repo, "rename and drop assertion")
+
+    assert _flagged(repo) == ["tests/unit/test_renamed.py::test_ok:S1"]
+
+
+def test_modified_mixin_method_removing_assertion_is_flagged(repo: Path) -> None:
+    _write(
+        repo,
+        "tests/mixins.py",
+        "class SharedMixin:\n    def test_existing(self):\n        assert 1 + 1 == 2\n",
+    )
+    _commit(repo, "mixin base")
+    _git(repo, "branch", "-f", "base")
+    _write(
+        repo,
+        "tests/mixins.py",
+        "class SharedMixin:\n    def test_existing(self):\n        pass\n",
+    )
+    _commit(repo, "drop assertion in mixin")
+
+    assert _flagged(repo) == ["tests/mixins.py::SharedMixin::test_existing:S1"]
