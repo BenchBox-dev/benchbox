@@ -37359,15 +37359,10 @@
       "title": "Reset the fast-tier ceiling by the agreed rule after reallocation, with auditable sources"
     },
     "fast-tier-interim-ceiling-raise-20261204": {
-      "claim": {
-        "expires_at": "2026-12-05T16:00:53Z",
-        "generation": "70b086e0c2ec43f79eb591d5fefeb00b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Raise the fast-tier ceiling to 1,513 s as an owner-approved interim, pending the schema-2 reset"
     },
     "fast-tier-move-slow-tests-to-medium": {
