@@ -9,8 +9,9 @@ is the publication calendar.
 Monthly, on the 1st at 07:00 UTC, via `.github/workflows/seed-corpus.yml`
 (`schedule` plus the existing `workflow_dispatch`). Each run opens a PR
 against `develop`. Merging that PR triggers
-`sync-results-data-to-published.yml`, which opens a draft mirror onto
-`published-results` for a maintainer to accept.
+`sync-results-data-to-published.yml`, which opens a mirror PR onto
+`published-results` and merges it once `corpus-mirror/validate-bundles`
+passes and the proposal is fresh.
 
 Do not add a second nightly UAT gate for this. Generation already lives in
 `seed-corpus.yml`; the schedule is what was missing.
@@ -27,7 +28,6 @@ Cloud warehouses are not on this calendar.
 | TPC-H | 0.01, 0.1 | DuckDB, DataFusion, Polars-DF; Trino at 0.01 | Power phase only |
 | TPC-H | 1.0 | DuckDB, ClickHouse Local, CedarDB | Full specification: power, 2-stream throughput, RF1/RF2 |
 | TPC-DS | 1 | DuckDB, ClickHouse Local, CedarDB | Full specification: load, power, 4-stream throughput, maintenance |
-| TPC-DI | 0.01, 0.1, 1.0 | DuckDB, DataFusion, ClickHouse Local | Power phase only |
 | SSB | 0.01, 0.1 | DuckDB, DataFusion, Polars-DF; Trino at 0.01 | Power phase only |
 
 The power-only TPC-H SF 1 and TPC-DS SF 1 cohorts published before
@@ -49,9 +49,9 @@ gh workflow run seed-corpus.yml
 
 To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the benchmark name.
 
-After the develop PR merges, confirm the mirror draft against
-`published-results` and merge it. `corpus-drift-check.yml` remains the
-loud canary if a push-triggered mirror is dropped.
+After the develop PR merges, confirm that the mirror workflow merged its PR
+onto `published-results`. `corpus-drift-check.yml` remains the loud canary if
+a push-triggered mirror is dropped.
 
 The mirror workflow captures the accepted `published-results` commit before it
 builds its union overlay and compares that ref again before pushing the draft
@@ -59,6 +59,12 @@ branch. If the accepted branch moved during the run, the workflow reports both
 SHAs, opens no stale mirror PR, and must be rerun after the accepted
 publication settles. This is a freshness/reconciliation check; it does not
 change the immutable snapshot used to reproduce an existing ledger seed.
+
+For scheduled seed intake, `Seed intake handoff` requests review only after
+`Verify seed intake` has finished successfully. It looks up the exact-head
+receipt on that run and rechecks the open PR's head and base before dispatch.
+A missing receipt, closed PR, or changed head or base leaves the ordinary
+review path in place. A manual producer run does not qualify as scheduled intake.
 
 ## Freshness ownership
 

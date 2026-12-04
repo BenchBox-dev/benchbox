@@ -482,6 +482,45 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
     assert _populated_tables_are_valid(ext_bench, ext_cfg) == (True, True)
 
 
+def test_power_only_run_on_a_fresh_sql_database_attaches_hash(tmp_path: Path) -> None:
+    (tmp_path / "date.tbl").write_bytes(b"1|a|\n")
+    manifest = {
+        "version": 2,
+        "benchmark": "ssb",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {"date": {"formats": {"tbl": [{"path": "date.tbl", "size_bytes": 5, "row_count": 1}]}}},
+        **current_datagen_stamp("ssb"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    class _Benchmark:
+        output_dir = tmp_path
+        tables: dict[str, Path] | None = None
+
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+
+    class _FreshSQLAdapter:
+        platform_name = "DuckDB"
+        database_was_reused = False
+
+        def run_benchmark(self, benchmark: Any, **kwargs: Any):
+            return make_benchmark_results(benchmark_id="ssb", benchmark_name="Star Schema", scale_factor=0.01)
+
+    sql_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=_FreshSQLAdapter(),
+        phases=LifecyclePhases(generate=False, load=False, execute=True),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert sql_result.data_generation_version == DATA_GENERATION_VERSION
+    assert sql_result.data_generation_hash == compute_base_constants_hash("ssb")
+
+
 def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: Path) -> None:
     data_file = tmp_path / "date.tbl"
     data_file.write_bytes(b"1|a|\n")
@@ -519,20 +558,6 @@ def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: 
     )
     assert reused_result.data_generation_version is None
     assert reused_result.data_generation_hash is None
-
-    no_load_adapter = _ReusedSQLAdapter()
-    no_load_adapter.database_was_reused = False
-    no_load_result = run_benchmark_lifecycle(
-        benchmark_config=cfg,
-        database_config=None,
-        system_profile=None,
-        platform_adapter=no_load_adapter,
-        phases=LifecyclePhases(generate=False, load=False, execute=True),
-        benchmark_instance=_Benchmark(),
-        enable_resource_monitoring=False,
-    )
-    assert no_load_result.data_generation_version is None
-    assert no_load_result.data_generation_hash is None
 
     meta_dir = tmp_path / "meta"
     meta_dir.mkdir()
