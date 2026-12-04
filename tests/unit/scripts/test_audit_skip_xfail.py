@@ -184,6 +184,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         _git(root, *args)
     monkeypatch.chdir(root)
     monkeypatch.delenv("BASE_REF", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     return root
 
 
