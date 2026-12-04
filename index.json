@@ -30871,7 +30871,7 @@
         "crr-d1-observed-engine-contract-and-dataframe"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Add the guard that keeps class, lane and identity logic in one place"
     },
     "crr-b1-identity-and-comparison-version": {
