@@ -57254,7 +57254,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Theseus review convergence (shipped v0.2.5 to v0.2.10; guidance reader and re-measurement open)"
+      "title": "Measure whether the adopted Theseus review changes improve convergence without losing defects"
     },
     "theseus-validated-additions-release-20261202": {
       "claim": null,
