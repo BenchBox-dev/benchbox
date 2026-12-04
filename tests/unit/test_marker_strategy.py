@@ -21,6 +21,40 @@ _TESTS_ROOT = _REPO_ROOT / "tests"
 _FAST_MEDIUM_DECORATOR_RE = re.compile(r"(?m)^\s*@pytest\.mark\.(fast|medium)\b")
 _SPEED_MARKERS = {"fast", "medium", "slow"}
 _E2E_QUICK_INCOMPATIBLE = {"stress", "resource_heavy", "live_integration"}
+_INVENTORIED_PER_TEST_EXCLUSIONS = frozenset(
+    {
+        "tests/integration/test_nyctaxi_duckdb.py::TestNYCTaxiDataGeneration@slow",
+        "tests/integration/test_plan_capture_combined_divergence.py::test_combined_power_then_throughput_same_public_id_different_sql@slow",
+        "tests/integration/test_plan_capture_combined_divergence.py::test_real_combined_power_maintenance_checkpoint_captures_pre_mutation_plan@slow",
+        "tests/integration/test_plan_capture_combined_divergence.py::test_real_tpch_power_capture_attaches_plans@slow",
+        "tests/integration/test_throughput_session_isolation.py::TestPostgreSQLIndependentConnectionIsolatesSessions@slow",
+        "tests/integration/test_throughput_session_isolation.py::TestMySQLWireIndependentConnections::test_doris_streams_are_independent_sessions@slow",
+        "tests/integration/test_throughput_session_isolation.py::TestMySQLWireIndependentConnections::test_singlestore_streams_are_independent_sessions@slow",
+        "tests/integration/test_tpch_skew_duckdb.py::TestTPCHSkewDataGeneration@slow",
+        "tests/integration/test_tpch_skew_duckdb.py::TestTPCHSkewQueryExecution@slow",
+        "tests/integration/test_tsbs_devops_duckdb.py::TestTSBSDevOpsDataGeneration@slow",
+        "tests/test_tpcds_direct.py::test_tpcds_queries@slow",
+        "tests/uat/test_cli_dispatch.py::test_completeness_gate_digest_provenance@slow",
+        "tests/unit/benchmarks/test_write_primitives_generator.py::TestConcurrentGeneration@slow",
+        "tests/unit/benchmarks/test_write_primitives_generator.py::TestFileLocking@slow",
+        "tests/unit/benchmarks/test_write_primitives_generator.py::TestScaleFactorValidation@slow",
+        "tests/unit/benchmarks/test_write_primitives_generator.py::TestSmallDatasetHandling@slow",
+        "tests/unit/cli/test_run_timeout_remote_cleanup.py::test_a_cleanup_that_never_returns_starts_the_hard_stop_at_limit_plus_30_and_exits_within_the_stated_bound@slow",
+        "tests/unit/generators/test_sf1_measurement.py::test_measure_one_runs_a_lightweight_generator_end_to_end@slow",
+        "tests/unit/generators/test_sf1_measurement.py::test_tpchavoc_aliases_tpch_without_regeneration@slow",
+        "tests/unit/monitoring/test_profiler.py::TestEnhancedResourceProfiler::test_collects_cpu_memory@slow",
+        "tests/unit/monitoring/test_profiler.py::TestEnhancedResourceProfiler::test_start_stop_cycle@slow",
+        "tests/unit/monitoring/test_profiler.py::TestEnhancedResourceProfiler::test_updates_monitor@slow",
+        "tests/unit/platforms/dataframe/test_unified_frame.py::TestFrameAggIdiomsPySpark@slow",
+        "tests/unit/platforms/test_prepare_local_load_file.py::test_zstd_decompresses_correctly@slow",
+        "tests/unit/sql_compat/test_vendored_sqlglot_bypass.py::test_prefiltered_repository_scans_match_unfiltered_scans@slow",
+        "tests/unit/test_release_infrastructure.py::TestBetaReleaseSurface::test_ty_clean_on_beta_critical_entrypoints@slow",
+        "tests/unit/test_release_infrastructure.py::TestReleaseInfrastructure::test_package_build_succeeds@slow",
+        "tests/unit/utils/format_converters/test_parquet_converter.py::TestParquetValueSemantics::test_output_bytes_do_not_depend_on_input_chunk_boundaries@slow",
+        "tests/unit/utils/format_converters/test_parquet_converter.py::TestParquetValueSemantics::test_partitioned_output_bytes_do_not_depend_on_input_chunk_boundaries@slow",
+        "tests/unit/utils/test_process_group_term_ignoring_children.py::test_the_hard_stop_starts_at_limit_plus_grace_and_exits_in_bound_with_a_term_ignoring_child@slow",
+    }
+)
 _PERSISTENT_DATABASE_FIXTURES = {
     "basic_test_db",
     "tpch_test_db",
@@ -255,3 +289,49 @@ def test_starrocks_resource_heavy_smoke_stays_in_integration_smoke_lane():
 
     assert path.exists()
     assert "platform_smoke" in _top_level_marker_names(path)
+
+
+_EXCLUSION_MARKERS = {"slow", "resource_heavy"}
+
+
+def _exclusion_markers_in(rel: str, text: str) -> set[str]:
+    found: set[str] = set()
+
+    def walk(nodes: list[ast.stmt], prefix: tuple[str, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                qualified = (*prefix, node.name)
+                markers = _decorator_marker_names(node)
+                if isinstance(node, ast.ClassDef):
+                    markers |= _pytestmark_assignment_names(node.body)
+                for marker in sorted(markers & _EXCLUSION_MARKERS):
+                    found.add(f"{rel}::{'::'.join(qualified)}@{marker}")
+                walk(node.body, qualified)
+
+    walk(ast.parse(text).body, ())
+    return found
+
+
+def _per_test_exclusion_decorators() -> set[str]:
+    found: set[str] = set()
+    for path, data in _get_module_cache().items():
+        if data.top_level_markers & {"fast", "medium"}:
+            found |= _exclusion_markers_in(path.relative_to(_REPO_ROOT).as_posix(), data.text)
+    return found
+
+
+def test_class_body_pytestmark_slow_and_resource_heavy_are_caught():
+    text = (
+        "import pytest\n"
+        "class TestA:\n    pytestmark = pytest.mark.slow\n"
+        "class TestB:\n    pytestmark = [pytest.mark.unit, pytest.mark.resource_heavy]\n"
+        "class TestC:\n    pytestmark = pytest.mark.unit\n"
+    )
+
+    assert _exclusion_markers_in("m.py", text) == {"m.py::TestA@slow", "m.py::TestB@resource_heavy"}
+
+
+def test_no_new_per_test_slow_or_resource_heavy_decorators_in_fast_or_medium_modules():
+    found = _per_test_exclusion_decorators()
+
+    assert sorted(found - _INVENTORIED_PER_TEST_EXCLUSIONS) == []

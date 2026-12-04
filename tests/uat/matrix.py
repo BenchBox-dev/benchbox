@@ -359,7 +359,6 @@ def benchbox_run_official_argv(
     *,
     phases: str,
     streams: int,
-    seed: int | None = None,
     extra_args: Iterable[str] = (),
     local_managed_platform: bool = False,
     quiet: bool = True,
@@ -381,8 +380,6 @@ def benchbox_run_official_argv(
     ]
     if timeout_s is not None:
         argv += ["--timeout", str(timeout_s)]
-    if seed is not None:
-        argv += ["--seed", str(seed)]
     if quiet:
         argv += ["--quiet"]
     argv += PLATFORM_CLI_FLAGS.get(platform, [])

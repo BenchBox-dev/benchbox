@@ -26,7 +26,7 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None]
 
 
 @dataclass(frozen=True)
@@ -49,9 +49,10 @@ class IdentityMedian:
 
 
 def cohort_key_text(key: _SummaryKey) -> str:
-    benchmark, scale_factor, phase, streams = key
+    benchmark, scale_factor, phase, streams, power_sequence = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    return label if streams is None else f"{label}/streams={streams}"
+    label = label if streams is None else f"{label}/streams={streams}"
+    return label if power_sequence is None else f"{label}/{power_sequence}"
 
 
 def version_order(version: str) -> tuple[tuple[int, int, str], ...]:
@@ -64,17 +65,17 @@ def _numeric(value: Any) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-def _final_measured(data: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]]:
+def _final_measured(data: Mapping[str, Any]) -> dict[tuple[str, int], list[Mapping[str, Any]]]:
     queries = data.get("queries")
     legacy = corpus_rule.legacy_query_timing_defaults(data)
     default_run_type = "measurement" if legacy else None
     default_iteration = 1 if legacy else 0
-    groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[str, int], list[Mapping[str, Any]]] = defaultdict(list)
     for query in queries if isinstance(queries, list) else []:
         if not isinstance(query, Mapping) or query.get("run_type", default_run_type) != "measurement":
             continue
         if _iteration(query, default_iteration) > 0:
-            groups[str(query.get("test_type") or "power").lower()].append(query)
+            groups[(str(query.get("test_type") or "power").lower(), corpus_rule.row_run(query))].append(query)
     return {
         group: [query for query in members if _iteration(query, default_iteration) == final]
         for group, members in groups.items()

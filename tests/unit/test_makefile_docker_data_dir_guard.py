@@ -43,6 +43,10 @@ def _run_make(
     if data_dir is not None:
         env["BENCHBOX_DATA_DIR"] = data_dir
     env["FAKE_ENGINE_LOG"] = str(log_file)
+    env["BENCHBOX_TEST_LOCK_DIR"] = str(tmp_path / "lock")
+    env["BENCHBOX_TEST_LOCK_WAIT_SECONDS"] = "0"
+    env["BENCHBOX_HEAVY_ADMIT"] = "force"
+    env["BENCHBOX_HEAVY_WATCHDOG"] = "off"
 
     return subprocess.run(
         [

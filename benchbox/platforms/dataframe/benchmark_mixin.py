@@ -66,6 +66,7 @@ from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
+from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
@@ -263,6 +264,32 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
+    return RunConfigInput(
+        compression_type=options_map.get("compression_type"),
+        compression_level=options_map.get("compression_level"),
+        seed=options_map.get("seed"),
+        seed_source=options_map.get("seed_source"),
+        phases=options_map.get("phases"),
+        query_subset=getattr(benchmark_config, "queries", None),
+        tuning_mode=options_map.get("tuning_mode"),
+        tuning_config=options_map.get("df_tuning_config"),
+        query_parameters=_describe_query_parameters(benchmark_config),
+        execution_engine=execution_engine,
+    )
+
+
+def _apply_official_load_end_seed(
+    builder: Any, benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any
+) -> None:
+    if apply_load_end_seed(
+        options_map,
+        normalize_benchmark_id(benchmark_config.name),
+        official=bool(getattr(benchmark_config, "official", False)),
+    ):
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, execution_engine))
+
+
 def _client_host_profile(system_profile: Any) -> dict[str, Any]:
     if system_profile is not None:
         return system_profile_snapshot(system_profile)
@@ -455,19 +482,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(
-            RunConfigInput(
-                compression_type=options_map.get("compression_type"),
-                compression_level=options_map.get("compression_level"),
-                seed=options_map.get("seed"),
-                phases=options_map.get("phases"),
-                query_subset=getattr(benchmark_config, "queries", None),
-                tuning_mode=options_map.get("tuning_mode"),
-                tuning_config=options_map.get("df_tuning_config"),
-                query_parameters=_describe_query_parameters(benchmark_config),
-                execution_engine=self.requested_execution_engine,
-            )
-        )
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -553,6 +568,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 builder.set_phase_status("data_loading", "SKIPPED")
 
             if phases.execute:
+                _apply_official_load_end_seed(builder, benchmark_config, options_map, self.requested_execution_engine)
                 enter_run_phase("execute")
                 builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
                 query_results = self._execute_query_phases(
@@ -981,6 +997,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             resolve_refresh_plan,
             resolve_stream_count,
             run_throughput,
+            second_run_plan,
         )
 
         if phases.throughput and not (
@@ -995,34 +1012,50 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         plan = resolve_refresh_plan(self, benchmark_instance, benchmark_config, ctx)
         try:
             query_results: list[dict[str, Any]] = []
-            if phases.power:
-                power_refresh = PowerRefresh(plan) if plan is not None else None
-                query_results = self._execute_queries_phase(
-                    ctx=ctx,
-                    benchmark_config=benchmark_config,
-                    benchmark_instance=benchmark_instance,
-                    monitor=monitor,
-                    run_options=run_options,
-                    power_refresh=power_refresh,
-                )
-                builder.set_phase_status("power_test", "COMPLETED")
-                _record_power_stop(builder)
-                if plan is not None:
-                    builder.set_power_refresh(plan.first_set, plan.power_functions)
-                if power_refresh is not None and power_refresh.error:
-                    query_results.append(failed_power_row(power_refresh.error))
-            if phases.throughput and not run_stop_requested():
-                console.print("\n[cyan]Running throughput phase...[/cyan]")
-                phase, throughput_rows = run_throughput(
-                    self,
-                    ctx,
-                    benchmark_config,
-                    plan,
-                    bool(run_options and (run_options.verbose or run_options.very_verbose)),
-                    qgen=None if benchmark_instance is None else resolve_native_query_generator(benchmark_instance),
-                )
-                builder.set_throughput_phase(phase)
-                query_results.extend(throughput_rows)
+            two_runs = bool(
+                phases.power
+                and phases.throughput
+                and getattr(benchmark_config, "official", False)
+                and normalize_benchmark_id(benchmark_config.name) == "tpch"
+            )
+            verbose = bool(run_options and (run_options.verbose or run_options.very_verbose))
+            run_plan = plan
+            for run in (1, 2) if two_runs else (1,):
+                if run == 2:
+                    if run_stop_requested():
+                        break
+                    run_plan = second_run_plan(plan, benchmark_instance, benchmark_config) if plan is not None else None
+                if phases.power:
+                    power_refresh = PowerRefresh(run_plan) if run_plan is not None else None
+                    power_rows = self._execute_queries_phase(
+                        ctx=ctx,
+                        benchmark_config=benchmark_config,
+                        benchmark_instance=benchmark_instance,
+                        monitor=monitor,
+                        run_options=run_options,
+                        power_refresh=power_refresh,
+                    )
+                    if run == 1:
+                        builder.set_phase_status("power_test", "COMPLETED")
+                        _record_power_stop(builder)
+                    else:
+                        for row in power_rows:
+                            row["run"] = run
+                    if run_plan is not None:
+                        builder.set_power_refresh(run_plan.first_set, run_plan.power_functions, run=run)
+                    if power_refresh is not None and power_refresh.error:
+                        power_rows.append(failed_power_row(power_refresh.error, run=run))
+                    query_results.extend(power_rows)
+                if phases.throughput and not run_stop_requested():
+                    console.print(f"\n[cyan]Running throughput phase{' (run 2)' if run == 2 else ''}...[/cyan]")
+                    qgen = None if benchmark_instance is None else resolve_native_query_generator(benchmark_instance)
+                    phase, throughput_rows = run_throughput(
+                        self, ctx, benchmark_config, run_plan, verbose, qgen=qgen, run=run
+                    )
+                    builder.set_throughput_phase(phase, run=run)
+                    query_results.extend(throughput_rows)
+                if run == 2 and run_plan is not None:
+                    run_plan.close()
             return query_results
         finally:
             if plan is not None:

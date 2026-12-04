@@ -7,6 +7,7 @@ from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.power_stream_policy import (
     POWER_STREAM_POLICY_FIXED_STREAM_0,
     POWER_STREAM_POLICY_PER_ITERATION,
+    POWER_STREAM_POLICY_SPEC_SEQUENCE,
     current_power_stream_policy,
     effective_power_stream_policy,
 )
@@ -31,11 +32,23 @@ def _bundle(benchmark_id="tpch", timestamp="2026-10-12T10:00:00", policy=None, *
     [("tpch", POWER_STREAM_POLICY_FIXED_STREAM_0), ("tpcds", POWER_STREAM_POLICY_PER_ITERATION)],
 )
 def test_tpc_results_carry_policy_through_payload_and_loader(benchmark_id, expected):
-    result = _attach_power_stream_policy(make_benchmark_results(benchmark_id=benchmark_id, benchmark_name=benchmark_id))
+    result = _attach_power_stream_policy(
+        make_benchmark_results(benchmark_id=benchmark_id, benchmark_name=benchmark_id), official=False
+    )
     assert result.power_stream_policy == expected
     payload = build_result_payload(result)
     assert payload["benchmark"]["power_stream_policy"] == expected
     assert reconstruct_benchmark_results(payload).power_stream_policy == expected
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
+def test_official_tpc_results_record_the_specification_sequence(benchmark_id):
+    result = _attach_power_stream_policy(
+        make_benchmark_results(benchmark_id=benchmark_id, benchmark_name=benchmark_id), official=True
+    )
+    payload = build_result_payload(result)
+    assert payload["benchmark"]["power_stream_policy"] == POWER_STREAM_POLICY_SPEC_SEQUENCE
+    assert reconstruct_benchmark_results(payload).power_stream_policy == POWER_STREAM_POLICY_SPEC_SEQUENCE
 
 
 class _FakePowerTest:
@@ -97,7 +110,9 @@ def test_compare_distinguishes_tpch_and_tpcds_style_policies():
 
 
 def test_non_tpc_results_are_not_stamped():
-    result = _attach_power_stream_policy(make_benchmark_results(benchmark_id="ssb", benchmark_name="SSB"))
+    result = _attach_power_stream_policy(
+        make_benchmark_results(benchmark_id="ssb", benchmark_name="SSB"), official=True
+    )
     assert result.power_stream_policy is None
     assert "power_stream_policy" not in build_result_payload(result)["benchmark"]
 

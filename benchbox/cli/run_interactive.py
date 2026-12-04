@@ -473,17 +473,9 @@ def _interactive_prompt_seed(s: types.SimpleNamespace, prompt_seed_fn: Any) -> N
     if s.seed is not None:
         return
     if s.official:
-        console.print("\n[bold cyan]Seed (Required for Official Mode)[/bold cyan]")
-        console.print("[dim]TPC official mode requires a seed for reproducibility.[/dim]")
-        import random
-
-        from rich.prompt import IntPrompt
-
-        suggested_seed = random.randint(1, 999999)
-        s.seed = IntPrompt.ask("Enter seed value", default=suggested_seed)
-        console.print(f"[green]✓ Using seed: {s.seed}[/green]")
-    else:
-        s.seed = prompt_seed_fn()
+        console.print("\n[dim]Official mode takes the query seed from the load end time.[/dim]")
+        return
+    s.seed = prompt_seed_fn()
 
     if s.seed is not None:
         s.benchmark_config.options["seed"] = s.seed

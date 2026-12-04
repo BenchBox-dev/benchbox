@@ -60,13 +60,30 @@ def _queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [query for query in queries if isinstance(query, Mapping)] if isinstance(queries, list) else []
 
 
-def power_at_size(data: Mapping[str, Any]) -> float | None:
+def reported_run(data: Mapping[str, Any]) -> int:
+    rule = _corpus_rule()
+    runs = rule.tpch_runs(data) if tpc_benchmark_id(data) == "tpch" else (1,)
+    if len(runs) == 1:
+        return 1
+    scale = _scale_factor(data)
+    scores = {run: _run_qphh(data, run, scale) if scale is not None else None for run in runs}
+    return lower_qphh_run(scores)
+
+
+def lower_qphh_run(scores: Mapping[int, float | None]) -> int:
+    return min(scores, key=lambda run: (scores[run] is not None, scores[run] or 0.0, run))
+
+
+def power_at_size(data: Mapping[str, Any], run: int | None = None) -> float | None:
     benchmark_id = tpc_benchmark_id(data)
     scale = _scale_factor(data)
     if benchmark_id is None or scale is None:
         return None
     rule = _corpus_rule()
-    if benchmark_id == "tpch" and rule.power_refresh_failed(data):
+    if run is None:
+        run = reported_run(data)
+    power_name = rule.TPCH_RUN_PHASES[run][0]
+    if benchmark_id == "tpch" and rule.power_refresh_failed(data, run):
         return None
     legacy = rule.legacy_query_timing_defaults(data)
     default_run_type = "measurement" if legacy else None
@@ -77,6 +94,7 @@ def power_at_size(data: Mapping[str, Any]) -> float | None:
         if query.get("run_type", default_run_type) == "measurement"
         and _iteration(query, default_iteration) > 0
         and str(query.get("test_type") or "power").lower() not in _NON_POWER_TEST_TYPES
+        and rule.row_run(query) == run
     ]
     if not measurement:
         return None
@@ -93,7 +111,7 @@ def power_at_size(data: Mapping[str, Any]) -> float | None:
     score_source = rule.derive_outcome(rule.facts_from_result(data)).score_source
     if benchmark_id == "tpch" and score_source != rule.SCORE_POWER_QUERY_TIMINGS_ONLY:
         phases = data.get("phases")
-        power_phase = phases.get("power_test") if isinstance(phases, Mapping) else None
+        power_phase = phases.get(power_name) if isinstance(phases, Mapping) else None
         refresh_configured = isinstance(power_phase, Mapping) and power_phase.get("refresh_first_set") is not None
         if refresh_configured and not power_refresh_evidence(power_phase)[0]:
             return None
@@ -104,14 +122,17 @@ def power_at_size(data: Mapping[str, Any]) -> float | None:
     return (scale * 3600) / geometric_mean
 
 
-def throughput_at_size(data: Mapping[str, Any]) -> float | None:
+def throughput_at_size(data: Mapping[str, Any], run: int | None = None) -> float | None:
     scale = _scale_factor(data)
+    rule = _corpus_rule()
+    if run is None:
+        run = reported_run(data)
     phases = data.get("phases")
-    block = phases.get("throughput_test") if isinstance(phases, Mapping) else None
+    block = phases.get(rule.TPCH_RUN_PHASES[run][1]) if isinstance(phases, Mapping) else None
     duration_ms = block.get("duration_ms") if isinstance(block, Mapping) else None
     if scale is None or isinstance(duration_ms, bool) or not isinstance(duration_ms, int | float) or duration_ms <= 0:
         return None
-    if _corpus_rule().throughput_refresh_failed(data):
+    if rule.throughput_refresh_failed(data, run):
         return None
     stream_results = block.get("stream_results")
     if isinstance(stream_results, list) and not all(
@@ -123,10 +144,12 @@ def throughput_at_size(data: Mapping[str, Any]) -> float | None:
         executed = sum(
             1
             for query in _queries(data)
-            if query.get("test_type") == "throughput" and query.get("run_type") == "measurement"
+            if query.get("test_type") == "throughput"
+            and query.get("run_type") == "measurement"
+            and rule.row_run(query) == run
         )
         return throughput_from_queries(executed, duration_ms / 1000, scale) if executed else None
-    streams = _corpus_rule().throughput_stream_count(data) or 0
+    streams = rule.throughput_stream_count(data, run) or 0
     if streams <= 0:
         return None
     return throughput_from_queries(POWER_QUERY_COUNTS[benchmark_id] * streams, duration_ms / 1000, scale)
@@ -418,16 +441,42 @@ def combined_score(data: Mapping[str, Any]) -> float | None:
         return None
     if benchmark_id == "tpcds":
         return _qphds(data, scale)
+    runs = _corpus_rule().tpch_runs(data)
+    scores = {run: _run_qphh(data, run, scale) for run in runs}
+    if any(score is None for score in scores.values()):
+        return None
+    if len(runs) > 1 and qphh_run_sequence_problems(data.get("phases")):
+        return None
+    return min(scores[run] for run in runs)
+
+
+def _run_qphh(data: Mapping[str, Any], run: int, scale: float) -> float | None:
     phases = data.get("phases")
+    power_name, throughput_name = _corpus_rule().TPCH_RUN_PHASES[run]
     if not isinstance(phases, Mapping) or qphh_structure_problems(
-        phases.get("power_test"), phases.get("throughput_test"), scale_factor=scale
+        phases.get(power_name), phases.get(throughput_name), scale_factor=scale
     ):
         return None
-    power = power_at_size(data)
-    throughput = throughput_at_size(data)
+    power = power_at_size(data, run)
+    throughput = throughput_at_size(data, run)
     if power is None or throughput is None:
         return None
     return qphh_at_size(power, throughput)
+
+
+def qphh_run_sequence_problems(phases: Any) -> list[str]:
+    if not isinstance(phases, Mapping):
+        return ["Both performance runs must be recorded"]
+    first_power = phases.get("power_test")
+    second_power = phases.get("power_test_2")
+    first_set = first_power.get("refresh_first_set") if isinstance(first_power, Mapping) else None
+    second_set = second_power.get("refresh_first_set") if isinstance(second_power, Mapping) else None
+    first_streams = _corpus_rule()._succeeded_streams(phases.get("throughput_test")) or 0
+    if isinstance(first_set, bool) or not isinstance(first_set, int) or first_streams <= 0:
+        return ["Run 1 refresh sets are not recorded"]
+    if second_set != first_set + first_streams + 1:
+        return ["Run 2 refresh sets must continue after the last Run 1 throughput set"]
+    return []
 
 
 def power_refresh_evidence(power_phase: Mapping[str, Any] | None) -> tuple[bool, int | None]:

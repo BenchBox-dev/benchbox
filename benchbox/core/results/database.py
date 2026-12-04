@@ -31,6 +31,7 @@ from benchbox.core.results.execution_variant import ExecutionVariant, platform_i
 from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
+from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
     admitted_for_ranking,
@@ -415,6 +416,7 @@ class ResultDatabase:
             "execution_variant": asdict(_result_variant(result)),
             "fetch_mode": results_fetch_mode(result),
             "timing_method": int(results_timing_method(result)),
+            "power_sequence": results_power_sequence(result),
         }
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
@@ -953,10 +955,13 @@ class ResultDatabase:
         if newest_mode == MIXED_FETCH_MODE:
             return []
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
+        newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
         return [
             (timestamp, value, _stored_variant(platform, metadata))
             for timestamp, value, metadata in parsed
-            if stored_fetch_mode(metadata) == newest_mode and stored_timing_method(metadata) == newest_method
+            if stored_fetch_mode(metadata) == newest_mode
+            and stored_timing_method(metadata) == newest_method
+            and power_sequence(metadata.get("power_sequence")) == newest_sequence
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
