@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-04T06:46:25.999838+00:00",
+  "generated_at": "2026-12-04T07:38:45.005748+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5283,6 +5283,21 @@
       "bundle_sha256": "9757cfbb80cd3f6655bd349dc1f22161d1a34aee9fcba00404d14b0295c6ddd0"
     },
     {
+      "file": "tpch_sf1_duckdb_sql_20261203_220256_53e919aa.json",
+      "benchmark": "tpch",
+      "benchmark_name": "TPC-H",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "power",
+      "timestamp": "2026-12-03T22:02:56.964819",
+      "query_count": 66,
+      "trust_label": "community-submission",
+      "funding": "unspecified",
+      "bundle_sha256": "013d464fb3b21dc95352422abc7c11d1e4ad3a6fb4aaa52973571181eff8391e"
+    },
+    {
       "file": "duckdb-version-matrix/tpch_sf10_duckdb_v1_0_0_median.json",
       "benchmark": "tpch",
       "benchmark_name": "TPC-H",
@@ -7514,7 +7529,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 470,
+    "total_bundles": 471,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 25,
@@ -7529,7 +7544,7 @@
       "ssb": 47,
       "tpcds": 37,
       "tpcds_obt": 19,
-      "tpch": 79,
+      "tpch": 80,
       "tpch_skew": 33,
       "tpchavoc": 24,
       "transaction_primitives": 9,
@@ -7544,7 +7559,7 @@
       "ClickHouse Server": 1,
       "DataFusion": 69,
       "Databricks": 47,
-      "DuckDB": 91,
+      "DuckDB": 92,
       "DuckLake": 1,
       "LakeSail": 3,
       "Pandas": 17,
@@ -7556,13 +7571,14 @@
       "StarRocks": 1
     },
     "by_trust_label": {
+      "community-submission": 1,
       "maintainer-run": 470
     },
     "by_funding": {
-      "unspecified": 470
+      "unspecified": 471
     },
     "by_phase": {
-      "power": 467,
+      "power": 468,
       "throughput": 3
     }
   }
