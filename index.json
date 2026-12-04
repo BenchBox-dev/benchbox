@@ -29478,9 +29478,9 @@
     "complexity-report-advisory-length-and-arity-20261202": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "medium-high",
       "status": "open",
-      "title": "Enforce hard delta caps on Python function length and arity"
+      "title": "Enforce hard delta caps on Python function body length and arity"
     },
     "complexity-stress-testing-wide-tables-large-catalogs-in-data": {
       "claim": null,
