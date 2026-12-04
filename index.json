@@ -31941,6 +31941,16 @@
       "status": "open",
       "title": "Use benchbox-datagen for nyctaxi and flightdata synthetic data; no silent synthetic fallback"
     },
+    "datagen-bb-pin-030": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-release-030",
+        "datagen-bb-tpcdi-native-switch"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Pin benchbox-datagen 0.3.0 in BenchBox with TPC parity evidence"
+    },
     "datagen-bb-tpc-refresh-and-subscale-wiring": {
       "claim": null,
       "needs": [
