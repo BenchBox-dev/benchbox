@@ -38618,6 +38618,17 @@
       "status": "open",
       "title": "Let the release-v2 probe report on fork PRs with a base-only job"
     },
+    "fork-pr-runbook-rewrite-20261204": {
+      "claim": null,
+      "needs": [
+        "land-fork-pr-4518-as-contributor-pr-20261204",
+        "trino-seed-corpus-sponsor-4509-20261204",
+        "presto-trino-bounded-varchar-load-cast-20261203"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Rewrite the fork PR runbook so outside PRs are reviewed and merged as the contributor's own"
+    },
     "fork-pr-sponsorship-and-mirror-runbook-20261203": {
       "claim": null,
       "needs": [
