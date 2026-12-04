@@ -819,3 +819,66 @@ def test_a_held_single_iteration_result_is_not_labelled() -> None:
 
     assert outcome.held_reason == rule.HELD_FAILED_VALIDATION
     assert rule.SINGLE_ITERATION_LABEL not in outcome.labels
+
+
+def _median_label(outcome: rule.Outcome) -> list[str]:
+    return [label for label in outcome.labels if label.startswith("Median of ")]
+
+
+@pytest.mark.parametrize("runs", [2, 3, 7])
+def test_stored_median_is_labelled_with_its_run_count_and_keeps_its_place(runs: int) -> None:
+    data = evidenced(["PASSED"])
+    plain = rule.derive_outcome(rule.facts_from_result(data))
+    data["export"] = {
+        "aggregation": {"method": "median", "repetitions": runs, "source_run_ids": [f"r{n}" for n in range(runs)]}
+    }
+    facts = rule.facts_from_result(data)
+    outcome = rule.derive_outcome(facts)
+
+    assert facts.median_of_runs == runs
+    assert _median_label(outcome) == [f"Median of {runs} runs; individual runs not published"]
+    assert outcome.labels[: len(plain.labels)] == plain.labels
+    assert replace(outcome, labels=plain.labels) == plain
+    assert rule.public_refusal_for_facts(facts) == rule.public_refusal_for_facts(
+        rule.facts_from_result(evidenced(["PASSED"]))
+    )
+
+
+@pytest.mark.parametrize(
+    "export",
+    [
+        None,
+        {},
+        {"aggregation": None},
+        {"aggregation": "median"},
+        {"aggregation": {"method": "median", "repetitions": 1, "source_run_ids": ["only"]}},
+        {"aggregation": {"method": "mean", "repetitions": 3, "source_run_ids": ["a", "b", "c"]}},
+        {"aggregation": {"method": "median", "repetitions": 3}},
+        {"aggregation": {"method": "median", "source_run_ids": "a,b,c"}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", None, "c"]}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", "", "c"]}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", "a", "b"]}},
+        {"aggregation": {"method": "median", "repetitions": 4, "source_run_ids": ["a", "b", "c"]}},
+        {"aggregation": {"method": "median", "repetitions": "3", "source_run_ids": ["a", "b", "c"]}},
+        "median",
+    ],
+)
+def test_single_run_or_malformed_aggregation_carries_no_median_label(export: object) -> None:
+    data = evidenced(["PASSED"])
+    if export is not None:
+        data["export"] = export
+    facts = rule.facts_from_result(data)
+
+    assert facts.median_of_runs is None
+    assert _median_label(rule.derive_outcome(facts)) == []
+
+
+def test_median_label_follows_every_held_result_but_not_an_undetermined_one_or_a_non_result() -> None:
+    held = rule.Facts("tpch", 1.0, frozenset({rule.PHASE_POWER}), known_defect=True, median_of_runs=3)
+    undetermined = rule.Facts("tpch", 1.0, None, median_of_runs=3)
+    no_timed = rule.Facts("tpch", 1.0, frozenset(), median_of_runs=3)
+
+    assert _median_label(rule.derive_outcome(held)) == ["Median of 3 runs; individual runs not published"]
+    assert rule.derive_outcome(held).held_reason == rule.HELD_KNOWN_DEFECT
+    assert _median_label(rule.derive_outcome(undetermined)) == []
+    assert _median_label(rule.derive_outcome(no_timed)) == []

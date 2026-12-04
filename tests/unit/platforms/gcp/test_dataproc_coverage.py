@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -288,13 +289,24 @@ def test_delete_cluster_raises_and_keeps_the_flag_on_error() -> None:
     assert adapter._cluster_created_by_us is True
 
 
-def test_close_logs_a_failed_cluster_delete_instead_of_raising() -> None:
+def test_close_logs_a_failed_cluster_delete_instead_of_raising(caplog: pytest.LogCaptureFixture) -> None:
     adapter = _adapter()
     adapter._cluster_created_by_us = True
     adapter.create_ephemeral_cluster = True
 
-    with patch.object(adapter, "_delete_cluster", side_effect=RuntimeError("forbidden")):
+    with (
+        caplog.at_level(logging.WARNING, logger="benchbox.platforms.gcp.dataproc_adapter"),
+        patch.object(adapter, "_delete_cluster", side_effect=RuntimeError("forbidden")),
+    ):
         adapter.close()
+
+    warning_records = [
+        record
+        for record in caplog.records
+        if record.name == "benchbox.platforms.gcp.dataproc_adapter" and record.levelno == logging.WARNING
+    ]
+    assert len(warning_records) == 1
+    assert "forbidden" in warning_records[0].getMessage()
 
 
 def test_delete_cluster_skips_when_not_created_by_us() -> None:

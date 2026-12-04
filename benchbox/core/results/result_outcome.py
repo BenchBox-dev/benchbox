@@ -62,6 +62,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "row_counts_checked": facts.row_counts_checked,
             "measured_iterations": facts.measured_iterations,
             "tpcdi_problems": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
+            "median_of_runs": facts.median_of_runs,
         },
         sort_keys=True,
     )
@@ -84,6 +85,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         tpcdi_problems = (corpus_rule.TPCDI_RESULT_BLOCK_MISSING,)
     else:
         tpcdi_problems = None
+    median_of_runs = payload.get("median_of_runs")
     return corpus_rule.Facts(
         benchmark=benchmark,
         scale_factor=payload.get("scale_factor"),
@@ -97,6 +99,9 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         row_counts_checked=bool(payload.get("row_counts_checked", True)),
         measured_iterations=_positive_int(payload.get("measured_iterations")),
         tpcdi_problems=tpcdi_problems,
+        median_of_runs=median_of_runs
+        if isinstance(median_of_runs, int) and not isinstance(median_of_runs, bool) and median_of_runs >= 2
+        else None,
     )
 
 
