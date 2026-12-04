@@ -56964,7 +56964,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Decide how lock-promotion pull requests are scoped in follow-up rounds and after a base merge"
+      "title": "Review dependency lock changes as ordinary consumer changes without rereading upstream source"
     },
     "theseus-promotion-review-path-benchbox-20261102": {
       "claim": null,
