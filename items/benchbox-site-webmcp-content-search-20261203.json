@@ -3,7 +3,7 @@
     "Owner and requester clarify whether the first read-only WebMCP tool targets BenchBox docs search or Results Explorer search in BenchBox-dev/benchbox-site.",
     "Either a scoped implementation issue/PR is opened in BenchBox-dev/benchbox-site (distinct from core Python benchbox/mcp/) or the request is closed with rationale."
   ],
-  "context": "Triaged from Issue #4489 (2026-12-03). Core BenchBox already ships a Python MCP server under benchbox/mcp/ for benchmark execution and inspection. Browser-agent WebMCP tools for docs or Results Explorer search belong in BenchBox-dev/benchbox-site per AGENTS.md, not in this core repository.",
+  "context": "Triaged from Issue #4489 (2026-12-03). Core BenchBox already ships a Python MCP server under benchbox/mcp/ for benchmark execution and inspection. Browser-agent WebMCP tools for docs or Results Explorer search belong in BenchBox-dev/benchbox-site per AGENTS.md, not in this core repository.\n\n2026-12-04: no reply has been posted on #4489; the drafted reply is tracked in alberttwong-issue-replies-20261204 (blocked on owner approval). No benchbox-site work has started.",
   "description": "## Problem\nIssue #4489 requests WebMCP support so browser agents can interact with BenchBox web surfaces. Core BenchBox already ships the Python MCP server (`benchbox/mcp/`) for running and inspecting benchmarks; browser-side WebMCP (`webmachinelearning.github.io/webmcp/`) for searching BenchBox documentation or Results Explorer belongs in the separate `BenchBox-dev/benchbox-site` repository.\n\n## Expected outcome\nClarify with the requester whether the first read-only WebMCP tool should search documentation or Results Explorer, then track and implement approved work in `BenchBox-dev/benchbox-site` (or close if declined).\n\n## Decision gate\n- Confirm target surface with requester/owner: (a) read-only docs search in `benchbox-site`, (b) read-only Results Explorer search/query in `benchbox-site`, or (c) defer/decline.\n- Do not add browser WebMCP code into core `benchbox/mcp/`.\n\n## Verification rubric\n- Target surface decision and cross-repo issue/PR URL in `BenchBox-dev/benchbox-site` (or closure rationale) are recorded in context.\n- If implemented in `benchbox-site`, site build, accessibility, and read-only tool schema checks pass.\n\n## Guardrails\n- Keep `benchbox/mcp/` strictly scoped to core BenchBox CLI/benchmark MCP tooling.\n- Any site implementation must land by PR in `BenchBox-dev/benchbox-site`, read-only by default, with zero credential exposure.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/4489",
@@ -17,6 +17,14 @@
       "op": "create",
       "op_id": "b1c2d3e4f5a647b889c0d1e2f3a4b50d",
       "session_id": "6cf4320091864ea08bcfb82df28445d3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:58:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "69d71faeb66840a59ce391468823e7ff",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
 }
