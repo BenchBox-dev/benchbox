@@ -741,8 +741,8 @@ def test_function_hiding_code_in_a_local_class_body_fails_the_length_cap(tmp_pat
 
 def test_function_moved_in_from_an_ungated_path_is_new(tmp_path: Path) -> None:
     module = _load_module()
-    base = {"docs/legacy.py": _fn("f", 150, 12), MOD: "x = 1\n"}
-    head = {"docs/legacy.py": None, "benchbox/moved.py": _fn("f", 150, 12)}
+    base = {"tests/legacy_moved.py": _fn("f", 150, 12), MOD: "x = 1\n"}
+    head = {"tests/legacy_moved.py": None, "benchbox/moved.py": _fn("f", 150, 12)}
     assert _delta(module, tmp_path, base, head) == [
         ("benchbox/moved.py", "f", "arity", 12, None),
         ("benchbox/moved.py", "f", "length", 150, None),
