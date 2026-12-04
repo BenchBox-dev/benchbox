@@ -134,7 +134,22 @@ def test_existing_obt_logs_when_dat_requested_but_parquet_exists(
     assert any("Regenerating as dat" in m for m in caplog.messages)
 
 
-def _write_existing_output(out_dir: Path, manifest: dict[str, Any]) -> None:
+def _write_source_manifest(source_dir: Path, *, identity: str, backend: str | None) -> None:
+    from benchbox.utils.datagen_version import current_datagen_stamp
+
+    source_dir.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "benchmark": "tpcds",
+        "scale_factor": 1.0,
+        "generator_backend": backend,
+        "data_generation_identity_hash": identity,
+    }
+    if backend is None:
+        manifest["generator_binary_sha256"] = current_datagen_stamp("tpcds").get("generator_binary_sha256", "a" * 64)
+    (source_dir / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _write_existing_output(out_dir: Path, manifest: dict[str, Any], source_identity: str = "source-a") -> None:
     from benchbox.utils.datagen_version import current_datagen_stamp
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -163,6 +178,7 @@ def _write_existing_output(out_dir: Path, manifest: dict[str, Any]) -> None:
                 }
             }
         },
+        "source_identity": source_identity,
         **stamp,
     }
     (out_dir / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest))
@@ -179,13 +195,72 @@ def _current_manifest() -> dict[str, Any]:
 
 def test_existing_obt_is_reused_when_the_manifest_matches_the_model(tmp_path: Path) -> None:
     out_dir = tmp_path / "out"
+    source_dir = tmp_path / "tpcds"
+    _write_source_manifest(source_dir, identity="source-a", backend=None)
     _write_existing_output(out_dir, _current_manifest())
 
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir, tpcds_source_dir=source_dir)
     bind_datagen_backend(benchmark, "legacy", None)
 
     assert benchmark._existing_obt("parquet") is True
     assert benchmark.tables[OBT_TABLE_NAME] == out_dir / "tpcds_sales_returns_obt.parquet"
+
+
+class _ModelTransformer(StubTransformer):
+    def transform(self, **kwargs: Any) -> dict[str, Any]:
+        result = super().transform(**kwargs)
+        Path(result["manifest"]).write_text(json.dumps({**_current_manifest(), "rows_total": 1}), encoding="utf-8")
+        return result
+
+
+def _native_obt(tmp_path: Path, source_dir: Path) -> tuple[TPCDSOBTBenchmark, _ModelTransformer]:
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "out", tpcds_source_dir=source_dir)
+    bind_datagen_backend(benchmark, "native", "0.1.0")
+    transformer = _ModelTransformer(tmp_path / "out")
+    benchmark._data_generator = StubGenerator(source_dir)
+    benchmark._obt_transformer = transformer
+    return benchmark, transformer
+
+
+def test_native_obt_built_from_a_reused_legacy_source_is_not_rebuilt(tmp_path: Path) -> None:
+    source_dir = tmp_path / "tpcds"
+    _write_source_manifest(source_dir, identity="source-a", backend=None)
+    benchmark, transformer = _native_obt(tmp_path, source_dir)
+
+    benchmark.generate_data()
+    benchmark.generate_data()
+    assert len(transformer.calls) == 1
+
+    _write_source_manifest(source_dir, identity="source-b", backend=None)
+    benchmark.generate_data()
+    assert len(transformer.calls) == 2
+
+
+def test_obt_identity_depends_on_the_source_identity_not_the_backend(tmp_path: Path) -> None:
+    identities = []
+    for backend in (None, "benchbox-datagen"):
+        root = tmp_path / str(backend)
+        _write_source_manifest(root / "tpcds", identity="source-a", backend=backend)
+        benchmark, _ = _native_obt(root, root / "tpcds")
+        benchmark.generate_data()
+        manifest = json.loads((root / "out" / "_datagen_manifest.json").read_text(encoding="utf-8"))
+        identities.append(manifest["data_generation_identity_hash"])
+    assert identities[0] == identities[1]
+
+
+@pytest.mark.parametrize(("scale_factor", "shared"), [(1.0, True), (100.0, False)])
+def test_obt_source_identity_and_directory_split_only_where_source_bytes_differ(
+    tmp_path: Path, scale_factor: float, shared: bool
+) -> None:
+    resolved = []
+    for backend, version in (("legacy", None), ("native", "0.1.0")):
+        benchmark = TPCDSOBTBenchmark(scale_factor=scale_factor, tpcds_source_dir=tmp_path / "absent")
+        bind_datagen_backend(benchmark, backend, version)
+        benchmark._resolve_default_output_dir()
+        identity = benchmark._current_source_identity(benchmark._source_provenance())
+        resolved.append((str(benchmark.output_dir), identity))
+    assert (resolved[0][0] == resolved[1][0]) is shared
+    assert (resolved[0][1] == resolved[1][1]) is shared
 
 
 @pytest.mark.parametrize(
