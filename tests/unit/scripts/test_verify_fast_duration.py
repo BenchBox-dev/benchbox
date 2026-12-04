@@ -93,7 +93,7 @@ def ceiling_file(run: Path, seconds: float = 1.0e9, reference: float = 0.5) -> P
                 "ceiling_seconds": seconds,
                 "reference_calibration_best_seconds": reference,
                 "collection_ceiling_seconds": seconds,
-                "reference_collection_seconds": 4.0,
+                "collection_reference_calibration_best_seconds": 0.5,
                 "reason": "test ceiling",
             }
         ),
@@ -1599,7 +1599,7 @@ def test_the_ceiling_is_read_in_the_unit_of_the_baseline_mode(tmp_path: Path) ->
                 "ceiling_seconds": 1000,
                 "reference_calibration_best_seconds": 0.5,
                 "collection_ceiling_seconds": 1100,
-                "reference_collection_seconds": 8.0,
+                "collection_reference_calibration_best_seconds": 1.0,
                 "reason": "test ceiling",
             }
         ),

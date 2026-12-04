@@ -101,7 +101,9 @@ ratio exceeds **1.15** and the increase exceeds **200 seconds**. The runner cali
 does not scale the samples; it feeds the collection-growth guard, which compares the run's
 collection time scaled by the probe with the baseline's own probe-scaled collection time and
 blocks, on its own report line, when it grows beyond **1.40**. The ceiling is read from
-`collection_ceiling_seconds` and `reference_collection_seconds` in the ceiling file.
+`collection_ceiling_seconds` and `collection_reference_calibration_best_seconds` in the ceiling file,
+and rescaled by the baseline's calibration reference like the other ceiling, so a change in the
+suite's collection time does not move it.
 The baseline builder always writes the collection fields, so the next refresh switches the
 gate to the collection rule.
 
@@ -166,9 +168,9 @@ never blocks a PR whose net, including moved-test growth, is zero or negative;
 the ratio rule still applies to every PR. The report and step summary show the tier total, the tier total plus the
 net, the effective ceiling, the over flag and the net.
 The refresh also uses the ceiling. Baseline seconds are
-normalized to a reference collection time (the calibration probe before a baseline
-records one), and each refresh picks that reference as the median of its source runs.
-The ceiling file records the reference its seconds were set against, in both units, and `ceiling-check` rescales the ceiling to the
+normalized to a reference runner speed, and each refresh picks the calibration reference
+as the median calibration of its source runs. The ceiling file records the reference
+its seconds were set against, and `ceiling-check` rescales the ceiling to the
 committed baseline's reference before comparing, so a refresh that happens to
 pick a faster or slower reference neither loosens nor tightens it.
 

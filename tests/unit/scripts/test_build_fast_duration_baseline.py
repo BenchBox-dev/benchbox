@@ -658,7 +658,7 @@ def write_ceiling(
         "ceiling_seconds": seconds,
         "reference_calibration_best_seconds": reference,
         "collection_ceiling_seconds": seconds,
-        "reference_collection_seconds": reference,
+        "collection_reference_calibration_best_seconds": reference,
         "reason": reason,
     }
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -734,7 +734,7 @@ def write_open_ceiling(tmp_path: Path) -> Path:
                 "ceiling_seconds": 1.0e9,
                 "reference_calibration_best_seconds": 0.5,
                 "collection_ceiling_seconds": 1.0e9,
-                "reference_collection_seconds": 0.5,
+                "collection_reference_calibration_best_seconds": 0.5,
                 "reason": "test ceiling",
             }
         ),
@@ -879,7 +879,7 @@ CEILING_PAYLOAD = {
     "ceiling_seconds": 1000,
     "reference_calibration_best_seconds": 0.75,
     "collection_ceiling_seconds": 1000,
-    "reference_collection_seconds": 0.75,
+    "collection_reference_calibration_best_seconds": 0.75,
     "reason": "x",
 }
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
@@ -1363,7 +1363,7 @@ def test_read_ceiling_in_collection_units_reads_the_collection_fields(tmp_path: 
                 "ceiling_seconds": 12,
                 "reference_calibration_best_seconds": 0.4,
                 "collection_ceiling_seconds": 15,
-                "reference_collection_seconds": 70.0,
+                "collection_reference_calibration_best_seconds": 70.0,
                 "reason": "x",
             }
         ),
@@ -1387,17 +1387,3 @@ def test_a_collection_ceiling_is_required_only_for_a_baseline_with_the_collectio
     assert baseline.ceiling_in_baseline_scale(path, legacy) == pytest.approx(24.0)
     with pytest.raises(baseline.BaselineError, match="collection_ceiling_seconds"):
         baseline.ceiling_in_baseline_scale(path, current)
-
-
-def test_the_refresh_growth_report_skips_a_previous_baseline_in_the_other_mode(tmp_path: Path) -> None:
-    args = ceiling_check_args(tmp_path, 10.0)
-    legacy = baseline.read_sharded_baseline(tmp_path / "previous")
-    for key in baseline.COLLECTION_MODE_FIELDS:
-        legacy.pop(key)
-    ids = baseline.read_collected_ids(Path(args[args.index("--collected-ids") + 1]))
-
-    report = baseline.ceiling_report(
-        baseline.read_sharded_baseline(tmp_path / "baseline"), ids, tmp_path / "ceiling.json", legacy
-    )
-
-    assert "top_growth_files" not in report

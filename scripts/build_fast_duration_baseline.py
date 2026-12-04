@@ -1497,7 +1497,7 @@ def read_ceiling(path: Path, *, collection: bool = False) -> tuple[float, float]
     if not isinstance(payload, dict) or payload.get("schema") != 1 or isinstance(payload.get("schema"), bool):
         raise BaselineError(f"ceiling file {path} must be an object with schema 1")
     ceiling_key, reference_key = (
-        ("collection_ceiling_seconds", "reference_collection_seconds")
+        ("collection_ceiling_seconds", "collection_reference_calibration_best_seconds")
         if collection
         else ("ceiling_seconds", "reference_calibration_best_seconds")
     )
@@ -1523,7 +1523,7 @@ def baseline_reference(baseline: dict[str, object]) -> float:
 def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
     if uses_collection_normalizer(baseline):
         ceiling, ceiling_reference = read_ceiling(path, collection=True)
-        return ceiling * baseline_number(baseline, "reference_collection_seconds") / ceiling_reference
+        return ceiling * baseline_reference(baseline) / ceiling_reference
     ceiling, ceiling_reference = read_ceiling(path)
     return ceiling * baseline_reference(baseline) / ceiling_reference
 
@@ -1910,15 +1910,8 @@ def ceiling_report(
     ceiling = ceiling_in_baseline_scale(ceiling_path, current_baseline)
     total = float(sum(current[nodeid] for nodeid in collected if nodeid in current))
     report: dict[str, object] = {"total": total, "ceiling": ceiling, "over": total > ceiling}
-    if previous_baseline is not None and uses_collection_normalizer(previous_baseline) == uses_collection_normalizer(
-        current_baseline
-    ):
-        if uses_collection_normalizer(current_baseline):
-            scale = baseline_number(current_baseline, "reference_collection_seconds") / baseline_number(
-                previous_baseline, "reference_collection_seconds"
-            )
-        else:
-            scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+    if previous_baseline is not None:
+        scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
         previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
         report["top_growth_files"] = ceiling_growth(current, previous, collected)
     return report
