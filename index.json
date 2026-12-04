@@ -38356,7 +38356,9 @@
     },
     "fork-pr-sponsorship-and-mirror-runbook-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "trino-seed-corpus-sponsor-4509-20261204"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Sponsor accepted fork PRs through release-v2 probe, seed missing GHCR digests, and document the maintainer mirror checklist"
