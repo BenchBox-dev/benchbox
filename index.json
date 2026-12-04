@@ -31031,15 +31031,10 @@
       "title": "Separate spec-sequence official results from warm results by adding the power-stream policy to the comparison identity"
     },
     "crr-o5-cohort-power-stream-policy-deferral-1": {
-      "claim": {
-        "expires_at": "2026-12-05T04:11:04Z",
-        "generation": "d0d11069a28d4806bd9b73b7000ba49b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Site: rank spec-sequence results in their own cohort by filtering on power_sequence"
     },
     "crr-o6-site-methodology-official-mode": {

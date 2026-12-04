@@ -1,4 +1,5 @@
 {
+  "closing_note": "Landed in benchbox-site PR #291 into main (merge 0499abf4, 2026-12-04). The Explorer ranks, charts and lists warm rows only by default (power_sequence IS NULL) and shows spec-sequence rows only with sequence=spec-sequence; a Sequence filter appears when the selected cohort has spec-sequence rows. Leaderboard cohorts whose key ends in -spec-sequence or /spec-sequence link with &sequence=spec-sequence and are labelled (spec sequence). Read models 17 to 21 without the column keep working via a binder-error fallback. Also fixed: the benchmark page's all-results table received the unfiltered list. Site CI green; explorer tests, build against read model 22, tsc and lint:comments pass.",
   "context": "Owner decision 2026-12-03 (choice dialog): do it now, after the corpus PRs.",
   "description": "Promoted from deferral 1 on crr-o5-cohort-power-stream-policy: crr-o6 is limited to methodology text with no rendering change; the site filter is needed before the first official spec-sequence result is published. No such result exists yet, and read model 22 is warn-and-continue for older sites.",
   "sessions": [
@@ -25,6 +26,15 @@
       "generation": "d0d11069a28d4806bd9b73b7000ba49b",
       "op": "take",
       "op_id": "a3c8522a76e548f1b537fe9c8294ae49",
+      "session_id": "8988a09aa4a34ba0b0fea058b7ce7d5d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e",
+      "at": "2026-12-04T04:11:08Z",
+      "client": "omp-coding-agent",
+      "generation": "d0d11069a28d4806bd9b73b7000ba49b",
+      "op": "finish",
+      "op_id": "139aaa0ea61e48b898790546f747858f",
       "session_id": "8988a09aa4a34ba0b0fea058b7ce7d5d"
     }
   ]
