@@ -1488,6 +1488,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         scale_label = f"tpch_{format_scale_factor(scale)}"
         candidate_roots = [
             output_dir,
+            output_dir.parent / scale_label,
             output_dir.parent / "datagen" / scale_label,
             output_dir / "datagen" / scale_label,
             Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
