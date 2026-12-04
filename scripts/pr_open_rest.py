@@ -26,11 +26,12 @@ RECEIPT_BEGIN = re.compile(r"<!-- preflight-receipt: v1 begin tree=[0-9a-f]+ -->
 RECEIPT_END = "<!-- preflight-receipt: v1 end -->"
 RECEIPT_BLOCK = re.compile(RECEIPT_BEGIN.pattern + r".*?" + re.escape(RECEIPT_END) + r"\n?", re.DOTALL)
 PROHIBITED_ATTRIBUTION = re.compile(
-    r"(?:^|\n)[ \t_*]*(?:"
-    r"generated (?:by|with)\s+\[?(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor)"
-    r"|co-authored-by:[^\n]*(?:claude|anthropic|openai|codex|gemini|copilot|cursor|noreply@anthropic\.com)"
+    r"^(?:"
+    r"[^\n]*(?<![A-Za-z0-9])generated\s+(?:by|with)(?![A-Za-z0-9])[^\n]*(?<![A-Za-z0-9])"
+    r"(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor|aider|devin|windsurf)(?![A-Za-z0-9])"
+    r"|[^\n]*(?<![A-Za-z0-9])co-authored-by:\s*[^\n]+"
     r")",
-    re.IGNORECASE,
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
