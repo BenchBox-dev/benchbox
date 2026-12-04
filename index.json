@@ -31925,8 +31925,7 @@
     "datagen-bb-native-remaining-legacy-defaults": {
       "claim": null,
       "needs": [
-        "datagen-p3-tpc-default-cutover",
-        "datagen-lib-review-gate-and-publishing-setup"
+        "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
       "status": "open",
