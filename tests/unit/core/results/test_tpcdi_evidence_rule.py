@@ -16,9 +16,21 @@ from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
 from benchbox.validation.bundle import validate_bundles
-from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload, open_rule_data, open_tpcdi_status
+from tests.fixtures.tpcdi_result import (
+    close_tpcdi_status,
+    complete_payload,
+    interval_after_update_schedule,
+    interval_schedule,
+    late_boundary_schedule,
+    open_rule_data,
+    open_tpcdi_status,
+    retried_schedule,
+    scheduled_payload,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_audit"]["tests"].values())
 
 
 def _block(payload: dict[str, Any]) -> dict[str, Any]:
@@ -29,9 +41,15 @@ def _drop_block(payload: dict[str, Any]) -> None:
     del payload["benchmark"]["tpcdi"]
 
 
+def _audit_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return _block(payload)["audit"]["tests"]
+
+
 def _fail_audit(payload: dict[str, Any]) -> None:
     audit = _block(payload)["audit"]
-    audit.update(tests_ok=0, failed=["DimTrade row count"], status="FAILED")
+    row = next(row for row in _audit_rows(payload) if row["test"] == "DimTrade row count")
+    row["result"] = "Not OK"
+    audit.update(tests_ok=audit["tests_total"] - 1, failed=["DimTrade row count"], status="FAILED")
 
 
 def _exclude_a_test(payload: dict[str, Any]) -> None:
@@ -39,7 +57,45 @@ def _exclude_a_test(payload: dict[str, Any]) -> None:
 
 
 def _no_tests(payload: dict[str, Any]) -> None:
-    _block(payload)["audit"].update(tests_total=0, tests_ok=0)
+    _block(payload)["audit"].update(tests_total=0, tests_ok=0, tests=[])
+
+
+def _truncate_audit(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"] = [row for row in audit["tests"] if row["test"] == "DimTrade row count" and row["batch"] == 1]
+    audit.update(tests_total=1, tests_ok=1)
+
+
+def _add_unknown_test(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"].append(
+        {"test": "Invented test", "batch": None, "result": "OK", "description": "", "evaluable": True}
+    )
+    audit.update(tests_total=audit["tests_total"] + 1, tests_ok=audit["tests_ok"] + 1)
+
+
+def _duplicate_test(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    rows = audit["tests"]
+    duplicate = next(row for row in rows if row["test"] == "DimTrade row count" and row["batch"] == 2)
+    replaced = next(index for index, row in enumerate(rows) if row["test"] == "Audit table sources")
+    rows[replaced] = dict(duplicate)
+
+
+def _drop_message_batch_zero(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"] = [
+        row for row in audit["tests"] if (row["test"], row["batch"]) != ("DImessages validation reports", 0)
+    ]
+    audit.update(tests_total=len(audit["tests"]), tests_ok=len(audit["tests"]))
+
+
+def _hide_failed_detail(payload: dict[str, Any]) -> None:
+    _audit_rows(payload)[0]["result"] = "Not OK"
+
+
+def _foreign_audit_sql(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["sql_sha256"] = "f" * 64
 
 
 def _alter_audit_status(payload: dict[str, Any]) -> None:
@@ -63,6 +119,11 @@ def _late_visibility(payload: dict[str, Any]) -> None:
 
 def _unflagged_late_gap(payload: dict[str, Any]) -> None:
     _block(payload)["visibility"]["gaps"].append({"from": "a", "to": "b", "seconds": 66.0, "late": False})
+
+
+def _gap_marked_late(payload: dict[str, Any]) -> None:
+    gap = _block(payload)["visibility"]["gaps"][0]
+    gap["late"] = True
 
 
 def _failed_visibility_query(payload: dict[str, Any]) -> None:
@@ -134,16 +195,159 @@ def _altered_label(payload: dict[str, Any]) -> None:
     _block(payload)["label"] = "Derived from TPC-DI."
 
 
+def _visibility(payload: dict[str, Any]) -> dict[str, Any]:
+    return _block(payload)["visibility"]
+
+
+def _foreign_interval(payload: dict[str, Any]) -> None:
+    _visibility(payload)["interval_seconds"] = 600.0
+
+
+def _foreign_lateness(payload: dict[str, Any]) -> None:
+    _visibility(payload)["allowed_lateness_seconds"] = 500.0
+
+
+def _shortened_gap(payload: dict[str, Any]) -> None:
+    _visibility(payload)["gaps"][1]["seconds"] = 5.0
+
+
+def _deleted_boundary(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions[:] = [execution for execution in executions if execution["trigger"] != "boundary"]
+
+
+def _early_audit_query(payload: dict[str, Any]) -> None:
+    execution = _visibility(payload)["executions"][2]
+    execution["start_monotonic_seconds"] = 15.0
+    execution["end_monotonic_seconds"] = 15.1
+    execution["seconds"] = 15.1 - 15.0
+    _visibility(payload)["executions"].sort(key=lambda item: item["start_monotonic_seconds"])
+
+
+def _edited_execution_seconds(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1]["seconds"] = 5.0
+
+
+def _unordered_executions(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions[0], executions[1] = executions[1], executions[0]
+
+
+def _foreign_trigger(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1]["trigger"] = "manual"
+
+
+def _unlisted_update_query(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    extra = dict(executions[1], trigger="interval", start_monotonic_seconds=25.0, end_monotonic_seconds=25.1)
+    extra["seconds"] = 25.1 - 25.0
+    executions.insert(2, extra)
+
+
+def _second_audit_query(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions.append(dict(executions[-1], start_monotonic_seconds=32.0, end_monotonic_seconds=32.1, seconds=0.1))
+
+
+def _halved_historical_row(payload: dict[str, Any]) -> None:
+    next(row for row in payload["queries"] if row["id"] == "TDI_HISTORICAL")["ms"] /= 2
+
+
+def _extra_query_row(payload: dict[str, Any]) -> None:
+    payload["queries"].append(dict(payload["queries"][0], id="Q1"))
+
+
+def _duplicate_timed_row(payload: dict[str, Any]) -> None:
+    payload["queries"].append(dict(payload["queries"][0]))
+
+
+def _failed_timed_row(payload: dict[str, Any]) -> None:
+    payload["queries"][1]["status"] = "FAILED"
+
+
+def _emptied_update_records(payload: dict[str, Any]) -> None:
+    _block(payload)["validity"]["incremental_updates"] = []
+
+
+def _flipped_below_target(payload: dict[str, Any]) -> None:
+    timing = _block(payload)["timing"]
+    timing["below_1800_seconds"] = not timing["below_1800_seconds"]
+
+
+def _consistently_shortened_second_update(payload: dict[str, Any]) -> None:
+    block = _block(payload)
+    block["timing"]["monotonic_seconds"]["ei2"] = 9.0
+    block["timing"]["reported_seconds"]["ei2"] = 9.0
+    block["validity"]["incremental_updates"][1].update(elapsed_seconds=9.0, reported_seconds=9.0)
+    next(row for row in payload["queries"] if row["id"] == "TDI_INCREMENTAL_2")["ms"] = 9000.0
+    counts = block["row_counts"]
+    reported = block["timing"]["reported_seconds"]
+    tenths = [corpus_rule.tpcdi_reported_tenths(reported[key]) for key in ("eh", "ei1", "ei2")]
+    th, ti1, ti2, rps = corpus_rule.tpcdi_throughputs([counts["rh"], counts["ri1"], counts["ri2"]], tenths)
+    payload["summary"]["tpc_metrics"].update(th=float(th), ti1=float(ti1), ti2=float(ti2), tpc_di_rps=rps)
+
+
+def _relabelled_as_scale_ten(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["scale_factor"] = 10
+
+
+def _relabelled_as_scale_five(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["scale_factor"] = 5
+
+
+def _edited_historical_rows(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] += 1
+
+
+def _edited_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = "0" * 64
+
+
+def _edited_tools_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["tools_sha256"] = "0" * 64
+
+
+def _manual_provider(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["provider"] = "manual"
+
+
+def _unregistered_modification(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = ["ghost"]
+
+
+def _repeated_modification(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = ["ghost", "ghost"]
+
+
+def _modifications_not_a_list(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = "none"
+
+
 def _old_schema(payload: dict[str, Any]) -> None:
     payload["version"] = payload["result_schema_version"] = "2.6"
 
 
 BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "missing block": (_drop_block, corpus_rule.TPCDI_RESULT_BLOCK_MISSING),
-    "failed audit": (_fail_audit, "The audit passed 0 of 1 tests."),
+    "failed audit": (_fail_audit, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests."),
     "failed test names": (_fail_audit, "The audit has failed tests: DimTrade row count."),
     "excluded test": (_exclude_a_test, "The audit excluded tests: Audit table sources."),
     "no tests": (_no_tests, "The audit ran no tests."),
+    "truncated audit": (
+        _truncate_audit,
+        f"The audit is missing {AUDIT_TESTS - 1} of the {AUDIT_TESTS} tests in the appendix SQL: "
+        "Audit table batches, Audit table sources, Batch joined row count: FactCashBalances (batch 1), "
+        "Batch joined row count: FactCashBalances (batch 2), Batch joined row count: FactCashBalances (batch 3) "
+        f"and {AUDIT_TESTS - 6} more.",
+    ),
+    "unknown audit test": (_add_unknown_test, "The audit has tests the appendix SQL does not define: Invented test."),
+    "duplicated audit test": (_duplicate_test, "The audit repeats tests: DimTrade row count (batch 2)."),
+    "missing message batch": (
+        _drop_message_batch_zero,
+        f"The audit is missing 1 of the {AUDIT_TESTS} tests in the appendix SQL: DImessages validation reports (batch 0).",
+    ),
+    "hidden failed detail": (_hide_failed_detail, "The audit test counts do not match the test details."),
+    "foreign audit sql": (_foreign_audit_sql, "The audit SQL is not the shipped TPC-DI audit SQL."),
     "altered audit status": (_alter_audit_status, "The audit status 'FAILED' disagrees with the recorded test counts."),
     "claimed ok over failures": (
         _claim_ok_over_failures,
@@ -152,6 +356,10 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "missing visibility": (_missing_visibility, "Visibility evidence has 1 missing entries."),
     "late visibility": (_late_visibility, "Visibility evidence has 1 late entries."),
     "unflagged late gap": (_unflagged_late_gap, "The visibility gap from a to b is over 65 s."),
+    "gap marked late": (
+        _gap_marked_late,
+        "The visibility gap from incremental update 1 start to Visibility_1 #1 (phase_start) is marked late.",
+    ),
     "failed visibility query": (_failed_visibility_query, "A visibility query failed."),
     "no audit visibility": (_no_audit_visibility, "No visibility query ran in the audit phase."),
     "slow first update": (_slow_first_update, "The first incremental update took 3601 s, over the 3600 s limit."),
@@ -178,6 +386,89 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     ),
     "missing timed row": (_missing_timed_row, "The timed query rows are missing: TDI_INCREMENTAL_2."),
     "altered label": (_altered_label, "The result label is not the TPC-DI derived-result label."),
+    "foreign visibility interval": (
+        _foreign_interval,
+        "The visibility interval does not match the 60 s reference.",
+    ),
+    "foreign visibility lateness": (
+        _foreign_lateness,
+        "The visibility allowed lateness does not match the 5 s reference.",
+    ),
+    "shortened visibility gap": (_shortened_gap, "The visibility gap 2 does not match the execution start times."),
+    "deleted boundary query": (_deleted_boundary, "The visibility gaps do not match the recorded executions."),
+    "early audit query": (
+        _early_audit_query,
+        "The audit-phase visibility query did not start after the updates and other queries ended.",
+    ),
+    "edited execution seconds": (
+        _edited_execution_seconds,
+        "A visibility execution's seconds do not match its start and end.",
+    ),
+    "unordered executions": (_unordered_executions, "The visibility executions are not in start order."),
+    "foreign trigger": (
+        _foreign_trigger,
+        "A visibility execution has a kind and trigger the runner does not produce: ('Visibility_2', 'manual').",
+    ),
+    "unlisted update query": (
+        _unlisted_update_query,
+        "A visibility query counted after the incremental updates started before they ended.",
+    ),
+    "second audit query": (
+        _second_audit_query,
+        "The visibility evidence does not show exactly one successful audit-phase query.",
+    ),
+    "halved historical row": (
+        _halved_historical_row,
+        "The timed row TDI_HISTORICAL does not match its measured time, status or run type.",
+    ),
+    "extra query row": (_extra_query_row, "The query rows are not exactly the three timed rows: unexpected Q1."),
+    "duplicate timed row": (
+        _duplicate_timed_row,
+        "The query rows are not exactly the three timed rows: repeated TDI_HISTORICAL.",
+    ),
+    "failed timed row": (
+        _failed_timed_row,
+        "The timed row TDI_INCREMENTAL_1 does not match its measured time, status or run type.",
+    ),
+    "emptied update records": (
+        _emptied_update_records,
+        "The validity incremental update records do not match the measured and reported times.",
+    ),
+    "flipped below target": (
+        _flipped_below_target,
+        "The below-1800-seconds flag does not match the reported update times.",
+    ),
+    "consistently shortened update": (
+        _consistently_shortened_second_update,
+        "The visibility span does not match the measured incremental update times.",
+    ),
+    "relabelled as scale ten": (
+        _relabelled_as_scale_ten,
+        "The DIGen report hash is the reference for scale factor 3.0, not this scale factor.",
+    ),
+    "relabelled as scale five": (
+        _relabelled_as_scale_five,
+        "The DIGen report hash does not match the reference for scale factor 5.0.",
+    ),
+    "edited historical rows": (
+        _edited_historical_rows,
+        "The source row counts do not match the reference for scale factor 3.0.",
+    ),
+    "edited report hash": (
+        _edited_report_hash,
+        "The DIGen report hash does not match the reference for scale factor 3.0.",
+    ),
+    "edited tools hash": (_edited_tools_hash, "The DIGen tools hash and versions do not match the reference."),
+    "manual provider": (_manual_provider, "The data source provider 'manual' is not one BenchBox accepts."),
+    "unregistered modification": (
+        _unregistered_modification,
+        "The audit names modifications that are not in the approved registry: ghost.",
+    ),
+    "repeated modification": (_repeated_modification, "The audit repeats approved modifications: ghost."),
+    "modifications not a list": (
+        _modifications_not_a_list,
+        "The audit approved modifications are missing or not a list.",
+    ),
     "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.10 or later."),
 }
 
@@ -245,7 +536,25 @@ def test_a_broken_result_never_reads_passed_and_is_not_admitted(
     assert decision.reason is not None
 
 
-@pytest.mark.parametrize("scale", [0.01, 0.1, 1])
+@pytest.mark.parametrize(
+    ("name", "schedule", "ei1", "ei2"),
+    [
+        ("interval queries inside both updates", interval_schedule, 130.0, 95.0),
+        ("an interval query after the second update", interval_after_update_schedule, 20.0, 20.0),
+        ("a boundary query behind a long interval query", late_boundary_schedule, 70.0, 10.0),
+        ("a retried query", retried_schedule, 11.0, 10.0),
+    ],
+)
+def test_genuine_interval_and_retry_schedules_have_no_problems(
+    name: str, schedule: Any, ei1: float, ei2: float
+) -> None:
+    payload = scheduled_payload(schedule, ei1, ei2)
+
+    assert _block(payload)["validity"]["valid"] is True
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1, 5])
 def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
 

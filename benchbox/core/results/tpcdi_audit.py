@@ -22,6 +22,20 @@ def is_tpcdi_id(value: Any) -> bool:
     return normalize_tpc_benchmark_id(value) == TPCDI_BENCHMARK_ID
 
 
+def _query_view(row: Mapping[str, Any]) -> dict[str, Any]:
+    seconds = row.get("execution_time_seconds")
+    if isinstance(seconds, int | float) and not isinstance(seconds, bool):
+        duration = seconds * 1000.0
+    else:
+        duration = row.get("ms", row.get("execution_time_ms"))
+    return {
+        "id": row.get("query_id", row.get("id")),
+        "ms": duration,
+        "status": row.get("status"),
+        "run_type": row.get("run_type"),
+    }
+
+
 def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
     benchmark: dict[str, Any] = {
         "id": TPCDI_BENCHMARK_ID,
@@ -35,9 +49,7 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
         "result_schema_version": CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,
         "summary": {"tpc_metrics": state.get("tpcdi_metrics") or {}},
-        "queries": [{"id": row.get("query_id", row.get("id"))} for row in rows if isinstance(row, Mapping)]
-        if isinstance(rows, list)
-        else [],
+        "queries": [_query_view(row) for row in rows if isinstance(row, Mapping)] if isinstance(rows, list) else [],
     }
 
 

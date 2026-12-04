@@ -1,4 +1,4 @@
 {
   "schema": 1,
-  "internal": "Decide TPC-DI validation, publish admission and ranking from one evidence rule. TPC-DI stays document_only, so every bundle is still refused. The results database never ranks TPC-DI; the Results Explorer ranks it by TPC_DI_RPS."
+  "internal": "Decide TPC-DI validation, publication eligibility and ranking from one evidence rule. Local rankings exclude TPC-DI; the Explorer uses TPC_DI_RPS for eligible results."
 }

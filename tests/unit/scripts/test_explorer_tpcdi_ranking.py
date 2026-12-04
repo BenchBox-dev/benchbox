@@ -15,7 +15,7 @@ from _project.scripts.explorer_pipeline.pipeline import (
 from _project.scripts.explorer_pipeline.transformer import _tpc_di_rps
 from benchbox.core.results.anonymization import AnonymizationManager
 from benchbox.core.tpcdi.metric import compute_metric
-from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+from tests.fixtures.tpcdi_result import build_complete_payload, complete_payload, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -45,12 +45,11 @@ def test_other_benchmarks_keep_their_metrics() -> None:
     assert get_ranking_config("clickbench", "power").primary_metric == "display_geomean_ms"
 
 
-def _platform_run(name: str, historical_factor: int) -> dict:
-    payload = complete_payload()
+def _platform_run(name: str, historical_seconds: float) -> dict:
+    payload = build_complete_payload(3, eh=historical_seconds)
     payload["platform"].update(name=name, variant=name, version="1.2.0")
     payload["run"]["id"] = f"tpcdi-{name}"
     block = payload["benchmark"]["tpcdi"]
-    block["row_counts"]["rh"] *= historical_factor
     measured = block["timing"]["monotonic_seconds"]
     metric = compute_metric(
         (block["row_counts"]["rh"], block["row_counts"]["ri1"], block["row_counts"]["ri2"]),
@@ -77,7 +76,7 @@ def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first
 ) -> None:
     runs = {
         name: _platform_run(name, factor)
-        for name, factor in {"engine-a": 4, "engine-b": 25, "engine-c": 9, "engine-d": 1}.items()
+        for name, factor in {"engine-a": 4.0, "engine-b": 25.0, "engine-c": 9.0, "engine-d": 1.0}.items()
     }
     rates = {name: payload["summary"]["tpc_metrics"]["tpc_di_rps"] for name, payload in runs.items()}
     db = _tpcdi_database(tmp_path, monkeypatch, runs)

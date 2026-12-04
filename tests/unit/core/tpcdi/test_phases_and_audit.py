@@ -13,12 +13,13 @@ from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
 from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, platform_power
-from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_test_specs, is_evaluable
+from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
+from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
@@ -152,6 +153,48 @@ def test_whole_run_sums_name_the_audit_attributes_they_add_up():
     assert ("DimTrade", "T_CanceledTrades") in specs["DimTrade canceled trades"].summed
     assert specs["DimTrade row count"].per_batch
     assert specs["DimTrade row count"].summed == ()
+
+
+INVENTORY_SQL = {
+    "audit": """/* header */
+select * from (
+-- note
+select 'Whole run' as Test, NULL as Batch, 'OK', 'd' FROM DUMMY TABLE
+union
+select 'Fixed batch', 1, 'OK', 'd'
+union
+select 'Listed batches', BatchID, 'OK', 'd' from Audit a where BatchID in (1, 2, 3)
+union
+select 'Messages', BatchID, 'OK', 'd' from DImessages a
+union
+select 'Batch row count: ' || MessageSource, BatchID, 'OK', 'd' from Audit a where BatchID in (1, 2, 3)
+union
+select 'Data visibility row counts: ' || MessageSource, NULL, 'OK', 'd' from DImessages
+) q
+order by Test, Batch""",
+    "validation": "select 'DimA' as MessageSource, 'Row count' as MessageText "
+    "union select 'FactB' as MessageSource, 'Row count joined' as MessageText",
+    "visibility_1": "select 'DimA' as MessageSource, 'Row count' as MessageText",
+    "visibility_2": "select 'FactC' as MessageSource, 'Row count' as MessageText",
+}
+
+
+def test_the_audit_inventory_expands_batches_and_message_sources():
+    assert audit_inventory(INVENTORY_SQL) == {
+        "Batch row count: DimA": [1, 2, 3],
+        "Data visibility row counts: DimA": [None],
+        "Data visibility row counts: FactC": [None],
+        "Fixed batch": [1],
+        "Listed batches": [1, 2, 3],
+        "Messages": [0, 1, 2, 3],
+        "Whole run": [None],
+    }
+
+
+def test_an_audit_shape_the_inventory_cannot_read_is_refused():
+    sql = {**INVENTORY_SQL, "audit": "select * from (select 'Unknown', BatchID from Audit) q order by Test, Batch"}
+    with pytest.raises(ValueError, match="unrecognised batches for audit test 'Unknown'"):
+        audit_inventory(sql)
 
 
 @pytest.mark.parametrize(
@@ -430,7 +473,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
         "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
     )
     assert block["source"]["provider"] == "digen"
-    assert block["source"]["report_sha256"] == "c" * 64
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES[3]["report_sha256"]
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
     assert payload["benchmark"]["data_generation_hash"] == "a" * 64

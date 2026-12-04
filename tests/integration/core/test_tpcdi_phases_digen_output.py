@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -8,11 +9,15 @@ from typing import Any
 import pytest
 
 from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+from benchbox.core.results.loader import load_result_file
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources.digen import StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.validation.bundle import validate_bundles
 from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
 
 pytestmark = [
@@ -104,6 +109,19 @@ def test_every_audit_test_is_evaluable_and_ok(run):
     assert run.validation_status == "PASSED"
     assert audit["status"] == "OK"
     assert run.tpcdi["source"]["staging_unchanged"] is True
+
+
+def test_exported_audited_result_is_eligible_without_rewriting_evidence(run, tmp_path):
+    exported = ResultExporter(output_dir=tmp_path, anonymize=False).export_result(run, formats=["json"])
+    path = Path(exported["json"])
+    (bundle,) = validate_bundles([path])
+    assert bundle.ok, bundle.errors
+    integrity = ResultIntegrityValidator().validate(json.loads(path.read_text(encoding="utf-8")), str(path))
+    assert integrity.passed(), integrity.checks
+    result, *_ = load_result_file(path)
+    assert result.validation_status == "PASSED"
+    decision = publish_admission(result, "community")
+    assert decision.allowed, decision.reason
 
 
 def test_the_data_visibility_audit_rows_are_present_and_ok(audited_run):

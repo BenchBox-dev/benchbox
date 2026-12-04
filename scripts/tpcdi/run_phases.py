@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.results.status import CLI_FAILURE_VALIDATION_STATUSES, normalize_validation_status
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.dialect_utils import sql_translation_context, summarize_sql_translation_outcomes
@@ -66,10 +66,11 @@ def main(argv: list[str] | None = None) -> int:
         validity = block["validity"]
         print(f"valid {validity['valid']}; reasons {validity['reasons']}")
         print(f"visibility gaps {[round(gap['seconds'], 3) for gap in block['visibility']['gaps']]}")
-        print(f"TPC_DI_RPS {summary['tpcdi_metrics']['tpc_di_rps']}")
+        if (metrics := summary["tpcdi_metrics"]) is not None:
+            print(f"TPC_DI_RPS {metrics['tpc_di_rps']}")
     for row in summary.get("query_results", []):
         print(f"timed row {row['query_id']}: {row['execution_time_seconds']:.3f} s")
-    return 1 if normalize_validation_status(summary["validation_status"]) in CLI_FAILURE_VALIDATION_STATUSES else 0
+    return 0 if normalize_validation_status(summary["validation_status"]) == "passed" else 1
 
 
 if __name__ == "__main__":

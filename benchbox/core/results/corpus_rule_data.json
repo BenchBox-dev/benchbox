@@ -295,5 +295,640 @@
     "tpcds_obt": "tpcds",
     "tpch_skew": "tpch",
     "tpchavoc": "tpch"
+  },
+  "tpcdi_audit": {
+    "approved_modifications": [],
+    "sql_sha256": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
+    "tests": {
+      "Audit table batches": [
+        null
+      ],
+      "Audit table sources": [
+        null
+      ],
+      "Batch joined row count: FactCashBalances": [
+        1,
+        2,
+        3
+      ],
+      "Batch joined row count: FactHoldings": [
+        1,
+        2,
+        3
+      ],
+      "Batch joined row count: FactMarketHistory": [
+        1,
+        2,
+        3
+      ],
+      "Batch joined row count: FactWatches": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimAccount": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimBroker": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimCompany": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimCustomer": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimDate": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimSecurity": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimTime": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: DimTrade": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: FactCashBalances": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: FactHoldings": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: FactMarketHistory": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: FactWatches": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: Financial": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: Industry": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: Prospect": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: StatusType": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: TaxRate": [
+        1,
+        2,
+        3
+      ],
+      "Batch row count: TradeType": [
+        1,
+        2,
+        3
+      ],
+      "DImessages Phase complete records": [
+        null
+      ],
+      "DImessages batches": [
+        null
+      ],
+      "DImessages initial condition": [
+        null
+      ],
+      "DImessages sources": [
+        null
+      ],
+      "DImessages validation reports": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "Data visibility joined row counts: FactCashBalances": [
+        null
+      ],
+      "Data visibility joined row counts: FactHoldings": [
+        null
+      ],
+      "Data visibility joined row counts: FactMarketHistory": [
+        null
+      ],
+      "Data visibility joined row counts: FactWatches": [
+        null
+      ],
+      "Data visibility row counts: DimAccount": [
+        null
+      ],
+      "Data visibility row counts: DimBroker": [
+        null
+      ],
+      "Data visibility row counts: DimCompany": [
+        null
+      ],
+      "Data visibility row counts: DimCustomer": [
+        null
+      ],
+      "Data visibility row counts: DimDate": [
+        null
+      ],
+      "Data visibility row counts: DimSecurity": [
+        null
+      ],
+      "Data visibility row counts: DimTime": [
+        null
+      ],
+      "Data visibility row counts: DimTrade": [
+        null
+      ],
+      "Data visibility row counts: FactCashBalances": [
+        null
+      ],
+      "Data visibility row counts: FactHoldings": [
+        null
+      ],
+      "Data visibility row counts: FactMarketHistory": [
+        null
+      ],
+      "Data visibility row counts: FactWatches": [
+        null
+      ],
+      "Data visibility row counts: Financial": [
+        null
+      ],
+      "Data visibility row counts: Industry": [
+        null
+      ],
+      "Data visibility row counts: Prospect": [
+        null
+      ],
+      "Data visibility row counts: StatusType": [
+        null
+      ],
+      "Data visibility row counts: TaxRate": [
+        null
+      ],
+      "Data visibility row counts: TradeType": [
+        null
+      ],
+      "DimAccount EffectiveDate": [
+        1,
+        2,
+        3
+      ],
+      "DimAccount End of Time": [
+        null
+      ],
+      "DimAccount EndDate": [
+        null
+      ],
+      "DimAccount IsCurrent": [
+        null
+      ],
+      "DimAccount Overlap": [
+        null
+      ],
+      "DimAccount SK_BrokerID": [
+        null
+      ],
+      "DimAccount SK_CustomerID": [
+        null
+      ],
+      "DimAccount Status": [
+        null
+      ],
+      "DimAccount TaxStatus": [
+        null
+      ],
+      "DimAccount batches": [
+        null
+      ],
+      "DimAccount consolidation": [
+        null
+      ],
+      "DimAccount distinct keys": [
+        null
+      ],
+      "DimAccount inactive customers": [
+        null
+      ],
+      "DimAccount row count": [
+        1,
+        2,
+        3
+      ],
+      "DimBroker BatchID": [
+        1
+      ],
+      "DimBroker EffectiveDate": [
+        null
+      ],
+      "DimBroker EndDate": [
+        null
+      ],
+      "DimBroker IsCurrent": [
+        null
+      ],
+      "DimBroker distinct keys": [
+        null
+      ],
+      "DimBroker row count": [
+        null
+      ],
+      "DimCompany Country": [
+        null
+      ],
+      "DimCompany EffectiveDate": [
+        1,
+        2,
+        3
+      ],
+      "DimCompany End of Time": [
+        null
+      ],
+      "DimCompany EndDate": [
+        null
+      ],
+      "DimCompany Industry": [
+        null
+      ],
+      "DimCompany Overlap": [
+        null
+      ],
+      "DimCompany SPrating": [
+        null
+      ],
+      "DimCompany Status": [
+        null
+      ],
+      "DimCompany batches": [
+        null
+      ],
+      "DimCompany consolidation": [
+        null
+      ],
+      "DimCompany distinct keys": [
+        null
+      ],
+      "DimCompany distinct names": [
+        null
+      ],
+      "DimCompany row count": [
+        1,
+        2,
+        3
+      ],
+      "DimCustomer EffectiveDate": [
+        1,
+        2,
+        3
+      ],
+      "DimCustomer Email1": [
+        null
+      ],
+      "DimCustomer Email2": [
+        null
+      ],
+      "DimCustomer End of Time": [
+        null
+      ],
+      "DimCustomer EndDate": [
+        null
+      ],
+      "DimCustomer Gender": [
+        null
+      ],
+      "DimCustomer IsCurrent": [
+        null
+      ],
+      "DimCustomer LocalTaxRate": [
+        null
+      ],
+      "DimCustomer NationalTaxRate": [
+        null
+      ],
+      "DimCustomer Overlap": [
+        null
+      ],
+      "DimCustomer Phone1": [
+        null
+      ],
+      "DimCustomer Phone2": [
+        null
+      ],
+      "DimCustomer Phone3": [
+        null
+      ],
+      "DimCustomer Status": [
+        null
+      ],
+      "DimCustomer TaxID": [
+        null
+      ],
+      "DimCustomer age range alerts": [
+        1,
+        2,
+        3
+      ],
+      "DimCustomer batches": [
+        null
+      ],
+      "DimCustomer consolidation": [
+        null
+      ],
+      "DimCustomer customer tier alerts": [
+        1,
+        2,
+        3
+      ],
+      "DimCustomer demographic fields": [
+        null
+      ],
+      "DimCustomer distinct keys": [
+        null
+      ],
+      "DimCustomer inactive customers": [
+        1,
+        2,
+        3
+      ],
+      "DimCustomer row count": [
+        1,
+        2,
+        3
+      ],
+      "DimSecurity EffectiveDate": [
+        1,
+        2,
+        3
+      ],
+      "DimSecurity End of Time": [
+        null
+      ],
+      "DimSecurity EndDate": [
+        null
+      ],
+      "DimSecurity ExchangeID": [
+        null
+      ],
+      "DimSecurity IsCurrent": [
+        null
+      ],
+      "DimSecurity Issue": [
+        null
+      ],
+      "DimSecurity Overlap": [
+        null
+      ],
+      "DimSecurity SK_CompanyID": [
+        null
+      ],
+      "DimSecurity Status": [
+        null
+      ],
+      "DimSecurity batches": [
+        null
+      ],
+      "DimSecurity consolidation": [
+        null
+      ],
+      "DimSecurity distinct keys": [
+        null
+      ],
+      "DimSecurity row count": [
+        1
+      ],
+      "DimTrade SK_AccountID": [
+        null
+      ],
+      "DimTrade SK_BrokerID": [
+        null
+      ],
+      "DimTrade SK_CompanyID": [
+        null
+      ],
+      "DimTrade SK_CustomerID": [
+        null
+      ],
+      "DimTrade SK_SecurityID": [
+        null
+      ],
+      "DimTrade Status": [
+        null
+      ],
+      "DimTrade Type": [
+        null
+      ],
+      "DimTrade batches": [
+        null
+      ],
+      "DimTrade canceled trades": [
+        null
+      ],
+      "DimTrade charge alerts": [
+        null
+      ],
+      "DimTrade commission alerts": [
+        null
+      ],
+      "DimTrade date check": [
+        1,
+        2,
+        3
+      ],
+      "DimTrade distinct keys": [
+        null
+      ],
+      "DimTrade row count": [
+        1,
+        2,
+        3
+      ],
+      "FactCashBalances SK_AccountID": [
+        null
+      ],
+      "FactCashBalances SK_CustomerID": [
+        null
+      ],
+      "FactCashBalances SK_DateID": [
+        1,
+        2,
+        3
+      ],
+      "FactCashBalances batches": [
+        null
+      ],
+      "FactHoldings CurrentTradeID": [
+        null
+      ],
+      "FactHoldings SK_AccountID": [
+        null
+      ],
+      "FactHoldings SK_CompanyID": [
+        null
+      ],
+      "FactHoldings SK_CustomerID": [
+        null
+      ],
+      "FactHoldings SK_DateID": [
+        1,
+        2,
+        3
+      ],
+      "FactHoldings SK_SecurityID": [
+        null
+      ],
+      "FactHoldings batches": [
+        null
+      ],
+      "FactHoldings row count": [
+        1,
+        2,
+        3
+      ],
+      "FactMarketHistory SK_CompanyID": [
+        null
+      ],
+      "FactMarketHistory SK_DateID": [
+        1,
+        2,
+        3
+      ],
+      "FactMarketHistory SK_SecurityID": [
+        null
+      ],
+      "FactMarketHistory batches": [
+        null
+      ],
+      "FactMarketHistory relative dates": [
+        null
+      ],
+      "FactMarketHistory row count": [
+        1,
+        2,
+        3
+      ],
+      "FactWatches SK_CustomerID": [
+        null
+      ],
+      "FactWatches SK_SecurityID": [
+        null
+      ],
+      "FactWatches active watches": [
+        1,
+        2,
+        3
+      ],
+      "FactWatches batches": [
+        null
+      ],
+      "FactWatches date check": [
+        1,
+        2,
+        3
+      ],
+      "FactWatches row count": [
+        1,
+        2,
+        3
+      ],
+      "Financial EPS": [
+        null
+      ],
+      "Financial FI_QTR": [
+        null
+      ],
+      "Financial FI_QTR_START_DATE": [
+        null
+      ],
+      "Financial FI_YEAR": [
+        null
+      ],
+      "Financial SK_CompanyID": [
+        null
+      ],
+      "Financial row count": [
+        null
+      ],
+      "Prospect Country": [
+        null
+      ],
+      "Prospect MarketingNameplate": [
+        null
+      ],
+      "Prospect SK_RecordDateID": [
+        1,
+        2,
+        3
+      ],
+      "Prospect SK_UpdateDateID": [
+        null
+      ],
+      "Prospect batches": [
+        null
+      ]
+    }
+  },
+  "tpcdi_source": {
+    "providers": [
+      "digen"
+    ],
+    "references": {
+      "3.0": {
+        "report_sha256": "bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d",
+        "row_counts": {
+          "rh": 4539962,
+          "ri1": 19900,
+          "ri2": 19855
+        }
+      },
+      "5.0": {
+        "report_sha256": "473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8",
+        "row_counts": {
+          "rh": 7804509,
+          "ri1": 33380,
+          "ri2": 33455
+        }
+      }
+    },
+    "tools": {
+      "digen_version": "1.1.0",
+      "pdgf_version": "PDGF v2.5_#1343_b4177",
+      "provider": "digen",
+      "sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b"
+    }
+  },
+  "tpcdi_visibility": {
+    "allowed_lateness_seconds": 5.0,
+    "interval_seconds": 60.0
   }
 }

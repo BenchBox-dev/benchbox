@@ -1,5 +1,13 @@
 from __future__ import annotations
 
+from typing import TypedDict
+
+
+class SourceReference(TypedDict):
+    report_sha256: str
+    row_counts: dict[str, int]
+
+
 REFERENCE_ROW_COUNTS: dict[int, dict[str, int]] = {
     3: {
         "AccountIncremental": 0,
@@ -64,5 +72,16 @@ REFERENCE_ROW_COUNTS: dict[int, dict[str, int]] = {
         "TradeIncremental": 0,
         "TradeType": 5,
         "WatchIncremental": 0,
+    },
+}
+
+REFERENCE_SOURCES: dict[int, SourceReference] = {
+    3: {
+        "report_sha256": "bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d",
+        "row_counts": {"rh": 4539962, "ri1": 19900, "ri2": 19855},
+    },
+    5: {
+        "report_sha256": "473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8",
+        "row_counts": {"rh": 7804509, "ri1": 33380, "ri2": 33455},
     },
 }
