@@ -30211,10 +30211,10 @@
     },
     "corpus-score-dedup-power-refresh-call-20261202": {
       "claim": {
-        "expires_at": "2026-12-05T12:31:18Z",
-        "generation": "a7775f620011450eb970dd2a1a8f11b7",
+        "expires_at": "2026-12-05T13:13:47Z",
+        "generation": "f7900869dd104244b51a666a2b3c3bd9",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:7fd1af84332774665fb50522"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
       },
       "needs": [],
       "priority": "low",
