@@ -31937,7 +31937,8 @@
     "datagen-bb-nyctaxi-flightdata-native": {
       "claim": null,
       "needs": [
-        "datagen-lib-nyctaxi-flightdata-synthetic"
+        "datagen-lib-nyctaxi-flightdata-synthetic",
+        "datagen-bb-native-multipart-header-loader"
       ],
       "priority": "medium",
       "status": "open",
