@@ -208,70 +208,55 @@ See [Merge and trunk governance](merge-queue-governance.md).
 
 ## Fork PR sponsorship and GHCR image mirroring
 
-The `develop` branch ruleset requires `release-v2 probe`, and
-`.github/workflows/release-v2-probe.yml` refuses every fork pull request before
-checking whether release inputs changed because fork `GITHUB_TOKEN` credentials
-cannot write commit statuses or dispatch workflows. Fork pull requests that bump
-a pinned container image also lack `packages: write`, whereas upstream
-`.github/workflows/docker-integration.yml` `mirror-*` jobs hold
-`packages: write` and invoke the `workflow_call`-only
-`.github/workflows/mirror-ci-images.yml` to seed missing digests into
-`ghcr.io/benchbox-dev/`. `.github/workflows/measurement.yml` pulls mirrored
-images with `packages: read` only.
+The `develop` ruleset requires `release-v2 probe`, and
+`.github/workflows/release-v2-probe.yml` refuses every fork pull request,
+because a fork `GITHUB_TOKEN` cannot write commit statuses or dispatch
+workflows. A fork pull request that bumps a pinned container image also cannot
+write to `ghcr.io/benchbox-dev/`. Never grant `packages: write`,
+`statuses: write`, or `pull_request_target` checkout-and-exec to a fork, and
+never use a review stand-in to get past missing tests or `release-v2 probe`.
+Land a vetted fork change through a maintainer-sponsored branch instead:
 
-Never grant `packages: write`, `statuses: write`, or `pull_request_target`
-checkout-and-exec to untrusted fork pull requests, and never use a review
-stand-in to bypass missing tests or `release-v2 probe`. Instead, land vetted
-fork changes through a maintainer-sponsored upstream branch:
+1. **Review the fork head first.** Fix accepted defects on the fork branch
+   when `maintainerCanModify` allows it, or on the sponsored branch. Keep the
+   contributor's commits and their human `Co-authored-by` trailers.
+2. **Give the sponsored branch its own head.** Create a linked worktree from
+   the reviewed head (`make worktree-create`, `make agent-write-preflight`) and
+   merge `origin/develop` into it before review. Commit statuses attach to the
+   SHA, but the review gate accepts a `review-verdict` only when the run that
+   posted it left a review on the same pull request. A sponsored PR that keeps
+   the fork's exact head can therefore stay at "review-verdict SHIP has no
+   matching unedited review" whatever happens to the fork PR.
+3. **Open the sponsored PR.** Run `make pr-preflight`, then `make pr-open`. When
+   the conditions in [Heavy work](../agent/heavy-work.md) for a hand-off hold,
+   run `make cloud-handoff` instead; it runs both steps in the cloud session, so
+   do not run `make pr-open` again. Start the body with
+   `Continues #<n> by @<author>.`, add a `Closes #<issue>` line for each issue
+   the fork PR resolves, and include no agent or service attribution
+   (`docs/agent/attribution-surfaces.md`); `make pr-open` refuses one.
+4. **Mirror a new image digest.** On a same-repository pull request,
+   `docker-integration.yml` calls the `workflow_call`-only
+   `mirror-ci-images.yml` with `packages: write`, so the sponsored PR's
+   `Docker integration` run seeds the digest. Do not dispatch the mirror
+   workflow directly. Only when that job cannot seed it, copy the exact
+   multi-arch digest without repacking:
 
-1. **Review first.** Audit the fork PR head before sponsoring it. When
-   `maintainerCanModify` is true, push accepted fixes to the fork branch or
-   apply them cleanly on the sponsored branch while preserving contributor
-   attribution (`[COMMIT-IDENTITY-001]`).
-2. **Sponsor on an upstream branch.** Create a linked worktree from the reviewed
-   head (`make worktree-create`, `make agent-write-preflight`), then publish via
-   one of two paths:
-   - **Local path:** run `make pr-preflight`, then `make pr-open`.
-   - **Cloud path (when local heavy-work host admission refuses):** run
-     `make cloud-handoff`, which executes both `make pr-preflight` and
-     `make pr-open` on the cloud host; do not run a second local `make pr-open`
-     after a successful cloud handoff.
-   Link back to the original fork PR (`Sponsored from fork PR #<n>`) in the
-   sponsored PR body and include no agent or service attribution footers
-   (`docs/agent/attribution-surfaces.md`).
-3. **Mirror missing GHCR digests (when an image pin changes).**
-   - **Normal path:** let upstream `Docker integration` (`docker-integration.yml`)
-     run its `mirror-*` job on the sponsored branch. Because `mirror-ci-images.yml`
-     is `workflow_call`-only, do not invoke it directly.
-   - **Fallback path (only if upstream Docker CI cannot seed the digest):**
-     check the GHCR package versions, then copy the exact immutable multi-arch
-     digest without repacking manifests:
-     ```bash
-     gh api orgs/BenchBox-dev/packages/container/<service>/versions \
-       --jq '[.[] | {name, tags: .metadata.container.tags}]'
+   ```bash
+   skopeo copy --all --preserve-digests \
+     docker://<upstream-repo>@sha256:<digest> \
+     docker://ghcr.io/benchbox-dev/<service>:digest-<digest>
+   gh api --paginate orgs/BenchBox-dev/packages/container/<service>/versions \
+     --jq '.[] | {name, tags: .metadata.container.tags}'
+   ```
 
-     skopeo copy --all --preserve-digests \
-       docker://<upstream-repo>@sha256:<digest> \
-       docker://ghcr.io/benchbox-dev/<service>:digest-<digest>
-     ```
-   - **Distinguish verification levels:** a GitHub package API listing confirms
-     metadata presence only; pull-scoped manifest/index inspection confirms the
-     Linux `amd64`/`arm64` digests resolve under `packages: read`; only an actual
-     workflow container pull and service test (`docker-integration.yml` or
-     `measurement.yml`) proves runtime pullability. Keep immutable `@sha256:`
-     pins rather than chasing moving tags unless a CVE or concrete bug justifies
-     repinning.
-4. **Handle shared fork/sponsor commit SHAs.** Commit statuses (`review-verdict`,
-   `review-gate`) attach to the commit SHA, so an open fork PR sharing the same
-   head can overwrite status contexts on the sponsored PR. Always verify that
-   the review verdict belongs to the **sponsored PR and exact head**, not just
-   the status badge. When authorized, supersede and close the fork PR to stop
-   future fork writes (closing does not erase existing commit statuses, so
-   refresh the sponsored gate afterward). Create a new commit SHA only when both
-   PRs must remain open and status collisions persist.
-5. **Sequence dependent PRs and keep pins aligned.** When sibling PRs touch
-   overlapping workflow or measurement files, or when one PR consumes a
-   container pin bumped by another (for example `docker/<service>/docker-compose.yml`
-   alongside `.github/workflows/seed-corpus.yml` or `.github/workflows/measurement.yml`),
-   land the prerequisite first, refresh the dependent head, and align the
-   consumer pin before arming with `make pr-arm`.
+   A new package must also be linked to the repository before a workflow can
+   pull it with `packages: read`. A package listing proves only that the
+   version exists; the proof that CI can use it is the service job's pull in
+   `Docker integration` or `measurement.yml`. Keep immutable `@sha256:` pins.
+5. **Sequence dependent PRs.** When sponsored PRs touch the same workflow or
+   test files, or one consumes a pin another bumps, land the prerequisite
+   first, merge `origin/develop` into the dependent branch, align its pin, and
+   then arm it with `make pr-arm`.
+6. **Close the fork PR after the sponsored PR merges.** Squash merges do not
+   close it. Comment that the sponsored PR superseded it, crediting the
+   contributor, and close it.

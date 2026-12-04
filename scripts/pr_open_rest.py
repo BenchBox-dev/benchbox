@@ -25,20 +25,21 @@ UNAVAILABLE_MARKER = re.compile(r"Local review: unavailable \(.*\); the hosted r
 RECEIPT_BEGIN = re.compile(r"<!-- preflight-receipt: v1 begin tree=[0-9a-f]+ -->")
 RECEIPT_END = "<!-- preflight-receipt: v1 end -->"
 RECEIPT_BLOCK = re.compile(RECEIPT_BEGIN.pattern + r".*?" + re.escape(RECEIPT_END) + r"\n?", re.DOTALL)
+AGENT_NAMES = r"(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor|aider|devin|windsurf|omp)"
 PROHIBITED_ATTRIBUTION = re.compile(
-    r"^(?:"
-    r"[^\n]*(?<![A-Za-z0-9])generated\s+(?:by|with)(?![A-Za-z0-9])[^\n]*(?<![A-Za-z0-9])"
-    r"(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor|aider|devin|windsurf)(?![A-Za-z0-9])"
-    r"|[^\n]*(?<![A-Za-z0-9])co-authored-by:\s*[^\n]+"
-    r")",
+    r"^[ \t>*_-]*(?:<\w+>)?[ \t*_]*(?:🤖[ \t]*)?generated[ \t]+(?:by|with)[ \t]+[\[_*`< \t]*"
+    + AGENT_NAMES
+    + r"(?![A-Za-z0-9])"
+    r"|^[ \t]*co-authored-by:(?:.*noreply@(?:anthropic|openai)\.com|[ \t]*" + AGENT_NAMES + r"[ \t]*<)"
+    r"|claude\.ai/code",
     re.IGNORECASE | re.MULTILINE,
 )
 
 
-def _reject_prohibited_attribution(body: str) -> None:
-    if PROHIBITED_ATTRIBUTION.search(body):
+def _reject_prohibited_attribution(*texts: str | None) -> None:
+    if any(text and PROHIBITED_ATTRIBUTION.search(text) for text in texts):
         raise PrOpenError(
-            "PR body contains a prohibited agent or service attribution footer "
+            "PR title or body contains a prohibited agent or service attribution "
             "(see AGENTS.md [COMMIT-IDENTITY-001]); remove it before opening"
         )
 
@@ -227,6 +228,7 @@ def publish(
     existing = find_open_pr(run, repo, head_owner, branch, base)
     if existing is not None:
         pr = _pr_from(existing, "reused")
+        _reject_prohibited_attribution(title)
         fields = []
         if title and title.strip() != str(existing.get("title") or "").strip():
             fields += ["-f", f"title={title}"]
@@ -256,17 +258,14 @@ def publish(
     resolved_title = title or default_title(commits, base_ref)
     cmd = ["gh", "api", "--method", "POST", f"repos/{repo}/pulls"]
     cmd += ["-f", f"title={resolved_title}", "-f", f"head={head_spec}", "-f", f"base={base}"]
+    text = body_file.read_text(encoding="utf-8") if body_file is not None else default_body(commits)
+    _reject_prohibited_attribution(resolved_title, text)
     if record or unavailable or receipt:
-        text = body_file.read_text(encoding="utf-8") if body_file is not None else default_body(commits)
-        _reject_prohibited_attribution(text)
         cmd += ["-f", f"body={_stamp(text, record, unavailable, receipt=receipt)}"]
     elif body_file is not None:
-        _reject_prohibited_attribution(body_file.read_text(encoding="utf-8"))
         cmd += ["-F", f"body=@{body_file}"]
     else:
-        body_text = default_body(commits)
-        _reject_prohibited_attribution(body_text)
-        cmd += ["-f", f"body={body_text}"]
+        cmd += ["-f", f"body={text}"]
     if draft:
         cmd += ["-F", "draft=true"]
     return _pr_from(_json(_check(run, cmd, "PR create"), "PR create"), "created")
