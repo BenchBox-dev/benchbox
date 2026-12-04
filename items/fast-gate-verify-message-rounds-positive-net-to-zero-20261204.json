@@ -4,7 +4,7 @@
     "No change to ceiling_blocks or any other verdict.",
     "Scoped tests pass; merged."
   ],
-  "context": "2026-12-04: picked up by the remediation closing session; locked until its PR merges.",
+  "context": "2026-12-04: picked up by the remediation closing session; locked until its PR merges.\n\n2026-12-04: PR #4684 (head fad89c71e0) fixes the refusal message (three decimals, '+<0.001'). Residual: the report line (~1612) and markdown summary (~1532) still use .2f, so a positive net under 0.005 s shows +0.00 there; left out of this PR as outside the item's message scope.",
   "description": "## Problem\n`scripts/build_fast_duration_baseline.py:1688` formats `net_added_seconds` with `:+.1f`, while the rule at line 1304 blocks on any `net_added > 0`. PR #4641 was refused with nets of +0.014 s and +0.009 s, and the message read \"+0.0 s\", which looks like a gate bug to the reader.\n\n## Change\nPrint the net with enough precision that a positive value never renders as zero (for example three decimals, or \"<0.1 s\" for 0 < net < 0.05). Message only.\n\n## Decision gates\n- Whether a sub-tenth-second net should block at all is a policy question owned by `fast-gate-flip-to-blocking`; do not change the rule here. If the fix seems to need a rule change, STOP and record it there.\n\n## Verification rubric\nPass: refusal text for nets 0.014, 0.05 and 1.234 s shows a non-zero amount each time; verdicts for those inputs unchanged versus develop. Fail: any verdict changes, or a positive net still prints as zero.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "scripts/build_fast_duration_baseline.py"
@@ -32,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "18a4a2e39a594c26a9ca15e878e4972f",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T23:19:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "afa42aeb281245d4b37f05880a2af073",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
