@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "promotion.gate_proof_from refuses when the tree sha of the locked commit differs from the tree sha of the gated pull request head, and fails closed when either cannot be read.",
+    "Unit tests cover equal trees, a squash onto a moved base with a different tree, and an API failure.",
+    "Ships in the next Theseus release that a consumer adopts; docs/consumer-policy.md states the check."
+  ],
+  "description": "Theseus 0.2.26 accepts a locked source commit when a pull request merged into main with that merge_commit_sha has an App review-gate success on its head. It does not check that the merged commit's tree equals that head's tree. Today the Theseus main branch protection requires branches to be up to date (required_status_checks.strict = true), so a squash of an up-to-date head has the same tree, but consumers do not verify that setting. Raised as D2 on BenchBox PR #4674 by the 0.2.25 reviewer and disputed with the owner's approval on 2026-12-04, on the condition that the check ships in the next Theseus release a consumer needs.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/4674"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T18:30:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c683ca3524f6ba6533413796525e14a2",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}
