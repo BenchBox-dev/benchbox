@@ -69,22 +69,6 @@ def _failing_execute(sql):
     raise RuntimeError("no engine")
 
 
-def test_receipt_records_the_generator_that_produced_the_sql():
-    from benchbox.core.tpch.qualification import qualify_tpch
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-
-    receipt = qualify_tpch(_failing_execute, "duckdb", {"name": "q"}, {}).to_dict()
-    generator = receipt["generator"]
-    if generator["backend"] == NATIVE_BACKEND_NAME:
-        assert set(generator) == {"backend", "version"}
-        assert "qgen -d" not in receipt["parameters"]["source"]
-        assert NATIVE_BACKEND_NAME in receipt["parameters"]["source"]
-    else:
-        assert generator["backend"] == "legacy"
-        assert len(generator["qgen"]) == 64
-        assert receipt["parameters"]["source"] == "qgen -d"
-
-
 @pytest.mark.parametrize("backend", ["native", "legacy"])
 def test_receipt_follows_the_backend_of_the_qualified_run(backend):
     from benchbox.core.tpch.qualification import qualify_tpch

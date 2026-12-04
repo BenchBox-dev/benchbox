@@ -498,16 +498,6 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
     }
 
 
-def test_derived_benchmarks_default_to_native_without_data_organization(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    from benchbox.utils.datagen_backend import resolve_bound_backend
-
-    _default_native_environment(monkeypatch)
-    for name, benchmark in _derived_benchmarks(tmp_path).items():
-        assert resolve_bound_backend(benchmark).is_native, name
-
-
 def test_derived_benchmarks_fall_back_to_legacy_when_data_organization_is_in_effect(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

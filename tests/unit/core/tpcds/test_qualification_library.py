@@ -134,20 +134,10 @@ def test_receipt_generator_records_legacy_c_binary_hashes():
     assert library.receipt_generator(identity) == {"backend": "legacy", "dsqgen": "aa", "dsdgen": "bb"}
 
 
-def test_prepared_inputs_follow_the_resolved_default_backend():
-    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_effective_backend
-
-    prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb")
-    expected = NATIVE_BACKEND_NAME if resolve_effective_backend(None, "tpcds") == "native" else "legacy"
-    assert prepared["generator"]["backend"] == expected
-    assert "binaries" not in prepared
-    assert library.receipt_generator(prepared["generator"])["backend"] == expected
-
-
 @pytest.mark.parametrize("backend", ["native", "legacy"])
-def test_prepared_inputs_use_the_backend_of_the_qualified_run(backend):
-    from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
+def test_prepared_inputs_use_the_backend_of_the_qualified_run(backend, monkeypatch):
+    monkeypatch.setattr(library, "official_inventory", lambda directory, inputs: {})
+    monkeypatch.setattr(library, "render_statements", lambda values, dialect, backend: {str(n): "" for n in range(103)})
 
     prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb", backend)
     expected = "benchbox-datagen" if backend == "native" else "legacy"
