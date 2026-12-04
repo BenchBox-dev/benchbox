@@ -110,7 +110,8 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Dependency inventory drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Untracked skill-mirror drift guard (cloud parity)"): "ci-lint",
     ("ci.yml", "code-lint", "Check for unsafe patch() string paths in tests"): "ci-lint",
-    ("ci.yml", "code-lint", "Check added tests for assertion-free and tautological bodies"): "ci-lint",
+    ("ci.yml", "code-lint", "Check added or modified tests for assertion-free and tautological bodies"): "ci-lint",
+    ("ci.yml", "code-lint", "Report pytest skip sites added against the PR base"): "ci-lint",
     ("ci.yml", "correctness-gate", "Run the required local-engine cases"): "test-required-local-cases",
     ("ci.yml", "correctness-gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"): (
         "polars-df-compat-check"
