@@ -404,7 +404,7 @@ class TestRunBenchmarkToolSuccess:
         ) as run_core:
             fn(platform="duckdb", benchmark="tpch", scale_factor=0.01, queries="1,6,17")
 
-        assert run_core.call_args.kwargs["queries"] == "1,6,17"
+        assert run_core.call_args.args[0].queries == "1,6,17"
 
     def test_result_exported_with_execution_id(self, tool_functions):
         fn = tool_functions["run_benchmark"]

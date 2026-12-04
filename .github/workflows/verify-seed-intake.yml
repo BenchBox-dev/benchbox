@@ -1,0 +1,123 @@
+name: Verify seed intake
+
+on:
+  pull_request_target:
+    branches: [develop]
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'chore/seed-corpus-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_BRANCH: ${{ github.head_ref }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the scheduled producer from trusted workflow metadata
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_BRANCH" =~ ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$ ]]
+          number=${BASH_REMATCH[1]}
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head" refs/heads/published-results:refs/remotes/origin/published-results
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          parent=$(git rev-parse "$HEAD_SHA^")
+          test "$(git rev-list --parents -n1 "$HEAD_SHA")" = "$HEAD_SHA $parent"
+          test "$(git merge-base "$HEAD_SHA" "$BASE_SHA")" = "$parent"
+          id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
+            -f head_sha="$parent" -f branch=develop -f event=schedule --paginate --slurp \
+            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n)] | select(length == 1) | .[0].id')
+          for _ in $(seq 60); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)" = completed ] && break
+            sleep 10
+          done
+          attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
+            | jq -er --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
+              select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and .event == "schedule" and
+                .path == ".github/workflows/seed-corpus.yml" and (.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase)) | .run_attempt')
+          test "$attempt" = 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --paginate --slurp \
+            | jq -e '[.[].jobs[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1' > /dev/null
+          test "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA" | xargs)" = "$id"
+          test "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA" | xargs)" = "$attempt"
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+          echo "parent=$parent" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          pattern: seed-*
+          path: ${{ runner.temp }}/seed-artifacts
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Compare the candidate with producer bytes and regenerate metadata
+        shell: bash
+        env:
+          SOURCE_PARENT: ${{ steps.source.outputs.parent }}
+          SOURCE_RUN: ${{ steps.source.outputs.run }}
+        run: |
+          set -euo pipefail
+          validator=$(git rev-parse HEAD)
+          test "$validator" = "$BASE_SHA"
+          uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
+            --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
+          git restore --source="$HEAD_SHA" --worktree -- results-data/bundles results-data/corpus-inventory.json results-data/compliance-classes.json
+          uv run --locked -- python scripts/generate_corpus_inventory.py --check
+          uv run --locked -- python scripts/corpus_compliance_snapshot.py --check
+          uv run --locked -- python results-data/validate_corpus.py
+          added=$(git -c core.quotepath=off diff --diff-filter=A --name-only "$SOURCE_PARENT" "$HEAD_SHA" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+          jq -cn --arg repo "$GITHUB_REPOSITORY" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg producer "$SOURCE_PARENT" --arg added "$added" \
+            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --slurpfile report "$RUNNER_TEMP/evidence.json" \
+            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:1,verified:$report[0]}' \
+            > "$RUNNER_TEMP/seed-receipt.json"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: verified-seed-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/seed-receipt.json
+          if-no-files-found: error
+
+  record:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: verified-seed-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/receipt
+      - name: Preserve the exact-head receipt on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/receipt/seed-receipt.json"
+          test "$(wc -c < "$receipt")" -lt 62000
+          {
+            echo 'Scheduled seed intake verified (measurements validated, not reproduced).'
+            echo
+            echo '```json'
+            cat "$receipt"
+            echo '```'
+          } | gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file -

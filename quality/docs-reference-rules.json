@@ -11,7 +11,7 @@
       "id": "oracle-exposure-exemptions",
       "match": [".github/review.yml"],
       "disposition": "governance-stays",
-      "reason": "Trusted oracle exposure policy matches documentation paths without reading site-owned page content or changing review scope."
+      "reason": "Trusted review exposure policy matches documentation paths without reading site-owned page content or changing review scope."
     },
     {
       "id": "lock-tests-docs-directory",
@@ -127,7 +127,7 @@
         "quality/comment-policy.json"
       ],
       "disposition": "wiring-updated",
-      "reason": "Protected comment-policy registries name docs paths and generator scripts that move or are deleted at cutover; edited with oracle review."
+      "reason": "Protected comment-policy registries name docs paths and generator scripts that move or are deleted at cutover; edited with review."
     },
     {
       "id": "ci-path-classification",
