@@ -30243,15 +30243,10 @@
       "title": "Cut the corpus rule's fast-tier test time without weakening what the tests prove"
     },
     "corpus-score-dedup-power-refresh-call-20261202": {
-      "claim": {
-        "expires_at": "2026-12-05T13:13:47Z",
-        "generation": "f7900869dd104244b51a666a2b3c3bd9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Eliminate redundant power_refresh_evidence call in corpus_score.power_at_size"
     },
     "corpus-sync-dispatch-20261026": {

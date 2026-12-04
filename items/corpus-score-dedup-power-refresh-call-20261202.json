@@ -47,6 +47,15 @@
       "op_id": "5010d45b5b11441684b90e61d3f0366c",
       "reason": "The owner reports the agy session that holds this claim is out of usage and cannot resume; this session completes PR #4657 (head 9b9f4799e5).",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T16:00:42Z",
+      "client": "omp-coding-agent",
+      "generation": "f7900869dd104244b51a666a2b3c3bd9",
+      "op": "release",
+      "op_id": "1309d48c96f44ab787d4b78cfe498d52",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
 }
