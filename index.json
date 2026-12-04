@@ -41676,15 +41676,10 @@
       "title": "Decide whether MCP run_benchmark should return the integrity-validator verdict"
     },
     "mcp-run-request-dataclass-refactor-20261202": {
-      "claim": {
-        "expires_at": "2026-12-05T18:02:11Z",
-        "generation": "3190b6b7700947c8b552faab20c13625",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Introduce internal MCPRunRequest dataclass and split _execute_mcp_run_via_core"
     },
     "mcp-scrub-structured-and-prose-secret-material": {
