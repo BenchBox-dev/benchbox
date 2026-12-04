@@ -32536,8 +32536,8 @@
         "datagen-bb-tpcds-refresh-wiring",
         "datagen-decision-tpc-derived-code-licensing",
         "tpc-query-corpus-explicit-parameters-and-replay-rule",
-        "datagen-bb-tpcdi-native-switch",
-        "datagen-bb-native-remaining-legacy-defaults"
+        "datagen-bb-native-remaining-legacy-defaults",
+        "datagen-bb-tpcdi-digen-phaseout"
       ],
       "priority": "low",
       "status": "open",
