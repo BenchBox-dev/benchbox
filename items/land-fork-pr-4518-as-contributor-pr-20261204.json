@@ -3,6 +3,7 @@
     "#4518 merges into develop under the contributor's PR with all required checks and a review on #4518 itself.",
     "#4640 is closed unmerged with an explanation; #4515 closes with the merge."
   ],
+  "context": "2026-12-05: copy #4640 closed unmerged with a comment; alberttwong:feat/clickhouse-server-26.8 fast-forwarded 56f6b3eedd -> f78a086368 (no force). CI runs on that head started without approval (maintainer push). release-v2 probe status success; the new probe-fork job ran on the fork head. Next: once BenchBox pins Theseus 0.2.27 (after #4674 merges, owner decision), comment '/review f78a08636866051faf4e2803ee10f5771bad1143' (or the then-current head), fix findings on his branch, make pr-arm PR=4518.",
   "description": "## Problem\nThe ClickHouse 26.8 change and its fixes sit on maintainer copy #4640 (head f78a086368), while the contributor's #4518 (head 56f6b3eedd) is unreviewed and unmerged. The fork head is an ancestor of the copy head, so his branch can fast-forward with no history rewrite (`maintainerCanModify` is true).\n\n## Change\n1. Close #4640 unmerged with a comment explaining the change lands on #4518.\n2. Fast-forward his branch `alberttwong:feat/clickhouse-server-26.8` to the copy head (only after #4640 is closed, so no two open PRs share a head).\n3. Approve his pending workflow runs; a maintainer comments `/review`; fix any findings with new commits on his branch.\n4. `make pr-arm PR=4518` on the exact head; after merge, close nothing else and thank him on the PR.\n\n## Decision gates\n- Start only after fork-pr-release-probe-base-only-job-20261204 and theseus-maintainer-triggered-fork-review-20261204 have merged.\n- If develop moved and #4518 conflicts, merge develop on his branch (no force-push).\n- If the bot raises findings, fix them on his branch; do not move the change back to a copy.\n\n## Verification rubric\nPass: #4518 merged with all 8 required checks green on its own head, review-gate passing from a verdict on #4518, #4640 closed unmerged, and #4515 closed by the merge. Fail: any stand-in, force-push, or merged copy.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; if `make pr-preflight` is stuck on the host lock or memory, hand off with `make cloud-handoff MODEL=sonnet EFFORT=medium`. No owner stand-in, no shared head commit between two open PRs, no test demotion, skip, xfail or loosened assertion, no `--no-verify`; one `make pr-rerun` only for runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.\n\nOwner decisions 2026-12-04 (choice dialog): land the contributor's own fork PRs instead of maintainer copies; fork probe is automatic via a base-only `pull_request_target` job; the review bot reviews a fork PR when a maintainer triggers it; #4517 is worked on his branch; #4649 merges as a maintainer PR; runbook and tracker clean-up only after every contributor PR has merged and the route is proven.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4518",
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2afa14282813ae4cef995f074c41ce71",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T23:48:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7da4cbbbcdd93cbd797d4dcf51f4df80",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
