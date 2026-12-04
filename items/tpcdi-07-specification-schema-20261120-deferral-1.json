@@ -1,4 +1,8 @@
 {
+  "acceptance": [
+    "After the reopen PR merges, the integrity validator checks TPC-DI row counts against measured references, with no stale SF1 TPC-DI table set remaining (rg evidence recorded)."
+  ],
+  "context": "2026-12-04: superseded in substance by the reopen batch, which replaces the SF1 integrity map with measured SF3/SF5 TPC-DI references (benchbox/core/tpcdi/reference_counts.py used by integrity_validator._expected_row_counts). Close after the reopen PR merges, with that evidence; SF10/SF100 references are tracked by tpcdi-reference-counts-sf10-sf100-20261204.",
   "description": "Promoted from deferral 1 on tpcdi-07-specification-schema-20261120: Landing review of the schema member (Medium): the integrity spec still lists FactTrade and none of the new tables, so a new SF1 tpcdi result would fail 'expected tables missing'. benchbox/core/results/** is outside the frozen scopes of batch tpcdi-foundation. No effect while TPC-DI is unavailable (no run produces a result); must be fixed before the reopening step, with counts taken from real DIGen/ETL runs.",
   "sessions": [
     {
@@ -8,6 +12,14 @@
       "op": "promote",
       "op_id": "3a18de66c8604a1596be2538247b889f",
       "session_id": "a8b92107f30e427f9def4483bf06f645"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T16:21:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "89fe95248679469eb884867439e20705",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
 }

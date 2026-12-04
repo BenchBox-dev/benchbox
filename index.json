@@ -58719,7 +58719,9 @@
     },
     "tpcdi-07-specification-schema-20261120-deferral-1": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
+      ],
       "priority": "high",
       "status": "open",
       "title": "TPC-DI: update the SF1 integrity row-count spec to the specification's table set before reopening"
