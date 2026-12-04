@@ -71,6 +71,7 @@ results-data:
   - "benchbox/cli/commands/publish*"
   - "benchbox/core/publishing/**"
   - "scripts/stage_seed_corpus_bundle.py"
+  - "publication/ledger-seed.json"
   - "benchbox/validation/**"
 
 docs:

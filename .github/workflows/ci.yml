@@ -201,6 +201,9 @@ jobs:
             tests/unit/scripts/test_generate_corpus_rule_data.py \
             tests/unit/cli/test_corpus_rule_lane_canary.py \
             tests/unit/scripts/test_validate_submission.py \
+            tests/unit/scripts/publication/test_ledger_seed.py \
+            tests/unit/scripts/publication/test_check_corpus_bijection.py \
+            tests/unit/scripts/test_site_inputs.py \
             tests/unit/scripts/explorer_pipeline \
             tests/unit/workflows/test_corpus_trust_boundary.py \
             tests/unit/publication \
@@ -1960,7 +1963,10 @@ jobs:
           uv venv --python 3.12 .venv
           uv pip install --python .venv/bin/python "$wheel[duckdb]"
           .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01
-          test -n "$(find benchmark_runs/results -name '*.json' -print -quit)"
+          result=$(find "$tmpdir/benchmark_runs/results" -name 'tpch_*.json' ! -name '*.*.json' -print -quit)
+          test -n "$result"
+          cd "$GITHUB_WORKSPACE"
+          uv run -- python -m scripts.check_result_row_counts_validated "$result"
 
   dependency-audit:
     name: dependency-audit

@@ -87,14 +87,31 @@ def _grouped_pandas_aggregates(
     return result.drop(columns=list(counts))
 
 
-def _round_half_up_expression(expr: Any, decimals: int) -> Any:
+_VELTKAMP_SPLITTER = float(2**27 + 1)
+
+
+def _stored_value_below_scaled_half(value: Any, scaled: Any, nearest: Any, decimals: int) -> Any:
+    half = nearest - 0.5
+    shifted = value * 2**decimals
+    spread = shifted * _VELTKAMP_SPLITTER
+    high = spread - (spread - shifted)
+    low = shifted - high
+    return (scaled == half) & ((high * 5**decimals - half) + low * 5**decimals < 0)
+
+
+def _round_half_up_expression(ctx: DataFrameContext, expr: Any, decimals: int) -> Any:
     scale = 10**decimals
-    return (expr * scale + 0.5).floor() / scale
+    scaled = expr * scale
+    nearest = (scaled + 0.5).floor()
+    below_half = _stored_value_below_scaled_half(expr, scaled, nearest, decimals)
+    return ctx.when(below_half).then(nearest - 1).otherwise(nearest) / scale
 
 
 def _round_half_up_pandas(values: Any, decimals: int) -> Any:
     scale = 10**decimals
-    return ((values * scale + 0.5) // 1) / scale
+    scaled = values * scale
+    nearest = (scaled + 0.5) // 1
+    return (nearest - _stored_value_below_scaled_half(values, scaled, nearest, decimals)) / scale
 
 
 def _filter_value(params: Any, param_name: str | None, default: Any) -> Any:
@@ -5864,6 +5881,7 @@ def q78_expression_impl(ctx: DataFrameContext) -> Any:
         .with_columns(
             [
                 _round_half_up_expression(
+                    ctx,
                     col("ss_qty").cast_float64()
                     / (col("ws_qty").fill_null(0) + col("cs_qty").fill_null(0)).cast_float64(),
                     2,
