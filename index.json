@@ -32129,7 +32129,10 @@
     },
     "datagen-lib-release-030": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "datagen-lib-nyctaxi-flightdata-synthetic",
+        "datagen-lib-legacy-only-options"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Release benchbox-datagen 0.3.0 with nyctaxi/flightdata, the legacy-only options and the TPC-DI throughput fix"
