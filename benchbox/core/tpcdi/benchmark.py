@@ -29,9 +29,17 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
-from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources
+from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, staging_source_identity
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    get_default_datagen_backend,
+    resolve_bound_backend,
+    resolve_installed_package_version,
+)
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
@@ -77,6 +85,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._initialization: Optional[PhaseRecord] = None
         self._measured_phases: Optional[tuple[PhaseRecord, tuple[PhaseRecord, ...], VisibilityRunner]] = None
         self._power_phases: Optional[tuple[PhaseRecord, tuple[PhaseRecord, ...], AuditOutcome, Validity]] = None
+        if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
+            self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
 
     def _sync_output_dir_to_generators(self, path: Any) -> None:
         super()._sync_output_dir_to_generators(path)
@@ -95,6 +105,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     @digen_staging_dir.setter
     def digen_staging_dir(self, value: Union[str, Path]) -> None:
         self._digen_staging_dir = Path(value)
+
+    def _staging_manifest(self) -> Optional[dict[str, Any]]:
+        path = self.digen_staging_dir / MANIFEST_FILENAME
+        return load_manifest(path) if path.is_file() else None
 
     def run_skipped_data_load(self, adapter: Any, connection: Any) -> dict[str, int]:
         self._measured_phases = None
@@ -157,6 +171,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         duration_seconds: Optional[float] = None,
         **kwargs: Any,
     ) -> Any:
+        staging = self._staging_manifest()
         if self._power_phases is not None:
             (initialization, measured, outcome, validity), self._power_phases = self._power_phases, None
             status = combined_status(outcome, validity)
@@ -172,9 +187,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
                     "status": status,
                     "validity": validity.as_block(),
                     "phases": [record.as_dict() for record in (initialization, *measured)],
+                    **({"source": staging_source_identity(staging)} if staging is not None else {}),
                 },
             }
-        return super().create_enhanced_benchmark_result(
+        result = super().create_enhanced_benchmark_result(
             platform,
             query_results,
             execution_metadata,
@@ -184,6 +200,12 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             duration_seconds,
             **kwargs,
         )
+        if staging is not None:
+            result.data_generator_backend = str(staging.get("generator_backend") or "legacy")
+            version = staging.get("generator_backend_version")
+            result.data_generator_backend_version = str(version) if version is not None else None
+            result.manifest_hash = staging.get("manifest_hash")
+        return result
 
     @refuses_unavailable_benchmark("tpcdi")
     def generate_data(
@@ -237,4 +259,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
-            return generate_digen_sources(self.scale_factor, self.config.source_dir / DIGEN_SOURCE_DIRECTORY)
+            return generate_digen_sources(
+                self.scale_factor,
+                self.config.source_dir / DIGEN_SOURCE_DIRECTORY,
+                backend=resolve_bound_backend(self).name,
+            )

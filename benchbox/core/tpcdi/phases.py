@@ -97,7 +97,7 @@ def check_staging(staging_dir: Path | str, *, scale_factor: float) -> None:
     staged_scale = verify_staging(staging_dir)["scale_factor"]
     if float(staged_scale) != float(scale_factor):
         raise StagingScaleError(
-            f"The DIGen staging in {staging_dir} is scale factor {staged_scale}; this run is scale factor {scale_factor}"
+            f"The TPC-DI staging in {staging_dir} is scale factor {staged_scale}; this run is scale factor {scale_factor}"
         )
 
 
