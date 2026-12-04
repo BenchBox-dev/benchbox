@@ -32097,7 +32097,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Constrain the benchbox-datagen PyPI Trusted Publisher to the pypi environment"
     },
     "datagen-lib-pypi-publishing": {

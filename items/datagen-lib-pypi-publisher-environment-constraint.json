@@ -4,6 +4,7 @@
     "gh api repos/BenchBox-dev/benchbox-datagen/environments/pypi shows a custom deployment policy limited to tag v*, and the owner's decision on required reviewers is recorded.",
     "The next tagged release publishes successfully under the constrained publisher (run id recorded)."
   ],
+  "context": "Blocked on the owner: the PyPI publisher constraint is an owner-only setting.",
   "description": "## Problem\nPyPI reported on 2026-12-04 that the benchbox-datagen Trusted Publisher accepts uploads from any GitHub environment. The only publishing job (wheels.yml, job publish) runs in environment pypi, whose deployment policy allows only v* tags. Unconstrained, a workflow change on a branch that drops the environment line could publish from that branch.\n\n## Outcome\nPyPI accepts benchbox-datagen uploads only from the wheels workflow in environment pypi.\n\n## Change\nOwner: use PyPI's \"constrain publisher\" link or recreate the Trusted Publisher with environment pypi. Optional owner choice: add required reviewers to the pypi environment so each publish waits for approval.\n\n## Decision gates\n- Owner-only: PyPI project settings and GitHub environment reviewers. Agents verify only.\n\n## Guardrails\n- Agents never change PyPI settings, environment protection rules or secrets.\n- Report only results observed on the live settings or a real publish run.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7514a5a79691a465dbe1e146c15527d4",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T16:20:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f50e8453a0e63055a958e1c0ed369ee7",
       "session_id": "43153d9e1b524223befc48a780a19ace"
     }
   ]
