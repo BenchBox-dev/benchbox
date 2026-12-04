@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Reproduction (or two non-reproductions) recorded with run IDs.",
+    "A unit test shows file-level IDs of unchanged files are not charged to a PR.",
+    "Merged, or finished as not reproducible with evidence."
+  ],
+  "description": "## Problem\nVerify reports for unrelated PRs (observed while diagnosing PR #4641 on 2026-12-03/04) list four whole-file node IDs under `tests/integration/test_native_*.py` as added tests. They cost 0.00 s today, so no verdict changed, but they pollute the added-test report and would be charged if they gained time.\n\n## Change\nReproduce from a current verdict artifact, find why file-level IDs are treated as new (collection of module-level skip or a node-ID normalization gap), and fix the attribution.\n\n## Decision gates\n- If two current verdict artifacts from PRs that do not touch those files no longer show the IDs, finish as not reproducible with those run IDs as evidence.\n- If the fix changes which tests count as added for real PRs, STOP and record it on `fast-gate-flip-to-blocking`.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
+  "links": [
+    "scripts/build_fast_duration_baseline.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T16:17:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3d9fc281e29545209f716264e6d1edd0",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    }
+  ]
+}
