@@ -156,7 +156,7 @@ class TestRemoteModeAnonymization:
         ):
             DurableJobWorker._execute_benchmark(record, tmp_path)
 
-        assert run_core.call_args.kwargs["anonymize"] is True
+        assert run_core.call_args.args[0].anonymize is True
 
     def test_compare_results_threads_the_anonymization_decision(self, tmp_path: Path):
         from benchbox.mcp.tools import analytics as analytics_module
@@ -172,7 +172,6 @@ class TestRemoteModeAnonymization:
     @pytest.mark.parametrize(
         ("module_path", "function_name"),
         [
-            ("benchbox.mcp.tools.benchmark", "_run_benchmark_impl"),
             ("benchbox.mcp.tools.benchmark", "_export_and_build_payload"),
             ("benchbox.mcp.tools.analytics", "_compare_results_impl"),
         ],
@@ -187,6 +186,17 @@ class TestRemoteModeAnonymization:
 
         assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
         assert parameter.default is inspect.Parameter.empty
+
+    def test_run_request_anonymize_has_no_permissive_default(self):
+        import dataclasses
+
+        from benchbox.mcp.tools.benchmark import MCPRunRequest
+
+        field = MCPRunRequest.__dataclass_fields__["anonymize"]
+
+        assert field.kw_only is True
+        assert field.default is dataclasses.MISSING
+        assert field.default_factory is dataclasses.MISSING
 
 
 class TestChartOutputContract:
