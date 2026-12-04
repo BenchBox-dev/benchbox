@@ -26,6 +26,15 @@ def test_a_complete_bundle_passes_the_evidence_check_while_tpcdi_is_open() -> No
     assert _evidence_failures(complete_payload()) == []
 
 
+def test_a_tpcdi_bundle_has_no_warning_for_its_untimed_load_phase() -> None:
+    payload = complete_payload()
+    payload["phases"]["data_loading"] = {"status": "SUCCESS", "duration_ms": 0}
+
+    report = ResultIntegrityValidator().validate(payload)
+
+    assert [check.status for check in report.checks if check.name == "load_time_nonzero"] == [CheckStatus.PASS]
+
+
 def test_a_bundle_identified_only_by_name_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
     close_tpcdi_status(monkeypatch)
     payload = complete_payload()

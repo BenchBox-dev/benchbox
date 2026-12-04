@@ -677,6 +677,9 @@ class ResultIntegrityValidator:
         if canonical in _NO_LOAD_BENCHMARKS:
             _pass(checks, _BELIEVABILITY, "load_time_nonzero", "No data loading expected for this benchmark")
             return
+        if is_tpcdi_id(canonical):
+            _pass(checks, _BELIEVABILITY, "load_time_nonzero", "TPC-DI loads its data in the timed historical load")
+            return
 
         phases = raw.get("phases", {})
         loading = phases.get("data_loading", {})

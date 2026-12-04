@@ -12,6 +12,7 @@ from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.integrity_validator import ResultIntegrityValidator
 from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
@@ -117,9 +118,14 @@ def test_exported_audited_result_is_eligible_without_rewriting_evidence(run, tmp
     (bundle,) = validate_bundles([path])
     assert bundle.ok, bundle.errors
     integrity = ResultIntegrityValidator().validate(json.loads(path.read_text(encoding="utf-8")), str(path))
-    assert integrity.passed(), integrity.checks
+    findings = [
+        (check.status.value, check.name, check.message)
+        for check in integrity.checks
+        if check.status.value in {"WARN", "FAIL"}
+    ]
+    assert findings == []
     result, *_ = load_result_file(path)
-    assert result.validation_status == "PASSED"
+    assert normalize_validation_status(result.validation_status) == "passed"
     decision = publish_admission(result, "community")
     assert decision.allowed, decision.reason
 
