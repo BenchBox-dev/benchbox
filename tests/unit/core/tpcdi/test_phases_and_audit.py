@@ -396,7 +396,7 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
 
 
-def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_9(measured_benchmark, tmp_path):
+def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark, tmp_path):
     import jsonschema
 
     benchmark = measured_benchmark
@@ -412,7 +412,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_9(measured_benchmark, 
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.9"
+    assert payload["result_schema_version"] == "2.10"
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {
@@ -451,9 +451,9 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_9(measured_benchmark, 
     assert result.validation_status == "NOT_VALIDATED"
     assert legacy_tpcdi_note(result) is None
 
-    payload["version"] = payload["result_schema_version"] = "2.8"
+    payload["version"] = payload["result_schema_version"] = "2.9"
     path.write_text(json.dumps(payload), encoding="utf-8")
-    message = "benchmark.tpcdi requires schema version 2.9 or later"
+    message = "benchmark.tpcdi requires schema version 2.10 or later"
     with pytest.raises(SchemaV2ValidationError, match=message):
         SchemaV2Validator().validate(payload)
     with pytest.raises(ResultLoadError, match=message):
