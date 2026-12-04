@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "A promotion review can clear a prior finding on staged upstream code with a valid citation, or the review prompt requires the full staged path and a test covers it.",
-    "Resolving the finding needs no fresh PR.",
-    "A test reproduces the demotion on the staged path and passes after the fix."
+    "Before each consumer adopts, inspect current review records on all open PRs, including ones whose lock change was later reverted. Record the repo, revisions and result.",
+    "If an unresolved upstream finding is found, delay adoption in that repo until the same PR resolves it under the existing reviewer. No need to migrate records or add an adjudication mechanism. Record the actual cutover outcome."
   ],
-  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.\n\nDependency: theseus-promotion-pr-review-scope-decision-20261202 removes the source of new staged-path findings. That is not proof that an already-open finding in a legacy review can be resolved. Before closing, exercise a pre-change record with an open upstream finding through the new path and show a valid resolution without opening a new PR. Do not retain upstream staging just to create new findings.",
-  "description": "In a promotion review the upstream source is staged under `.review-promotion/new/`. A prior finding on that code can only be cleared by a withdrawal or fixed disposition that cites an examined head-commit file and line. On the v0.2.6 promotion the reviewer wrote that the finding was fixed, citing a bare `protocol.py:959-961`; Theseus demoted the withdrawal to not_fixed (evidence.py UNVERIFIED_WITHDRAWAL), the finding had no thread to dispute, and adjudication needs an escalated finding. The verdict stayed SHIP WITH FIXES with the finding open. The only exit was to close the PR and open a fresh one with the same commit, which the owner approved for that case. The next promotion whose review raises a finding on upstream code will hit the same dead end.",
+  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.\n\nDependency: theseus-promotion-pr-review-scope-decision-20261202 removes the source of new staged-path findings. That is not proof that an already-open finding in a legacy review can be resolved. Before closing, exercise a pre-change record with an open upstream finding through the new path and show a valid resolution without opening a new PR. Do not retain upstream staging just to create new findings.\n\nOwner chose to drain on rollout rather than add a permanent adjudication path. Preliminary inventory: no current lock diff in 30 open BenchBox or 4 open Theseus PRs; this is not the final records check.",
+  "description": "Prevent a consumer from adopting ordinary lock review while an open PR still has an unresolved legacy finding on staged upstream source. Resolve affected findings on the same PR with the currently pinned reviewer before switching; do not silently drop IDs or add a permanent owner override.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4047",
     "https://github.com/BenchBox-dev/benchbox/pull/4059",
@@ -28,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5825dafa79534d77ac3c0113c134bbcf",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T02:16:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "716707895d2d4df4a69d7d746016adee",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
