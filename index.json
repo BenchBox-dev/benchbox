@@ -59124,6 +59124,15 @@
       "status": "open",
       "title": "TPC-DI step 32: first publication of a DuckDB TPC-DI result"
     },
+    "tpcdi-fixture-status-override-removal-20261204": {
+      "claim": null,
+      "needs": [
+        "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop the TPC-DI positive fixture from overwriting exported validation status"
+    },
     "tpcdi-generator-ratios-and-speed-vs-spec-20261111": {
       "claim": null,
       "needs": [],
