@@ -14075,6 +14075,7 @@
     },
     "shared-data-lifecycle": {
       "accepted_members": {
+        "derived-benchmark-data-copies-20261122": "89daf5edc881fc88f0220611671f23c84aa5ad33",
         "low-disk-guard-local-snapshots-20261122": "b829571859f12e8e51cb9a80e8573a37ca041637",
         "results-dir-env-ignored-by-cli-run-20261122": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
         "version-matrix-data-cleanup-residual-gaps-20261122": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e"
@@ -14084,6 +14085,22 @@
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr_history": [],
       "integrated_members": {
+        "derived-benchmark-data-copies-20261122": {
+          "accepted_head": "89daf5edc881fc88f0220611671f23c84aa5ad33",
+          "changed_files": [
+            "benchbox/base.py",
+            "benchbox/cli/orchestrator.py",
+            "benchbox/core/ai_primitives/benchmark.py",
+            "benchbox/core/primitives/generator_base.py",
+            "benchbox/core/tpchavoc/benchmark.py",
+            "benchbox/core/transactional/benchmark_base.py",
+            "benchbox/core/write_primitives/benchmark.py",
+            "changelog.d/feat-shared-data-lifecycle--derived-benchmark-data-copies-20261122.json",
+            "tests/unit/cli/test_orchestrator_derived_data_folders.py"
+          ],
+          "integration_head": "34098ca904099ed137b998767876e3978ff8e7ad",
+          "integration_seq": 4
+        },
         "low-disk-guard-local-snapshots-20261122": {
           "accepted_head": "b829571859f12e8e51cb9a80e8573a37ca041637",
           "changed_files": [
@@ -14123,7 +14140,7 @@
         }
       },
       "integration_branch": "feat/shared-data-lifecycle",
-      "integration_head": "6b7e561b89e5c7a593b5ed8e139be533b58781a1",
+      "integration_head": "34098ca904099ed137b998767876e3978ff8e7ad",
       "integration_log": [
         {
           "at": "2026-11-23T14:25:08Z",
@@ -14157,6 +14174,15 @@
           "op_id": "06f06f81d7844f618e0c13ee02d21a7f",
           "previous_head": "144badc14fb4dd3c0552d7138862d81aeb4d4505",
           "seq": 3
+        },
+        {
+          "at": "2026-12-04T18:04:53Z",
+          "head": "34098ca904099ed137b998767876e3978ff8e7ad",
+          "kind": "prepare",
+          "member": "derived-benchmark-data-copies-20261122",
+          "op_id": "f5b8d7b6055a4163b8dba4d8b07b1cc7",
+          "previous_head": "6b7e561b89e5c7a593b5ed8e139be533b58781a1",
+          "seq": 4
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-shared-data-lifecycle",
@@ -33170,15 +33196,10 @@
       "title": "Derive credential/secondary-port literals (password=, http_port=, be_http_port=) from canonical sources"
     },
     "derived-benchmark-data-copies-20261122": {
-      "claim": {
-        "expires_at": "2026-12-05T18:04:49Z",
-        "generation": "6a56adabfd3b4e55b48df08d9c91496a",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Make benchmarks derived from TPC-H read the source data folder and stop keeping their own copy"
     },
     "derived-path-readiness-watcher-misses-tracker-note": {
