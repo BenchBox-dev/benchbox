@@ -4,6 +4,7 @@
     "explorer_pipeline and scripts/corpus_compliance_snapshot.py (_rule_lane_key) emit and partition ClickBench pre-change (unpaginated) and post-change (Q43=limit-10-offset-1000) cohorts under that explicit workload identity without overloading power_sequence.",
     "End-to-end reader+writer test proves published ranking and matrix views separate old and new Q43 ClickBench bundles while leaving all 18 historical ClickBench bundles untouched and unsuffixed."
   ],
+  "closing_note": "Done. Reader side: benchbox-site#294 merged 2026-12-04T12:56Z; it accepts read models 22 and 23 and filters ranking and matrix queries on workload_revision. Writer side: BenchBox #4649 merged 2026-12-04T21:01:43Z as e1d4ede18d1b299a62f121a2a1e80d8f298f26b7 (head 3e25d0e5bb). It emits read model 23 with workload_revision on results, rankings, matrix cells and result_detail_metrics; historical bundles keep a null revision and are untouched. Required checks green on the head, including explorer and results-data (run 47396289691) and review-gate SHIP. The deferral about unifying the two Q43 revision encodings was promoted to clickbench-q43-explorer-workload-identity-site-first-20261203-deferral-1 (low).",
   "context": "Created 2026-12-03 after external review caught that storing Q43 revision in power_sequence does not partition BenchBox-dev/benchbox-site explorer/src/lib/duckdbQueries.ts (which filters on benchmark, scale, phase, and streams) and violates the site-first read-model contract in docs/internal/adr/adr-corpus-derived-outcome-rule.md#L180. The power_sequence overload was removed from Draft PR #4649; #4649 stays in Draft until this site-first contract lands.\n\nOwner decision recorded 2026-12-03 ([OWNER-DECISION-001]): Open and land the site-first read-model v23 PR in BenchBox-dev/benchbox-site first, then wire BenchBox explorer_pipeline + corpus_compliance_snapshot.py and land #4649 once writer+reader and the 34-query medium floor pass.\n\n2026-12-04 status: acceptance 1 met by benchbox-site#294 (merged 12:56Z; reader accepts read models 22 and 23 and filters on workload_revision). BenchBox side is #4649 (head 3e25d0e5bb): read model 23 emits workload_revision on results, rankings and matrix cells, and now also in result_detail_metrics (the contract test failed until that fix). Historical bundles keep a null revision. Remaining: #4649 merged with green CI; then finish this item with the merge commit and the Explorer CI run as evidence.",
   "deferrals": [
     {
@@ -82,6 +83,15 @@
       "generation": "a432d2d67bc24a58bc15cb569177665e",
       "op": "take",
       "op_id": "6ab6dbb9b90724b43c29516a3711508a",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T23:31:21Z",
+      "client": "omp-coding-agent",
+      "generation": "a432d2d67bc24a58bc15cb569177665e",
+      "op": "finish",
+      "op_id": "550786228a448c1b2def22037a807219",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
