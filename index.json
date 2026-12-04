@@ -32063,10 +32063,7 @@
     },
     "datagen-lib-legacy-only-options": {
       "claim": null,
-      "needs": [
-        "datagen-lib-review-gate-and-publishing-setup",
-        "datagen-lib-release-030"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Implement tpch_skew presets, vector_search dimensions and TSBS options in benchbox-datagen (library)"
