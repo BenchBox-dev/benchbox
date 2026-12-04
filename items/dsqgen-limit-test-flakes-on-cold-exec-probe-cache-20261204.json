@@ -3,6 +3,7 @@
     "The dsqgen limit test passes with a cold _exec_probe_cache (cache cleared before the test) and with a warm one.",
     "No test in the file depends on the order it runs in."
   ],
+  "context": "2026-12-04: picked up by the remediation closing session; locked until its PR merges.",
   "description": "## Problem\nOn develop trunk run 47268035669 (head e22b009035, 2026-12-04), medium-test (shard 2) failed with `tests/unit/core/test_generation_limits_removed.py::test_dsqgen_query_outliving_the_old_limit_is_not_stopped`: `assert [15, None] == [None]`. The same test passed in the PR's own CI.\n\nThe `long_running_stub` fixture patches `run_child` in `tpc_compilation` and records every call's timeout. `TPCCompiler._verify_executable` (benchbox/utils/tpc_compilation.py ~305-320) runs a `-h` executable probe with `timeout=15` and caches the answer for the process in `_exec_probe_cache`. When this test is the first in its xdist worker to resolve the dsqgen binary, the probe goes through the stub and records 15 (and the stub raises TimeoutExpired for it, since 15 < 700). Otherwise the cache is warm and only the generator call is recorded. `test_qgen_outliving_the_old_limit_is_not_stopped` already works around the same effect with `timeouts.clear()`.\n\n## Expected outcome\nThe tests assert only the generator calls' time limits, independent of test order and process-wide cache state.\n\n## Fix direction\nIn the fixture, answer `tool == \"exec probe\"` calls with success without recording them (or record (tool, timeout) pairs and assert on generator tools), and drop the ad-hoc `timeouts.clear()` in the qgen test. Do not clear or disable `_exec_probe_cache` in production code.\n\n## Verification rubric\n- The four tests in the file pass when run alone, in reverse order, and with `_exec_probe_cache` cleared before each test.\n- A probe call with a timeout never appears in the asserted list.\n\n## Decision gates\n- If the fix seems to need changing `_exec_probe_cache`, the probe timeout or `_verify_executable` in production code, STOP and ask the owner: the item is a test-isolation fix.\n- If the reverse-order or cold-cache run still fails after the fixture change, STOP and report the order that fails.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "tests/unit/core/test_generation_limits_removed.py",
@@ -23,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6c2b334c305a44a89e4aa4ce202141d3",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T20:10:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02c04fca36ed4699a8c18d7e477c8b18",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
