@@ -35256,9 +35256,9 @@
     },
     "duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203": {
       "claim": {
-        "expires_at": "2026-12-05T13:20:47Z",
-        "generation": "ff0e4c21b42a4814abb8c589c86200b2",
-        "renewals": 0,
+        "expires_at": "2026-12-05T13:20:58Z",
+        "generation": "1bc23692bfe94f979058ff2d5f5eba47",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
       },
       "needs": [],
