@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "The fast-duration gate normalizes by pytest collection time, guards collection growth separately, and the baseline and ceiling are restated in that unit; no user-facing effect"}
