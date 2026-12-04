@@ -44,7 +44,10 @@ jobs:
           id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
             -f head_sha="$parent" -f branch=develop -f event=schedule --paginate --slurp \
             | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n)] | select(length == 1) | .[0].id')
-          gh run watch "$id" --interval 10 > /dev/null
+          for _ in $(seq 60); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)" = completed ] && break
+            sleep 10
+          done
           attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
             | jq -er --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
               select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and .event == "schedule" and
