@@ -1,14 +1,18 @@
 {
   "acceptance": [
-    "Fixtures cover bare decorators, positional/keyword reasons, inline calls with/without reasons, shifted unchanged sites and a new occurrence beside an existing one. Verify classification and reported additions.",
-    "Local and CI summaries agree; new skip findings do not change success to failure. No new skip enforcement, allowlist or marker policy."
+    "Diff mode reports added skip sites with kind and reason per the reason table, including importorskip as a dependency skip; shifted, renamed and unchanged sites are not reported; duplicates are.",
+    "The guard step has no `if:`, always exits 0, emits warnings and a summary; `make ci-lint` runs the same command; tests/system/test_ci_lint_parity.py passes.",
+    "Existing full-tree CSV mode unchanged; usefulness step and preflight label renamed to \"added or modified tests\".",
+    "Merged with benchbox-review SHIP on the exact head."
   ],
-  "context": "2026-12-03 Decision C: “advisory” — start with an advisory-only report; no blocking rule.",
-  "description": "Extend scripts/audit_skip_xfail.py with an advisory merge-base report of new skip sites. Preserve existing standalone skip/xfail behavior. Match occurrences independently of line offsets. Distinguish missing reasons from positional or keyword reasons in decorators and inline calls. Report evidence locally and in CI; do not infer whether runtime guards are justified. Never fail a PR for a skip finding. Blocking would require a separate owner decision. Use repository worktree, scoped verification, review, and merge gates; no bypass, new ignore, unrelated cleanup or live service mutations.",
+  "context": "2026-12-03 Decision C: “advisory” — start with an advisory-only report; no blocking rule.\n\n2026-12-04 owner decisions (choice dialog): Q4 \"include\": include pytest.importorskip, labelled separately as dependency skips; advisory, no blocking.",
+  "description": "## Problem\nNew skip sites reach develop without any reviewer-visible signal (Decision C, advisory only).\n\n## Change\nExtend `scripts/audit_skip_xfail.py` with a `--base-ref` diff mode that lists skip sites added by the PR relative to the merge base, and wire it as a lint guard step plus the matching `make ci-lint` line. Preserve the existing full-tree CSV mode and its columns.\nSites: `@pytest.mark.skip`, `skipif`, `xfail` (bare or called), `pytestmark` and `pytest.param(..., marks=...)` uses of them, inline `pytest.skip`/`pytest.xfail`, and `pytest.importorskip` reported as a separate \"dependency skip\" kind.\nReason table (pytest 9.1.1 semantics): skip -> first positional or `reason=`; skipif/xfail -> `reason=` only (first positional is the condition); inline skip/xfail -> first positional or `reason=`; importorskip -> module name plus `reason=`.\nIdentity: (path after `-M` rename mapping, enclosing qualified scope, kind, normalized source of the call), counted as a multiset so shifted unchanged sites are not new and a second identical site beside one is new.\nCI: step `guard-skip-diff` with no `if:`, always exits 0, prints findings and tool errors as `::warning` plus a step-summary table (precedent: `guard-docs-contract-diff`). Also rename the usefulness guard step and preflight label to \"added or modified tests\" (P3 from the B review), updating the lint-parity pins.\n\nNon-goals: blocking, allowlists, marker or duration policy, existing skip cleanup.\n\n## Decision gates\n- STOP before any non-zero exit on findings: blocking needs a new owner decision.\n- If the guard-summary aggregator cannot treat the step as success on tool error, STOP and report rather than adding a special case.\n\n## Verification rubric\nPass: fixture tests cover each kind, positional vs keyword reasons per the table, bare decorators, pytestmark/param marks, importorskip, a shifted unchanged site, a duplicate added beside an existing one, a renamed file, a missing base ref (warning, exit 0); CI lint-parity test passes; PR CI shows the summary table.\nFail: any finding or tool error changes success to failure; legacy CSV output changes. Guardrails: work in a linked worktree from `make worktree-create` after `make agent-write-preflight`; never the primary clone. No test demotion, skip, xfail, loosened assertion, new ignore/exclusion or waiver to make a check pass. Heavy work only via lock-taking targets. Never raise the fast-duration ceiling or edit the baseline outside the ceiling item. No stand-in review, `--no-verify`, force-push or rerun-until-green (one `make pr-rerun` only when the verdict shows runner noise per docs/agent/merge-authority.md). No agent attribution footer in PR bodies or comments. Close out through `make pr-open`, exact-head benchbox-review SHIP, `make pr-arm`, merge.",
   "links": [
     "scripts/audit_skip_xfail.py",
     ".github/workflows/ci.yml",
-    "make/quality.mk"
+    "make/quality.mk",
+    "make/pr-landing.mk",
+    "tests/system/test_ci_lint_parity.py"
   ],
   "sessions": [
     {
@@ -18,6 +22,14 @@
       "op": "create",
       "op_id": "5bfa2362afa0472393257c66fc4f297e",
       "session_id": "2b3471c44ebb41e79c42fd0f9ef0ee8c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T13:13:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6c571e2b5ef1490ab9dc90d015fb1c78",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
 }
