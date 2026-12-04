@@ -472,3 +472,48 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     )
     assert 10.0 in pin and pin <= verified
     assert max(verified) in pin
+
+
+def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.utils.datagen_backend.native_wheel_available", lambda *args, **kwargs: True)
+    monkeypatch.setattr("benchbox.utils.datagen_backend._glibc_older_than_wheel_baseline", lambda: False)
+    monkeypatch.delenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", raising=False)
+
+
+def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
+    from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
+    from benchbox.core.datavault.benchmark import DataVaultBenchmark
+    from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+
+    return {
+        "read_primitives": ReadPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "read"),
+        "write_primitives": WritePrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "write"),
+        "transaction_primitives": TransactionPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "txn"),
+        "datavault": DataVaultBenchmark(scale_factor=1.0, output_dir=tmp_path / "vault"),
+        "tpcds_obt": TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "obt"),
+        "ai_primitives": AIPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "ai"),
+    }
+
+
+def test_derived_benchmarks_default_to_native_without_data_organization(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from benchbox.utils.datagen_backend import resolve_bound_backend
+
+    _default_native_environment(monkeypatch)
+    for name, benchmark in _derived_benchmarks(tmp_path).items():
+        assert resolve_bound_backend(benchmark).is_native, name
+
+
+def test_derived_benchmarks_fall_back_to_legacy_when_data_organization_is_in_effect(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from benchbox.utils.datagen_backend import resolve_bound_backend
+
+    _default_native_environment(monkeypatch)
+    monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", json.dumps({"tables": {}, "global_settings": {}}))
+    for name, benchmark in _derived_benchmarks(tmp_path).items():
+        assert not resolve_bound_backend(benchmark).is_native, name

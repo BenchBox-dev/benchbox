@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -155,12 +157,41 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
         _apply_binding(target, bound, seen)
 
 
+DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
+
+
+def _environment_data_organization_in_effect() -> bool:
+    raw_config = os.getenv(DATA_ORGANIZATION_ENV)
+    if not raw_config:
+        return False
+    try:
+        from benchbox.core.data_organization.config import DataOrganizationConfig
+
+        DataOrganizationConfig.from_dict(json.loads(raw_config))
+    except Exception:
+        return False
+    return True
+
+
+def _data_organization_in_effect(benchmark: Any) -> bool:
+    generator = _instance_component(benchmark, "data_generator")
+    components = (
+        generator,
+        _instance_component(generator, "tpch_generator"),
+        _instance_component(benchmark, "_tpch_generator"),
+        _instance_component(benchmark, "_data_generator"),
+    )
+    if any(getattr(component, "_data_organization_config", None) is not None for component in components):
+        return True
+    return _environment_data_organization_in_effect()
+
+
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
     generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
-        data_organization=getattr(generator, "_data_organization_config", None) is not None,
+        data_organization=_data_organization_in_effect(benchmark),
         compression=(
             compression
             if compression is not None
