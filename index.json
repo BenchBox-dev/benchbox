@@ -37566,7 +37566,9 @@
     },
     "fast-gate-verify-message-rounds-positive-net-to-zero-20261204": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Ceiling refusal message prints \"+0.0 s\" for a positive net that triggers it"
