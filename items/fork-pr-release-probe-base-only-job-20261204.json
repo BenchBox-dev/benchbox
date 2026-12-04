@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "release-v2-probe.yml posts the required status on fork PRs from a pull_request_target job that checks out only the base commit; same-repo PRs behave as before.",
+    "Workflow tests cover same-repo, fork without release inputs, fork with release inputs (fails closed), and forbid any head checkout in the fork job.",
+    "A real fork PR shows release-v2 probe = success from the new job after merge."
+  ],
+  "description": "## Problem\nThe required `release-v2 probe` status fails every fork PR: `.github/workflows/release-v2-probe.yml` refuses forks because a fork token cannot post statuses or dispatch workflows (observed on #4505, run 47168468367). The ruleset binds the status to the GitHub Actions app, so it cannot be posted by hand. None of the contributor's PRs changed a release input (`PROBED_PATHS` in `scripts/release_probe_launch.py`).\n\n## Change\nAdd a fork-only job triggered by `pull_request_target` that checks out only the base commit, lists the PR's changed files through the API, and runs the existing `release_probe_launch` logic: it posts success when no release input changed and failure otherwise. Make the existing `pull_request` job skip forks instead of failing. Add a workflow test asserting the fork job has no checkout of the PR head (no `ref: ${{ github.event.pull_request.head.sha }}` or head repository).\n\n## Decision gates\n- If `release_probe_launch` needs the head checkout to decide, stop and restructure it to read the file list only; never check out fork code in this job.\n- If a fork PR changes a release input, the job must fail closed; do not add a way around that in this item.\n\n## Verification rubric\nPass: workflow unit tests cover same-repo (existing job runs), fork without release inputs (fork job posts success), fork with release inputs (fails), and the no-head-checkout rule; after merge, a fork PR (for example #4518 once updated) shows `release-v2 probe = success` from the fork job's run. Fail: any job in the file that both runs on `pull_request_target` and checks out or executes head code.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; if `make pr-preflight` is stuck on the host lock or memory, hand off with `make cloud-handoff MODEL=sonnet EFFORT=medium`. No owner stand-in, no shared head commit between two open PRs, no test demotion, skip, xfail or loosened assertion, no `--no-verify`; one `make pr-rerun` only for runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.\n\nOwner decisions 2026-12-04 (choice dialog): land the contributor's own fork PRs instead of maintainer copies; fork probe is automatic via a base-only `pull_request_target` job; the review bot reviews a fork PR when a maintainer triggers it; #4517 is worked on his branch; #4649 merges as a maintainer PR; runbook and tracker clean-up only after every contributor PR has merged and the route is proven.",
+  "links": [
+    ".github/workflows/release-v2-probe.yml",
+    "scripts/release_probe_launch.py",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47168468367"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T19:25:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e02d07c379957f66732caf3de4f5b20d",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
