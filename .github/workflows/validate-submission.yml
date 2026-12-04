@@ -42,6 +42,10 @@ jobs:
               echo "::error::HEAD_SHA $HEAD_SHA not found after fetching origin pull/${PR_NUMBER}/head"
               exit 1
             }
+            if [ "$(git rev-parse --verify --quiet "${MERGE_SHA}^2")" != "$HEAD_SHA" ]; then
+              echo "::warning::pull/${PR_NUMBER}/merge does not merge head $HEAD_SHA yet; checking the head commit instead"
+              MERGE_SHA="$HEAD_SHA"
+            fi
           else
             echo "::warning::Could not fetch origin pull/${PR_NUMBER}/merge (likely conflicts), falling back to head SHA"
             MERGE_SHA="$HEAD_SHA"

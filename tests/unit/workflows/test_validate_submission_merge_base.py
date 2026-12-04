@@ -30,6 +30,13 @@ git merge -q --no-ff -m merge pr
 git update-ref refs/pull/7/head "$HEAD_SHA"
 git update-ref refs/pull/7/merge HEAD
 git reset -q --hard "$BASE"
+git checkout -q pr
+printf '{}' > results-data/bundles/later.json
+git add -A && git commit -q -m 'add another bundle'
+git update-ref refs/pull/9/head HEAD
+git update-ref refs/pull/9/merge refs/pull/7/merge
+NEWER_SHA=$(git rev-parse HEAD)
+git checkout -q published-results
 git checkout -q --orphan unrelated
 git rm -rqf .
 printf '{}' > orphan.json && git add -A && git commit -q -m orphan
@@ -50,13 +57,23 @@ def _resolve_step() -> str:
     return next(step for step in workflow["jobs"]["validate"]["steps"] if step.get("id") == "shas")["run"]
 
 
+_HEAD_VARIABLE = {"7": "HEAD_SHA", "8": "ORPHAN_SHA", "9": "NEWER_SHA"}
+
+
+def _changed_bundles_after_resolve() -> str:
+    return (
+        'MERGE=$(sed -n "s/^MERGE_SHA=//p" "$GITHUB_ENV")\n'
+        "git diff --no-renames --name-only --diff-filter=ACMR \"$BASE...$MERGE\" -- 'results-data/bundles/*.json'\n"
+    )
+
+
 def _run(tmp_path: Path, pr: str, then: str = "") -> tuple[int, str]:
     skip_without_posix_shell()
     script = (
         f"export GITHUB_ENV={tmp_path.as_posix()}/env GITHUB_OUTPUT={tmp_path.as_posix()}/out\n"
         f"{ORIGIN_SETUP}"
         f"export PR_NUMBER={pr}\n"
-        f"export HEAD_SHA=$({'echo $ORPHAN_SHA' if pr == '8' else 'echo $HEAD_SHA'})\n"
+        f"export HEAD_SHA=${_HEAD_VARIABLE[pr]}\n"
         f"( {_resolve_step()} )\n"
         f"{then}"
     )
@@ -65,14 +82,7 @@ def _run(tmp_path: Path, pr: str, then: str = "") -> tuple[int, str]:
 
 
 def test_diffs_after_the_resolve_step_see_the_bundle_a_pr_adds(tmp_path: Path) -> None:
-    returncode, output = _run(
-        tmp_path,
-        "7",
-        then=(
-            'MERGE=$(sed -n "s/^MERGE_SHA=//p" "$GITHUB_ENV")\n'
-            "git diff --no-renames --name-only --diff-filter=ACMR \"$BASE...$MERGE\" -- 'results-data/bundles/*.json'\n"
-        ),
-    )
+    returncode, output = _run(tmp_path, "7", then=_changed_bundles_after_resolve())
 
     assert returncode == 0, output
     assert "results-data/bundles/added.json" in output.splitlines()
@@ -83,3 +93,11 @@ def test_resolve_step_fails_when_the_pr_shares_no_history_with_its_base(tmp_path
 
     assert returncode != 0, output
     assert "No merge base between BASE_SHA" in output
+
+
+def test_a_merge_ref_older_than_the_head_falls_back_to_the_head(tmp_path: Path) -> None:
+    returncode, output = _run(tmp_path, "9", then=_changed_bundles_after_resolve())
+
+    assert returncode == 0, output
+    assert "does not merge head" in output
+    assert {"results-data/bundles/added.json", "results-data/bundles/later.json"} <= set(output.splitlines())
