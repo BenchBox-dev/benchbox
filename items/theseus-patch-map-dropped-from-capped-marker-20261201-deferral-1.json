@@ -1,4 +1,7 @@
 {
+  "acceptance": [
+    "Record a real BenchBox PR with more than 161 files, its Theseus version, two reviewed heads, and the persisted map and resulting changes-since scope. If no qualifying follow-up is available, keep the observation open; synthetic proof belongs to the completed parent."
+  ],
   "description": "Promoted from deferral 1 on theseus-patch-map-dropped-from-capped-marker-20261201: Owner decision 2026-12-03: close on unit-test evidence; no such pull request has appeared since the 12-02 promotion.",
   "sessions": [
     {
@@ -8,6 +11,14 @@
       "op": "promote",
       "op_id": "e73694c3774d50e13aab3f8e3c316fb6",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T01:25:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bce086c2b24f465fadcb616360375916",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
 }
