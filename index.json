@@ -59209,6 +59209,15 @@
       "status": "dropped",
       "title": "TPC-DI queries AQ9 and VQ6 return no rows in the nine seed-run bundles (SF 0.01, 0.1, 1 on three engines)"
     },
+    "tpcdi-reference-counts-sf10-sf100-20261204": {
+      "claim": null,
+      "needs": [
+        "datagen-bb-tpcdi-native-switch"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add measured TPC-DI source and row-count references at scale factors 10 and 100"
+    },
     "tpcdi-remaining-spec-differences-20261112": {
       "claim": null,
       "needs": [
