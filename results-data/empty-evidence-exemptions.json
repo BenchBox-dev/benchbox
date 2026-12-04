@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "queries": [
+    {
+      "benchmark": "write_primitives",
+      "query": "*",
+      "reason": "Each recorded query is a write operation executed for its effect and returns no result set; its expected row count is zero and the outcome is checked by separate validation queries."
+    },
+    {
+      "benchmark": "transaction_primitives",
+      "query": "*",
+      "reason": "Each recorded query is a transactional write operation executed for its effect and returns no result set; its expected row count is zero and the outcome is checked by separate validation queries."
+    }
+  ],
+  "validators": []
+}
