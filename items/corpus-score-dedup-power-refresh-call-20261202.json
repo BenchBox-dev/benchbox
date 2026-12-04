@@ -5,6 +5,7 @@
     "`uv run -- python -m pytest tests/unit/core/results/test_corpus_score.py -q`, `uv run -- python scripts/corpus_compliance_snapshot.py --check`, `make complexity-check`, and `make pr-preflight` exit 0 with zero diff in stored corpus outcomes.",
     "PR merges with `benchbox-review` success on its exact head (soundness path)."
   ],
+  "closing_note": "Merged as PR #4657 (8a78556bda): power_at_size binds the refresh-evidence result once; existing test extended with a call-count spy. Results-data checks passed in CI.",
   "context": "Official sequence merged as #4623. At 69cf514fcb the duplicate call remains at corpus_score.py:116,118. No branch wait. Preserve stdlib mirror parity.\n\n2026-12-04 status: PR #4657. Claim taken over from the dead agy session, then released so the ceiling item could close; lock re-added. First CI: macOS binary-framing job cancelled at its limit (one `make pr-rerun` used). Second: would-block ratio 1.313 on a change that cannot slow tests (filed fast-gate-would-block-on-changes-that-touch-no-tests-20261204). Branch updated with develop (#4662) for a fresh run; arming in progress. Body footer cleanup tracked in remediation-pr-body-attribution-and-claim-cleanup-20261204.",
   "description": "## Problem\nIn `benchbox/core/results/corpus_score.py::power_at_size`, `power_refresh_evidence(power_phase)` is called twice back-to-back (evaluating the same refresh evidence check once in the rejection branch and a second time immediately after on the next line). Because `corpus_score.py` is a soundness path mirrored to `published-results`, any cleanup here must be isolated, behavior-preserving, and stdlib-only.\n\n## Prior art\n- `benchbox/core/results/corpus_score.py` is stdlib-only and mirrored by `.github/workflows/sync-results-data-to-published.yml` alongside `corpus_rule.py` and `bundle.py`.\n- `scripts/check_mirror_validator_parity.py` verifies stdlib-only / no-`benchbox`-package-load isolation under `python -I -S`.\n\n## Change\n- Call `power_refresh_evidence(power_phase)` once in `power_at_size`, bind its result to a local variable, and reuse it for both the failure guard and the refresh-duration inclusion branch.\n\nNon-goals: changing scoring formulas, changing any corpus snapshot outcome, touching `bundle.py`, or introducing non-stdlib imports.\n\n## Decision gates\n- Behavior-preserving refactor only: if `scripts/corpus_compliance_snapshot.py --check` shows ANY changed outcome or score, STOP immediately — do not regenerate the snapshot.\n- Do not introduce any non-stdlib import or package-relative import that fails `scripts/check_mirror_validator_parity.py`.\n\n## Verification rubric\nPass: `power_refresh_evidence` appears once in `power_at_size`; `uv run -- python -m pytest tests/unit/core/results/test_corpus_score.py -q`, `uv run -- python scripts/corpus_compliance_snapshot.py --check`, `uv run -- python scripts/check_mirror_validator_parity.py`, `make complexity-check`, `make comment-policy-check`, and `make pr-preflight` all exit 0; `benchbox-review` posts success on the exact PR head.\nFail: Any non-stdlib import, any corpus snapshot diff, any `check_mirror_validator_parity.py` failure, or bundling unrelated files into this soundness-path PR.\n\n## Guardrails\nWork in a linked worktree (`make worktree-create`) after `make agent-write-preflight`; never edit the primary clone. `benchbox/core/results/corpus_score.py` is a soundness path and a mirrored published-results file: keep the PR tightly scoped to `corpus_score.py` (and its unit test if needed), follow comment-policy and commit identity rules, and arm only after `benchbox-review` success on the exact head.",
   "links": [
@@ -88,6 +89,15 @@
       "generation": "58574a1f1c7a49688bc36bbd9c79c811",
       "op": "take",
       "op_id": "e15e7cfa812f49458e50aad1d3db9d5e",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T21:54:50Z",
+      "client": "omp-coding-agent",
+      "generation": "58574a1f1c7a49688bc36bbd9c79c811",
+      "op": "finish",
+      "op_id": "9b190e2cc520456cbc1b3d12e45d8635",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
