@@ -25,6 +25,22 @@ UNAVAILABLE_MARKER = re.compile(r"Local review: unavailable \(.*\); the hosted r
 RECEIPT_BEGIN = re.compile(r"<!-- preflight-receipt: v1 begin tree=[0-9a-f]+ -->")
 RECEIPT_END = "<!-- preflight-receipt: v1 end -->"
 RECEIPT_BLOCK = re.compile(RECEIPT_BEGIN.pattern + r".*?" + re.escape(RECEIPT_END) + r"\n?", re.DOTALL)
+PROHIBITED_ATTRIBUTION = re.compile(
+    r"(?:^|\n)[ \t_*]*(?:"
+    r"generated (?:by|with)\s+\[?(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor)"
+    r"|co-authored-by:[^\n]*(?:claude|anthropic|openai|codex|gemini|copilot|cursor|noreply@anthropic\.com)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _reject_prohibited_attribution(body: str) -> None:
+    if PROHIBITED_ATTRIBUTION.search(body):
+        raise PrOpenError(
+            "PR body contains a prohibited agent or service attribution footer "
+            "(see AGENTS.md [COMMIT-IDENTITY-001] and docs/agent/attribution-surfaces.md); remove it before opening"
+        )
+
 
 Runner = Callable[[list[str]], tuple[int, str]]
 
@@ -221,10 +237,12 @@ def publish(
             receipt=receipt,
         )
         if stamped is not None:
+            _reject_prohibited_attribution(stamped)
             if stamped.rstrip() != str(existing.get("body") or "").replace("\r\n", "\n").rstrip():
                 fields += ["-f", f"body={stamped}"]
         elif body_file is not None:
             body = body_file.read_text(encoding="utf-8")
+            _reject_prohibited_attribution(body)
             current_body = str(existing.get("body") or "")
             if body.replace("\r\n", "\n").rstrip() != current_body.replace("\r\n", "\n").rstrip():
                 fields += ["-F", f"body=@{body_file}"]
@@ -239,11 +257,15 @@ def publish(
     cmd += ["-f", f"title={resolved_title}", "-f", f"head={head_spec}", "-f", f"base={base}"]
     if record or unavailable or receipt:
         text = body_file.read_text(encoding="utf-8") if body_file is not None else default_body(commits)
+        _reject_prohibited_attribution(text)
         cmd += ["-f", f"body={_stamp(text, record, unavailable, receipt=receipt)}"]
     elif body_file is not None:
+        _reject_prohibited_attribution(body_file.read_text(encoding="utf-8"))
         cmd += ["-F", f"body=@{body_file}"]
     else:
-        cmd += ["-f", f"body={default_body(commits)}"]
+        body_text = default_body(commits)
+        _reject_prohibited_attribution(body_text)
+        cmd += ["-f", f"body={body_text}"]
     if draft:
         cmd += ["-F", "draft=true"]
     return _pr_from(_json(_check(run, cmd, "PR create"), "PR create"), "created")
