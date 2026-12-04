@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The owner approves refreshed reply text, and each approved reply is posted once.",
+    "Issues already resolved by merged PRs are closed with a comment naming the PR, when the owner approves."
+  ],
+  "context": "Draft texts are in the session review of 2026-12-03; refresh against live state before use. Status set to blocked: waiting on an owner decision to post.",
+  "description": "## Problem\nReplies to #4516, #4515, #4514, #4513, #4512, #4511, #4508, #4502, #4499, #4498 and #4489 were drafted but posting was deferred by the owner. Several drafts are now stale: #4514 and #4511 are closed by merged work (#4646, #4642); #4513 is still open although #4638 fixed it (no closing reference); #4515 already has an earlier, more committal comment.\n\n## Decision gates\n- Post nothing until the owner approves the refreshed text in a later message.\n- Re-read each issue and its linked PRs immediately before posting and rewrite any draft that no longer matches.\n- Close #4513 only with owner approval, citing #4638.\n\n## Verification rubric\nPass: each posted reply matches the approved text, says what BenchBox will do without committing to timelines or acceptance, uses active voice, and asks the contributor for no work. Fail: any agent attribution or timeline promise.\n\nGuardrails: plain English (ISO 24495-1); no agent or service attribution; one comment per issue.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/4513"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:18:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "140cfe9a777b46ce7a2a97adbf0655fa",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
