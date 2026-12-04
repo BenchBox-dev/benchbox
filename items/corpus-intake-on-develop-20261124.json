@@ -66,6 +66,14 @@
       "op": "update",
       "op_id": "56c05ea3ba5c472c8d4ea7e3fe83ba0a",
       "session_id": "246ca2e1bf14469fae04ff46de2391ef"
+    },
+    {
+      "actor": "mcp:omp:joe@joe-mac-mini.local:a4cab99752bb65934d659c85",
+      "at": "2026-12-04T13:49:24Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "6e0dd74360654674b6b187c34396d909",
+      "session_id": "246ca2e1bf14469fae04ff46de2391ef"
     }
   ]
 }

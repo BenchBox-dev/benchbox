@@ -30109,7 +30109,8 @@
     "corpus-intake-on-develop-20261124": {
       "claim": null,
       "needs": [
-        "site-inputs-published-results-corpus-gap-20261124"
+        "site-inputs-published-results-corpus-gap-20261124",
+        "validate-submission-shallow-merge-fetch-fails-open-20261204"
       ],
       "priority": "medium",
       "status": "open",
