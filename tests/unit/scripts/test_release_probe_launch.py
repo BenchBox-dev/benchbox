@@ -113,6 +113,21 @@ def test_an_untouched_pull_request_gets_a_success_status_and_dispatches_nothing(
     assert "nothing to probe" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(("files", "state"), [(["README.md"], "success"), (["scripts/release_flow.py"], "failure")])
+def test_a_report_only_run_never_dispatches_and_fails_closed_on_release_inputs(files, state):
+    fake = FakeGh()
+    code = launch.report_probe(
+        REPOSITORY, BRANCH, HEAD, files, runner=fake, sleep=lambda _: None, dispatch_allowed=False
+    )
+    assert code == (0 if state == "success" else 1)
+    assert fake.dispatched == []
+    (status,) = fake.statuses
+    assert status["state"] == state
+    if state == "failure":
+        assert "scripts/release_flow.py" in status["description"]
+        assert len(status["description"]) <= 140
+
+
 def test_a_dispatch_error_gets_a_failure_status_naming_the_error_and_cancels_started_runs():
     fake = FakeGh(dispatch_fails_at="guarded-change")
     assert _report(fake, ["scripts/release_flow.py"]) == 1
