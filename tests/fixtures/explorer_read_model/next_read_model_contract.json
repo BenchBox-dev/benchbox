@@ -1,5 +1,5 @@
 {
-  "read_model_version": 22,
+  "read_model_version": 23,
   "extends_version": 20,
   "tables": {
     "results": {
@@ -59,6 +59,12 @@
           "type": "VARCHAR",
           "nullable": true,
           "description": "'Single iteration' when fewer than three measured iterations back the timings; null otherwise."
+        },
+        {
+          "name": "workload_revision",
+          "type": "VARCHAR",
+          "nullable": true,
+          "description": "Null for legacy/default benchmark definitions; non-null query workload transition identifier (for example 'q43-limit-10-offset-1000') when a benchmark's query definition changed."
         }
       ]
     },
@@ -67,12 +73,14 @@
         {"name": "cohort_key", "type": "VARCHAR", "nullable": false, "description": "Same value as identity_medians.cohort_key for the run's cohort."},
         {"name": "lane", "type": "VARCHAR", "nullable": true, "description": "Lane the run ranks in for this cohort; null when the rule places the run in no lane."},
         {"name": "comparison_version", "type": "VARCHAR", "nullable": false, "description": "Comparison version of the run; with cohort_key, lane, variant_id and tuning_mode it joins the run row to its median row."},
-        {"name": "power_sequence", "type": "VARCHAR", "nullable": true, "allowed_values": ["spec-sequence"], "description": "Null for warm results; 'spec-sequence' for results whose power test ran once, cold, right after the load. Those form their own cohort, never ranked against warm results; cohort_key carries the same suffix. Filter with power_sequence IS NULL for the warm cohort."}
+        {"name": "power_sequence", "type": "VARCHAR", "nullable": true, "allowed_values": ["spec-sequence"], "description": "Null for warm results; 'spec-sequence' for results whose power test ran once, cold, right after the load. Those form their own cohort, never ranked against warm results; cohort_key carries the same suffix. Filter with power_sequence IS NULL for the warm cohort."},
+        {"name": "workload_revision", "type": "VARCHAR", "nullable": true, "description": "Null for legacy benchmark definitions; non-null workload transition tag for revised query cohorts. Filter rankings with workload_revision IS NULL or workload_revision = ?."}
       ]
     },
     "benchmark_matrix_cells": {
       "added_columns": [
-        {"name": "power_sequence", "type": "VARCHAR", "nullable": true, "allowed_values": ["spec-sequence"], "description": "Null for warm results; 'spec-sequence' for the separate cold-sequence cohort. Filter matrix cells with the same predicate as benchmark_rankings."}
+        {"name": "power_sequence", "type": "VARCHAR", "nullable": true, "allowed_values": ["spec-sequence"], "description": "Null for warm results; 'spec-sequence' for the separate cold-sequence cohort. Filter matrix cells with the same predicate as benchmark_rankings."},
+        {"name": "workload_revision", "type": "VARCHAR", "nullable": true, "description": "Null for legacy benchmark definitions; non-null workload transition tag for revised query cohorts. Filter matrix cells with the same predicate as benchmark_rankings."}
       ]
     },
     "result_lane_scores": {

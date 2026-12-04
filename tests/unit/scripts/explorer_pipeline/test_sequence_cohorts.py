@@ -113,9 +113,9 @@ def test_the_sequence_column_is_absent_before_its_read_model(tmp_path: Path) -> 
 
 
 def test_cohort_key_text_and_snapshot_label_append_the_sequence_only_when_set() -> None:
-    warm = ("tpch", 1.0, "power", None, None)
-    cold = ("tpch", 1.0, "power", None, SEQUENCE)
-    throughput = ("tpch", 1.0, "throughput", 2, SEQUENCE)
+    warm = ("tpch", 1.0, "power", None, None, None)
+    cold = ("tpch", 1.0, "power", None, SEQUENCE, None)
+    throughput = ("tpch", 1.0, "throughput", 2, SEQUENCE, None)
 
     assert cohort_key_text(warm) == "tpch/sf1/power"
     assert cohort_key_text(cold) == "tpch/sf1/power/spec-sequence"
