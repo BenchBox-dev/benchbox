@@ -44975,6 +44975,13 @@
       "status": "done",
       "title": "Owner: require oracle-gate (App-pinned) alongside oracle-review"
     },
+    "owner-primary-clone-untracked-lefthook-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Owner: decide on the untracked lefthook.yml in the primary clone"
+    },
     "package-coffeeshop-seeds-and-restore-reference-parity": {
       "claim": null,
       "needs": [],

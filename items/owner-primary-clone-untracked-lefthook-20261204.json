@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "The owner's decision is recorded and the primary clone's state matches it."
+  ],
+  "description": "## Problem\nAn untracked lefthook.yml (comments-only template, likely from `lefthook install`) appeared in the primary clone /Users/joe/Developer/BenchBox at 2026-12-03 21:52. It tripped the primary-snapshot guard in make pr-open. Agents may not edit or delete primary-clone files; its origin is unknown.\n\n## Decision gates\nOwner-only: keep, delete, or commit it through a PR. Agents take no action on the file.\n\n## Verification rubric\nPass: the owner's choice is recorded here and `git -C /Users/joe/Developer/BenchBox status --porcelain lefthook.yml` matches it.\n\n## Guardrails\n- Agents never modify, revert or delete files in the primary clone.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T16:21:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5381065d79394533a8785451ab064d72",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    }
+  ]
+}
