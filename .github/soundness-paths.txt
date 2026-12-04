@@ -28,6 +28,8 @@ file	tests/duration_policy.py
 file	tests/usefulness_policy.py
 file	tests/unit/test_usefulness_rule.py
 file	scripts/check_added_test_usefulness.py
+file	_project/scripts/check_complexity.py
+file	tests/unit/scripts/test_check_complexity.py
 file	tests/__init__.py
 prefix	tests/fixtures/fast_tier_baseline/
 file	quality/fast-duration-ceiling.json

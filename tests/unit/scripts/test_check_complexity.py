@@ -441,3 +441,243 @@ def test_repo_policy_pins_scope_commands_and_required_ci_together() -> None:
     assert "run: make complexity-check" in workflow
     assert "id: guard-duplicate-delta" in workflow
     assert "run: make duplicate-check-delta" in workflow
+
+
+def _fn(name: str, length: int = 1, params: int = 0, decorator: str = "") -> str:
+    args = ", ".join(f"p{index}" for index in range(params))
+    body = "\n".join(f"    x{index} = {index}" for index in range(length))
+    return f"{decorator}def {name}({args}):\n{body}\n"
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _write_tree(root: Path, files: dict[str, str | None]) -> None:
+    for relative, content in files.items():
+        target = root / relative
+        if content is None:
+            target.unlink()
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+
+def _delta(
+    module,
+    tmp_path: Path,
+    base: dict[str, str | None],
+    head: dict[str, str | None],
+    *,
+    commit: bool = True,
+) -> list[tuple[str, str, str, int, int | None]]:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write_tree(tmp_path, base)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    _git(tmp_path, "tag", "base")
+    _write_tree(tmp_path, head)
+    if commit:
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "head")
+    result = module.evaluate_delta(tmp_path, "base")
+    return sorted((f.path, f.qualname, f.metric, f.head, f.base) for f in result.failures)
+
+
+MOD = "benchbox/mod.py"
+
+
+@pytest.mark.parametrize(
+    ("length", "params", "expected"),
+    [
+        (100, 10, []),
+        (101, 10, [(MOD, "f", "length", 101, None)]),
+        (100, 11, [(MOD, "f", "arity", 11, None)]),
+        (101, 11, [(MOD, "f", "arity", 11, None), (MOD, "f", "length", 101, None)]),
+    ],
+)
+def test_new_function_is_judged_at_the_exact_caps(tmp_path: Path, length: int, params: int, expected: list) -> None:
+    module = _load_module()
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: _fn("f", length, params)}) == expected
+
+
+@pytest.mark.parametrize(
+    ("base_shape", "head_shape", "expected"),
+    [
+        ((150, 12), (150, 12), []),
+        ((150, 12), (151, 12), [(MOD, "f", "length", 151, 150)]),
+        ((150, 12), (149, 11), []),
+        ((150, 12), (150, 13), [(MOD, "f", "arity", 13, 12)]),
+        ((99, 3), (101, 3), [(MOD, "f", "length", 101, 99)]),
+        ((3, 10), (3, 11), [(MOD, "f", "arity", 11, 10)]),
+        ((150, 12), (140, 13), [(MOD, "f", "arity", 13, 12)]),
+        ((150, 12), (151, 11), [(MOD, "f", "length", 151, 150)]),
+    ],
+)
+def test_existing_function_fails_only_on_the_metric_that_grew_over_its_cap(
+    tmp_path: Path, base_shape: tuple[int, int], head_shape: tuple[int, int], expected: list
+) -> None:
+    module = _load_module()
+    base = {MOD: _fn("f", *base_shape)}
+    head = {MOD: _fn("f", *head_shape)}
+    assert _delta(module, tmp_path, base, head) == expected
+
+
+def test_deleted_function_and_unrelated_file_changes_pass(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {MOD: _fn("big", 300, 20) + _fn("small"), "tests/helper.py": _fn("outside", 500)}
+    head = {MOD: _fn("small"), "tests/helper.py": _fn("outside", 600)}
+    assert _delta(module, tmp_path, base, head) == []
+
+
+def test_file_rename_keeps_base_values_but_growth_during_rename_fails(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"benchbox/old.py": _fn("f", 150, 12) + _fn("g", 150, 12)}
+    head = {"benchbox/old.py": None, "benchbox/new.py": _fn("f", 150, 12) + _fn("g", 160, 12)}
+    assert _delta(module, tmp_path, base, head) == [("benchbox/new.py", "g", "length", 160, 150)]
+
+
+def test_function_moved_between_files_keeps_base_values(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"benchbox/a.py": _fn("f", 150, 12) + _fn("keep"), "benchbox/b.py": "y = 1\n"}
+    head = {"benchbox/a.py": _fn("keep"), "benchbox/b.py": "y = 1\n" + _fn("f", 150, 12)}
+    assert _delta(module, tmp_path, base, head) == []
+
+
+def test_move_with_edit_is_a_new_function(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"benchbox/a.py": _fn("f", 150), "benchbox/b.py": "y = 1\n"}
+    head = {"benchbox/a.py": "x = 1\n", "benchbox/b.py": "y = 1\n" + _fn("f", 151)}
+    assert _delta(module, tmp_path, base, head) == [("benchbox/b.py", "f", "length", 151, None)]
+
+
+def test_copy_of_surviving_function_is_new_excess(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"benchbox/a.py": _fn("f", 150), "benchbox/b.py": "y = 1\n"}
+    head = {"benchbox/b.py": "y = 1\n" + _fn("f", 150)}
+    assert _delta(module, tmp_path, base, head) == [("benchbox/b.py", "f", "length", 150, None)]
+
+
+def test_uncommitted_untracked_file_is_measured(tmp_path: Path) -> None:
+    module = _load_module()
+    failures = _delta(module, tmp_path, {MOD: "x = 1\n"}, {"scripts/new.py": _fn("f", 101)}, commit=False)
+    assert failures == [("scripts/new.py", "f", "length", 101, None)]
+
+
+def test_length_counts_own_body_without_signature_decorators_or_nested_bodies() -> None:
+    module = _load_module()
+    nested = "    def inner():\n" + "\n".join(f"        y{i} = {i}" for i in range(150)) + "\n"
+    outer = "@staticmethod\ndef outer(a, b):\n" + "\n".join(f"    x{i} = {i}" for i in range(98)) + "\n" + nested
+    source = module.measure_source(MOD, (outer + "    return inner\n").encode())
+    by_name = {item.qualname: item for item in source}
+    assert by_name["outer"].length == 98 + 1 + 1
+    assert by_name["outer.<locals>.inner"].length == 150
+    assert by_name["outer"].arity == 2
+
+
+def test_nested_and_async_functions_are_measured_separately_and_fail_on_their_own(tmp_path: Path) -> None:
+    module = _load_module()
+    inner = "    def inner():\n" + "\n".join(f"        y{i} = {i}" for i in range(101)) + "\n"
+    async_fn = "async def run(" + ", ".join(f"a{i}" for i in range(11)) + "):\n    return 1\n"
+    head = {MOD: "def outer():\n" + inner + "    return inner\n\n" + async_fn}
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [
+        (MOD, "outer.<locals>.inner", "length", 101, None),
+        (MOD, "run", "arity", 11, None),
+    ]
+
+
+def test_arity_counts_every_declared_parameter_kind() -> None:
+    module = _load_module()
+    source = "class C:\n    def m(self, a, /, b, *args, c, d=1, **kw):\n        return 1\n"
+    (item,) = module.measure_source(MOD, source.encode())
+    assert (item.qualname, item.arity) == ("C.m", 7)
+
+
+@pytest.mark.parametrize(
+    "decorator",
+    ["@click.command()\n", "@cli.group(name='x')\n", "@click.command\n", "@mcp.tool(name='t')\n", "@server.tool()\n"],
+)
+def test_click_and_mcp_entry_points_are_exempt_from_arity_only(tmp_path: Path, decorator: str) -> None:
+    module = _load_module()
+    exempt = _fn("f", 5, 15, decorator)
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: exempt}) == []
+
+
+@pytest.mark.parametrize("decorator", ["@click.command()\n", "@mcp.tool(name='t')\n"])
+def test_exempt_entry_points_still_fail_on_length_regression(tmp_path: Path, decorator: str) -> None:
+    module = _load_module()
+    base = {MOD: _fn("f", 120, 15, decorator)}
+    head = {MOD: _fn("f", 121, 15, decorator)}
+    assert _delta(module, tmp_path, base, head) == [(MOD, "f", "length", 121, 120)]
+
+
+def test_non_entry_point_tool_attribute_without_call_is_not_exempt(tmp_path: Path) -> None:
+    module = _load_module()
+    head = {MOD: _fn("f", 1, 11, "@mcp.tool\n")}
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [(MOD, "f", "arity", 11, None)]
+
+
+def test_duplicate_qualified_names_are_keyed_by_definition_order(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {MOD: _fn("f", 150) + _fn("f", 10)}
+    swapped = {MOD: _fn("f", 150) + _fn("f", 120)}
+    assert _delta(module, tmp_path, base, swapped) == [(MOD, "f", "length", 120, 10)]
+
+
+def test_unresolvable_base_ref_fails_clearly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    module = _load_module()
+    _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: "x = 2\n"})
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["--delta-vs", "origin/does-not-exist"]) == 1
+    assert "not resolvable" in capsys.readouterr().out
+
+
+def test_missing_merge_base_fails_clearly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    module = _load_module()
+    _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: "x = 2\n"})
+    _git(tmp_path, "checkout", "-q", "--orphan", "unrelated")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "orphan")
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["--delta-vs", "base"]) == 1
+    assert "no merge-base" in capsys.readouterr().out
+
+
+def test_cli_delta_mode_fails_violations_and_ignores_no_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    module = _load_module()
+    _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: _fn("f", 101, 11)})
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["--delta-vs", "base", "--no-fail"]) == 1
+    output = capsys.readouterr().out
+    assert "benchbox/mod.py:1 f: length 101 > 100 (new function)" in output
+    assert "benchbox/mod.py:1 f: arity 11 > 10 (new function)" in output
+
+
+def test_cli_delta_mode_passes_when_nothing_grew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    module = _load_module()
+    _delta(module, tmp_path, {MOD: _fn("f", 150)}, {MOD: _fn("f", 150) + "z = 1\n"})
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["--delta-vs", "base"]) == 0
+    assert "PASSED" in capsys.readouterr().out
+
+
+def test_delta_gate_is_wired_into_make_ci_lint_and_the_fail_closed_aggregate() -> None:
+    makefile = make_targets.makefile_sources(REPO_ROOT)
+    workflow = PR_WORKFLOW.read_text(encoding="utf-8")
+    step = workflow.split("id: guard-complexity-delta", 1)[1].split("\n      - name:", 1)[0]
+
+    assert 'check_complexity.py --delta-vs "$(if $(BASE_REF),$(BASE_REF),origin/develop)"' in makefile
+    assert "$(MAKE) complexity-delta" in makefile
+    assert "continue-on-error: true" in step
+    assert "BASE_REF: ${{ github.event.pull_request.base.sha }}" in step
+    assert "run: make complexity-delta" in step
+    assert 'select(startswith("guard-"))' in workflow
+    manifest = (REPO_ROOT / ".github" / "soundness-paths.txt").read_text(encoding="utf-8").splitlines()
+    assert "file\t_project/scripts/check_complexity.py" in manifest
+    assert "file\ttests/unit/scripts/test_check_complexity.py" in manifest

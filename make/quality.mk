@@ -20,6 +20,10 @@ coverage:
 complexity-check:
 	uv run -- python _project/scripts/check_complexity.py
 
+.PHONY: complexity-delta
+complexity-delta:
+	uv run -- python _project/scripts/check_complexity.py --delta-vs "$(if $(BASE_REF),$(BASE_REF),origin/develop)"
+
 .PHONY: complexity-report
 complexity-report:
 	uv run -- python _project/scripts/check_complexity.py --no-fail --top 30
@@ -305,6 +309,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
+	$(MAKE) complexity-delta; \
+	[ $$? -eq 0 ] || failed="$$failed complexity-delta"; \
 	uv run -- python scripts/check_added_test_usefulness.py; \
 	[ $$? -eq 0 ] || failed="$$failed added-test-usefulness"; \
 	uv run -- python scripts/check_patch_safety.py; \

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import subprocess
 import sys
@@ -20,6 +21,11 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _FOUND_RE = re.compile(r"^Found (?P<count>\d+) errors?\.$")
 _SUCCESS_SUMMARY = "All checks passed!"
 _EXCLUSION_FIELDS = {"target", "line", "score", "owner", "rationale", "expires"}
+_DELTA_ROOTS = ("benchbox/", "scripts/", "_project/scripts/")
+_LENGTH_CAP = 100
+_ARITY_CAP = 10
+_CLICK_DECORATORS = frozenset({"command", "group"})
+_MCP_DECORATOR = "tool"
 
 
 CLI_DESCRIPTION = (
@@ -32,6 +38,11 @@ CLI_DESCRIPTION = (
     "* this checker scans ``benchbox`` with isolated Ruff, reports scores from 12\n"
     "  through 18, and fails on scores greater than 18 unless an exact, current\n"
     "  exception exists.\n"
+    "\n"
+    "With --delta-vs REF the checker instead compares Python function body length\n"
+    "(cap 100 lines) and declared arity (cap 10) in benchbox/, scripts/ and\n"
+    "_project/scripts/ against the merge-base with REF and fails any function over a\n"
+    "cap that is new or grew; --no-fail does not apply to that mode.\n"
     "\n"
     "Exception metadata is fail-closed. An entry must pin the target, line, measured\n"
     "score, owner, rationale, and a bounded future expiry date. Exceptions never\n"
@@ -350,6 +361,316 @@ def _validate_exclusions(
     return exempt, errors
 
 
+class DeltaError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class FunctionMetrics:
+    path: str
+    qualname: str
+    ordinal: int
+    line: int
+    length: int
+    arity: int
+    arity_exempt: bool
+    fingerprint: str
+
+    @property
+    def key(self) -> tuple[str, str, int]:
+        return (self.path, self.qualname, self.ordinal)
+
+
+@dataclass(frozen=True)
+class DeltaFailure:
+    path: str
+    line: int
+    qualname: str
+    metric: str
+    head: int
+    base: int | None
+    cap: int
+
+
+@dataclass(frozen=True)
+class DeltaResult:
+    base_sha: str
+    merge_base: str
+    measured: int
+    failures: tuple[DeltaFailure, ...]
+
+
+@dataclass(frozen=True)
+class _FileChange:
+    head_path: str | None
+    base_path: str | None
+
+
+_FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
+
+
+def _git_text(root: Path, *args: str) -> str:
+    result = _git(root, *args)
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise DeltaError(f"git {' '.join(args)} failed: {detail}")
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def _in_scope(path: str | None) -> bool:
+    return path is not None and path.endswith(".py") and path.startswith(_DELTA_ROOTS)
+
+
+def _end_line(node: ast.stmt) -> int:
+    return node.end_lineno if node.end_lineno is not None else node.lineno
+
+
+def _start_line(node: ast.stmt) -> int:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
+    return node.lineno
+
+
+def _nested_body_lines(statements: list[ast.stmt]) -> set[int]:
+    excluded: set[int] = set()
+    pending: list[ast.AST] = list(statements)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = _start_line(node.body[0])
+            if first == node.lineno:
+                first += 1
+            excluded.update(range(first, _end_line(node.body[-1]) + 1))
+            continue
+        pending.extend(ast.iter_child_nodes(node))
+    return excluded
+
+
+def _body_length(node: _FunctionNode) -> int:
+    first = _start_line(node.body[0])
+    last = _end_line(node.body[-1])
+    return last - first + 1 - len(_nested_body_lines(node.body))
+
+
+def _arity(node: _FunctionNode) -> int:
+    args = node.args
+    declared = len(args.posonlyargs) + len(args.args) + len(args.kwonlyargs)
+    return declared + (1 if args.vararg is not None else 0) + (1 if args.kwarg is not None else 0)
+
+
+def _decorator_exempts_arity(decorator: ast.expr) -> bool:
+    target = decorator.func if isinstance(decorator, ast.Call) else decorator
+    name = target.attr if isinstance(target, ast.Attribute) else target.id if isinstance(target, ast.Name) else None
+    if name in _CLICK_DECORATORS:
+        return True
+    return name == _MCP_DECORATOR and isinstance(decorator, ast.Call) and isinstance(target, ast.Attribute)
+
+
+def _fingerprint(node: _FunctionNode) -> str:
+    parts = [
+        type(node).__name__,
+        ast.dump(node.args),
+        ast.dump(node.returns) if node.returns is not None else "",
+        *(ast.dump(decorator) for decorator in node.decorator_list),
+        *(ast.dump(statement) for statement in node.body),
+    ]
+    return "\x00".join(parts)
+
+
+def _collect_functions(
+    node: ast.AST,
+    *,
+    path: str,
+    scope: str,
+    counts: dict[str, int],
+    out: list[FunctionMetrics],
+) -> None:
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            qualname = f"{scope}.{child.name}" if scope else child.name
+            ordinal = counts.get(qualname, 0)
+            counts[qualname] = ordinal + 1
+            out.append(
+                FunctionMetrics(
+                    path=path,
+                    qualname=qualname,
+                    ordinal=ordinal,
+                    line=child.lineno,
+                    length=_body_length(child),
+                    arity=_arity(child),
+                    arity_exempt=any(_decorator_exempts_arity(item) for item in child.decorator_list),
+                    fingerprint=_fingerprint(child),
+                )
+            )
+            _collect_functions(child, path=path, scope=f"{qualname}.<locals>", counts=counts, out=out)
+        elif isinstance(child, ast.ClassDef):
+            qualname = f"{scope}.{child.name}" if scope else child.name
+            _collect_functions(child, path=path, scope=qualname, counts=counts, out=out)
+        else:
+            _collect_functions(child, path=path, scope=scope, counts=counts, out=out)
+
+
+def measure_source(path: str, source: bytes) -> list[FunctionMetrics]:
+    tree = ast.parse(source, filename=path)
+    out: list[FunctionMetrics] = []
+    _collect_functions(tree, path=path, scope="", counts={}, out=out)
+    return out
+
+
+def _resolve_merge_base(root: Path, ref: str) -> tuple[str, str]:
+    if not ref.strip():
+        raise DeltaError("base ref is empty; pass --delta-vs REF or set BASE_REF")
+    resolved = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if resolved.returncode != 0:
+        raise DeltaError(f"base ref {ref!r} is not resolvable in this checkout; fetch it or set BASE_REF")
+    base_sha = resolved.stdout.decode("utf-8").strip()
+    merged = _git(root, "merge-base", "HEAD", base_sha)
+    if merged.returncode != 0 or not merged.stdout.strip():
+        raise DeltaError(f"no merge-base between HEAD and {ref!r}; fetch more history (shallow clone?)")
+    return base_sha, merged.stdout.decode("utf-8").strip()
+
+
+def _parse_name_status(raw: str) -> list[_FileChange]:
+    tokens = raw.split("\x00")
+    changes: list[_FileChange] = []
+    index = 0
+    while index < len(tokens) and tokens[index]:
+        status = tokens[index]
+        if status[0] in "RC":
+            old, new = tokens[index + 1], tokens[index + 2]
+            changes.append(_FileChange(head_path=new, base_path=old if status[0] == "R" else None))
+            index += 3
+            continue
+        path = tokens[index + 1]
+        if status[0] == "A":
+            changes.append(_FileChange(head_path=path, base_path=None))
+        elif status[0] == "D":
+            changes.append(_FileChange(head_path=None, base_path=path))
+        else:
+            changes.append(_FileChange(head_path=path, base_path=path))
+        index += 2
+    return changes
+
+
+def _changed_files(root: Path, merge_base: str) -> list[_FileChange]:
+    changes = _parse_name_status(_git_text(root, "diff", "-M", "--no-ext-diff", "--name-status", "-z", merge_base))
+    seen = {change.head_path for change in changes if change.head_path is not None}
+    untracked = _git_text(root, "ls-files", "--others", "--exclude-standard", "-z")
+    changes.extend(
+        _FileChange(head_path=path, base_path=None) for path in untracked.split("\x00") if path and path not in seen
+    )
+    return [change for change in changes if _in_scope(change.head_path) or _in_scope(change.base_path)]
+
+
+def _measure_base(root: Path, merge_base: str, path: str) -> list[FunctionMetrics]:
+    result = _git(root, "show", f"{merge_base}:{path}")
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise DeltaError(f"cannot read {path} at merge-base {merge_base[:12]}: {detail}")
+    try:
+        return measure_source(path, result.stdout)
+    except SyntaxError:
+        return []
+
+
+def _measure_head(root: Path, path: str) -> list[FunctionMetrics]:
+    file_path = root / path
+    if not file_path.is_file():
+        return []
+    try:
+        return measure_source(path, file_path.read_bytes())
+    except SyntaxError as exc:
+        raise DeltaError(f"cannot parse {path}: {exc}") from exc
+
+
+def _exceeds(head: int, base: int | None, cap: int) -> bool:
+    return head > cap and (base is None or head > base)
+
+
+def evaluate_delta(root: Path, ref: str) -> DeltaResult:
+    base_sha, merge_base = _resolve_merge_base(root, ref)
+    changes = _changed_files(root, merge_base)
+
+    base_functions: dict[tuple[str, str, int], FunctionMetrics] = {}
+    for base_path in sorted({change.base_path for change in changes if change.base_path is not None}):
+        for item in _measure_base(root, merge_base, base_path):
+            base_functions[item.key] = item
+
+    head_functions: list[tuple[FunctionMetrics, str | None]] = []
+    for change in changes:
+        if change.head_path is None or not _in_scope(change.head_path):
+            continue
+        lookup_path = change.base_path
+        head_functions.extend((item, lookup_path) for item in _measure_head(root, change.head_path))
+
+    claimed: set[tuple[str, str, int]] = set()
+    matched: dict[int, FunctionMetrics] = {}
+    for position, (item, lookup_path) in enumerate(head_functions):
+        if lookup_path is None:
+            continue
+        counterpart = base_functions.get((lookup_path, item.qualname, item.ordinal))
+        if counterpart is not None:
+            claimed.add(counterpart.key)
+            matched[position] = counterpart
+
+    pool: dict[str, list[FunctionMetrics]] = {}
+    for key, item in base_functions.items():
+        if key not in claimed:
+            pool.setdefault(item.fingerprint, []).append(item)
+    for position, (item, _lookup_path) in enumerate(head_functions):
+        if position in matched:
+            continue
+        candidates = pool.get(item.fingerprint)
+        if candidates:
+            matched[position] = candidates.pop(0)
+
+    failures: list[DeltaFailure] = []
+    for position, (item, _lookup_path) in enumerate(head_functions):
+        counterpart = matched.get(position)
+        base_length = counterpart.length if counterpart is not None else None
+        base_arity = counterpart.arity if counterpart is not None else None
+        if _exceeds(item.length, base_length, _LENGTH_CAP):
+            failures.append(
+                DeltaFailure(item.path, item.line, item.qualname, "length", item.length, base_length, _LENGTH_CAP)
+            )
+        if not item.arity_exempt and _exceeds(item.arity, base_arity, _ARITY_CAP):
+            failures.append(
+                DeltaFailure(item.path, item.line, item.qualname, "arity", item.arity, base_arity, _ARITY_CAP)
+            )
+    return DeltaResult(
+        base_sha=base_sha,
+        merge_base=merge_base,
+        measured=len(head_functions),
+        failures=tuple(failures),
+    )
+
+
+def run_delta(root: Path, ref: str) -> int:
+    try:
+        result = evaluate_delta(root, ref)
+    except DeltaError as exc:
+        print(f"Complexity delta FAILED: {exc}")
+        return 1
+    print(f"Complexity delta vs merge-base {result.merge_base[:12]} of {ref} ({result.base_sha[:12]})")
+    print(f"  Functions measured in changed files: {result.measured}")
+    print(f"  Caps: body length > {_LENGTH_CAP} lines, arity > {_ARITY_CAP} declared parameters")
+    if not result.failures:
+        print("PASSED: no new or grown function exceeds a cap")
+        return 0
+    print(f"FAILED: {len(result.failures)} new or grown cap violation(s)")
+    for failure in result.failures:
+        previous = "new function" if failure.base is None else f"was {failure.base}"
+        print(
+            f"  {failure.path}:{failure.line} {failure.qualname}: "
+            f"{failure.metric} {failure.head} > {failure.cap} ({previous})"
+        )
+    return 1
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source-root", default="benchbox", help="Source root to scan (default: benchbox)")
@@ -358,6 +679,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--pyproject", default="pyproject.toml", help="Configuration file (default: pyproject.toml)")
     parser.add_argument("--top", type=int, default=20, help="Show the top N scores (default: 20)")
     parser.add_argument("--no-fail", action="store_true", help="Report hard score failures without failing")
+    parser.add_argument(
+        "--delta-vs",
+        default=None,
+        metavar="REF",
+        help="Fail new or grown functions over the length/arity caps versus the merge-base with REF",
+    )
     return parser.parse_args(argv)
 
 
@@ -474,6 +801,8 @@ def _print_report(
 
 
 def run(args: argparse.Namespace, *, today: date | None = None) -> int:
+    if args.delta_vs is not None:
+        return run_delta(Path.cwd(), args.delta_vs)
     try:
         policy = _resolve_policy(args, today=today or date.today())
     except PolicyError as exc:

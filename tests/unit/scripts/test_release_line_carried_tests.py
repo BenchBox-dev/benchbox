@@ -17,6 +17,7 @@ NOT_CARRIED = {
     "tests/integration/worktree/batch_loop_support.py": "builds a scratch repository from fixtures",
     "tests/unit/scripts/test_changelog_fragments.py": "tests the changelog fragment script",
     "tests/unit/scripts/test_changelog_gate_cli.py": "tests the changelog gate script",
+    "tests/unit/scripts/test_check_complexity.py": "tests the complexity checker; names the soundness manifest only to pin the checker's own entries",
     "tests/unit/scripts/test_comment_policy.py": "tests the comment-policy scripts",
     "tests/unit/scripts/test_generator_volume_gate.py": "tests the generator volume gate script",
     "tests/unit/scripts/test_heavy_tier_needed.py": "tests the heavy-tier selector",
