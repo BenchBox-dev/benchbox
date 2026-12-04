@@ -3,6 +3,7 @@
     "pr-triage.md describes the contributor-PR route as the default, with copies only for secrets or release inputs, and no longer claims forks cannot mirror images.",
     "Each step cites the merged contributor PR or run that proved it."
   ],
+  "context": "2026-12-04 scope additions from the soundness-scope review: also add a short CONTRIBUTING.md note telling outside contributors what to expect (maintainer approves runs, may push fixes to their branch, comments /review, merges their PR); keep the skopeo pre-seed steps for image-pin PRs. docs/internal/release-guide.md fork paragraph was already corrected in #4675.",
   "description": "## Problem\n`docs/internal/pr-triage.md` \"Fork PR sponsorship and GHCR image mirroring\" (merged in #4639) tells maintainers to copy fork PRs onto BenchBox branches and close the originals, and repeats a wrong reason (forks cannot mirror images; the mirror job is a no-op when the digest already exists).\n\n## Change\nReplace the section with the proven route: approve the contributor's runs; push accepted fixes to his branch (`maintainerCanModify`); pre-mirror a new image digest when a pin changes; the fork probe job reports automatically; a maintainer comments `/review`; arm with `make pr-arm`. A copy is allowed only when the change needs repository secrets or touches release inputs, and that must be said on the original PR first. Remove the mirroring claim.\n\n## Decision gates\n- Start only after #4518, #4509 and #4517 have merged as the contributor's PRs (owner: runbook last, after the route is proven).\n- Cite the merged PRs and runs as the evidence for each step.\n\n## Verification rubric\nPass: docs checks pass; each runbook step names a command or setting that the #4518/#4509/#4517 merges actually used. Fail: any step that was not exercised.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; if `make pr-preflight` is stuck on the host lock or memory, hand off with `make cloud-handoff MODEL=sonnet EFFORT=medium`. No owner stand-in, no shared head commit between two open PRs, no test demotion, skip, xfail or loosened assertion, no `--no-verify`; one `make pr-rerun` only for runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.\n\nOwner decisions 2026-12-04 (choice dialog): land the contributor's own fork PRs instead of maintainer copies; fork probe is automatic via a base-only `pull_request_target` job; the review bot reviews a fork PR when a maintainer triggers it; #4517 is worked on his branch; #4649 merges as a maintainer PR; runbook and tracker clean-up only after every contributor PR has merged and the route is proven.",
   "links": [
     "docs/internal/pr-triage.md",
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "19855b25b6e6d6ef265a407c10cae23b",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T19:52:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "07d09bd11fc2a7aceb7f687d8882a06f",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
