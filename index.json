@@ -50327,10 +50327,10 @@
     },
     "results-dir-env-honoured-by-run-and-last-lookups-20261123": {
       "claim": {
-        "expires_at": "2026-11-24T17:31:24Z",
-        "generation": "df76cc08e8134dc5a0d99230a5210994",
+        "expires_at": "2026-12-05T17:09:32Z",
+        "generation": "e73d58bf80d748fba647c74b8765062f",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:168e8ae0963ab5b908f95b5b"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
       },
       "needs": [],
       "priority": "medium",
