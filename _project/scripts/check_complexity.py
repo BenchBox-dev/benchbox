@@ -25,6 +25,7 @@ _DELTA_ROOTS = ("benchbox/", "scripts/", "_project/scripts/")
 _LENGTH_CAP = 100
 _ARITY_CAP = 10
 _CLICK_DECORATORS = frozenset({"command", "group"})
+_CLICK_GROUP_FACTORIES = frozenset({"Group"})
 _MCP_DECORATOR = "tool"
 
 
@@ -465,12 +466,75 @@ def _arity(node: _FunctionNode) -> int:
     return declared + (1 if args.vararg is not None else 0) + (1 if args.kwarg is not None else 0)
 
 
-def _decorator_exempts_arity(decorator: ast.expr) -> bool:
-    target = decorator.func if isinstance(decorator, ast.Call) else decorator
-    name = target.attr if isinstance(target, ast.Attribute) else target.id if isinstance(target, ast.Name) else None
-    if name in _CLICK_DECORATORS:
-        return True
-    return name == _MCP_DECORATOR and isinstance(decorator, ast.Call) and isinstance(target, ast.Attribute)
+@dataclass
+class _ClickContext:
+    modules: set[str] = field(default_factory=set)
+    functions: dict[str, str] = field(default_factory=dict)
+    groups: set[str] = field(default_factory=set)
+
+
+def _click_imports(tree: ast.Module) -> _ClickContext:
+    context = _ClickContext()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            context.modules.update((alias.asname or alias.name) for alias in node.names if alias.name == "click")
+        elif isinstance(node, ast.ImportFrom) and node.module == "click" and node.level == 0:
+            for alias in node.names:
+                if alias.name in _CLICK_DECORATORS or alias.name in _CLICK_GROUP_FACTORIES:
+                    context.functions[alias.asname or alias.name] = alias.name
+    return context
+
+
+def _click_name(node: ast.expr, context: _ClickContext) -> str | None:
+    if isinstance(node, ast.Name):
+        return context.functions.get(node.id)
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        if node.value.id in context.modules and (node.attr in _CLICK_DECORATORS or node.attr in _CLICK_GROUP_FACTORIES):
+            return node.attr
+        if node.value.id in context.groups and node.attr in _CLICK_DECORATORS:
+            return node.attr
+    return None
+
+
+def _decorator_target(decorator: ast.expr) -> ast.expr:
+    return decorator.func if isinstance(decorator, ast.Call) else decorator
+
+
+def _is_click_entry_decorator(decorator: ast.expr, context: _ClickContext) -> bool:
+    return _click_name(_decorator_target(decorator), context) in _CLICK_DECORATORS
+
+
+def _collect_click_groups(tree: ast.Module) -> _ClickContext:
+    context = _click_imports(tree)
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            name: str | None = None
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if any(_click_name(_decorator_target(item), context) == "group" for item in node.decorator_list):
+                    name = node.name
+            elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                if _click_name(node.value.func, context) in {"group", "Group"}:
+                    targets = [target.id for target in node.targets if isinstance(target, ast.Name)]
+                    name = targets[0] if len(targets) == 1 else None
+            if name is not None and name not in context.groups:
+                context.groups.add(name)
+                changed = True
+    return context
+
+
+def _is_mcp_tool_decorator(decorator: ast.expr) -> bool:
+    return (
+        isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr == _MCP_DECORATOR
+        and isinstance(decorator.func.value, (ast.Name, ast.Attribute))
+    )
+
+
+def _decorator_exempts_arity(decorator: ast.expr, context: _ClickContext) -> bool:
+    return _is_click_entry_decorator(decorator, context) or _is_mcp_tool_decorator(decorator)
 
 
 def _fingerprint(node: _FunctionNode) -> str:
@@ -487,6 +551,7 @@ def _fingerprint(node: _FunctionNode) -> str:
 def _collect_functions(
     node: ast.AST,
     *,
+    context: _ClickContext,
     path: str,
     scope: str,
     counts: dict[str, int],
@@ -505,22 +570,22 @@ def _collect_functions(
                     line=child.lineno,
                     length=_body_length(child),
                     arity=_arity(child),
-                    arity_exempt=any(_decorator_exempts_arity(item) for item in child.decorator_list),
+                    arity_exempt=any(_decorator_exempts_arity(item, context) for item in child.decorator_list),
                     fingerprint=_fingerprint(child),
                 )
             )
-            _collect_functions(child, path=path, scope=f"{qualname}.<locals>", counts=counts, out=out)
+            _collect_functions(child, context=context, path=path, scope=f"{qualname}.<locals>", counts=counts, out=out)
         elif isinstance(child, ast.ClassDef):
             qualname = f"{scope}.{child.name}" if scope else child.name
-            _collect_functions(child, path=path, scope=qualname, counts=counts, out=out)
+            _collect_functions(child, context=context, path=path, scope=qualname, counts=counts, out=out)
         else:
-            _collect_functions(child, path=path, scope=scope, counts=counts, out=out)
+            _collect_functions(child, context=context, path=path, scope=scope, counts=counts, out=out)
 
 
 def measure_source(path: str, source: bytes) -> list[FunctionMetrics]:
     tree = ast.parse(source, filename=path)
     out: list[FunctionMetrics] = []
-    _collect_functions(tree, path=path, scope="", counts={}, out=out)
+    _collect_functions(tree, context=_collect_click_groups(tree), path=path, scope="", counts={}, out=out)
     return out
 
 
@@ -581,13 +646,12 @@ def _measure_base(root: Path, merge_base: str, path: str) -> list[FunctionMetric
 
 
 def _measure_head(root: Path, path: str) -> list[FunctionMetrics]:
-    file_path = root / path
-    if not file_path.is_file():
-        return []
     try:
-        return measure_source(path, file_path.read_bytes())
-    except SyntaxError as exc:
-        raise DeltaError(f"cannot parse {path}: {exc}") from exc
+        return measure_source(path, (root / path).read_bytes())
+    except OSError as exc:
+        raise DeltaError(f"cannot read changed file {path}: {exc}") from exc
+    except (SyntaxError, ValueError) as exc:
+        raise DeltaError(f"cannot parse changed file {path}: {exc}") from exc
 
 
 def _exceeds(head: int, base: int | None, cap: int) -> bool:
@@ -599,7 +663,7 @@ def evaluate_delta(root: Path, ref: str) -> DeltaResult:
     changes = _changed_files(root, merge_base)
 
     base_functions: dict[tuple[str, str, int], FunctionMetrics] = {}
-    for base_path in sorted({change.base_path for change in changes if change.base_path is not None}):
+    for base_path in sorted({change.base_path for change in changes if _in_scope(change.base_path)}):
         for item in _measure_base(root, merge_base, base_path):
             base_functions[item.key] = item
 
@@ -607,7 +671,7 @@ def evaluate_delta(root: Path, ref: str) -> DeltaResult:
     for change in changes:
         if change.head_path is None or not _in_scope(change.head_path):
             continue
-        lookup_path = change.base_path
+        lookup_path = change.base_path if _in_scope(change.base_path) else None
         head_functions.extend((item, lookup_path) for item in _measure_head(root, change.head_path))
 
     claimed: set[tuple[str, str, int]] = set()

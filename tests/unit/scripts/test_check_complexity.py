@@ -598,22 +598,60 @@ def test_arity_counts_every_declared_parameter_kind() -> None:
     assert (item.qualname, item.arity) == ("C.m", 7)
 
 
-@pytest.mark.parametrize(
-    "decorator",
-    ["@click.command()\n", "@cli.group(name='x')\n", "@click.command\n", "@mcp.tool(name='t')\n", "@server.tool()\n"],
-)
-def test_click_and_mcp_entry_points_are_exempt_from_arity_only(tmp_path: Path, decorator: str) -> None:
+GROUP_PRELUDE = "import click\n\n@click.group()\ndef cli():\n    return 1\n\n"
+CLICK_ENTRY_POINTS = [
+    ("import click\n", "@click.command()\n"),
+    ("import click\n", "@click.command\n"),
+    ("import click as c\n", "@c.group(name='x')\n"),
+    ("from click import command\n", "@command()\n"),
+    ("from click import group as grp\n", "@grp\n"),
+    (GROUP_PRELUDE, "@cli.command()\n"),
+    (GROUP_PRELUDE + "@cli.group()\ndef sub():\n    return 1\n\n", "@sub.command()\n"),
+    ("import click\n\ncli = click.Group()\n\n", "@cli.command()\n"),
+    ("", "@mcp.tool(name='t')\n"),
+    ("", "@server.tool()\n"),
+]
+
+
+@pytest.mark.parametrize(("prelude", "decorator"), CLICK_ENTRY_POINTS)
+def test_click_and_mcp_entry_points_are_exempt_from_arity_only(tmp_path: Path, prelude: str, decorator: str) -> None:
     module = _load_module()
-    exempt = _fn("f", 5, 15, decorator)
+    exempt = prelude + _fn("f", 5, 15, decorator)
     assert _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: exempt}) == []
 
 
-@pytest.mark.parametrize("decorator", ["@click.command()\n", "@mcp.tool(name='t')\n"])
-def test_exempt_entry_points_still_fail_on_length_regression(tmp_path: Path, decorator: str) -> None:
+@pytest.mark.parametrize(
+    ("prelude", "decorator"), [CLICK_ENTRY_POINTS[0], CLICK_ENTRY_POINTS[5], CLICK_ENTRY_POINTS[8]]
+)
+def test_exempt_entry_points_still_fail_on_length_regression(tmp_path: Path, prelude: str, decorator: str) -> None:
     module = _load_module()
-    base = {MOD: _fn("f", 120, 15, decorator)}
-    head = {MOD: _fn("f", 121, 15, decorator)}
+    base = {MOD: prelude + _fn("f", 120, 15, decorator)}
+    head = {MOD: prelude + _fn("f", 121, 15, decorator)}
     assert _delta(module, tmp_path, base, head) == [(MOD, "f", "length", 121, 120)]
+
+
+@pytest.mark.parametrize(
+    ("prelude", "decorator"),
+    [
+        ("", "@command()\n"),
+        ("", "@group\n"),
+        ("", "@click.command()\n"),
+        ("import click\n", "@other.command()\n"),
+        ("import click\n", "@click.option('-x')\n"),
+        ("def command(fn):\n    return fn\n\n", "@command\n"),
+        (
+            "import click\n\nclass Registry:\n    def command(self):\n        return 1\n\nreg = Registry()\n\n",
+            "@reg.command()\n",
+        ),
+        ("import argparse\n\nparser = argparse.ArgumentParser()\n\n", "@parser.group()\n"),
+        ("", "@tool(name='t')\n"),
+        ("", "@tool\n"),
+    ],
+)
+def test_lookalike_decorators_are_not_arity_exempt(tmp_path: Path, prelude: str, decorator: str) -> None:
+    module = _load_module()
+    head = {MOD: prelude + _fn("f", 1, 11, decorator)}
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [(MOD, "f", "arity", 11, None)]
 
 
 def test_non_entry_point_tool_attribute_without_call_is_not_exempt(tmp_path: Path) -> None:
@@ -699,3 +737,49 @@ def test_function_hiding_code_in_a_local_class_body_fails_the_length_cap(tmp_pat
     class_lines = "\n".join(f"        c{i} = {i}" for i in range(101))
     head = {MOD: f"def f():\n    class _Body:\n{class_lines}\n    return _Body\n"}
     assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [(MOD, "f", "length", 103, None)]
+
+
+def test_function_moved_in_from_an_ungated_path_is_new(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"docs/legacy.py": _fn("f", 150, 12), MOD: "x = 1\n"}
+    head = {"docs/legacy.py": None, "benchbox/moved.py": _fn("f", 150, 12)}
+    assert _delta(module, tmp_path, base, head) == [
+        ("benchbox/moved.py", "f", "arity", 12, None),
+        ("benchbox/moved.py", "f", "length", 150, None),
+    ]
+
+
+def test_function_copied_out_of_an_ungated_file_is_new(tmp_path: Path) -> None:
+    module = _load_module()
+    base = {"tests/legacy.py": _fn("f", 150), MOD: "x = 1\n"}
+    head = {MOD: _fn("f", 150)}
+    assert _delta(module, tmp_path, base, head) == [(MOD, "f", "length", 150, None)]
+
+
+def test_unparsable_changed_head_file_fails_instead_of_counting_zero_functions(tmp_path: Path) -> None:
+    module = _load_module()
+    with pytest.raises(module.DeltaError, match="cannot parse changed file benchbox/mod.py"):
+        _delta(module, tmp_path, {MOD: _fn("f", 150)}, {MOD: "def broken(:\n"})
+
+
+def test_unreadable_changed_head_file_fails_clearly(tmp_path: Path) -> None:
+    module = _load_module()
+    with pytest.raises(module.DeltaError, match="cannot (read|parse) changed file benchbox/mod.py"):
+        _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: "x = 2\n"}, commit=False)
+        (tmp_path / MOD).write_bytes(b"\xff\xfe\x00bad")
+        module.evaluate_delta(tmp_path, "base")
+
+
+def test_cli_reports_an_unparsable_changed_file_as_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    module = _load_module()
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write_tree(tmp_path, {MOD: "x = 1\n"})
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    _git(tmp_path, "tag", "base")
+    _write_tree(tmp_path, {MOD: "def broken(:\n"})
+    monkeypatch.chdir(tmp_path)
+    assert module.main(["--delta-vs", "base"]) == 1
+    assert "cannot parse changed file" in capsys.readouterr().out
