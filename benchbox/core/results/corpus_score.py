@@ -113,9 +113,10 @@ def power_at_size(data: Mapping[str, Any], run: int | None = None) -> float | No
         phases = data.get("phases")
         power_phase = phases.get(power_name) if isinstance(phases, Mapping) else None
         refresh_configured = isinstance(power_phase, Mapping) and power_phase.get("refresh_first_set") is not None
-        if refresh_configured and not power_refresh_evidence(power_phase)[0]:
+        has_refresh_evidence = power_refresh_evidence(power_phase)[0]
+        if refresh_configured and not has_refresh_evidence:
             return None
-        if power_refresh_evidence(power_phase)[0]:
+        if has_refresh_evidence:
             refresh = [max(0.001, function["duration_ms"] / 1000.0) for function in power_phase["refresh_functions"]]
             seconds = [refresh[0], *seconds, refresh[1]]
     geometric_mean = math.exp(math.fsum(math.log(value) for value in seconds) / len(seconds))
