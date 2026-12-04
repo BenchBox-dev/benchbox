@@ -38020,10 +38020,10 @@
     },
     "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202": {
       "claim": {
-        "expires_at": "2026-12-03T22:42:19Z",
-        "generation": "bb460c8b2df54f7c958382945a3a22d8",
+        "expires_at": "2026-12-05T01:19:32Z",
+        "generation": "ca1f4874468841e4863d987f4fd06637",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8b535623b81f55e719876a37"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2"
       },
       "needs": [],
       "priority": "high",
