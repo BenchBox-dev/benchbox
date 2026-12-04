@@ -63,7 +63,10 @@ from benchbox.core.runtime_paths import resolve_results_dir_from_env
 @click.option(
     "--output-dir",
     type=str,
-    help="Output directory (default: benchmark_runs/results/)",
+    help=(
+        "Output directory (default: $BENCHBOX_RESULTS_DIR when set, else $BENCHBOX_OUTPUT_DIR/results, "
+        "else benchmark_runs/results)"
+    ),
 )
 @click.option(
     "--last",
