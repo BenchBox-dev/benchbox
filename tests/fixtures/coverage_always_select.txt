@@ -90,6 +90,7 @@ tests/unit/scripts/explorer_pipeline/test_variant_identity_end_to_end.py
 tests/unit/scripts/publication/test_check_explorer_compat.py
 tests/unit/scripts/publication/test_ledger_seed.py
 tests/unit/scripts/test_agent_instruction_audit.py
+tests/unit/scripts/test_audit_skip_xfail.py
 tests/unit/scripts/test_batch_integration.py
 tests/unit/scripts/test_batch_member_pr_refusal.py
 tests/unit/scripts/test_branch_prune_merged.py
