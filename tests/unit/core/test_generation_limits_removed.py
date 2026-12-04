@@ -34,23 +34,30 @@ def long_running_stub(monkeypatch: pytest.MonkeyPatch) -> _Calls:
             raise subprocess.TimeoutExpired(cmd, limit)
         return subprocess.CompletedProcess(cmd, 0, stdout="select 1;\n", stderr="")
 
+    monkeypatch.setattr(tpc_compilation, "_exec_probe_cache", {})
     for module in (c_tools, tpch_queries, tpc_compilation, tpch_generator_module):
         monkeypatch.setattr(module, "run_child", run_child)
     return calls
 
 
-def test_dsqgen_query_outliving_the_old_limit_is_not_stopped(long_running_stub):
+@pytest.fixture
+def probe_excluded_stub(long_running_stub: _Calls, monkeypatch: pytest.MonkeyPatch) -> _Calls:
+    monkeypatch.setattr(TPCCompiler, "_verify_executable", lambda self, binary_path: True)
+    return long_running_stub
+
+
+def test_dsqgen_query_outliving_the_old_limit_is_not_stopped(probe_excluded_stub):
     dsqgen = DSQGenBinary()
 
     sql = dsqgen.generate(9, seed=7, scale_factor=1)
 
     assert sql.startswith("select 1")
-    assert long_running_stub.timeouts == [None]
+    assert probe_excluded_stub.timeouts == [None]
 
 
-def test_dsqgen_stream_set_outliving_the_old_limit_is_not_stopped(long_running_stub, monkeypatch):
+def test_dsqgen_stream_set_outliving_the_old_limit_is_not_stopped(probe_excluded_stub, monkeypatch):
     def run_child(cmd, *, tool, deadline, **kwargs):
-        long_running_stub.timeouts.append(kwargs.get("timeout"))
+        probe_excluded_stub.timeouts.append(kwargs.get("timeout"))
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="stub")
 
     monkeypatch.setattr(c_tools, "run_child", run_child)
@@ -59,24 +66,24 @@ def test_dsqgen_stream_set_outliving_the_old_limit_is_not_stopped(long_running_s
         tpcds_streams.generate_dsqgen_streams(num_streams=2, scale_factor=1, seed=1)
 
     assert "timed out" not in str(excinfo.value)
-    assert long_running_stub.timeouts == [None]
+    assert probe_excluded_stub.timeouts == [None]
 
 
-def test_qgen_outliving_the_old_limit_is_not_stopped(long_running_stub):
+def test_qgen_outliving_the_old_limit_is_not_stopped(probe_excluded_stub):
     qgen = QGenBinary()
-    long_running_stub.timeouts.clear()
+    probe_excluded_stub.timeouts.clear()
 
     sql = qgen.generate(5, seed=3, scale_factor=1)
 
     assert sql
-    assert long_running_stub.timeouts == [None]
+    assert probe_excluded_stub.timeouts == [None]
 
 
 @pytest.mark.parametrize(
     ("binary", "method"),
     [("dsdgen", "_compile_tpc_ds_binary"), ("dbgen", "_compile_tpc_h_binary")],
 )
-def test_a_compile_outliving_the_old_limits_is_not_stopped(long_running_stub, tmp_path, binary, method):
+def test_a_compile_outliving_the_old_limits_is_not_stopped(probe_excluded_stub, tmp_path, binary, method):
     source = tmp_path / "source"
     source.mkdir()
     (source / "Makefile").write_text("", encoding="utf-8")
@@ -85,7 +92,7 @@ def test_a_compile_outliving_the_old_limits_is_not_stopped(long_running_stub, tm
     result = getattr(TPCCompiler(auto_compile=True), method)(binary, info)
 
     assert "timed out" not in (result.error_message or "")
-    assert long_running_stub.timeouts == [None]
+    assert probe_excluded_stub.timeouts == [None]
 
 
 def test_the_executable_probe_keeps_its_fifteen_second_limit(long_running_stub, tmp_path):
