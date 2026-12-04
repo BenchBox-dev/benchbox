@@ -27685,10 +27685,15 @@
       "title": "Compare the ClickBench Q4 DataFrame average with a tolerance instead of exact float equality"
     },
     "clickbench-q43-explorer-workload-identity-site-first-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T23:31:03Z",
+        "generation": "c7eaf39f026a44c7956f1ffdeeab12c6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Add explicit Q43 workload identity site-first across benchbox-site and Explorer pipeline"
     },
     "clickbench-q43-explorer-workload-identity-site-first-20261203-deferral-1": {
