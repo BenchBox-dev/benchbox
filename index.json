@@ -54589,6 +54589,13 @@
       "status": "done",
       "title": "Split overloaded SubmitTerminalState.schema_violation into load vs integrity causes"
     },
+    "sponsored-pr-wording-tests-and-engine-version-changelog-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
+    },
     "sql-compat-governance-ddl-hardening": {
       "claim": null,
       "needs": [

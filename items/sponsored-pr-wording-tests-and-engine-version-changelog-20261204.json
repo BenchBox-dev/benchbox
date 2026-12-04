@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Wording-pinning tests from #4640 are replaced with behavioural assertions or removed.",
+    "A changelog fragment records that results carry engine_version for every adapter and what that changes for tuned-run evidence."
+  ],
+  "description": "## Problem\nTwo follow-ups from the sponsored ClickHouse and StarRocks PRs:\n1. #4640 adds tests that pin wording rather than behaviour: `test_correlated_mutation_skips_record_code_48_and_clause` (message substrings) and `test_clickhouse_job_runs_live_plan_capture_tests` (asserts `-n 0` and \"no passing tests\" in the step text).\n2. #4643 makes `engine_version` flow into results for every adapter, so, for example, DuckDB tuned runs whose version and memory match a registry entry now report measured evidence instead of a warning. Its changelog names only StarRocks.\n\n## Decision gates\n- Start only after #4640 and #4643 merge.\n- Keep a test only if it asserts behaviour a consumer sees (skip status, structured fields); delete pure wording pins rather than re-pinning them.\n\n## Verification rubric\nPass: the replaced tests assert structured results; `scripts/check_added_test_usefulness.py` passes; a `changelog.d/` fragment states the all-adapter engine_version behaviour and `make changelog-check` passes. Fail: weaker coverage of the Code 48 skips.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; when host admission refuses, use `make cloud-handoff` under the conditions in docs/agent/heavy-work.md. No test demotion, skip, xfail, loosened assertion, owner stand-in or `--no-verify` to pass a gate; one `make pr-rerun` only when the duration verdict shows runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:18:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "59ce0c2eace3738e8f3262135817151f",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
