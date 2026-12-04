@@ -27907,7 +27907,9 @@
     },
     "clickhouse-q21-hash-join-override-retirement-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "land-fork-pr-4518-as-contributor-pr-20261204"
+      ],
       "priority": "low",
       "status": "blocked",
       "title": "Evaluate retiring the ClickHouse TPC-H Q21 join_algorithm=hash override on 26.8 LTS"
