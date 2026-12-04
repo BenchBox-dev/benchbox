@@ -56412,7 +56412,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Run remaining StarRocks 4.1.8 acceptance cells, verify Doris metadata clear, and update benchbox-site StarRocks docs"
     },
     "starrocks-backend-blacklisted-tpchavoc-sf1": {
