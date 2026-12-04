@@ -37582,7 +37582,9 @@
     },
     "fast-gate-would-block-on-changes-that-touch-no-tests-20261204": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Find why verify-fast-duration reports would-block for PRs that cannot change test timing"
