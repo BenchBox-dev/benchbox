@@ -47417,18 +47417,13 @@
       "title": "Publish the Polars SSB and ClickBench results to the corpus by the maintainer path"
     },
     "pvm-p3-run-and-publish-tpch": {
-      "claim": {
-        "expires_at": "2026-12-05T03:10:53Z",
-        "generation": "f1d646bdde254f43b6dd33ccf06764e7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e"
-      },
+      "claim": null,
       "needs": [
         "pvm-p1-run-ssb-clickbench",
         "crr-c2-row-count-references-tpc-and-ssb"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Run and publish the Polars TPC-H results"
     },
     "pvm-p4-run-and-publish-tpcds": {
