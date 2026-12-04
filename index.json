@@ -60842,10 +60842,13 @@
     },
     "trino-seed-corpus-sponsor-4509-20261204": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fork-pr-release-probe-base-only-job-20261204",
+        "theseus-maintainer-triggered-fork-review-20261204"
+      ],
       "priority": "high",
       "status": "open",
-      "title": "Open and land the sponsored PR for fork PR #4509 (Trino seed corpus cells on Trino 484)"
+      "title": "Land the contributor's own #4509 (Trino seed corpus cells) and close maintainer copy #4673 unmerged"
     },
     "trunk-alarm-3511-selfclose-20261026": {
       "claim": null,
