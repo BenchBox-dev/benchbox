@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Library generates tpcds_obt in both dimension modes and any channel subset, Parquet and delimited, with no join over materialised tables (code inspection named in the PR body).",
+    "Content identical to the BenchBox reference build: two-way EXCEPT ALL returns 0 rows and column types match at SF 0.01 and 1 in PR evidence and at SF 10 under make heavy-run, for both modes and all channels.",
+    "Output identical at 1, 4 and default threads; golden SHA-256 for delimited SF 0.01 and per-channel row counts committed; existing goldens unchanged.",
+    "Approved budget rows met: N=3 medians on macOS arm64 (heavy-run) and hosted Linux x86_64 at the approved scales, recorded in the PR body.",
+    "Library PR merged through the hosted review gate."
+  ],
+  "context": "Owner decisions 2026-12-04 (choice dialogs):\n- The TPC-DS OBT MUST be generated directly by benchbox-datagen (Rust): each of the 715 columns of each row computed from the generation algorithms, with no join-based build. A single DuckDB statement over generated files is not acceptable.\n- Correctness oracle: identical content to today's BenchBox SQL build (two-way EXCEPT ALL = 0 rows, same column types) at SF 0.01, 1 and 10, both dimension modes, all channel subsets.\n- Amend the ADR: benchbox-datagen generates tpcds_obt natively; BenchBox keeps no join-based build after the switch.\n- Interim: keep today's build with only the #4624 provenance fixes; no optimisation of it.\n- Budget rows are proposed after the specification and approved by the owner before any measurement.\n- Release after 0.3.0 as its own minor version; the specification starts now.\n- Keep all 715 columns. Accept a new OBT data hash and re-baseline published OBT bundles.",
+  "description": "## Problem\nSee datagen-lib-tpcds-obt-spec. The owner requires the OBT to come straight from the Rust generators.\n\n## Change\nImplement write_source_files('tpcds_obt', sf, out_dir, threads=None, options) (dimension_mode full|minimal, channels subset, Parquet and delimited) per the approved specification, generating each OBT row from the sales row, its paired return and dimension values by key, with no join over materialised tables. Freeze golden SHA-256 for delimited output at SF 0.01 and row counts per channel.\n\n## Decision gates\n- Reference: today's BenchBox build (benchbox/core/tpcds_obt/etl/transformer.py at the #4624 merge commit). Any content difference (two-way EXCEPT ALL non-empty) at SF 0.01, 1 or 10: stop and report the column, channel and first differing row; never change the reference or the TPC-DS goldens to make it match.\n- If measured cost misses an approved budget row, report to the owner; never change the row.\n- If existing TPC-DS, TPC-H or other goldens change, stop and report.\n\n## Guardrails\n- Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree; BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work (release builds, generation at SF >= 1, benchmarks, test tiers) only through make heavy-run from ~/Developer/BenchBox.wt-tpch-oracle; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution; durable text never mentions sessions, agents or tracker ids.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner. Budget rows are never set from measured numbers.\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T22:29:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4df4b88bf48d065ad2ff082de19f06c7",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    }
+  ]
+}

@@ -32581,6 +32581,15 @@
       "status": "done",
       "title": "TPC-DS below SF 1 through the carried upstream Scaling patch, TPC-H refresh sets and the scale model"
     },
+    "datagen-lib-tpcds-obt-generator": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-tpcds-obt-spec"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Generate the TPC-DS OBT directly in benchbox-datagen, content-identical to the BenchBox build"
+    },
     "datagen-lib-tpcds-obt-spec": {
       "claim": null,
       "needs": [],
