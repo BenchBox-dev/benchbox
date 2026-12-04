@@ -26615,6 +26615,13 @@
       "status": "open",
       "title": "Require public-site visual acceptance before merging into develop"
     },
+    "ci-dependency-bump-runs-cross-surface-draws-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the TPC-DS cross-surface parameter draws in PR CI when uv.lock changes an engine package"
+    },
     "ci-diagnostics-pr-remove-dead-pid-helper-and-false-credit-20261120": {
       "claim": null,
       "needs": [

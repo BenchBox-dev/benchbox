@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "PR CI runs make tpcds-cross-surface-draws-report when uv.lock changes an engine package, and skips it otherwise.",
+    "A scratch run shows the job fails on the known Q78 rounding divergence and passes on develop."
+  ],
+  "description": "## Problem\nThe DuckDB 2.0.1 lock (#4630) passed every PR check and then failed trunk in `tpcds-parity-draws` on `--power-stream 1` (run 47129384020): DuckDB 2.0.1 rounds DOUBLE values by their stored value (duckdb/duckdb#28019). `make tpcds-cross-surface-draws-report` runs only in `trunk.yml` behind `if: !inputs.medium-only`, and PR CI sets `medium-only: true`, so an engine bump cannot see this check before merge. #4646 later landed the lock with a rounding fix.\n\n## Change\nIn `.github/workflows/ci.yml`, run the draws report on a PR when `uv.lock` changes a DuckDB or DataFrame engine package (duckdb, polars, datafusion, pandas, pyarrow), using the existing `uv.lock` path detection.\n\n## Decision gates\n- If the job adds more than about 5 runner minutes to an affected PR, or must become a new required check, ask the owner first.\n- If the existing path flag cannot tell engine packages apart, run it on any `uv.lock` change and record the cost.\n\n## Verification rubric\nPass: a PR that changes only the duckdb entry in uv.lock runs the draws job (cite the run); a docs-only PR skips it; on a scratch branch, reverting the #4646 rounding while keeping DuckDB 2.0.1 makes the job fail (cite the run; do not merge that branch). Fail: loosening parity tolerances or adding skips.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; when host admission refuses, use `make cloud-handoff` under the conditions in docs/agent/heavy-work.md. No test demotion, skip, xfail, loosened assertion, owner stand-in or `--no-verify` to pass a gate; one `make pr-rerun` only when the duration verdict shows runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.",
+  "links": [
+    "make/reports.mk",
+    ".github/workflows/trunk.yml",
+    ".github/workflows/ci.yml",
+    "https://github.com/BenchBox-dev/benchbox/pull/4646"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:18:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "046d1012f22b8d775ffb8d275ca9e67c",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
