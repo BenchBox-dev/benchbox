@@ -49419,6 +49419,13 @@
       "status": "done",
       "title": "✅ Remediate unified_runner Lifecycle Regression Suite"
     },
+    "remediation-execution-lock-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Execution lock: remediation items in progress by one closing session"
+    },
     "remediation-revised-plan-20261120": {
       "claim": null,
       "needs": [],
