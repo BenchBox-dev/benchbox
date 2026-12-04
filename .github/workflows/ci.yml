@@ -193,7 +193,7 @@ jobs:
         env:
           UV_PYTHON: "3.12"
         run: |
-          uv run -- python -m pytest -p no:cacheprovider -o addopts='' -q \
+          uv run -- python -m pytest -p no:cacheprovider -o addopts='' -q -n auto \
             tests/unit/scripts/test_generate_corpus_inventory.py \
             tests/unit/scripts/test_corpus_score_guard.py \
             tests/unit/scripts/test_corpus_rule_parity.py \
