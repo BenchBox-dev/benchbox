@@ -194,7 +194,8 @@ jobs:
             "$STARROCKS_IMAGE"
           mysql_exec() { docker exec sr mysql -h127.0.0.1 -P9030 -uroot --skip-password -N -e "$1"; }
           for _ in $(seq 1 120); do
-            if mysql_exec 'SHOW BACKENDS\G' 2>/dev/null | grep -q 'Alive: true' \
+            if docker exec sr mysql -h127.0.0.1 -P9030 -uroot --skip-password -e 'SHOW BACKENDS\G' 2>/dev/null \
+              | grep -q 'Alive: true' \
               && mysql_exec 'SELECT current_version()' > "$OUT/env/starrocks-version.txt" 2>/dev/null; then
               ready=1
               break

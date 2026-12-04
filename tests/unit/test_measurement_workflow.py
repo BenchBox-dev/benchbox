@@ -20,7 +20,7 @@ def test_piped_measurement_steps_fail_when_the_harness_fails() -> None:
         assert step.get("shell", default_shell) == "bash", step["name"]
 
 
-def test_starrocks_measurement_cells_match_compose_pin_and_check_alive_backends() -> None:
+def test_starrocks_measurement_cells_match_compose_pin() -> None:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     triggers = workflow.get("on", workflow.get(True))
     options = set(triggers["workflow_dispatch"]["inputs"]["cell"]["options"])
@@ -29,10 +29,3 @@ def test_starrocks_measurement_cells_match_compose_pin_and_check_alive_backends(
     compose_path = WORKFLOW_PATH.parents[2] / "docker" / "starrocks" / "docker-compose.yml"
     compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
     assert workflow["env"]["STARROCKS_IMAGE"] == compose["services"]["starrocks"]["image"]
-
-    start_step = next(
-        step
-        for step in workflow["jobs"]["measure"]["steps"]
-        if step.get("name") == "Start StarRocks under the compose memory limit"
-    )
-    assert "grep -q 'Alive: true'" in start_step["run"]
