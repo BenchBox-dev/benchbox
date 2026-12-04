@@ -30,7 +30,7 @@ from benchbox.core.results.models import (
     QueryExecution,
     SetupPhase,
 )
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_from_stored_facts
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
 
 pytestmark = [
@@ -868,6 +868,15 @@ def test_unverified_native_query_generator_fact_survives_persistence_and_reads_f
     stored.pop("unverified_native_query_generator")
     assert facts_from_json(json.dumps(stored)).unverified_native_query_generator is False
     assert corpus_rule.derive_outcome(facts).held_reason == corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR
+
+
+def test_stored_legacy_native_query_generator_key_stays_held():
+    facts = corpus_rule.Facts(benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}))
+    payload = json.loads(facts_to_json(facts))
+    payload.pop("unverified_native_query_generator")
+    payload["native_query_generator"] = True
+    outcome = outcome_from_stored_facts(json.dumps(payload))
+    assert outcome.held_reason == corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR
 
 
 @pytest.mark.parametrize(

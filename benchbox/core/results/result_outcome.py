@@ -77,7 +77,9 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         phases=frozenset(str(phase) for phase in payload["phases"]),
         streams=payload.get("streams"),
         gateway_routed=bool(payload.get("gateway_routed")),
-        unverified_native_query_generator=bool(payload.get("unverified_native_query_generator")),
+        unverified_native_query_generator=bool(
+            payload.get("unverified_native_query_generator") or payload.get("native_query_generator")
+        ),
         known_defect=bool(payload.get("known_defect")),
         validation_failed=bool(payload.get("validation_failed")),
         public_validation_refused=bool(payload.get("public_validation_refused")),
