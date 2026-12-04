@@ -188,64 +188,109 @@ def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
 
 
 def _job(**fields: object) -> dict[str, object]:
-    return {"name": "TPC-H binary framing (macos-latest)", "conclusion": "cancelled", **fields}
+    return {"id": 1, "name": "TPC-H binary framing (macos-latest)", "conclusion": "cancelled", **fields}
 
 
 NEVER_ACQUIRED = _job(
     runner_name="",
     steps=[],
-    created_at="2026-11-24T10:00:00Z",
-    started_at="2026-11-24T10:15:00Z",
-    completed_at="2026-11-24T10:15:02Z",
+    annotation_messages=["The job was not acquired by Runner of type hosted even after multiple attempts"],
 )
 HUNG_IN_STEP = _job(
     runner_name="GitHub Actions 7",
-    created_at="2026-11-23T04:00:00Z",
-    started_at="2026-11-23T04:00:05Z",
-    completed_at="2026-11-23T04:19:56Z",
     steps=[
-        {"name": "Install dependencies", "status": "completed", "conclusion": "success"},
-        {"name": "Verify bundled dbgen binaries emit clean framing", "status": "completed", "conclusion": "cancelled"},
+        {"name": "Install dependencies", "status": "completed", "conclusion": "success", "started_at": "t1"},
+        {
+            "name": "Verify bundled dbgen binaries emit clean framing",
+            "status": "in_progress",
+            "conclusion": None,
+            "started_at": "t2",
+        },
     ],
+    annotation_messages=["The job has exceeded the maximum execution time of 15m0s"],
 )
-SUPERSEDED_QUEUED = _job(
-    runner_name="", steps=[], created_at="2026-11-24T10:00:00Z", completed_at="2026-11-24T10:00:40Z"
+LIMIT_LAST_STARTED = _job(
+    runner_name="r",
+    steps=[
+        {"name": "Install dependencies", "status": "completed", "conclusion": "success", "started_at": "t1"},
+        {"name": "Run tests", "status": "completed", "conclusion": "cancelled", "started_at": "t2"},
+        {"name": "Post", "status": "pending", "conclusion": None, "started_at": None},
+    ],
+    annotation_messages=["The job has exceeded the maximum execution time of 10m0s"],
 )
+SUPERSEDED_QUEUED = _job(runner_name="", steps=[], annotation_messages=[])
 SUPERSEDED_RUNNING = _job(
     runner_name="r",
-    created_at="2026-11-24T10:00:00Z",
-    started_at="2026-11-24T10:00:10Z",
-    completed_at="2026-11-24T10:03:00Z",
-    steps=[{"name": "Install dependencies", "status": "completed", "conclusion": "cancelled"}],
+    steps=[{"name": "Install dependencies", "status": "completed", "conclusion": "cancelled", "started_at": "t1"}],
+    annotation_messages=["Canceling since a higher priority waiting request for CI exists"],
 )
 
 
 def test_never_acquired_runner_is_labelled_with_rerun_advice() -> None:
-    kind, detail = classify_cancelled_job(NEVER_ACQUIRED, 15)
+    kind, detail = classify_cancelled_job(NEVER_ACQUIRED)
     assert kind == "runner-never-acquired"
-    assert "no runner was assigned" in detail
+    assert "no runner was acquired" in detail
     assert "rerun" in detail
 
 
-def test_job_that_ran_to_the_limit_names_its_step() -> None:
-    kind, detail = classify_cancelled_job(HUNG_IN_STEP, 15)
+def test_job_that_hit_its_limit_names_the_limit_and_step() -> None:
+    kind, detail = classify_cancelled_job(HUNG_IN_STEP)
     assert kind == "exceeded-limit"
+    assert "15-minute job limit" in detail
     assert "Verify bundled dbgen binaries emit clean framing" in detail
 
 
-def test_short_cancellations_stay_superseded() -> None:
-    assert classify_cancelled_job(SUPERSEDED_QUEUED, 15)[0] == "superseded"
-    assert classify_cancelled_job(SUPERSEDED_RUNNING, 15)[0] == "superseded"
+def test_limit_uses_the_jobs_own_limit_and_last_started_step() -> None:
+    kind, detail = classify_cancelled_job(LIMIT_LAST_STARTED)
+    assert kind == "exceeded-limit"
+    assert "10-minute job limit" in detail
+    assert "'Run tests'" in detail
+
+
+def test_other_cancellations_stay_superseded() -> None:
+    assert classify_cancelled_job(SUPERSEDED_QUEUED)[0] == "superseded"
+    assert classify_cancelled_job(SUPERSEDED_RUNNING)[0] == "superseded"
+    assert classify_cancelled_job(_job())[0] == "superseded"
 
 
 def test_causes_ignore_jobs_that_were_not_cancelled() -> None:
-    assert cancellation_causes([{"name": "x", "conclusion": "success"}], 15) == []
-    assert cancellation_causes(None, 15) == []
+    assert cancellation_causes([{"name": "x", "conclusion": "success"}]) == []
+    assert cancellation_causes(None) == []
+
+
+def test_fetch_attaches_annotation_messages_and_tolerates_a_failed_annotation_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+
+    import ci_unit_result
+
+    def fake_get(url: str, token: str) -> object:
+        if "/actions/runs/" in url:
+            return {
+                "jobs": [
+                    {"id": 7, "name": "a", "conclusion": "cancelled"},
+                    {"id": 8, "name": "b", "conclusion": "cancelled"},
+                    {"id": 9, "name": "c", "conclusion": "success"},
+                ]
+            }
+        if url.endswith("/check-runs/7/annotations?per_page=100"):
+            return [
+                {"message": "The job has exceeded the maximum execution time of 15m0s", "annotation_level": "failure"}
+            ]
+        raise urllib.error.URLError("boom")
+
+    monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
+    jobs = ci_unit_result.fetch_run_jobs("https://api.github.com", "o/r", "1", "t")
+    assert jobs[0]["annotation_messages"] == ["The job has exceeded the maximum execution time of 15m0s"]
+    assert "annotation_messages" not in jobs[1]
+    assert "annotation_messages" not in jobs[2]
+    assert [kind for kind, _ in cancellation_causes(jobs)] == ["exceeded-limit", "superseded"]
 
 
 @pytest.mark.parametrize(
     ("job", "expected"),
-    [(NEVER_ACQUIRED, "no runner was assigned"), (HUNG_IN_STEP, "exceeded the 15-minute job limit")],
+    [(NEVER_ACQUIRED, "no runner was acquired"), (HUNG_IN_STEP, "exceeded the 15-minute job limit")],
 )
 def test_timed_out_job_fails_the_unit_and_names_the_cause(
     job: dict[str, object], expected: str, capsys: pytest.CaptureFixture[str]
