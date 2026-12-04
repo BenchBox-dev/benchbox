@@ -1657,12 +1657,14 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
             ]
         )
         for query in incomparable_queries:
+            base_str = f"{query['baseline_time_ms']:.2f}" if query.get("baseline_time_ms") is not None else "n/a"
+            curr_str = f"{query['current_time_ms']:.2f}" if query.get("current_time_ms") is not None else "n/a"
             lines.append(
                 f"| {_markdown_cell(query['query_id'])} | "
                 f"{_markdown_cell(query.get('baseline_revision') or 'unspecified')} | "
-                f"{query['baseline_time_ms']:.2f} | "
+                f"{base_str} | "
                 f"{_markdown_cell(query.get('current_revision') or 'unspecified')} | "
-                f"{query['current_time_ms']:.2f} | "
+                f"{curr_str} | "
                 f"{_markdown_cell(query.get('reason') or '')} |"
             )
         lines.append("")
@@ -1903,8 +1905,10 @@ def _format_incomparable_queries_section(lines: list[str], incomparable_queries:
         query_id = str(query["query_id"])
         base_rev = str(query.get("baseline_revision") or "unspecified")
         curr_rev = str(query.get("current_revision") or "unspecified")
-        base_cell = f"{query['baseline_time_ms']:.2f} ms ({base_rev})"
-        curr_cell = f"{query['current_time_ms']:.2f} ms ({curr_rev})"
+        base_val = f"{query['baseline_time_ms']:.2f} ms" if query.get("baseline_time_ms") is not None else "n/a"
+        curr_val = f"{query['current_time_ms']:.2f} ms" if query.get("current_time_ms") is not None else "n/a"
+        base_cell = f"{base_val} ({base_rev})"
+        curr_cell = f"{curr_val} ({curr_rev})"
         lines.append(f"{query_id:10s} {base_cell:>22s} {curr_cell:>22s}")
         if query.get("reason"):
             lines.append(f"  {query['reason']}")
@@ -2107,12 +2111,14 @@ def _append_html_incomparable_queries(html: list[str], comparison: dict[str, Any
         "<th>Current Revision</th><th>Current (ms)</th><th>Reason</th></tr>"
     )
     for query in incomparable_queries:
+        base_str = f"{query['baseline_time_ms']:.2f}" if query.get("baseline_time_ms") is not None else "n/a"
+        curr_str = f"{query['current_time_ms']:.2f}" if query.get("current_time_ms") is not None else "n/a"
         html.append("<tr>")
         html.append(f"<td>{_escape_html(query['query_id'])}</td>")
         html.append(f"<td>{_escape_html(query.get('baseline_revision') or 'unspecified')}</td>")
-        html.append(f"<td>{query['baseline_time_ms']:.2f}</td>")
+        html.append(f"<td>{base_str}</td>")
         html.append(f"<td>{_escape_html(query.get('current_revision') or 'unspecified')}</td>")
-        html.append(f"<td>{query['current_time_ms']:.2f}</td>")
+        html.append(f"<td>{curr_str}</td>")
         html.append(f"<td>{_escape_html(query.get('reason') or '')}</td>")
         html.append("</tr>")
     html.append("</table>")

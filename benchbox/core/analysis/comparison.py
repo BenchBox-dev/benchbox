@@ -187,6 +187,16 @@ class PlatformComparison:
                     "unchanged queries remain comparable."
                 )
 
+        if self._workload_transitions:
+            has_cost = any(
+                (cost := published_total_cost(result.cost_summary)) is not None and cost > 0 for result in self.results
+            )
+            if has_cost:
+                warnings.append(
+                    "Whole-run cost-performance and best-value analysis is suppressed across a workload transition "
+                    "because whole-run costs cannot be separated per query."
+                )
+
         if not common_queries:
             errors.append("No common queries found across all platforms")
         elif len(common_queries) < len(all_queries) - len(separated):
@@ -513,6 +523,8 @@ class PlatformComparison:
         return comparisons
 
     def _analyze_cost_performance(self) -> Optional[CostPerformanceAnalysis]:
+        if self._workload_transitions:
+            return None
         cost_data = {}
         perf_data = {}
         query_counts = {}

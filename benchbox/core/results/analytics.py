@@ -218,6 +218,13 @@ def _load_trend_data_point(
     metric_value = calculate_named_metric(timings, metric_lower)
     timestamp_str = _resolve_timestamp_str(data.get("run", {}).get("timestamp"), file_path)
 
+    from benchbox.core.results.query_workload_policy import stored_query_revisions_key
+
+    workload_revision = stored_query_revisions_key(
+        run_benchmark,
+        {"query_revisions": benchmark_block.get("query_revisions")},
+    )
+
     return {
         "file": file_path.name,
         "platform": run_platform,
@@ -227,6 +234,7 @@ def _load_trend_data_point(
         "query_count": len(timings),
         "metric": metric_lower,
         "value": round(metric_value, 2),
+        "_workload_revision": workload_revision,
     }
 
 
@@ -463,12 +471,21 @@ def get_performance_trends(
     result_files = _list_result_files(results_dir)
 
     runs: list[dict[str, Any]] = []
+    target_revision: str | None = None
+    excluded_other_workload_runs = 0
     for file_path in result_files:
         if len(runs) >= limit:
             break
         data_point = _load_trend_data_point(file_path, platform, benchmark, metric_lower)
-        if data_point is not None:
-            runs.append(data_point)
+        if data_point is None:
+            continue
+        point_revision = data_point.pop("_workload_revision", "")
+        if target_revision is None:
+            target_revision = point_revision
+        elif point_revision != target_revision:
+            excluded_other_workload_runs += 1
+            continue
+        runs.append(data_point)
 
     if not runs:
         return {
@@ -481,7 +498,7 @@ def get_performance_trends(
     runs.reverse()
     trend_direction, trend_pct = classify_trend([run["value"] for run in runs])
 
-    return {
+    response: dict[str, Any] = {
         "status": "success",
         "metric": metric_lower,
         "filters_applied": {"platform": platform, "benchmark": benchmark, "limit": limit},
@@ -494,6 +511,11 @@ def get_performance_trends(
         },
         "data_points": runs,
     }
+    if target_revision:
+        response["workload_revision"] = target_revision
+    if excluded_other_workload_runs:
+        response["excluded_other_workload_runs"] = excluded_other_workload_runs
+    return response
 
 
 def aggregate_results(

@@ -7,7 +7,6 @@ from typing import Any
 from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.results import comparison_identity, corpus_rule
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
-from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.core.results.schema import recorded_compliance_class
 
 LANE_PHASES = {
@@ -73,11 +72,6 @@ def observed_engine(recorded: str | None) -> str | None:
     return None if not recorded or recorded == NOT_CAPTURED else recorded
 
 
-def _cohort_workload_partition(data: Mapping[str, Any]) -> str | None:
-    parts = [part for part in (cohort_power_sequence(data), bundle_query_workload_tag(data)) if part]
-    return "+".join(parts) if parts else None
-
-
 def corpus_columns(
     outcome: corpus_rule.Outcome,
     data: Mapping[str, Any],
@@ -108,5 +102,5 @@ def corpus_columns(
         "iteration_label": (
             corpus_rule.SINGLE_ITERATION_LABEL if corpus_rule.SINGLE_ITERATION_LABEL in outcome.labels else None
         ),
-        "power_sequence": _cohort_workload_partition(data),
+        "power_sequence": cohort_power_sequence(data),
     }
