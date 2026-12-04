@@ -43166,7 +43166,8 @@
       "claim": null,
       "needs": [
         "datagen-bb-tpcdi-native-switch",
-        "datagen-p3-legacy-retirement-decision"
+        "datagen-p3-legacy-retirement-decision",
+        "datagen-bb-tpcdi-digen-phaseout"
       ],
       "priority": "medium-high",
       "status": "open",
