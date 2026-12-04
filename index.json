@@ -49423,7 +49423,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Execution lock: remediation items in progress by one closing session"
     },
     "remediation-revised-plan-20261120": {

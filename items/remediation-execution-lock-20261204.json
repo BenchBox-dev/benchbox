@@ -2,7 +2,7 @@
   "acceptance": [
     "No remediation item lists this lock in needs when it is dropped."
   ],
-  "context": "2026-12-04 owner decisions (choice dialog): this session executes all remaining items; the agy session is out of usage.",
+  "context": "2026-12-04 owner decisions (choice dialog): this session executes all remaining items; the agy session is out of usage.\n\nBlocked on purpose so it is never ready or claimable.",
   "description": "Lock item, not work. Every remaining remediation item lists it in `needs` so no other worker claims them while one session delivers them as separate PRs (docs/agent/batch-feature-delivery.md, Serial mode). Before closing a member: remove this ID from its needs, take it, finish it after its PR merges. Drop this item once no member needs it.",
   "sessions": [
     {
@@ -11,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8a036bef56254abb9c5508bfa1fefd32",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T13:12:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "71e33e67acfb476fb23504dae44a506e",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
