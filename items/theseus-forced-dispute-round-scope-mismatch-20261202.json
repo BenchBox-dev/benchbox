@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "The owner's choice (a, b or c) is recorded with the 12-10 figures for forced rounds.",
-    "For (a) or (b): a Theseus test pins that a forced round's brief and finding counting agree, and the change is released and promoted in BenchBox."
+    "A deterministic forced same-head dispute case demonstrates that the brief states full scope and a new finding outside the previous delta still counts.",
+    "Record exact-head review, release, BenchBox adoption and the follow-up observation on the next 30 merged BenchBox PRs, naming how many contained a forced round. No new policy decision is pending."
   ],
   "context": "Filed 2026-12-02 from the adversarial review of the follow-up scope fixes (finding 9). Held until the convergence re-measurement window closes.\n\n2026-12-02: owner dropped the 12-10 hold. This item is ready now; use the late-findings replay of the latest merged pull requests in place of the 12-10 figures.\n\n2026-12-02 correction: the sample cited here as 'BenchBox #4522-#4591' was in fact the 60 most recently merged pull requests as of 2026-12-02T00:37Z, numbered #4477-#4592 (it includes #4521 and #4477). The figures quoted are for that set.\n\nOwner decision 2026-12-03 (taken before the 12-10 gate, on current figures): option (b). Keep counting new findings everywhere in a forced dispute re-review, and make the brief say the whole pull request is in scope. Figures: 29 forced rounds raised 15 findings on unchanged files, of which 9 were later fixed, 3 open at merge, 2 unresolved and 1 withdrawn.\n\n2026-12-03: option (b) stands. The wording fix (a follow-up that reviews every file says so) ships with the Theseus change on branch fix/review-lock-changes-as-ordinary-changes.",
-  "description": "#### Problem\n`_forced_round` in `src/theseus_reviewer/protocol.py` (lines 516-534 at `409f610`) plans a same-head dispute re-review over every path. The brief still carries `FOLLOW_UP_SCOPE_RULE` (render.py:181-184): \"only in the files changed since that review\", and at the same head no file has changed. So the reviewer is told one scope while every new finding counts.\n\nMeasured on BenchBox #4522-#4591: these rounds raised 4 late findings on unchanged code (#4538 D7, #4554 D2, #4534 D14 and D15); 3 were later fixed.\n\n#### Decision gate (owner, after 2026-12-10)\nPresent the 12-10 re-measurement figures for forced rounds, then the options:\n- **(a)** A forced round re-judges only the disputed finding and counts no new findings.\n- **(b)** Keep counting new findings everywhere, but make the brief say so.\n- **(c)** Leave it unchanged.\n\nNo code before the owner chooses.\n\n#### Guardrails\n- Any change is a Theseus release under the release procedure.\n- BenchBox adopts it by lock promotion.\n- No change to dispute keying or escalation.\n\n#### Verification rubric\n- **Pass:** the owner's choice is recorded. For (a) or (b), a deterministic test shows a forced round's brief and counting agree, and the replay on the next 30 merged BenchBox pull requests shows the effect.\n- **Fail:** the brief and the counting disagree.",
+  "description": "Owner chose option (b) on Dec 3: the forced dispute round remains full scope and counts new findings anywhere. Correct the brief only. Preserve dispute keying, escalation and counting. Deliver with the ordinary lock-review change, without the withdrawn file-count trigger.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
@@ -45,6 +45,14 @@
       "op": "update",
       "op_id": "d6c3c779166e6e2ca92b34946ea598bf",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T01:25:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3ea679e1bfa4ee1aaae60eded7e2333",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
 }

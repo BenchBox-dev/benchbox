@@ -56760,7 +56760,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Theseus: a forced dispute re-review counts new findings in every file while its brief says changed files only"
+      "title": "Tell the reviewer that forced dispute rounds count findings across the full PR"
     },
     "theseus-format-proposal-doc-status-note-20261113": {
       "claim": null,
