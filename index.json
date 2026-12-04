@@ -38677,15 +38677,10 @@
       "title": "Foreign-table guard refuses to reset databases that sibling benchmarks share in one sweep"
     },
     "fork-pr-release-probe-base-only-job-20261204": {
-      "claim": {
-        "expires_at": "2026-12-05T19:27:00Z",
-        "generation": "5c827da3ab2145378fdde8028c28ba4f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Let the release-v2 probe report on fork PRs with a base-only job"
     },
     "fork-pr-runbook-rewrite-20261204": {
