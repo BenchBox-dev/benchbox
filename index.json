@@ -32065,7 +32065,8 @@
     "datagen-lib-legacy-only-options": {
       "claim": null,
       "needs": [
-        "datagen-lib-review-gate-and-publishing-setup"
+        "datagen-lib-review-gate-and-publishing-setup",
+        "datagen-lib-release-030"
       ],
       "priority": "medium",
       "status": "open",
