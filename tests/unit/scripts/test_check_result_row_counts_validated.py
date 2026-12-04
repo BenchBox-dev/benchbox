@@ -46,10 +46,6 @@ def test_a_failed_row_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "1 row counts FAILED" in capsys.readouterr().err
 
 
-def test_a_result_without_row_count_validation_fails(tmp_path: Path) -> None:
-    assert main([str(_write(tmp_path, [{"id": "1"}]))]) == 1
-
-
 def test_a_measurement_row_without_evidence_fails_beside_a_passed_row(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

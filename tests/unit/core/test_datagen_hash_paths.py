@@ -421,7 +421,7 @@ def test_stale_cache_forces_regeneration_and_direct_generators_reject_stale_mani
     assert dummy.data_generator.force_regenerate is False
 
 
-def test_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
+def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -> None:
     data_file = tmp_path / "date.tbl"
     data_file.write_bytes(b"1|a|\n")
     manifest = {
@@ -464,6 +464,43 @@ def test_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -
     assert df_result.data_generation_version == DATA_GENERATION_VERSION
     assert df_result.data_generation_hash == compute_base_constants_hash("ssb")
 
+    setup_result = run_benchmark_lifecycle(
+        benchmark_config=cfg,
+        database_config=None,
+        system_profile=None,
+        platform_adapter=None,
+        phases=LifecyclePhases(generate=True, load=False, execute=False),
+        benchmark_instance=_Benchmark(),
+        enable_resource_monitoring=False,
+    )
+    assert setup_result.data_generation_version == DATA_GENERATION_VERSION
+    assert setup_result.data_generation_hash == compute_base_constants_hash("ssb")
+
+    ext_bench = _Benchmark()
+    ext_bench.tables = {"date": data_file}
+    ext_cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external"})
+    assert _populated_tables_are_valid(ext_bench, ext_cfg) == (True, True)
+
+
+def test_power_only_run_on_a_fresh_sql_database_attaches_hash(tmp_path: Path) -> None:
+    (tmp_path / "date.tbl").write_bytes(b"1|a|\n")
+    manifest = {
+        "version": 2,
+        "benchmark": "ssb",
+        "scale_factor": 0.01,
+        "formats": ["tbl"],
+        "format_preference": ["tbl"],
+        "tables": {"date": {"formats": {"tbl": [{"path": "date.tbl", "size_bytes": 5, "row_count": 1}]}}},
+        **current_datagen_stamp("ssb"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    class _Benchmark:
+        output_dir = tmp_path
+        tables: dict[str, Path] | None = None
+
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+
     class _FreshSQLAdapter:
         platform_name = "DuckDB"
         database_was_reused = False
@@ -482,23 +519,6 @@ def test_power_only_setup_only_and_external_tables_attach_hash(tmp_path: Path) -
     )
     assert sql_result.data_generation_version == DATA_GENERATION_VERSION
     assert sql_result.data_generation_hash == compute_base_constants_hash("ssb")
-
-    setup_result = run_benchmark_lifecycle(
-        benchmark_config=cfg,
-        database_config=None,
-        system_profile=None,
-        platform_adapter=None,
-        phases=LifecyclePhases(generate=True, load=False, execute=False),
-        benchmark_instance=_Benchmark(),
-        enable_resource_monitoring=False,
-    )
-    assert setup_result.data_generation_version == DATA_GENERATION_VERSION
-    assert setup_result.data_generation_hash == compute_base_constants_hash("ssb")
-
-    ext_bench = _Benchmark()
-    ext_bench.tables = {"date": data_file}
-    ext_cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external"})
-    assert _populated_tables_are_valid(ext_bench, ext_cfg) == (True, True)
 
 
 def test_reused_sql_database_and_metadata_primitives_leave_hash_unset(tmp_path: Path) -> None:
