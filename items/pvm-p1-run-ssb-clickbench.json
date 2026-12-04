@@ -201,6 +201,15 @@
       "op_id": "f24cb04feb004b3d9c1f1a71906a1e22",
       "reason": "Same agent session (51a05311); its tractable MCP server process was restarted and now runs as worker 2953d4ab, so the old worker cannot renew or finish. The pvm-p1 run continues under this session.",
       "session_id": "8988a09aa4a34ba0b0fea058b7ce7d5d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e",
+      "at": "2026-12-04T03:03:51Z",
+      "client": "omp-coding-agent",
+      "generation": "cc5a6d1b52e944ca8a6b21b734de9c3d",
+      "op": "release",
+      "op_id": "46d386940b814d61948c2634cb1a915c",
+      "session_id": "8988a09aa4a34ba0b0fea058b7ce7d5d"
     }
   ]
 }
