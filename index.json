@@ -60000,8 +60000,7 @@
     "tpcds-obt-published-hash-rebaseline": {
       "claim": null,
       "needs": [
-        "tpcds-obt-single-step-build",
-        "datagen-p3-tpc-default-cutover"
+        "datagen-bb-tpcds-obt-native-switch"
       ],
       "priority": "medium",
       "status": "open",
