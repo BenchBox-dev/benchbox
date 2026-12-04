@@ -32744,7 +32744,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Reuse the core DataFrame hook predicate in the platform mixin"
     },
     "dedup-wave2-dataframe-platform": {
