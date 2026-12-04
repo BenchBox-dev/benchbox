@@ -63306,6 +63306,13 @@
       "status": "done",
       "title": "Windows fast-test run stalls at about 90-95% on Python 3.11 and 3.12"
     },
+    "windows-result-database-xdist-worker-crash-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Confirm or fix the Windows xdist worker crash in ResultDatabase tests"
+    },
     "windows-session-lock-holder-readable-20261009": {
       "claim": null,
       "needs": [],

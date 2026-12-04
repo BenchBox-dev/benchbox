@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Either three later Windows runs selecting tests/unit/core/results pass (run IDs recorded) or the crash is reproduced and fixed with a green Windows run."
+  ],
+  "description": "## Problem\nIn CI run 47344555281 (#4649 head 3fd7b0769e), the windows-tests job lost both xdist workers at once while running `tests/unit/core/results/test_query_workload_policy.py::test_result_database_separates_q43_revisions_in_rankings_and_trends` and `tests/unit/core/results/test_database.py::TestQueryResults::test_query_results_by_scale_factor`. The previous #4649 head passed the same Windows leg, so this may be a runner fault, but both tests open DuckDB-backed result databases right after the DuckDB 2.0.1 lock (#4646).\n\n## Decision gates\n- If the next three Windows runs that select `tests/unit/core/results` pass, drop this item citing those run IDs.\n- If it recurs, reproduce on Windows with `-n 0` and find the native cause before changing any test.\n\n## Verification rubric\nPass: three green run IDs, or a fix plus a green Windows run of both tests. Fail: a Windows skip, xfail or worker-count change used to hide the crash.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; when host admission refuses, use `make cloud-handoff` under the conditions in docs/agent/heavy-work.md. No test demotion, skip, xfail, loosened assertion, owner stand-in or `--no-verify` to pass a gate; one `make pr-rerun` only when the duration verdict shows runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47344555281"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:18:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "77556d9fee875d8c2e7dfb29d36c704e",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
