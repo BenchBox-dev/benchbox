@@ -35213,9 +35213,9 @@
     "duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203": {
       "claim": null,
       "needs": [],
-      "priority": "critical",
+      "priority": "high",
       "status": "open",
-      "title": "Restore green develop after DuckDB 2.0.1 (#4630) broke trunk tpcds-parity-draws on Q78"
+      "title": "Resolve DuckDB 2.0.1 DOUBLE rounding parity on TPC-DS Q78 before re-attempting upgrade (reverted via #4648)"
     },
     "duckdb-2-behaviour-changes-audit-20261112": {
       "claim": null,
