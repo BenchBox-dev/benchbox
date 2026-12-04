@@ -32581,6 +32581,13 @@
       "status": "done",
       "title": "TPC-DS below SF 1 through the carried upstream Scaling patch, TPC-H refresh sets and the scale model"
     },
+    "datagen-lib-tpcds-obt-spec": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Specify the algorithm for every TPC-DS OBT column and how benchbox-datagen will generate each row directly"
+    },
     "datagen-lib-tpcds-refresh-sets": {
       "claim": null,
       "needs": [
