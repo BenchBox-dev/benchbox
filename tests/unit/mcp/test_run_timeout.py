@@ -45,22 +45,26 @@ def _run_core(tmp_path: Path, *, timeout_seconds: int | None, result: Any) -> tu
     ):
         profiler_cls.return_value.get_system_profile.return_value = None
         response = benchmark_tools._execute_mcp_run_via_core(
-            platform="duckdb",
-            benchmark="tpch",
-            benchmark_class=Mock(return_value=benchmark_instance),
-            scale_factor=0.01,
-            queries=None,
-            phases=["load", "power"],
-            resolved_mode="sql",
-            capture_plans=False,
-            seed=None,
-            iterations=None,
-            timeout_seconds=timeout_seconds,
-            normalized_platform_options={},
-            results_dir=tmp_path / "results",
-            execution_id="exec-1",
-            start_time=100.0,
-            anonymize=False,
+            benchmark_tools.MCPRunRequest(
+                platform="duckdb",
+                benchmark="tpch",
+                scale_factor=0.01,
+                queries=None,
+                capture_plans=False,
+                seed=None,
+                iterations=None,
+                timeout_seconds=timeout_seconds,
+                results_dir=tmp_path / "results",
+                anonymize=False,
+            ),
+            benchmark_tools.MCPResolvedRun(
+                benchmark_class=Mock(return_value=benchmark_instance),
+                phases=["load", "power"],
+                resolved_mode="sql",
+                platform_options={},
+                execution_id="exec-1",
+                start_time=100.0,
+            ),
         )
     return response, execute.call_args.kwargs
 
@@ -83,8 +87,8 @@ def test_the_limit_is_passed_to_the_run(tmp_path) -> None:
     _, with_limit = _call(tmp_path, timeout_seconds=90)
     _, without_limit = _call(tmp_path)
 
-    assert with_limit.call_args.kwargs["timeout_seconds"] == 90
-    assert without_limit.call_args.kwargs["timeout_seconds"] is None
+    assert with_limit.call_args.args[0].timeout_seconds == 90
+    assert without_limit.call_args.args[0].timeout_seconds is None
 
 
 @pytest.mark.parametrize(("value", "expected"), [(90, 90), (0, None), (None, None)])

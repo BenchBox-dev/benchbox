@@ -37,3 +37,14 @@ def test_measurement_workflow_exposes_all_clickhouse_sf1_cells() -> None:
     assert sf1_step["if"] == "${{ startsWith(inputs.cell, 'clickhouse-') && endsWith(inputs.cell, '-sf1') }}"
     assert '--benchmark "$benchmark"' in sf1_step["run"]
     assert '--rounds "$ROUNDS" --seed "$SEED"' in sf1_step["run"]
+
+
+def test_starrocks_measurement_cells_match_compose_pin() -> None:
+    workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    triggers = workflow.get("on", workflow.get(True))
+    options = set(triggers["workflow_dispatch"]["inputs"]["cell"]["options"])
+    assert {"starrocks-tpch-sf1", "starrocks-ssb-sf1"} <= options
+
+    compose_path = WORKFLOW_PATH.parents[2] / "docker" / "starrocks" / "docker-compose.yml"
+    compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    assert workflow["env"]["STARROCKS_IMAGE"] == compose["services"]["starrocks"]["image"]

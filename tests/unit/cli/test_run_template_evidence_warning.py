@@ -130,7 +130,18 @@ def test_duckdb_notuning_run_has_no_evidence_warning(tmp_path, monkeypatch, tpch
 
 
 def test_duckdb_tuned_run_without_engine_metadata_stays_unmeasured(tmp_path, monkeypatch, tpch_sf001_data):
+    from benchbox.platforms.duckdb import DuckDBAdapter
+
     profile = SystemProfiler().get_system_profile()
+    original_get_platform_info = DuckDBAdapter.get_platform_info
+
+    def _platform_info_without_engine_version(self, connection=None):
+        info = original_get_platform_info(self, connection)
+        info.pop("engine_version", None)
+        info.pop("engine_version_source", None)
+        return info
+
+    monkeypatch.setattr(DuckDBAdapter, "get_platform_info", _platform_info_without_engine_version)
     monkeypatch.setattr(
         template_evidence,
         "_REGISTRY",
@@ -178,6 +189,59 @@ def test_duckdb_tuned_run_without_engine_metadata_stays_unmeasured(tmp_path, mon
     payload = _tuned_run_payload(tmp_path)
     assert payload is not None
     assert payload["platform"]["tuning"]["template_evidence"] == "unmeasured"
+
+
+def test_duckdb_tuned_run_with_matching_engine_metadata_records_measured_benefit(
+    tmp_path, monkeypatch, tpch_sf001_data
+):
+    profile = SystemProfiler().get_system_profile()
+    monkeypatch.setattr(
+        template_evidence,
+        "_REGISTRY",
+        {
+            "duckdb": {
+                "tpch": {
+                    "measurements": [
+                        {
+                            "state": "measured-benefit",
+                            "scale_factor": 0.01,
+                            "memory": {"basis": "host_total_gb", "value": profile.memory_total_gb},
+                            "engine_version": duckdb.__version__,
+                            "measured_on": "2026-10-11",
+                            "evidence": "test fixture",
+                        }
+                    ]
+                }
+            }
+        },
+    )
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--platform",
+            "duckdb",
+            "--benchmark",
+            "tpch",
+            "--tuning",
+            "tuned",
+            "--scale",
+            "0.01",
+            "--queries",
+            "1",
+            "--non-interactive",
+            "--output",
+            tpch_sf001_data(tmp_path / "data"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert WARNING not in result.output
+    payload = _tuned_run_payload(tmp_path)
+    assert payload is not None
+    assert payload["platform"]["tuning"]["template_evidence"] == "measured-benefit"
 
 
 @pytest.mark.parametrize(("warehouse_size", "warned"), (("X-Small", False), ("Small", True)))
