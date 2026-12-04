@@ -33039,17 +33039,12 @@
       "title": "Three documented surfaces do not exist: benchbox admin, explorer build, and the TPC-DI parallel API"
     },
     "decision-clickbench-q43-limit-offset-20261203": {
-      "claim": {
-        "expires_at": "2026-12-05T23:31:27Z",
-        "generation": "00bcc0c7234843fdb33896543105cdfe",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
-      },
+      "claim": null,
       "needs": [
         "clickbench-q43-explorer-workload-identity-site-first-20261203"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Adopt upstream ClickBench Q43 pagination with a workload transition (#4502 / #4503)"
     },
     "declare-undeclared-runtime-imports": {
