@@ -26518,7 +26518,7 @@
     "ci-binary-framing-job-cancelled-at-time-limit-20261124": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "medium-high",
       "status": "open",
       "title": "Find why the TPC-H binary framing CI job is cancelled at its 15-minute limit (runner queueing on macOS, a hanging step on Windows)"
     },
