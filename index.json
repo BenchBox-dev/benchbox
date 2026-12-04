@@ -32095,7 +32095,9 @@
     },
     "datagen-lib-pypi-publisher-environment-constraint": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "datagen-lib-release-030"
+      ],
       "priority": "medium",
       "status": "blocked",
       "title": "Constrain the benchbox-datagen PyPI Trusted Publisher to the pypi environment"
