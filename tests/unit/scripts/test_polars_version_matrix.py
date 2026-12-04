@@ -431,6 +431,46 @@ def test_analyzer_rejects_row_counts_that_disagree_with_the_reference(tmp_path: 
     assert _cell(result, "2.0.0", "A")["qualified"] is True
 
 
+def test_analyzer_accepts_no_reference_status_only_with_clean_evidence(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS, validation="no_reference")
+    clean, unclean = tmp_path / "clean", tmp_path / "unclean"
+    clean.mkdir()
+    unclean.mkdir()
+
+    assert all(cell["qualified"] for cell in _analyze(clean, records)["cells"])
+    rejected = _cell(_analyze(unclean, records, clean=False), "2.0.0", "A")
+    assert any("validation no_reference without clean qualification evidence" in r for r in rejected["reasons"])
+
+
+def _restream(records: list[dict[str, Any]], stream: str) -> list[dict[str, Any]]:
+    for record in records:
+        record["queries"] = {f"{stream}:{key.split(':', 1)[1]}": query for key, query in record["queries"].items()}
+    return records
+
+
+def test_the_final_measured_iteration_is_compared_on_the_reference_stream(tmp_path: Path) -> None:
+    records = _restream(_full_records(TIMINGS), "3")
+    for record in records:
+        if record["version"] == "2.0.0" and record["setup"] == "B" and record["round"] == 2:
+            record["queries"]["3:2"]["rows"] = 6
+
+    result = _analyze(tmp_path, records)
+
+    assert _cell(result, "2.0.0", "A")["qualified"] is True
+    rejected = _cell(result, "2.0.0", "B")
+    assert any("row counts differ from the DuckDB reference: 0:2" in r for r in rejected["reasons"])
+
+
+def test_several_measured_streams_are_not_folded_onto_one_reference_stream(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    for record in records:
+        record["queries"]["3:1"] = record["queries"].pop("0:1")
+
+    result = _analyze(tmp_path, records)
+
+    assert not any(cell["qualified"] for cell in result["cells"])
+
+
 def test_analyzer_rejects_cells_with_rechunk_effective_true_or_wrong_status(tmp_path: Path) -> None:
     records = _full_records(TIMINGS)
     for record in records:

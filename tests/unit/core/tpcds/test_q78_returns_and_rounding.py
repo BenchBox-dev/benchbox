@@ -77,6 +77,27 @@ def test_q78_drops_a_returned_sale_even_when_the_return_date_is_null_and_rounds_
 
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize(
+    "store_qty,web_qty,ratio",
+    [(19, 40, 0.47), (107, 40, 2.67), (43, 40, 1.07), (5, 8, 0.63), (31, 40, 0.78)],
+    ids=["0.475-stored-low", "2.675-stored-low", "1.075-stored-low", "0.625-exact", "0.775-stored-high"],
+)
+def test_q78_rounds_the_stored_ratio_half_up_like_duckdb(family, store_qty, web_qty, ratio, monkeypatch):
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.core.tpcds.dataframe_queries import queries
+
+    monkeypatch.setattr(queries, "get_parameters", lambda _query_id: {"year": 2000})
+    impl = queries.q78_expression_impl if family == "expression" else queries.q78_pandas_impl
+    tables = _tables()
+    tables["store_sales"]["ss_quantity"] = [store_qty, 5]
+    tables["web_sales"]["ws_quantity"] = [web_qty, 5]
+
+    rows = materialize_rows(impl(_context(family, tables)))
+
+    assert rows[0][3] == pytest.approx(ratio, abs=1e-12)
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize(
     "select_columns,expected_keys",
     [
         ("ss_sold_year", (2000,)),
