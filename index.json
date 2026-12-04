@@ -32081,15 +32081,10 @@
       "title": "Implement tpch_skew presets, vector_search dimensions and TSBS options in benchbox-datagen (library)"
     },
     "datagen-lib-nyctaxi-flightdata-synthetic": {
-      "claim": {
-        "expires_at": "2026-12-05T16:41:47Z",
-        "generation": "010944cbfe5a4992886e01aa96afdfea",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Port the nyctaxi and flightdata synthetic generators to benchbox-datagen"
     },
     "datagen-lib-platform-verification": {
