@@ -30497,9 +30497,7 @@
     },
     "corpus-score-dedup-power-refresh-call-20261202": {
       "claim": null,
-      "needs": [
-        "remediation-execution-lock-20261204"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Eliminate redundant power_refresh_evidence call in corpus_score.power_at_size"
