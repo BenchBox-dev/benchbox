@@ -25,12 +25,14 @@ UNAVAILABLE_MARKER = re.compile(r"Local review: unavailable \(.*\); the hosted r
 RECEIPT_BEGIN = re.compile(r"<!-- preflight-receipt: v1 begin tree=[0-9a-f]+ -->")
 RECEIPT_END = "<!-- preflight-receipt: v1 end -->"
 RECEIPT_BLOCK = re.compile(RECEIPT_BEGIN.pattern + r".*?" + re.escape(RECEIPT_END) + r"\n?", re.DOTALL)
-AGENT_NAMES = r"(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor|aider|devin|windsurf|omp)"
+AGENT_NAMES = r"(?:claude|anthropic|openai|codex|chatgpt|gemini|antigravity|copilot|cursor|aider|windsurf|omp)"
 PROHIBITED_ATTRIBUTION = re.compile(
     r"^[ \t>*_-]*(?:<\w+>)?[ \t*_]*(?:🤖[ \t]*)?generated[ \t]+(?:by|with)[ \t]+[\[_*`< \t]*"
     + AGENT_NAMES
     + r"(?![A-Za-z0-9])"
-    r"|^[ \t]*co-authored-by:(?:.*noreply@(?:anthropic|openai)\.com|[ \t]*" + AGENT_NAMES + r"[ \t]*<)"
+    r"|^[ \t>*-]*co-authored-by:(?:.*noreply@(?:anthropic|openai)\.com|.*\[bot\]|[^<\n]*(?<![A-Za-z0-9])"
+    + AGENT_NAMES
+    + r"(?![A-Za-z0-9])[^<\n]*<)"
     r"|claude\.ai/code",
     re.IGNORECASE | re.MULTILINE,
 )
