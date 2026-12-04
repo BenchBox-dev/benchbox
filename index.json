@@ -27699,7 +27699,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Evaluate retiring the ClickHouse TPC-H Q21 join_algorithm=hash override on 26.8 LTS"
     },
     "clickhouse-read-primitives-dialect-fixes": {
