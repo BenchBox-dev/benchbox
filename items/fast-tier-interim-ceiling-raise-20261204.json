@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "quality/fast-duration-ceiling.json ceiling_seconds is the recomputed measured tier x 1.10 (expected 1513) with a reason citing runs, formula, owner decision and the schema-2 reset.",
+    "Ceiling, refresh and verify unit tests pass; hosted CI and benchbox-review SHIP on the exact head; merged.",
+    "Issue #4621 gets a comment linking the merged PR."
+  ],
+  "context": "2026-12-04 owner decisions (choice dialog): Q1 \"interim_10pct\": interim raise to measured tier + 10% (1,513 s) in one isolated soundness PR; the schema-2 reset still sets the final value. This supersedes, for this one edit, the guardrail on fast-gate-flip-to-blocking and fast-tier-ceiling-reset-schema2 that only the reset may edit the ceiling file.",
+  "description": "## Problem\nThe fast tier measures 1,404.2-1,405.4 s against a 1,404.1 s ceiling in baseline units (PR #4641 verify artifacts from runs 47169776162 and 47254909867), about 1,375 s in ceiling-file units against 1,374 s. `scripts/build_fast_duration_baseline.py:1304` blocks any PR with positive net added time, and the refresh that would restore headroom (run 47337909432) found 8 of the 10 required passing source runs because the ceiling blocks them.\n\n## Change\nSet `ceiling_seconds` in `quality/fast-duration-ceiling.json` to 1513 = ceil(1375.2 * 1.10), the same +10% headroom formula `fast-tier-ceiling-reset-schema2` uses, keeping `reference_calibration_best_seconds`. Rewrite `reason` to state the measured tier, the two run IDs, the formula, that this is an owner-approved interim of 2026-12-04, and that the schema-2 reset sets the final value.\n\nNon-goals: baseline refresh, normalizer, thresholds, schema change, any other file except tests that pin the value.\n\n## Decision gates\n- Recompute the tier from the newest available verify artifact on current develop before editing; if it differs from 1,375 s (ceiling units) by more than 5 s, use ceil(new * 1.10) and record why. STOP if the result exceeds 1,550.\n- Owner approval is recorded here; no further approval needed for this value only.\n\n## Verification rubric\nPass: `read_ceiling` accepts the file; tests/unit/workflows/test_fast_duration_baseline_refresh.py, test_ci_verify_fast_duration_step.py, tests/unit/scripts/test_verify_fast_duration.py pass; the PR's own verify-fast-duration passes; benchbox-review SHIP on the exact head (soundness path). After merge, a rerun of #4641 passes the ceiling rule.\nFail: any other gate file changed, or a value not derived from measured evidence. Guardrails: work in a linked worktree from `make worktree-create` after `make agent-write-preflight`; never the primary clone. No test demotion, skip, xfail, loosened assertion, new ignore/exclusion or waiver to make a check pass. Heavy work only via lock-taking targets. Never raise the fast-duration ceiling or edit the baseline outside the ceiling item. No stand-in review, `--no-verify`, force-push or rerun-until-green (one `make pr-rerun` only when the verdict shows runner noise per docs/agent/merge-authority.md). No agent attribution footer in PR bodies or comments. Close out through `make pr-open`, exact-head benchbox-review SHIP, `make pr-arm`, merge.",
+  "links": [
+    "quality/fast-duration-ceiling.json",
+    "scripts/build_fast_duration_baseline.py",
+    "https://github.com/BenchBox-dev/benchbox/issues/4621"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-04T13:12:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "813cfe35825644cebd04e8bc3ec018bd",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    }
+  ]
+}

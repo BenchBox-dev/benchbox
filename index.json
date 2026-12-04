@@ -37317,6 +37317,13 @@
       "status": "open",
       "title": "Reset the fast-tier ceiling by the agreed rule after reallocation, with auditable sources"
     },
+    "fast-tier-interim-ceiling-raise-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Raise the fast-tier ceiling to 1,513 s as an owner-approved interim, pending the schema-2 reset"
+    },
     "fast-tier-move-slow-tests-to-medium": {
       "claim": null,
       "needs": [],
