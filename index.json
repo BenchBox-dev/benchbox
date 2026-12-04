@@ -34765,6 +34765,13 @@
       "status": "done",
       "title": "Harden docs-remediation follow-throughs: feed ID construction, doc wording, allowance scope, tuning-linkability sentence, subscriber dedup"
     },
+    "docs-retire-stale-oracle-instructions-in-review-v2-20261203": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fix stale current-tense oracle-* operating instructions in docs/internal/review-v2.md"
+    },
     "docs-rewrite-architecture-and-structure": {
       "claim": null,
       "needs": [],
