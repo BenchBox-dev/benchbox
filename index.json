@@ -39269,6 +39269,13 @@
       "status": "done",
       "title": "Remove the dead merge_group branch from heavy_tier_needed.py and its tests and docs"
     },
+    "heavy-work-definition-and-small-lane-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Define heavy work by workload, add a small-job lane and let a session cancel its own queued heavy run"
+    },
     "heavy-work-guard-doc-admission-wait-20261111": {
       "claim": null,
       "needs": [
