@@ -65,6 +65,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
         "tpcds": "native",
+        "tpcdi": "native",
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
@@ -100,10 +101,13 @@ _TPCDS_SPEC = NativeBackendSpec(
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
 
+_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi")
+
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
         "tpch": _TPCH_SPEC,
         "tpcds": _TPCDS_SPEC,
+        "tpcdi": _TPCDI_SPEC,
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
         "ssb": replace(_TPCH_SPEC, benchmark="ssb"),

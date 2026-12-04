@@ -53,6 +53,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
     assert dict(DEFAULT_DATAGEN_BACKENDS) == {
         "tpch": "native",
         "tpcds": "native",
+        "tpcdi": "native",
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
@@ -260,6 +261,16 @@ def test_explicit_native_fails_loudly_on_a_platform_with_a_windows_system_and_li
         )
 
 
+def test_tpcdi_defaults_to_native_and_keeps_legacy_explicit() -> None:
+    for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
+        assert get_default_datagen_backend("tpcdi", platform_system=system, platform_machine=machine) == "native"
+    assert get_default_datagen_backend("tpcdi", platform_system="Windows", platform_machine="aarch64") == "legacy"
+    spec = NATIVE_BACKEND_SPECS["tpcdi"]
+    assert spec.implemented is True and spec.required_package == "benchbox-datagen"
+    selection = resolve_datagen_backend("tpcdi", requested="legacy", scale_factor=3)
+    assert (selection.backend, selection.source) == ("legacy", "explicit")
+
+
 def test_unimplemented_adapter_errors_before_suggesting_a_reinstall(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         datagen_backend_module,
@@ -359,7 +370,8 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-pyarrow-streaming-v2", True),
         ("tpch", 1.0, "0.1.0", "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
-        ("tpch", 1.0, "0.2.0", None, False),
+        ("tpch", 1.0, "0.2.0", None, True),
+        ("tpch", 1.0, "0.3.0", None, False),
         ("tpch", 10.0, "0.1.0", None, True),
         ("tpch", 100.0, "0.1.0", None, False),
         ("tpch", 0.015, "0.1.0", None, False),

@@ -34,6 +34,13 @@ from benchbox.core.tpcdi.schema import (
 from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    get_default_datagen_backend,
+    resolve_bound_backend,
+    resolve_installed_package_version,
+)
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
@@ -83,6 +90,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
+            self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
 
     def _sync_output_dir_to_generators(self, path: Any) -> None:
         super()._sync_output_dir_to_generators(path)
@@ -266,4 +275,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
-            return generate_digen_sources(self.scale_factor, self.config.source_dir / DIGEN_SOURCE_DIRECTORY)
+            return generate_digen_sources(
+                self.scale_factor,
+                self.config.source_dir / DIGEN_SOURCE_DIRECTORY,
+                backend=resolve_bound_backend(self).name,
+            )

@@ -693,7 +693,7 @@ def test_a_recorded_wrap_is_skipped_and_other_queries_stay_checked() -> None:
     assert "wrapped the parameter list" not in (_decide_at_sf1("46", 1, backend, other_seed).warning_message or "")
 
 
-@pytest.mark.parametrize("version", ["0.2.0", None])
+@pytest.mark.parametrize("version", ["0.3.0", None])
 def test_an_unverified_native_version_gets_no_reference(version: str | None) -> None:
     expected = _tpcds_reference_count("9")
     result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("native", version))

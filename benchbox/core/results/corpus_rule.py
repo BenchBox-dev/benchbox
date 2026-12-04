@@ -63,7 +63,7 @@ SCORE_TPC_DI_RPS = "tpc_di_rps"
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
-VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0"})
+VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.2.0"})
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 
