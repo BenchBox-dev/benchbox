@@ -32249,7 +32249,8 @@
     "datagen-lib-tpcdi-digen-port": {
       "claim": null,
       "needs": [
-        "datagen-lib-tpcdi-m6-complete-tree"
+        "datagen-lib-tpcdi-m6-complete-tree",
+        "datagen-lib-tpcdi-sf100-throughput"
       ],
       "priority": "high",
       "status": "open",
