@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "ceiling_seconds": 1374,
+  "ceiling_seconds": 1513,
   "reference_calibration_best_seconds": 1.2084116550001909,
-  "reason": "The fast-tier baseline rebuilt from the first five pull-request runs after the slowest fast tests moved to the medium tier and the repository-scan tests were sped up sums to 1435.4 s over the collected fast tier at this reference; the earlier ceiling was that total plus 10%, rounded up, 1579 s. It is lowered by 204.9 s, the baseline seconds of the 222 fast tests the later reallocation moves to the medium tier, so the room that move frees is not available to new growth before the reallocation-based reset. It changes only by hand."
+  "reason": "Interim owner-approved value (2026-12-04) until the schema-2 reset sets the final ceiling. The previous 1374 s left about 7 s of headroom after the medium-tier reallocation, and merged fast tests used it up: twelve pull-request verify runs on 2026-12-04 measured the fast tier at 1400.9 to 1407.4 s against 1404.1 s in baseline units, about 1373 to 1377 s at this reference, and six of them were blocked by the ceiling. The baseline refresh that would restore headroom found only 8 of the 10 passing source runs it needs (run 47337909432). The value is the measured tier, 1375.2 s at this reference (run 47254909867), plus the 10% headroom the reset rule uses, rounded up. It changes only by hand."
 }
