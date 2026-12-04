@@ -7,6 +7,7 @@ from benchbox.core.exceptions import BenchBoxError, RunTimeoutError
 from benchbox.core.ssb.generator import SSBDataGenerator
 from benchbox.ssb import SSB
 from benchbox.utils import run_deadline
+from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.run_deadline import RunDeadline
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -18,8 +19,11 @@ def test_a_timed_out_generate_data_raises_the_error_importable_from_the_public_m
 
     monkeypatch.setattr(SSBDataGenerator, "_generate_part_data", stopped)
 
+    benchmark = SSB(scale_factor=0.01, output_dir=tmp_path / "data", compress_data=False)
+    bind_datagen_backend(benchmark, "legacy", None)
+
     with pytest.raises(RunTimeoutError) as excinfo:
-        SSB(scale_factor=0.01, output_dir=tmp_path / "data", compress_data=False).generate_data(timeout_seconds=60)
+        benchmark.generate_data(timeout_seconds=60)
 
     assert excinfo.value.timeout_seconds == 60
     assert excinfo.value.phase == "generate"
