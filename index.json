@@ -33088,12 +33088,17 @@
       "title": "Extract shared rolling average helper for TPC-DS Q47/Q57 pandas implementations"
     },
     "dedup-transactional-lock-and-exact-clones-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T21:54:19Z",
+        "generation": "2235097a757c45e0939cc2c6789d22c6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [
         "fast-tier-interim-ceiling-raise-20261204"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Reuse the core DataFrame hook predicate in the platform mixin"
     },
     "dedup-wave2-dataframe-platform": {
