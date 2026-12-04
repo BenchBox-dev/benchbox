@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "With v30.38.0 (commit 647920df8, commit date 2026-12-04T14:29:07Z) newer than the pinned base, make release-check passes with the warning before 2026-12-07T14:29:07Z and fails with the extended message from then on: shown with an injected clock in tests and one real local run.",
+    "Tests cover: no newer tag; 1h and 71h59m warnings naming the deadline; exactly 72h and later fail naming when the grace ended; two newer tags anchored to the oldest; waiver for the newest tag after the window passes; lookup failure fails closed; future commit date treated as now; maintenance line exempt; advisory script still imports and runs. Deterministic, no network, run via make heavy-run; CI green.",
+    "A ci-paths run on a PR that needs the check shows the ::warning:: annotation during a grace period, or an exact explanation why none could be observed.",
+    "docs/internal/release-guide.md and _project/decisions/sqlglot-maintenance-decision-record.md describe the rule; the record names the superseded rule and rejected alternatives.",
+    "release-v2.yml and ci.yml call the same check with the same rule (diff or evidence that no workflow change was needed)."
+  ],
+  "description": "Problem: scripts/check_sqlglot_upstream_freshness.py fails the moment upstream tobymao/sqlglot publishes a final tag newer than the bundled runtime's base. Only an unexpired, reasoned waiver in scripts/sqlglot_refresh_waiver.json lets it pass. Upstream tagged v30.38.0 at 14:29 UTC on 2026-12-04 and the gate failed immediately, before the automated refresh could start.\n\nMeasured latency of the unattended path from an upstream tag to BenchBox develop is 1 to 3 days: the fork BenchBox-dev/benchbox-sqlglot checks for tags once a day (cron 41 5 * * *) and GitHub has started that run 9 to 19 hours late; fork CI and delivery take about 1 hour; BenchBox sqlglot-delivery.yml runs four times a day (cron 37 0,6,12,18 * * *) but GitHub skipped it for about 28 hours (03:29Z 2026-12-02 to 08:10Z 2026-12-03); the adoption PR's CI took about 2 hours. A tag that conflicts with the fork's patches gets a hand refresh within 5 working days (owner rule of 2026-12-01).\n\nOwner decisions, 2026-12-04 (choice dialog):\n1. Anchor: a fixed window from the tagged commit's commit date (upstream uses lightweight tags and publishes no GitHub releases). Read it with git (git fetch --no-tags --depth=1 <upstream> refs/tags/<tag>; git log -1 --format=%cI FETCH_HEAD in a temporary directory), not the REST API, so CI needs no token. An undeterminable date fails closed. A future commit date counts as now.\n2. Window: 72 hours, one named constant next to MAX_WAIVER_DAYS.\n3. The window counts from the oldest final tag newer than the pinned base; a newer upstream tag never restarts it; adopting any newer tag moves the base. Fetch the date only for that oldest tag.\n4. Scope: the same rule everywhere the check runs, including the real release in release-v2.yml. Waivers work as now and are still needed beyond the window; a waiver for the newest tag passes regardless of the grace period.\n5. During the grace period the check passes with a visible warning naming the base tag, the oldest newer tag, its commit date and when the grace period ends (UTC); a ::warning:: annotation in GitHub Actions, stderr locally. After the window the existing failure message stands, extended with when the grace period ended.\n6. Out of scope: the delivery trigger (fork starting BenchBox delivery, cross-repository tokens) stays with sqlglot-core-delivery-waits-on-dropped-schedules-20261203. No changes to delivery workflows, the fork, or schedules.\n\nDecision gates: stop and report if git cannot read the commit date in ci.yml ci-paths or release-v2.yml (no REST API or token without owner approval); stop if the change alters which PRs need the check (select_candidate) or makes the advisory gate pass where it fails today; a review finding that asks to drop release scope or change window, anchor or fail-closed behaviour goes to the owner.\n\nGuardrails: never weaken the advisory gate, waiver validation (31-day maximum, reason required, no future approval date), the maintenance-line exemption, or wheel hash/provenance checks; add no waiver; no changes to the fork or posts upstream.",
+  "links": [
+    "sqlglot-core-delivery-waits-on-dropped-schedules-20261203"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-04T23:24:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7c1e4b0a9d2f4e6a8b3c5d7e9f1a2b4c",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    }
+  ]
+}
