@@ -122,7 +122,8 @@
       "version_is_release",
       "observed_engine",
       "row_count_evidence_label",
-      "iteration_label"
+      "iteration_label",
+      "workload_revision"
     ]
   },
   "rows": {
@@ -137,7 +138,8 @@
         "version_is_release": true,
         "observed_engine": "example-engine",
         "row_count_evidence_label": null,
-        "iteration_label": null
+        "iteration_label": null,
+        "workload_revision": null
       },
       {
         "result_id": "example-pre-release",
@@ -149,7 +151,8 @@
         "version_is_release": false,
         "observed_engine": "example-engine",
         "row_count_evidence_label": "Row counts not checked",
-        "iteration_label": "Single iteration"
+        "iteration_label": "Single iteration",
+        "workload_revision": "q43-limit-10-offset-1000"
       },
       {
         "result_id": "example-version-not-recorded",
@@ -161,7 +164,8 @@
         "version_is_release": false,
         "observed_engine": null,
         "row_count_evidence_label": "Row counts not checked",
-        "iteration_label": null
+        "iteration_label": null,
+        "workload_revision": null
       }
     ],
     "result_lane_scores": [

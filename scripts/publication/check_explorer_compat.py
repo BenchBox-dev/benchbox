@@ -585,7 +585,15 @@ REQUIRED_VIEW_COLUMNS_V21: dict[str, list[str]] = {
     ],
 }
 
+REQUIRED_VIEW_COLUMNS_V23: dict[str, list[str]] = {
+    "result_detail_metrics": [
+        *REQUIRED_VIEW_COLUMNS_V21["result_detail_metrics"],
+        *(name for name, _ in _WORKLOAD_COHORT_COLUMNS),
+    ],
+}
+
 _VIEW_COLUMN_REQUIREMENTS_BY_MIN_VERSION: tuple[tuple[int, dict[str, list[str]]], ...] = (
+    (23, REQUIRED_VIEW_COLUMNS_V23),
     (21, REQUIRED_VIEW_COLUMNS_V21),
     (20, REQUIRED_VIEW_COLUMNS_V20),
     (17, REQUIRED_VIEW_COLUMNS_V17),

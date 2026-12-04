@@ -264,6 +264,7 @@ SELECT
     r.observed_engine,
     r.row_count_evidence_label,
     r.iteration_label,
+    r.workload_revision,
     e.os,
     e.arch,
     e.cpu_count,

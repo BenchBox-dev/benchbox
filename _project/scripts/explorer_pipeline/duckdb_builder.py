@@ -553,7 +553,7 @@ class DuckDBSnapshotBuilder:
                 r.benchmark_support_status,
                 r.throughput_at_size,
                 r.stream_count,
-                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}
+                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}
                 e.os,
                 e.arch,
                 e.cpu_count,
@@ -905,6 +905,12 @@ class DuckDBSnapshotBuilder:
         if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
             return ""
         return "".join(f",\n                {name:<20} {dtype}" for name, dtype in WORKLOAD_COHORT_COLUMNS)
+
+    @staticmethod
+    def _workload_view_columns(read_model_version: int) -> str:
+        if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
+            return ""
+        return "".join(f"\n                r.{name}," for name, _ in WORKLOAD_COHORT_COLUMNS)
 
     @staticmethod
     def _workload_values(key: _SummaryKey, read_model_version: int) -> tuple:
