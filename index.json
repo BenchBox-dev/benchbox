@@ -47117,7 +47117,10 @@
     },
     "presto-trino-bounded-varchar-load-cast-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fork-pr-release-probe-base-only-job-20261204",
+        "theseus-maintainer-triggered-fork-review-20261204"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Extract and verify the bounded VARCHAR(n) bulk-load cast for Presto from PR #4517"
