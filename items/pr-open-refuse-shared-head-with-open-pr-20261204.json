@@ -3,6 +3,7 @@
     "make pr-open refuses to create a PR whose head SHA equals the head of another open PR into the same base, and names that PR and the merge-develop remedy.",
     "Unit tests cover the refusal (no POST sent) and the normal create path."
   ],
+  "context": "Blocked until #4639 merges; it changes scripts/pr_open_rest.py, the file this item edits. Unblock after it merges.",
   "description": "## Problem\nCommit statuses attach to a SHA, but the theseus review gate accepts a `review-verdict` only when the run that posted it left a review receipt on the same PR (`_receipt_backed_success`). A sponsored PR that reuses an open fork PR's exact head therefore stays at \"review-verdict SHIP has no matching unedited review\". This happened on #4642 (sweep run 47334817937) and earlier on #4640 and #4638, and cost several review cycles. #4639 documents the workaround (merge develop first), but nothing enforces it.\n\n## Change\nIn `scripts/pr_open_rest.py`, before creating a PR, list open PRs into the same base and refuse when another PR (any head repository) has the same head SHA, naming that PR and the remedy: merge `origin/develop` to give the branch its own head.\n\n## Decision gates\n- Start after #4639 merges, because it changes the same file.\n- Prefer this BenchBox-side guard. A theseus change (ignoring other PRs' statuses in the posting check) is a separate repository decision; file it there only if the owner asks.\n- If listing open PRs adds more than one API call per pr-open, reuse the existing `find_open_pr` listing.\n\n## Verification rubric\nPass: a unit test with a fake open fork PR at the same head SHA shows `publish` refuses with the remedy and sends no POST; a test with a different SHA still creates the PR; `tests/unit/scripts/test_pr_open_rest.py` passes. Fail: any change to review-gate semantics or to stand-in rules.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; when host admission refuses, use `make cloud-handoff` under the conditions in docs/agent/heavy-work.md. No test demotion, skip, xfail, loosened assertion, owner stand-in or `--no-verify` to pass a gate; one `make pr-rerun` only when the duration verdict shows runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.",
   "links": [
     "scripts/pr_open_rest.py",
@@ -24,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "acb81a3e874dd8fff0b846ae59c9bba7",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:22:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b05e23618e7d4622ee17bafbd394bbd5",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
