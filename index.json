@@ -31966,7 +31966,6 @@
     "datagen-bb-tpcdi-native-switch": {
       "claim": null,
       "needs": [
-        "datagen-lib-tpcdi-digen-port",
         "datagen-p3-tpc-default-cutover",
         "tpcdi-32-core-docs-and-adr-20261120"
       ],
