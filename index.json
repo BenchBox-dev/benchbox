@@ -54941,7 +54941,9 @@
     },
     "sponsored-pr-wording-tests-and-engine-version-changelog-20261204": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "land-fork-pr-4518-as-contributor-pr-20261204"
+      ],
       "priority": "low",
       "status": "blocked",
       "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
