@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "A sponsored PR from fix/pr-4509-trino-seed merges into develop with all required checks and an exact-head benchbox-review SHIP.",
+    "seed-corpus.yml Trino cells use the ghcr.io/benchbox-dev/trino:484 digest that docker/trino/docker-compose.yml defaults to, and test_seed_corpus_pr_base.py passes.",
+    "#4509 is closed as superseded with a credit comment naming the merged PR; #4512 is closed by the merge."
+  ],
+  "context": "2026-12-04: branch prepared at b25722855c; preflight refused by host admission at 16:2x and 16:3x local time (exit 76).",
+  "description": "## Problem\nFork PR #4509 adds Trino SF 0.01 TPC-H and SSB cells to `.github/workflows/seed-corpus.yml`. Fork PRs cannot pass the required `release-v2 probe`, so the change must land from a BenchBox branch. Branch `fix/pr-4509-trino-seed` (commit b25722855c) already merges develop, keeps the corpus page corrections from #4638, and pins `TRINO_IMAGE` to `ghcr.io/benchbox-dev/trino:484@sha256:2704eb53...`, which the workflow test requires to match the compose default after #4642. `tests/unit/workflows/test_seed_corpus_pr_base.py` and `test_docker_integration_workflow.py` pass locally (58 tests). `make pr-preflight` was refused twice by host admission (memory pressure level 2, exit 76), so no receipt exists and the PR is not open.\n\n## Change\nRun `make pr-preflight` (or `make cloud-handoff`), then `make pr-open` with a body that starts `Continues #4509 by @alberttwong.` and includes `Closes #4512.` After it merges, close #4509 as superseded with a credit comment.\n\n## Decision gates\n- If admission still refuses after one retry, hand off with `make cloud-handoff`; do not wrap preflight in another lock.\n- If review asks to keep Trino out of published seed cohorts, stop and ask the owner: publishing Trino seed results was accepted when #4509 was adjudicated, and changing that is an owner decision.\n- If the seed pin no longer matches the compose default when the PR opens, update the pin to the compose digest in the same PR.\n\n## Verification rubric\nPass: all 8 required develop checks green on the exact head, benchbox-review SHIP on that head, merged, #4509 closed with a link to the merged PR, #4512 closed by the merge. Fail: any pin that differs from `docker/trino/docker-compose.yml`, or a merge without the review receipt.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; when host admission refuses, use `make cloud-handoff` under the conditions in docs/agent/heavy-work.md. No test demotion, skip, xfail, loosened assertion, owner stand-in or `--no-verify` to pass a gate; one `make pr-rerun` only when the duration verdict shows runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4509",
+    "https://github.com/BenchBox-dev/benchbox/issues/4512",
+    ".github/workflows/seed-corpus.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:17:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b7488a7deaca26967aca80586fc1e35e",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
