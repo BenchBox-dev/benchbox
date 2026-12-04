@@ -3,7 +3,7 @@
     "The error links the gateways page section that holds the quiescence procedure",
     "Any test pinning the message is updated"
   ],
-  "context": "Found by an independent review of the site page docs/platforms/snowflake-gateways.md against core v0.5.1 (91d357a); each claim was re-verified by a second reviewer.",
+  "context": "Found by an independent review of the site page docs/platforms/snowflake-gateways.md against core v0.5.1 (91d357a); each claim was re-verified by a second reviewer.\n\nRe-verified 2026-12-04 on develop: still open. The link is now at benchbox/core/gateway.py:278 (was 272) and still points to snowflake.html; the procedure is at https://benchbox.dev/docs/platforms/snowflake-gateways.html#greybeam-lifecycle-guardrails, which is live.",
   "description": "The Greybeam lifecycle guard error (core/gateway.py:272) tells the user to wait for CDC quiescence and links https://benchbox.dev/docs/platforms/snowflake.html, which has no quiescence text. The procedure is on https://benchbox.dev/docs/platforms/snowflake-gateways.html#greybeam-lifecycle-guardrails.",
   "links": [
     "benchbox/core/gateway.py"
@@ -16,6 +16,14 @@
       "op": "create",
       "op_id": "154b75f3a5304df1a24e62b29a91dbdf",
       "session_id": "61f73a6f08cd4699913cbb0090203dc7"
+    },
+    {
+      "actor": "mcp:omp:joe@joe-mac-mini.local:a4cab99752bb65934d659c85",
+      "at": "2026-12-04T13:48:58Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "83c050874e304f3d871f6dc1e2de7c29",
+      "session_id": "246ca2e1bf14469fae04ff46de2391ef"
     }
   ]
 }
