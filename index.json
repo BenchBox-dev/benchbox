@@ -59183,6 +59183,15 @@
       "status": "open",
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
+    "tpcdi-nonwhole-scale-wording-20261204": {
+      "claim": null,
+      "needs": [
+        "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Make the TPC-DI scale wording match what admission accepts"
+    },
     "tpcdi-old-generator-bundle-defect-label-20261120": {
       "claim": null,
       "needs": [
