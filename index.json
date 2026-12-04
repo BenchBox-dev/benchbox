@@ -27490,7 +27490,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Run fresh-DB ClickHouse 26.8 Write Primitives CLI smoke and re-audit TPC-Havoc skips on 26.8 LTS"
     },
     "clickhouse-alias-removal-post-deprecation": {
