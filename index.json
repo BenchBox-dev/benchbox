@@ -32131,6 +32131,13 @@
       "status": "done",
       "title": "Run the query conformance corpus in benchbox-datagen CI and close qgen coverage gaps"
     },
+    "datagen-lib-release-030": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Release benchbox-datagen 0.3.0 with nyctaxi/flightdata, the legacy-only options and the TPC-DI throughput fix"
+    },
     "datagen-lib-remove-carried-scaling-patch": {
       "claim": null,
       "needs": [

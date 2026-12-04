@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Owner approval to publish 0.3.0, with its scope, is recorded on this item before the tag is pushed.",
+    "Release PR merged through the hosted review gate; Cargo.toml version equals the tag on the merge commit; no delimited golden changes in the release PR.",
+    "The wheels workflow publishes all 8 platform wheels and the sdist; pypi.org lists 0.3.0 with 9 files.",
+    "Released-wheel N=3 medians on macOS arm64 and hosted Linux for nyctaxi, flightdata and each new option set are recorded against owner-approved budget rows (approved before measuring)."
+  ],
+  "description": "## Problem\nbenchbox-datagen 0.2.0 (tag v0.2.0, merge 8fa55e5, PR #41) shipped TPC-DI only. The nyctaxi/flightdata generators (PR #40, merged 2026-12-04), the tpch_skew/vector_search/TSBS options (PR #39) and the TPC-DI throughput fix (datagen-lib-tpcdi-sf100-throughput) are unreleased, so BenchBox cannot pin them.\n\n## Outcome\nA released version on PyPI carries them, with its budget evidence, ready for the BenchBox switches.\n\n## Change\nRelease PR bumping the version, refreshing parquet goldens only if the parquet writer identity changes (it carries the major version only since #41, so a minor release should not), tag on the merge commit, publish through the wheels workflow's pypi environment.\n\n## Decision gates\n- Owner approval to publish is required before tagging (owner rule: each library release is approved).\n- Scope: if the throughput fix is not merged when #39 and #40 are ready, ask the owner whether to release without it.\n- Any change to a delimited golden in the release PR: stop and report.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen/pull/39",
+    "https://github.com/BenchBox-dev/benchbox-datagen/pull/40"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T16:20:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0faa24d947adaf4ae551a8aab42452fb",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    }
+  ]
+}
