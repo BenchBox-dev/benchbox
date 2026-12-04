@@ -37260,6 +37260,13 @@
       "status": "open",
       "title": "Record CPU model, ceiling state and normalized tier trends in each duration refresh"
     },
+    "fast-gate-would-block-on-changes-that-touch-no-tests-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Find why verify-fast-duration reports would-block for PRs that cannot change test timing"
+    },
     "fast-lane-budget-doc-copy-stale-until-removal-20261028": {
       "claim": null,
       "needs": [],
