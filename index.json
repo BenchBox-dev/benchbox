@@ -56969,6 +56969,13 @@
       "status": "done",
       "title": "Set driver_package for Polars platform so version appears in CLI run announcement"
     },
+    "surface-unapproved-fork-pr-runs-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Report open fork PRs whose CI runs wait for maintainer approval"
+    },
     "sweep-docs-development-adr-for-prior-repo-shape-adrs-against": {
       "claim": null,
       "needs": [],
