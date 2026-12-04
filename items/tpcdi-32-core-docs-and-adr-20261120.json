@@ -17,7 +17,9 @@
       "from_item": "tpcdi-32-core-docs-and-adr-20261120",
       "id": 1,
       "reason": "COPYRIGHT.md is outside every member scope of the frozen reopen batch, so the batch cannot change it.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-04T12:52:23Z",
+      "resolved_item": "tpcdi-subscale-test-scales-20261201",
       "summary": "COPYRIGHT.md line 86 still says TPC-DI incremental batches are not done and TPC-DI is unavailable; fix in the subscale serial PR."
     }
   ],
@@ -245,6 +247,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "af037892161c4993bab92f923d102c61",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T12:52:24Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "33ec018f12704c3a82d3d0617a9bc397",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
