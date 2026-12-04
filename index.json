@@ -32747,9 +32747,12 @@
     },
     "dedup-transactional-lock-and-exact-clones-20261202": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fast-tier-interim-ceiling-raise-20261204",
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Reuse the core DataFrame hook predicate in the platform mixin"
     },
     "dedup-wave2-dataframe-platform": {
