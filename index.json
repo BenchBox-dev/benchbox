@@ -60430,7 +60430,9 @@
     },
     "trino-484-live-char-coercion-and-seed-staging-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "trino-seed-corpus-sponsor-4509-20261204"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Run live Trino 484 CHAR-coercion verification (#4505) and SF 0.01 seed-corpus staging proof (#4509)"
