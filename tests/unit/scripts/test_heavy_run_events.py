@@ -219,7 +219,7 @@ def test_a_malformed_inherited_run_id_is_ignored(
 def test_queue_timeout_records_the_injected_wait_and_a_single_terminal(
     lock_dir: Path, runs_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def blocked(path: Path, timeout: float) -> int:
+    def blocked(path: Path, timeout: float, *, handoff_hint: bool = False) -> int:
         clock.now += 42.0
         raise hl.LockUnavailable("held elsewhere")
 
@@ -265,7 +265,7 @@ def test_ownership_error_is_recorded_as_such(lock_dir: Path, runs_file: Path, mo
 
 
 def test_cancelled_acquire_is_recorded(lock_dir: Path, runs_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def interrupted(path: Path, timeout: float) -> int:
+    def interrupted(path: Path, timeout: float, *, handoff_hint: bool = False) -> int:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(hl, "wait_for_lock", interrupted)

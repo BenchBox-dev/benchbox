@@ -14,7 +14,6 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
@@ -185,9 +184,9 @@ def canonical_repository(value: str) -> str:
     return (bare.group(1) if bare else _repo_slug(text)).casefold()
 
 
-def _primary_name(repo: Path) -> str:
-    common = Path(_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    return common.parent.name
+def _default_worktree(repo: Path, suffix: str) -> Path:
+    primary = Path(_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent
+    return primary.parent / "worktrees" / f"{primary.name}.wt-{suffix}"
 
 
 def _worktree_for_branch(repo: Path, branch: str) -> Path | None:
@@ -543,7 +542,7 @@ def start_batch(
     _trusted_develop(repo)
     origin = _git(repo, "remote", "get-url", "origin")
     branch = integration_branch_name(batch_id)
-    path = (worktree_path or repo.resolve().parent / f"{_primary_name(repo)}.wt-{batch_id}").resolve()
+    path = (worktree_path or _default_worktree(repo, batch_id)).resolve()
     proc = _run(
         ["make", "worktree-create", f"BRANCH={branch}", f"WORKTREE_PATH={path}", f"BASE={DEVELOP_REF}"],
         repo,
@@ -685,7 +684,7 @@ def create_member(repo: Path, member: str, worktree_path: Path | None = None) ->
     branch = member_branch_name(batch_id, member)
     if _git_ok(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
         raise BatchError(f"branch {branch} already exists; refusing to recreate member {member!r}")
-    path = (worktree_path or repo.resolve().parent / f"{_primary_name(repo)}.wt-{batch_id}--{member}").resolve()
+    path = (worktree_path or _default_worktree(repo, f"{batch_id}--{member}")).resolve()
     proc = _run(["make", "worktree-create", f"BRANCH={branch}", f"WORKTREE_PATH={path}", f"BASE={head}"], repo)
     if proc.returncode != 0:
         raise BatchError(f"worktree-create failed: {(proc.stderr or proc.stdout).strip()[:300]}")
@@ -735,17 +734,35 @@ def _validate_verification_command(command: object) -> list[str]:
     return list(command)
 
 
-def _preflight_refusal(repo: Path, proc, started: float) -> str:
+def _receipt_path(repo: Path) -> Path | None:
+    try:
+        import preflight_receipt
+
+        return preflight_receipt.receipt_dir() / f"{_git(repo, 'rev-parse', 'HEAD^{tree}')}.json"
+    except (ImportError, BatchError, OSError):
+        return None
+
+
+def _receipt_stamp(path: Path | None) -> tuple[int, int, int] | None:
+    if path is None:
+        return None
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+
+def _preflight_refusal(path: Path | None, proc, stamp_before: tuple[int, int, int] | None) -> str:
     import preflight_receipt
 
-    path = None
     receipt = None
-    try:
-        path = preflight_receipt.receipt_dir() / f"{_git(repo, 'rev-parse', 'HEAD^{tree}')}.json"
-        if path.stat().st_mtime >= started:
+    stamp = _receipt_stamp(path)
+    if path is not None and stamp is not None and stamp != stamp_before:
+        try:
             receipt = json.loads(path.read_text(encoding="utf-8"))
-    except (BatchError, OSError, ValueError):
-        receipt = None
+        except (OSError, ValueError):
+            receipt = None
     steps = receipt.get("steps") if isinstance(receipt, dict) else None
     if not isinstance(steps, list):
         tail = (proc.stderr or proc.stdout).strip()[-400:]
@@ -811,15 +828,16 @@ def check_member(
         if not (repo / test.split("::", 1)[0]).exists():
             raise BatchError(f"named test {test!r} does not exist in this worktree")
     preflight = [*(preflight_command or DEFAULT_PREFLIGHT_COMMAND), f"BASE={integration_head}"]
-    preflight_started = time.time()
-    proc = _run(preflight, repo)
+    receipt_path = _receipt_path(repo)
+    receipt_before = _receipt_stamp(receipt_path)
+    proc = _run(preflight, repo, timeout=None)
     if proc.returncode != 0:
-        raise BatchError(_preflight_refusal(repo, proc, preflight_started))
+        raise BatchError(_preflight_refusal(receipt_path, proc, receipt_before))
     proc = _run(["make", "-s", "changelog-check"], repo)
     if proc.returncode != 0:
         raise BatchError(f"changelog check failed: {(proc.stderr or proc.stdout).strip()[-400:]}")
     suite, command = _verification_command(repo, integration_head, tests, changed)
-    v_proc = _run(command, repo)
+    v_proc = _run(command, repo, timeout=None)
     if v_proc.returncode != 0:
         raise BatchError(f"member verification failed: {(v_proc.stderr or v_proc.stdout).strip()[-400:]}")
     trusted = _trusted_develop(repo)

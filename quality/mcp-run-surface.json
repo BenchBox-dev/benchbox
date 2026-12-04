@@ -19,6 +19,7 @@
     "timeout_seconds": "--timeout"
   },
   "partial_cli_surfaces": ["--platform-option"],
+  "removed_cli_options": ["--polars-streaming"],
   "omission_tiers": {
     "--acknowledge-billable-platform": "security-scoped",
     "--allow-greybeam-inline-load": "security-scoped",
@@ -28,6 +29,7 @@
     "--client-region": "not-yet-demanded",
     "--compression": "not-yet-demanded",
     "--concurrency": "security-scoped",
+    "--datagen-backend": "not-yet-demanded",
     "--force": "security-scoped",
     "--funding": "not-yet-demanded",
     "--gateway": "security-scoped",
@@ -42,7 +44,6 @@
     "--plan-config": "not-yet-demanded",
     "--plan-tier": "not-yet-demanded",
     "--platform-option": "security-scoped",
-    "--polars-streaming": "not-yet-demanded",
     "--presort": "not-yet-demanded",
     "--preview-feature": "not-yet-demanded",
     "--publish": "security-scoped",

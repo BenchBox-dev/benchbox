@@ -801,6 +801,7 @@ def _prompt_custom_phases(valid_phases: list[str]) -> list[str]:
     )
     descriptions = {
         "generate": "Generate benchmark data files",
+        "qualify": "Check a separate scale factor 1 database against the specification answers (TPC-H, TPC-DS)",
         "load": "Load data into the database",
         "statistics": "Gather optimizer statistics (opt-in; supported benchmarks only)",
         "warmup": "Warm up the database cache",

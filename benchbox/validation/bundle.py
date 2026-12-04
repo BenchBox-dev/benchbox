@@ -22,16 +22,24 @@ def _load_schema_policy_helpers():
     try:
         from benchbox.core.results.schema_policy import (
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
+            predates_qualification_receipt,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
+            supports_stream_checks,
+            two_run_field_problem,
         )
 
         return (
+            predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
             supports_capture_and_vendor_fields,
+            supports_qualification_receipt,
             supports_run_timeout_marker,
+            supports_stream_checks,
+            two_run_field_problem,
         )
     except ImportError:
         pass
@@ -43,18 +51,26 @@ def _load_schema_policy_helpers():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return (
+        module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
         module.supports_capture_and_vendor_fields,
+        module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
+        module.supports_stream_checks,
+        module.two_run_field_problem,
     )
 
 
 (
+    predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_run_timeout_marker,
+    supports_stream_checks,
+    two_run_field_problem,
 ) = _load_schema_policy_helpers()
 
 
@@ -72,32 +88,11 @@ except ImportError:
     EXECUTION_CLASSES = ("native", "container")
 
 try:
-    from benchbox.core.benchmark_registry import is_standard_scale_factor
+    from benchbox.core.results.power_stream_policy import POWER_STREAM_POLICY_SPEC_SEQUENCE
 except ImportError:
-    is_standard_scale_factor = None
+    POWER_STREAM_POLICY_SPEC_SEQUENCE = "spec-sequence"
 
-NONSTANDARD_COMPLIANCE_CLASS = "unofficial_nonstandard"
 KNOWN_COMPLIANCE_CLASSES = frozenset({"official", "unofficial_nonstandard", "unofficial_subscale"})
-OFFICIAL_CLASS_BENCHMARKS = frozenset({"tpch", "tpcds"})
-
-
-def _is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
-    if is_standard_scale_factor is None or isinstance(scale_factor, bool) or scale_factor is None:
-        return False
-    try:
-        float(scale_factor)
-    except (TypeError, ValueError):
-        return False
-    try:
-        return not is_standard_scale_factor(str(benchmark_id), scale_factor)
-    except ValueError:
-        return False
-
-
-try:
-    from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
-except ImportError:
-    MIN_THROUGHPUT_STREAMS = 2
 
 
 def _load_query_status_module():
@@ -110,11 +105,22 @@ def _load_query_status_module():
     return module
 
 
+def _load_corpus_rule_module():
+    helper_path = Path(__file__).resolve().parents[1] / "core" / "results" / "corpus_rule.py"
+    spec = importlib.util.spec_from_file_location("_benchbox_corpus_rule", helper_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load corpus rule from {helper_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 _query_status = _load_query_status_module()
+_corpus_rule = _load_corpus_rule_module()
+MIN_THROUGHPUT_STREAMS = _corpus_rule.min_throughput_streams()
 bundle_failed_query_count = _query_status.bundle_failed_query_count
 documented_exclusions_cover_failures = _query_status.documented_exclusions_cover_failures
-unchecked_row_count_evidence = _query_status.unchecked_row_count_evidence
-row_count_skip_is_documented = _query_status.row_count_skip_is_documented
 
 
 def _load_timing_field_helpers():
@@ -442,17 +448,27 @@ NUMERIC_SCHEMA_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 ROW_COUNT_VALIDATION_SCHEMA_VERSION = (2, 2)
 ROW_COUNT_VALIDATION_MESSAGE_MAX_CHARS = 500
 ROW_COUNT_VALIDATION_STATUSES = frozenset({"PASSED", "FAILED", "SKIPPED", "UNVALIDATED", "ERROR"})
-ROW_COUNT_VALIDATION_FIELDS = frozenset({"status", "expected", "actual", "error", "warning"})
+ROW_COUNT_VALIDATION_FIELDS = frozenset(
+    {"status", "expected", "actual", "error", "warning", "check", "bound", "seed", "streams_index"}
+)
 ROW_COUNT_VALIDATION_REQUIRED_FIELDS = frozenset({"status", "expected", "actual"})
+ROW_COUNT_VALIDATION_STREAM_FIELDS = frozenset({"check", "bound", "seed", "streams_index"})
+ROW_COUNT_VALIDATION_CHECKS = frozenset({"exact", "invariant", "range", "never_empty", "structural"})
+ROW_COUNT_VALIDATION_BOUND_MAX_CHARS = 120
+STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds"})
+STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
+    {"benchmark", "scale_factor", "file", "sha256", "data_stamp", "query_generation_hash", "sample_draws"}
+)
 
 OVERRIDE_SUFFIX = ".override.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", OVERRIDE_SUFFIX)
 SUBMISSION_MANIFEST_FILENAME = "submission-manifest.json"
 SUBMISSION_MANIFEST_SUFFIX = ".manifest.json"
 PUBLIC_CLEAN_VALIDATION_STATUS = "passed"
-PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES = frozenset({"passed", "partial", "not_run"})
+PUBLIC_NO_REFERENCE_VALIDATION_STATUS = _query_status.NO_REFERENCE_VALIDATION_STATUS.lower()
+PUBLIC_ADMITTED_VALIDATION_STATUSES = frozenset({PUBLIC_CLEAN_VALIDATION_STATUS, PUBLIC_NO_REFERENCE_VALIDATION_STATUS})
+PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES = PUBLIC_ADMITTED_VALIDATION_STATUSES | frozenset({"partial", "not_run"})
 PUBLIC_NON_CLEAN_TRANSLATION_STATUSES = {"fallback", "failed"}
-CLI_REFUSED_COMPLIANCE_CLASSES = frozenset({"unofficial_nonstandard", "unofficial_subscale"})
 TPCDI_BENCHMARK_ID = "tpcdi"
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 
@@ -467,7 +483,8 @@ def _load_subscale_policy_module():
     return module
 
 
-normalize_tpc_benchmark_id = _load_subscale_policy_module().normalize_tpc_benchmark_id
+_SUBSCALE_POLICY = _load_subscale_policy_module()
+normalize_tpc_benchmark_id = _SUBSCALE_POLICY.normalize_tpc_benchmark_id
 
 CANONICAL_LOGICAL_QUERY_COUNTS: dict[str, int] = {
     "tpch": 22,
@@ -1301,6 +1318,9 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    two_run_problem = two_run_field_problem(data, version)
+    if two_run_problem:
+        vr.error(two_run_problem)
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
@@ -1379,7 +1399,7 @@ def _validate_benchmark_section(benchmark: Any, vr: ValidationResult) -> None:
         vr.error(TPCDI_BUNDLE_REFUSAL)
 
     bm_id = benchmark.get("id", "")
-    if isinstance(bm_id, str) and bm_id and bm_id not in KNOWN_BENCHMARKS:
+    if isinstance(bm_id, str) and bm_id and _corpus_rule.normalize_benchmark_id(bm_id) not in KNOWN_BENCHMARKS:
         vr.warn(f"Unknown benchmark id: {bm_id!r}")
 
     sf = benchmark.get("scale_factor")
@@ -1459,7 +1479,7 @@ def _bundle_benchmark_id(data: dict[str, Any]) -> str | None:
     bm_id = benchmark.get("id")
     if not isinstance(bm_id, str) or not bm_id.strip():
         return None
-    return bm_id.strip().casefold()
+    return _corpus_rule.normalize_benchmark_id(bm_id)
 
 
 def _bundle_platform_key(data: dict[str, Any]) -> str | None:
@@ -1487,7 +1507,7 @@ def _bundle_passed_validation(data: dict[str, Any]) -> bool:
     summary = data.get("summary")
     if not isinstance(summary, dict):
         return False
-    return _normalize_status(summary.get("validation")) == PUBLIC_CLEAN_VALIDATION_STATUS
+    return _normalize_status(summary.get("validation")) in PUBLIC_ADMITTED_VALIDATION_STATUSES
 
 
 def _bundle_geomean_ms(data: dict[str, Any]) -> float | None:
@@ -1788,13 +1808,13 @@ def _warn_empty_result_rows(data: dict[str, Any], vr: ValidationResult) -> None:
 
 
 def _validate_compliance_section(
-    benchmark: Any,
+    data: dict[str, Any],
     vr: ValidationResult,
     *,
-    platform: Any = None,
     allow_partial_validation: bool = False,
     internal_source: bool = False,
 ) -> None:
+    benchmark = data.get("benchmark")
     if not isinstance(benchmark, dict):
         return
     compliance = benchmark.get("compliance_class")
@@ -1804,29 +1824,53 @@ def _validate_compliance_section(
             f"expected one of {sorted(KNOWN_COMPLIANCE_CLASSES)}"
         )
         return
-    if _is_gateway_routed(platform):
-        compliance = NONSTANDARD_COMPLIANCE_CLASS
-    elif _is_nonstandard_scale(benchmark.get("id"), benchmark.get("scale_factor")) or (
-        is_standard_scale_factor is None
-        and compliance == NONSTANDARD_COMPLIANCE_CLASS
-        and str(benchmark.get("id")).strip().casefold() not in OFFICIAL_CLASS_BENCHMARKS
+    config = data.get("config")
+    query_generator = config.get("query_generator") if isinstance(config, dict) else None
+    if _SUBSCALE_POLICY.native_query_generator_used(query_generator):
+        if compliance == "official":
+            vr.error(
+                "benchmark.compliance_class='official' is not valid with native query generation "
+                "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
+            )
+        elif not (allow_partial_validation or internal_source):
+            vr.error(
+                "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
+                "for public submissions; only results generated with the TPC-supplied query generators may be submitted"
+            )
+    benchmark_id = benchmark.get("id")
+    scale_factor = benchmark.get("scale_factor")
+    facts = _corpus_rule.facts_from_result(data)
+    outcome = _corpus_rule.derive_outcome(facts)
+    refusal = _corpus_rule.public_refusal_for_facts(facts)
+    if (
+        compliance == "official"
+        and not predates_qualification_receipt(result_schema_version_value(data))
+        and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
     ):
+        vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
+    if refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
+        return
+    if refusal is not None:
+        if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
+            if allow_partial_validation or internal_source:
+                return
+            vr.error(
+                f"benchmark scale_factor={scale_factor!r} is not accepted for public submissions ({refusal}); "
+                "only results at scale factor 1 or above that were not routed through a gateway may be submitted"
+            )
+        elif refusal == _corpus_rule.HELD_FAILED_VALIDATION and (allow_partial_validation or internal_source):
+            return
+        elif refusal == _corpus_rule.CLASS_UNDETERMINED:
+            vr.error(f"result admission is undetermined: missing {', '.join(outcome.missing_facts)}")
+        elif refusal == _corpus_rule.HELD_NO_TIMED_PHASE:
+            vr.error("result admission is refused: no timed phase")
+        else:
+            vr.error(f"result admission is refused: {refusal}")
+        return
+    if outcome.class_name == _corpus_rule.CLASS_NONSTANDARD_SCALE:
         vr.warn(
-            f"nonstandard-scale: scale_factor={benchmark.get('scale_factor')!r} is not a standard scale for "
-            f"benchmark {benchmark.get('id')!r}; the bundle is accepted and excluded from ranking "
-            "(exclusion reason: unofficial_compliance)"
-        )
-        return
-    if compliance is None:
-        return
-    if compliance != "official":
-        if allow_partial_validation:
-            return
-        if internal_source and compliance in CLI_REFUSED_COMPLIANCE_CLASSES:
-            return
-        vr.error(
-            f"benchmark.compliance_class={compliance!r} is not accepted for public submissions; "
-            "only compliance_class=official may be submitted"
+            f"nonstandard-scale: scale_factor={scale_factor!r} is not a standard scale for "
+            f"benchmark {benchmark_id!r}; the bundle is accepted and not ranked ({'; '.join(outcome.labels)})"
         )
 
 
@@ -1847,11 +1891,7 @@ def _validate_query_coverage(
 ) -> None:
     if allow_partial_validation:
         return
-    benchmark = data.get("benchmark")
-    if not isinstance(benchmark, dict):
-        return
-    bm_id = benchmark.get("id")
-    normalized_id = bm_id.strip().casefold() if isinstance(bm_id, str) else None
+    normalized_id = _bundle_benchmark_id(data)
     canonical = CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id) if normalized_id else None
     if not canonical:
         return
@@ -1899,7 +1939,7 @@ def _validate_query_coverage(
             shown += f", … (+{len(missing) - 12} more)"
         hint = f" ({uncounted} queries carry a non-string or blank id)" if uncounted else ""
         vr.error(
-            f"benchmark {bm_id!r} covers {covered} of {len(canonical)} canonical queries{hint} "
+            f"benchmark {normalized_id!r} covers {covered} of {len(canonical)} canonical queries{hint} "
             f"(missing: {shown}){variant_hint}; partial runs remain local artifacts "
             "unless validated through the trusted mirror path"
         )
@@ -1966,9 +2006,7 @@ def _validate_summary_section(
 
     validation_status = _normalize_status(summary.get("validation"))
     allowed = (
-        PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES
-        if allow_partial_validation
-        else frozenset({PUBLIC_CLEAN_VALIDATION_STATUS})
+        PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES if allow_partial_validation else PUBLIC_ADMITTED_VALIDATION_STATUSES
     )
     if (
         internal_source
@@ -1979,14 +2017,17 @@ def _validate_summary_section(
         return
     if validation_status not in allowed:
         if validation_status is None:
-            vr.error("summary.validation is required for public submissions and must be 'passed'")
+            vr.error("summary.validation is required for public submissions and must be 'passed' or 'no_reference'")
         elif allow_partial_validation:
             vr.error(
                 f"summary.validation must be one of {sorted(allowed)} for trusted mirror "
                 f"validation, got {validation_status!r}"
             )
         else:
-            vr.error(f"summary.validation must be 'passed' for public submissions, got {validation_status!r}")
+            vr.error(
+                "summary.validation must be 'passed' for public submissions "
+                f"(or 'no_reference' when no row-count reference exists), got {validation_status!r}"
+            )
 
 
 TRANSLATION_RUNTIME_STRING_KEYS = ("distribution", "version", "fork_sha", "upstream_sha", "wheel_sha256")
@@ -2475,7 +2516,7 @@ def _direct_cost_total_fields(data: dict[str, Any]) -> list[tuple[str, Any]]:
 
 def _is_gateway_routed(platform: Any) -> bool:
     gateway = platform.get("gateway") if isinstance(platform, dict) else None
-    return isinstance(gateway, dict) and bool(gateway.get("name")) and gateway.get("routed") is True
+    return isinstance(gateway, dict) and bool(gateway.get("routed"))
 
 
 def _validate_gateway_cost(data: dict[str, Any], vr: ValidationResult) -> None:
@@ -2545,6 +2586,119 @@ def _schema_version_tuple(version: Any) -> tuple[int, ...] | None:
     return tuple(int(part) for part in version.strip().split("."))
 
 
+def _validate_passed_evidence(
+    index: int, status: Any, check: Any, bound: Any, counts: dict[str, int | None], vr: ValidationResult
+) -> None:
+    if status != "PASSED":
+        return
+    if check in ("range", "never_empty"):
+        if counts["expected"] is not None:
+            vr.error(f"queries[{index}].row_count_validation PASSED {check} check must not carry an expected count")
+        if not _query_status.passed_stream_check_matches(check, bound, counts["actual"]):
+            vr.error(f"queries[{index}].row_count_validation PASSED {check} actual must satisfy the bound")
+    elif check == "structural":
+        vr.error(f"queries[{index}].row_count_validation a structural check alone cannot pass")
+    elif counts["expected"] is None or counts["actual"] != counts["expected"]:
+        vr.error(f"queries[{index}].row_count_validation PASSED requires equal integer expected and actual counts")
+
+
+def _validate_stream_check_evidence(index: int, evidence: dict[str, Any], version: Any, vr: ValidationResult) -> None:
+    present = ROW_COUNT_VALIDATION_STREAM_FIELDS & set(evidence)
+    if not present:
+        return
+    if not supports_stream_checks(version):
+        vr.error(f"queries[{index}].row_count_validation.{sorted(present)[0]} requires schema version 2.7 or later")
+    if "check" in evidence and evidence["check"] not in ROW_COUNT_VALIDATION_CHECKS:
+        vr.error(f"queries[{index}].row_count_validation.check is invalid: {evidence['check']!r}")
+    bound = evidence.get("bound")
+    if ("check" in evidence) != ("bound" in evidence):
+        vr.error(f"queries[{index}].row_count_validation.check and bound must be present together")
+    elif "bound" in evidence and (
+        not isinstance(bound, str) or not bound or len(bound) > ROW_COUNT_VALIDATION_BOUND_MAX_CHARS
+    ):
+        vr.error(
+            f"queries[{index}].row_count_validation.bound must be a non-empty string of at most "
+            f"{ROW_COUNT_VALIDATION_BOUND_MAX_CHARS} characters"
+        )
+    for field in ("seed", "streams_index"):
+        value = evidence.get(field)
+        if (
+            field in evidence
+            and value is not None
+            and (isinstance(value, bool) or not isinstance(value, int) or value < 0)
+        ):
+            vr.error(f"queries[{index}].row_count_validation.{field} must be a non-negative integer or null")
+
+
+def _validate_qualification_receipt(data: dict, version: Any, vr: ValidationResult) -> None:
+    validation = data["validation"]
+    if "qualification" not in validation:
+        return
+    if not supports_qualification_receipt(version):
+        vr.error("validation.qualification requires schema version 2.8 or later")
+        return
+    run = data.get("run") if isinstance(data.get("run"), dict) else {}
+    benchmark = data.get("benchmark") if isinstance(data.get("benchmark"), dict) else {}
+    platform = data.get("platform") if isinstance(data.get("platform"), dict) else {}
+    for problem in _query_status.qualification_receipt_problems(
+        validation["qualification"],
+        benchmark_id=benchmark.get("id"),
+        run_id=run.get("id"),
+        run_timestamp=run.get("timestamp"),
+        platform=platform.get("name"),
+    ):
+        vr.error(problem)
+
+
+def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResult) -> None:
+    if "validation" not in data:
+        return
+    if not supports_stream_checks(version):
+        vr.error("validation requires schema version 2.7 or later")
+        return
+    validation = data["validation"]
+    allowed = sorted(_query_status.VALIDATION_BLOCK_KEYS)
+    if not isinstance(validation, dict) or not validation or set(validation) - set(allowed):
+        vr.error(f"validation must hold only {allowed}")
+        return
+    _validate_qualification_receipt(data, version, vr)
+    if "stream_checks" not in validation:
+        return
+    stream_checks = validation["stream_checks"]
+    if not isinstance(stream_checks, dict) or set(stream_checks) != {"references", "checks"}:
+        vr.error("validation.stream_checks must hold exactly references and checks")
+        return
+    references = stream_checks["references"]
+    if not isinstance(references, list):
+        vr.error("validation.stream_checks.references must be a list")
+        references = []
+    for position, reference in enumerate(references):
+        if not isinstance(reference, dict) or set(reference) != STREAM_CHECKS_REFERENCE_FIELDS:
+            vr.error(
+                f"validation.stream_checks.references[{position}] must hold {sorted(STREAM_CHECKS_REFERENCE_FIELDS)}"
+            )
+            continue
+        digests = (reference["sha256"], reference["data_stamp"], reference["query_generation_hash"])
+        if (
+            reference["benchmark"] not in STREAM_CHECKS_BENCHMARKS
+            or isinstance(reference["scale_factor"], bool)
+            or not isinstance(reference["scale_factor"], (int, float))
+            or reference["scale_factor"] <= 0
+            or not isinstance(reference["file"], str)
+            or not reference["file"]
+            or any(not isinstance(d, str) or len(d) != 64 or set(d) - set("0123456789abcdef") for d in digests)
+            or isinstance(reference["sample_draws"], bool)
+            or not isinstance(reference["sample_draws"], int)
+            or reference["sample_draws"] < 1
+        ):
+            vr.error(f"validation.stream_checks.references[{position}] is malformed")
+    checks = stream_checks["checks"]
+    if not isinstance(checks, dict) or not set(checks) <= ROW_COUNT_VALIDATION_CHECKS:
+        vr.error("validation.stream_checks.checks must count known check kinds")
+    elif any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in checks.values()):
+        vr.error("validation.stream_checks.checks counts must be positive integers")
+
+
 def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, vr: ValidationResult) -> None:
     if "row_count_validation" not in q:
         return
@@ -2586,10 +2740,8 @@ def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, 
         rows = None
     if normalized_counts["actual"] != rows:
         vr.error(f"queries[{index}].row_count_validation.actual must match queries[{index}].rows")
-    if status == "PASSED" and (
-        normalized_counts["expected"] is None or normalized_counts["actual"] != normalized_counts["expected"]
-    ):
-        vr.error(f"queries[{index}].row_count_validation PASSED requires equal integer expected and actual counts")
+    _validate_stream_check_evidence(index, evidence, version, vr)
+    _validate_passed_evidence(index, status, evidence.get("check"), evidence.get("bound"), normalized_counts, vr)
     if status == "UNVALIDATED" and normalized_counts["expected"] is not None:
         vr.error(f"queries[{index}].row_count_validation UNVALIDATED must not carry an expected count")
 
@@ -2804,9 +2956,62 @@ def _validate_throughput_stream_coverage(
         )
 
 
+def _refresh_sets_of_run(power: Any, throughput: Any) -> set[int]:
+    sets: set[int] = set()
+    first_set = power.get("refresh_first_set") if isinstance(power, dict) else None
+    if isinstance(first_set, int) and not isinstance(first_set, bool):
+        sets.add(first_set)
+    refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, dict) else None
+    pairs = refresh_stream.get("pairs") if isinstance(refresh_stream, dict) else None
+    for pair in pairs if isinstance(pairs, list) else []:
+        update_set = pair.get("update_set") if isinstance(pair, dict) else None
+        if isinstance(update_set, int) and not isinstance(update_set, bool):
+            sets.add(update_set)
+    return sets
+
+
+def _validate_tpch_second_run(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
+    second_power = phases.get("power_test_2")
+    second_throughput = phases.get("throughput_test_2")
+    if second_power is None and second_throughput is None:
+        benchmark = data.get("benchmark")
+        if (
+            isinstance(benchmark, dict)
+            and benchmark.get("compliance_class") == "official"
+            and benchmark.get("power_stream_policy") == POWER_STREAM_POLICY_SPEC_SEQUENCE
+        ):
+            vr.error(
+                "an official spec-sequence TPC-H result must record phases.power_test_2 and phases.throughput_test_2"
+            )
+        return
+    if not isinstance(second_power, dict) or not isinstance(second_throughput, dict):
+        vr.error("phases.power_test_2 and phases.throughput_test_2 must be recorded together")
+        return
+    first_power = phases.get("power_test")
+    first_throughput = phases.get("throughput_test")
+    if not isinstance(first_power, dict) or not isinstance(first_throughput, dict):
+        vr.error("phases.power_test_2 and phases.throughput_test_2 require the first run's phases")
+        return
+    first_streams = first_throughput.get("stream_results")
+    second_streams = second_throughput.get("stream_results")
+    if (
+        isinstance(first_streams, list)
+        and isinstance(second_streams, list)
+        and len(first_streams) != len(second_streams)
+    ):
+        vr.error(f"throughput_test_2 ran {len(second_streams)} streams but throughput_test ran {len(first_streams)}")
+    first_sets = _refresh_sets_of_run(first_power, first_throughput)
+    second_sets = _refresh_sets_of_run(second_power, second_throughput)
+    if first_sets and second_sets and min(second_sets) <= max(first_sets):
+        vr.error("power_test_2 and throughput_test_2 must use refresh sets that follow the first run")
+
+
 def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) -> None:
     phases = data.get("phases")
     if not isinstance(phases, dict):
+        return
+    if _bundle_benchmark_id(data) == "tpch":
+        _validate_tpch_second_run(data, phases, vr)
         return
     second_throughput = phases.get("throughput_test_2")
     second_maintenance = phases.get("maintenance_test_2")
@@ -2859,9 +3064,7 @@ def _validate_throughput_stream_completeness(data: dict[str, Any], vr: Validatio
         rounds.append((name, ids))
         stream_ids.extend(ids)
         first_id += len(ids)
-    benchmark = data.get("benchmark")
-    benchmark_id = benchmark.get("id") if isinstance(benchmark, dict) else None
-    normalized_benchmark = benchmark_id.strip().casefold() if isinstance(benchmark_id, str) else None
+    normalized_benchmark = _bundle_benchmark_id(data)
     if normalized_benchmark not in _THROUGHPUT_STREAM_QUERY_BENCHMARKS:
         return
     observed_by_stream = _grouped_throughput_observations(_throughput_measurement_queries(data.get("queries")), vr)
@@ -2886,6 +3089,11 @@ def throughput_stream_defects(data: dict[str, Any]) -> list[str]:
 COMBINED_THROUGHPUT_NOT_CLEAN = "combined_throughput_not_clean"
 COMBINED_REFRESH_NOT_CLEAN = "combined_refresh_not_clean"
 _COMBINED_THROUGHPUT_PHASES = {"tpch": ("throughput_test",), "tpcds": ("throughput_test", "throughput_test_2")}
+_TPCH_RUN_PHASES = (("power_test", "throughput_test"), ("power_test_2", "throughput_test_2"))
+
+
+def _tpch_second_run_recorded(phases: dict[str, Any]) -> bool:
+    return any(name in phases for name in _TPCH_RUN_PHASES[1])
 
 
 def _configured_streams(data: dict[str, Any]) -> int | None:
@@ -2910,8 +3118,8 @@ def _combined_throughput_block_clean(block: Any, configured: int | None) -> bool
     return not block.get("errors") and not block.get("outstanding_work")
 
 
-def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
-    power = phases.get("power_test")
+def _tpch_run_refresh_clean(phases: dict[str, Any], power_name: str, throughput_name: str) -> bool:
+    power = phases.get(power_name)
     functions = power.get("refresh_functions") if isinstance(power, dict) else None
     if (
         not isinstance(functions, list)
@@ -2919,7 +3127,7 @@ def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
         or not all(isinstance(function, dict) and function.get("status") == "SUCCESS" for function in functions)
     ):
         return False
-    throughput = phases.get("throughput_test")
+    throughput = phases.get(throughput_name)
     refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, dict) else None
     if not isinstance(refresh_stream, dict) or refresh_stream.get("status") != "COMPLETED":
         return False
@@ -2929,6 +3137,11 @@ def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
         and bool(pairs)
         and all(isinstance(pair, dict) and pair.get("status") == "SUCCESS" for pair in pairs)
     )
+
+
+def _tpch_refresh_clean(phases: dict[str, Any]) -> bool:
+    runs = _TPCH_RUN_PHASES if _tpch_second_run_recorded(phases) else _TPCH_RUN_PHASES[:1]
+    return all(_tpch_run_refresh_clean(phases, power_name, throughput_name) for power_name, throughput_name in runs)
 
 
 def _tpcds_maintenance_clean(phases: dict[str, Any]) -> bool:
@@ -2954,6 +3167,8 @@ def combined_evidence_defects(data: dict[str, Any]) -> list[str]:
         phases = {}
     configured = _configured_streams(data)
     defects: list[str] = []
+    if benchmark_id == "tpch" and _tpch_second_run_recorded(phases):
+        phase_names = _TPCH_RUN_PHASES[0][1:] + _TPCH_RUN_PHASES[1][1:]
     if not all(_combined_throughput_block_clean(phases.get(name), configured) for name in phase_names) or (
         throughput_stream_defects(data)
     ):
@@ -3103,41 +3318,44 @@ def _validate_tpchavoc_variant_row_counts(
             vr.error(msg)
 
 
-def _validate_execution_consistency(data: dict[str, Any], vr: ValidationResult) -> None:
+def _validate_execution_consistency(
+    data: dict[str, Any], vr: ValidationResult, *, allow_partial_validation: bool = False
+) -> None:
     summary = data.get("summary")
     if not isinstance(summary, dict):
         return
     status = _normalize_status(summary.get("validation"))
+    no_reference = status == PUBLIC_NO_REFERENCE_VALIDATION_STATUS
     documented = status == "partial" and documented_exclusions_cover_failures(data)
-    if status != PUBLIC_CLEAN_VALIDATION_STATUS and not documented:
+    if status != PUBLIC_CLEAN_VALIDATION_STATUS and not documented and not no_reference:
         return
-
-    failed = 0 if documented else bundle_failed_query_count(data)
-    if failed > 0:
-        noun = "query" if failed == 1 else "queries"
-        vr.error(f"summary.validation='passed' contradicts {failed} failed measurement {noun}")
-
+    claim = (
+        f"summary.validation={PUBLIC_NO_REFERENCE_VALIDATION_STATUS!r}"
+        if no_reference
+        else "summary.validation='passed'"
+    )
     queries = data.get("queries")
-    if isinstance(queries, list):
-        for i, q in enumerate(queries):
-            if not isinstance(q, dict):
-                continue
-            rcv = q.get("row_count_validation")
-            if isinstance(rcv, dict):
-                rcv_status = rcv.get("status")
-                if rcv_status == "UNVALIDATED":
-                    vr.error(
-                        f"summary.validation='passed' counts queries[{i}] as validated, but its row count is "
-                        "unvalidated (no reference answers for this benchmark and scale factor)"
-                    )
-                elif rcv_status is not None and not (
-                    rcv_status == "PASSED" or (rcv_status == "SKIPPED" and row_count_skip_is_documented(rcv))
-                ):
-                    vr.error(
-                        f"summary.validation='passed' contradicts queries[{i}].row_count_validation.status={rcv_status!r}"
-                    )
-    if unchecked_row_count_evidence(queries):
-        vr.error("summary.validation='passed' counts row counts as validated, but every recorded row count was skipped")
+    failed = 0 if documented else bundle_failed_query_count(data)
+    rolled, reason = _query_status.row_evidence_roll_up(
+        queries,
+        reference_exists=_corpus_rule.row_count_reference_exists(
+            _bundle_benchmark_id(data), _bundle_scale_factor(data)
+        ),
+        failed_queries=failed,
+        validation=data.get("validation"),
+    )
+    recorded = _query_status.NO_REFERENCE_VALIDATION_STATUS if no_reference else _query_status.PASSED_VALIDATION_STATUS
+    carries_evidence = isinstance(queries, list) and any(
+        isinstance(q, dict) and isinstance(q.get("row_count_validation"), dict) for q in queries
+    )
+    unevidenced_exempt = (
+        recorded == _query_status.PASSED_VALIDATION_STATUS
+        and (allow_partial_validation or documented)
+        and not carries_evidence
+        and rolled in {_query_status.NO_REFERENCE_VALIDATION_STATUS, _query_status.NOT_VALIDATED_VALIDATION_STATUS}
+    )
+    if rolled != recorded and not unevidenced_exempt:
+        vr.error(f"{claim} contradicts the recorded row-count evidence: {reason}")
     _validate_throughput_stream_completeness(data, vr)
 
 
@@ -3146,7 +3364,7 @@ def _validate_validation_phase_consistency(data: dict[str, Any], vr: ValidationR
     if not isinstance(summary, dict):
         return
     summary_status = _normalize_status(summary.get("validation"))
-    if summary_status not in {"passed", "partial"}:
+    if summary_status not in {"passed", "partial", PUBLIC_NO_REFERENCE_VALIDATION_STATUS}:
         return
 
     if "phases" not in data:
@@ -3161,7 +3379,10 @@ def _validate_validation_phase_consistency(data: dict[str, Any], vr: ValidationR
             (_normalize_status(raw_phase_status) or "unknown") if isinstance(raw_phase_status, str) else "unknown"
         )
 
-    compatible_phase_statuses = {"passed"} if summary_status == "passed" else {"passed", "partial"}
+    compatible_phase_statuses = {
+        "passed": {"passed"},
+        PUBLIC_NO_REFERENCE_VALIDATION_STATUS: {"passed", PUBLIC_NO_REFERENCE_VALIDATION_STATUS},
+    }.get(summary_status, {"passed", "partial"})
     if phase_status not in compatible_phase_statuses:
         vr.error(f"summary.validation={summary_status!r} contradicts phases.validation.status={phase_status!r}")
 
@@ -3195,9 +3416,8 @@ def _validate_bundle(
     _validate_run_section(data.get("run", {}), vr)
     _validate_benchmark_section(data.get("benchmark", {}), vr)
     _validate_compliance_section(
-        data.get("benchmark", {}),
+        data,
         vr,
-        platform=data.get("platform", {}),
         allow_partial_validation=allow_partial_validation,
         internal_source=internal_source,
     )
@@ -3227,11 +3447,12 @@ def _validate_bundle(
     _validate_net_estimate_status(data, vr)
     _validate_required_timing_fields(data, version, vr)
     _validate_capture_and_vendor_fields(data, version, vr, manifest_present=manifest_present)
+    _validate_stream_checks_section(data, version, vr)
     _warn_empty_result_rows(data, vr)
     _warn_timing_plateau(data, vr)
     _warn_small_scale_floor(data, vr)
     _validate_query_coverage(data, vr, allow_partial_validation=allow_partial_validation)
-    _validate_execution_consistency(data, vr)
+    _validate_execution_consistency(data, vr, allow_partial_validation=allow_partial_validation)
     _validate_tpchavoc_variant_row_counts(data, vr, allow_partial_validation=allow_partial_validation)
     for message in override_artifact_errors(vr.path):
         vr.error(message)

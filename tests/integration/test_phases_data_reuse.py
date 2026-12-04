@@ -254,3 +254,92 @@ class TestPhasesDataReuse:
                 if "Should not generate!" in str(e):
                     pytest.fail("Data was regenerated when it should have been reused!")
                 raise
+
+    @pytest.mark.parametrize("load_phase", [True, False], ids=["load_phase", "power_only"])
+    @pytest.mark.parametrize(
+        ("reused_database", "expect_established"),
+        [(True, False), (False, True)],
+        ids=["reused_database", "fresh_database"],
+    )
+    def test_stream_checks_see_reuse_decision_made_during_run(
+        self,
+        data_dir: Path,
+        mock_system_profile: SystemProfile,
+        reused_database: bool,
+        expect_established: bool,
+        load_phase: bool,
+    ):
+        import json
+
+        from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+        from benchbox.core.schemas import DatabaseConfig
+        from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, current_run_data_stamp
+
+        config = BenchmarkConfig(
+            name="tpch",
+            display_name="TPC-H",
+            scale_factor=0.01,
+            test_execution_type="power",
+            compression_type="none",
+        )
+        customer_path = data_dir / "customer.tbl"
+        customer_path.write_bytes(b"fake data\n")
+        stamp = current_datagen_stamp("tpch")
+        manifest = {
+            "version": 2,
+            "benchmark": "tpch",
+            **stamp,
+            "scale_factor": 0.01,
+            "created_at": "2025-01-01T00:00:00",
+            "tables": {
+                "customer": {
+                    "formats": {
+                        "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}],
+                    }
+                },
+            },
+        }
+        (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+        benchmark = get_benchmark_instance(config, mock_system_profile)
+        benchmark.output_dir = data_dir
+        benchmark.generate_data = Mock(side_effect=RuntimeError("Should not generate!"))
+
+        adapter = Mock()
+        adapter.platform_name = "test"
+        adapter.get_normalized_result_metadata.return_value = {}
+        adapter.database_was_reused = not reused_database
+        seen: list[str | None] = []
+
+        def run_benchmark(*args, **kwargs):
+            adapter.database_was_reused = reused_database
+            seen.append(current_run_data_stamp())
+            return benchmark.create_enhanced_benchmark_result(
+                platform="test",
+                query_results=[],
+                duration_seconds=0.0,
+                phases={"power_test": {"status": "COMPLETED"}},
+                execution_metadata={"test_type": "power"},
+            )
+
+        adapter.run_benchmark = Mock(side_effect=run_benchmark)
+
+        with patch("benchbox.core.runner.runner.get_platform_adapter", return_value=adapter):
+            result = run_benchmark_lifecycle(
+                benchmark_config=config,
+                database_config=DatabaseConfig(type="duckdb", name="test"),
+                system_profile=mock_system_profile,
+                phases=LifecyclePhases(generate=False, load=load_phase, execute=True),
+                output_root=str(data_dir),
+                benchmark_instance=benchmark,
+                platform_adapter=adapter,
+            )
+
+        assert len(seen) == 1
+        if expect_established:
+            assert seen[0] == stamp.get("data_generation_identity_hash", stamp.get("base_constants_hash"))
+            assert seen[0]
+            assert result.data_generation_version is not None
+        else:
+            assert seen[0] == UNESTABLISHED_DATA_STAMP
+            assert result.data_generation_version is None

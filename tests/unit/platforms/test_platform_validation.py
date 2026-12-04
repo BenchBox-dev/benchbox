@@ -823,7 +823,7 @@ class TestDatabaseValidator:
             issue = DatabaseValidator(mock_adapter, {})._refresh_issue(Mock())
 
         assert issue is not None
-        assert "Could not determine whether TPC-H refresh functions modified" in issue
+        assert "Could not determine whether refresh functions or data maintenance modified" in issue
         assert "catalog unreachable" in issue
 
     def test_validate_with_errors(self):

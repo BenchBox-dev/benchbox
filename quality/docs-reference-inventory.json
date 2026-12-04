@@ -520,13 +520,13 @@
   {
    "disposition": "historical-record",
    "kinds": {
-    "unresolved": 3
+    "unresolved": 1
    },
-   "occurrences": 4,
+   "occurrences": 1,
    "path": "_project/analysis/results-data-extraction-trigger.md",
    "rule": "project-records",
-   "target_count": 3,
-   "targets_sha256": "89ced1202e0f61bf2c6f677fc3c0a8a546965c642366733ed5c324a18374793d"
+   "target_count": 1,
+   "targets_sha256": "b9eeecc0b729c61400bb09c2f4b7c0202bace97b8bc0b78ddf54c7881499c99e"
   },
   {
    "disposition": "historical-record",
@@ -2645,351 +2645,14 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "file": 1,
-    "pattern": 2
-   },
-   "occurrences": 4,
-   "path": "tests/fixtures/fast_tier_baseline/tests-00.json",
-   "rule": "test-sample-data",
-   "target_count": 3,
-   "targets": [
-    {
-     "kind": "pattern",
-     "target": "docs/README.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/publish-exclusions.txt]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "extra": 2,
-    "file": 1,
-    "pattern": 6
-   },
-   "occurrences": 11,
-   "path": "tests/fixtures/fast_tier_baseline/tests-01.json",
-   "rule": "test-sample-data",
-   "target_count": 9,
-   "targets": [
-    {
-     "kind": "extra",
-     "target": "_project/design/api-public-symbols.json"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/agent/attribution-surfaces.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/changelog.d/x.json]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/comment-policy.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/independent-publication-contract.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/key.pem]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/publish-allowlist.txt]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "extra",
-     "target": "scripts/check_docs_ownership.py"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "file": 1,
-    "pattern": 8,
-    "unresolved": 1
-   },
-   "occurrences": 11,
-   "path": "tests/fixtures/fast_tier_baseline/tests-02.json",
-   "rule": "test-sample-data",
-   "target_count": 10,
-   "targets": [
-    {
-     "kind": "pattern",
-     "target": "docs/a.py]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/agent/identity-instruction-boundary.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/agent/notes.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/agent/review-protocol.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/assets/site.css]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/guides/intro.md]"
-    },
-    {
-     "kind": "unresolved",
-     "target": "docs/page.md-unsafe"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/publish-allowlist.txt]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/usage/getting-started.md]"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "file": 1,
-    "pattern": 8,
-    "unresolved": 1
-   },
-   "occurrences": 13,
-   "path": "tests/fixtures/fast_tier_baseline/tests-03.json",
-   "rule": "test-sample-data",
-   "target_count": 10,
-   "targets": [
-    {
-     "kind": "unresolved",
-     "target": "docs//page.md-unsafe"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/adr/adr-duckdb-datasketches-vendoring.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/nightly-t3.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/release-guide.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/results-phase-2-runbook.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/site-deploy.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/publish-exclusions.txt]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/release.md]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/uv.lock]"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "file": 1,
-    "pattern": 3
-   },
-   "occurrences": 4,
-   "path": "tests/fixtures/fast_tier_baseline/tests-04.json",
-   "rule": "test-sample-data",
-   "target_count": 4,
-   "targets": [
-    {
-     "kind": "pattern",
-     "target": "docs/agent/README.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/blog/post.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/pyproject.toml]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
     "extra": 1,
-    "file": 1,
-    "pattern": 3,
-    "unresolved": 1
-   },
-   "occurrences": 7,
-   "path": "tests/fixtures/fast_tier_baseline/tests-05.json",
-   "rule": "test-sample-data",
-   "target_count": 6,
-   "targets": [
-    {
-     "kind": "unresolved",
-     "target": "docs/../outside.md-unsafe"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/adr/adr-independent-publication-authorities.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/independent-publication-threat-model.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/release-guide.md]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "extra",
-     "target": "quality/docs-ownership.json"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "file": 1,
-    "pattern": 6
-   },
-   "occurrences": 7,
-   "path": "tests/fixtures/fast_tier_baseline/tests-06.json",
-   "rule": "test-sample-data",
-   "target_count": 7,
-   "targets": [
-    {
-     "kind": "pattern",
-     "target": "docs/CNAME]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/development/testing.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/adr/adr-published-results-slim-corpus-branch.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/snowflake-trial-exit-adversarial-review-handoff.md]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/usage/getting-started.md.bak]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/usage/getting-started.md]"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "file": 1,
-    "pattern": 6,
-    "unresolved": 1
-   },
-   "occurrences": 8,
-   "path": "tests/fixtures/fast_tier_baseline/tests-07.json",
-   "rule": "test-sample-data",
-   "target_count": 8,
-   "targets": [
-    {
-     "kind": "unresolved",
-     "target": "docs/./page.md-unsafe"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/agent/review-protocol.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/assets/page.html]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/example.py]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/internal/results-phase-3-runbook.md]"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/reference/threat-model.md]"
-    },
-    {
-     "kind": "file",
-     "target": "docs/usage/getting-started.md"
-    },
-    {
-     "kind": "pattern",
-     "target": "docs/usage/other-page.md]"
-    }
-   ]
-  },
-  {
-   "disposition": "fixture-data",
-   "kinds": {
-    "pattern": 7,
+    "pattern": 10,
     "unresolved": 8
    },
-   "occurrences": 15,
+   "occurrences": 20,
    "path": "tests/fixtures/medium_shard_durations.json",
    "rule": "test-sample-data",
-   "target_count": 15,
+   "target_count": 19,
    "targets": [
     {
      "kind": "unresolved",
@@ -3041,6 +2704,10 @@
     },
     {
      "kind": "pattern",
+     "target": "docs/internal/dev-loop-property-ledger.md]"
+    },
+    {
+     "kind": "pattern",
      "target": "docs/internal/pr-triage.md]"
     },
     {
@@ -3049,14 +2716,26 @@
     },
     {
      "kind": "pattern",
+     "target": "docs/notes/a.md]"
+    },
+    {
+     "kind": "pattern",
      "target": "docs/operations/key.pem]"
+    },
+    {
+     "kind": "pattern",
+     "target": "docs/publish-allowlist.txt]"
+    },
+    {
+     "kind": "extra",
+     "target": "quality/docs-ownership.json"
     }
    ]
   },
   {
    "disposition": "fixture-data",
    "kinds": {
-    "root": 1
+    "unresolved": 1
    },
    "occurrences": 1,
    "path": "tests/fixtures/ruleset-develop-squash-only.json",
@@ -3064,8 +2743,8 @@
    "target_count": 1,
    "targets": [
     {
-     "kind": "root",
-     "target": "docs/"
+     "kind": "unresolved",
+     "target": "docs/integration_id"
     }
    ]
   },
@@ -3206,7 +2885,7 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "root": 1
+    "unresolved": 1
    },
    "occurrences": 1,
    "path": "tests/unit/release/test_ruleset_drift_review_coverage.py",
@@ -3214,8 +2893,8 @@
    "target_count": 1,
    "targets": [
     {
-     "kind": "root",
-     "target": "docs/"
+     "kind": "unresolved",
+     "target": "docs/tooling"
     }
    ]
   },
@@ -3592,7 +3271,7 @@
     "root": 1,
     "unresolved": 8
    },
-   "occurrences": 34,
+   "occurrences": 36,
    "path": "tests/unit/scripts/test_doc_reference_inventory.py",
    "rule": "contract-export-tooling",
    "target_count": 13,
@@ -4342,6 +4021,22 @@
    ]
   },
   {
+   "disposition": "governance-stays",
+   "kinds": {
+    "unresolved": 1
+   },
+   "occurrences": 1,
+   "path": "tests/unit/test_removed_option_guard.py",
+   "rule": "doc-link-and-example-checkers",
+   "target_count": 1,
+   "targets": [
+    {
+     "kind": "unresolved",
+     "target": "docs/.github/workflows"
+    }
+   ]
+  },
+  {
    "disposition": "fixture-data",
    "kinds": {
     "unresolved": 1
@@ -4427,26 +4122,26 @@
   "dispositions": {
    "contract-replaced": 1,
    "contract-tooling": 6,
-   "fixture-data": 42,
-   "governance-stays": 11,
+   "fixture-data": 34,
+   "governance-stays": 12,
    "historical-record": 118,
    "lock-test": 4,
    "prose-link-pinned": 11,
    "site-pipeline-cutover": 4,
    "wiring-updated": 35
   },
-  "files": 232,
+  "files": 225,
   "kinds": {
    "built-url": 29037,
    "dir": 163,
-   "extra": 44,
-   "file": 1386,
+   "extra": 42,
+   "file": 1371,
    "generated": 3,
-   "pattern": 339,
-   "root": 204,
-   "unresolved": 2084
+   "pattern": 300,
+   "root": 202,
+   "unresolved": 2082
   },
-  "references": 33260,
+  "references": 33200,
   "unclassified": 0
  }
 }

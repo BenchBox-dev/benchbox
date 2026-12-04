@@ -27,6 +27,12 @@ class TestDatabaseNameGeneration:
         name = generate_database_name("tpch", 1.0, "duckdb")
         assert name == "tpch_sf1_notuning_noconstraints"
 
+    def test_the_qualification_token_survives_normalisation(self):
+        assert generate_database_name("tpch_qualification", 1.0, "duckdb") == (
+            "tpch_qualification_sf1_notuning_noconstraints"
+        )
+        assert generate_database_name("tpc-ds_qualification", 1.0, "duckdb").startswith("tpcds_qualification_sf1")
+
     def test_scale_factor_formatting(self):
         assert "sf1" in generate_database_name("tpch", 1.0, "duckdb")
         assert "sf10" in generate_database_name("tpch", 10.0, "duckdb")

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fresh benchmark results preserve data-generation provenance so exported bundles can compare the data used by different runs."
+    }
+  ]
+}

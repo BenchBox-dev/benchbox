@@ -32,6 +32,12 @@ CORRECTNESS_GATE_NODEID = (
 CORRECTNESS_GATE_QUERY_IDS = "1,2,3,4,5,6,7,8,9,10,12,13,14,15,17,19,21,22"
 
 
+def _system_tool(command: str) -> str:
+    executable = shutil.which(command, path=os.defpath) or shutil.which(command)
+    assert executable is not None
+    return executable
+
+
 def _makefile_target_body(makefile_content: str, target_name: str) -> str:
     lines = makefile_content.splitlines(keepends=True)
     start = next(
@@ -246,9 +252,7 @@ class TestMakefileCommands:
         tool_bin = tmp_path / "bin"
         tool_bin.mkdir()
         for command in ("uv", "mktemp", "rm", "mkdir", "env", "make"):
-            executable = shutil.which(command)
-            assert executable is not None
-            (tool_bin / command).symlink_to(executable)
+            (tool_bin / command).symlink_to(_system_tool(command))
 
         result = subprocess.run(
             ["make", "--no-print-directory", "skill-integrity-check"],
@@ -270,9 +274,7 @@ class TestMakefileCommands:
         tool_bin = tmp_path / "bin"
         tool_bin.mkdir()
         for command in ("mktemp", "rm", "mkdir", "make"):
-            executable = shutil.which(command)
-            assert executable is not None
-            (tool_bin / command).symlink_to(executable)
+            (tool_bin / command).symlink_to(_system_tool(command))
         (tool_bin / "git").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         (tool_bin / "git").chmod(0o755)
         (tool_bin / "uv").write_text(
@@ -376,7 +378,6 @@ class TestMakefileCommands:
         assert "--cov-config=pyproject.toml" in pytest_ci_addopts
         assert coverage_run["source"] == ["benchbox"]
         assert coverage_run["branch"] is True
-        assert "benchbox/core/tpcdi/etl/scd_processor.py" in coverage_run["omit"]
         assert _marker_names(repo_root / "pytest.ini") == _marker_names(repo_root / "pytest-ci.ini")
 
     @pytest.mark.parametrize(

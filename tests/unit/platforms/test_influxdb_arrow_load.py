@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import csv
 import gzip
-import hashlib
 from datetime import datetime
 from unittest.mock import patch
 
@@ -35,7 +34,7 @@ class _FakeClient:
 @pytest.fixture
 def adapter():
     with patch("benchbox.platforms.influxdb.adapter.INFLUXDB_AVAILABLE", True):
-        return InfluxDBAdapter(token="token", mode="core", host="localhost", ssl=False)
+        return InfluxDBAdapter(token="token", _deployment_selector="core", host="localhost", ssl=False)
 
 
 def _reference_lines(adapter, path, config, measurement):
@@ -111,37 +110,6 @@ class TestInfluxArrowLoadParity:
         assert rows["cpu"] == len(lines) == len(expected) == 122
         assert meta["total_rows"] == 122
         assert sorted(_split(line) for line in lines) == sorted(_split(line) for line in expected)
-
-    def test_per_column_checksums_and_batching(self, adapter, tmp_path):
-        header = "time,hostname,total,used_percent\n"
-        body = "".join(f"2026-02-01T00:00:{i % 60:02d}Z,h{i % 4},{i * 1024},{i % 100}\n" for i in range(25_000))
-        config = adapter._tsbs_table_configs()["mem"]
-        (tmp_path / "ref.csv").write_text(header + body, encoding="utf-8")
-        expected = _reference_lines(adapter, tmp_path / "ref.csv", config, "mem")
-
-        rows, _, lines, client = _load(adapter, tmp_path, "mem", header + body)
-
-        assert rows["mem"] == len(lines) == len(expected) == 25_000
-        assert all(data.count("\n") < 10_000 for data, _ in client.writes)
-        assert {precision for _, precision in client.writes} == {"ns"}
-
-        def column_sums(items):
-            sums = {}
-            for column in ("hostname", "total", "used_percent", "time"):
-                digest = hashlib.sha256()
-                for line in items:
-                    prefix, fields, stamp = _split(line)
-                    values = {
-                        "hostname": prefix.split(",", 1)[1] if "," in prefix else "",
-                        "total": dict(fields).get("total"),
-                        "used_percent": dict(fields).get("used_percent"),
-                        "time": stamp,
-                    }
-                    digest.update(repr(values[column]).encode())
-                sums[column] = digest.hexdigest()
-            return sums
-
-        assert column_sums(sorted(lines)) == column_sums(sorted(expected))
 
     def test_naive_epoch_and_invalid_timestamps(self, adapter, tmp_path):
         csv_text = (

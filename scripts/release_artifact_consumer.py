@@ -34,6 +34,7 @@ PRODUCER_RECEIPT = "producer-receipt.json"
 MAX_PAYLOAD_BYTES = 256 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 60.0
 PRODUCER_WAIT_SECONDS = 60.0
+NEAREST_CANDIDATE_LIMIT = 40
 PRODUCER_POLL_SECONDS = 3.0
 Api = Callable[[str], dict[str, Any]]
 ListApi = Callable[[str], list[dict[str, Any]]]
@@ -206,6 +207,10 @@ def _run_identity(run: dict[str, Any], sha: str, repository_id: int, branch: Any
     _require(_positive(run.get("id")) and _positive(run.get("run_attempt")), "invalid producer run identity")
 
 
+class NoProducerRun(ValueError):
+    pass
+
+
 def select_producer(
     sha: str, api: Api = github_json, *, branch: str = PRODUCER_BRANCH
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -217,7 +222,8 @@ def select_producer(
         f"actions/workflows/trunk.yml/runs?head_sha={sha}&event={PRODUCER_EVENT}&branch={quote(branch, safe='')}",
         "workflow_runs",
     )
-    _require(bool(runs), f"no trunk producer on {branch}")
+    if not runs:
+        raise NoProducerRun(f"no trunk producer on {branch}")
     for run in runs:
         _run_identity(run, sha, repository.get("id"), branch)
         _timestamp(run.get("created_at"))
@@ -543,6 +549,7 @@ CREATION_REVIEW_WORKFLOW = re.compile(r"\.github/workflows/(review|oracle)-[^/]+
 CREATION_LANDING_PATHS = (
     "make/pr-landing.mk",
     "scripts/agent_write_preflight.sh",
+    "scripts/check_added_test_usefulness.py",
     "scripts/check_primary_clone_clean.sh",
     "scripts/check_primary_clone_stale.py",
     "scripts/make_timing.py",
@@ -564,9 +571,11 @@ CREATION_LANDING_PATHS = (
     "_project/scripts/preflight_targets.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/theseus_prefetch.py",
+    "tests/usefulness_policy.py",
 )
 CREATION_LANDING_TESTS = (
     "tests/integration/worktree/test_pr_process.py",
+    "tests/unit/scripts/test_check_added_test_usefulness.py",
     "tests/unit/scripts/test_ci_text_edit_verdict.py",
     "tests/unit/scripts/test_gh_transient.py",
     "tests/unit/scripts/test_local_review.py",
@@ -757,6 +766,71 @@ def _verify_creation(root: Path, creation: str, base: str, branch: str) -> None:
         _require(
             _state_at(root, creation, path) == _state_at(root, source, path),
             f"{branch} creation does not carry {path} as {PRODUCER_BRANCH} has it at {source}",
+        )
+    _verify_derived_paths_attested(root, creation, branch)
+
+
+def _load_yaml(text: str, label: str) -> Any:
+    import yaml
+
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"cannot parse {label} while checking the derived paths") from exc
+
+
+def _derived_path_entries(policy_text: str) -> list[dict[str, Any]]:
+    policy = _load_yaml(policy_text, "review.yml")
+    if not isinstance(policy, dict) or policy.get("evidence") is None:
+        return []
+    evidence = policy["evidence"]
+    _require(isinstance(evidence, dict), "review.yml evidence must be a mapping")
+    entries = evidence.get("derived_paths")
+    if entries is None:
+        return []
+    _require(isinstance(entries, list), "review.yml evidence.derived_paths must be a list")
+    _require(all(isinstance(entry, dict) for entry in entries), "each review.yml derived path must be a mapping")
+    return entries
+
+
+def _tooling_requires_always(workflow_text: str, job_names: set[str]) -> bool:
+    workflow = _load_yaml(workflow_text, "ci.yml")
+    jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
+    tooling = jobs.get("tooling") if isinstance(jobs, dict) else None
+    if not isinstance(tooling, dict):
+        return False
+    needs = tooling.get("needs")
+    needs = [needs] if isinstance(needs, str) else needs if isinstance(needs, list) else []
+    steps = tooling.get("steps")
+    runs = (
+        "\n".join(str(step.get("run", "")) for step in steps if isinstance(step, dict))
+        if isinstance(steps, list)
+        else ""
+    )
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict) or job.get("name") not in job_names:
+            continue
+        always = re.search(rf"--always {re.escape(str(job_id))}(?![\w.-])", runs) is not None
+        if job_id in needs and always:
+            return True
+    return False
+
+
+def _verify_derived_paths_attested(root: Path, creation: str, branch: str) -> None:
+    policy_path = ".github/review.yml"
+    if not _state_at(root, creation, policy_path):
+        return
+    entries = _derived_path_entries(_git_text(root, "show", f"{creation}:{policy_path}"))
+    if not entries:
+        return
+    ci_path = ".github/workflows/ci.yml"
+    workflow = _git_text(root, "show", f"{creation}:{ci_path}") if _state_at(root, creation, ci_path) else ""
+    for entry in entries:
+        attested_by = entry.get("attested_by")
+        _require(
+            bool(workflow) and isinstance(attested_by, str) and _tooling_requires_always(workflow, {attested_by}),
+            f"{branch} creation carries the derived path {entry.get('name')!r} attested by {attested_by!r}, "
+            f"but its {ci_path} has no job of that name that tooling needs and runs with --always",
         )
 
 
@@ -1045,6 +1119,78 @@ def resolve_line_tip(root: Path, branch: str, tip: str | None) -> str:
     return tip
 
 
+def _commit_distance(root: Path, commit: str, other: str) -> tuple[int, int] | None:
+    result = _run_git(
+        root,
+        "rev-list",
+        "--left-right",
+        "--count",
+        f"{commit}...{other}",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=60,
+    )
+    if result.returncode != 0:
+        return None
+    only_commit, only_other = (int(value) for value in result.stdout.split())
+    return only_commit, only_other
+
+
+def nearest_tested_commits(
+    root: Path, commit: str, api: Api, branch: str, limit: int = NEAREST_CANDIDATE_LIMIT
+) -> dict[str, str]:
+    payload = api(
+        f"actions/workflows/trunk.yml/runs?branch={quote(branch, safe='')}"
+        f"&event={PRODUCER_EVENT}&status=success&per_page=100&page=1"
+    )
+    runs = payload.get("workflow_runs")
+    _require(isinstance(runs, list), "malformed API page")
+    runs = [run for run in runs if isinstance(run, dict) and run.get("conclusion") == "success"]
+    runs.sort(
+        key=lambda run: (str(run.get("created_at")), run.get("id") if type(run.get("id")) is int else 0), reverse=True
+    )
+    candidates: list[str] = []
+    for run in runs:
+        sha = run.get("head_sha")
+        if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) and sha != commit and sha not in candidates:
+            candidates.append(sha)
+    descendants: list[tuple[int, str]] = []
+    ancestors: list[tuple[int, str]] = []
+    for sha in candidates[:limit]:
+        distance = _commit_distance(root, commit, sha)
+        if distance is None:
+            continue
+        only_commit, only_other = distance
+        if only_commit == 0 and only_other > 0:
+            descendants.append((only_other, sha))
+        elif only_other == 0 and only_commit > 0:
+            ancestors.append((only_commit, sha))
+    found: dict[str, str] = {}
+    for label, rows in (("descendant", descendants), ("ancestor", ancestors)):
+        for _, sha in sorted(rows):
+            try:
+                select_producer(sha, api, branch=branch)
+            except ValueError:
+                continue
+            found[label] = sha
+            break
+    return found
+
+
+def _replaced_commit_hint(root: Path, commit: str, api: Api, branch: str) -> str:
+    try:
+        found = nearest_tested_commits(root, commit, api, branch)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return f"the nearest tested commit could not be determined ({exc})"
+    if not found:
+        return f"no tested {branch} commit with a distribution artifact was found among the newest {NEAREST_CANDIDATE_LIMIT} successful trunk runs"
+    parts = [
+        f"nearest tested {label} on {branch}: {found[label]}" for label in ("descendant", "ancestor") if label in found
+    ]
+    return "; ".join(parts)
+
+
 def admit(
     root: Path, tag: str, output: Path, api: Api = github_json, pulls: ListApi = github_json_list
 ) -> dict[str, Any]:
@@ -1052,7 +1198,13 @@ def admit(
     branch = protected_line(root, tag, source["head_sha"])
     if branch != PRODUCER_BRANCH:
         verify_maintenance_line(root, tag, source["head_sha"], branch, pulls)
-    run, job, artifact = select_producer(source["head_sha"], api, branch=branch)
+    try:
+        run, job, artifact = select_producer(source["head_sha"], api, branch=branch)
+    except NoProducerRun as exc:
+        hint = _replaced_commit_hint(root, source["head_sha"], api, branch)
+        raise ValueError(
+            f"{exc} for {source['head_sha']} (its push may have been replaced while waiting); {hint}"
+        ) from exc
     _require(not output.exists(), "output already exists")
     output.parent.mkdir(parents=True, exist_ok=True)
     output = output.parent.resolve(strict=True) / output.name

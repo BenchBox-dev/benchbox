@@ -9,19 +9,25 @@ complete.
 Run from the primary clone, which remains read-only for agent changes:
 
 ```bash
-WORKTREE_PATH=../BenchBox.wt-fix-example
-make worktree-create BRANCH=fix/example WORKTREE_PATH="$WORKTREE_PATH"
+WORKTREE_PATH=$(make worktree-create BRANCH=fix/example | sed -n 's/^WORKTREE_PATH=//p')
 cd "$WORKTREE_PATH"
 make agent-write-preflight
 uv sync --group dev
 ```
+
+Worktrees live in one folder beside the primary clone, `../worktrees/`, named
+`<primary>.wt-<branch with / replaced by ->`; the example above creates
+`../worktrees/BenchBox.wt-fix-example`. One folder for every worktree lets a
+backup tool exclude them all with one rule. `WORKTREE_PATH=<path>` overrides the location;
+keep it under the same folder. `make batch-start`, `make batch-member-create`
+and the trunk revert tool use the same folder for their default paths.
 
 `BASE=<ref>` starts the branch at a ref other than the default
 `origin/develop`; a remote-tracking ref is fetched first, and an unresolvable
 ref fails before anything is created:
 
 ```bash
-make worktree-create BRANCH=feat/example WORKTREE_PATH=../BenchBox.wt-example BASE=<ref>
+make worktree-create BRANCH=feat/example BASE=<ref>
 ```
 
 Use it for a batch member, which starts at its leader's integration head, not

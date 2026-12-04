@@ -1,22 +1,24 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Mapping
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.loader import (
     ResultLoadError,
     UnsupportedSchemaError,
     load_result_file,
 )
+from benchbox.core.results.result_outcome import facts_for_result
 from benchbox.core.results.status import (
     result_failed_query_count,
     result_non_clean_reason,
     result_unvalidated_reason,
 )
-from benchbox.core.results.subscale_policy import is_nonstandard_scale, result_compliance_class, result_gateway_routed
-from benchbox.validation.bundle import CLI_REFUSED_COMPLIANCE_CLASSES
 
 
 class SubmitTerminalState(str, Enum):
@@ -29,17 +31,56 @@ class SubmitTerminalState(str, Enum):
     missing_manifest = "missing_manifest"
 
 
+def result_public_refusal(result: Any) -> str | None:
+    return corpus_rule.public_refusal_for_facts(facts_for_result(result))
+
+
+PUBLIC_REFUSAL_REASONS = {
+    corpus_rule.HELD_GATEWAY_ROUTED: "unofficial_nonstandard",
+    corpus_rule.HELD_NATIVE_QUERY_GENERATOR: "unofficial_nonstandard",
+    corpus_rule.CLASS_SUBSCALE: "unofficial_subscale",
+    corpus_rule.HELD_FAILED_VALIDATION: "validation_failed",
+    corpus_rule.HELD_NO_TIMED_PHASE: "no_timed_phase",
+    corpus_rule.CLASS_UNDETERMINED: "undetermined",
+}
+
+
+def result_public_refusal_reason(result: Any) -> str | None:
+    refusal = result_public_refusal(result)
+    return None if refusal is None else PUBLIC_REFUSAL_REASONS.get(refusal, refusal)
+
+
 def result_refused_at_submission(result: Any) -> bool:
-    if result_gateway_routed(result):
-        return True
-    if result_compliance_class(result) not in CLI_REFUSED_COMPLIANCE_CLASSES:
-        return False
-    return not is_nonstandard_scale(getattr(result, "benchmark_id", None), getattr(result, "scale_factor", None))
+    return result_public_refusal(result) is not None
+
+
+def result_unchecked_reference_reason(result: Any) -> str | None:
+    if not facts_for_result(result).public_validation_refused:
+        return None
+    reasons = Counter(
+        str(validation.get("warning") or "no reason recorded").split(". Actual rows returned", 1)[0]
+        for row in getattr(result, "query_results", None) or ()
+        if isinstance(row, Mapping)
+        and isinstance(validation := row.get("row_count_validation"), Mapping)
+        and validation.get("status") == "SKIPPED"
+    )
+    summary = "row counts were not checked against the reference for this benchmark and scale"
+    if not reasons:
+        return summary
+    reason, count = reasons.most_common(1)[0]
+    return f"{summary}; {count} of {sum(reasons.values())} skipped rows: {reason}"
 
 
 def classify_loaded_result(result: Any) -> SubmitTerminalState:
-    if result_refused_at_submission(result):
+    refusal = result_public_refusal(result)
+    if refusal in (
+        corpus_rule.HELD_GATEWAY_ROUTED,
+        corpus_rule.CLASS_SUBSCALE,
+        corpus_rule.HELD_NATIVE_QUERY_GENERATOR,
+    ):
         return SubmitTerminalState.unofficial
+    if refusal is not None and refusal != corpus_rule.HELD_FAILED_VALIDATION:
+        return SubmitTerminalState.schema_violation
 
     non_clean_reason = result_non_clean_reason(result)
     if non_clean_reason:
@@ -48,6 +89,8 @@ def classify_loaded_result(result: Any) -> SubmitTerminalState:
         if result_unvalidated_reason(result):
             return SubmitTerminalState.unvalidated
         return SubmitTerminalState.schema_violation
+    if refusal == corpus_rule.HELD_FAILED_VALIDATION:
+        return SubmitTerminalState.unvalidated
     return SubmitTerminalState.submittable
 
 

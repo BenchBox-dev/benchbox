@@ -8,6 +8,8 @@ from typing import Any, Optional
 
 from benchbox.utils.scale_factor import format_scale_factor
 
+QUALIFICATION_DATABASE_SUFFIX = "_qualification"
+
 
 def _tuning_config_to_dict(tuning_config: Optional[Any]) -> Optional[dict[str, Any]]:
     if not tuning_config:
@@ -169,7 +171,10 @@ def generate_database_name(
         if metadata_db_name:
             return _clean_name_component(metadata_db_name, max_length=64)
 
-    benchmark = _clean_name_component(benchmark_name)
+    base_name = benchmark_name.removesuffix(QUALIFICATION_DATABASE_SUFFIX)
+    benchmark = _clean_name_component(base_name)
+    if base_name != benchmark_name:
+        benchmark += QUALIFICATION_DATABASE_SUFFIX
     scale = format_scale_factor(scale_factor)
     tuning_mode = _get_tuning_mode(tuning_config)
     constraints = _get_constraints_suffix(tuning_config)

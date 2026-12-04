@@ -89,7 +89,7 @@ def test_qualification_numeric_ties_match_generated_q77_and_reject_wrong_amounts
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.core.tpcds.dataframe_queries import queries
     from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
-    from benchbox.core.tpcds.qualification.runner import compare_rows, convert_rows
+    from benchbox.core.tpcds.qualification.library import compare_rows, convert_rows
 
     sql, types, expected, benchmark, directory = q77_cell
     context = build_production_contexts(benchmark, directory, backends=(backend,), scale_factor=1.0)[backend]

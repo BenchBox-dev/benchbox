@@ -42,12 +42,27 @@ def load_manifest(manifest_path: Path) -> ManifestV1 | ManifestV2:
         return _parse_v2(data)
 
 
+_KNOWN_V1_TOP_LEVEL_KEYS = frozenset(
+    {
+        "benchmark",
+        "scale_factor",
+        "tables",
+        "compression",
+        "parallel",
+        "created_at",
+        "generator_version",
+    }
+)
+
+
 def _parse_v1(data: dict) -> ManifestV1:
     tables = {}
     for table_name, files in data.get("tables", {}).items():
         tables[table_name] = [
             FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"]) for f in files
         ]
+
+    extra_fields = {k: v for k, v in data.items() if k not in _KNOWN_V1_TOP_LEVEL_KEYS}
 
     return ManifestV1(
         benchmark=data["benchmark"],
@@ -57,7 +72,24 @@ def _parse_v1(data: dict) -> ManifestV1:
         parallel=data.get("parallel"),
         created_at=data.get("created_at"),
         generator_version=data.get("generator_version"),
+        extra_fields=extra_fields,
     )
+
+
+_KNOWN_V2_TOP_LEVEL_KEYS = frozenset(
+    {
+        "version",
+        "benchmark",
+        "scale_factor",
+        "tables",
+        "format_preference",
+        "compression",
+        "parallel",
+        "created_at",
+        "generator_version",
+        "plan_metadata",
+    }
+)
 
 
 def _parse_v2(data: dict) -> ManifestV2:
@@ -86,6 +118,8 @@ def _parse_v2(data: dict) -> ManifestV2:
     if "plan_metadata" in data:
         plan_metadata = PlanMetadata.from_dict(data["plan_metadata"])
 
+    extra_fields = {k: v for k, v in data.items() if k not in _KNOWN_V2_TOP_LEVEL_KEYS}
+
     return ManifestV2(
         version=data.get("version", 2),
         benchmark=data.get("benchmark"),
@@ -97,6 +131,7 @@ def _parse_v2(data: dict) -> ManifestV2:
         created_at=data.get("created_at"),
         generator_version=data.get("generator_version"),
         plan_metadata=plan_metadata,
+        extra_fields=extra_fields,
     )
 
 
@@ -117,6 +152,8 @@ def upgrade_v1_to_v2(v1: ManifestV1) -> ManifestV2:
 
         tables[table_name] = TableFormats(formats={format_name: converted_files})
 
+    extra_fields = {k: v for k, v in v1.extra_fields.items() if k not in _KNOWN_V2_TOP_LEVEL_KEYS}
+
     return ManifestV2(
         version=2,
         benchmark=v1.benchmark,
@@ -127,6 +164,7 @@ def upgrade_v1_to_v2(v1: ManifestV1) -> ManifestV2:
         parallel=v1.parallel,
         created_at=v1.created_at,
         generator_version=v1.generator_version,
+        extra_fields=extra_fields,
     )
 
 
@@ -174,6 +212,10 @@ def _manifest_v1_to_dict(manifest: ManifestV1) -> dict:
         result["created_at"] = manifest.created_at
     if manifest.generator_version is not None:
         result["generator_version"] = manifest.generator_version
+
+    for key, value in manifest.extra_fields.items():
+        if key not in result:
+            result[key] = value
 
     return result
 
@@ -225,5 +267,9 @@ def _manifest_v2_to_dict(manifest: ManifestV2) -> dict:
         metadata_dict = manifest.plan_metadata.to_dict()
         if metadata_dict:
             result["plan_metadata"] = metadata_dict
+
+    for key, value in manifest.extra_fields.items():
+        if key not in result:
+            result[key] = value
 
     return result

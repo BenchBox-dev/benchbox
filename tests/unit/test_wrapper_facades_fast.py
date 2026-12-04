@@ -266,7 +266,7 @@ def test_tpcds_wrapper_proxies_helper_methods_and_validates_inputs(tmp_path: Pat
     assert benchmark.generator is impl.data_generator
     assert benchmark.get_available_tables() == ["store_sales"]
     assert benchmark.get_available_queries() == [1, 2]
-    assert benchmark.generate_table_data("store_sales", output_dir=str(tmp_path)) == "store_sales.dat"
+    assert benchmark.generate_table_data("store_sales") == "store_sales.dat"
     assert benchmark.get_schema() == {"store_sales": {}}
     assert benchmark.get_create_tables_sql(dialect="duckdb") == "CREATE TABLE store_sales (id INT)"
     assert benchmark.generate_streams(num_streams=2, rng_seed=9, streams_output_dir=tmp_path) == [

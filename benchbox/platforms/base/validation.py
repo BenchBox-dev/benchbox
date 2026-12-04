@@ -325,12 +325,14 @@ class RowCountValidator(BaseValidator):
 
 
 REFRESHED_DATABASE_ISSUE = (
-    "Database was modified by TPC-H refresh functions (RF1/RF2) in an earlier run, "
+    "Database was modified by refresh functions or data maintenance in an earlier run, "
     "so its rows no longer match the generated data"
 )
 
 
-UNREADABLE_REFRESH_STATE_ISSUE = "Could not determine whether TPC-H refresh functions modified this database"
+UNREADABLE_REFRESH_STATE_ISSUE = (
+    "Could not determine whether refresh functions or data maintenance modified this database"
+)
 
 
 class DatabaseValidator:

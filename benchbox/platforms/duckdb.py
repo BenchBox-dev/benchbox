@@ -4,6 +4,7 @@ import importlib
 import logging
 import re
 import uuid
+import warnings
 from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -23,7 +24,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
-from benchbox.utils.printing import emit
+from benchbox.utils.printing import emit, quiet_console
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
@@ -40,8 +41,19 @@ _DUCKDB_MEMORY_SIZE_PATTERN = (
 )
 
 
-def _legacy_arrow_fetcher(result: Any) -> Any:
-    return getattr(result, "fetch_arrow_table", None)
+def _arrow_fetcher(result: Any, dbapi_arrow: bool) -> Any:
+    if not dbapi_arrow:
+        return getattr(result, "fetch_arrow_table", None)
+    method = getattr(result, "to_arrow_table", None)
+    if method is None:
+        return None
+
+    def fetch() -> Any:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Arrow output on a DB-API result", category=UserWarning)
+            return method()
+
+    return fetch
 
 
 def _as_bool(value: Any) -> bool:
@@ -1131,26 +1143,17 @@ class DuckDBAdapter(PlatformAdapter):
 
             start_time = mono_time()
             ledger.add_request()
-            if via_relation:
-                result = connection.sql(query)
-                if result is None:
-                    fetched = fetch_result(FETCH_MODE_ROWS, fetch_rows=list)
-                else:
-                    fetched = fetch_result(
-                        FETCH_MODE_ARROW, fetch_rows=result.fetchall, fetch_arrow=result.to_arrow_table
-                    )
-            else:
-                result = connection.execute(query)
-                fetched = fetch_result(
-                    self.fetch_mode,
-                    fetch_rows=result.fetchall,
-                    fetch_arrow=_legacy_arrow_fetcher(result),
-                )
+            result = connection.execute(query)
+            fetched = fetch_result(
+                self.fetch_mode,
+                fetch_rows=result.fetchall,
+                fetch_arrow=_arrow_fetcher(result, via_relation),
+            )
 
             execution_time = elapsed_seconds(start_time)
             actual_row_count = fetched.row_count
             if isinstance(fetched.rows, ArrowRows):
-                fetched.rows.convert_columns(_duckdb_arrow_converters(getattr(result, "description", None)))
+                fetched.rows.convert_columns(_duckdb_arrow_converters(result.description))
             logger.debug(f"Query {query_id} completed in {execution_time:.3f}s, returned {actual_row_count} rows")
 
             validation_result = None
@@ -1285,6 +1288,25 @@ class DuckDBAdapter(PlatformAdapter):
 
     def get_target_dialect(self) -> str:
         return "duckdb"
+
+    def materialize_schema_only_tables(self, benchmark, connection: Any) -> dict[str, int]:
+        if not callable(getattr(type(benchmark), "run_skipped_data_load", None)):
+            return {}
+        return benchmark.run_skipped_data_load(self, connection)
+
+    def _execute_tpcdi_power_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test
+
+        return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
+
+    def _execute_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        results = super()._execute_queries_by_type(benchmark, connection, run_config)
+        if not callable(getattr(type(benchmark), "complete_power_test", None)):
+            return results
+        timing = benchmark.complete_power_test(self, connection)
+        if timing is not None:
+            self._last_power_workload_timing = timing
+        return results
 
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         wanted = {table.lower() for table in tables}

@@ -4,7 +4,7 @@ from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.read_primitives.catalog import load_primitives_catalog
 from benchbox.core.read_primitives.variant_contracts import collect_variant_contract_issues, extract_projection_names
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 QUESTDB_VARIANTS = (
     "min_by_simple",

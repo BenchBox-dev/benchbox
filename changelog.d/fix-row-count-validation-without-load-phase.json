@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed benchbox run checking no row counts when it ran without a load phase, which includes the default --phases power: every row was recorded as SKIPPED with \"reference data differs\" and benchbox submit refused the result, although the data matched the reference. Such runs now check row counts against the shared reference and record their data-generation provenance whenever this run generated or validated its data and did not reuse an existing database. benchbox submit now names why a result's row counts were not checked instead of printing (None)."
+    }
+  ]
+}

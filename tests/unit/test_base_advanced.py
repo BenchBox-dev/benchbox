@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.base import BaseBenchmark
 from benchbox.core.connection import DatabaseConnection, DatabaseError
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 
 pytestmark = [
@@ -921,8 +922,8 @@ class TestMockBaseBenchmarkResultHelpers:
 
         assert result.platform == "duckdb"
         assert result.duration_seconds == 2.5
-        assert result.validation_status == "PASSED"
-        assert result.validation_details == {"ok": True}
+        assert result.validation_status == "NO_REFERENCE"
+        assert result.validation_details == {"ok": True, "reason": "no row-count reference at this scale factor"}
         assert result.execution_metadata == {
             "mode": "sql",
             "run_config": {
@@ -1023,8 +1024,11 @@ class TestMockBaseBenchmarkResultHelpers:
         assert result.errors == ["Manifest path is not available"]
         assert result.details == {"benchmark": "mockbase"}
 
-    def test_validate_loaded_data_delegates_to_database_validation_engine(self):
+    @pytest.mark.parametrize("backend", [None, "native"])
+    def test_validate_loaded_data_hands_the_bound_backend_to_database_validation(self, backend):
         benchmark = MockBaseBenchmark()
+        if backend is not None:
+            benchmark.datagen_binding = BoundDatagenBackend(backend, None)
         connection = object()
         expected = SimpleNamespace(is_valid=True, errors=[], warnings=[], details={})
 
@@ -1035,7 +1039,7 @@ class TestMockBaseBenchmarkResultHelpers:
             result = benchmark.validate_loaded_data(connection, benchmark_name="tpch")
 
         assert result is expected
-        mock_validate.assert_called_once_with(connection, "tpch", benchmark.scale_factor)
+        mock_validate.assert_called_once_with(connection, "tpch", benchmark.scale_factor, datagen_backend=backend)
 
     def test_create_result_builder_populates_platform_and_run_config(self):
         benchmark = MockBaseBenchmark()

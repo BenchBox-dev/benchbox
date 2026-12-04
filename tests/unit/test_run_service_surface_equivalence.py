@@ -87,14 +87,16 @@ def test_synchronous_mcp_surface_delegates_to_execute_run(tmp_path):
     ):
         profiler_cls.return_value.get_system_profile.return_value = None
         response = benchmark_tools._run_benchmark_impl(
-            "duckdb",
-            "tpch",
-            0.01,
-            None,
-            "load,power",
-            "sql",
-            results_dir=tmp_path,
-            anonymize=False,
+            benchmark_tools.MCPRunRequest(
+                platform="duckdb",
+                benchmark="tpch",
+                scale_factor=0.01,
+                queries=None,
+                phases="load,power",
+                mode="sql",
+                results_dir=tmp_path,
+                anonymize=False,
+            )
         )
 
     assert response["mcp_metadata"]["status"] == "completed"
@@ -152,19 +154,23 @@ def test_mcp_database_config_claims_baseline_only_when_no_tuning_is_applied(
     ):
         profiler_cls.return_value.get_system_profile.return_value = None
         benchmark_tools._execute_mcp_run_via_core(
-            platform="databricks",
-            benchmark="tpch",
-            benchmark_class=Mock(return_value=benchmark_instance),
-            scale_factor=0.01,
-            queries=None,
-            phases=["load", "power"],
-            resolved_mode="sql",
-            capture_plans=False,
-            normalized_platform_options=platform_options,
-            results_dir=tmp_path,
-            execution_id="mcp_test",
-            start_time=0.0,
-            anonymize=False,
+            benchmark_tools.MCPRunRequest(
+                platform="databricks",
+                benchmark="tpch",
+                scale_factor=0.01,
+                queries=None,
+                capture_plans=False,
+                results_dir=tmp_path,
+                anonymize=False,
+            ),
+            benchmark_tools.MCPResolvedRun(
+                benchmark_class=Mock(return_value=benchmark_instance),
+                phases=["load", "power"],
+                resolved_mode="sql",
+                platform_options=platform_options,
+                execution_id="mcp_test",
+                start_time=0.0,
+            ),
         )
 
     assert execute_run.call_args.kwargs["database_config"].tuning_source == expected_source

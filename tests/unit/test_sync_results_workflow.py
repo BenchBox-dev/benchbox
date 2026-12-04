@@ -18,6 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "sync-results-data-to-published.yml"
 BUNDLES_DIR = "results-data/bundles"
+RETIRED_MIRRORED_PATHS = frozenset({"scripts/unpublished_rule_rankings.txt"})
 
 
 def _run(cmd: list[str], *, cwd: Path) -> str:
@@ -260,6 +261,26 @@ def test_build_mirror_carries_shared_schema_policy() -> None:
     assert "'benchbox/core/results/schema_policy.py'" in build
 
 
+def test_corpus_rule_module_data_file_and_score_function_travel_in_every_mirror_list() -> None:
+    pair = {
+        "benchbox/core/results/corpus_rule.py",
+        "benchbox/core/results/corpus_rule_data.json",
+        "benchbox/core/results/corpus_score.py",
+    }
+    triggers, compare_paths, copy_paths = _mirrored_runtime_paths()
+
+    for paths in (triggers, compare_paths, copy_paths, _git_add_targets()):
+        assert pair <= set(paths)
+
+
+def test_comparison_identity_module_and_table_travel_in_every_mirror_list() -> None:
+    pair = {"benchbox/core/results/comparison_identity.py", "benchbox/core/results/comparison_identity.json"}
+    triggers, compare_paths, copy_paths = _mirrored_runtime_paths()
+
+    for paths in (triggers, compare_paths, copy_paths, _git_add_targets()):
+        assert pair <= set(paths)
+
+
 def _mirrored_runtime_paths() -> tuple[list[str], list[str], list[str]]:
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
@@ -278,6 +299,15 @@ def _mirrored_runtime_paths() -> tuple[list[str], list[str], list[str]]:
 def test_parity_runtime_triggers_is_compared_and_is_copied() -> None:
     for paths in _mirrored_runtime_paths():
         assert "scripts/publication/validator_parity.py" in paths
+
+
+def test_standard_scale_projection_triggers_is_compared_and_is_copied_and_staged() -> None:
+    for paths in _mirrored_runtime_paths():
+        assert "benchbox/core/results/corpus_rule_data.json" in paths
+    stage = next(
+        line for line in _build_step_run().splitlines() if line.strip().startswith("git add results-data scripts")
+    )
+    assert "benchbox/core/results/corpus_rule_data.json" in stage
 
 
 def test_runtime_drift_copies_exact_source_and_preserves_published_only_archive(tmp_path: Path) -> None:
@@ -324,10 +354,12 @@ def _drift_check_pathspecs() -> list[str]:
 def test_drift_check_pathspec_matches_sync_list_except_derived_inventory() -> None:
     _, compare_paths, copy_paths = _mirrored_runtime_paths()
     drift_paths = _drift_check_pathspecs()
+    live_compare = set(compare_paths) - RETIRED_MIRRORED_PATHS
+    live_copy = [path for path in copy_paths if path not in RETIRED_MIRRORED_PATHS]
 
     assert sorted(drift_paths) == sorted(set(drift_paths))
-    assert sorted(drift_paths) == sorted(set(compare_paths) - {"results-data/corpus-inventory.json"})
-    assert sorted(drift_paths) == sorted([BUNDLES_DIR, *copy_paths])
+    assert sorted(drift_paths) == sorted(live_compare - {"results-data/corpus-inventory.json"})
+    assert sorted(drift_paths) == sorted([BUNDLES_DIR, *live_copy])
     assert not [path for path in drift_paths if "*" in path]
 
 
@@ -360,14 +392,14 @@ def test_validator_fails_closed_when_the_identity_module_is_not_mirrored(
         "platform": {"name": "DuckDB"},
         "run": {"timestamp": "2026-08-01T12:00:00"},
         "export": {"anonymized": True},
+        "phases": {"power_test": {"status": "COMPLETED"}},
         "summary": {
-            "queries": {"total": 2, "passed": 2, "failed": 0},
+            "queries": {"total": 22, "passed": 22, "failed": 0},
             "validation": "passed",
-            "tpc_metrics": {"power_at_size": 1.0},
         },
         "queries": [
-            {"id": "Q1", "ms": 10.0, "run_type": "measurement", "status": "SUCCESS"},
-            {"id": "Q2", "ms": 12.0, "run_type": "measurement", "status": "SUCCESS"},
+            {"id": str(number), "ms": 10.0 + number, "iter": 1, "run_type": "measurement", "status": "SUCCESS"}
+            for number in range(1, 23)
         ],
     }
     (tmp_path / "rankable.json").write_text(json.dumps(bundle), encoding="utf-8")
@@ -477,15 +509,24 @@ def test_mirror_file_lists_cover_every_module_the_validators_load_by_path() -> N
     assert sorted(path for path in required if not _covered_by_git_add(path, add_targets)) == []
 
 
+def test_a_retired_mirrored_file_is_gone_from_the_source_and_still_listed_so_the_mirror_deletes_it() -> None:
+    _, compare_paths, copy_paths = _mirrored_runtime_paths()
+
+    for path in RETIRED_MIRRORED_PATHS:
+        assert not (REPO_ROOT / path).exists(), path
+        assert path in compare_paths
+        assert path in copy_paths
+
+
 def test_mirror_file_lists_name_only_repo_files_without_wildcards() -> None:
     triggers, compare_paths, copy_paths = _mirrored_runtime_paths()
 
     for path in copy_paths:
         assert "*" not in path
-        assert (REPO_ROOT / path).is_file(), path
+        assert (REPO_ROOT / path).is_file() or path in RETIRED_MIRRORED_PATHS, path
     for path in compare_paths:
         assert "*" not in path
-        assert (REPO_ROOT / path).exists(), path
+        assert (REPO_ROOT / path).exists() or path in RETIRED_MIRRORED_PATHS, path
     assert not [path for path in _git_add_targets() if "*" in path]
 
 

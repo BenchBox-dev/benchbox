@@ -10,7 +10,7 @@ from benchbox.core.equivalence.cross_surface import build_production_contexts
 from benchbox.core.equivalence.dataframe_surface import fetch_reference_rows, materialize_rows
 from benchbox.core.tpcds.dataframe_queries import queries
 from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
-from benchbox.core.tpcds.qualification.runner import qualification_parameters
+from benchbox.core.tpcds.qualification.library import qualification_parameters
 from benchbox.core.tpcds.schema.registry import TABLES
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
 from benchbox.tpcds import TPCDS
