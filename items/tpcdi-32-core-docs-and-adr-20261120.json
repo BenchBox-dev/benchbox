@@ -228,6 +228,16 @@
       "op": "prepare",
       "op_id": "56bb119a17524228a45b411a06e09ea7",
       "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T01:43:32Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+      "op": "recover",
+      "op_id": "3b3a6a09f6f64a7693ed5d463a3d7609",
+      "reason": "The leader session restarted; its tracker worker identity changed, so the same leader resumes under the new identity.",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
 }

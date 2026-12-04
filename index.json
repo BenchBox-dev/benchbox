@@ -19598,9 +19598,9 @@
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-32-core-docs-and-adr-20261120"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
-      "owner_epoch": 1,
-      "owner_generation": "afc05ecdeb235107aa2dbb3fa4bc2e46",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "owner_epoch": 2,
+      "owner_generation": "f15764988a01d0e65eaecaa5e271939a",
       "project_id": "tpcdi-correction-plan-20261120",
       "recoveries": [
         {
@@ -19612,6 +19612,16 @@
           "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c82d4657b7a4cbcbfb0e73",
           "reason": "The previous leader session was stopped by the owner part-way through and is not running (no live omp session for it); a new leader session resumes the batch.",
           "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+        },
+        {
+          "at": "2026-12-04T01:43:32Z",
+          "client": "omp-coding-agent",
+          "epoch": 2,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+          "op_id": "3b3a6a09f6f64a7693ed5d463a3d7609",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:50be52f1eff3cf07f739a153",
+          "reason": "The leader session restarted; its tracker worker identity changed, so the same leader resumes under the new identity.",
+          "session_id": "24ab7c22d5b84344af065b1da663b690"
         }
       ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
