@@ -3,7 +3,7 @@
     "Before each consumer adopts, inspect current review records on all open PRs, including ones whose lock change was later reverted. Record the repo, revisions and result.",
     "If an unresolved upstream finding is found, delay adoption in that repo until the same PR resolves it under the existing reviewer. No need to migrate records or add an adjudication mechanism. Record the actual cutover outcome."
   ],
-  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.\n\nDependency: theseus-promotion-pr-review-scope-decision-20261202 removes the source of new staged-path findings. That is not proof that an already-open finding in a legacy review can be resolved. Before closing, exercise a pre-change record with an open upstream finding through the new path and show a valid resolution without opening a new PR. Do not retain upstream staging just to create new findings.\n\nOwner chose to drain on rollout rather than add a permanent adjudication path. Preliminary inventory: no current lock diff in 30 open BenchBox or 4 open Theseus PRs; this is not the final records check.",
+  "context": "Possibly addressed by threadless-dispute work in theseus-v025-review-convergence-20261107; check before implementing.\n\nDependency: theseus-promotion-pr-review-scope-decision-20261202 removes the source of new staged-path findings. That is not proof that an already-open finding in a legacy review can be resolved. Before closing, exercise a pre-change record with an open upstream finding through the new path and show a valid resolution without opening a new PR. Do not retain upstream staging just to create new findings.\n\nOwner chose to drain on rollout rather than add a permanent adjudication path. Preliminary inventory: no current lock diff in 30 open BenchBox or 4 open Theseus PRs; this is not the final records check.\n\n2026-12-04: Theseus #134 merged (squash 256a6a9) at reviewed head 12280c8: hosted SHIP from theseus-review[bot] (D1-D3 fixed, D4 withdrawn after dispute citing ruleset main-review-gate 26804532), independent SHIP on the same head, CI green, CLEAN. It removes the consumer's model review of Theseus source on lock changes, keeps the mechanical lock checks, adds gate evidence for the locked commit (merged PR into the default branch whose head has an App review-gate success; policy key promotion.gate_login), holds every round while a legacy .review-promotion finding is unsettled (only an owner WITHDRAW settles it), and adds WHOLE_SCOPE_RULE. Follow-up docs #135 merged (squash 1ea74a1): ruleset coverage applies to base locks 0.2.6 or later; source is fetched only to verify. Rollout check run 2026-12-04: 27 open BenchBox PRs and 4 open Theseus PRs, 54 decoded review records, 0 open findings on .review-promotion/. Not yet released or adopted; BenchBox must add promotion.gate_login before its next lock update.",
   "description": "Prevent a consumer from adopting ordinary lock review while an open PR still has an unresolved legacy finding on staged upstream source. Resolve affected findings on the same PR with the currently pinned reviewer before switching; do not silently drop IDs or add a permanent owner override.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4047",
@@ -35,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "716707895d2d4df4a69d7d746016adee",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T15:24:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "adbe62211b23bc044d508463afbe4bf7",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
