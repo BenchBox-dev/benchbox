@@ -2,6 +2,7 @@
   "acceptance": [
     "Every TPC-DI platform that passed the full audit has a published result and an enabled seed cell; no other does."
   ],
+  "context": "Separate authorization boundary; evidence checks never grant release or first-publication approval. Bind review and any authorized result to exact final artifact hash and site rendering; do not publish or restore seeds in the correction batches.",
   "description": "## Problem\nThe platform items no longer publish or re-enable seed cells (2026-12-01: the first DuckDB publication is not approved). Owner, 2026-11-21: \"After I approve the first DuckDB publication, later platforms publish and regain seed cells once they pass, without asking.\" Nothing owns that work now.\n\n## Change\nAfter tpcdi-first-publication-20261121 is done: for every SQL or DataFrame platform whose TPC-DI result passed the full audit (tpcdi-19..27, tpcdi-31, tpcdi-dataframe-pandas), run its bundle through the standard publication path and re-enable its TPC-DI seed-workflow cell, following that path's existing rules.\n\n## Decision gates\nNone beyond the first-publication approval; each publication uses the repository's normal publication review. Subscale (0.01/0.1/1) results follow the same rules as TPC-H/TPC-DS subscale results.\n\n## Verification rubric\nPass: each passing platform's bundle is published through the normal path and validates; its seed cell is enabled; a platform that did not pass stays disabled.\n\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere (validation, admission, ranking); never ask about it.\n- Primary clone is read-only: work in a worktree from `make worktree-create`, pass absolute worktree paths to every file tool, edit files only with the edit tool (no sed, Python or shell appends to source).\n- No comments or docstrings in first-party code (`make comment-policy-check`). Commit messages, PR text and code carry no item ids, batch names or process words. Identity Joe Harris <joeharris76@gmail.com>; no attribution trailers.\n- Never stand-in reviews, close/reopen a PR, force-push, `--no-verify`, author rewrites, lifting `no-auto-merge`, own CI loops (`make pr-arm WAIT=120`), or `make pr-rerun` for a failed test.\n- Heavy work only via `make heavy-run HEAVY_ADMIT_WAIT=<1..60>` after `make heavy-status`; at most one queued heavy run per session; never wrap `make pr-preflight` in heavy-run. No live cloud runs. Delete under ~/Developer/benchmark_runs only the datagen/ and databases/ this work created.\n- Never commit DIGen output or anything derived from it; never edit the appendix SQL or DIGen staging files. Publication only after tpcdi-first-publication-20261121 is done; nothing is released.\n- Subagents: at most 2 member subagents at once; each brief carries absolute paths, frozen scope, no tracker or publish rights, and the exact check to pass.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "op": "create",
       "op_id": "3ab09ba89bbe47c29b2a9b7c3261dd16",
       "session_id": "eae2530e1a5e4abea63fb1b210a4364d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T12:53:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "daacaa52db7049ffaecaef8d7a544bf2",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
 }
