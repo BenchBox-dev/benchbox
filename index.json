@@ -46365,6 +46365,13 @@
       "status": "open",
       "title": "Tell make pr-open users how to obtain the pinned omp build when the installed one differs"
     },
+    "pr-open-refuse-shared-head-with-open-pr-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make pr-open refuse a sponsored PR whose head SHA is already the head of another open PR"
+    },
     "pr-open-rest-path-20261018": {
       "claim": null,
       "needs": [],
