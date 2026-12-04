@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -300,6 +301,126 @@ def test_outcome_classes_follow_the_resource_policy(kwargs: dict[str, Any], expe
     arguments.update(kwargs)
 
     assert runner.classify_outcome(POLARS, **arguments) == expected
+
+
+def test_cell_memory_limit_leaves_headroom_below_the_heavy_work_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BENCHBOX_HEAVY_MEMORY_BUDGET_GIB", "12")
+
+    assert run_version_matrix.cell_memory_limit_bytes() == 11 * run_version_matrix.GIB
+
+
+def test_a_configuration_over_the_memory_limit_is_stopped_and_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(run_version_matrix, "tree_footprint_bytes", lambda pid: 3 * run_version_matrix.GIB)
+    monkeypatch.setattr(run_version_matrix, "pressure_level", lambda: 1)
+    monkeypatch.setattr(run_version_matrix, "swap_out_bytes", lambda: 0)
+    process = subprocess.Popen(["sleep", "30"], start_new_session=True, text=True)
+
+    observed = run_version_matrix.monitor(POLARS, process, tmp_path, 0, 1, memory_limit_bytes=run_version_matrix.GIB)
+
+    assert process.returncode is not None
+    assert observed["memory_limit_abort"] is True
+    assert observed["peak_footprint_bytes"] == 3 * run_version_matrix.GIB
+
+
+def _resumable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[PolarsMatrixSpec, Path, list[str]]:
+    qualification = _qualification(tmp_path)
+    spec = _small_spec(hashlib.sha256(qualification.read_bytes()).hexdigest())
+    ran: list[str] = []
+
+    def fake_run_cell(spec: PolarsMatrixSpec, cell: Any, *, round_index: int, **_: Any) -> dict[str, Any]:
+        ran.append(f"{round_index}:{cell.cell_id}")
+        return {"round": round_index, "benchmark": cell.benchmark, "version": cell.version, "setup": cell.setup}
+
+    monkeypatch.setattr(run_version_matrix, "_git", lambda repo_root, *arguments: "")
+    monkeypatch.setattr(run_version_matrix, "_run_logged", lambda *args, **kwargs: (0, "", 0.0))
+    monkeypatch.setattr(run_version_matrix, "prepare_cell_environment", lambda *args, **kwargs: {})
+    monkeypatch.setattr(run_version_matrix, "current_pins", lambda *args: dict(PINS))
+    monkeypatch.setattr(run_version_matrix, "host_description", dict)
+    monkeypatch.setattr(run_version_matrix, "run_cell", fake_run_cell)
+    return spec, qualification, ran
+
+
+def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+    order = [cell.cell_id for cell in round_order(spec, 7, 1)]
+    done = [{"round": 1, **dict(zip(("benchmark", "version", "setup"), cell_id.split("/")))} for cell_id in order[:2]]
+    output_dir.mkdir()
+    (output_dir / run_version_matrix.MANIFEST_NAME).write_text(
+        json.dumps(
+            {
+                "spec": spec.snapshot(),
+                "shuffle_seed": 7,
+                "first_round": 1,
+                "rounds": 1,
+                "pins": PINS,
+                "round_order": {},
+                "records": done,
+                "complete": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    manifest = run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=output_dir,
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=1,
+        qualification=qualification,
+        resume=True,
+    )
+
+    assert ran == [f"1:{cell_id}" for cell_id in order[2:]]
+    assert [f"{r['benchmark']}/{r['version']}/{r['setup']}" for r in manifest["records"]] == order
+    assert manifest["complete"] is True
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"shuffle_seed": 8}, "shuffle_seed"),
+        ({"complete": True}, "already complete"),
+        ({"pins": {**PINS, "benchbox_commit": "other"}}, "benchbox_commit"),
+    ],
+)
+def test_resume_refuses_a_matrix_recorded_with_other_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    recorded = {
+        "spec": spec.snapshot(),
+        "shuffle_seed": 7,
+        "first_round": 1,
+        "rounds": 1,
+        "pins": PINS,
+        "round_order": {},
+        "records": [],
+        "complete": False,
+        **change,
+    }
+    (output_dir / run_version_matrix.MANIFEST_NAME).write_text(json.dumps(recorded), encoding="utf-8")
+
+    with pytest.raises((ValueError, RuntimeError), match=message):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            resume=True,
+        )
+    assert ran == []
 
 
 def test_result_extraction_keeps_the_final_measured_iteration_and_requires_every_iteration() -> None:
