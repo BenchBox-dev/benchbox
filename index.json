@@ -52815,17 +52815,12 @@
       "title": "Give agents a way to cancel their own pr-preflight; a pattern kill on 2026-11-25 stopped other sessions' preflights"
     },
     "scripts-dedup-github-client-20261202": {
-      "claim": {
-        "expires_at": "2026-12-05T23:49:39Z",
-        "generation": "3e947925aed54dab9f926f527a0991b9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [
         "fast-tier-interim-ceiling-raise-20261204"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Deduplicate GitHub REST client and token resolver between green_unmerged_sweep and soundness_drain_report"
     },
     "secure-credential-handling": {
