@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A genuine bundle staged by stage_seed_corpus_bundle, exported for submission and rendered for the Explorer keeps a known audit role and the shipped substitution, and passes the evidence rule; unknown values at those paths stay anonymized.",
+    "The evidence rule refuses an unknown role, a role that contradicts the run mode, and an altered or extra substitution, through the bundle validator and publish admission.",
+    "make pr-preflight passes; merged."
+  ],
+  "description": "The anonymizer rewrites benchmark.tpcdi.audit.engine into an identifier and redacts audit.substitutions[].token because the key looks secret. The Explorer pipeline restores the role, but submission, seed staging and export paths do not. Until fixed, admission cannot check the audit role or the recorded substitution, which the owner-decided evidence rule should cover. benchbox/core/results/anonymization.py is outside the reopening batch scope.\n\n## Change\nPreserve exactly those two values at their exact paths and only for known values (role in the TPC-DI audit roles; token equal to the shipped FROM DUMMY TABLE pre-step). Remove the Explorer pipeline restoration it makes obsolete. Then add the role, mode-role and exact-substitution checks to the shared evidence rule.\n\n## Decision gates\nAny other value at those paths stays anonymized. No change to which fields are private elsewhere.\n\n## Guardrails\nSame as tpcdi-correction-plan-20261120: worktree only, heavy work via make heavy-run, no comments/docstrings, no publication.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T13:16:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ba4e221b1b424bc28119f03d040cc1c7",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    }
+  ]
+}
