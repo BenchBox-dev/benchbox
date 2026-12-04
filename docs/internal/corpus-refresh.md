@@ -9,8 +9,9 @@ is the publication calendar.
 Monthly, on the 1st at 07:00 UTC, via `.github/workflows/seed-corpus.yml`
 (`schedule` plus the existing `workflow_dispatch`). Each run opens a PR
 against `develop`. Merging that PR triggers
-`sync-results-data-to-published.yml`, which opens a draft mirror onto
-`published-results` for a maintainer to accept.
+`sync-results-data-to-published.yml`, which opens a mirror PR onto
+`published-results` and merges it once `corpus-mirror/validate-bundles`
+passes and the proposal is fresh.
 
 Do not add a second nightly UAT gate for this. Generation already lives in
 `seed-corpus.yml`; the schedule is what was missing.
@@ -48,9 +49,9 @@ gh workflow run seed-corpus.yml
 
 To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the benchmark name.
 
-After the develop PR merges, confirm the mirror draft against
-`published-results` and merge it. `corpus-drift-check.yml` remains the
-loud canary if a push-triggered mirror is dropped.
+After the develop PR merges, confirm that the mirror workflow merged its PR
+onto `published-results`. `corpus-drift-check.yml` remains the loud canary if
+a push-triggered mirror is dropped.
 
 The mirror workflow captures the accepted `published-results` commit before it
 builds its union overlay and compares that ref again before pushing the draft
