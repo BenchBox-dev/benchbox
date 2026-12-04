@@ -56016,10 +56016,15 @@
       "title": "SQLGlot v30.24.0 release makes the freshness gate fail ci-paths for every PR"
     },
     "sqlglot-freshness-grace-period-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T23:24:11Z",
+        "generation": "3155701cc0eb4054b16c4ed6a2c6cda4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Give the SQLGlot upstream freshness gate a 72-hour grace period from the oldest newer tag's commit date"
     },
     "sqlglot-freshness-waiver-v30-25-0": {
