@@ -29257,10 +29257,15 @@
       "title": "Mark required-complexity functions as approved ignores in pyproject.toml"
     },
     "complexity-matrix-stale-line-numbers-20261112": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T01:08:50Z",
+        "generation": "9a95f6f60bea443b817a00257817764f",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:7fd1af84332774665fb50522"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "`quality/complexity/classification-matrix.yaml` cites line numbers beyond the end of `unified_frame.py`"
     },
     "complexity-mcp-analytics-w14": {
