@@ -66,15 +66,17 @@ def _mcp_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) 
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "mcp_runs"))
     results_dir = tmp_path / "mcp_results"
     response = benchmark_tools._run_benchmark_impl(
-        platform,
-        "tpch",
-        0.01,
-        QUERY,
-        "load,power",
-        "sql" if platform == "duckdb" else None,
-        seed=SEED,
-        results_dir=results_dir,
-        anonymize=False,
+        benchmark_tools.MCPRunRequest(
+            platform=platform,
+            benchmark="tpch",
+            scale_factor=0.01,
+            queries=QUERY,
+            phases="load,power",
+            mode="sql" if platform == "duckdb" else None,
+            seed=SEED,
+            results_dir=results_dir,
+            anonymize=False,
+        )
     )
     assert response.get("mcp_metadata", {}).get("status") == "completed", response
     return _only_bundle(results_dir)

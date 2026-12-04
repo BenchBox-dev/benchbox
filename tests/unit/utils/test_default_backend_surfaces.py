@@ -86,19 +86,21 @@ def test_mcp_run_uses_the_cli_default_and_drops_configured_compression(
     monkeypatch.setattr(run_service, "execute_run", fake_execute_run)
     with pytest.raises(_Stop):
         mcp_benchmark._execute_mcp_run_via_core(
-            platform="duckdb",
-            benchmark=name,
-            benchmark_class=benchmark_class,
-            scale_factor=scale,
-            queries=None,
-            phases=["generate"],
-            resolved_mode="data_only",
-            capture_plans=False,
-            normalized_platform_options={},
-            results_dir=tmp_path / "results",
-            execution_id="test",
-            start_time=0.0,
-            anonymize=False,
+            mcp_benchmark.MCPRunRequest(
+                platform="duckdb",
+                benchmark=name,
+                scale_factor=scale,
+                results_dir=tmp_path / "results",
+                anonymize=False,
+            ),
+            mcp_benchmark.MCPResolvedRun(
+                benchmark_class=benchmark_class,
+                phases=["generate"],
+                resolved_mode="data_only",
+                platform_options={},
+                execution_id="test",
+                start_time=0.0,
+            ),
         )
     instance = captured["benchmark_instance"]
     cli = resolve_datagen_backend(name, requested=None, scale_factor=scale)

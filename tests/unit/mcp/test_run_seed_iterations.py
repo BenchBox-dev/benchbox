@@ -107,8 +107,8 @@ class TestRunBenchmarkSeedAndIterations:
             call_tool(server, "run_benchmark", platform="duckdb", benchmark="tpch", scale_factor=0.01)
 
         with_values, without_values = run_impl.call_args_list
-        assert (with_values.kwargs["seed"], with_values.kwargs["iterations"]) == (11, 2)
-        assert (without_values.kwargs["seed"], without_values.kwargs["iterations"]) == (None, None)
+        assert (with_values.args[0].seed, with_values.args[0].iterations) == (11, 2)
+        assert (without_values.args[0].seed, without_values.args[0].iterations) == (None, None)
 
 
 def _run_core(tmp_path: Path, *, seed, iterations, phases=("load", "power"), benchmark_class=None, payload=None):
@@ -128,21 +128,25 @@ def _run_core(tmp_path: Path, *, seed, iterations, phases=("load", "power"), ben
     ):
         profiler_cls.return_value.get_system_profile.return_value = None
         response = benchmark_tools._execute_mcp_run_via_core(
-            platform="duckdb",
-            benchmark="tpch",
-            benchmark_class=benchmark_class,
-            scale_factor=0.01,
-            queries=None,
-            phases=list(phases),
-            resolved_mode="sql",
-            capture_plans=False,
-            seed=seed,
-            iterations=iterations,
-            normalized_platform_options={},
-            results_dir=tmp_path / "results",
-            execution_id="exec-1",
-            start_time=100.0,
-            anonymize=False,
+            benchmark_tools.MCPRunRequest(
+                platform="duckdb",
+                benchmark="tpch",
+                scale_factor=0.01,
+                queries=None,
+                capture_plans=False,
+                seed=seed,
+                iterations=iterations,
+                results_dir=tmp_path / "results",
+                anonymize=False,
+            ),
+            benchmark_tools.MCPResolvedRun(
+                benchmark_class=benchmark_class,
+                phases=list(phases),
+                resolved_mode="sql",
+                platform_options={},
+                execution_id="exec-1",
+                start_time=100.0,
+            ),
         )
     return response, execute.call_args.kwargs, benchmark_class
 
