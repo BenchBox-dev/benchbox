@@ -32074,7 +32074,8 @@
     "datagen-lib-nyctaxi-flightdata-synthetic": {
       "claim": null,
       "needs": [
-        "datagen-lib-review-gate-and-publishing-setup"
+        "datagen-lib-review-gate-and-publishing-setup",
+        "datagen-lib-release-030"
       ],
       "priority": "medium",
       "status": "open",
