@@ -23469,7 +23469,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Post owner-approved replies on the eleven alberttwong issues and close the ones already resolved"
     },
     "align-benchbox-with-textcharts-de-benchboxing": {
