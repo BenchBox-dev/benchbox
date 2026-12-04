@@ -30062,6 +30062,15 @@
       "status": "done",
       "title": "66 of 213 corpus bundles carry failed queries; preserve truthful partial evidence while improving clean depth"
     },
+    "corpus-always-empty-queries-triage-20261204": {
+      "claim": null,
+      "needs": [
+        "tpcdi-controls-empty-query-and-all-zero-validator-20261121"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Triage the 50 query ids that return no rows in every stored result"
+    },
     "corpus-bundles-have-no-eol-attribute-20260805": {
       "claim": null,
       "needs": [],
