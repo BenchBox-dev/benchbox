@@ -325,7 +325,7 @@ def test_the_probe_distributions_are_built_with_the_commands_the_trunk_producer_
 def test_the_dispatch_workflow_runs_on_pull_requests_with_statuses_write_and_never_a_publishing_scope():
     workflow = _workflow(PROBE_WORKFLOW)
     triggers = workflow["on" if "on" in workflow else True]
-    assert set(triggers) == {"pull_request"}
+    assert set(triggers) == {"pull_request", "pull_request_target"}
     job = workflow["jobs"]["probe"]
     assert job["name"] == "release-v2 probe dispatch"
     assert job["permissions"] == {
@@ -344,15 +344,18 @@ def test_the_dispatch_workflow_runs_on_pull_requests_with_statuses_write_and_nev
 
 
 def test_the_launcher_workflow_runs_for_every_pull_request_so_a_required_check_always_reports():
-    triggers = _workflow(PROBE_WORKFLOW)
-    assert "paths" not in str(triggers["on" if "on" in triggers else True])
+    workflow = _workflow(PROBE_WORKFLOW)
+    assert "paths" not in str(workflow["on" if "on" in workflow else True])
     assert "paths-ignore" not in PROBE_WORKFLOW.read_text(encoding="utf-8")
-    assert "if" not in triggers["jobs"]["probe"]
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    fork = "github.event.pull_request.head.repo.full_name != github.repository"
+    assert workflow["jobs"]["probe"]["if"] == f"${{{{ github.event_name == 'pull_request' && {same_repo} }}}}"
+    assert workflow["jobs"]["probe-fork"]["if"] == f"${{{{ github.event_name == 'pull_request_target' && {fork} }}}}"
 
 
 def test_the_dispatch_job_never_waits_for_the_probe_runs():
     workflow = _workflow(PROBE_WORKFLOW)
-    assert set(workflow["jobs"]) == {"probe"}
+    assert set(workflow["jobs"]) == {"probe", "probe-fork"}
     text = PROBE_WORKFLOW.read_text(encoding="utf-8")
     assert "--timeout-seconds" not in text
     assert "wait_for" not in text
@@ -361,13 +364,31 @@ def test_the_dispatch_job_never_waits_for_the_probe_runs():
     assert "deadline" not in source
 
 
-def test_a_fork_pull_request_is_refused_before_any_other_step_and_the_scripts_run_as_modules():
-    steps = _workflow(PROBE_WORKFLOW)["jobs"]["probe"]["steps"]
-    assert steps[0]["if"] == "${{ github.event.pull_request.head.repo.full_name != github.repository }}"
-    assert "exit 1" in steps[0]["run"]
+def test_the_events_of_one_pull_request_never_cancel_each_other():
+    group = _workflow(PROBE_WORKFLOW)["concurrency"]["group"]
+    assert "github.event_name" in group
+    assert "github.event.pull_request.number" in group
+
+
+def test_the_fork_job_checks_out_only_the_base_revision_and_never_dispatches():
+    job = _workflow(PROBE_WORKFLOW)["jobs"]["probe-fork"]
+    assert job["permissions"] == {"contents": "read", "statuses": "write", "pull-requests": "read"}
+    checkouts = [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert [step["with"] for step in checkouts] == [
+        {"ref": "${{ github.event.pull_request.base.sha }}", "persist-credentials": False}
+    ]
+    text = " ".join(str(step) for step in job["steps"])
+    assert "head.repo" not in text
+    assert "uv " not in text and "pip " not in text and "setup-python" not in text
+    launchers = [step for step in job["steps"] if "python3 -m scripts.release_probe_launch" in step.get("run", "")]
+    assert len(launchers) == 1
+    assert "--no-dispatch" in launchers[0]["run"]
+
+
+def test_the_scripts_run_as_modules():
     text = PROBE_WORKFLOW.read_text(encoding="utf-8")
     assert "python3 scripts/release_probe_launch.py" not in text
-    assert text.count("python3 -m scripts.release_probe_launch") == 2
+    assert text.count("python3 -m scripts.release_probe_launch") == 3
 
 
 def test_the_launch_script_runs_from_the_base_revision_while_the_graph_check_reads_the_head():

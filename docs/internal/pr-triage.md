@@ -208,10 +208,10 @@ See [Merge and trunk governance](merge-queue-governance.md).
 
 ## Fork PR sponsorship and GHCR image mirroring
 
-The `develop` ruleset requires `release-v2 probe`, and
-`.github/workflows/release-v2-probe.yml` refuses every fork pull request,
-because a fork `GITHUB_TOKEN` cannot write commit statuses or dispatch
-workflows. A fork pull request that bumps a pinned container image also cannot
+The `develop` ruleset requires `release-v2 probe`. On a fork pull request,
+`.github/workflows/release-v2-probe.yml` reports it from a base-only job: success
+when no release input changed, failure when one did. A fork pull request that bumps
+a pinned container image also cannot
 write to `ghcr.io/benchbox-dev/`. Never grant `packages: write`,
 `statuses: write`, or `pull_request_target` checkout-and-exec to a fork, and
 never use a review stand-in to get past missing tests or `release-v2 probe`.
