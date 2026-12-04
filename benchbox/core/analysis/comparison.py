@@ -200,13 +200,24 @@ class PlatformComparison:
 
         return common_queries
 
+    def _comparable_query_times(self, result: BenchmarkResults) -> dict[str, float]:
+        times = _extract_query_times(result)
+        if not self._workload_transitions:
+            return times
+        benchmark_id = result.benchmark_id or result.benchmark_name
+        return {
+            query_id: time_ms
+            for query_id, time_ms in times.items()
+            if match_query_transition(self._workload_transitions, benchmark_id, query_id) is None
+        }
+
     def _detect_outliers(self, warnings: list[str]) -> list[Any]:
         if self.config.outlier_method == "none":
             return []
 
         outliers_detected: list[Any] = []
         for result in self.results:
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             if not times:
                 continue
             outlier_indices = detect_outliers_iqr(
@@ -427,7 +438,7 @@ class PlatformComparison:
 
         for result in self.results:
             platform = result.platform
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             query_times = list(times.values()) if times else []
 
             geo_mean = calculate_geometric_mean(query_times) if query_times else 0.0
@@ -658,7 +669,7 @@ class PlatformComparison:
     def _insight_consistency(self) -> list[str]:
         insights: list[str] = []
         for result in self.results:
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             if not times:
                 continue
             cv = _calculate_cv(list(times.values()))

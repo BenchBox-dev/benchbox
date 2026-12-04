@@ -203,7 +203,106 @@ def test_platform_comparison_separates_q43_across_transition_without_invalidatin
 
     report = comparison.compare()
     assert list(report.query_comparisons) == ["1"]
+    assert report.metadata["workload_transitions"]
     assert "Q43" in report.metadata["workload_transitions"]
+    rankings_by_platform = {ranking.platform: ranking for ranking in report.rankings}
+    assert rankings_by_platform["DuckDB"].geometric_mean_time == pytest.approx(10.0)
+    assert rankings_by_platform["DuckDB"].total_time == pytest.approx(10.0)
+    assert rankings_by_platform["DataFusion"].geometric_mean_time == pytest.approx(12.0)
+    assert rankings_by_platform["DataFusion"].total_time == pytest.approx(12.0)
+    assert report.winner == "DuckDB"
+
+
+def test_result_database_separates_q43_revisions_in_rankings_and_trends(tmp_path: Path):
+    from datetime import datetime, timedelta, timezone
+
+    from benchbox.core.results.database import RankingConfig, ResultDatabase
+
+    db = ResultDatabase(tmp_path / "results.db")
+    now = datetime.now(timezone.utc)
+    older_ts = (now - timedelta(days=2)).isoformat()
+    newer_ts = (now - timedelta(days=1)).isoformat()
+
+    old_bundle = _clickbench_bundle(
+        query_revisions=None, q1_ms=10.0, q43_ms=50.0, platform="DuckDB", timestamp=older_ts
+    )
+    old_bundle["phases"] = {"power_test": {"status": "COMPLETED", "duration_ms": 60}}
+    old_duck = reconstruct_benchmark_results(old_bundle)
+    old_duck.execution_id = "cb-old-duck"
+    old_duck.timestamp = now - timedelta(days=2)
+    old_duck.validation_status = "PASSED"
+    old_duck.geometric_mean_execution_time = 0.02236
+
+    new_bundle = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        q1_ms=10.0,
+        q43_ms=2.0,
+        platform="DuckDB",
+        timestamp=newer_ts,
+    )
+    new_bundle["phases"] = {"power_test": {"status": "COMPLETED", "duration_ms": 12}}
+    new_duck = reconstruct_benchmark_results(new_bundle)
+    new_duck.execution_id = "cb-new-duck"
+    new_duck.timestamp = now - timedelta(days=1)
+    new_duck.validation_status = "PASSED"
+    new_duck.geometric_mean_execution_time = 0.00447
+
+    db.store_result(old_duck)
+    db.store_result(new_duck)
+
+    rankings = db.calculate_rankings("ClickBench", 1.0, RankingConfig(lookback_days=30), include_unofficial=True)
+    lanes = {ranking.lane: ranking for ranking in rankings}
+    assert len(lanes) == 2
+    assert any(lane.endswith("/q43-limit-10-offset-1000") for lane in lanes)
+    assert any("/q43-limit-10-offset-1000" not in lane for lane in lanes)
+    for ranking in rankings:
+        assert ranking.rank == 1
+        assert ranking.sample_count == 1
+
+    trends = db.get_performance_trends("DuckDB", "ClickBench", 1.0, periods=2, period_days=30)
+    assert len(trends) == 1
+    assert trends[0].sample_count == 1
+    assert trends[0].avg_geometric_mean_ms == pytest.approx(4.47)
+
+
+def test_explorer_corpus_columns_partition_clickbench_q43_revisions():
+    from _project.scripts.explorer_pipeline.corpus_outcome import corpus_columns
+    from benchbox.core.results import corpus_rule
+
+    outcome = corpus_rule.Outcome(
+        class_name="ranked",
+        public_admission=True,
+        maintainer_admission=True,
+        lanes=(corpus_rule.LANE_POWER_ONLY,),
+        score_source=corpus_rule.SCORE_POWER_FROM_TIMINGS,
+        labels=(),
+        held_reason=None,
+        missing_facts=(),
+    )
+    historical = _clickbench_bundle(query_revisions=None)
+    post_transition = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}
+    )
+
+    hist_cols = corpus_columns(
+        outcome,
+        historical,
+        variant_id="duckdb",
+        recorded_observed_engine=None,
+        validation_status="PASSED",
+        failed_query_count=0,
+    )
+    post_cols = corpus_columns(
+        outcome,
+        post_transition,
+        variant_id="duckdb",
+        recorded_observed_engine=None,
+        validation_status="PASSED",
+        failed_query_count=0,
+    )
+
+    assert hist_cols["power_sequence"] is None
+    assert post_cols["power_sequence"] == "q43-limit-10-offset-1000"
 
 
 def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):

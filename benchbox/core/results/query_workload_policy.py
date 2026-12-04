@@ -101,6 +101,49 @@ def effective_results_query_revisions(result: Any) -> tuple[dict[str, str], bool
     return revisions, bool(inferred_keys)
 
 
+def query_revisions_key(revisions: Mapping[str, str] | None) -> str:
+    if not revisions:
+        return ""
+    return ",".join(f"{query_id}={revision}" for query_id, revision in sorted(revisions.items()))
+
+
+def stored_query_revisions_key(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str:
+    normalized = _normalize_benchmark_id(benchmark_id)
+    revisions, _ = _effective_revisions_for(
+        normalized,
+        metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
+    )
+    return query_revisions_key(revisions)
+
+
+def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, str] | None) -> str | None:
+    if not revisions:
+        return None
+    normalized = _normalize_benchmark_id(benchmark_id)
+    legacy = LEGACY_QUERY_REVISIONS.get(normalized, {})
+    changed = [
+        f"{query_id.lower()}-{revision}"
+        for query_id, revision in sorted(revisions.items())
+        if legacy.get(query_id) != revision
+    ]
+    return "+".join(changed) if changed else None
+
+
+def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
+    benchmark_id = _benchmark_id_from_bundle(bundle)
+    revisions, _ = effective_query_revisions(bundle)
+    return query_workload_cohort_tag(benchmark_id, revisions)
+
+
+def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
+    normalized = _normalize_benchmark_id(benchmark_id)
+    revisions, _ = _effective_revisions_for(
+        normalized,
+        metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
+    )
+    return query_workload_cohort_tag(normalized, revisions)
+
+
 def _transition_reason(
     benchmark_id: str,
     query_id: str,
