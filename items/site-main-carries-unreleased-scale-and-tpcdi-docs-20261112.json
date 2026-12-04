@@ -91,6 +91,15 @@
       "op": "update",
       "op_id": "38a4d97b9f7d4f27ad878c3d7a3ed1bd",
       "session_id": "246ca2e1bf14469fae04ff46de2391ef"
+    },
+    {
+      "actor": "mcp:omp:joe@joe-mac-mini.local:a4cab99752bb65934d659c85",
+      "at": "2026-12-04T13:48:14Z",
+      "client": "omp",
+      "generation": "7ba7a99157804e99ab9ce0a725358c8f",
+      "op": "take",
+      "op_id": "1c554e6a2d484e0c9a2264d28f96f867",
+      "session_id": "246ca2e1bf14469fae04ff46de2391ef"
     }
   ]
 }

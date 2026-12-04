@@ -53150,10 +53150,15 @@
       "title": "benchbox-site: local `npm run docs:check` checks against the release pin, not the bundle CI uses on next, without saying so"
     },
     "site-main-carries-unreleased-scale-and-tpcdi-docs-20261112": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T13:48:14Z",
+        "generation": "7ba7a99157804e99ab9ce0a725358c8f",
+        "renewals": 0,
+        "worker": "mcp:omp:joe@joe-mac-mini.local:a4cab99752bb65934d659c85"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "benchbox-site main describes core behaviour the pinned v0.5.0 release does not have (scale factors, TPC-DI, vendor publishing checks)"
     },
     "site-maintenance-phase-guide-dsdgen-refresh-20261107": {
