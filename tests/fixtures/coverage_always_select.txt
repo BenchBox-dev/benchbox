@@ -156,6 +156,7 @@ tests/unit/scripts/test_sqlglot_generator.py
 tests/unit/scripts/test_timing_policy_check.py
 tests/unit/scripts/test_tpcds_platform_identity.py
 tests/unit/scripts/test_validate_submission.py
+tests/unit/scripts/test_verify_seed_intake.py
 tests/unit/scripts/test_worktree_audit.py
 tests/unit/scripts/test_worktree_create_base.py
 tests/unit/scripts/test_worktree_create_linked.py

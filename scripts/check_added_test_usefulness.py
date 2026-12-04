@@ -99,6 +99,20 @@ def _base_analyzer(root: Path, merge_base: str) -> Any:
     return policy.UsefulnessAnalyzer(root, load_tree, module_exists)
 
 
+def _base_violations(root: Path, base_analyzer: Any, base_path: str | None) -> set[tuple[str, str]]:
+    if base_path is None:
+        return set()
+    base_file = root / base_path
+    base_index = base_analyzer.index(base_file)
+    if base_index is None:
+        return set()
+    base_helper_module = not _is_test_module(base_path)
+    return {
+        (name.split("::", 1)[1], rule)
+        for name, rule in policy.find_violations(base_file, base_index.tree, base_analyzer, root, base_helper_module)
+    }
+
+
 def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
     merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
     head_analyzer = policy.UsefulnessAnalyzer(root)
@@ -109,20 +123,18 @@ def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
         head_tree = _parse(file.read_text(encoding="utf-8")) if file.is_file() else None
         if head_tree is None:
             continue
-        existing: set[str] = set()
         helper_module = not _is_test_module(head_path)
-        if base_path is not None:
-            base_index = base_analyzer.index(root / base_path)
-            if base_index is not None:
-                existing = {name for name, *_ in base_analyzer.iter_tests(base_index, base_index.tree, helper_module)}
+        existing_violations = _base_violations(root, base_analyzer, base_path)
         for name, rule in policy.find_violations(file, head_tree, head_analyzer, root, helper_module):
-            if name.split("::", 1)[1] not in existing:
+            if (name.split("::", 1)[1], rule) not in existing_violations:
                 found.append((name, rule))
     return sorted(found)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Flag added test functions that are assertion-free or tautological.")
+    parser = argparse.ArgumentParser(
+        description="Flag added or modified test functions that introduce assertion-free or tautological bodies."
+    )
     parser.add_argument("--base-ref", default=os.environ.get("BASE_REF") or DEFAULT_BASE)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     args = parser.parse_args(argv)
@@ -131,12 +143,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {rule} {policy.RULE_TEXT[rule]}")
     if violations:
         print(
-            f"{len(violations)} added test(s) fail the usefulness rule against {args.base_ref}; "
+            f"{len(violations)} added or modified test(s) fail the usefulness rule against {args.base_ref}; "
             "assert an outcome in each (see tests/README.md, Assertion Usefulness Rule)",
             file=sys.stderr,
         )
         return 1
-    print(f"No added test is assertion-free or tautological against {args.base_ref}.")
+    print(f"No added or modified test introduces an assertion-free or tautological body against {args.base_ref}.")
     return 0
 
 

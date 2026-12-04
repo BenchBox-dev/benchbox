@@ -236,7 +236,7 @@ class TestDuckLakeSqliteCatalogLive:
         payload = json.loads(result_files[-1].read_text(encoding="utf-8"))
 
         summary = payload["summary"]
-        assert summary["validation"] == "no_reference", summary
+        assert summary["validation"] == "passed", summary
         assert summary["queries"]["failed"] == 0, summary["queries"]
         measured_counts = {(row["id"], row["rows"]) for row in payload["queries"] if row["run_type"] == "measurement"}
         assert measured_counts == {("1", 4), ("6", 1), ("17", 1)}

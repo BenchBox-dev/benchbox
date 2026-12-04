@@ -278,13 +278,19 @@ class TestPhasesDataReuse:
                     pytest.fail("Data was regenerated when it should have been reused!")
                 raise
 
+    @pytest.mark.parametrize("load_phase", [True, False], ids=["load_phase", "power_only"])
     @pytest.mark.parametrize(
         ("reused_database", "expect_established"),
         [(True, False), (False, True)],
         ids=["reused_database", "fresh_database"],
     )
     def test_stream_checks_see_reuse_decision_made_during_run(
-        self, data_dir: Path, mock_system_profile: SystemProfile, reused_database: bool, expect_established: bool
+        self,
+        data_dir: Path,
+        mock_system_profile: SystemProfile,
+        reused_database: bool,
+        expect_established: bool,
+        load_phase: bool,
     ):
         import json
 
@@ -342,11 +348,11 @@ class TestPhasesDataReuse:
         adapter.run_benchmark = Mock(side_effect=run_benchmark)
 
         with patch("benchbox.core.runner.runner.get_platform_adapter", return_value=adapter):
-            run_benchmark_lifecycle(
+            result = run_benchmark_lifecycle(
                 benchmark_config=config,
                 database_config=DatabaseConfig(type="duckdb", name="test"),
                 system_profile=mock_system_profile,
-                phases=LifecyclePhases(generate=False, load=True, execute=True),
+                phases=LifecyclePhases(generate=False, load=load_phase, execute=True),
                 output_root=str(data_dir),
                 benchmark_instance=benchmark,
                 platform_adapter=adapter,
@@ -356,5 +362,7 @@ class TestPhasesDataReuse:
         if expect_established:
             assert seen[0] == stamp.get("data_generation_identity_hash", stamp.get("base_constants_hash"))
             assert seen[0]
+            assert result.data_generation_version is not None
         else:
             assert seen[0] == UNESTABLISHED_DATA_STAMP
+            assert result.data_generation_version is None
