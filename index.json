@@ -53775,7 +53775,10 @@
     },
     "skip-diff-advisory-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fast-tier-interim-ceiling-raise-20261204",
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Report newly introduced pytest skip sites without blocking PRs"
