@@ -218,6 +218,13 @@ def _load_trend_data_point(
     metric_value = calculate_named_metric(timings, metric_lower)
     timestamp_str = _resolve_timestamp_str(data.get("run", {}).get("timestamp"), file_path)
 
+    from benchbox.core.results.query_workload_policy import stored_query_revisions_key
+
+    workload_revision = stored_query_revisions_key(
+        run_benchmark,
+        {"query_revisions": benchmark_block.get("query_revisions")},
+    )
+
     return {
         "file": file_path.name,
         "platform": run_platform,
@@ -227,6 +234,7 @@ def _load_trend_data_point(
         "query_count": len(timings),
         "metric": metric_lower,
         "value": round(metric_value, 2),
+        "_workload_revision": workload_revision,
     }
 
 
@@ -336,6 +344,8 @@ def compare_results(
         "stable": len(stable),
         "threshold_percent": threshold_percent,
     }
+    if comparison.get("incomparable_queries"):
+        comparison["summary"]["separated_queries"] = len(comparison["incomparable_queries"])
     comparison["regressions"] = [q for q in regressions if q]
     comparison["improvements"] = [q for q in improvements if q]
 
@@ -374,8 +384,29 @@ def detect_regressions(
     newer_run = runs[0]
     older_run = runs[1]
 
+    from benchbox.core.results.query_workload_policy import find_query_revision_transitions, match_query_transition
+
     older_timings = _extract_keyed_timings(older_run["data"])
     newer_timings = _extract_keyed_timings(newer_run["data"])
+
+    transitions = find_query_revision_transitions(older_run["data"], newer_run["data"])
+    separated_queries: list[dict[str, Any]] = []
+    if transitions:
+        benchmark_id = older_run.get("benchmark") or newer_run.get("benchmark")
+        for query_id in sorted(set(older_timings) | set(newer_timings)):
+            transition = match_query_transition(transitions, benchmark_id, query_id)
+            if transition is None:
+                continue
+            separated_queries.append(
+                {
+                    "query_id": query_id,
+                    "baseline_revision": transition["baseline_revision"],
+                    "current_revision": transition["current_revision"],
+                    "baseline_time_ms": older_timings.pop(query_id, None),
+                    "current_time_ms": newer_timings.pop(query_id, None),
+                    "reason": transition["reason"],
+                }
+            )
 
     regressions, improvements, stable = _classify_query_changes(older_timings, newer_timings, threshold_percent)
 
@@ -384,7 +415,7 @@ def detect_regressions(
     total_new = sum(newer_timings.values())
     total_delta_pct = ((total_new - total_old) / total_old * 100) if total_old > 0 else 0
 
-    return {
+    payload: dict[str, Any] = {
         "status": "completed",
         "comparison": {
             "baseline": {
@@ -413,6 +444,9 @@ def detect_regressions(
         "regressions": regressions,
         "improvements": improvements[:5],
     }
+    if separated_queries:
+        payload["separated_queries"] = separated_queries
+    return payload
 
 
 def get_performance_trends(
@@ -437,12 +471,21 @@ def get_performance_trends(
     result_files = _list_result_files(results_dir)
 
     runs: list[dict[str, Any]] = []
+    target_revision: str | None = None
+    excluded_other_workload_runs = 0
     for file_path in result_files:
         if len(runs) >= limit:
             break
         data_point = _load_trend_data_point(file_path, platform, benchmark, metric_lower)
-        if data_point is not None:
-            runs.append(data_point)
+        if data_point is None:
+            continue
+        point_revision = data_point.pop("_workload_revision", "")
+        if target_revision is None:
+            target_revision = point_revision
+        elif point_revision != target_revision:
+            excluded_other_workload_runs += 1
+            continue
+        runs.append(data_point)
 
     if not runs:
         return {
@@ -455,7 +498,7 @@ def get_performance_trends(
     runs.reverse()
     trend_direction, trend_pct = classify_trend([run["value"] for run in runs])
 
-    return {
+    response: dict[str, Any] = {
         "status": "success",
         "metric": metric_lower,
         "filters_applied": {"platform": platform, "benchmark": benchmark, "limit": limit},
@@ -468,6 +511,11 @@ def get_performance_trends(
         },
         "data_points": runs,
     }
+    if target_revision:
+        response["workload_revision"] = target_revision
+    if excluded_other_workload_runs:
+        response["excluded_other_workload_runs"] = excluded_other_workload_runs
+    return response
 
 
 def aggregate_results(
@@ -487,6 +535,8 @@ def aggregate_results(
 
     if not results_dir.exists():
         return {"status": "no_data", "message": f"No results directory found at {results_dir}", "aggregates": {}}
+
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 
     result_files = _list_result_files(results_dir)
     groups: dict[str, list[dict[str, Any]]] = {}
@@ -509,6 +559,9 @@ def aggregate_results(
                 continue
 
             group_key = _resolve_group_key(group_by_lower, run_platform, run_benchmark, data, file_path)
+            workload_tag = bundle_query_workload_tag(data)
+            if workload_tag:
+                group_key = f"{group_key}/{workload_tag}"
             groups.setdefault(group_key, []).append(
                 {
                     "file": file_path.name,
