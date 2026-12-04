@@ -56746,7 +56746,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Theseus: decide how to raise first-round recall (second-model panel and the step-back trigger)"
+      "title": "Score the same-family recall control and resolve Theseus #128"
     },
     "theseus-follow-up-scope-survives-files-leaving-pr-20261201": {
       "claim": null,
