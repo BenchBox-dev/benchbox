@@ -38,7 +38,7 @@ def test_rows_not_checked_against_the_reference_fail(tmp_path: Path, capsys: pyt
 
 def test_a_run_with_no_passed_row_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main([str(_write(tmp_path, [_row("SKIPPED", UNCHECKED)] * 3))]) == 1
-    assert "no row count was validated as PASSED" in capsys.readouterr().err
+    assert "row counts were not checked against the reference" in capsys.readouterr().err
 
 
 def test_a_failed_row_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -48,3 +48,16 @@ def test_a_failed_row_count_fails(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 def test_a_result_without_row_count_validation_fails(tmp_path: Path) -> None:
     assert main([str(_write(tmp_path, [{"id": "1"}]))]) == 1
+
+
+def test_a_measurement_row_without_evidence_fails_beside_a_passed_row(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [_row("PASSED"), {"id": "2", "run_type": "measurement"}]
+    assert main([str(_write(tmp_path, rows))]) == 1
+    assert "measurement rows without evidence: 1" in capsys.readouterr().err
+
+
+def test_a_warmup_row_without_evidence_is_not_required(tmp_path: Path) -> None:
+    rows = [_row("PASSED"), {"id": "1", "run_type": "warmup"}]
+    assert main([str(_write(tmp_path, rows))]) == 0
