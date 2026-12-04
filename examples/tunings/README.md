@@ -27,6 +27,9 @@ a matching `<benchmark>_notuning.yaml`):
   key per fact table; TPC-H also partitions `LINEITEM` and `ORDERS` by month.
   All constraints are disabled, because the sort key is ClickHouse's primary
   index
+- `starrocks/` - `tpch`, `ssb`. Sets a date-leading `ORDER BY` sort key on
+  `LINEITEM` (TPC-H) and `lineorder` (SSB) and keeps the order-key hash
+  distribution. All constraints are disabled, so tables use the duplicate key model
 - `timescaledb/` - `tpch`. Converts `lineitem` and `orders` to hypertables
   using their date partition columns, with compression ordering and segmentation.
   Constraints are disabled because the benchmark's logical keys do not include
@@ -131,8 +134,8 @@ Steps 3, 4 and 6 are **cwd-relative**, so `--tuning tuned` only auto-discovers
 the templates in this directory when `benchbox` is run from a checkout of this
 repository (or another directory that contains its own `examples/tunings/`).
 If BenchBox is installed as a package and run elsewhere, step 5 still finds
-the packaged templates, which cover DuckDB, Databricks, Snowflake and
-ClickHouse but not the DataFrame profiles. To use your own templates, set
+the packaged templates, which cover DuckDB, Databricks, Snowflake,
+ClickHouse and StarRocks but not the DataFrame profiles. To use your own templates, set
 `BENCHBOX_TUNING_PATH` to a directory with the same
 `<platform>/<benchmark>_tuned.yaml` layout - see the next section.
 

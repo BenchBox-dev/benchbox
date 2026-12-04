@@ -21,7 +21,7 @@ from scripts.version_matrix_specs import SPECS, MatrixSpec
 
 CLI_DESCRIPTION = "Compute median engine version-matrix metrics from a run manifest."
 ACCEPTED_STATUSES = {"SUCCESS", "PASS", "PASSED"}
-EVIDENCE_REQUIRED = {"uncertain", "not_run"}
+EVIDENCE_REQUIRED = {"uncertain", "not_run", "no_reference"}
 PINNED_KEYS = ("benchbox_commit", "pyarrow", "thread_count", "datagen_manifests")
 
 CellKey = tuple[str, str, str]
@@ -433,9 +433,21 @@ def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[st
     return comparisons
 
 
+def align_to_reference_stream(record: dict[str, Any], reference: dict[str, Any]) -> dict[str, Any]:
+    reference_streams = {key.split(":", 1)[0] for key in reference.get(record["benchmark"], {})}
+    queries = record.get("queries") or {}
+    measured_streams = {key.split(":", 1)[0] for key in queries}
+    if len(reference_streams) != 1 or len(measured_streams) != 1 or reference_streams == measured_streams:
+        return record
+    (stream,) = reference_streams
+    aligned = {f"{stream}:{key.split(':', 1)[1]}": query for key, query in queries.items()}
+    return {**record, "queries": aligned}
+
+
 def analyze_polars(spec: MatrixSpec, manifest_paths: list[Path], qualification_path: Path) -> dict[str, Any]:
     qualification = load_qualification(qualification_path, spec)
     manifests, records = load_manifests(manifest_paths, spec)
+    records = [align_to_reference_stream(record, qualification["reference"]) for record in records]
     cells = assess_cells(spec, qualification, group_records(records, spec))
     comparisons = compare_cells(spec, cells)
     return {

@@ -219,9 +219,10 @@ gate when changed.
 3. The workflow re-cuts `publication/ledger-seed.json` against the current
    `published-results` tip and runs `make ledger-seed-gates` before it opens
    its PR. New bundles enter the seed as `legacy_overlay`. After the seed PR
-   merges, the owner merges the auto-mirror PR in the same cycle, then runs
-   `make ledger-seed-recut` on a branch from `develop` and opens a PR with the
-   result, which moves those bundles to `accepted`.
+   merges, the mirror workflow merges its own
+   PR onto `published-results`; then run `make ledger-seed-recut` on a branch
+   from `develop` and open a PR with the result, which moves those bundles to
+   `accepted`.
 
 ### Version-over-version cohorts
 

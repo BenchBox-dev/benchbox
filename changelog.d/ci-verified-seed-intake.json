@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Monthly seed corpus pull requests now start CI, stage each cell cleanly and are checked byte for byte against the producing run by a new verify-seed-intake workflow."
+}

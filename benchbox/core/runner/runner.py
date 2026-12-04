@@ -1814,7 +1814,7 @@ def run_benchmark_lifecycle(
             platform_name=target_platform_name,
             platform_config=platform_config,
         )
-    dataset_identity_established = bool(phases.load) and (freshly_generated or manifest_reused)
+    dataset_identity_established = freshly_generated or manifest_reused
 
     if test_type == "data_only":
         return _build_data_only_result(
@@ -1859,9 +1859,7 @@ def run_benchmark_lifecycle(
     load_started_at = datetime.now().astimezone()
 
     def identity_established() -> bool:
-        return (
-            dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
-        ) and not _adapter_reused_database(adapter)
+        return dataset_identity_established and not _adapter_reused_database(adapter)
 
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
@@ -1960,7 +1958,7 @@ def run_benchmark_lifecycle(
 
     data_stamp = _pre_run_data_stamp(
         benchmark,
-        dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)),
+        dataset_identity_established,
         table_format,
     )
 

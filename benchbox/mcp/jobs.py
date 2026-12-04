@@ -39,6 +39,8 @@ from benchbox.mcp.security import (
     authenticated_principal,
 )
 from benchbox.mcp.tools.benchmark import (
+    MCPResolvedRun,
+    MCPRunRequest,
     _check_scale_factor,
     _execute_mcp_run_via_core,
     _resolve_mcp_mode_with_registry,
@@ -1161,24 +1163,32 @@ class DurableJobWorker:
             else [phase.strip() for phase in (phases or "load,power").split(",")]
         )
         return _execute_mcp_run_via_core(
-            platform=platform,
-            benchmark=benchmark_lower,
-            benchmark_class=benchmark_class,
-            scale_factor=scale_factor,
-            queries=queries,
-            phases=phases_list,
-            resolved_mode=resolved_mode,
-            capture_plans=capture_plans,
-            execution_engine=resolved_execution_engine,
-            link_probe=link_probe,
-            seed=seed,
-            iterations=iterations,
-            timeout_seconds=timeout_seconds,
-            normalized_platform_options=normalized_platform_options,
-            results_dir=results_dir,
-            execution_id=execution_id,
-            start_time=start_time,
-            anonymize=anonymize,
+            MCPRunRequest(
+                platform=platform,
+                benchmark=benchmark_lower,
+                scale_factor=scale_factor,
+                queries=queries,
+                phases=phases,
+                mode=mode,
+                capture_plans=capture_plans,
+                link_probe=link_probe,
+                execution_engine=resolved_execution_engine,
+                platform_options=normalized_platform_options,
+                seed=seed,
+                iterations=iterations,
+                timeout_seconds=timeout_seconds,
+                results_dir=results_dir,
+                anonymize=anonymize,
+            ),
+            MCPResolvedRun(
+                benchmark_class=benchmark_class,
+                phases=phases_list,
+                resolved_mode=resolved_mode,
+                execution_engine=resolved_execution_engine,
+                platform_options=normalized_platform_options,
+                execution_id=execution_id,
+                start_time=start_time,
+            ),
         )
 
     async def run(self) -> None:
