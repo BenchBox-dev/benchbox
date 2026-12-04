@@ -3,7 +3,7 @@
     "Record the failure stage and evidence for runs 46473281329, 45216939480, 43881105384 and 42633803906. Do not assume a shared cause.",
     "Produce a comparable authenticated live result on the scheduled path, or record a genuine failing quality result with its cause and disposition. Preserve fail-closed behavior and distinguish this from activating candidate scoring."
   ],
-  "context": "Related: theseus-v025-review-convergence-20261107 and theseus-trusted-candidate-evaluator-20261109. A replay or deterministic test is not a successful scheduled live evaluation.",
+  "context": "Related: theseus-v025-review-convergence-20261107 and theseus-trusted-candidate-evaluator-20261109. A replay or deterministic test is not a successful scheduled live evaluation.\n\nVerified all 20 observations in the four scheduled result artifacts: every attempt refused before model review because no classifier key was available. All four scoring jobs failed closed. Owner chose to apply the documented main-only deployment-branch restriction; applied and verified a single branch rule main (no tag rule). Environment has zero secrets. Owner must securely provision the five documented review-eval environment secrets in docs/review-evals.md, including a dedicated gateway client; never copy personal or App credentials. Verify the next scheduled result before claiming recovery.",
   "description": "Four consecutive scheduled review-eval runs failed. Diagnose from the runs; distinguish runner or credential failures from a valid evaluation reporting a reviewer regression. Do not change the corpus, coverage or score threshold merely to make CI green.",
   "links": [
     "https://github.com/joeharris76/theseus/actions/workflows/review-eval.yml"
@@ -15,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f438c59032764c06b9584b364bade6a5",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-04T01:41:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c69a25fdc7574b3d94db2e9578ae2fc2",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
