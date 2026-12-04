@@ -1047,6 +1047,37 @@ def test_a_measured_test_missing_from_the_collected_ids_is_charged_like_an_added
     assert "tests/env.py::test_only_measured" in text
 
 
+def collection_skip_case(touched_paths: list[str] | None) -> dict[str, object]:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep"}
+    pr = {**baseline_tests, "tests/integration/test_native_skip.py": 3.0}
+    return baseline.verify_durations(
+        baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids), touched_paths=touched_paths
+    )
+
+
+def test_a_collection_skipped_file_the_pr_did_not_touch_is_not_charged_as_added() -> None:
+    report = collection_skip_case(["tests/a.py"])
+
+    assert report["uncollected_measured_count"] == 0
+    assert report["added_test_count"] == 0
+    assert report["verdict"] == "pass"
+
+
+def test_a_collection_skipped_file_the_pr_touches_is_still_charged_as_added() -> None:
+    report = collection_skip_case(["tests/a.py", "tests/integration/test_native_skip.py"])
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
+
+
+def test_a_collection_skipped_file_is_charged_when_no_path_decision_exists() -> None:
+    report = collection_skip_case(None)
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
+
+
 def test_base_ids_absent_from_the_baseline_are_not_reported_as_uncollected() -> None:
     baseline_tests = {"tests/a.py::test_keep": 1000.0}
     base_ids = {"tests/a.py::test_keep", "tests/other.py::test_merged_elsewhere"}
