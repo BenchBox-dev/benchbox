@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The cause is recorded with a reproduction (command and output).",
+    "The test passes run alone, in the full unit suite and under xdist on Linux and Windows CI, and fails if a dialect is removed from QUALIFY_ELIMINATING_DIALECTS (shown once).",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nOn #4624 head e618332f8c, windows-tests (windows-latest, py3.12; run 47366732008, job 145161789747) failed one test of 13,192: tests/unit/utils/test_qualify_order_by_rewrite.py::test_eliminating_dialect_set_matches_the_vendored_generators. The set built from Dialect.classes lacked 'doris' that QUALIFY_ELIMINATING_DIALECTS expects. #4624 does not touch SQL rewriting or the vendored SQLGlot. Inference, not yet verified: Dialect.classes holds only dialects imported so far in the worker, so the result depends on test order and xdist distribution.\n\n## Outcome\nThe test gives the same answer on every platform and in any test order.\n\n## Change\nConfirm the cause (run the test alone and after an import of doris on Windows and Linux). If it is order dependence, build the dialect list from the full registry (for example the Dialects enum with Dialect.get_or_raise) instead of the lazily filled Dialect.classes.\n\n## Decision gates\n- If doris genuinely renders QUALIFY on Windows only (a real dialect difference), stop and report; do not edit QUALIFY_ELIMINATING_DIALECTS to make the test pass.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47366732008/job/145161789747"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T16:42:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3a1394e6c8abeebff82fb8dd599cab7c",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    }
+  ]
+}

@@ -48131,6 +48131,13 @@
       "status": "done",
       "title": "The TPC-DS QphDS@Size sequence (load, power, two throughput tests, two maintenance runs) has never been run end to end on a real platform"
     },
+    "qualify-dialect-set-test-windows-doris-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "test_eliminating_dialect_set_matches_the_vendored_generators misses doris on Windows"
+    },
     "qualify-elimination-outer-order-by-other-dialects-20261112": {
       "claim": null,
       "needs": [],
