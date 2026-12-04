@@ -59963,6 +59963,16 @@
       "status": "done",
       "title": "Fix the 17 TPC-DS OBT statements that return no rows because of query conversion errors"
     },
+    "tpcds-obt-published-hash-rebaseline": {
+      "claim": null,
+      "needs": [
+        "tpcds-obt-single-step-build",
+        "datagen-p3-tpc-default-cutover"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Re-baseline published TPC-DS OBT bundles on the new OBT data hash"
+    },
     "tpcds-obt-query-expansion": {
       "claim": null,
       "needs": [],

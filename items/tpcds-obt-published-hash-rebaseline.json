@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Every published OBT bundle on origin/published-results is listed with its platform, scale, and whether it is local or cloud (count recorded at execution time).",
+    "Local OBT suites are re-run on the single-step build and merged to published-results through its validation pipeline with non-null new data_generation_hash and zero unapproved cloud spend.",
+    "Explorer cohorts separate old-hash and new-hash OBT bundles (checked on the published site or its data export)."
+  ],
+  "description": "## Problem\nOwner decision 2026-12-04: the OBT data_generation identity drops the generator backend (fixed in #4624), and the single-step build (tpcds-obt-single-step-build) changes the Parquet layout. Published OBT bundles carry the old hash, so new OBT results no longer join their cohorts.\n\n## Change\nAfter both land, re-run the local OBT suites on the new build and submit refreshed bundles to published-results through its validation pipeline, once. Keep pre-change bundles, separated by data_generation_hash.\n\n## Decision gates\n- No live-cloud spend without owner approval; cloud OBT bundles stay marked pre-change.\n- Never mix old-hash and new-hash bundles in one cohort.\n- If a re-run result differs from its published counterpart beyond the documented timing noise for a reason other than the build, stop and report.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; heavy work only through make heavy-run; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution. Report only observed results.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T21:54:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d5f830544b098a6d889eb3c29c21a22b",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    }
+  ]
+}
