@@ -39,7 +39,7 @@ def _reject_prohibited_attribution(body: str) -> None:
     if PROHIBITED_ATTRIBUTION.search(body):
         raise PrOpenError(
             "PR body contains a prohibited agent or service attribution footer "
-            "(see AGENTS.md [COMMIT-IDENTITY-001] and docs/agent/attribution-surfaces.md); remove it before opening"
+            "(see AGENTS.md [COMMIT-IDENTITY-001]); remove it before opening"
         )
 
 
