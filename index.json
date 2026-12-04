@@ -38529,6 +38529,13 @@
       "status": "done",
       "title": "test_tpch_generator::test_default_none and test_config_interface::test_default_provider_is_the_simple_one fail intermittently under parallel (-n) runs: find the leaking test"
     },
+    "flaky-partial-generation-killed-generator-tpcds-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fix the intermittent TPC-DS failure in the killed-generator partial-data test"
+    },
     "flaky-process-state-tests-cancellation-and-group-kill-20261117": {
       "claim": null,
       "needs": [],
