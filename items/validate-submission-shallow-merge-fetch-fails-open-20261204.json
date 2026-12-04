@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A validate-submission run on a PR adding one valid bundle validates that bundle and is green, with the run id recorded.",
+    "A workflow test reproduces the shallow-merge failure and passes after the fix.",
+    "The validator/workflow-change and vendor guards refuse a PR that triggers them (test or recorded run).",
+    "Both workflow copies are in sync (scripts/check_submission_validator_sync.py)."
+  ],
+  "description": "## Problem\n.github/workflows/validate-submission.yml (develop and published-results copies, since #1997 on 2026-09-01) fetches `pull/${PR_NUMBER}/merge` with `--depth=1` (step \"Resolve BASE_SHA and MERGE_SHA\"; the fallback fetches the head SHA with `--depth=1` too). The merge commit is then shallow, its parents are cut off, and every three-dot `git diff \"$BASE_SHA...$MERGE_SHA\"` fails with `fatal: ... no merge base`. The steps swallow the failure (`|| true`, or `$(...)` whose exit status is not checked) and read it as an empty change list.\n\nEvidence: throwaway PR #4655 to published-results adds one valid bundle (tpch_sf1_duckdb_sql_20261203_220256_53e919aa, 88/88 row counts PASSED, local validate_submission.py PASS). Run 47290916169 is green, but \"Find changed bundles\" printed \"No bundle files changed.\" and the log shows `fatal: 52e107ecbe...25c34dd9d7: no merge base` in \"Reject validator or workflow changes in a submission PR\", \"Reject non-maintainer vendor/ additions\" and \"Collect corpus changed paths\". So bundle validation, the parity check, the validator/workflow-change guard and the vendor guard check nothing on any PR.\n\n## Expected outcome\nEvery diff in the workflow sees the PR's real changes; a git failure in any check fails the run instead of passing it.\n\n## Fix direction\nFetch the merge and head refs with full history (drop `--depth=1`, or `--deepen`/`--unshallow` so the base is reachable), and make each diff fail closed: capture git's exit status separately from the filtering pipeline. Add a workflow test that runs the diff steps against a real merge commit fetched the way the workflow does. Land published-results first (workflow-only PR, owner merge, as #4613), then develop (drift guard scripts/check_submission_validator_sync.py).\n\n## Verification rubric\n- A fresh validate-submission run on #4655 (or a replacement throwaway PR) validates the added bundle (\"Validated 1 bundle(s)\") and reaches the parity check.\n- A workflow test fails on the current shallow fetch and passes after the fix.\n- A PR that edits a validator or workflow file is refused (test or recorded run).",
+  "links": [
+    ".github/workflows/validate-submission.yml",
+    "#4655",
+    "#1997",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47290916169"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2",
+      "at": "2026-12-04T12:29:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7e838bcd898c856145cb9a6f245c3bd7",
+      "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    }
+  ]
+}

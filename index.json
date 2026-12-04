@@ -62501,6 +62501,13 @@
       "status": "open",
       "title": "Validate Submission passes bundle paths to validator_parity, which rejects any path outside results-data/corpus/"
     },
+    "validate-submission-shallow-merge-fetch-fails-open-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Validate Submission fetches the merge ref shallow, so every diff finds no merge base and all checks pass without checking"
+    },
     "validation-missing-count-unvalidated-status-20261111": {
       "claim": null,
       "needs": [],
