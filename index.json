@@ -53153,7 +53153,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "benchbox-site main describes core behaviour the pinned v0.5.0 release does not have (scale factors, TPC-DI, vendor publishing checks)"
     },
     "site-maintenance-phase-guide-dsdgen-refresh-20261107": {
