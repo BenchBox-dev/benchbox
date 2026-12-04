@@ -4,7 +4,7 @@
     "Required CI fails on a real violation and agrees with local invocation; missing base or malformed measurements fail clearly. Existing C901 checks and expiry failures remain intact. No new waivers.",
     "Record base/head and replay evidence. Focused complexity and CI parity tests, strict governance typecheck, make complexity-check, make ci-lint and final preflight pass. Update quality-gate-policy.md."
   ],
-  "context": "2026-12-03 owner: “CI checks on Ruff C901 have not addressed observed complexity. We need some upper bound check or method that requires the author/editor to justify excesses on these measures”. Follow-up selection: “hard” — hard caps on new or worsened excess above 100 physical lines or 10 declared parameters in benchbox/, scripts/, _project/scripts/; refactor, no justification exceptions. Exempt Click/MCP entry points from arity only. Supersedes advisory-only proposal.",
+  "context": "2026-12-03 owner: “CI checks on Ruff C901 have not addressed observed complexity. We need some upper bound check or method that requires the author/editor to justify excesses on these measures”. Follow-up selection: “hard” — hard caps on new or worsened excess above 100 physical lines or 10 declared parameters in benchbox/, scripts/, _project/scripts/; refactor, no justification exceptions. Exempt Click/MCP entry points from arity only. Supersedes advisory-only proposal.\n\n2026-12-03 20:32 review note: wire into .github/workflows/ci.yml fail-closed code-lint summary aggregate and make ci-lint with exact local/CI parity. Prove a real violating change fails both required CI aggregate and local invocation; prove Click/MCP arity-exempt functions still fail on >100-line length regression and one improving metric cannot mask worsening in the other; replay representative changes and report what would have blocked without claiming architectural improvement from passing caps.",
   "description": "Extend _project/scripts/check_complexity.py with independent merge-base checks in benchbox/, scripts/ and _project/scripts/. Count physical lines from def/async def through final body line inclusive. Count all declared parameters, including positional-only, keyword-only, *args and **kwargs. For each metric separately, fail new over-limit functions or further increases above its threshold; allow unchanged or reduced legacy excess. Exempt Click commands and MCP tools from arity only. Document qualified-scope identity, file rename mapping and decorator handling. Add required CI and make ci-lint parity against the correct merge base. Explicitly supersede advisory-only policy for these measures; preserve C901 full scanning, advisory band, exceptions and strict type island. No justification waiver. Replay representative changes before enabling; do not lower standards to clear findings. Use repository worktree, scoped verification, review, and merge gates; no bypass, new ignore, unrelated cleanup or live service mutations.",
   "links": [
     "_project/scripts/check_complexity.py",
@@ -46,6 +46,14 @@
       "op": "update",
       "op_id": "5f6d735fe0254e03be08d9bba1db4d69",
       "session_id": "2b3471c44ebb41e79c42fd0f9ef0ee8c"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:7fd1af84332774665fb50522",
+      "at": "2026-12-04T01:33:36Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b201000000000000000000000000001c",
+      "session_id": "c740a6b968074c1691115cbde8a73d7b"
     }
   ]
 }
