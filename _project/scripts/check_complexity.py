@@ -27,6 +27,7 @@ _ARITY_CAP = 10
 _CLICK_DECORATORS = frozenset({"command", "group"})
 _CLICK_GROUP_FACTORIES = frozenset({"Group"})
 _MCP_DECORATOR = "tool"
+_MCP_SERVER_CLASSES = frozenset({"MCPServer", "FastMCP"})
 
 
 CLI_DESCRIPTION = (
@@ -467,17 +468,31 @@ def _arity(node: _FunctionNode) -> int:
 
 
 @dataclass
-class _ClickContext:
+class _DecoratorContext:
     modules: set[str] = field(default_factory=set)
     functions: dict[str, str] = field(default_factory=dict)
     groups: set[str] = field(default_factory=set)
+    mcp_modules: set[str] = field(default_factory=set)
+    mcp_classes: set[str] = field(default_factory=set)
+    mcp_servers: set[str] = field(default_factory=set)
 
 
-def _click_imports(tree: ast.Module) -> _ClickContext:
-    context = _ClickContext()
+def _is_mcp_module(name: str | None) -> bool:
+    return name is not None and (name == "mcp" or name.startswith("mcp."))
+
+
+def _click_imports(tree: ast.Module) -> _DecoratorContext:
+    context = _DecoratorContext()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             context.modules.update((alias.asname or alias.name) for alias in node.names if alias.name == "click")
+            context.mcp_modules.update(
+                alias.asname or alias.name.split(".")[0] for alias in node.names if _is_mcp_module(alias.name)
+            )
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and _is_mcp_module(node.module):
+            context.mcp_classes.update(
+                (alias.asname or alias.name) for alias in node.names if alias.name in _MCP_SERVER_CLASSES
+            )
         elif isinstance(node, ast.ImportFrom) and node.module == "click" and node.level == 0:
             for alias in node.names:
                 if alias.name in _CLICK_DECORATORS or alias.name in _CLICK_GROUP_FACTORIES:
@@ -485,7 +500,7 @@ def _click_imports(tree: ast.Module) -> _ClickContext:
     return context
 
 
-def _click_name(node: ast.expr, context: _ClickContext) -> str | None:
+def _click_name(node: ast.expr, context: _DecoratorContext) -> str | None:
     if isinstance(node, ast.Name):
         return context.functions.get(node.id)
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
@@ -500,11 +515,11 @@ def _decorator_target(decorator: ast.expr) -> ast.expr:
     return decorator.func if isinstance(decorator, ast.Call) else decorator
 
 
-def _is_click_entry_decorator(decorator: ast.expr, context: _ClickContext) -> bool:
+def _is_click_entry_decorator(decorator: ast.expr, context: _DecoratorContext) -> bool:
     return _click_name(_decorator_target(decorator), context) in _CLICK_DECORATORS
 
 
-def _collect_click_groups(tree: ast.Module) -> _ClickContext:
+def _collect_click_groups(tree: ast.Module) -> _DecoratorContext:
     context = _click_imports(tree)
     changed = True
     while changed:
@@ -521,20 +536,47 @@ def _collect_click_groups(tree: ast.Module) -> _ClickContext:
             if name is not None and name not in context.groups:
                 context.groups.add(name)
                 changed = True
+    _collect_mcp_servers(tree, context)
     return context
 
 
-def _is_mcp_tool_decorator(decorator: ast.expr) -> bool:
+def _is_mcp_server_type(node: ast.expr | None, context: _DecoratorContext) -> bool:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value in context.mcp_classes
+    if isinstance(node, ast.Name):
+        return node.id in context.mcp_classes
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return node.attr in _MCP_SERVER_CLASSES and node.value.id in context.mcp_modules
+    return False
+
+
+def _collect_mcp_servers(tree: ast.Module, context: _DecoratorContext) -> None:
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+            context.mcp_servers.update(
+                argument.arg for argument in arguments if _is_mcp_server_type(argument.annotation, context)
+            )
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+            if _is_mcp_server_type(node.value.func, context):
+                context.mcp_servers.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if _is_mcp_server_type(node.annotation, context):
+                context.mcp_servers.add(node.target.id)
+
+
+def _is_mcp_tool_decorator(decorator: ast.expr, context: _DecoratorContext) -> bool:
     return (
         isinstance(decorator, ast.Call)
         and isinstance(decorator.func, ast.Attribute)
         and decorator.func.attr == _MCP_DECORATOR
-        and isinstance(decorator.func.value, (ast.Name, ast.Attribute))
+        and isinstance(decorator.func.value, ast.Name)
+        and decorator.func.value.id in context.mcp_servers
     )
 
 
-def _decorator_exempts_arity(decorator: ast.expr, context: _ClickContext) -> bool:
-    return _is_click_entry_decorator(decorator, context) or _is_mcp_tool_decorator(decorator)
+def _decorator_exempts_arity(decorator: ast.expr, context: _DecoratorContext) -> bool:
+    return _is_click_entry_decorator(decorator, context) or _is_mcp_tool_decorator(decorator, context)
 
 
 def _fingerprint(node: _FunctionNode) -> str:
@@ -551,7 +593,7 @@ def _fingerprint(node: _FunctionNode) -> str:
 def _collect_functions(
     node: ast.AST,
     *,
-    context: _ClickContext,
+    context: _DecoratorContext,
     path: str,
     scope: str,
     counts: dict[str, int],

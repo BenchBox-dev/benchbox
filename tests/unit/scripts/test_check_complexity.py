@@ -449,6 +449,14 @@ def _fn(name: str, length: int = 1, params: int = 0, decorator: str = "") -> str
     return f"{decorator}def {name}({args}):\n{body}\n"
 
 
+def _entry(name: str, length: int, params: int, decorator: str) -> str:
+    if not decorator.startswith("    "):
+        return _fn(name, length, params, decorator)
+    args = ", ".join(f"p{index}" for index in range(params))
+    body = "\n".join(f"        x{index} = {index}" for index in range(length))
+    return f"{decorator}    def {name}({args}):\n{body}\n"
+
+
 def _git(root: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
@@ -598,6 +606,9 @@ def test_arity_counts_every_declared_parameter_kind() -> None:
     assert (item.qualname, item.arity) == ("C.m", 7)
 
 
+MCP_PARAM = "from mcp.server.mcpserver import MCPServer\n\ndef register(mcp: MCPServer) -> None:\n"
+MCP_PARAM_ALIAS = "from mcp.server.fastmcp import FastMCP as F\n\ndef register(*, srv: F) -> None:\n"
+MCP_ASSIGNED = "from mcp.server.fastmcp import FastMCP\n\nserver = FastMCP('x')\n\n"
 GROUP_PRELUDE = "import click\n\n@click.group()\ndef cli():\n    return 1\n\n"
 CLICK_ENTRY_POINTS = [
     ("import click\n", "@click.command()\n"),
@@ -608,15 +619,17 @@ CLICK_ENTRY_POINTS = [
     (GROUP_PRELUDE, "@cli.command()\n"),
     (GROUP_PRELUDE + "@cli.group()\ndef sub():\n    return 1\n\n", "@sub.command()\n"),
     ("import click\n\ncli = click.Group()\n\n", "@cli.command()\n"),
-    ("", "@mcp.tool(name='t')\n"),
-    ("", "@server.tool()\n"),
+    (MCP_PARAM, "    @mcp.tool(name='t')\n"),
+    (MCP_PARAM_ALIAS, "    @srv.tool()\n"),
+    (MCP_ASSIGNED, "@server.tool()\n"),
+    ("from mcp.server.fastmcp import FastMCP\n\nserver: FastMCP = make()\n\n", "@server.tool()\n"),
 ]
 
 
 @pytest.mark.parametrize(("prelude", "decorator"), CLICK_ENTRY_POINTS)
 def test_click_and_mcp_entry_points_are_exempt_from_arity_only(tmp_path: Path, prelude: str, decorator: str) -> None:
     module = _load_module()
-    exempt = prelude + _fn("f", 5, 15, decorator)
+    exempt = prelude + _entry("f", 5, 15, decorator)
     assert _delta(module, tmp_path, {MOD: "x = 1\n"}, {MOD: exempt}) == []
 
 
@@ -625,9 +638,10 @@ def test_click_and_mcp_entry_points_are_exempt_from_arity_only(tmp_path: Path, p
 )
 def test_exempt_entry_points_still_fail_on_length_regression(tmp_path: Path, prelude: str, decorator: str) -> None:
     module = _load_module()
-    base = {MOD: prelude + _fn("f", 120, 15, decorator)}
-    head = {MOD: prelude + _fn("f", 121, 15, decorator)}
-    assert _delta(module, tmp_path, base, head) == [(MOD, "f", "length", 121, 120)]
+    base = {MOD: prelude + _entry("f", 120, 15, decorator)}
+    head = {MOD: prelude + _entry("f", 121, 15, decorator)}
+    failures = _delta(module, tmp_path, base, head)
+    assert [(metric, count, previous) for _path, _name, metric, count, previous in failures] == [("length", 121, 120)]
 
 
 @pytest.mark.parametrize(
@@ -646,12 +660,21 @@ def test_exempt_entry_points_still_fail_on_length_regression(tmp_path: Path, pre
         ("import argparse\n\nparser = argparse.ArgumentParser()\n\n", "@parser.group()\n"),
         ("", "@tool(name='t')\n"),
         ("", "@tool\n"),
+        ("", "@mcp.tool()\n"),
+        ("class Registry:\n    def tool(self):\n        return 1\n\nreg = Registry()\n\n", "@reg.tool()\n"),
+        ("import pytest\n", "@pytest.mark.tool()\n"),
+        (
+            "from mcp.server.mcpserver import MCPServer\n\ndef register(mcp: object, other: MCPServer) -> None:\n",
+            "    @mcp.tool()\n",
+        ),
+        ("from other.lib import MCPServer\n\ndef register(mcp: MCPServer) -> None:\n", "    @mcp.tool()\n"),
     ],
 )
 def test_lookalike_decorators_are_not_arity_exempt(tmp_path: Path, prelude: str, decorator: str) -> None:
     module = _load_module()
-    head = {MOD: prelude + _fn("f", 1, 11, decorator)}
-    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [(MOD, "f", "arity", 11, None)]
+    head = {MOD: prelude + _entry("f", 1, 11, decorator)}
+    failures = _delta(module, tmp_path, {MOD: "x = 1\n"}, head)
+    assert [(path, metric, count) for path, _name, metric, count, _base in failures] == [(MOD, "arity", 11)]
 
 
 def test_non_entry_point_tool_attribute_without_call_is_not_exempt(tmp_path: Path) -> None:
