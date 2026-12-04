@@ -31987,7 +31987,8 @@
       "claim": null,
       "needs": [
         "datagen-lib-tpcds-refresh-sets",
-        "datagen-bb-tpc-refresh-and-subscale-wiring"
+        "datagen-bb-tpc-refresh-and-subscale-wiring",
+        "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
       "status": "open",
