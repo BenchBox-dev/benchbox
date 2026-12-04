@@ -59448,7 +59448,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled SF3 DIGen data, with a full source-side answer key"
+      "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled native SF 3 data, with the TPC-H/TPC-DS subscale designation"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
       "claim": null,
