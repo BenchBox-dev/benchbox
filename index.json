@@ -54666,7 +54666,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
     },
     "sql-compat-governance-ddl-hardening": {
