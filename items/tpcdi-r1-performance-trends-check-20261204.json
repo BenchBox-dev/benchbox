@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Every local read path for TPC-DI is traced against R1 and the outcome recorded on this item.",
+    "Paths contradicting R1 are fixed with tests, or the owner decision is recorded; rankings still exclude TPC-DI."
+  ],
+  "description": "## Problem\nDecision R1 (\"never-ranked-with-message\"): local rankings never rank TPC-DI; results \"stay stored, listed and comparable\". The reviewer found ResultDatabase.get_performance_trends also returns nothing for TPC-DI, which may contradict \"comparable\".\n\n## Change\nTrace every local results-database read path (rankings, trends, comparisons, listings) for TPC-DI and compare with R1. Fix only paths that contradict R1's text; leave rankings excluded.\n\n## Decision gates\nIf R1's text does not settle whether trends are a ranking, ask the owner through the blocking dialog with the traced behaviour; do not decide.\n\n## Verification rubric\nPass: a table of each path and its TPC-DI behaviour recorded on this item; any contradicting path fixed with a test; rankings still exclude TPC-DI; merged if changed.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-04T16:19:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "79e7fc58234248d290fc74ad0d583a02",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    }
+  ]
+}
