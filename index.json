@@ -33171,9 +33171,9 @@
     },
     "derived-benchmark-data-copies-20261122": {
       "claim": {
-        "expires_at": "2026-12-05T18:04:41Z",
-        "generation": "2495bebcaead4d119a54d278028b9d65",
-        "renewals": 0,
+        "expires_at": "2026-12-05T18:04:49Z",
+        "generation": "6a56adabfd3b4e55b48df08d9c91496a",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
       },
       "needs": [],
