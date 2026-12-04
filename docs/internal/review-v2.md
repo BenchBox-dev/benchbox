@@ -1971,10 +1971,14 @@ re-evaluates without a trusted trigger of its own.
 
 ## Theseus promotion trust
 
-A change to `.github/theseus-lock.json` reviews the materialized upstream delta,
-not only the consumer's lock edit. Preparation verifies the promoted wheel
-against the reviewed source tree and verifies every downloaded artifact's
-SHA-256. The hosted gate requires an unedited review SHIP receipt bound to the
+A change to `.github/theseus-lock.json` is reviewed as an ordinary change: the
+reviewer reads only the lock diff, never Theseus source. The source, delta and
+wheel-equals-source checks are mechanical and model-free, as are the workflow-pin
+checks, and every downloaded artifact's SHA-256 is verified. The locked
+`source_commit` must be the merge of a Theseus `main` pull request whose merged
+tree equals its head's tree and whose head had a `review-gate` success from the
+App named in `promotion.gate_login`. Commits between two locks are trusted to
+Theseus's `main-review-gate` ruleset without verification. The hosted gate requires an unedited review SHIP receipt bound to the
 exact consumer head and canonical lock digest; a stand-in approval cannot
 authorize a promotion.
 
@@ -2014,18 +2018,20 @@ pure-package rules, including rejection of native libraries and `.data` files.
 BenchBox's policy no longer carries `bootstrap_baseline_commit`,
 `bootstrap_path_map` or `bootstrap_reviewers`. The cutover to the Theseus
 package is complete, the base branch has a lock, and every promotion is a
-promotion from that lock. The block holds only `package`, `repository` and
-`dependencies`. Theseus parses the `bootstrap_*` keys as optional and reads them
+promotion from that lock. The block holds only `package`, `repository`,
+`gate_login` and `dependencies`. `gate_login` names the Theseus review App whose
+`review-gate` success the lock provenance check requires; without it every lock
+change holds. Theseus parses the `bootstrap_*` keys as optional and reads them
 only to authorize a first promotion, when the base branch has no lock, which
 this repository no longer is. Adding them back changes nothing for a promotion
 from the existing lock.
 
-A promotion's required reads are the executed surface of the promoted source,
-not the whole delta: the files of the wheel's package under `src/`,
-`pyproject.toml`, and the review and gate workflows the callers reference.
-Renamed files are detected, and a byte-identical rename needs no read. The rest
-of the delta is staged and listed as not required. The decision and its reason
-are in `_project/decisions/review-depth-and-capacity-2026-11-05.md`.
+No Theseus file is a required read, and nothing is staged under
+`.review-promotion/`. Workflow pins and the workflows the callers reference are
+checked mechanically (`executed_surface` in `verify_lock_change`). The Theseus
+ADR 0001 amendment, "a lock change is not a review of Theseus", supersedes
+earlier review-depth guidance for lock changes, including
+`_project/decisions/review-depth-and-capacity-2026-11-05.md`.
 
 The review size and capacity limits belong to Theseus. `brief_max_bytes` is not
 a policy key, and a policy with an unknown top-level key is refused.
