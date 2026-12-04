@@ -32277,6 +32277,13 @@
       "status": "done",
       "title": "TPC-DI port M6: every remaining Batch1-3 file, every *_audit.csv, Batch*_audit, Generator_audit and the normalised digen_report.txt byte-identical to DIGen"
     },
+    "datagen-lib-tpcdi-sf100-throughput": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Make benchbox-datagen TPC-DI generation no slower than DIGen at SF 100 on macOS arm64 and hosted Linux"
+    },
     "datagen-lib-tpcds": {
       "claim": null,
       "needs": [

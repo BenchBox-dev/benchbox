@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "SF 10 profile on macOS arm64 names the limiting stage(s) with per-family timings, recorded in the PR body.",
+    "TPC-DI golden digests at SF 3, 5, 10 and 100 are unchanged (library CI on ubuntu and macOS; SF 100 via the oracle workflow).",
+    "Medians of 3 on macOS arm64 (under make heavy-run) and on hosted Linux x86_64, native against DIGen 1.1.0 at 10 workers on the same host: native is no slower at SF 3, 10 and 100, and peak memory stays within 512 MiB, 1 GiB and 10 GiB.",
+    "Library PR merged through the hosted review gate and the fix ships in a released version (datagen-lib-release-030), re-measured on that released wheel."
+  ],
+  "context": "Measurement protocol fixed by #42: tools/bench_tpcdi_budgets.py; DIGen through tools/oracle_tpcdi.sh (Java 8, 10 workers, -Xmx1g; on 4-vCPU Linux pinned with -XX:ActiveProcessorCount=10); native through write_source_files('tpcdi', sf, out) with default threads; max RSS from /usr/bin/time (largest single process).",
+  "description": "## Problem\nReleased benchbox-datagen 0.2.0 misses the owner-approved TPC-DI wall-time budget (\"no slower than DIGen 1.1.0 on the same host\") at SF 100 on both hosts. Medians of 3 (library PR #42, hosted run 47339286115, macOS log ~/Developer/benchmark_runs/tpcdi-budgets/mac.log):\n- macOS M4, 10 cores: SF 10 8.35 s vs DIGen 9.16 s (pass); SF 100 71.72 s vs 56.08 s (+28%, fail).\n- Hosted Linux, 4 vCPUs: SF 10 22.46 s vs 24.86 s (pass); SF 100 220.54 s vs 189.30 s (+17%, fail).\nNative time grows 8.6x from SF 10 to SF 100 while DIGen's grows 6.1x, which points at a stage that does not scale with cores (inference, not yet profiled). Every memory row passes (3.7-4.5 GiB at SF 100 against 10 GiB).\n\n## Outcome\nTPC-DI generation meets every approved wall-time row at SF 3, 10 and 100 on both hosts, with output still byte-identical to DIGen.\n\n## Change\n1. Profile at SF 10 on macOS under make heavy-run: per-file-family wall time and per-core use.\n2. Fix the bottlenecks without changing bytes (deterministic parallel block generation for serial families, fewer copies and allocations, buffered writes).\n3. Confirm SF 10 against DIGen on the same host, then SF 100 on both hosts with tools/bench_tpcdi_budgets.py and the budgets input of tpcdi-oracle.yml, built from the PR ref.\n4. Ship the fix in the next library release (datagen-lib-release-030).\n\n## Decision gates\n- Owner decision 2026-12-04: profile and fix at SF 10 first, then confirm at SF 100. The BenchBox TPC-DI switch does not wait for this item.\n- If SF 100 still fails after the bottlenecks found are fixed, stop and report the remaining gap and its cause to the owner; never change a budget row, a golden or the measurement protocol.\n- Any change to a TPC-DI golden digest at SF 3, 5, 10 or 100: stop and report the file and first differing row.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen/pull/42",
+    "https://github.com/BenchBox-dev/benchbox-datagen/actions/runs/47339286115"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-04T16:19:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "13adf998d7d720279a82173a62594f39",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    }
+  ]
+}
