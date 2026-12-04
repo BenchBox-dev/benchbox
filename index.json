@@ -37528,14 +37528,19 @@
       "title": "Charge the fast-duration gate only for the tests a pull request adds"
     },
     "fast-gate-flip-growth-rules-to-blocking": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T20:27:33Z",
+        "generation": "5e37614d870b4f9391eb8ba4c8598d2f",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [
         "fast-gate-flip-to-blocking",
         "fast-gate-phase-and-fixture-timing-remeasure",
         "fast-gate-refresh-records-normalizer-and-ceiling-state"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Turn the shared-test growth rule to blocking and keep the medium growth alarm"
     },
     "fast-gate-flip-to-blocking": {
