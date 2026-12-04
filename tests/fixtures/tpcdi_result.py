@@ -5,6 +5,7 @@ import hashlib
 import tempfile
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -12,7 +13,7 @@ from unittest import mock
 from benchbox.core.results import corpus_rule, subscale_policy
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases
-from benchbox.core.tpcdi.appendix import stored_sha256
+from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
 from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.phases import PhaseRecord
@@ -142,6 +143,14 @@ def _visibility(iu1_start: float, iu2_end: float, schedule: Schedule) -> Any:
     return evaluate_visibility(schedule(iu1_start, iu2_end), iu1_start=iu1_start, iu2_end=iu2_end)
 
 
+@cache
+def _audit_pre_steps() -> tuple[dict[str, Any], ...]:
+    return tuple(
+        {"token": step.token, "replacement": step.replacement, "occurrences": step.occurrences}
+        for step in load_appendix_sql("audit").pre_steps
+    )
+
+
 def build_complete_payload(
     scale_factor: float = 3,
     *,
@@ -170,7 +179,7 @@ def build_complete_payload(
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256=stored_sha256("audit"),
-        pre_steps=(),
+        pre_steps=_audit_pre_steps(),
         latest_batch=FINAL_BATCH,
     )
     validity = evaluate_validity(

@@ -401,8 +401,7 @@
                         "pattern": "\\S"
                       },
                       "replacement": {
-                        "type": "string",
-                        "pattern": "\\S"
+                        "type": "string"
                       },
                       "occurrences": {
                         "type": "integer",

@@ -637,7 +637,7 @@ def _tpcdi_schema() -> dict[str, Any]:
                     "engine": text,
                     "sql_sha256": digest,
                     "substitutions": items(
-                        record({"token": text, "replacement": text, "occurrences": _NON_NEGATIVE_INT})
+                        record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
                     ),
                     "approved_modifications": strings,
                     "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
