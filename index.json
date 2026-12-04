@@ -32637,7 +32637,9 @@
         "renewals": 0,
         "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:f377d352baf737f73b079345"
       },
-      "needs": [],
+      "needs": [
+        "clickbench-q43-explorer-workload-identity-site-first-20261203"
+      ],
       "priority": "medium",
       "status": "active",
       "title": "Adopt upstream ClickBench Q43 pagination with a workload transition (#4502 / #4503)"
