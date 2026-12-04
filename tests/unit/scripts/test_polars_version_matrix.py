@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -309,6 +310,7 @@ def test_cell_memory_limit_leaves_headroom_below_the_heavy_work_budget(monkeypat
     assert run_version_matrix.cell_memory_limit_bytes() == 11 * run_version_matrix.GIB
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process semantics")
 def test_a_configuration_over_the_memory_limit_is_stopped_and_recorded(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -342,6 +344,7 @@ def _resumable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[PolarsM
     return spec, qualification, ran
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process semantics")
 def test_a_configuration_stopped_at_the_memory_limit_is_recorded_as_exceeding_the_resource_policy(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
