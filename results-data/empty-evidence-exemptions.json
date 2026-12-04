@@ -12,38 +12,5 @@
       "reason": "Each recorded query is a transactional write operation executed for its effect and returns no result set; its expected row count is zero and the outcome is checked by separate validation queries."
     }
   ],
-  "validators": [
-    {
-      "result": "tpcds_sf1_pandas_df_20260826_213757_708c3f7a.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because the TPC-DS expected counts are not seed-aligned with a DataFrame run."
-    },
-    {
-      "result": "tpcds_sf1_polars_df_20260826_204334_bda76dd1.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because the TPC-DS expected counts are not seed-aligned with a DataFrame run."
-    },
-    {
-      "result": "tpch_sf001_pandas_df_20260826_210019_8bde2222.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    },
-    {
-      "result": "tpch_sf001_pyspark_df_20260825_184252_42abb28d.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    },
-    {
-      "result": "tpch_sf01_pandas_df_20260826_210239_77598616.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    },
-    {
-      "result": "tpch_sf001_polars_df_20260901_122908_f4c9a3b2.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    },
-    {
-      "result": "tpch_sf01_polars_df_20260901_122911_2244e405.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    },
-    {
-      "result": "tpch_sf01_polars_df_20260826_204211_f659fcbf.json",
-      "reason": "Validation phase was not run; every row-count check is recorded as skipped because TPC-H row-count evidence requires SF1 reference-equivalent parameters."
-    }
-  ]
+  "validators": []
 }
