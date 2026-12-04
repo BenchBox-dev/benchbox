@@ -206,9 +206,12 @@ starrocks:
           85eeec3f, measured commit d1e926673), 15 shuffled rounds, seed 1729, 22 queries, no
           failures or answer mismatches, A/A passed (G 1.0195, 95% CI 0.9734-1.0316): tuned template
           G 0.9056 (0.8715-0.9359) with load plus settle 37.1 s against 47.9 s notuning; no query
-          exceeds the 1.5x bound (Q7 1.10 is the only interval above 1.0); an ORDERS sort key was
-          dropped after a separate 9-round run found it neutral (G 1.0145); SF1 only, 8 GiB
-          container
+          exceeds the 1.5x bound (Q7 1.10 is the only interval above 1.0); the measured template is
+          the shipped LINEITEM-only template, unchanged since d1e926673 (an ORDERS sort key, neutral
+          in an earlier 9-round run at G 1.0145, was dropped before this run); confirmed by workflow
+          run 47348590136 on BenchBox-dev/benchbox at commit 5c482d5657, 7 shuffled rounds, seed 42,
+          in-run A/A passed (G 1.0300, 95% CI 0.9601-1.0788): tuned template G 0.8978
+          (0.8384-0.9501); SF1 only, 8 GiB container
   ssb:
     measurements:
       - state: measured-benefit
