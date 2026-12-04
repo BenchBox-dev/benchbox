@@ -39,16 +39,16 @@ class GitHubTransport:
     token: str
     user_agent: str
 
-    def _request(
+    def build_request(
         self,
         method: str,
         url: str,
         body: dict[str, Any] | None = None,
         *,
         accept: str = DEFAULT_ACCEPT,
-    ) -> Any:
+    ) -> urllib.request.Request:
         data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(
+        return urllib.request.Request(
             url,
             data=data,
             method=method,
@@ -59,6 +59,16 @@ class GitHubTransport:
                 **({"Content-Type": "application/json"} if data is not None else {}),
             },
         )
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        body: dict[str, Any] | None = None,
+        *,
+        accept: str = DEFAULT_ACCEPT,
+    ) -> Any:
+        req = self.build_request(method, url, body, accept=accept)
         for attempt in range(3):
             try:
                 with urllib.request.urlopen(req, timeout=30) as resp:
