@@ -37330,7 +37330,9 @@
     },
     "fast-tier-interim-ceiling-raise-20261204": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Raise the fast-tier ceiling to 1,513 s as an owner-approved interim, pending the schema-2 reset"
