@@ -31880,7 +31880,7 @@
       "needs": [
         "datagen-lib-tpcdi-digen-port",
         "datagen-p3-tpc-default-cutover",
-        "tpcdi-subscale-test-scales-20261201"
+        "tpcdi-32-core-docs-and-adr-20261120"
       ],
       "priority": "high",
       "status": "open",
