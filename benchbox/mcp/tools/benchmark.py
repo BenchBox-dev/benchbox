@@ -8,6 +8,7 @@ import json
 import logging
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,7 +23,6 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.core.billable_platforms import ACKNOWLEDGEMENT_ENV_VAR, refusal_message
 from benchbox.core.constants import VALID_PHASES
-from benchbox.core.deprecation_notices import begin_run
 from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
 from benchbox.core.results.exporter import ResultExporter
@@ -31,8 +31,8 @@ from benchbox.core.results.schema import build_result_payload
 from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.run_selection import RunSelection, resolve_run_selection
 from benchbox.core.run_service import unavailable_benchmark_message
+from benchbox.core.runner.qualification import assign_execution_id
 from benchbox.core.tuning import modes as tuning_modes
-from benchbox.mcp.deprecations import attach_deprecations
 from benchbox.mcp.errors import (
     ErrorCode,
     make_benchmark_load_error,
@@ -113,6 +113,37 @@ def _get_platform_adapter(platform: str, mode: str | None = None, **config):
         return get_platform_adapter(platform_lower, **config)
 
 
+@dataclass(frozen=True, kw_only=True)
+class MCPRunRequest:
+    platform: str
+    benchmark: str
+    scale_factor: float
+    queries: str | None = None
+    phases: str | None = None
+    mode: str | None = None
+    capture_plans: bool = False
+    link_probe: bool = True
+    execution_engine: str = "default"
+    platform_options: Mapping[str, object] | None = None
+    seed: int | None = None
+    iterations: int | None = None
+    timeout_seconds: int | None = None
+    results_dir: Path
+    anonymize: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class MCPResolvedRun:
+    benchmark_class: Any
+    phases: list[str]
+    resolved_mode: str
+    execution_engine: str = "default"
+    platform_options: Mapping[str, object]
+    execution_id: str
+    start_time: float
+    billable_acknowledgement: Mapping[str, object] | None = None
+
+
 def register_benchmark_tools(
     mcp: MCPServer,
     *,
@@ -142,9 +173,8 @@ def register_benchmark_tools(
         iterations: int | None = None,
         timeout_seconds: int | None = None,
     ) -> dict[str, Any]:
-        begin_run()
         if (unavailable := _unavailable_benchmark_response(benchmark)) is not None:
-            return attach_deprecations(unavailable)
+            return unavailable
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -155,7 +185,7 @@ def register_benchmark_tools(
         except ValueError as exc:
             response = make_error(ErrorCode.VALIDATION_ERROR, str(exc), details={"platform": platform})
             response["status"] = "failed"
-            return attach_deprecations(response)
+            return response
 
         try:
             phases = validate_phases(phases)
@@ -164,7 +194,7 @@ def register_benchmark_tools(
                 ErrorCode.VALIDATION_INVALID_PHASE, str(exc), details={"valid_phases": list(VALID_PHASES)}
             )
             response["status"] = "failed"
-            return attach_deprecations(response)
+            return response
 
         if validate_only or dry_run:
             scale_note, scale_message = _check_scale_factor(benchmark, scale_factor)
@@ -175,7 +205,7 @@ def register_benchmark_tools(
                     response["errors"].append(scale_message)
                 elif scale_note:
                     response["warnings"].append(scale_note)
-                return attach_deprecations(response)
+                return response
             if scale_message:
                 response = make_error(
                     ErrorCode.VALIDATION_INVALID_SCALE_FACTOR,
@@ -183,11 +213,11 @@ def register_benchmark_tools(
                     details={"benchmark": benchmark, "scale_factor": scale_factor},
                 )
                 response["status"] = "error"
-                return attach_deprecations(response)
+                return response
             response = _dry_run_impl(selection, benchmark, scale_factor, queries, mode, normalized_platform_options)
             if scale_note and response.get("status") != "error":
                 response.setdefault("warnings", []).append(scale_note)
-            return attach_deprecations(response)
+            return response
 
         if not allow_synchronous_execution:
             response = make_error(
@@ -196,27 +226,29 @@ def register_benchmark_tools(
                 details={"replacement_tool": "start_benchmark"},
             )
             response["status"] = "failed"
-            return attach_deprecations(response)
+            return response
 
         return _as_tool_result(
             _run_under_platform_policy(
                 platform_policy,
                 selection,
-                platform,
-                benchmark,
-                scale_factor,
-                queries,
-                phases,
-                mode,
-                capture_plans,
-                link_probe=link_probe,
-                execution_engine=resolved_execution_engine,
-                platform_options=normalized_platform_options,
-                seed=seed,
-                iterations=iterations,
-                timeout_seconds=timeout_seconds,
-                results_dir=resolve_path_provider(results_dir),
-                anonymize=anonymize_results,
+                MCPRunRequest(
+                    platform=platform,
+                    benchmark=benchmark,
+                    scale_factor=scale_factor,
+                    queries=queries,
+                    phases=phases,
+                    mode=mode,
+                    capture_plans=capture_plans,
+                    link_probe=link_probe,
+                    execution_engine=resolved_execution_engine,
+                    platform_options=normalized_platform_options,
+                    seed=seed,
+                    iterations=iterations,
+                    timeout_seconds=timeout_seconds,
+                    results_dir=resolve_path_provider(results_dir),
+                    anonymize=anonymize_results,
+                ),
             )
         )
 
@@ -275,59 +307,25 @@ def register_benchmark_tools(
 
 
 def _run_under_platform_policy(
-    policy: LocalPlatformPolicy,
-    selection: RunSelection,
-    platform: str,
-    benchmark: str,
-    scale_factor: float,
-    queries: str | None,
-    phases: str | None,
-    mode: str | None,
-    capture_plans: bool,
-    *,
-    link_probe: bool,
-    execution_engine: str,
-    platform_options: Mapping[str, object],
-    seed: int | None,
-    iterations: int | None,
-    timeout_seconds: int | None,
-    results_dir: Path,
-    anonymize: bool,
+    policy: LocalPlatformPolicy, selection: RunSelection, request: MCPRunRequest
 ) -> dict[str, Any]:
-    refused, acknowledgement = _apply_platform_policy(policy, selection, platform, mode, platform_options)
+    refused, acknowledgement = _apply_platform_policy(policy, selection, request.platform, request.mode)
     if refused is not None:
         return refused
-    scale_note, _ = _check_scale_factor(benchmark, scale_factor)
-    response = _run_benchmark_impl(
-        platform,
-        benchmark,
-        scale_factor,
-        queries,
-        phases,
-        mode,
-        capture_plans,
-        link_probe=link_probe,
-        execution_engine=execution_engine,
-        platform_options=platform_options,
-        seed=seed,
-        iterations=iterations,
-        timeout_seconds=timeout_seconds,
-        results_dir=results_dir,
-        anonymize=anonymize,
-        billable_acknowledgement=acknowledgement,
-    )
+    scale_note, _ = _check_scale_factor(request.benchmark, request.scale_factor)
+    response = _run_benchmark_impl(request, billable_acknowledgement=acknowledgement)
     if scale_note and response.get("status") not in ("error", "failed"):
         response.setdefault("warnings", []).append(scale_note)
-    limit_warning = run_limit_warning(platform, timeout_seconds)
+    limit_warning = run_limit_warning(request.platform, request.timeout_seconds, request.mode)
     if limit_warning:
         response.setdefault("warnings", []).append(limit_warning)
     return response
 
 
-def run_limit_warning(platform: str, timeout_seconds: int | None) -> str | None:
+def run_limit_warning(platform: str, timeout_seconds: int | None, mode: str | None = None) -> str | None:
     if validate_timeout_seconds(timeout_seconds) is None:
         return None
-    return cloud_cleanup_warning(platform)
+    return cloud_cleanup_warning(platform, mode)
 
 
 def _apply_platform_policy(
@@ -335,11 +333,10 @@ def _apply_platform_policy(
     selection: RunSelection,
     platform: str,
     mode: str | None,
-    platform_options: Mapping[str, object],
 ) -> tuple[dict[str, Any] | None, dict[str, object] | None]:
     if mode == "data_only":
         return None, None
-    denied = policy.refusal(selection.platform, selection.deployment, platform_options)
+    denied = policy.refusal(selection.platform, selection.deployment)
     if denied is not None:
         response = make_error(
             ErrorCode.RESOURCE_ACCESS_DENIED,
@@ -352,14 +349,14 @@ def _apply_platform_policy(
         )
         response["status"] = "failed"
         return response, None
-    return None, policy.acknowledgement_record(selection.platform, selection.deployment, platform_options)
+    return None, policy.acknowledgement_record(selection.platform, selection.deployment)
 
 
 _RUN_ERROR_STATUSES = frozenset({"incomplete", "no_results", "timed_out"})
 
 
 def _as_tool_result(response: dict[str, Any]) -> dict[str, Any]:
-    response = attach_deprecations(response)
+    response = response
     metadata = response.get("mcp_metadata")
     status = metadata.get("status") if isinstance(metadata, Mapping) else None
     ended_without_result = status in _RUN_ERROR_STATUSES or (
@@ -431,7 +428,7 @@ def _export_and_build_payload(
     result_payload: dict[str, Any] | None = None
     export_error: Exception | None = None
     try:
-        result.execution_id = execution_id
+        assign_execution_id(result, execution_id)
         exporter = ResultExporter(
             output_dir=results_dir,
             anonymize=anonymize,
@@ -478,116 +475,88 @@ def _attach_summary_charts(response: dict[str, Any], result: Any) -> None:
         logger.debug("Failed to generate post-run summary charts", exc_info=True)
 
 
-def _execute_mcp_run_via_core(
-    *,
-    platform: str,
-    benchmark: str,
-    benchmark_class: Any,
-    scale_factor: float,
-    queries: str | None,
-    phases: list[str],
-    resolved_mode: str,
-    capture_plans: bool,
-    execution_engine: str = "default",
-    link_probe: bool = True,
-    seed: int | None = None,
-    iterations: int | None = None,
-    timeout_seconds: int | None = None,
-    normalized_platform_options: Mapping[str, object],
-    results_dir: Path,
-    execution_id: str,
-    start_time: float,
-    anonymize: bool,
-    billable_acknowledgement: Mapping[str, object] | None = None,
-) -> dict[str, Any]:
-    from benchbox.core.run_service import (
-        SilentVerbosity,
-        execute_run,
-        map_phases_to_execution_type,
-        resolve_configured_compression,
-        translate_platform_options_for_adapter,
-    )
-    from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, ExecutionContext
-    from benchbox.core.system import SystemProfiler
+def _resolve_adapter_options(
+    request: MCPRunRequest, resolved: MCPResolvedRun, selection: RunSelection
+) -> dict[str, object]:
+    from benchbox.core.run_service import translate_platform_options_for_adapter
 
-    try:
-        selection = resolve_run_selection(platform, execution_engine, normalized_platform_options)
-    except ValueError as exc:
-        return _make_failed_response(
-            make_error(ErrorCode.VALIDATION_ERROR, str(exc), details={"platform": platform}),
-            execution_id,
-        )
-    resolved_execution_engine = selection.execution_engine
     platform_key = selection.platform
+    adapter_input = dict(resolved.platform_options)
+    platform_name = platform_key.removesuffix("-df")
+    if platform_name in {"clickhouse", "clickhouse-server"} and "connection_profile" in resolved.platform_options:
+        profile = resolve_clickhouse_connection_profile(str(resolved.platform_options["connection_profile"]))
+        adapter_input["port"] = profile["port"]
+        adapter_input["secure"] = profile["secure"]
+        adapter_input.pop("connection_profile", None)
+    adapter_options: dict[str, object] = {
+        **PlatformHookRegistry.get_applied_default_options(platform_key),
+        **translate_platform_options_for_adapter(platform_key, adapter_input),
+    }
+    if selection.selector_deployment is not None:
+        adapter_options["_deployment_selector"] = selection.selector_deployment
+    return adapter_options
 
-    data_only = resolved_mode == "data_only"
-    data_dir = get_benchmark_runs_datagen_path(benchmark, scale_factor, results_dir / "datagen") if data_only else None
-    seed_kwargs = _benchmark_seed_kwargs(benchmark, seed)
-    compression_enabled, compression_type, compression_level = resolve_configured_compression()
+
+def _build_benchmark_instance(
+    request: MCPRunRequest,
+    resolved: MCPResolvedRun,
+    benchmark: str,
+    data_dir: Path | None,
+    compression: tuple[bool, str, int | None],
+) -> Any:
+    compression_enabled, compression_type, compression_level = compression
     compression_kwargs = {
         "compress_data": compression_enabled,
         "compression_type": compression_type,
         "compression_level": compression_level,
     }
-    benchmark_instance = (
-        benchmark_class(scale_factor=scale_factor, output_dir=data_dir, **compression_kwargs, **seed_kwargs)
-        if data_only
-        else benchmark_class(scale_factor=scale_factor, **compression_kwargs, **seed_kwargs)
-    )
+    seed_kwargs = _benchmark_seed_kwargs(benchmark, request.seed)
+    if data_dir is not None:
+        return resolved.benchmark_class(
+            scale_factor=request.scale_factor, output_dir=data_dir, **compression_kwargs, **seed_kwargs
+        )
+    return resolved.benchmark_class(scale_factor=request.scale_factor, **compression_kwargs, **seed_kwargs)
 
-    adapter_options: dict[str, object] = {}
-    if not data_only:
-        try:
-            adapter_input = dict(normalized_platform_options)
-            platform_name = platform_key.removesuffix("-df")
-            if (
-                platform_name in {"clickhouse", "clickhouse-server"}
-                and "connection_profile" in normalized_platform_options
-            ):
-                profile = resolve_clickhouse_connection_profile(str(normalized_platform_options["connection_profile"]))
-                adapter_input["port"] = profile["port"]
-                adapter_input["secure"] = profile["secure"]
-                adapter_input.pop("connection_profile", None)
-            adapter_options = {
-                **PlatformHookRegistry.get_applied_default_options(platform_key),
-                **translate_platform_options_for_adapter(platform_key, adapter_input),
-            }
-            if selection.selector_deployment is not None:
-                adapter_options["_deployment_selector"] = selection.selector_deployment
-        except MCPValidationError as exc:
-            return _make_failed_response(
-                make_error(ErrorCode.VALIDATION_ERROR, str(exc), details={"platform": platform}),
-                execution_id,
-            )
 
-    query_subset = [query.strip() for query in queries.split(",")] if queries else None
+def _build_run_configs(
+    request: MCPRunRequest,
+    resolved: MCPResolvedRun,
+    benchmark: str,
+    compression: tuple[bool, str, int | None],
+) -> tuple[Any, Any]:
+    from benchbox.core.run_service import map_phases_to_execution_type
+    from benchbox.core.schemas import BenchmarkConfig, ExecutionContext
+
+    compression_enabled, compression_type, compression_level = compression
+    phases = resolved.phases
+    query_subset = [query.strip() for query in request.queries.split(",")] if request.queries else None
+    acknowledgement = resolved.billable_acknowledgement
     execution_context = ExecutionContext(
         entry_point="mcp",
         phases=phases,
-        seed=seed,
+        seed=request.seed,
         compression_enabled=compression_enabled,
         compression_type=compression_type,
         compression_level=compression_level,
         query_subset=query_subset,
-        mode=resolved_mode if resolved_mode in ("sql", "dataframe") else "sql",
-        billable_platform_acknowledgement=dict(billable_acknowledgement) if billable_acknowledgement else None,
+        mode=resolved.resolved_mode if resolved.resolved_mode in ("sql", "dataframe") else "sql",
+        billable_platform_acknowledgement=dict(acknowledgement) if acknowledgement else None,
     )
-    all_benchmarks = get_all_benchmarks()
-    metadata = all_benchmarks[benchmark]
+    metadata = get_all_benchmarks()[benchmark]
     benchmark_config = BenchmarkConfig(
         name=benchmark,
         display_name=metadata.get("display_name", benchmark.upper()),
-        scale_factor=scale_factor,
+        scale_factor=request.scale_factor,
         queries=query_subset,
-        capture_plans=capture_plans,
-        link_probe=link_probe,
+        capture_plans=request.capture_plans,
+        link_probe=request.link_probe,
         compress_data=compression_enabled,
         compression_type=compression_type,
         compression_level=compression_level,
         options={
-            **({"seed": seed} if seed is not None else {}),
-            **({"power_iterations": iterations} if iterations is not None else {}),
-            **({RUN_TIMEOUT_OPTION_KEY: timeout_seconds} if timeout_seconds else {}),
+            **({"seed": request.seed} if request.seed is not None else {}),
+            **({"power_iterations": request.iterations} if request.iterations is not None else {}),
+            **({RUN_TIMEOUT_OPTION_KEY: request.timeout_seconds} if request.timeout_seconds else {}),
         },
     )
     benchmark_config.test_execution_type = map_phases_to_execution_type(phases)
@@ -595,37 +564,23 @@ def _execute_mcp_run_via_core(
         benchmark_config.options = dict(benchmark_config.options or {})
         benchmark_config.options["gather_statistics"] = True
         benchmark_config.options["statistics_benchmark_name"] = benchmark
+    return execution_context, benchmark_config
 
-    database_config = None
-    if not data_only:
-        database_config = DatabaseConfig(
-            type=platform_key,
-            name=f"mcp_{platform_key}",
-            execution_mode=resolved_mode,
-            execution_engine=resolved_execution_engine,
-            options={**adapter_options, **INACTIVE_RUN_FLAGS},
-            tuning_source=None if adapter_options.get("tuning_enabled") else tuning_modes.BASELINE_SOURCE,
-        )
-    profiler = SystemProfiler()
-    system_profile = profiler.get_system_profile()
-    from benchbox.core.platform_config import get_platform_config
 
-    platform_config = None
-    if database_config is not None:
-        platform_config = get_platform_config(
-            database_config,
-            system_profile,
-            benchmark_name=benchmark,
-            scale_factor=scale_factor,
-            tuning_config=benchmark_config.options.get("unified_tuning_configuration")
-            if benchmark_config.options
-            else None,
-        )
+def _make_adapter_factory(
+    database_config: Any,
+    benchmark_config: Any,
+    adapter_options: Mapping[str, object],
+    platform_config: Any,
+    benchmark_instance: Any,
+    benchmark: str,
+):
+    scale_factor = benchmark_config.scale_factor
 
     def adapter_factory(*, execution_mode, output_root, phases):
         if database_config is None:
             return None
-        if not (phases.load or phases.execute):
+        if not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             registered = PlatformHookRegistry.list_option_specs(database_config.type)
@@ -663,6 +618,107 @@ def _execute_mcp_run_via_core(
             adapter.scale_factor = scale_factor
         return adapter
 
+    return adapter_factory
+
+
+def _shape_run_response(
+    request: MCPRunRequest,
+    resolved: MCPResolvedRun,
+    benchmark: str,
+    result: Any,
+    data_dir: Path | None,
+) -> dict[str, Any]:
+    if resolved.resolved_mode == "data_only" and result is not None and data_dir is not None:
+        return _build_data_only_response(
+            benchmark=benchmark,
+            scale_factor=request.scale_factor,
+            execution_id=resolved.execution_id,
+            start_time=resolved.start_time,
+            data_dir=data_dir,
+        )
+
+    response = _build_run_response(
+        result,
+        execution_id=resolved.execution_id,
+        results_dir=request.results_dir,
+        anonymize=request.anonymize,
+        start_time=resolved.start_time,
+        platform=request.platform,
+        benchmark=benchmark,
+        scale_factor=request.scale_factor,
+        resolved_mode=resolved.resolved_mode,
+        seed=request.seed,
+    )
+    if request.iterations is not None and not {"power", "standard"} & set(resolved.phases):
+        response.setdefault("warnings", []).append("iterations has no effect without a power or standard phase")
+    return response
+
+
+def _execute_mcp_run_via_core(request: MCPRunRequest, resolved: MCPResolvedRun) -> dict[str, Any]:
+    from benchbox.core.run_service import SilentVerbosity, execute_run, resolve_configured_compression
+    from benchbox.core.schemas import DatabaseConfig
+    from benchbox.core.system import SystemProfiler
+
+    platform = request.platform
+    execution_id = resolved.execution_id
+    try:
+        selection = resolve_run_selection(platform, resolved.execution_engine, resolved.platform_options)
+    except ValueError as exc:
+        return _make_failed_response(
+            make_error(ErrorCode.VALIDATION_ERROR, str(exc), details={"platform": platform}),
+            execution_id,
+        )
+    platform_key = selection.platform
+    benchmark = request.benchmark.lower()
+
+    data_only = resolved.resolved_mode == "data_only"
+    data_dir = (
+        get_benchmark_runs_datagen_path(benchmark, request.scale_factor, request.results_dir / "datagen")
+        if data_only
+        else None
+    )
+    compression = resolve_configured_compression()
+    benchmark_instance = _build_benchmark_instance(request, resolved, benchmark, data_dir, compression)
+
+    adapter_options: dict[str, object] = {}
+    if not data_only:
+        try:
+            adapter_options = _resolve_adapter_options(request, resolved, selection)
+        except MCPValidationError as exc:
+            return _make_failed_response(
+                make_error(ErrorCode.VALIDATION_ERROR, str(exc), details={"platform": platform}),
+                execution_id,
+            )
+
+    execution_context, benchmark_config = _build_run_configs(request, resolved, benchmark, compression)
+    database_config = None
+    if not data_only:
+        database_config = DatabaseConfig(
+            type=platform_key,
+            name=f"mcp_{platform_key}",
+            execution_mode=resolved.resolved_mode,
+            execution_engine=selection.execution_engine,
+            options={**adapter_options, **INACTIVE_RUN_FLAGS},
+            tuning_source=None if adapter_options.get("tuning_enabled") else tuning_modes.BASELINE_SOURCE,
+        )
+    system_profile = SystemProfiler().get_system_profile()
+    from benchbox.core.platform_config import get_platform_config
+
+    platform_config = None
+    if database_config is not None:
+        platform_config = get_platform_config(
+            database_config,
+            system_profile,
+            benchmark_name=benchmark,
+            scale_factor=request.scale_factor,
+            tuning_config=benchmark_config.options.get("unified_tuning_configuration")
+            if benchmark_config.options
+            else None,
+        )
+    adapter_factory = _make_adapter_factory(
+        database_config, benchmark_config, adapter_options, platform_config, benchmark_instance, benchmark
+    )
+
     with silence_output(enabled=True):
         result = execute_run(
             config=benchmark_config,
@@ -671,7 +727,7 @@ def _execute_mcp_run_via_core(
             system_profile=system_profile,
             platform_config=platform_config,
             output_root=benchmark_instance.output_dir,
-            phases_to_run=phases,
+            phases_to_run=resolved.phases,
             adapter_factory=adapter_factory,
             verbosity=SilentVerbosity(),
             monitor=None,
@@ -679,31 +735,7 @@ def _execute_mcp_run_via_core(
         )
     if result is not None:
         result.execution_context = execution_context.model_dump()
-
-    if data_only and result is not None and data_dir is not None:
-        return _build_data_only_response(
-            benchmark=benchmark,
-            scale_factor=scale_factor,
-            execution_id=execution_id,
-            start_time=start_time,
-            data_dir=data_dir,
-        )
-
-    response = _build_run_response(
-        result,
-        execution_id=execution_id,
-        results_dir=results_dir,
-        anonymize=anonymize,
-        start_time=start_time,
-        platform=platform,
-        benchmark=benchmark,
-        scale_factor=scale_factor,
-        resolved_mode=resolved_mode,
-        seed=seed,
-    )
-    if iterations is not None and not {"power", "standard"} & set(phases):
-        response.setdefault("warnings", []).append("iterations has no effect without a power or standard phase")
-    return response
+    return _shape_run_response(request, resolved, benchmark, result, data_dir)
 
 
 def _benchmark_seed_kwargs(benchmark: str, seed: int | None) -> dict[str, int]:
@@ -785,33 +817,20 @@ def _build_run_response(
 
 
 def _run_benchmark_impl(
-    platform: str,
-    benchmark: str,
-    scale_factor: float,
-    queries: str | None,
-    phases: str | None,
-    mode: str | None,
-    capture_plans: bool = False,
-    link_probe: bool = True,
-    *,
-    seed: int | None = None,
-    iterations: int | None = None,
-    timeout_seconds: int | None = None,
-    execution_engine: str = "default",
-    platform_options: Mapping[str, object] | None = None,
-    results_dir: Path,
+    request: MCPRunRequest,
     execution_id: str | None = None,
-    anonymize: bool,
     billable_acknowledgement: Mapping[str, object] | None = None,
 ) -> dict[str, Any]:
+    platform = request.platform
+    benchmark = request.benchmark
     execution_id = execution_id or f"mcp_{uuid.uuid4().hex[:8]}"
     if (unavailable := _unavailable_benchmark_response(benchmark)) is not None:
         return _make_failed_response(unavailable, execution_id)
     start_time = mono_time()
 
     try:
-        normalized_platform_options = validate_platform_options(platform, platform_options)
-        resolved_execution_engine = validate_execution_engine(platform, execution_engine)
+        normalized_platform_options = validate_platform_options(platform, request.platform_options)
+        resolved_execution_engine = validate_execution_engine(platform, request.execution_engine)
         selection = resolve_run_selection(platform, resolved_execution_engine, normalized_platform_options)
         benchmark_lower = benchmark.lower()
         all_benchmarks = get_all_benchmarks()
@@ -826,35 +845,27 @@ def _run_benchmark_impl(
         except BENCHMARK_LOAD_ERRORS as load_error:
             return _make_failed_response(make_benchmark_load_error(benchmark, load_error), execution_id)
 
-        resolved_mode, mode_error = _resolve_mcp_mode_with_registry(selection.platform, mode)
+        resolved_mode, mode_error = _resolve_mcp_mode_with_registry(selection.platform, request.mode)
         if mode_error:
             return _make_failed_response(mode_error, execution_id)
 
         phases_list = (
             ["generate"]
             if resolved_mode == "data_only"
-            else [phase.strip() for phase in (phases or "load,power").split(",")]
+            else [phase.strip() for phase in (request.phases or "load,power").split(",")]
         )
         return _execute_mcp_run_via_core(
-            platform=platform,
-            benchmark=benchmark_lower,
-            benchmark_class=benchmark_class,
-            scale_factor=scale_factor,
-            queries=queries,
-            phases=phases_list,
-            resolved_mode=resolved_mode,
-            capture_plans=capture_plans,
-            execution_engine=resolved_execution_engine,
-            link_probe=link_probe,
-            seed=seed,
-            iterations=iterations,
-            timeout_seconds=timeout_seconds,
-            normalized_platform_options=normalized_platform_options,
-            results_dir=results_dir,
-            execution_id=execution_id,
-            start_time=start_time,
-            anonymize=anonymize,
-            billable_acknowledgement=billable_acknowledgement,
+            request,
+            MCPResolvedRun(
+                benchmark_class=benchmark_class,
+                phases=phases_list,
+                resolved_mode=resolved_mode,
+                execution_engine=resolved_execution_engine,
+                platform_options=normalized_platform_options,
+                execution_id=execution_id,
+                start_time=start_time,
+                billable_acknowledgement=billable_acknowledgement,
+            ),
         )
 
     except Exception as e:
@@ -910,7 +921,7 @@ def _build_data_only_response(
 
 def _selection_preview(selection: RunSelection, platform_options: Mapping[str, object]) -> dict[str, Any]:
     return {
-        "execution_engine": selection.effective_execution_engine,
+        "execution_engine": selection.execution_engine,
         "deployment": selection.deployment,
         "platform_options": dict(platform_options),
     }

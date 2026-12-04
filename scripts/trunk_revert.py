@@ -537,8 +537,10 @@ def revert(number: int, run: Runner = live_run, repo: str = REPOSITORY) -> int:
             raise TrunkError(f"no failed {TRUNK_WORKFLOW} run on {BASE_BRANCH} to name in the revert PR")
         branch = f"{REVERT_PREFIX}{number}"
         head = head_spec(run, repo, branch)
-        top = _check(run, ["git", "rev-parse", "--show-toplevel"], "locating this worktree").strip()
-        worktree = str(Path(top).parent / f"BenchBox.wt-revert-{number}")
+        common = _check(
+            run, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], "locating the primary clone"
+        ).strip()
+        worktree = str(Path(common).parent.parent / "worktrees" / f"BenchBox.wt-revert-{number}")
         fetch, create_worktree, revert_cmd, amend, push, create = revert_commands(
             number, oid, title, worktree, failed["url"], repo, head
         )

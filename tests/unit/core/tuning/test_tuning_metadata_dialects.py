@@ -10,6 +10,7 @@ from benchbox._vendor import sqlglot
 from benchbox._vendor.sqlglot import exp
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.platforms.starrocks.workload import _alias_derived_tables
 
 pytestmark = [
     pytest.mark.unit,
@@ -110,9 +111,10 @@ def test_tsql_store_uses_tsql_forms_and_avoids_the_driver_result_fetch(platform)
 
     statements = _statements(connection)
     create = next(sql for sql in statements if "CREATE TABLE" in sql.upper())
-    assert create.lstrip().upper().startswith("IF OBJECT_ID(")
+    assert create.lstrip().upper().startswith("IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES")
     assert "CREATE TABLE IF NOT EXISTS" not in create.upper()
-    parsed_create = sqlglot.parse_one(create, dialect="tsql")
+    inner_create = create[create.index("EXEC('") + len("EXEC('") : create.rindex("')")]
+    parsed_create = sqlglot.parse_one(inner_create, dialect="tsql")
     column_types = {node.this for node in parsed_create.find_all(exp.DataType)}
     assert exp.DataType.Type.DATETIME2 in column_types
     assert exp.DataType.Type.ROWVERSION not in column_types
@@ -174,3 +176,11 @@ def test_athena_reports_an_unsupported_store_for_every_spelling():
         assert reason is not None
         assert "Athena" in reason
     assert TuningMetadataManager(_Adapter("synapse")).unsupported_reason() is None
+
+
+def test_starrocks_clears_tunings_with_a_statement_its_adapter_sends_unchanged() -> None:
+    connection = _Connection()
+    _run_marker_flow("StarRocks", connection)
+    clears = {sql for sql in _statements(connection) if sql.upper().startswith("TRUNCATE")}
+    assert {_alias_derived_tables(sql) for sql in clears} == {"TRUNCATE TABLE benchbox_tuning_metadata"}
+    assert not any("WHERE TRUE" in sql.upper() for sql in _statements(connection))

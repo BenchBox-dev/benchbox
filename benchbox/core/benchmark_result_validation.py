@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 from benchbox.utils.cloud_storage import create_path_handler
+from benchbox.utils.datagen_backend import resolve_bound_backend
 
 if TYPE_CHECKING:
     from benchbox.core.results.models import BenchmarkResults
@@ -168,7 +169,9 @@ class BenchmarkResultValidationMixin:
 
         engine = DatabaseValidationEngine()
         benchmark_id = self._validation_benchmark_id(benchmark_name)
-        return engine.validate_loaded_data(connection, benchmark_id, self.scale_factor)
+        return engine.validate_loaded_data(
+            connection, benchmark_id, self.scale_factor, datagen_backend=resolve_bound_backend(self).name
+        )
 
     def _validation_benchmark_id(self, benchmark_name: Optional[str]) -> str:
         if benchmark_name:

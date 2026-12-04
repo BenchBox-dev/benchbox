@@ -201,7 +201,8 @@ that reads `needs.<caller job>.result` explicitly and fails when the head the ru
 no status from `benchbox-review[bot]` in `review-verdict` (verdict) or
 `review-gate` (gate), so an empty secret mapping can no longer end green while
 posting nothing on a head that has no status yet. It asserts only for `pull_request_target`
-and `workflow_dispatch` runs, and skips the runs the callee skips by design: sweeps and
+and `workflow_dispatch` runs, and skips the runs the callee skips by design: sweeps (a
+`sweep=true` dispatch names no pull request, so it exits at once) and
 comment events, closed or draft pull requests, a base other than `develop` or `release/*`, a head that has
 since moved, and a title edit for the verdict. It cannot tell a run that posted nothing from
 a run the callee skipped because the head already had a decision, so a status left by an
@@ -236,8 +237,8 @@ reviews and gates stop posting on `develop`.
 2. In a linked worktree:
 
    ```bash
-   make worktree-create BRANCH=revert/theseus-pin-<version> WORKTREE_PATH=../BenchBox.wt-revert-theseus-pin
-   cd ../BenchBox.wt-revert-theseus-pin
+   make worktree-create BRANCH=revert/theseus-pin-<version>
+   cd <the WORKTREE_PATH it prints>
    make agent-write-preflight
    git revert --no-commit <pin commit>
    ```
@@ -404,8 +405,10 @@ Without `REVIEW_APP_ID`, the job logs the result and succeeds.
 `review-verdict.yml` has two jobs: `sweep` dispatches due retries; `review` does
 everything else for one PR in one runner-pool admission
 (`_project/decisions/oracle-single-review-job-2026-10-25.md`). Its `if:` admits
-a manual dispatch, a `pull_request_target` event other than a plain edit, and a
-`/review` comment from an owner, member or collaborator. Steps:
+a manual dispatch that names a pull request and is not a sweep, a
+`pull_request_target` event other than a plain edit, and a `/review` comment
+from an owner, member or collaborator. A `sweep=true` dispatch runs only the
+sweep and health jobs. Steps:
 
 1. Refuse a dispatch from a ref other than `develop`, and check out trusted
    `develop` into `trusted`.
@@ -519,7 +522,7 @@ one-time inspection:
 | C6 fresh `HOME` | Each attempt gets a new `mkdtemp` directory; the previous one is deleted first and the checkout reset. |
 | C7 token scope | Job permissions are exactly `actions: write`, `contents: read`, `pull-requests: read`; no `id-token`, and the isolation step fails if `ACTIONS_ID_TOKEN_REQUEST_TOKEN` is present. `github.token` appears only in the `env:` of steps before or after the loop; both checkouts use `persist-credentials: false`. |
 | C8 timeout budget | The job's `timeout-minutes` is `max_attempts` times the longest reviewer `timeout_minutes` plus setup, under 360; the harness timeout fires first and becomes an absence. Every phase step also carries its own `timeout-minutes`: attempt-loop steps the `max_attempts` times longest reviewer budget, every other phase at most 30. A workflow test recomputes both from the policy. |
-| C9 cancellation | `cancel-in-progress` is true only for `pull_request_target`. Push and schedule runs share one `sweep` group; owner `/review` and adjudication comments and dispatches share the pull request's group with its `pull_request_target` runs; every other event gets a group of its own. A run that waits behind one in flight is held as the group's single pending run, and a newer pending run replaces the older one, which GitHub cancels. The publish and dispatch steps keep the default success condition, so a cancelled run posts nothing. |
+| C9 cancellation | `cancel-in-progress` is true only for `pull_request_target`. Push and schedule runs and `workflow_dispatch` runs with `sweep=true` share one `sweep` group; owner `/review` and adjudication comments and pull request dispatches share the pull request's group with its `pull_request_target` runs; every other event gets a group of its own. A run that waits behind one in flight is held as the group's single pending run, and a newer pending run replaces the older one, which GitHub cancels. The publish and dispatch steps keep the default success condition, so a cancelled run posts nothing. |
 | C10 App mint last | `REVIEW_APP_PRIVATE_KEY` is referenced by the review job's posting mint, after the loop, last disk scan and the finalize phase's redaction check, and by the sweep job's failure-status mint; the sweep job runs no reviewer, so its mint cannot leak to one. |
 
 Redaction is accident hygiene, not a control: it matches literal and
@@ -555,8 +558,8 @@ step per phase invocation; every phase step has its own `timeout-minutes`.
 | `dispatch` | Dispatches `review-gate` for the reviewed head when the pull request's base is `develop`; runs after the uploads so a failed upload withholds it. | App token, job token |
 | `sweep` | Dispatches due retries. | job token, App token |
 
-Phases pass state through files under `$RUNNER_TEMP` (`oracle-plan`,
-`oracle-classification`, `oracle-attempts`, `oracle-final`) and report through
+Phases pass state through files under `$RUNNER_TEMP` (`review-plan`,
+`review-classification`, `review-attempts`, `review-final`) and report through
 step outputs (`prepare`: `decision`, `post`, `pr`, `head_sha`; `harness`:
 `state`; `finalize`: `state`, `comment`, `review`, `has_state`, `attempts`;
 `publish`: `skip`, `state_recorded`), so `recover` and
@@ -623,7 +626,7 @@ _project/scripts/inert_paths.py --regenerate-readers` and commit.
 ## Rounds
 
 The reviewer keeps its history in its reviews. Each decisive review ends with a
-hidden marker, `<!-- oracle-protocol: v1 ... -->`, written by code after the
+hidden marker, `<!-- review-protocol: v1 ... -->`, written by code after the
 sanitised model text (which cannot contain an HTML comment; defect file paths
 are escaped likewise). It records cycle and round, round kind, decision, head,
 base branch, reviewer, size bucket (`tier` field), strike count, open defects
@@ -836,7 +839,7 @@ failed without a result.
 
 `post` drops any finding matching an open review thread from this App by file
 and normalized title, unless the new one is more severe. Each new thread carries
-a hidden `oracle-finding` marker with that fingerprint. A dropped finding still
+a hidden `review-finding` marker with that fingerprint. A dropped finding still
 counts toward the result and is listed in the review body. An open thread whose
 first comment was edited is ignored for this: its fingerprint never suppresses a
 finding. A dispute under an edited App first comment is never bound. If a
@@ -1072,6 +1075,14 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   the local runner. A plan without that list treats every required file as protected.
   Exemptions never waive the baseline: a verdict that ships still needs at least one successful read
   or grep in its trace.
+  Generated baseline data is the one case where changed files are not read at all.
+  `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
+  `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
+  `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte
+  from verified source runs inside the required `tooling` check. When every changed file of a pull
+  request is that data plus a changed summary, the reviewer reads only the summary, and the status and
+  verdict say `summary only · data attested by …, not read`; any other change is reviewed in full
+  (Theseus `docs/consumer-policy.md`, Derived paths).
   A diff with a "Binary files" notice for any non-font path, a notice whose path cannot be parsed
   (for example a quoted header), or no diff at all is never briefed inline, so the read check applies.
 - Partial reads keep credit: exposure, not whole-file or semantic proof. The
@@ -1312,12 +1323,12 @@ and posts nothing to GitHub.
   overrides the root; `THESEUS_OMP_DOWNLOAD_MIRROR` swaps the pinned URL's origin for a loopback one so tests can serve a build locally, and is refused if it names any other host), checks the SHA-256 before the file is marked executable,
   then checks the binary reports the pinned version. The CI `Install omp` step (`drive harness`),
   `scripts/cloud_gateway.sh` and the local review all use it, and the reviewer
-  runs the installed binary by its path (`ORACLE_OMP_BINARY`), never the `omp` on
+  runs the installed binary by its path (`REVIEW_OMP_BINARY`), never the `omp` on
   `PATH`. A platform with no pin refuses, naming the platform. Build keys must be
   platform names (`[a-z0-9]+-[a-z0-9_]+`); any other key is rejected, because the
   key becomes a cache path segment. The plan records the pinned SHA-256 for the
   running platform, and the runner re-hashes the binary named by
-  `ORACLE_OMP_BINARY` against it before every attempt: a swapped or modified
+  `REVIEW_OMP_BINARY` against it before every attempt: a swapped or modified
   binary, or a plan with no hash, is an error absence and the reviewer never
   starts. The `Install omp` step is not `continue-on-error`. When the install or
   the version check fails, the step reports `state=failed`, the attempt loop does
@@ -2022,15 +2033,14 @@ a policy key, and a policy with an unknown top-level key is refused.
 ## Review vocabulary of Theseus 0.2.x
 
 Theseus 0.2.0 renamed every `oracle` name to `review`; BenchBox then renamed
-its in-repo names to match, and the Theseus v0.2.5 relock removes the last
-dependence on the old names. In BenchBox:
+its in-repo names to match. In BenchBox:
 
 - The caller workflows are `review-verdict.yml`, `review-gate.yml` and
   `review-request.yml` (workflow name `review-request`, which the gate's
   `workflow_run` trigger names). Their `if:` and concurrency expressions are the
   ones in Theseus's `examples/consumer`, and the Theseus CLI hard-codes the file
-  names. The concurrency groups still list the old command spellings because the
-  pinned Theseus engine reads them until the v0.2.5 relock, which removes them.
+  names. The concurrency groups name only the current `/review` and
+  `Review adjudication:` spellings.
 - The policy is `.github/review.yml` and the omp config is
   `.github/review-omp-config.yml`; both callers pass
   `policy_path: .github/review.yml`. `status_context` is `review-verdict`.
@@ -2047,7 +2057,7 @@ dependence on the old names. In BenchBox:
   Nothing reads an `oracle-*` status (the digest still recognises the historical `oracle-verdict` review headings of merged PRs). The drift check reports `oracle-gate` as an unexpected required context.
 - **Infrastructure names.** The callers use `environment: review` and pass
   `tailscale_tag: tag:review-ci`, the tag the tailnet policy and OAuth client use;
-  the cloud nodes keep `tag:oracle-cloud`. The secrets block passes each callee
+  cloud builder sessions join with the same tag. The secrets block passes each callee
   secret by name from the `review` environment:
   `REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}`, and the same for
   `REVIEW_APP_PRIVATE_KEY`, `REVIEW_GATEWAY_TOKEN` and `REVIEW_GATEWAY_URL`. The

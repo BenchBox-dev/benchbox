@@ -4,8 +4,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.6"
-KNOWN_SCHEMA_V2_VERSIONS = ("2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
+CURRENT_SCHEMA_VERSION = "2.9"
+KNOWN_SCHEMA_V2_VERSIONS = ("2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9")
 ROW_COUNT_VALIDATION_SCHEMA_VERSION = "2.2"
 LEGACY_NORMALIZED_SCHEMA_VERSION = "1.x"
 
@@ -129,6 +129,52 @@ def supports_run_timeout_marker(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 6)
 
 
+def supports_stream_checks(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 7)
+
+
+def supports_qualification_receipt(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 8)
+
+
+def supports_two_run_tpch(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 9)
+
+
+def two_run_field_problem(data: dict[str, Any], version: Any) -> str | None:
+    phases = data.get("phases")
+    summary = data.get("summary")
+    metrics = summary.get("tpc_metrics") if isinstance(summary, dict) else None
+    queries = data.get("queries")
+    run_rows = (
+        [index for index, query in enumerate(queries) if isinstance(query, dict) and "run" in query]
+        if isinstance(queries, list)
+        else []
+    )
+    recorded = []
+    if isinstance(phases, dict) and "power_test_2" in phases:
+        recorded.append("phases.power_test_2")
+    if isinstance(metrics, dict) and "reported_run" in metrics:
+        recorded.append("summary.tpc_metrics.reported_run")
+    if run_rows:
+        recorded.append(f"queries[{run_rows[0]}].run")
+    if recorded and not supports_two_run_tpch(version):
+        return f"{recorded[0]} requires schema version 2.9 or later, got {version!r}"
+    for index in run_rows:
+        run = queries[index]["run"]
+        if isinstance(run, bool) or run != 2:
+            return f"queries[{index}].run must be 2, got {run!r}"
+    if isinstance(metrics, dict) and "reported_run" in metrics:
+        reported = metrics["reported_run"]
+        if isinstance(reported, bool) or reported not in (1, 2):
+            return f"summary.tpc_metrics.reported_run must be 1 or 2, got {reported!r}"
+    return None
+
+
+def predates_qualification_receipt(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and not supports_qualification_receipt(version)
+
+
 def result_schema_version_value(data: dict[str, Any]) -> Any:
     if not isinstance(data, dict):
         return None
@@ -154,21 +200,21 @@ PRODUCER_SCHEMA_POLICY = SchemaVersionPolicy(
 RUNTIME_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="runtime result schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, and 2.6",
+    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, and 2.9",
     remediation="Re-export the result using a BenchBox version that writes a supported schema.",
 )
 
 LOADER_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="runtime loader schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, and 2.6",
+    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, and 2.9",
     remediation="Re-export the result using a BenchBox version that writes a supported schema.",
 )
 
 NORMALIZER_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="normalizer schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="known v2 schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, and 2.6; all other shapes use legacy fallback",
+    accepted_versions_description="known v2 schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, and 2.9; all other shapes use legacy fallback",
     remediation="Use a known v2 result bundle for exact field mapping, or rely on legacy best-effort extraction.",
     legacy_fallback_version=LEGACY_NORMALIZED_SCHEMA_VERSION,
 )
@@ -186,7 +232,7 @@ PUBLIC_SUBMISSION_SCHEMA_POLICY = SchemaVersionPolicy(
 EXPLORER_INPUT_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="explorer input schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, and 2.6",
+    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, and 2.9",
     remediation="Re-export or normalize the bundle before building explorer data.",
 )
 

@@ -21,7 +21,7 @@ def write(tmp_path):
 def test_returning_operations_are_skipped_on_starrocks(write, operation_id):
     sql, reason = write._get_effective_write_sql(write.get_operation(operation_id), "starrocks")
     assert sql is None
-    assert reason.startswith(f"Operation '{operation_id}' is skipped on StarRocks: StarRocks 3.5")
+    assert reason.startswith(f"Operation '{operation_id}' is skipped on StarRocks: StarRocks 4.1")
 
 
 def test_every_merge_into_operation_is_skipped_on_starrocks(write):
@@ -60,10 +60,8 @@ def test_operations_starrocks_can_run_are_not_skipped(write, operation_id):
 
 
 def test_batch_values_use_the_starrocks_series_table_function(write):
-    sql = write._rewrite_transactional_sql_for_platform(
-        write.get_operation("insert_batch_values_100").write_sql, "starrocks"
-    )
-    assert "TABLE(generate_series(0, 99))" in sql
+    sql = write._dialect_base_write_sql(write.get_operation("insert_batch_values_100"), "starrocks")
+    assert "TABLE(GENERATE_SERIES(0, 99))" in sql
     assert "unnest" not in sql.lower()
 
 

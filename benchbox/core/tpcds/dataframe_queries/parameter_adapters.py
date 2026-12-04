@@ -25,6 +25,7 @@ class ParameterBinding:
     dsqgen_sha256: str
     logged: Mapping[str, str]
     parameters: Mapping[str, Any]
+    wrapped: bool = False
 
 
 def _year_and_month(values: Mapping[str, str]) -> tuple[int, int]:
@@ -699,9 +700,8 @@ def bind_parameters(
         from benchbox.core.tpcds.c_tools import DSQGenBinary
 
         dsqgen = DSQGenBinary()
-    logged = dict(
-        dsqgen.generate_parameter_log(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id).substitutions
-    )
+    parameter_log = dsqgen.generate_parameter_log(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id)
+    logged = dict(parameter_log.substitutions)
     try:
         parameters = ADAPTERS[query_id](logged)
     except KeyError as exc:
@@ -714,4 +714,5 @@ def bind_parameters(
         dsqgen_sha256=_file_sha256(str(dsqgen.dsqgen_path)),
         logged=logged,
         parameters=parameters,
+        wrapped=parameter_log.wrapped,
     )

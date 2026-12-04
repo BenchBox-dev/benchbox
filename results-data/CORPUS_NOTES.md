@@ -1,5 +1,87 @@
 # Corpus Generation Notes - 2026-04-03
 
+## ClickBench Q43 upstream pagination transition (2026-12-03)
+
+ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and
+the DataFrame implementations, matching upstream ClickBench. The synthetic
+ClickBench generator is unchanged and produces `2`, `22`, and `159` qualifying
+minute groups at SF `0.1`, `1`, and `10`, so `Q43` returns zero rows at those
+measured scales while returning the exact `1000:1010` ten-row slice on datasets
+with more than 1,000 qualifying minute groups.
+
+All 18 historical ClickBench bundles in `results-data/bundles/` stay untouched
+and valid. New ClickBench runs record
+`benchmark.query_revisions: {"Q43": "limit-10-offset-1000"}`; historical
+unmarked ClickBench bundles resolve `Q43` as `unpaginated`. Comparison tools
+(`benchbox compare`, `ResultExporter.compare_results`, `PlatformComparison`,
+`ResultDatabase`, and `analytics`) separate pre-change and post-change `Q43`
+timings into their own workload-transition section while keeping `Q1`–`Q42`
+directly comparable, and Results Explorer read model 23 partitions cohorts by
+nullable `workload_revision`.
+
+Dialect translation pins cover T-SQL, Oracle, and Teradata rendering. The
+Teradata pin (`SELECT TOP 10 ... OFFSET 1000`) is SQLGlot rendering evidence
+only and has not been live-verified on a Teradata server.
+
+## DuckDB version-matrix medians kept (2026-11-24)
+
+The 28 median bundles under `bundles/duckdb-version-matrix/` stay in place. Each
+is the median of three power runs, and its `export.aggregation.source_run_ids`
+names them. All 84 source runs are still in the operator output
+(`duckdb-version-matrix-20260829-sf10-v2/results/`). The goal was to publish
+every run in place of its median. That is possible only when all three runs of
+a cell pass submission validation.
+
+The 21 ClickBench, SSB and TPC-DS medians are kept because none of their 63
+source runs validates. Each run stages cleanly with `make corpus-stage-local`,
+but `validate_submission.py --require-manifest --trust-internal-source` rejects
+every staged file. The run records `summary.validation: "passed"`, yet none of
+its measured queries carries `row_count_validation`. The validator now requires
+that evidence for a `passed` claim. Run files are never edited, so these cells
+can be replaced only by a rerun.
+
+The 7 TPC-H medians are kept because they carry the known SF10 data-generator
+defect and are excluded from rankings until their cells are rerun.
+
+| Median bundle | Source runs | Why kept |
+|---|---|---|
+| `clickbench_sf10_duckdb_v1_0_0_median` | `f4a70b11`, `fbf319e2`, `b101e5a1` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_1_3_median` | `860b91c7`, `868bcb53`, `f5531cbc` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_2_2_median` | `67c3f9bc`, `4d6a38d1`, `9963e519` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_3_2_median` | `8094ea46`, `238047bb`, `90e57977` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_4_4_median` | `49abac15`, `69d023e6`, `3c37f4c8` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_5_5_median` | `d378f29c`, `3c492347`, `674ec8bf` | runs lack row-count evidence |
+| `clickbench_sf10_duckdb_v1_6_0_dev365_median` | `bc788256`, `bcfc79d9`, `e4ca6414` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_0_0_median` | `dfd05435`, `ead6de81`, `014aa6c8` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_1_3_median` | `17341542`, `dce53f0a`, `51df8198` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_2_2_median` | `d3a411f1`, `7b9c5ecd`, `30e04327` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_3_2_median` | `08a13179`, `38a12564`, `01847643` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_4_4_median` | `4ea17d23`, `d9c951e6`, `80af9bee` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_5_5_median` | `2558e31c`, `cd526554`, `e136d7e4` | runs lack row-count evidence |
+| `ssb_sf10_duckdb_v1_6_0_dev365_median` | `32931cc1`, `543cbc3e`, `915c97d2` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_0_0_median` | `50fd3e04`, `be96e43a`, `32519781` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_1_3_median` | `1e01cbb8`, `ea2e1be3`, `972db6b4` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_2_2_median` | `ee298e43`, `71c40113`, `f8126951` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_3_2_median` | `7d7fbc3b`, `ffe52b41`, `02fa3a2b` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_4_4_median` | `0c7e73ab`, `b11cc9a1`, `33903b25` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_5_5_median` | `b0aef1c8`, `5ed4ecae`, `c86e9360` | runs lack row-count evidence |
+| `tpcds_sf10_duckdb_v1_6_0_dev365_median` | `0264e9ef`, `15d46b9d`, `95429cdd` | runs lack row-count evidence |
+| `tpch_sf10_duckdb_v1_0_0_median` | `ea61f40b`, `a0f71dcc`, `ab44f16b` | known data defect |
+| `tpch_sf10_duckdb_v1_1_3_median` | `5331151e`, `2cd92a32`, `0cc14311` | known data defect |
+| `tpch_sf10_duckdb_v1_2_2_median` | `d2466a58`, `4881741e`, `350896b9` | known data defect |
+| `tpch_sf10_duckdb_v1_3_2_median` | `52789601`, `49dbaee5`, `0a6a8361` | known data defect |
+| `tpch_sf10_duckdb_v1_4_4_median` | `4b6ce8df`, `045dba94`, `91cea91b` | known data defect |
+| `tpch_sf10_duckdb_v1_5_5_median` | `42f1e15f`, `17d1b193`, `304d741d` | known data defect |
+| `tpch_sf10_duckdb_v1_6_0_dev365_median` | `d5271697`, `adddff42`, `8771ce2d` | known data defect |
+
+No bundle path was deleted and no bundle file changed. The corpus rule reads
+`export.aggregation` from each result file: a median of two or more distinct
+runs carries the label "Median of N runs; individual runs not published", so
+all 28 bundles are labelled "Median of 3 runs; individual runs not published".
+The label changes no class, lane, admission or rank. A median that stays in the
+corpus is one whose runs are not published, because publishing the runs
+replaces the median.
+
 ## TPC-DI bundles from earlier generators carry their own label (2026-11-20)
 
 Eighteen TPC-DI bundles were flagged `defective-variant-or-loader-wrong-result`
@@ -70,30 +152,52 @@ compliance class once three platforms shared its scale.
   (the exact set for fixed-scale benchmarks such as `joinorder` and
   `metadata_primitives`). `is_standard_scale_factor` wraps it. The registry cannot be
   imported by the slim `published-results` validator, so
-  `benchbox/core/results/standard_scales.json` projects every registry benchmark's
-  standard scales for it. `scripts/generate_standard_scales.py --write` regenerates the
-  file, and `--check` (develop CI) fails when it differs from the registry. A validator
-  that has neither the registry nor a readable projection fails instead of treating
-  every scale as standard.
+  `benchbox/core/results/corpus_rule_data.json` projects every registry benchmark's
+  standard scales for it. `scripts/generate_corpus_rule_data.py --write` regenerates
+  the file, and `--check` fails when it differs from the registry. A validator that
+  has neither the registry nor a readable projection fails closed.
 - `validate_submission`, `benchbox submit` and `benchbox publish` accept the bundle.
   Submission prints a `nonstandard-scale` warning that names the scale and the
-  exclusion reason. The registry-less validator reaches the same verdict, warning and
-  exclusion reason, whether the bundle is stamped `unofficial_nonstandard`,
-  `unofficial_subscale`, `official` or carries no class.
-- The recorded exclusion reason is `unofficial_compliance`, the reason the
-  Explorer already renders as "Non-standard runs are unofficial and are not ranked."
-  The effective compliance class is `unofficial_nonstandard`, whatever the bundle
-  recorded, so `validate_corpus.py`, the Explorer pipeline and `benchbox submit` agree.
-- New bundles also record `benchmark.compliance_class: unofficial_nonstandard`.
+  exclusion reason. The registry-less validator reaches the same verdict and warning
+  whether the bundle carries an official, unofficial or absent compliance stamp.
+- `corpus_rule` computes the outcome from the facts in the bundle (class
+  `nonstandard_scale`, lane none, admitted publicly and by the maintainer path).
+  `validate_corpus.py` reports the exclusion as `not_ranked_nonstandard_scale`;
+  `validate_corpus.admission_reason`, which staging uses, returns none, so the bundle
+  stages. The recorded `benchmark.compliance_class` is information only and no gate
+  reads it: a stamp at a standard scale neither refuses nor excludes a bundle.
 - Off-list scales never rank, even below SF 1. Standard TPC-H and TPC-DS scales
-  below SF 1 keep the subscale policy.
-- Submission still refuses a TPC-H or TPC-DS run at a standard scale that is not
-  `official` (`unofficial_nonstandard` at SF 1 or above without `--official`, and
-  `unofficial_subscale` below SF 1), and every gateway-routed bundle. Only the
-  scale decides whether the unranked acceptance applies.
+  below SF 1 are subscale results: refused on the public path, admitted by the
+  maintainer path and ranked in the subscale cohort.
+- Submission refuses a TPC-H or TPC-DS run below SF 1 and every gateway-routed
+  bundle. A TPC-H or TPC-DS run at a standard scale is admitted whether or not it
+  was made with `--official`; the rule puts a query-only or partial run in its own
+  labelled lane.
 - A non-standard cohort has no rankable identity, so `validate_corpus.py` lists
   it as `UNRANKED` and the depth gate does not apply, however many platforms
   contributed.
+- 2026-11-23: `validate_corpus.py` stopped reading the stamp. Nineteen stored
+  bundles that carried `unofficial_nonstandard` at a standard scale became rankable
+  and none lost rank, exactly the "becomes ranked" rows of the accepted difference
+  report (`results-data/compliance-classes.json` is unchanged because its `rule`
+  section already held these outcomes). TPC-H SF 1 now has four ranked identities, so
+  it left the documented shallow cohorts.
+- The Explorer pipeline now takes class, lane, labels, score and identity from the rule,
+  so the depth gate counts the rule's rankings with no divergence list; the validator and
+  the pipeline agree on every committed bundle. The 19 bundles that carried
+  `unofficial_nonstandard` at a standard scale are ranked in the published read model too.
+- The leaderboard stands each identity on the median of the runs of its newest released
+  version, separately for each tuning mode (a missing tuning mode counts as `notuning`), so
+  tuned and untuned runs of one version are two medians and two ranks, never one merged median. The meta leaderboard keeps one row per
+  variant and takes the variant's untuned median in each cohort, falling back to a tuned median
+  only when it has no ranked untuned median there. An identity with no recorded version stands on its unrecorded-version median
+  and is ranked (every BigQuery result in the corpus is such an identity). A
+  median with no recorded version is left out only when a released version of the same
+  identity exists, with the existing reason `not_leaderboard_version`.
+  `results-data/compliance-classes.json` now also records every identity median (score, rank,
+  cohort size, exclusion reason, leaderboard flag) as the pipeline publishes it and as
+  `scripts/corpus_compliance_snapshot.py` computes it from per-query medians, so a change to
+  the published leaderboard fails `--check`.
 
 Effect on the published corpus: the registry lists only SF 1 as a standard
 ClickBench scale. The 13 ClickBench bundles at SF 0.1 and SF 10 (see "Cloud

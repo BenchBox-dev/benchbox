@@ -30,6 +30,13 @@ class ExecutionClassError(Exception):
     pass
 
 
+DATAFRAME_DISPLAY_SUFFIX = " (DataFrame)"
+
+
+def strip_dataframe_display_suffix(platform: Any) -> str:
+    return str(platform).replace(DATAFRAME_DISPLAY_SUFFIX, "")
+
+
 def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 

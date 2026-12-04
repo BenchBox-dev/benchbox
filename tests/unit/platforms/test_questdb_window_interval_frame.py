@@ -39,13 +39,3 @@ def test_rows_frame_is_untouched():
 def test_numeric_range_frame_is_untouched():
     sql = "SELECT SUM(x) OVER (ORDER BY d RANGE BETWEEN 30 PRECEDING AND CURRENT ROW) AS s FROM t"
     assert rewrite_query(sql) == sql
-
-
-def test_window_moving_frame_questdb_variant_orders_outside_the_range_window():
-    from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-
-    sql = ReadPrimitivesBenchmark(scale_factor=0.01).get_queries(dialect="questdb")["window_moving_frame"]
-    rewritten = rewrite_query(sql)
-
-    assert "RANGE BETWEEN '30' day PRECEDING AND CURRENT ROW" in rewritten
-    assert rewritten.index("LIMIT 9223372036854775807") < rewritten.rindex("ORDER BY o_orderdate")

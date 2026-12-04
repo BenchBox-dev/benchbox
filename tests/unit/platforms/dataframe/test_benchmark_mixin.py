@@ -12,6 +12,8 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     BenchmarkExecutionMixin,
     DataFramePhases,
     DataFrameRunOptions,
+    _benchmark_manages_dataframe_loading,
+    _benchmark_supports_dataframe_workload,
 )
 
 pytestmark = [
@@ -371,7 +373,10 @@ def test_tpch_reference_run_records_query_and_run_validation_evidence() -> None:
     )
 
     assert result.validation_status == "PASSED"
-    assert result.validation_details == {
+    details = dict(result.validation_details)
+    assert details.pop("stream_checks")["checks"] == {"exact": 1}
+    assert details.pop("reference_kinds")["engine_agreement"]["rows"] == 1
+    assert details == {
         "provider": "tpc_expected_row_counts",
         "benchmark": "tpch",
         "checked": 1,
@@ -386,6 +391,10 @@ def test_tpch_reference_run_records_query_and_run_validation_evidence() -> None:
         "expected": 4,
         "actual": 4,
         "status": "PASSED",
+        "check": "exact",
+        "bound": "exactly 4",
+        "seed": None,
+        "streams_index": None,
     }
 
 
@@ -416,7 +425,7 @@ def test_benchmark_without_oracle_passes_on_loaded_table_validation(tmp_path) ->
         options=DataFrameRunOptions(prefer_parquet=False),
     )
 
-    assert result.validation_status == "PASSED"
+    assert result.validation_status == "NO_REFERENCE"
     assert result.validation_details["load"]["provider"] == "loaded_table_checks"
     assert build_result_payload(result)["phases"]["validation"] == {"status": "PASSED"}
 
@@ -845,3 +854,55 @@ def test_dataframe_run_with_failed_load_still_records_host_load_samples(tmp_path
     host_load = build_result_payload(result)["environment"]["host_load"]
     assert host_load["start"]["load_average"] is not None
     assert host_load["end"]["load_average"] is not None
+
+
+def test_dataframe_hook_predicates_resolve_class_instance_mock_and_missing() -> None:
+    class _ClassHookBenchmark:
+        def skip_dataframe_data_loading(self) -> bool:
+            return True
+
+        def execute_dataframe_workload(self) -> list[dict[str, object]]:
+            return []
+
+    class _FalseLoadingBenchmark:
+        def skip_dataframe_data_loading(self) -> bool:
+            return False
+
+    assert _benchmark_manages_dataframe_loading(None) is False
+    assert _benchmark_supports_dataframe_workload(None) is False
+
+    empty = SimpleNamespace()
+    assert _benchmark_manages_dataframe_loading(empty) is False
+    assert _benchmark_supports_dataframe_workload(empty) is False
+
+    class_hook = _ClassHookBenchmark()
+    assert _benchmark_manages_dataframe_loading(class_hook) is True
+    assert _benchmark_supports_dataframe_workload(class_hook) is True
+    assert _benchmark_manages_dataframe_loading(_FalseLoadingBenchmark()) is False
+
+    instance_hook = SimpleNamespace(
+        skip_dataframe_data_loading=lambda: True,
+        execute_dataframe_workload=list,
+    )
+    assert _benchmark_manages_dataframe_loading(instance_hook) is True
+    assert _benchmark_supports_dataframe_workload(instance_hook) is True
+
+    unconfigured_mock = MagicMock()
+    _ = unconfigured_mock.skip_dataframe_data_loading
+    _ = unconfigured_mock.execute_dataframe_workload
+    assert _benchmark_manages_dataframe_loading(unconfigured_mock) is False
+    assert _benchmark_supports_dataframe_workload(unconfigured_mock) is False
+
+    return_value_mock = MagicMock()
+    return_value_mock.skip_dataframe_data_loading.return_value = True
+    return_value_mock.execute_dataframe_workload.return_value = []
+    assert _benchmark_manages_dataframe_loading(return_value_mock) is True
+    assert _benchmark_supports_dataframe_workload(return_value_mock) is True
+
+    side_effect_mock = MagicMock()
+    side_effect_mock.execute_dataframe_workload.side_effect = list
+    assert _benchmark_supports_dataframe_workload(side_effect_mock) is True
+
+    wraps_mock = MagicMock()
+    wraps_mock.execute_dataframe_workload = MagicMock(wraps=list)
+    assert _benchmark_supports_dataframe_workload(wraps_mock) is True

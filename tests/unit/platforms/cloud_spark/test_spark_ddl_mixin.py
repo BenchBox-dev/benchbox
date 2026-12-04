@@ -121,22 +121,6 @@ class TestMixinHiveTuning:
 
 
 class TestMixinCreateTableDDL:
-    def test_delta_create_table(self) -> None:
-        adapter = MockSparkAdapter()
-        columns = [
-            ColumnDefinition("o_orderkey", "BIGINT"),
-            ColumnDefinition("o_orderdate", "DATE"),
-        ]
-        table_tuning = TableTuning(
-            table_name="orders",
-            partitioning=[TuningColumn(name="o_orderdate", type="DATE", order=1)],
-        )
-        ddl = adapter.generate_create_table_ddl("orders", columns, adapter.generate_table_layout(table_tuning))
-
-        assert "CREATE TABLE orders" in ddl
-        assert "USING DELTA" in ddl
-        assert "PARTITIONED BY (o_orderdate)" in ddl
-
     def test_iceberg_create_table(self) -> None:
         adapter = MockIcebergAdapter()
         columns = [

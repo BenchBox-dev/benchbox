@@ -5,6 +5,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import functools
 import os
 import random
 import re
@@ -17,7 +18,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-MULTI_PART_QUERY_IDS = frozenset({14, 23, 24, 39})
+from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS, TPCDSError
 
 
 class PermutationMode(Enum):
@@ -43,6 +44,7 @@ class StreamQuery:
     variant: Optional[str] = None
     parameters: Optional[dict[str, Any]] = None
     sql: Optional[str] = None
+    wrapped: bool = False
 
 
 class TPCDSPermutationGenerator:
@@ -309,9 +311,17 @@ def generate_dsqgen_streams(
     scale_factor: float = 1.0,
     seed: Optional[int] = None,
     dialect: str = "netezza",
+    *,
+    native_generator: Optional[Any] = None,
 ) -> dict[int, list[StreamQuery]]:
     if num_streams < 1:
         raise ValueError(f"num_streams must be >= 1, got {num_streams}")
+
+    if native_generator is not None:
+        try:
+            return native_generator.generate_streams(num_streams, scale_factor=scale_factor, seed=seed, dialect=dialect)
+        except TPCDSError as exc:
+            raise DSQGenStreamsError(str(exc)) from exc
 
     tools_dir, templates_dir = _resolve_dsqgen_binary_and_templates()
     dsqgen_path = tools_dir / ("dsqgen.exe" if sys.platform == "win32" else "dsqgen")
@@ -402,6 +412,31 @@ def generate_dsqgen_streams(
             streams[stream_id] = stream_queries
 
         return streams
+
+
+@functools.lru_cache(maxsize=4)
+def official_query_streams(
+    throughput_streams: int, scale_factor: float, seed: Optional[int], native_generator: Optional[Any] = None
+) -> dict[int, list[StreamQuery]]:
+    return generate_dsqgen_streams(
+        2 * throughput_streams + 1, scale_factor=scale_factor, seed=seed, native_generator=native_generator
+    )
+
+
+def translate_stream_query_sql(benchmark: Any, stream_query: StreamQuery, target_dialect: Optional[str]) -> str:
+    target = (target_dialect or "netezza").lower()
+    implementation = getattr(benchmark, "_impl", None)
+    translate_fn = getattr(benchmark, "translate_query_text", None)
+    if not callable(translate_fn) and implementation is not None:
+        translate_fn = getattr(implementation, "translate_query_text", None)
+    translated = translate_fn(stream_query.sql, "netezza", target) if callable(translate_fn) else stream_query.sql
+
+    override_fn = getattr(benchmark, "_apply_target_dialect_overrides", None)
+    if not callable(override_fn) and implementation is not None:
+        override_fn = getattr(implementation, "_apply_target_dialect_overrides", None)
+    if callable(override_fn):
+        translated = override_fn(stream_query.query_id, translated, target)
+    return translated
 
 
 TPCDSStreams = TPCDSStreamManager

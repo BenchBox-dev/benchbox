@@ -35,6 +35,7 @@ TESTS_ROOT = "tests"
 TRUNK_WORKFLOW_PATH = ".github/workflows/trunk-coverage.yml"
 TRUSTED_MAP_EVENTS = ("push", "schedule", "workflow_dispatch")
 SELECTION_SHADOW = True
+ALWAYS_SELECT_PATH = "tests/fixtures/coverage_always_select.txt"
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _HUNK_RE = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -763,6 +764,14 @@ def estimate_runtime(entries: set[str], durations: dict[str, float], default: fl
     return total
 
 
+def load_always_select(repo: Path) -> list[str]:
+    path = repo / ALWAYS_SELECT_PATH
+    if not path.is_file():
+        return []
+    entries = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return sorted(entry for entry in entries if (repo / entry).is_file())
+
+
 def _limit_selection(
     union: set[str],
     fallback: list[str],
@@ -874,6 +883,7 @@ def select_tests(
         | set(importer_tests)
         | set(reader_tests)
         | set(failed_nodes)
+        | (set() if SELECTION_SHADOW else set(load_always_select(repo)))
     )
     selected, runtime, limit_reasons = _limit_selection(
         union,

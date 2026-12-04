@@ -1099,10 +1099,10 @@ class TestGenerateCliCommandNewParams:
             platform="duckdb",
             benchmark="tpch",
             scale=0.01,
-            platform_options={"driver_version": "1.2.0", "warehouse": "MY_WH"},
+            platform_options={"driver_version": "1.2.0", "threads": "4"},
         )
         assert "--platform-option driver_version=1.2.0" in cmd
-        assert "--platform-option warehouse=MY_WH" in cmd
+        assert "--platform-option threads=4" in cmd
 
     def test_execution_engine_renders_as_canonical_cli_option(self):
         from benchbox.cli.dryrun import generate_cli_command

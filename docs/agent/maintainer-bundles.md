@@ -61,24 +61,115 @@ never modified.
 the validator answers `only compliance_class=official may be submitted`.
 `benchbox publish run` is not needed for the corpus path.
 
-Staging skips a bundle whose `summary.validation` is not `passed`
-(`validation_not_clean`). A passed run may carry `SKIPPED` row counts when the
-skip has a documented reason and at least one row count was checked: the data
-was refreshed, the count was within a tolerance or range, or the query's count
-depends on the substitution parameters and the run used `--seed`. SQL and
-DataFrame runs follow the same rule.
+Staging skips a bundle whose `summary.validation` is a non-clean status such as
+`failed`, `partial`, `not_run` or `uncertain` (`validation_not_clean`). A run
+with no row-count reference at its scale records `no_reference` with the reason
+"no row-count reference at this scale factor"; it is staged, ranked and labelled
+"Row counts not checked". `passed` requires per-query row-count evidence in the
+file. A passed run may carry `SKIPPED` row counts when the skip has a documented
+reason and at least one row count was checked: the data was refreshed, the count
+was within a tolerance or range, the reference data differs from the run's, or the
+query's count depends on the substitution parameters (`parameter sensitive:`).
+SQL and DataFrame runs follow the same rule.
 
-DataFrame combinations that validate row counts: TPC-H at SF 0.01, 0.1 and 1,
-seeded or not (a seeded run checks fixed-count queries exactly and range-checks
-the parameter-sensitive ones; a count inside a range is recorded as passed, and
-a loose-tolerance query whose count is not exact is recorded as a documented
-skip); SSB at the scale factors
-with recorded counts; TPC-DS at the scale factors with recorded subscale counts
-when the run uses the reference seed. DataFrame TPC-DS at SF 1 records
-`uncertain`: the SF 1 answer files hold the qualification parameters, and the
-SQL path also skips them unless exact mode is forced, so they cannot be matched
-to the dsqgen-bound parameters of a measured stream. Any other combination
-records `uncertain` or `not_run` and cannot be staged.
+## Stream checks on TPC-H and TPC-DS rows
+
+The measured power and throughput streams use parameters the specification never publishes
+answers for, so every TPC-H and TPC-DS row is checked by one decision function shared by the
+SQL and DataFrame paths (`benchbox/core/validation/stream_checks.py`), in this order:
+
+1. LIMIT and one-row bounds derived from the templates (`structural_bounds.json`, regenerated with
+   `uv run -- python _project/scripts/generate_structural_bounds.py`, checked against every
+   template's generated SQL by a unit test). Runs at every scale. Recorded as `check: structural`;
+   a violation fails the row. A structural pass alone is never "checked".
+2. An exact reference for these exact parameters: the dsqgen RNGSEED plus STREAMS file index, or
+   the qgen seed, recorded on the row (`seed`, `streams_index`; a null seed is the generator
+   default). Never keyed by stream number. `check: exact`.
+3. An invariant count: a count that never varied across the recorded sample. `check: invariant`.
+4. An enumerated range (TPC-H SF 1 only: Q11, Q13, Q18, Q20 and the Q16 tolerance). `check: range`.
+5. Must return rows: the statement never returned zero rows in the sample. `check: never_empty`.
+6. Otherwise a documented `parameter sensitive:` skip.
+
+A query that ran after refresh functions changed the data (a TPC-H power or throughput test with
+refresh functions, a TPC-DS throughput test after the Data Maintenance Test) skips the exact
+reference, the invariant count and the enumerated range, because all three describe the base data.
+Refresh functions add and remove fact rows, which moves grouped counts that never varied across the
+base-data sample: TPC-DS Q43 returns 8 rows instead of 6 after the Data Maintenance Test. The
+must-return-rows check still runs; anything else records a documented `data refreshed:` skip.
+
+The invariant and must-return-rows checks come from the `integrity` section of each reference
+file: at least 512 draws per scale at SF 0.01, 0.1 and 1 (256 above SF 1) spread over the
+per-template and STREAMS generation paths, the seedless seeds and load-end-time-style seeds. DuckDB
+runs every draw; DataFusion must agree on a 64-draw subset or generation stops. A reference applies
+only when the run's data stamp and the query generation identity (generator binary digests,
+template set and the below-SF-1 template overrides in `benchbox/core/tpcds/c_tools.py`) equal the
+reference's. Otherwise the row records a documented `reference data differs:` skip, the structural
+checks still run, and the run records `no_reference`. A unit test fails when the generator stamp or
+the query generation identity changes without regenerated references. Written bundles (schema 2.7)
+carry `validation.stream_checks` (the reference files applied, with hashes and stamps, and counts
+per check kind) and, on each row, `check`, `bound`, `seed` and `streams_index`.
+
+A violation makes the row `FAILED`, so the run is `failed`, refused and never official. The checks
+run at write time on new runs only; they are never applied to the outcomes of stored files.
+
+### Qualification receipt (schema 2.8)
+
+Every official TPC-H and TPC-DS run that executes query phases runs the `qualify` phase after
+generate and before load; elsewhere it is opt-in (`--phases qualify,...`). It loads a separate scale
+factor 1 database and records `validation.qualification` (shared rules in
+`benchbox/core/results/query_status.py`). The writer stamps `official` only when the mode is official,
+the derived class is `full_spec`, no query or row evidence failed, the receipt status is `passed`, and
+`summary.validation` is `passed` or `no_reference` at a scale without a reference. Every run
+executes its own qualification; a receipt from another run is refused because its run id and
+times must match.
+
+Qualification refuses an existing scratch database. After the check it closes and removes
+the scratch database, or clears the separate DataFrame context, even if qualification failed.
+Server platforms may require additional privileges to create and drop that database.
+
+### Second performance run (schema 2.9)
+
+An official TPC-H run performs two performance runs (power, throughput, power, throughput) and reports the
+run with the lower QphH@Size. Run 2 is stored as `phases.power_test_2` and `phases.throughput_test_2`; its
+query rows carry `run: 2` (Run 1 rows carry no `run`). Run 2 throughput streams use ids S+1 to 2S and reuse
+the query permutation and seed of Run 1 stream n; refresh update sets continue after Run 1's. The writer
+records `summary.tpc_metrics.reported_run` (1 or 2) and takes the power and throughput lanes, Power@Size and
+Throughput@Size from that run. The validator requires `power_test_2` and `throughput_test_2` together, equal
+stream counts, continuing stream ids and refresh sets that follow Run 1.
+
+### Settling a disputed stream check
+
+A false failure from an invariant or must-return-rows check is possible when a count varies less
+often than the sample can show. Settle it, never by editing a stored file or relaxing a check:
+
+1. Take the statement text recorded for the failing row (the row's `seed` and `streams_index`
+   regenerate it exactly) and run it on DuckDB against data with the same data stamp.
+2. If DuckDB returns the platform's count, the reference was incomplete: add that seed to the
+   sample, regenerate the references with the make target below, and re-run the result.
+3. If DuckDB disagrees, the platform answer is wrong.
+
+Row-count references live in `benchbox/core/expected_results/reference_row_counts/`, one file per
+benchmark and scale factor, read through `row_count_references.py`. Each file lists the exact
+streams (TPC-H qgen defaults, TPC-DS per-template RNGSEED 1001-1004 and STREAMS RNGSEED 42 files 0-8,
+SSB stream 0) and records how it was made: data generator and stamp, query generation identity, data
+checksum, reference engines and versions, date and the agreement result. Every reference is labelled "agreement with <engine versions>"; the TPC-H SF 1 file also records
+that its default-parameter counts equal the TPC answer set. Validator output carries the
+reference kind (`reference_kind`, `reference_label`; DataFrame evidence lists `reference_kinds`). A
+reference is regenerated, never edited:
+`make row-count-references-regen BENCHMARK=<tpch|tpcds|ssb> SCALE=<scale factor> WORK_DIR=<durable directory>`
+(run it only through `make heavy-run`), then
+`uv run -- python scripts/generate_corpus_rule_data.py --write`. The generator stops and reports
+the statement and draw when DuckDB and DataFusion disagree; it never omits a query.
+
+The reference counters use two execution threads or partitions per engine,
+with a 3 GiB DuckDB buffer limit and a 4 GiB DataFusion spill pool. Allow space
+beside each generated database for spilled data. Completed query counts can
+be reused from the same work directory only when the engine version, data
+checksum, and SQL text match.
+
+DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale with a reference,
+seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records
+`no_reference`. Any other combination records `uncertain` or `not_run` and cannot be staged.
 
 ## Guard refusals
 
