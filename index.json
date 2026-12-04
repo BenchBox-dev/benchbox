@@ -32246,12 +32246,17 @@
       "title": "TPC-DI port M4: all FINWIRE quarter files byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m5-trade-market": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T16:18:05Z",
+        "generation": "e899873ac585400fa3ef7f216f4154a0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
+      },
       "needs": [
         "datagen-lib-tpcdi-m4-finwire"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI port M5: TradeSource family (Trade, TradeHistory, CashTransaction, HoldingHistory), DailyMarket, WatchHistory byte-identical to DIGen"
     },
     "datagen-lib-tpcdi-m6-complete-tree": {
