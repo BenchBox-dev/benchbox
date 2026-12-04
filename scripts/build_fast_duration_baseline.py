@@ -1063,7 +1063,10 @@ VERIFY_COLLECTION_GROWTH_MARGIN = 0.40
 
 
 def uses_collection_normalizer(baseline: dict[str, object]) -> bool:
-    return all(baseline.get(key) is not None for key in COLLECTION_MODE_FIELDS)
+    missing = [key for key in COLLECTION_MODE_FIELDS if baseline.get(key) is None]
+    if missing and len(missing) < len(COLLECTION_MODE_FIELDS):
+        raise BaselineError(f"baseline records some collection fields but not {', '.join(missing)}")
+    return not missing
 
 
 def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:

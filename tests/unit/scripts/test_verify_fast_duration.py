@@ -846,10 +846,6 @@ def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsy
 
 def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    manifest_path = baseline_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["reference_collection_seconds"] = 8.0
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     run = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=4.0)
 
     report = verify_files(baseline_dir, run)
@@ -1612,3 +1608,18 @@ def test_the_ceiling_is_read_in_the_unit_of_the_baseline_mode(tmp_path: Path) ->
 
     assert baseline.ceiling_in_baseline_scale(ceiling, baseline.read_sharded_baseline(legacy)) == pytest.approx(1000.0)
     assert baseline.ceiling_in_baseline_scale(ceiling, baseline.read_sharded_baseline(current)) == pytest.approx(550.0)
+
+
+@pytest.mark.parametrize("dropped", baseline.COLLECTION_MODE_FIELDS)
+def test_a_baseline_with_only_some_collection_fields_is_rejected_not_downgraded(tmp_path: Path, dropped: str) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(5, 2.0))
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop(dropped)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "run", cases(5, 2.0))
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["verdict"] == "rejected"
+    assert dropped in str(report["reason"])
