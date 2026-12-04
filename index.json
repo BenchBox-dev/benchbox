@@ -56754,10 +56754,15 @@
       "title": "Stop test_no_benchmark_bypasses_translation_without_an_allowlisted_reason hitting the 60s timeout in CI"
     },
     "test-usefulness-modified-tests-and-skip-diff-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T05:37:34Z",
+        "generation": "fb76bcce7b1b4f79a2ece3b79b5eb038",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:7fd1af84332774665fb50522"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Reject newly introduced usefulness violations in modified tests"
     },
     "test-usefulness-static-rule": {
