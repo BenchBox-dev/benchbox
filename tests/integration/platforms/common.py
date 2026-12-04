@@ -1828,7 +1828,7 @@ class _StarRocksCursor:
 
         if lowered == "select 1":
             self._results = [(1,)]
-        elif lowered.startswith("select version"):
+        elif lowered.startswith("select current_version") or lowered.startswith("select version"):
             self._results = [("3.3.0-a1b2c3d",)]
         elif "select count" in lowered:
             from_index = lowered.find("from")

@@ -27,6 +27,9 @@ def test_starrocks_smoke_basic(monkeypatch, tmp_path):
         info = adapter.get_platform_info(connection)
         assert info["platform_type"] == "starrocks"
         assert info["platform_name"] == "StarRocks"
+        assert info["platform_version"] == "3.3.0-a1b2c3d"
+        assert info["engine_version"] == "3.3.0-a1b2c3d"
+        assert info["engine_version_source"] == "sql_query"
     finally:
         adapter.close_connection(connection)
 
