@@ -31909,7 +31909,8 @@
       "claim": null,
       "needs": [
         "datagen-lib-legacy-only-options",
-        "datagen-p3-synthetic-cutover"
+        "datagen-p3-synthetic-cutover",
+        "datagen-bb-pin-030"
       ],
       "priority": "medium",
       "status": "open",
