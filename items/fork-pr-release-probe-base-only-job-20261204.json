@@ -4,6 +4,7 @@
     "Workflow tests cover same-repo, fork without release inputs, fork with release inputs (fails closed), and forbid any head checkout in the fork job.",
     "A real fork PR shows release-v2 probe = success from the new job after merge."
   ],
+  "closing_note": "Done. BenchBox #4675 merged as 68a0453dda4ee390c67a23e6db1fc60eb7e64f90 (head 559b2a32c3; cloud preflight passed, benchbox-review SHIP, armed through make pr-arm). release-v2-probe.yml now runs a probe-fork job for fork pull requests on pull_request_target: base-only checkout with persist-credentials false, contents read, statuses write, and scripts.release_probe_launch --no-dispatch. A fork that does not touch release inputs gets a passing release-v2 probe status; one that does gets a failure telling a maintainer to probe it from a branch of this repository. Same-repo PRs keep the existing probe job. Tests: tests/unit/workflows/test_release_v2_probe.py and tests/unit/scripts/test_release_probe_launch.py. Live proof on a fork head comes with the contributor PRs (#4518, #4509).",
   "context": "2026-12-04: PR #4675 opened at 559b2a32c3 through make cloud-handoff (local admission refused). Cloud preflight passed; local review SHIP. A Generated-by footer appeared on the PR body after pr-open (not in the submitted body) and was removed. Also corrected docs/internal/release-guide.md and the factual probe sentence in pr-triage.md. Workflow tests: 108 passed locally.",
   "description": "## Problem\nThe required `release-v2 probe` status fails every fork PR: `.github/workflows/release-v2-probe.yml` refuses forks because a fork token cannot post statuses or dispatch workflows (observed on #4505, run 47168468367). The ruleset binds the status to the GitHub Actions app, so it cannot be posted by hand. None of the contributor's PRs changed a release input (`PROBED_PATHS` in `scripts/release_probe_launch.py`).\n\n## Change\nAdd a fork-only job triggered by `pull_request_target` that checks out only the base commit, lists the PR's changed files through the API, and runs the existing `release_probe_launch` logic: it posts success when no release input changed and failure otherwise. Make the existing `pull_request` job skip forks instead of failing. Add a workflow test asserting the fork job has no checkout of the PR head (no `ref: ${{ github.event.pull_request.head.sha }}` or head repository).\n\n## Decision gates\n- If `release_probe_launch` needs the head checkout to decide, stop and restructure it to read the file list only; never check out fork code in this job.\n- If a fork PR changes a release input, the job must fail closed; do not add a way around that in this item.\n\n## Verification rubric\nPass: workflow unit tests cover same-repo (existing job runs), fork without release inputs (fork job posts success), fork with release inputs (fails), and the no-head-checkout rule; after merge, a fork PR (for example #4518 once updated) shows `release-v2 probe = success` from the fork job's run. Fail: any job in the file that both runs on `pull_request_target` and checks out or executes head code.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; if `make pr-preflight` is stuck on the host lock or memory, hand off with `make cloud-handoff MODEL=sonnet EFFORT=medium`. No owner stand-in, no shared head commit between two open PRs, no test demotion, skip, xfail or loosened assertion, no `--no-verify`; one `make pr-rerun` only for runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.\n\nOwner decisions 2026-12-04 (choice dialog): land the contributor's own fork PRs instead of maintainer copies; fork probe is automatic via a base-only `pull_request_target` job; the review bot reviews a fork PR when a maintainer triggers it; #4517 is worked on his branch; #4649 merges as a maintainer PR; runbook and tracker clean-up only after every contributor PR has merged and the route is proven.",
   "links": [
@@ -53,6 +54,15 @@
       "generation": "e3aadbfc5c7e4b4695947ebd430b4679",
       "op": "take",
       "op_id": "9ecb3c7aa39414888a5277b37fac50da",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T23:40:26Z",
+      "client": "omp-coding-agent",
+      "generation": "e3aadbfc5c7e4b4695947ebd430b4679",
+      "op": "finish",
+      "op_id": "9921b1e4eff8e3acf603b60dd2f3c8da",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
