@@ -26994,7 +26994,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Parallelize the short-checks contract tests and narrow the native datagen parity job"
+      "title": "Narrow the native datagen parity job and drop its Rust toolchain"
     },
     "ci-short-checks-contract-tests-parallel": {
       "claim": null,
