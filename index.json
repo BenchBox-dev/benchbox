@@ -35316,9 +35316,7 @@
     },
     "docs-retire-stale-oracle-instructions-in-review-v2-20261203": {
       "claim": null,
-      "needs": [
-        "remediation-execution-lock-20261204"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Fix stale current-tense oracle-* operating instructions in docs/internal/review-v2.md"
