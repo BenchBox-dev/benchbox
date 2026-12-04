@@ -49512,6 +49512,16 @@
       "status": "blocked",
       "title": "Execution lock: remediation items in progress by one closing session"
     },
+    "remediation-pr-body-attribution-and-claim-cleanup-20261204": {
+      "claim": null,
+      "needs": [
+        "dedup-transactional-lock-and-exact-clones-20261202",
+        "corpus-score-dedup-power-refresh-call-20261202"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove agent-attribution footers and false claims from remediation PR bodies"
+    },
     "remediation-revised-plan-20261120": {
       "claim": null,
       "needs": [],
