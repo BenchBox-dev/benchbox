@@ -39287,7 +39287,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Define heavy work by workload, add a small-job lane and let a session cancel its own queued heavy run"
     },
     "heavy-work-guard-doc-admission-wait-20261111": {
