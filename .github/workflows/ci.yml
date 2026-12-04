@@ -599,7 +599,8 @@ jobs:
         run: uv sync --group dev
 
       - name: Verify bundled dbgen binaries emit clean framing
-        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v
+        timeout-minutes: 5
+        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v --timeout=120 -n 0
 
   content-guard:
     name: content-guard
@@ -2148,6 +2149,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2268,6 +2270,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2313,6 +2316,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2358,6 +2362,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2581,6 +2586,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \

@@ -6,7 +6,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from ci_unit_result import SUPERSEDED_EXIT_CODE, evaluate, parse_expectation, split_checks
+from ci_unit_result import (
+    SUPERSEDED_EXIT_CODE,
+    cancellation_causes,
+    classify_cancelled_job,
+    evaluate,
+    main,
+    parse_expectation,
+    split_checks,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -177,3 +185,94 @@ def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
         ).returncode
         == 1
     )
+
+
+def _job(**fields: object) -> dict[str, object]:
+    return {"name": "TPC-H binary framing (macos-latest)", "conclusion": "cancelled", **fields}
+
+
+NEVER_ACQUIRED = _job(
+    runner_name="",
+    steps=[],
+    created_at="2026-11-24T10:00:00Z",
+    started_at="2026-11-24T10:15:00Z",
+    completed_at="2026-11-24T10:15:02Z",
+)
+HUNG_IN_STEP = _job(
+    runner_name="GitHub Actions 7",
+    created_at="2026-11-23T04:00:00Z",
+    started_at="2026-11-23T04:00:05Z",
+    completed_at="2026-11-23T04:19:56Z",
+    steps=[
+        {"name": "Install dependencies", "status": "completed", "conclusion": "success"},
+        {"name": "Verify bundled dbgen binaries emit clean framing", "status": "completed", "conclusion": "cancelled"},
+    ],
+)
+SUPERSEDED_QUEUED = _job(
+    runner_name="", steps=[], created_at="2026-11-24T10:00:00Z", completed_at="2026-11-24T10:00:40Z"
+)
+SUPERSEDED_RUNNING = _job(
+    runner_name="r",
+    created_at="2026-11-24T10:00:00Z",
+    started_at="2026-11-24T10:00:10Z",
+    completed_at="2026-11-24T10:03:00Z",
+    steps=[{"name": "Install dependencies", "status": "completed", "conclusion": "cancelled"}],
+)
+
+
+def test_never_acquired_runner_is_labelled_with_rerun_advice() -> None:
+    kind, detail = classify_cancelled_job(NEVER_ACQUIRED, 15)
+    assert kind == "runner-never-acquired"
+    assert "no runner was assigned" in detail
+    assert "rerun" in detail
+
+
+def test_job_that_ran_to_the_limit_names_its_step() -> None:
+    kind, detail = classify_cancelled_job(HUNG_IN_STEP, 15)
+    assert kind == "exceeded-limit"
+    assert "Verify bundled dbgen binaries emit clean framing" in detail
+
+
+def test_short_cancellations_stay_superseded() -> None:
+    assert classify_cancelled_job(SUPERSEDED_QUEUED, 15)[0] == "superseded"
+    assert classify_cancelled_job(SUPERSEDED_RUNNING, 15)[0] == "superseded"
+
+
+def test_causes_ignore_jobs_that_were_not_cancelled() -> None:
+    assert cancellation_causes([{"name": "x", "conclusion": "success"}], 15) == []
+    assert cancellation_causes(None, 15) == []
+
+
+@pytest.mark.parametrize(
+    ("job", "expected"),
+    [(NEVER_ACQUIRED, "no runner was assigned"), (HUNG_IN_STEP, "exceeded the 15-minute job limit")],
+)
+def test_timed_out_job_fails_the_unit_and_names_the_cause(
+    job: dict[str, object], expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = main(
+        ["--unit", "core", "--needs", json.dumps(needs(framing="cancelled")), "--always", "framing"],
+        jobs_source=lambda: [job],
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "FAILED" in out
+    assert expected in out
+    assert "superseded" not in out.replace("not superseded", "")
+
+
+def test_superseded_cancellation_still_concludes_cancelled(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(
+        ["--unit", "core", "--needs", json.dumps(needs(framing="cancelled")), "--always", "framing"],
+        jobs_source=lambda: [SUPERSEDED_RUNNING],
+    )
+    assert rc == SUPERSEDED_EXIT_CODE
+    assert "CANCELLED" in capsys.readouterr().out
+
+
+def test_cancellation_without_job_data_stays_superseded() -> None:
+    rc = main(
+        ["--unit", "core", "--needs", json.dumps(needs(framing="cancelled")), "--always", "framing"],
+        jobs_source=lambda: None,
+    )
+    assert rc == SUPERSEDED_EXIT_CODE
