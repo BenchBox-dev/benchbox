@@ -126,14 +126,23 @@ base ID absent from head counts as removed, and its baseline time is credited,
 only when it is also absent from the PR JUnit; one still measured is treated as
 shared, or as merged since the refresh when it is not in the baseline.
 
-Two report-only rules cover added tests and never change the job outcome: the
-per-test bucket (an added fast test over 3.0 normalized seconds would block;
-over 1.0 s warns) and the net budget (added normalized seconds minus the
-baseline time of removed tests, plus the growth of paired moved tests over
-their old baseline time, over 5.0 s would block). The step summary shows
-the added, removed and moved counts, the slowest added tests and the net. A
-single-run time carries runner noise, so these findings are advisory until a
-later change makes them blocking.
+The net budget blocks: added normalized seconds minus the baseline time of
+removed tests, plus the growth of paired moved tests over their old baseline
+time, over 5.0 s fails the job. When the committed baseline manifest carries
+`ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
+`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
+write `ceiling_state` yet, so the 0 s budget takes effect only once it does. Added, moved and
+measured-but-uncollected samples are divided by the run's median per-test ratio
+over shared tests (when above 0), the same divisor the tier total uses, so a
+slow runner does not inflate the net; removed tests stay at their baseline p50.
+The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
+warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
+are report-only and never change the job outcome. The marker-credit flag fires
+only when refusing credit for removed tests that stay collected under deselected
+markers is what pushes the net over the budget. `VERIFY_RULE_MODES` holds the
+mode of each rule and the step summary labels each one blocking or report only.
+The step summary shows the added, removed and moved counts, the slowest added
+tests and the net.
 
 `verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
 file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total

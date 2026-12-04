@@ -1013,6 +1013,13 @@ VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
 VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
+VERIFY_RULE_MODES = {
+    "net_budget": "block",
+    "bucket": "report",
+    "marker_credit": "report",
+    "shared_growth": "report",
+    "tight_ratio": "report",
+}
 
 
 def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
@@ -1110,6 +1117,9 @@ def added_test_report(
     slowest = sorted(added, key=lambda nodeid: (-added_seconds[nodeid], nodeid))[:VERIFY_SLOWEST_ADDED_LIMIT]
     bucket_would_block = bool(over_bucket)
     budget_would_block = net > net_budget_seconds
+    report_only_hit = (bucket_would_block and VERIFY_RULE_MODES["bucket"] != "block") or (
+        budget_would_block and VERIFY_RULE_MODES["net_budget"] != "block"
+    )
     return {
         "added_test_count": len(added),
         "uncollected_measured_count": len(uncollected),
@@ -1131,7 +1141,8 @@ def added_test_report(
         "bucket_would_block": bucket_would_block,
         "net_budget_seconds": net_budget_seconds,
         "net_budget_would_block": budget_would_block,
-        "report_only_would_block": bucket_would_block or budget_would_block,
+        "net_budget_rule_fired": budget_would_block and VERIFY_RULE_MODES["net_budget"] == "block",
+        "report_only_would_block": report_only_hit,
     }
 
 
@@ -1228,7 +1239,9 @@ def marker_escape_report(
         "marker_credit_refused_unpriced": unpriced[:VERIFY_LISTED_ID_LIMIT],
         "marker_credit_refused": refused[:VERIFY_LISTED_ID_LIMIT],
         "net_added_without_marker_credit_seconds": strict_net,
-        "marker_escape_would_block": strict_net > net_budget_seconds,
+        "marker_escape_would_block": bool(refused)
+        and strict_net > net_budget_seconds
+        and net_added <= net_budget_seconds,
     }
 
 
@@ -1283,9 +1296,13 @@ def verify_durations(
         and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
         and control_delta > VERIFY_TIGHT_DELTA_SECONDS
     )
+    added_divisor = median_ratio if median_ratio is not None and median_ratio > 0 else 1.0
+    added_samples = (
+        pr_tests if added_divisor == 1.0 else {nodeid: value / added_divisor for nodeid, value in pr_tests.items()}
+    )
     added_report = added_test_report(
         baseline_tests,
-        pr_tests,
+        added_samples,
         base_ids,
         head_ids,
         block_seconds=bucket_block_seconds,
@@ -1307,7 +1324,11 @@ def verify_durations(
     junit_not_in_head = sorted(set(pr_tests) - head_ids)
     head_not_in_junit = sorted(head_ids - set(pr_tests))
     return {
-        "verdict": "would-block" if slower or ceiling_blocks else ("pass" if ratio is not None else "neutral"),
+        "verdict": "would-block"
+        if slower or ceiling_blocks or added_report["net_budget_rule_fired"]
+        else ("pass" if ratio is not None else "neutral"),
+        "added_sample_divisor": added_divisor,
+        "rule_modes": dict(VERIFY_RULE_MODES),
         **(
             {}
             if ratio is not None
@@ -1466,15 +1487,19 @@ def verify_run(
         pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
+    ceiling_state = baseline.get("ceiling_state")
+    tier_over = isinstance(ceiling_state, dict) and ceiling_state.get("over") is True
     report = verify_durations(
         baseline_tests,
         pr_tests,
         base_ids=base_ids,
         head_ids=head_ids,
+        net_budget_seconds=0.0 if tier_over else VERIFY_NET_BUDGET_SECONDS,
         ceiling_seconds=ceiling,
         touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
         head_deselected=read_head_deselected_ids(head_ids_path),
     )
+    report["net_budget_tier_over"] = tier_over
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
@@ -1532,6 +1557,16 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
         f"({fmt(report['tier_after_seconds'], '.1f')} s) exceeds the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s; "
         "the ceiling never blocks a pull request whose net, including moved-test growth, is zero or negative."
+    )
+    lines.append(
+        f"The net budget ({rule_label('net_budget')}) {verb.lower()} when net added fast time exceeds "
+        f"{float(report['net_budget_seconds']):.1f} s"
+        + (
+            " (the fast tier is over its ceiling, so the budget is zero)."
+            if report.get("net_budget_tier_over")
+            else "; the budget drops to 0 s once the duration refresh records ceiling_state.over in the baseline "
+            "manifest and the tier is over its ceiling."
+        )
     )
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")
@@ -1591,13 +1626,17 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
     return lines
 
 
+def rule_label(rule: str) -> str:
+    return "blocking" if VERIFY_RULE_MODES[rule] == "block" else "report only"
+
+
 def added_markdown(report: dict[str, object]) -> list[str]:
     def seconds(value: object) -> str:
         return f"{float(value):.2f} s"
 
     lines = [
         "",
-        "#### Tests added to and removed from the fast tier (report only)",
+        "#### Tests added to and removed from the fast tier",
         "",
         "Added is the fast ids collected at the merge commit minus those at its first parent; moved ids are paired "
         "by file and test name when the old id is in the baseline, and counted as neither. Tests merged by other pull "
@@ -1610,10 +1649,11 @@ def added_markdown(report: dict[str, object]) -> list[str]:
         f"| Moved tests (paired) | {report['moved_test_count']} |",
         f"| Moved-test growth | {seconds(report['moved_growth_seconds'])} |",
         f"| Net added fast time | {float(report['net_added_seconds']):+.2f} s |",
-        f"| Per-test bucket | {report['bucket_would_block_count']} over {seconds(report['bucket_block_seconds'])}"
-        f" (would block), {report['bucket_warn_count']} over {seconds(report['bucket_warn_seconds'])} (warn) |",
-        f"| Net budget | {seconds(report['net_budget_seconds'])}: "
-        f"{'would block' if report['net_budget_would_block'] else 'within budget'} |",
+        f"| Per-test bucket (report only) | {report['bucket_would_block_count']} over "
+        f"{seconds(report['bucket_block_seconds'])}, {report['bucket_warn_count']} over "
+        f"{seconds(report['bucket_warn_seconds'])} (warn) |",
+        f"| Net budget ({rule_label('net_budget')}) | {seconds(report['net_budget_seconds'])}: "
+        f"{'over budget' if report['net_budget_would_block'] else 'within budget'} |",
     ]
     slowest = report["slowest_added"]
     if slowest:
@@ -1661,8 +1701,8 @@ def verify_command(args: argparse.Namespace) -> int:
     print(text)
     if report.get("report_only_would_block"):
         print(
-            "::warning title=verify-fast-duration::added fast tests would be blocked by the per-test bucket or net "
-            "budget rule (report only)"
+            "::warning title=verify-fast-duration::added fast tests exceed the per-test bucket (report only, "
+            "not enforced)"
         )
     extension_flags = [
         label
@@ -1686,6 +1726,11 @@ def verify_command(args: argparse.Namespace) -> int:
                 reasons.append(
                     f"fast tier {float(report['tier_total_seconds']):.1f} s plus the PR's net would exceed the ceiling "
                     f"{float(report['ceiling_seconds']):.1f} s and the PR adds {float(report['net_added_seconds']):+.1f} s"
+                )
+            if report.get("net_budget_rule_fired"):
+                reasons.append(
+                    f"net added fast time {float(report['net_added_seconds']):+.2f} s exceeds the "
+                    f"{float(report['net_budget_seconds']):.1f} s budget"
                 )
             if report.get("ratio_rule_fired"):
                 reasons.append(
