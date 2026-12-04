@@ -33170,10 +33170,15 @@
       "title": "Derive credential/secondary-port literals (password=, http_port=, be_http_port=) from canonical sources"
     },
     "derived-benchmark-data-copies-20261122": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-05T18:04:41Z",
+        "generation": "2495bebcaead4d119a54d278028b9d65",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Make benchmarks derived from TPC-H read the source data folder and stop keeping their own copy"
     },
     "derived-path-readiness-watcher-misses-tracker-note": {
