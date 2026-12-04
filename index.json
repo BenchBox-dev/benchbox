@@ -59009,7 +59009,7 @@
     "tpcdi-34-explorer-display-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-controls-empty-query-and-all-zero-validator-20261121"
+        "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "medium",
       "status": "open",
