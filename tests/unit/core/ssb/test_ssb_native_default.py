@@ -45,6 +45,7 @@ def test_default_run_validates_against_the_native_references(scale: float) -> No
     register_all_providers()
     validator = QueryValidator()
     expected = ssb_expected_row_counts(scale, native=True)
+    assert expected is not None
     assert set(expected) == set(QUERY_IDS["ssb"])
     with run_query_backend_context(resolve_bound_backend(SSB(scale_factor=scale))):
         for query, count in expected.items():
@@ -59,6 +60,7 @@ def test_a_legacy_bound_run_validates_against_the_legacy_references() -> None:
     bind_datagen_backend(benchmark, "legacy", None)
     legacy = ssb_expected_row_counts(0.1)
     native = ssb_expected_row_counts(0.1, native=True)
+    assert legacy is not None and native is not None
     query = next(query for query in legacy if legacy[query] != native[query])
     with run_query_backend_context(resolve_bound_backend(benchmark)):
         assert validator.validate_query_result("ssb", f"Q{query}", legacy[query], 0.1).is_valid
