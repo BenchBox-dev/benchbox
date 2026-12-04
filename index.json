@@ -18704,7 +18704,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "0941a6747ec896b3975929f560c2052957607630",
+      "integration_head": "85655b8806ba551f8088ea51f58fe60cf15de2be",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -19769,6 +19769,38 @@
           "op_id": "0fb5c41757a24f0cbe09df05c3dd17f3",
           "previous_head": "b1084e67d0d26e53ef987e12f6b2db0b39dc234e",
           "seq": 15
+        },
+        {
+          "at": "2026-12-04T13:47:04Z",
+          "changed_files": [
+            "benchbox/core/results/corpus_rule.py",
+            "benchbox/core/results/corpus_rule_data.json",
+            "benchbox/core/results/tpcdi_audit.py",
+            "benchbox/core/tpcdi/audit.py",
+            "benchbox/core/tpcdi/reference_counts.py",
+            "benchbox/core/tpcdi/tools.py",
+            "changelog.d/feat-tpcdi-reopen--tpcdi-validator-admission-and-results-database-20261121.json",
+            "changelog.d/feat-tpcdi-reopen-r2--tpcdi-metric-and-result-block-20261121.json",
+            "docs/internal/tpcdi-duckdb-comparison.md",
+            "scripts/generate_corpus_rule_data.py",
+            "scripts/tpcdi/run_phases.py",
+            "tests/fixtures/tpcdi_result.py",
+            "tests/integration/core/test_tpcdi_phases_digen_output.py",
+            "tests/unit/core/results/test_tpcdi_evidence_rule.py",
+            "tests/unit/core/tpcdi/test_phases_and_audit.py",
+            "tests/unit/scripts/test_explorer_tpcdi_ranking.py",
+            "tests/unit/scripts/test_tpcdi_run_phases.py"
+          ],
+          "head": "85655b8806ba551f8088ea51f58fe60cf15de2be",
+          "kind": "fix",
+          "op_id": "8ddaea7aec4b49cb87ae6dd99e287b96",
+          "previous_head": "0941a6747ec896b3975929f560c2052957607630",
+          "requires_acceptance": [
+            "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
+            "tpcdi-metric-and-result-block-20261121",
+            "tpcdi-validator-admission-and-results-database-20261121"
+          ],
+          "seq": 16
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
