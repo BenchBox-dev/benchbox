@@ -46442,7 +46442,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Make pr-open refuse a sponsored PR whose head SHA is already the head of another open PR"
     },
     "pr-open-rest-path-20261018": {
