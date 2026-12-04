@@ -342,6 +342,45 @@ def _resumable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[PolarsM
     return spec, qualification, ran
 
 
+def test_a_configuration_stopped_at_the_memory_limit_is_recorded_as_exceeding_the_resource_policy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def stopped(spec: PolarsMatrixSpec, process: subprocess.Popen[str], *args: Any) -> dict[str, Any]:
+        process.wait()
+        return {
+            "peak_rss_bytes": 0,
+            "peak_footprint_bytes": 2 * run_version_matrix.GIB,
+            "peak_spill_bytes": 0,
+            "max_pressure": 1,
+            "timed_out": False,
+            "safety_abort": False,
+            "memory_limit_abort": True,
+        }
+
+    state = {"load_1m": 1.0, "pressure_level": 1, "free_disk_gib": 100.0, "swap_out_bytes": 0}
+    monkeypatch.setattr(run_version_matrix, "prepare_cell_environment", lambda *args, **kwargs: {})
+    monkeypatch.setattr(run_version_matrix, "cell_command", lambda spec, cell: ["true"])
+    monkeypatch.setattr(run_version_matrix, "host_state", lambda path: dict(state))
+    monkeypatch.setattr(run_version_matrix, "monitor", stopped)
+
+    record = run_version_matrix.run_cell(
+        POLARS,
+        run_version_matrix.Cell("tpch", "2.0.0", "A"),
+        round_index=1,
+        position=1,
+        output_dir=tmp_path,
+        repo_root=tmp_path,
+        env={},
+        log_path=tmp_path / "matrix.log",
+        memory_limit_bytes=run_version_matrix.GIB,
+    )
+
+    assert record["outcome"] == "resource-policy-exceeded"
+    assert record["memory_limit_abort"] is True
+    assert record["host_safety_abort"] is False
+    assert record["memory_limit_gib"] == 1.0
+
+
 def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -358,6 +397,7 @@ def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
                 "first_round": 1,
                 "rounds": 1,
                 "pins": PINS,
+                "host": {},
                 "round_order": {},
                 "records": done,
                 "complete": False,
@@ -388,6 +428,7 @@ def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
         ({"shuffle_seed": 8}, "shuffle_seed"),
         ({"complete": True}, "already complete"),
         ({"pins": {**PINS, "benchbox_commit": "other"}}, "benchbox_commit"),
+        ({"host": {"machine": "x86_64"}}, "host"),
     ],
 )
 def test_resume_refuses_a_matrix_recorded_with_other_settings(
@@ -402,6 +443,7 @@ def test_resume_refuses_a_matrix_recorded_with_other_settings(
         "first_round": 1,
         "rounds": 1,
         "pins": PINS,
+        "host": {},
         "round_order": {},
         "records": [],
         "complete": False,

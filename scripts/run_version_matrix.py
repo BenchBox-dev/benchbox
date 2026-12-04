@@ -813,6 +813,7 @@ def _resumed_manifest(
         "shuffle_seed": shuffle_seed,
         "first_round": first_round,
         "rounds": rounds,
+        "host": json.loads(json.dumps(host_description())),
     }
     changed = sorted(key for key, value in expected.items() if manifest.get(key) != value)
     if changed:
