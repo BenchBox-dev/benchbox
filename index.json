@@ -32152,7 +32152,6 @@
     "datagen-lib-remove-carried-scaling-patch": {
       "claim": null,
       "needs": [
-        "datagen-lib-review-gate-and-publishing-setup",
         "datagen-lib-tpcds-fractional-and-refresh"
       ],
       "priority": "low",
