@@ -27698,7 +27698,9 @@
     },
     "clickhouse-26-8-live-write-primitives-and-tpchavoc-audit-20261203": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "land-fork-pr-4518-as-contributor-pr-20261204"
+      ],
       "priority": "medium",
       "status": "blocked",
       "title": "Run fresh-DB ClickHouse 26.8 Write Primitives CLI smoke and re-audit TPC-Havoc skips on 26.8 LTS"
