@@ -27465,6 +27465,13 @@
       "status": "open",
       "title": "Add explicit Q43 workload identity site-first across benchbox-site and Explorer pipeline"
     },
+    "clickbench-q43-upstream-divergence-research-20261204": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Trace when and how BenchBox ClickBench Q43 diverged from upstream and report it on #4502"
+    },
     "clickhouse-26-8-live-write-primitives-and-tpchavoc-audit-20261203": {
       "claim": null,
       "needs": [],

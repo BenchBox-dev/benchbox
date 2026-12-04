@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A #4502 comment cites the upstream ClickBench commit (with date) that introduced the Q43 offset and the BenchBox commit that imported the earlier text.",
+    "All 43 BenchBox ClickBench queries are compared with upstream at a named commit; any other divergence has its own tracker item."
+  ],
+  "description": "## Problem\nThe owner asked on #4502 to research when, where and how the Q43 discrepancy arose before choosing a fix. Option 1 (adopt the upstream `LIMIT 10 OFFSET 1000`) was chosen and is landing in #4649, but the research was never done, so nobody knows whether other ClickBench queries also drifted from upstream.\n\n## Change\nRead-only research plus one issue comment: find the upstream ClickBench commit that introduced the Q43 offset (ClickHouse/ClickBench `queries.sql` history), the BenchBox commit that imported the earlier text (`git log -p benchbox/core/clickbench/queries.py`), and compare all 43 BenchBox queries with upstream at one pinned upstream commit.\n\n## Decision gates\n- If any other query differs from upstream, file one tracker item per divergent query with the diff; do not change queries in this item.\n- If upstream history cannot be retrieved, record what was tried and stop.\n\n## Verification rubric\nPass: a comment on #4502 (reopen it only if the owner asks) that cites the upstream commit and date, the BenchBox import commit, and the per-query comparison result at a named upstream commit (either zero other differences or a list with item IDs). Fail: a claim without a commit reference.\n\nGuardrails: no edits to benchmark queries; no agent attribution in the comment; plain English.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/4502",
+    "benchbox/core/clickbench/queries.py",
+    "https://github.com/ClickHouse/ClickBench"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-04T16:18:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "61e9add3f640c0a718e3ee749fa6daee",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
