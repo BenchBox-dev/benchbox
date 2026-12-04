@@ -558,8 +558,8 @@ step per phase invocation; every phase step has its own `timeout-minutes`.
 | `dispatch` | Dispatches `review-gate` for the reviewed head when the pull request's base is `develop`; runs after the uploads so a failed upload withholds it. | App token, job token |
 | `sweep` | Dispatches due retries. | job token, App token |
 
-Phases pass state through files under `$RUNNER_TEMP` (`oracle-plan`,
-`oracle-classification`, `oracle-attempts`, `oracle-final`) and report through
+Phases pass state through files under `$RUNNER_TEMP` (`review-plan`,
+`review-classification`, `review-attempts`, `review-final`) and report through
 step outputs (`prepare`: `decision`, `post`, `pr`, `head_sha`; `harness`:
 `state`; `finalize`: `state`, `comment`, `review`, `has_state`, `attempts`;
 `publish`: `skip`, `state_recorded`), so `recover` and
@@ -626,7 +626,7 @@ _project/scripts/inert_paths.py --regenerate-readers` and commit.
 ## Rounds
 
 The reviewer keeps its history in its reviews. Each decisive review ends with a
-hidden marker, `<!-- oracle-protocol: v1 ... -->`, written by code after the
+hidden marker, `<!-- review-protocol: v1 ... -->`, written by code after the
 sanitised model text (which cannot contain an HTML comment; defect file paths
 are escaped likewise). It records cycle and round, round kind, decision, head,
 base branch, reviewer, size bucket (`tier` field), strike count, open defects
@@ -839,7 +839,7 @@ failed without a result.
 
 `post` drops any finding matching an open review thread from this App by file
 and normalized title, unless the new one is more severe. Each new thread carries
-a hidden `oracle-finding` marker with that fingerprint. A dropped finding still
+a hidden `review-finding` marker with that fingerprint. A dropped finding still
 counts toward the result and is listed in the review body. An open thread whose
 first comment was edited is ignored for this: its fingerprint never suppresses a
 finding. A dispute under an edited App first comment is never bound. If a
@@ -1323,12 +1323,12 @@ and posts nothing to GitHub.
   overrides the root; `THESEUS_OMP_DOWNLOAD_MIRROR` swaps the pinned URL's origin for a loopback one so tests can serve a build locally, and is refused if it names any other host), checks the SHA-256 before the file is marked executable,
   then checks the binary reports the pinned version. The CI `Install omp` step (`drive harness`),
   `scripts/cloud_gateway.sh` and the local review all use it, and the reviewer
-  runs the installed binary by its path (`ORACLE_OMP_BINARY`), never the `omp` on
+  runs the installed binary by its path (`REVIEW_OMP_BINARY`), never the `omp` on
   `PATH`. A platform with no pin refuses, naming the platform. Build keys must be
   platform names (`[a-z0-9]+-[a-z0-9_]+`); any other key is rejected, because the
   key becomes a cache path segment. The plan records the pinned SHA-256 for the
   running platform, and the runner re-hashes the binary named by
-  `ORACLE_OMP_BINARY` against it before every attempt: a swapped or modified
+  `REVIEW_OMP_BINARY` against it before every attempt: a swapped or modified
   binary, or a plan with no hash, is an error absence and the reviewer never
   starts. The `Install omp` step is not `continue-on-error`. When the install or
   the version check fails, the step reports `state=failed`, the attempt loop does
@@ -2033,15 +2033,14 @@ a policy key, and a policy with an unknown top-level key is refused.
 ## Review vocabulary of Theseus 0.2.x
 
 Theseus 0.2.0 renamed every `oracle` name to `review`; BenchBox then renamed
-its in-repo names to match, and the Theseus v0.2.5 relock removes the last
-dependence on the old names. In BenchBox:
+its in-repo names to match. In BenchBox:
 
 - The caller workflows are `review-verdict.yml`, `review-gate.yml` and
   `review-request.yml` (workflow name `review-request`, which the gate's
   `workflow_run` trigger names). Their `if:` and concurrency expressions are the
   ones in Theseus's `examples/consumer`, and the Theseus CLI hard-codes the file
-  names. The concurrency groups still list the old command spellings because the
-  pinned Theseus engine reads them until the v0.2.5 relock, which removes them.
+  names. The concurrency groups name only the current `/review` and
+  `Review adjudication:` spellings.
 - The policy is `.github/review.yml` and the omp config is
   `.github/review-omp-config.yml`; both callers pass
   `policy_path: .github/review.yml`. `status_context` is `review-verdict`.
