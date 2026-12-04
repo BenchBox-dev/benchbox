@@ -16,7 +16,6 @@ ORIGIN_SETUP = """set -e
 git init -q -b published-results origin
 cd origin
 git config user.email t@t && git config user.name t
-git config uploadpack.allowAnySHA1InWant true
 mkdir -p results-data/bundles
 printf '{}' > results-data/bundles/existing.json
 git add -A && git commit -q -m base
@@ -35,6 +34,7 @@ git checkout -q --orphan unrelated
 git rm -rqf .
 printf '{}' > orphan.json && git add -A && git commit -q -m orphan
 git update-ref refs/pull/8/head HEAD
+git update-ref refs/pull/8/merge HEAD
 ORPHAN_SHA=$(git rev-parse HEAD)
 git checkout -q published-results
 cd ..
