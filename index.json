@@ -37223,7 +37223,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Turn the shared-test growth and fixture bucket rules to blocking and alarm on medium growth"
+      "title": "Turn the shared-test growth rule to blocking and keep the medium growth alarm"
     },
     "fast-gate-flip-to-blocking": {
       "claim": null,
