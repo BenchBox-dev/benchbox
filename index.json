@@ -59017,6 +59017,15 @@
       "status": "open",
       "title": "TPC-DI step 43: DataFrame mode on pandas"
     },
+    "tpcdi-dedicated-audit-check-automatic-20261204": {
+      "claim": null,
+      "needs": [
+        "datagen-bb-tpcdi-native-switch"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the TPC-DI dedicated DuckDB audit check automatically once generation needs no manual install"
+    },
     "tpcdi-delete-old-etl-dataframe-and-stale-claims-20261121": {
       "claim": null,
       "needs": [
