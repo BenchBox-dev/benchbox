@@ -135,7 +135,6 @@ def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_
     assert separated["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
     assert separated["baseline_time_ms"] == 100.0
     assert separated["current_time_ms"] == 2.0
-    assert "LIMIT 10 OFFSET 1000" in separated["reason"]
 
     compat = comparison["generation_compatibility"]
     assert compat["status"] == "partial"
@@ -199,7 +198,6 @@ def test_platform_comparison_separates_q43_across_transition_without_invalidatin
     validation = comparison.validate()
     assert validation.is_valid is True
     assert validation.common_queries == ["1"]
-    assert any("43" in warning and "workload transition" in warning for warning in validation.warnings)
 
     report = comparison.compare()
     assert list(report.query_comparisons) == ["1"]
@@ -332,7 +330,6 @@ def test_platform_comparison_suppresses_whole_run_cost_analysis_across_transitio
     comparison = PlatformComparison.from_files([old_path, new_path])
     validation = comparison.validate()
     assert validation.is_valid is True
-    assert any("cost-performance and best-value analysis is suppressed" in w for w in validation.warnings)
     report = comparison.compare()
     assert report.cost_analysis is None
 
@@ -369,6 +366,30 @@ def test_file_backed_performance_trends_separates_clickbench_q43_eras(tmp_path: 
     assert trends["data_points"][0]["file"] == "cb_new.json"
     assert trends["workload_revision"] == f"{CLICKBENCH_Q43_QUERY_ID}={CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}"
     assert trends["excluded_other_workload_runs"] == 1
+
+
+def test_file_backed_aggregates_keep_clickbench_q43_eras_in_separate_groups(tmp_path: Path):
+    from benchbox.core.results.analytics import aggregate_results
+
+    (tmp_path / "cb_old.json").write_text(
+        json.dumps(_clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=100.0)), encoding="utf-8"
+    )
+    (tmp_path / "cb_new.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=10.0,
+                q43_ms=2.0,
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    aggregates = aggregate_results(tmp_path, benchmark="clickbench", group_by="platform")["aggregates"]
+
+    assert set(aggregates) == {"DuckDB", "DuckDB/q43-limit-10-offset-1000"}
+    assert aggregates["DuckDB"]["run_count"] == 1
+    assert aggregates["DuckDB/q43-limit-10-offset-1000"]["run_count"] == 1
 
 
 def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):

@@ -536,6 +536,8 @@ def aggregate_results(
     if not results_dir.exists():
         return {"status": "no_data", "message": f"No results directory found at {results_dir}", "aggregates": {}}
 
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
     result_files = _list_result_files(results_dir)
     groups: dict[str, list[dict[str, Any]]] = {}
 
@@ -557,6 +559,9 @@ def aggregate_results(
                 continue
 
             group_key = _resolve_group_key(group_by_lower, run_platform, run_benchmark, data, file_path)
+            workload_tag = bundle_query_workload_tag(data)
+            if workload_tag:
+                group_key = f"{group_key}/{workload_tag}"
             groups.setdefault(group_key, []).append(
                 {
                     "file": file_path.name,
