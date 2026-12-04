@@ -201,9 +201,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         )
         if staging is not None:
-            result.data_generator_backend = str(staging.get("generator_backend") or "legacy")
-            version = staging.get("generator_backend_version")
-            result.data_generator_backend_version = str(version) if version is not None else None
+            identity = staging_source_identity(staging)
+            native = identity["provider"] == NATIVE_BACKEND_NAME
+            result.data_generator_backend = NATIVE_BACKEND_NAME if native else "legacy"
+            result.data_generator_backend_version = identity["library_version"] if native else None
             result.manifest_hash = staging.get("manifest_hash")
         return result
 
