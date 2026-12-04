@@ -32566,7 +32566,10 @@
     },
     "dataproc-gcs-helpers-duplicated-20261125": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "fast-tier-interim-ceiling-raise-20261204",
+        "remediation-execution-lock-20261204"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Share the GCS upload and result-read helpers between the Dataproc and Dataproc Serverless adapters"
