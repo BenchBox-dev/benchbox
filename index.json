@@ -53173,17 +53173,12 @@
       "title": "benchbox-site: update benchmark methodology page for vendor terms (Answer 1) and perf-smoke floor (Answer 4)"
     },
     "site-multi-warehouse-post-correction-20261112": {
-      "claim": {
-        "expires_at": "2026-12-05T13:48:21Z",
-        "generation": "d5044d733e8644f0a0a9cb6ecf42676d",
-        "renewals": 0,
-        "worker": "mcp:omp:joe@joe-mac-mini.local:a4cab99752bb65934d659c85"
-      },
+      "claim": null,
       "needs": [
         "df-distinct-timing-confirmation"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Reword the multi-warehouse blog draft: BenchBox never ran the DataFusion self-join"
     },
     "site-myst-converter-retirement-20261017": {
