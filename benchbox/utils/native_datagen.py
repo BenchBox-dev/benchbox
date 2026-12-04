@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,16 +160,7 @@ DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
 
 
 def _environment_data_organization_in_effect() -> bool:
-    raw_config = os.getenv(DATA_ORGANIZATION_ENV)
-    if not raw_config:
-        return False
-    try:
-        from benchbox.core.data_organization.config import DataOrganizationConfig
-
-        DataOrganizationConfig.from_dict(json.loads(raw_config))
-    except Exception:
-        return False
-    return True
+    return bool(os.getenv(DATA_ORGANIZATION_ENV))
 
 
 def _data_organization_in_effect(benchmark: Any) -> bool:
