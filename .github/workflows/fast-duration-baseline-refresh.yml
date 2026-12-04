@@ -41,14 +41,14 @@ jobs:
       - name: Fetch recent merged-PR fast-junit artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_RUNS_SCAN: "60"
+          MAX_PRS_SCAN: "40"
           GITHUB_REPOSITORY: ${{ github.repository }}
           TRUNK_RUNS: "10"
-          API_CALL_BUDGET: "201"
+          API_CALL_BUDGET: "142"
         shell: bash
         run: |
           set -euo pipefail
-          read -r MAX_SOURCE_RUNS MIN_SOURCE_RUNS BASELINE_BRANCH < <(python3 -c "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS; print(MAX_SOURCE_RUNS, MIN_SOURCE_RUNS, BASELINE_BRANCH)")
+          read -r MAX_SOURCE_RUNS MIN_SOURCE_RUNS BASELINE_BRANCH CI_WORKFLOW_PATH < <(python3 -c "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, CI_WORKFLOW_PATH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS; print(MAX_SOURCE_RUNS, MIN_SOURCE_RUNS, BASELINE_BRANCH, CI_WORKFLOW_PATH)")
           mkdir -p fast-refresh/runs fast-refresh/jobs fast-refresh/trunk
           : > fast-refresh/api-calls.log
           calls=0
@@ -60,64 +60,42 @@ jobs:
               exit 1
             fi
           }
-          api_call "run list --workflow ci.yml --limit $MAX_RUNS_SCAN"
-          gh run list --workflow ci.yml --event pull_request --limit "$MAX_RUNS_SCAN" \
-            --json databaseId,status,conclusion,headSha,createdAt > fast-refresh/ci-runs.json
-          python3 - <<'PY' > fast-refresh/run-ids.txt
-          import json
-          runs = json.load(open("fast-refresh/ci-runs.json"))
-          for run in runs:
-              if run["status"] == "completed" and run.get("conclusion") == "success":
-                  print(run["databaseId"], run["headSha"], run["createdAt"])
-          PY
-          : > fast-refresh/manifest.json
+          api_call "pr list --state merged --base $BASELINE_BRANCH --limit $MAX_PRS_SCAN"
+          gh pr list --state merged --base "$BASELINE_BRANCH" --limit "$MAX_PRS_SCAN" \
+            --json number,headRefOid,mergedAt,isCrossRepository \
+            -q 'map(select(.isCrossRepository == false)) | sort_by([.mergedAt, .number]) | reverse | .[] | "\(.number) \(.headRefOid) \(.mergedAt)"' \
+            > fast-refresh/merged-prs.txt
           echo "[" > fast-refresh/manifest.json
           first=1
           kept=0
-          declare -A seen_pr=()
-          while read -r run_id run_sha run_created; do
+          while read -r pr_number pr_head merged_at; do
             [ "$kept" -ge "$MAX_SOURCE_RUNS" ] && break
+            api_call "pr $pr_number runs for head $pr_head"
+            run_id=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$pr_head&event=pull_request&per_page=100" \
+              | jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$pr_head" --arg merged "$merged_at" --arg path "$CI_WORKFLOW_PATH" \
+                '[.workflow_runs[]
+                  | select((.path | split("@")[0]) == $path)
+                  | select(.event == "pull_request" and .status == "completed" and .conclusion == "success")
+                  | select(.head_sha == $sha)
+                  | select((.head_repository.full_name // "" | ascii_downcase) == ($repo | ascii_downcase))
+                  | select(.created_at <= $merged)]
+                 | sort_by([.created_at, .id]) | last | .id // empty' 2>/dev/null || true)
+            echo "pr $pr_number head $pr_head merged $merged_at run ${run_id:-none}" >> fast-refresh/api-calls.log
+            [ -n "$run_id" ] || continue
+            name="fast-junit-$pr_number-$pr_head"
             api_call "run $run_id artifacts"
-            names=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id/artifacts?per_page=100" \
-              -q '.artifacts[] | select(.name | startswith("fast-junit-")) | "\(.id) \(.name) \(.expired)"')
-            [ -z "$names" ] && continue
-            while read -r artifact_id name expired; do
-              [ "$kept" -ge "$MAX_SOURCE_RUNS" ] && break
-              [ "$expired" = "true" ] && continue
-              case "$name" in fast-junit-trunk-*) continue;; esac
-              case "$name" in fast-junit-[0-9]*-*) ;;
-                *) continue;;
-              esac
-              pr_number="${name#fast-junit-}"
-              pr_number="${pr_number%%-*}"
-              case "$pr_number" in ''|*[!0-9]*) continue;; esac
-              [ -n "${seen_pr[$pr_number]:-}" ] && continue
-              api_call "pr $pr_number state"
-              pr_facts=$(gh pr view "$pr_number" --json state,headRefOid,isCrossRepository,baseRefName,mergedAt \
-                -q '[.state, .headRefOid, (.isCrossRepository | tostring), .baseRefName, .mergedAt] | join(" ")' 2>/dev/null || echo "UNKNOWN none true none none")
-              read -r state pr_head cross base_ref merged_at <<< "$pr_facts"
-              echo "run $run_id artifact $artifact_id pr $pr_number state $state cross-repository $cross base $base_ref" >> fast-refresh/api-calls.log
-              [ "$state" = "MERGED" ] || continue
-              [ "$cross" = "false" ] || continue
-              [ "$base_ref" = "$BASELINE_BRANCH" ] || continue
-              sha="${name##*-}"
-              [ "$sha" = "$pr_head" ] || continue
-              [ "$sha" = "$run_sha" ] || continue
-              [[ "$run_created" > "$merged_at" ]] && continue
-              api_call "run $run_id head repository"
-              run_repo=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id" -q .head_repository.full_name 2>/dev/null || echo none)
-              [ "${run_repo,,}" = "${GITHUB_REPOSITORY,,}" ] || continue
-              if [ "$first" -eq 1 ]; then first=0; else echo "," >> fast-refresh/manifest.json; fi
-              printf '  {"run_id": %s, "pr": %s, "sha": "%s", "artifact_id": %s, "dir": "fast-refresh/runs/run-%s"}' \
-                "$run_id" "$pr_number" "$sha" "$artifact_id" "$run_id" >> fast-refresh/manifest.json
-              api_call "run $run_id download $name"
-              gh run download "$run_id" -n "$name" -D "fast-refresh/runs/run-$run_id" >> fast-refresh/api-calls.log 2>&1
-              api_call "run $run_id jobs"
-              gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100" > "fast-refresh/jobs/pr-$run_id.json"
-              seen_pr[$pr_number]=1
-              kept=$((kept + 1))
-            done <<< "$names"
-          done < fast-refresh/run-ids.txt
+            artifact_id=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id/artifacts?name=$name&per_page=100" \
+              -q "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | sort_by(.id) | last | .id // empty" 2>/dev/null || true)
+            [ -n "$artifact_id" ] || continue
+            if [ "$first" -eq 1 ]; then first=0; else echo "," >> fast-refresh/manifest.json; fi
+            printf '  {"run_id": %s, "pr": %s, "sha": "%s", "artifact_id": %s, "dir": "fast-refresh/runs/run-%s"}' \
+              "$run_id" "$pr_number" "$pr_head" "$artifact_id" "$run_id" >> fast-refresh/manifest.json
+            api_call "run $run_id download $name"
+            gh run download "$run_id" -n "$name" -D "fast-refresh/runs/run-$run_id" >> fast-refresh/api-calls.log 2>&1
+            api_call "run $run_id jobs"
+            gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100" > "fast-refresh/jobs/pr-$run_id.json"
+            kept=$((kept + 1))
+          done < fast-refresh/merged-prs.txt
           echo "" >> fast-refresh/manifest.json
           echo "]" >> fast-refresh/manifest.json
           echo "kept=$kept" >> "$GITHUB_OUTPUT"

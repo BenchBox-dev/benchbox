@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +77,7 @@ def test_refresh_bounds_and_logs_api_calls() -> None:
     text = all_run_text()
     assert "API_CALL_BUDGET" in text
     assert "MAX_SOURCE_RUNS" in text
-    assert "MAX_RUNS_SCAN" in text
+    assert "MAX_PRS_SCAN" in text
     assert "api-calls.log" in text
 
 
@@ -141,7 +144,7 @@ def test_medium_pr_body_reports_drift_and_the_before_after_ratio() -> None:
 
 
 def test_refresh_only_accepts_successful_source_runs() -> None:
-    assert 'run.get("conclusion") == "success"' in all_run_text()
+    assert '.conclusion == "success"' in step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
 
 
 def step_index(name_fragment: str, name: str = "refresh") -> int:
@@ -300,8 +303,10 @@ def test_refresh_pr_body_carries_the_report_and_the_over_ceiling_issue() -> None
 def test_refresh_budget_covers_the_jobs_calls_added_for_the_step_medians() -> None:
     fetch = step_named("Fetch recent merged-PR fast-junit artifacts")
     env = fetch["env"]
-    added = MAX_SOURCE_RUNS + 1 + 2 * int(env["TRUNK_RUNS"])
-    assert int(env["API_CALL_BUDGET"]) == 160 + added
+    trunk = 1 + 2 * int(env["TRUNK_RUNS"])
+    bound = 1 + 2 * int(env["MAX_PRS_SCAN"]) + 2 * MAX_SOURCE_RUNS + trunk
+    assert int(env["API_CALL_BUDGET"]) == bound
+    assert int(env["MAX_PRS_SCAN"]) >= MAX_SOURCE_RUNS
     run = fetch["run"]
     assert 'api_call "run $run_id jobs"' in run
     assert "gh run list --workflow trunk.yml --branch develop --event push --status success" in run
@@ -371,32 +376,82 @@ def test_refresh_commits_the_whole_baseline_directory_with_its_summary() -> None
     )
 
 
-def test_refresh_only_keeps_runs_that_are_the_final_head_of_a_merged_same_repository_pull_request() -> None:
-    text = all_run_text()
-    assert "gh run list --workflow ci.yml --event pull_request" in text
-    assert "headSha" in text
-    assert "--json state,headRefOid,isCrossRepository,baseRefName,mergedAt" in text
-    assert '[ "$base_ref" = "$BASELINE_BRANCH" ] || continue' in text
-    assert '[ "$state" = "MERGED" ] || continue' in text
-    assert '[ "$cross" = "false" ] || continue' in text
-    assert '[ "$sha" = "$pr_head" ] || continue' in text
-    assert '[ "$sha" = "$run_sha" ] || continue' in text
+def test_refresh_selects_from_merged_same_repository_pull_requests_newest_first() -> None:
+    run = step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
+    assert 'gh pr list --state merged --base "$BASELINE_BRANCH" --limit "$MAX_PRS_SCAN"' in run
+    assert "--json number,headRefOid,mergedAt,isCrossRepository" in run
+    assert "select(.isCrossRepository == false)" in run
+    assert "sort_by([.mergedAt, .number]) | reverse" in run
+    assert "gh run list --workflow ci.yml" not in run
+    assert 'name="fast-junit-$pr_number-$pr_head"' in run
+    assert "head_sha=$pr_head&event=pull_request" in run
 
 
-def test_refresh_mirrors_the_merge_time_and_head_repository_rules_of_the_reproduction() -> None:
-    text = all_run_text()
-    assert "createdAt" in text
-    assert "mergedAt" in text
-    assert '[[ "$run_created" > "$merged_at" ]] && continue' in text
-    assert "-q .head_repository.full_name" in text
-    assert '[ "${run_repo,,}" = "${GITHUB_REPOSITORY,,}" ] || continue' in text
+def selection_filter() -> str:
+    run = step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
+    match = re.search(r"'(\[\.workflow_runs\[\].*?\| \.id // empty)'", run, re.DOTALL)
+    assert match
+    return match.group(1)
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not installed")
+def test_refresh_picks_the_latest_successful_same_repository_run_created_before_the_merge() -> None:
+    def run(run_id: int, created: str, **overrides: Any) -> dict[str, Any]:
+        record = {
+            "id": run_id,
+            "path": ".github/workflows/ci.yml",
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": "abc",
+            "head_repository": {"full_name": "Owner/Repo"},
+            "created_at": created,
+        }
+        record.update(overrides)
+        return record
+
+    runs = [
+        run(1, "2026-12-01T00:00:00Z"),
+        run(2, "2026-12-02T00:00:00Z"),
+        run(3, "2026-12-03T00:00:00Z", conclusion="failure"),
+        run(4, "2026-12-03T01:00:00Z", head_repository={"full_name": "fork/Repo"}),
+        run(5, "2026-12-03T02:00:00Z", path=".github/workflows/other.yml"),
+        run(6, "2026-12-03T03:00:00Z", status="in_progress", conclusion=None),
+        run(7, "2026-12-03T04:00:00Z", head_sha="def"),
+        run(8, "2026-12-05T00:00:00Z"),
+    ]
+
+    def pick(payload: list[dict[str, Any]], merged: str) -> str:
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                'jq -r --arg repo owner/repo --arg sha abc --arg merged "$1" --arg path .github/workflows/ci.yml "$2"',
+                "bash",
+                merged,
+                selection_filter(),
+            ],
+            input=json.dumps({"workflow_runs": payload}),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    assert pick(runs, "2026-12-04T00:00:00Z") == "2"
+    assert pick(list(reversed(runs)), "2026-12-04T00:00:00Z") == "2"
+    assert pick(runs, "2026-12-06T00:00:00Z") == "8"
+    assert pick(runs, "2026-11-30T00:00:00Z") == ""
 
 
 def test_refresh_takes_its_run_bounds_from_the_script_and_fails_below_the_floor() -> None:
     fetch = step_named("Fetch recent merged-PR fast-junit artifacts")
     assert "MAX_SOURCE_RUNS" not in fetch["env"]
     run = fetch["run"]
-    assert "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS" in run
+    assert (
+        "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, CI_WORKFLOW_PATH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS"
+        in run
+    )
     assert '[ "$kept" -lt "$MIN_SOURCE_RUNS" ]' in run
     assert "exit 1" in run.split('"$kept" -lt "$MIN_SOURCE_RUNS"')[1].split("\n          fi")[0].split("\nfi")[0]
 
