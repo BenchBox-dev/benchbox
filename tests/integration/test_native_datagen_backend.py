@@ -38,6 +38,7 @@ pytestmark = [
 LARGEST_LOCAL_SCALE = 1.0
 REFRESH_PARITY_SCALES = (0.01, 1.0)
 CHUNK = 1 << 22
+COMPARE_BUCKET_ROWS = 4_000_000
 
 
 def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
@@ -138,8 +139,10 @@ def tpcds_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
     shutil.rmtree(root, ignore_errors=True)
 
 
-def _assert_parquet_values_match(legacy_results: dict, native_results: dict, tables: list[str]) -> None:
-    connection = duckdb.connect()
+def _assert_parquet_values_match(
+    legacy_results: dict, native_results: dict, tables: list[str], temp_directory: Path
+) -> None:
+    connection = duckdb.connect(config={"memory_limit": "2GB", "threads": 4, "temp_directory": str(temp_directory)})
     try:
         for table in tables:
             legacy_file = str(legacy_results[table].output_files[0])
@@ -149,12 +152,15 @@ def _assert_parquet_values_match(legacy_results: dict, native_results: dict, tab
             native_schema = [(field.name, str(field.type)) for field in pq.read_schema(native_file)]
             assert native_schema == legacy_schema, table
             columns = ", ".join(f'"{name}"' for name, _ in legacy_schema)
-            for left, right in ((legacy_file, native_file), (native_file, legacy_file)):
-                missing = connection.execute(
-                    f"SELECT count(*) FROM (SELECT {columns} FROM read_parquet('{left}') "
-                    f"EXCEPT ALL SELECT {columns} FROM read_parquet('{right}'))"
-                ).fetchone()[0]
-                assert missing == 0, f"{table}: {missing} rows differ"
+            buckets = max(1, -(-legacy_results[table].row_count // COMPARE_BUCKET_ROWS))
+            for bucket in range(buckets):
+                predicate = f"hash({columns}) % {buckets} = {bucket}" if buckets > 1 else "true"
+                for left, right in ((legacy_file, native_file), (native_file, legacy_file)):
+                    missing = connection.execute(
+                        f"SELECT count(*) FROM (SELECT {columns} FROM read_parquet('{left}') WHERE {predicate} "
+                        f"EXCEPT ALL SELECT {columns} FROM read_parquet('{right}') WHERE {predicate})"
+                    ).fetchone()[0]
+                    assert missing == 0, f"{table}: {missing} rows differ in bucket {bucket}/{buckets}"
     finally:
         connection.close()
 
@@ -185,22 +191,24 @@ def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(
 
 
 @pytest.mark.tpch
-def test_tpch_native_parquet_values_match_legacy_converter_both_directions(tpch_pair: ParityPair) -> None:
+def test_tpch_native_parquet_values_match_legacy_converter_both_directions(
+    tpch_pair: ParityPair, tmp_path: Path
+) -> None:
     legacy_results, native_results = tpch_pair.parquet()
     native_manifest = _manifest(tpch_pair.native_dir)
     assert native_manifest["parquet_writer"] == "benchbox-datagen-0"
     assert native_manifest["parquet_row_group_size"] == 122_880
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert sorted(native_results) == sorted(legacy_results)
-    _assert_parquet_values_match(legacy_results, native_results, sorted(legacy_results))
+    _assert_parquet_values_match(legacy_results, native_results, sorted(legacy_results), tmp_path)
 
 
 @pytest.mark.tpch
-def test_tpch_native_query_result_digests_match_legacy(tpch_pair: ParityPair) -> None:
+def test_tpch_native_query_result_digests_match_legacy(tpch_pair: ParityPair, tmp_path: Path) -> None:
     legacy_results, native_results = tpch_pair.parquet()
     digests = []
     for results in (legacy_results, native_results):
-        connection = duckdb.connect()
+        connection = duckdb.connect(config={"memory_limit": "3GB", "threads": 4, "temp_directory": str(tmp_path)})
         try:
             for table, result in results.items():
                 connection.execute(f"CREATE VIEW \"{table}\" AS SELECT * FROM read_parquet('{result.output_files[0]}')")
@@ -250,14 +258,16 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair:
 
 
 @pytest.mark.tpcds
-def test_tpcds_native_parquet_values_match_legacy_converter_both_directions(tpcds_pair: ParityPair) -> None:
+def test_tpcds_native_parquet_values_match_legacy_converter_both_directions(
+    tpcds_pair: ParityPair, tmp_path: Path
+) -> None:
     legacy_results, native_results = tpcds_pair.parquet()
     native_manifest = _manifest(tpcds_pair.native_dir)
     assert native_manifest["parquet_writer"] == "benchbox-datagen-0"
     native_tables = sorted(native_manifest["tables"])
     assert len(native_tables) == 24
     assert set(native_tables) <= set(native_results)
-    _assert_parquet_values_match(legacy_results, native_results, native_tables)
+    _assert_parquet_values_match(legacy_results, native_results, native_tables, tmp_path)
     assert {table: native_results[table].row_count for table in native_tables} == _row_counts(native_manifest)
 
 
