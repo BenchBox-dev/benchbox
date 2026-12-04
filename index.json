@@ -32197,6 +32197,16 @@
       "status": "open",
       "title": "Generate TPC-DI data with benchbox-datagen by default and remove the Java requirement"
     },
+    "datagen-bb-tpcds-obt-native-switch": {
+      "claim": null,
+      "needs": [
+        "datagen-lib-release-040",
+        "datagen-p3-tpc-default-cutover"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Generate TPC-DS OBT with benchbox-datagen in BenchBox and delete the join-based build"
+    },
     "datagen-bb-tpcds-refresh-wiring": {
       "claim": null,
       "needs": [
