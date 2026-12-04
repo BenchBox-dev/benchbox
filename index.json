@@ -32453,7 +32453,8 @@
       "claim": null,
       "needs": [
         "datagen-p3-tpc-default-cutover",
-        "bundle-data-generation-hash-missing-from-corpus"
+        "bundle-data-generation-hash-missing-from-corpus",
+        "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "medium",
       "status": "open",
