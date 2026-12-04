@@ -55,6 +55,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "public_validation_refused": facts.public_validation_refused,
             "row_counts_checked": facts.row_counts_checked,
             "measured_iterations": facts.measured_iterations,
+            "median_of_runs": facts.median_of_runs,
         },
         sort_keys=True,
     )
@@ -69,6 +70,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         return None
     if not isinstance(payload, Mapping) or not isinstance(payload.get("phases"), list):
         return None
+    median_of_runs = payload.get("median_of_runs")
     return corpus_rule.Facts(
         benchmark=payload.get("benchmark"),
         scale_factor=payload.get("scale_factor"),
@@ -81,6 +83,9 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         public_validation_refused=bool(payload.get("public_validation_refused")),
         row_counts_checked=bool(payload.get("row_counts_checked", True)),
         measured_iterations=_positive_int(payload.get("measured_iterations")),
+        median_of_runs=median_of_runs
+        if isinstance(median_of_runs, int) and not isinstance(median_of_runs, bool) and median_of_runs >= 2
+        else None,
     )
 
 
