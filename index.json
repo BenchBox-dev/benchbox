@@ -59119,7 +59119,8 @@
     "tpcdi-subscale-test-scales-20261201": {
       "claim": null,
       "needs": [
-        "tpcdi-32-core-docs-and-adr-20261120"
+        "tpcdi-32-core-docs-and-adr-20261120",
+        "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "high",
       "status": "open",
