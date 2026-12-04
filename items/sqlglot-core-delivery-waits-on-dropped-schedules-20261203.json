@@ -4,7 +4,7 @@
     "The owner's choice is recorded; if a trigger is chosen, a fork delivery (or the chosen host) starts core delivery within 30 minutes of a publish in one observed run, with the run ids recorded.",
     "The SQLGlot delivery doc states the measured or new worst-case latency from fork publish to adoption PR."
   ],
-  "context": "Observed 2026-12-02/03 waiting for the 30.36.0.3 adoption PR.",
+  "context": "Observed 2026-12-02/03 waiting for the 30.36.0.3 adoption PR.\n\n2026-12-04: the freshness gate grace period (72 hours from the oldest newer upstream tag commit date) is tracked separately in sqlglot-freshness-grace-period-20261204. It narrows the merge-blocking effect of a late or skipped delivery schedule but does not change the delivery trigger, which stays with this item.",
   "description": "## Problem\nCore delivery (`.github/workflows/sqlglot-delivery.yml`) learns of a new fork wheel only from its schedule (`37 0,6,12,18 * * *`, four times a day) or a manual dispatch; its `workflow_run` trigger covers only `chore/sqlglot-**` branches. After the fork delivered 30.36.0.3 at 15:50Z on 2026-12-02, no scheduled run occurred between 03:29Z on 2026-12-02 (run 46802887454) and 08:10Z on 2026-12-03 (run 47064213465, which opened #4628), a gap of about 28 h 41 min, despite `test_the_schedule_runs_at_least_every_six_hours` guaranteeing the crons are at most 6 hours apart. Item sqlglot-delivery-schedules-start-hours-late-20261117 (done) measured 7-10 hour delays and documented a worst case of about 6 hours plus schedule delay; dropped runs make the real worst case unbounded. Related: consider-ci-schedules-off-peak-20261119. The same GitHub behaviour affects oracle sweeps (oracle-sweep-schedules-dropped-by-github-20261101) and the fork's own schedules (fork item fork-scheduled-runs-dropped-and-late-20261203).\n\n## Change\n1. Measure 7 days of core delivery schedule runs (count per day, largest gap) from the Actions API.\n2. Put the options to the owner (choice dialog) with the numbers: (a) the fork's delivery step dispatches core delivery after a successful publish (needs a token that may dispatch one BenchBox workflow, held by the fork); (b) an always-on host (for example the review gateway host) dispatches it; (c) accept and document the measured worst case.\n3. Implement the chosen option; update the SQLGlot delivery doc and the fork's MAINTAINING.md Timing paragraph with the resulting latency.\n\n## Decision gates\n- Measurement and the owner's choice come before any trigger or token change. A new cross-repository token needs the owner to approve its holder, scope (one workflow dispatch) and rotation.\n- Delivery verification (wheel hash, provenance, readiness checks) must stay unchanged; a trigger may only start the existing workflow.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "491aac2d327b4d7ab98c1343af4e3af5",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-04T23:24:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
     }
   ]
 }
