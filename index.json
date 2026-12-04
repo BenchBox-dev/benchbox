@@ -53095,7 +53095,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "benchbox-site explorer: upgrade vitest, tailwindcss and @preact/preset-vite to clear allowlisted high advisories before 2026-12-17"
     },
     "site-explorer-vite-high-advisory-blocks-ci-20261020": {
