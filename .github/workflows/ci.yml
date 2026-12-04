@@ -976,7 +976,7 @@ jobs:
         continue-on-error: true
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: make complexity-delta
+        run: make complexity-check
 
       - name: Run promoted regression reproducers
         id: guard-promoted-reproducers

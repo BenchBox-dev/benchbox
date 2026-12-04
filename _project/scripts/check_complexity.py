@@ -440,7 +440,10 @@ def _nested_body_lines(statements: list[ast.stmt]) -> set[int]:
     pending: list[ast.AST] = list(statements)
     while pending:
         node = pending.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(node, ast.ClassDef):
+            pending.extend(node.body)
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             first = _start_line(node.body[0])
             if first == node.lineno:
                 first += 1

@@ -672,12 +672,30 @@ def test_delta_gate_is_wired_into_make_ci_lint_and_the_fail_closed_aggregate() -
     workflow = PR_WORKFLOW.read_text(encoding="utf-8")
     step = workflow.split("id: guard-complexity-delta", 1)[1].split("\n      - name:", 1)[0]
 
-    assert 'check_complexity.py --delta-vs "$(if $(BASE_REF),$(BASE_REF),origin/develop)"' in makefile
-    assert "$(MAKE) complexity-delta" in makefile
+    assert 'check_complexity.py --delta-vs "$(BASE_REF)"' in makefile
+    assert 'export BASE_REF="$(if $(BASE_REF),$(BASE_REF),origin/develop)"' in makefile
+    assert "complexity-delta" not in makefile
     assert "continue-on-error: true" in step
     assert "BASE_REF: ${{ github.event.pull_request.base.sha }}" in step
-    assert "run: make complexity-delta" in step
+    assert "run: make complexity-check" in step
     assert 'select(startswith("guard-"))' in workflow
     manifest = (REPO_ROOT / ".github" / "soundness-paths.txt").read_text(encoding="utf-8").splitlines()
     assert "file\t_project/scripts/check_complexity.py" in manifest
     assert "file\ttests/unit/scripts/test_check_complexity.py" in manifest
+
+
+def test_nested_class_statements_count_toward_the_enclosing_function_but_methods_do_not() -> None:
+    module = _load_module()
+    class_lines = "\n".join(f"        c{i} = {i}" for i in range(98))
+    method = "        def m(self):\n" + "\n".join(f"            z{i} = {i}" for i in range(200)) + "\n"
+    source = f"def outer():\n    class _Body:\n{class_lines}\n{method}    return _Body\n"
+    by_name = {item.qualname: item for item in module.measure_source(MOD, source.encode())}
+    assert by_name["outer"].length == 101
+    assert by_name["outer.<locals>._Body.m"].length == 200
+
+
+def test_function_hiding_code_in_a_local_class_body_fails_the_length_cap(tmp_path: Path) -> None:
+    module = _load_module()
+    class_lines = "\n".join(f"        c{i} = {i}" for i in range(101))
+    head = {MOD: f"def f():\n    class _Body:\n{class_lines}\n    return _Body\n"}
+    assert _delta(module, tmp_path, {MOD: "x = 1\n"}, head) == [(MOD, "f", "length", 103, None)]

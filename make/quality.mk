@@ -19,10 +19,7 @@ coverage:
 .PHONY: complexity-check
 complexity-check:
 	uv run -- python _project/scripts/check_complexity.py
-
-.PHONY: complexity-delta
-complexity-delta:
-	uv run -- python _project/scripts/check_complexity.py --delta-vs "$(if $(BASE_REF),$(BASE_REF),origin/develop)"
+	$(if $(BASE_REF),uv run -- python _project/scripts/check_complexity.py --delta-vs "$(BASE_REF)",@true)
 
 .PHONY: complexity-report
 complexity-report:
@@ -307,10 +304,11 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed handoff-tracking"; \
 	$(MAKE) duplicate-check-delta; \
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
+	prev_base_ref="$${BASE_REF-__unset__}"; \
+	export BASE_REF="$(if $(BASE_REF),$(BASE_REF),origin/develop)"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
-	$(MAKE) complexity-delta; \
-	[ $$? -eq 0 ] || failed="$$failed complexity-delta"; \
+	if [ "$$prev_base_ref" = "__unset__" ]; then unset BASE_REF; else export BASE_REF="$$prev_base_ref"; fi; \
 	uv run -- python scripts/check_added_test_usefulness.py; \
 	[ $$? -eq 0 ] || failed="$$failed added-test-usefulness"; \
 	uv run -- python scripts/check_patch_safety.py; \
