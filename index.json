@@ -26996,6 +26996,13 @@
       "status": "open",
       "title": "Parallelize the short-checks contract tests and narrow the native datagen parity job"
     },
+    "ci-short-checks-contract-tests-parallel": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the short-checks contract tests in parallel"
+    },
     "ci-soundness-flag-stale-base": {
       "claim": null,
       "needs": [],

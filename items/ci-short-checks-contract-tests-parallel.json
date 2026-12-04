@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The step runs with -n auto and collects the same test IDs as before",
+    "short-checks contract-test step median falls per runner class over 10 runs after merge versus the 196-283 s sampled before, with run IDs",
+    "PR merged"
+  ],
+  "description": "## Problem\nThe short-checks step \"Corpus, submission, and explorer-pipeline contract tests\" runs 11 test paths serially and grew from 57-74 s to 196-283 s (#4521). Split from ci-short-checks-and-native-parity-trim, whose native-datagen part now waits on datagen-p3-tpc-default-cutover; this part does not touch the native jobs.\n\n## Change\n- Add -n auto (xdist is installed) to that step, keeping its test list and options otherwise.\n\n## Decision gates\n- If any listed test is not xdist-safe (fails or flakes under -n auto in two local runs), keep it serial in a second invocation and report it.\n\nOwner decisions 2026-12-02 (after the adversarial review of 2026-11-22..12-02 CI changes): drop phase 2 (medium to fast); the phase-1 PR lowers the ceiling by the seconds it removes; the usefulness rule checks only added test functions, with no whole-tree allowlist or inventory; a new fast test blocks above 3.0 s and warns at 1.0-3.0 s, the 1.0 s bucket is enforced at refresh from observed p50, and there is no re-measure step; the small phase-1 splits stay. Earlier decisions still in force: charge PRs only for their own tests, 5 s net budget per PR net of removed tests, 1.0 s fast bucket, Trunk fast on 4 workers, ceiling raises are owner-only.\n\n## Guardrails\n- Work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; check make heavy-status first; never bypass, move or signal the lock.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments; no session or tracker IDs in durable text.\n- A failed gate is never waived, re-scoped or redefined by the agent: record the measurement and report it to the owner.\n- The fast-duration ceiling never rises without an explicit owner decision; lowering it is allowed only where this plan says so.\n- Wall-time claims are reported per CPU model (or per runner class, using the pre-build step as the proxy until cpu_model is recorded), never as a pooled median alone.\n- No per-test @pytest.mark.slow or resource_heavy as a speed fix.\n- Report only results observed on the exact head or run IDs named in the evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14",
+      "at": "2026-12-04T16:16:55Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ad274b9260904a909109ac89b73b28c2",
+      "session_id": "e9c1ef428a56444ba9ec16aa81f6819a"
+    }
+  ]
+}
