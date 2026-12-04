@@ -33,12 +33,13 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.slow,
     pytest.mark.data_generation,
+    pytest.mark.timeout(1800),
 ]
 
 LARGEST_LOCAL_SCALE = 1.0
 REFRESH_PARITY_SCALES = (0.01, 1.0)
 CHUNK = 1 << 22
-COMPARE_BUCKET_ROWS = 4_000_000
+COMPARE_BUCKET_ROWS = 16_000_000
 
 
 def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
@@ -142,7 +143,7 @@ def tpcds_pair(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
 def _assert_parquet_values_match(
     legacy_results: dict, native_results: dict, tables: list[str], temp_directory: Path
 ) -> None:
-    connection = duckdb.connect(config={"memory_limit": "2GB", "threads": 4, "temp_directory": str(temp_directory)})
+    connection = duckdb.connect(config={"memory_limit": "4GB", "threads": 4, "temp_directory": str(temp_directory)})
     try:
         for table in tables:
             legacy_file = str(legacy_results[table].output_files[0])
