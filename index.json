@@ -37860,6 +37860,13 @@
       "status": "done",
       "title": "DuckLake-specific benchmarks (time travel, schema evolution, snapshot/maintenance workloads)"
     },
+    "dup-classify-unreviewed-r0801-pairs-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Classify the 37 unreviewed pylint R0801 pairs in the duplication residuals record"
+    },
     "dup-r02-adapter-row-count-validation-helper-20261205": {
       "claim": null,
       "needs": [],
