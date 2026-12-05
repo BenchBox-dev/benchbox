@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "The 7-day missing-verdict count is recorded before any edit.",
-    "If built: a test shows pr-arm dispatches once for a head with no verdict run and never for a head with one; a live dispatch is observed on a real PR.",
-    "Adds or updates the matching scenario in tests/integration/oracle (registered in ORACLE_SCENARIO_TESTS), proven to fail with this item's defect reintroduced; the scenario runs only the fake omp executable and fake servers, never a real omp or model-provider call."
+    "Decision gate: the 7-day count of heads without a review-verdict run within 30 minutes of the push is recorded before any edit, with the query used, and the owner or the assigned agent decides build or drop from it.",
+    "Verify: if built, a unit test in tests/unit/scripts/test_pr_arm.py shows pr-arm dispatches exactly once for a head with no verdict run and never for a head that has one queued, running or completed; a live dispatch is observed on a real pull request.",
+    "Negative check: pr-arm does not dispatch for a stale head, a draft or a held pull request, and a failed dispatch does not arm the pull request.",
+    "Guardrail: dispatch only from develop's ref; no change to verdict trust, carry or the gate; no stand-in or hold changes."
   ],
-  "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\n2026-10-26: its premise, the #3485 pr-arm oracle-gate refresh, is removed by retire-oracle-review-workflow-20261021; re-evaluate after that merges (likely drop as moot).\n\nRe-homed from the deferred 'verdict dispatch at pr-arm' step of the 2026-10-25 proposal.",
-  "description": "Deferred from the 2026-10-25 oracle proposal (second Advisor review, option d). make pr-arm already refreshes oracle-gate before arming (#3485). When no oracle-verdict run exists for the exact head (none queued, in progress or completed), pr-arm could dispatch `gh workflow run oracle-verdict.yml --ref develop -f pr=<n>` and report it, instead of leaving the author to wait for the hourly sweep.\n\nDecision gate: build only if 7 days of data after oracle-verdict-single-job-20261025 lands show heads with no verdict run within 30 minutes of the push. Record the count first.\n\nGuardrails: dispatch only from develop's ref; never more than one dispatch per head; no change to verdict trust, carry or the gate.",
+  "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\n2026-10-26: its premise, the #3485 pr-arm oracle-gate refresh, is removed by retire-oracle-review-workflow-20261021; re-evaluate after that merges (likely drop as moot).\n\nRe-homed from the deferred 'verdict dispatch at pr-arm' step of the 2026-10-25 proposal.\n\n2026-12-05 evaluation: rewritten from oracle terms to the Theseus workflows. Original needs (oracle-verdict-single-job-20261025, retire-oracle-review-workflow-20261021) were about workflows that no longer exist; the second-premise note of 2026-10-26 said the pr-arm refresh was removed and the item would likely be moot. Theseus owns verdict dispatch (bridge, sweep); this item only concerns pr-arm and the BenchBox measurement. Owner ruling 2026-10-27: the merge freeze on the old review-engine code was lifted; PRs merge on the normal rules, so no freeze constrains this item.",
+  "description": "Proposal from the earlier review-workflow redesign: when no review-verdict run exists for the exact head (none queued, in progress or completed), make pr-arm could dispatch `gh workflow run review-verdict.yml --ref develop -f pr=<n>` and report it, instead of leaving the author to wait for the hourly sweep. Since this was filed, the oracle workflows were replaced by Theseus's review-verdict and review-gate, pr-arm's old gate refresh was dropped (#3829) and pr-arm now runs a fresh review-gate evaluation of the head (scripts/pr_arm.py gate_refusals via scripts/theseus_cli.py). Theseus itself already dispatches verdict runs from its bridge, review-request workflow_run trigger and hourly sweep. Build only if measurement under Theseus shows heads with no verdict run long after the push.\nDecision gate: build only if 7 days of data on BenchBox pull requests show heads with no review-verdict run within 30 minutes of the push. Record the count first. If the gaps trace to Theseus's own dispatch, raise a Theseus item instead and drop this one.\nGuardrails: dispatch only from develop's ref; never more than one dispatch per head; no change to verdict trust, carry or the gate.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a1b3362c09536f35d316a0a5",
@@ -54,6 +55,14 @@
       "op": "update",
       "op_id": "2d85fd9ea4aa4a5a904077f47148d8d8",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:57:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cc7b2885fdb34660b6fb9f9565b892ec",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

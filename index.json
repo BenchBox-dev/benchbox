@@ -48547,7 +48547,7 @@
       ],
       "priority": "low",
       "status": "open",
-      "title": "Have make pr-arm dispatch an oracle verdict when the exact head has none"
+      "title": "Decide whether make pr-arm should dispatch review-verdict when the exact head has no verdict run"
     },
     "pr-arm-fork-pr-without-same-repo-branch-20261205": {
       "claim": null,
