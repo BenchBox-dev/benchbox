@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "Verify: pick one recent hosted review-verdict run on the locked Theseus build (record PR, head SHA, run id, locked version and the lock commit). Its classification record shows backend TypeSafe (live Jev), not Decisions or the unavailable bucket, and the review body carries no 'Classification: ... Decisions' or 'Classification unavailable' note (src/theseus_reviewer/classify.py classification_note).",
+    "Verify: pick one recent hosted review-verdict run on the locked Theseus build (record PR, head SHA, run id, locked version and the lock commit). Its classification record shows backend == \"jev\" with no degraded_from and no file_backend (Classification.degraded is false), and the review body carries no classification note at all (classification_note in src/theseus_reviewer/classify.py returns an empty string). A run with backend jev whose per-file priority came from Decisions or is unavailable is recorded but does not count as the evidence.",
     "Verify: the record states how the backend was read (plan or classification artifact, or the review body note) so a later reader can repeat the check.",
-    "Negative check: a run whose classification came from the Decisions fallback or the unavailable bucket, or a cached verdict repost, is not accepted as the evidence.",
+    "Negative check: a run whose classification came from the Decisions fallback or the unavailable bucket, a TypeSafe-answered run with a degraded per-file priority, or a cached verdict repost, is not accepted as the evidence.",
     "Guardrail: do not add a gateway transport for Jev, do not change classifier policy, and do not spend paid model calls beyond an ordinary hosted review.",
     "Guardrail: record no secrets or raw logs in the repository; keep artifacts outside it with provenance."
   ],
@@ -84,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "87184caaefcf4705855bdcc78783ba55",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:14:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8da4cdd39a3643ab8c7f78c5179d3b88",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
