@@ -59927,7 +59927,7 @@
       "needs": [],
       "priority": "medium",
       "status": "blocked",
-      "title": "Review dependency lock changes as ordinary consumer changes without rereading upstream source"
+      "title": "Record the first BenchBox lock-change review round under Theseus 0.2.28 as ordinary-change evidence"
     },
     "theseus-promotion-review-path-benchbox-20261102": {
       "claim": null,
