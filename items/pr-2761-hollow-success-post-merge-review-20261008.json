@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "The diff of the nine files in 47ee38575d is reviewed by the current Theseus local review run on that commit range, or by a recorded human review; the method, reviewer and date are recorded on the item, and the review is shown to have read every changed hunk.",
+    "The nine files' diff in 47ee38575d is reviewed either by a Theseus local review of a branch cut from current develop that carries that diff as a single commit (base = develop, so the trusted policy exists), or by a recorded human review. Method, reviewer, date and the commit used are recorded on the item, and the review is shown to have read every changed hunk.",
     "Any Critical or High defect found is fixed in a follow-up pull request that passes the normal review gate, or a defect already fixed on develop is identified by commit.",
     "Negative check: a review that reports it could not read the files or lists the diff by file name only does not count."
   ],
   "context": "2026-10-09 tracker review: corrected the final head (c8e7f2017, not 433b9a470) and the merge route (stand-in with a 293-character comment and no review text). The review is scoped to the nine soundness files so it is a bounded job.\n\nRewritten to current terms 2026-12-05: the review engine named in the original text was replaced by Theseus. Corrections from 2026-10-09 stand: final head c8e7f2017 (not 433b9a470); the merge went through on a stand-in comment of 293 characters with no review text; the scope is the nine soundness files, so the job is bounded. Original link: https://github.com/BenchBox-dev/BenchBox/pull/2761.",
-  "description": "Pull request #2761 merged into develop as 47ee38575d (+224/-61) with a hollow review success: the review engine of that time recorded success on the final head from a reviewer that read no files, and the pull request merged on a short stand-in comment with no review text. A hollow-review scan on 2026-10-08 flagged it and a re-review was required before the cut-over, but the merge came first, so the soundness-path changes in that commit never had a real review. Review the nine soundness-path files in that commit's diff: _project/scripts/explorer_pipeline/models.py, pipeline.py, ranking.py, transformer.py, duckdb_builder.py; publication/ledger-seed.json; scripts/generate_corpus_inventory.py; scripts/publication/check_explorer_compat.py; _project/scripts/results_explorer_snapshot_invariants.py. Other files in the commit (corpus bundles, tests, docs, results-explorer sources) are outside the soundness list and need no review. Review the change as merged (diff of 47ee38575d against its first parent), because some files have been edited since (for example ranking.py in #4568). BenchBox's reviewer is now Theseus (locked at 0.2.28); the earlier review engine and its 'verdict v2' no longer exist.",
+  "description": "Pull request #2761 merged into develop as 47ee38575d (+223/-60) with a hollow review success: the review engine of that time recorded success on the final head from a reviewer that read no files, and the pull request merged on a short stand-in comment with no review text. A hollow-review scan on 2026-10-08 flagged it and a re-review was required before the cut-over, but the merge came first, so the soundness-path changes in that commit never had a real review. Review the nine soundness-path files in that commit's diff: _project/scripts/explorer_pipeline/models.py, pipeline.py, ranking.py, transformer.py, duckdb_builder.py; publication/ledger-seed.json; scripts/generate_corpus_inventory.py; scripts/publication/check_explorer_compat.py; _project/scripts/results_explorer_snapshot_invariants.py. Other files in the commit (corpus bundles, tests, docs, results-explorer sources) are outside the soundness list and need no review. Review the change as merged (diff of 47ee38575d against its first parent), because some files have been edited since (for example ranking.py in #4568). BenchBox's reviewer is now Theseus (locked at 0.2.28); the earlier review engine and its 'verdict v2' no longer exist.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/2761"
   ],
@@ -32,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "97a00b1514814a998e1a2ea0f0e216c1",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:14:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "70c28f86f03142ecb5fcc67f972b41c1",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
