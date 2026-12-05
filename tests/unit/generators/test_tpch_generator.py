@@ -1041,3 +1041,23 @@ def test_existing_distributions_file_in_work_dir_is_kept(tmp_path):
     _stage_distributions(tmp_path / "missing" / "dists.dss", work_dir)
 
     assert (work_dir / "dists.dss").read_text(encoding="utf-8") == "local"
+
+
+def test_staged_distributions_file_gets_fresh_mtime(tmp_path):
+    import time
+
+    from benchbox.core.tpch.generator import _stage_distributions
+
+    source = tmp_path / "dbgen" / "dists.dss"
+    source.parent.mkdir()
+    source.write_text("dists", encoding="utf-8")
+    old = time.time() - 90 * 86400
+    os.utime(source, (old, old))
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+
+    _stage_distributions(source, work_dir)
+
+    staged = work_dir / "dists.dss"
+    assert staged.read_text(encoding="utf-8") == "dists"
+    assert abs(time.time() - staged.stat().st_mtime) < 5

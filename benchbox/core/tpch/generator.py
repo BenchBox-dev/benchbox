@@ -107,7 +107,7 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
         return
     if not source.exists():
         raise FileNotFoundError(f"TPC-H dbgen distributions file not found: {source} (also missing from {target})")
-    shutil.copy2(source, target)
+    shutil.copyfile(source, target)
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
