@@ -39395,9 +39395,7 @@
     },
     "fast-gate-whole-file-ids-charged-as-added-20261204": {
       "claim": null,
-      "needs": [
-        "remediation-execution-lock-20261204"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Whole-file test IDs for tests/integration/test_native_*.py are charged as added to unrelated PRs"
