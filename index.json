@@ -53946,9 +53946,9 @@
     },
     "review-gateway-disable-antigravity-20261205": {
       "claim": {
-        "expires_at": "2026-12-06T16:00:59Z",
-        "generation": "81099d75b085439c9f8b1bda7ce97dc9",
-        "renewals": 0,
+        "expires_at": "2026-12-06T16:02:16Z",
+        "generation": "710a0981da1e4f40a0a5ab8ef854850b",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
       },
       "needs": [],
