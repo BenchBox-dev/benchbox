@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "make pr-arm arms a fork pull request when the local HEAD equals the PR head SHA, with no same-repository branch pushed, covered by tests.",
+    "It refuses, naming both SHAs, when they differ; same-repository behaviour is unchanged.",
+    "docs/internal/pr-triage.md 'Fork pull requests' step 6 no longer describes the same-repository push workaround."
+  ],
+  "description": "## Problem\n`make pr-arm PR=<n> HEAD=<sha>` refuses when the local branch has no upstream tracking branch (\"unpublished work: no upstream tracking branch to compare\"). For the contributor's #4517 the only way through was to push the fork head to a same-repository branch with no pull request (`git push -u origin HEAD`, branch `fix/pr-4517-presto-varchar-cast`) and delete it after the merge. That workaround creates a second same-repository ref on a fork head, which is the pattern the runbook otherwise avoids, and it is documented in `docs/internal/pr-triage.md` step 6 of \"Fork pull requests\".\n\n## Change\nWhen the pull request's head repository is a fork, have `scripts/pr_arm.py` compare the local HEAD with the pull request's head SHA from the API (or a fetched `refs/pull/<n>/head`) instead of requiring an upstream branch, and refuse when they differ. Update the runbook step to drop the workaround.\n\n## Decision gates\n- If the unpublished-work check protects a case that a PR-head comparison cannot (for example local commits not yet pushed to the fork), keep the refusal and document the workaround as the supported route instead; record why here.\n\n## Verification rubric\nPass: unit tests in the pr_arm suite cover a fork PR whose local HEAD equals the PR head (arms), differs from it (refuses, naming both SHAs), and a same-repository PR without upstream (refuses as today); the runbook no longer tells maintainers to push a fork head to a same-repository branch. Fail: any path that arms when local HEAD and PR head differ.\n\n## Guardrails\nLinked worktree via `make worktree-create` and `make agent-write-preflight`; no relaxation of same-repository unpublished-work checks; no test skips or loosened assertions; no agent attribution; close out with `make pr-open`, exact-head benchbox-review SHIP, `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4517"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T14:22:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "10b61ec3071f999b2e388c2f7b450c68",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}

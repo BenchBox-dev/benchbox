@@ -48378,6 +48378,13 @@
       "status": "open",
       "title": "Have make pr-arm dispatch an oracle verdict when the exact head has none"
     },
+    "pr-arm-fork-pr-without-same-repo-branch-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Let make pr-arm arm a fork pull request without pushing its head to a same-repository branch"
+    },
     "pr-arm-github-rate-limit-backoff-20261112": {
       "claim": null,
       "needs": [],
