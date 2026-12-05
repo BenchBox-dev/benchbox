@@ -4,7 +4,7 @@
     "The evidence rule refuses an unknown role, a role that contradicts the run mode, and an altered or extra substitution, through the bundle validator and publish admission.",
     "make pr-preflight passes; merged."
   ],
-  "context": "2026-12-04: rubric and full guardrails added.\n\n2026-12-04: Problem heading added.",
+  "context": "2026-12-04: rubric and full guardrails added.\n\n2026-12-04: Problem heading added.\n\n2026-12-05 OWNER DECISION 4 \"before-publication\": land tpcdi-anonymizer-keeps-audit-evidence-20261204, tpcdi-evidence-limits-disclosure-20261204 and tpcdi-nonwhole-scale-wording-20261204 as ONE PR, next, in parallel with the Explorer; hard needs of tpcdi-first-publication-20261121, not of the platforms. The disclosure must also say that at 10 and 100 ranking rests on internal consistency only (owner decision 1 \"restore-lane\"). Starts after tpcdi-restore-standard-lanes-and-correct-record-20261205 merges (same README and decision record sections).",
   "description": "## Problem\nThe anonymizer rewrites benchmark.tpcdi.audit.engine into an identifier and redacts audit.substitutions[].token because the key looks secret. The Explorer pipeline restores the role, but submission, seed staging and export paths do not. Until fixed, admission cannot check the audit role or the recorded substitution, which the owner-decided evidence rule should cover. benchbox/core/results/anonymization.py is outside the reopening batch scope.\n\n## Change\nPreserve exactly those two values at their exact paths and only for known values (role in the TPC-DI audit roles; token equal to the shipped FROM DUMMY TABLE pre-step). Remove the Explorer pipeline restoration it makes obsolete. Then add the role, mode-role and exact-substitution checks to the shared evidence rule.\n\n## Decision gates\nAny other value at those paths stays anonymized. No change to which fields are private elsewhere.\n\n## Verification rubric\nPass: anonymizer tests for kept and still-anonymized values; staged, submission and Explorer copies of a genuine bundle pass the evidence rule; negative role/mode/substitution fixtures refused by tpcdi_evidence_problems, validate_bundles and publish_admission; the Explorer restoration code is deleted; make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "966224a4fbb74528918457b2e9be67cd",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:20:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "737e0b50eafd41efb38eb95baacc5576",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
