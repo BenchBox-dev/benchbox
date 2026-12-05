@@ -24,8 +24,8 @@ class TPCDI(BaseBenchmark):
     def generate_data(self) -> list[Union[str, Path]]:
         return self._impl.generate_data()
 
-    def get_queries(self) -> dict[str, str]:
-        return self._impl.get_queries()
+    def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
+        return self._impl.get_queries(dialect=dialect)
 
     def get_query(self, query_id: Union[int, str], *, params: Optional[dict[str, Any]] = None) -> str:
         return self._impl.get_query(query_id, params=params)
