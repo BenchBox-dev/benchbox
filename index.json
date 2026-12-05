@@ -45679,7 +45679,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Report upstream: omp ignores role-keyed fallbackChains for --model @role"
     },
     "on-demand-tpc-answer-download": {

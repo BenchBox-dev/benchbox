@@ -5,6 +5,7 @@
   ],
   "context": "Possibly related to the OMP candidate canary failure: live-quota-fallback-walk expects the Sonnet quota walk to reach openai-codex/gpt-6.1-sol but streams only reached google-antigravity/claude-sonnet-5-5 (see omp-candidate-quota-fallback-walk-red-20261109). Not established that the cause is OMP ignoring the chain; the stream was not captured.",
   "description": "omp's documentation shows `retry.fallbackChains` keyed by role name. With omp 18.12.1 (linux-x64, the oracle's pinned build), `--model @review`, `@plan` and `@slow` walked the `default` chain after a usage-limit 429, not their own chains; chains keyed by the primary model id were honoured. Found 2026-10-22 against a stub provider (no real provider calls).\n\nBenchBox impact: until PR #3296 merges, the oracle reads the owner's config from `OMP_AGENT_CONFIG`, whose chains are keyed by role, so every reviewer alias falls back along the default chain. #3296 commits reviewer chains keyed by model id, and a test rejects role-name keys. The owner's personal config has the same issue.",
+  "drop_reason": "moved to joeharris76/theseus tracker as omp-role-keyed-fallback-chains-ignored-20261022",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:84d44895758d50f08bed311d",
@@ -21,6 +22,14 @@
       "op": "update",
       "op_id": "8b8b0acd9b6645c5badb35c7ec6a6037",
       "session_id": "02c14526fd7648f49c893339d8cfcf9e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:45:24Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "2322302c9a804b9f85ed485cf4397b36",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
