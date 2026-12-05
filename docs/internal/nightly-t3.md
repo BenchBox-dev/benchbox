@@ -100,7 +100,10 @@ an unchanged pull request reads about 1.00. The gate blocks only when **both** t
 ratio exceeds **1.15** and the increase exceeds **200 seconds**. The runner calibration probe
 does not scale the samples; it feeds the collection-growth guard, which compares the run's
 collection time scaled by the probe with the baseline's own probe-scaled collection time and
-blocks, on its own report line, when it grows beyond **1.40**. The ceiling is read from
+blocks, on its own report line, when it grows beyond **1.40**. When that collection growth exceeds **0.15**, the
+calibration rule (1.30 and 360 s, on probe-normalized samples) is also evaluated and the gate blocks if either rule
+blocks; the report names the rule that blocked, because collection growth would otherwise cancel a slowdown
+of the code that the collection imports. The ceiling is read from
 `collection_ceiling_seconds` and `collection_reference_calibration_best_seconds` in the ceiling file,
 and rescaled by the baseline's calibration reference like the other ceiling, so a change in the
 suite's collection time does not move it.

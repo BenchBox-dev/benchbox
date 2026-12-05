@@ -1060,6 +1060,7 @@ VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
 VERIFY_COLLECTION_GROWTH_MARGIN = 0.40
+DUAL_RULE_COLLECTION_GROWTH = 0.15
 
 
 def uses_collection_normalizer(baseline: dict[str, object]) -> bool:
@@ -1586,7 +1587,30 @@ def verify_run(
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = collection
     report.update(growth)
-    if growth.get("collection_rule_fired"):
+    if growth and float(growth["collection_growth_ratio"]) > 1 + DUAL_RULE_COLLECTION_GROWTH:
+        probe_tests, _probe_factor, _probe_best = normalized_pr_samples(run_dir, baseline)
+        probe_report = verify_durations(
+            baseline_tests,
+            probe_tests,
+            base_ids=base_ids,
+            head_ids=head_ids,
+            touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
+            head_deselected=read_head_deselected_ids(head_ids_path),
+        )
+        report.update(
+            {
+                "probe_rule_checked": True,
+                "probe_rule_fired": bool(probe_report["ratio_rule_fired"]),
+                "probe_sum_ratio": probe_report["sum_ratio"],
+                "probe_delta_seconds": probe_report["delta_seconds"],
+                "probe_ratio_threshold": VERIFY_RATIO_THRESHOLD,
+                "probe_delta_threshold_seconds": VERIFY_DELTA_SECONDS,
+            }
+        )
+    elif growth:
+        report["probe_rule_checked"] = False
+        report["probe_rule_fired"] = False
+    if growth.get("collection_rule_fired") or report.get("probe_rule_fired"):
         report["verdict"] = "would-block"
         report.pop("reason", None)
     return report
@@ -1653,6 +1677,16 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
             f"{float(report['collection_growth_ratio']):.3f} of its baseline against a limit of "
             f"{1 + float(report['collection_growth_margin']):.2f}: {collection_outcome}."
         )
+        if report["probe_rule_checked"]:
+            probe_outcome = (
+                f"{verb.lower()} on the calibration rule" if report["probe_rule_fired"] else "does not block"
+            )
+            lines.append(
+                f"Calibration rule (collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}): summed ratio "
+                f"{_format_ratio(report['probe_sum_ratio'])} and delta {float(report['probe_delta_seconds']):+.1f} s "
+                f"against {1 + float(report['probe_ratio_threshold']):.2f} and "
+                f"{float(report['probe_delta_threshold_seconds']):.0f} s: {probe_outcome}."
+            )
     lines.append(
         f"A pull request {verb.lower()} when it adds net fast time (net added "
         f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
@@ -1822,6 +1856,13 @@ def verify_command(args: argparse.Namespace) -> int:
                 reasons.append(
                     f"pytest collection grew to {float(report['collection_growth_ratio']):.3f} of its baseline "
                     f"(probe-normalized) > {1 + float(report['collection_growth_margin']):.2f}"
+                )
+            if report.get("probe_rule_fired"):
+                reasons.append(
+                    f"calibration rule after collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}: summed ratio "
+                    f"{float(report['probe_sum_ratio']):.3f} > {1 + float(report['probe_ratio_threshold']):.2f} and "
+                    f"delta {float(report['probe_delta_seconds']):+.1f} s > "
+                    f"{float(report['probe_delta_threshold_seconds']):.0f} s"
                 )
             rerun_hint = (
                 " The timings came from an earlier attempt and were re-read, not re-measured: re-run the whole "

@@ -1623,3 +1623,51 @@ def test_a_baseline_with_only_some_collection_fields_is_rejected_not_downgraded(
 
     assert report["verdict"] == "rejected"
     assert dropped in str(report["reason"])
+
+
+def test_a_uniform_slowdown_that_also_slows_collection_blocks_on_the_calibration_rule(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    run = write_run(tmp_path, "both", cases(1500, 1.35), best_seconds=0.5, collection_max=4.0 * 1.35)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["ratio_rule_fired"] is False
+    assert report["collection_rule_fired"] is False
+    assert report["probe_rule_checked"] is True
+    assert report["probe_rule_fired"] is True
+    assert report["probe_sum_ratio"] == pytest.approx(1.35)
+    assert report["verdict"] == "would-block"
+    assert "on the calibration rule" in baseline.verify_markdown(report, mode="block")
+    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run), *id_args(run), "--mode", "block"]
+    assert baseline.main(arguments) == 1
+    assert "calibration rule after collection grew" in capsys.readouterr().out
+
+
+def test_collection_growth_over_the_dual_threshold_with_unchanged_tests_does_not_block(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    grown = 1 + baseline.DUAL_RULE_COLLECTION_GROWTH + 0.1
+    run = write_run(tmp_path, "grown", cases(1500, 1.0 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["probe_rule_checked"] is True
+    assert report["probe_rule_fired"] is False
+    assert report["probe_sum_ratio"] == pytest.approx(grown)
+    assert report["verdict"] == "pass"
+    assert "does not block" in baseline.verify_markdown(report, mode="block")
+
+
+def test_the_calibration_rule_is_not_evaluated_below_the_dual_threshold(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    grown = 1 + baseline.DUAL_RULE_COLLECTION_GROWTH - 0.05
+    run = write_run(tmp_path, "below", cases(1500, 1.5 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["probe_rule_checked"] is False
+    assert report["probe_rule_fired"] is False
+    assert report["sum_ratio"] == pytest.approx(1.5)
+    assert report["verdict"] == "would-block"
