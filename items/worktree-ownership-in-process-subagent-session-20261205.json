@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Decision gate (owner): choose how an in-process subagent is identified: (a) record a parent session id when the harness exposes one and let the parent and its subagents share ownership, (b) let a session whose harness pid equals the owner's pid reclaim without takeover, or (c) keep the current behaviour and document that subagents must not commit in a parent's worktree. Record the choice.",
+    "Verification rubric: a test reproduces the 2026-12-05 sequence (owner record from session B with pid P; session A with the same pid P claims) and shows the chosen result; a session with a different live pid is still refused without takeover.",
+    "Guardrails: never weaken the refusal for a genuinely different live session or process; no automatic takeover; keep the takeover audit record."
+  ],
+  "description": "scripts/worktree_lifecycle_metadata.py claims a worktree for current_session_id() (PI_SESSION_ID first) and treats the owner as live while its recorded harness pid is alive (_claim_locked, line ~262). omp runs subagents in the same process with their own PI_SESSION_ID, so their harness pid is the parent's. On 2026-12-05 a subagent committed in /Users/joe/Developer/worktrees/BenchBox.wt-ci-theseus-0.2.26 and recorded itself as owner (session 01a242d2, pid 4193). After it finished, the parent session (01a1da40, the same pid 4193) was refused by the agent-write-preflight hook with 'owned by live session' and had to use BENCHBOX_WORKTREE_TAKEOVER=1; the subagent hit the same refusal in the other direction. Ownership by a finished in-process subagent never expires while the parent lives, so takeover becomes routine and loses its meaning.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:50:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "85774ba86204db8558106f7ea3b89208",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}

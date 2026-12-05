@@ -66213,6 +66213,13 @@
       "status": "done",
       "title": "Add a read-only worktree audit with exact Git, PR, and ownership evidence"
     },
+    "worktree-ownership-in-process-subagent-session-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Worktree ownership check blocks the parent session after an in-process subagent wrote in its worktree"
+    },
     "worktree-pool-01-artifact-cleanup": {
       "claim": null,
       "needs": [],
