@@ -29,7 +29,9 @@ STORE_ENV = "BENCHBOX_REVIEWS_DIR"
 ENV_PREFIX = "REMOTE_CLOSEOUT_"
 TRACKER_CONFIG = pr_landing.REPO_ROOT / ".tractable" / "config.json"
 FETCH = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags", "origin"]
-VIEW_FIELDS = "number,state,isDraft,labels,reviewDecision,headRefOid,headRefName,baseRefName,id,isCrossRepository"
+VIEW_FIELDS = (
+    "number,state,isDraft,labels,reviewDecision,headRefOid,headRefName,baseRefName,id,isCrossRepository,title,body"
+)
 OBSERVED_FIELDS = ("labels", "draft", "threads")
 DISPOSITIONS = ("approve", "changes-requested")
 FINDING_FIELDS = ("location", "reasoning", "severity")
@@ -158,8 +160,8 @@ def _locked_store(repo: str, number: int, wait: float | None = None, attempts: i
         yield path, _load_store(path, repo, number)
 
 
-def _view(run: Runner, repo: str, number: int, fields: str = VIEW_FIELDS) -> dict:
-    code, out = run(["gh", "pr", "view", str(number), "--repo", repo, "--json", fields])
+def _view(run: Runner, repo: str, number: int) -> dict:
+    code, out = run(["gh", "pr", "view", str(number), "--repo", repo, "--json", VIEW_FIELDS])
     if code != 0:
         raise LandingError(f"cannot read PR #{number}: {out.strip()[:200]}")
     view = json.loads(out)
@@ -488,6 +490,7 @@ def _readiness_refusals(
     ]
     if unresolved:
         reasons.append(f"condition 6: {pr_landing.describe_unresolved_threads(unresolved)}")
+    reasons.extend(f"condition 6: {reason}" for reason in pr_arm.attribution_refusals(view))
     reasons.extend(f"condition 6: {reason}" for reason in failing_required_checks(verdicts, required, statuses or {}))
     reasons.extend(f"condition 6: {reason}" for reason in hidden_failures)
     return reasons

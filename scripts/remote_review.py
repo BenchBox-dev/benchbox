@@ -35,7 +35,6 @@ LOCK_WAIT = 60.0
 LOCK_ATTEMPTS = 3
 DENIED_ROOTS = ("/tmp", "/var/tmp")
 RUNS_ENV = "BENCHBOX_REVIEW_RUNS_DIR"
-VIEW_FIELDS = f"{closeout.VIEW_FIELDS},title,body"
 SEVERITIES = ("Critical", "Required", "Nit")
 BLOCKING = frozenset({"Critical", "Required"})
 MARKS = ("fixed", "open")
@@ -223,7 +222,7 @@ def _codex_model(model: str | None) -> str:
 
 
 def _review_view(run: Runner, repo: str, number: int, binding: dict, head: str) -> dict:
-    view = closeout._view(run, repo, number, VIEW_FIELDS)
+    view = closeout._view(run, repo, number)
     reasons = closeout._identity_refusals(binding, view, number)
     if view.get("headRefOid") != head:
         reasons.append(

@@ -202,8 +202,10 @@ also reads the reported pull request and exits 1 when its head is not the
 handed-off commit, or, naming the line, when its title or body carries an
 agent or service attribution (the pattern
 `make pr-open` already refuses); the session must not edit them after
-`make pr-open`. The `pr-attribution` workflow (not a required check) applies
-the same pattern to every pull request on open, edit, reopen and push. Do not use
+`make pr-open`. `make pr-arm` and `make pr-arm-remote` also refuse to arm a
+pull request while its live title or body carries one, and the `pr-attribution`
+workflow (not a required check; it runs base-branch code) reports the same
+pattern on every pull request on open, edit, reopen and push. Do not use
 `claude --teleport` to read the result: it moves the session to the local
 machine.
 

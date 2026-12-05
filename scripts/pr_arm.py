@@ -24,6 +24,7 @@ import pr_landing
 import pr_stale_base
 import theseus_cli
 import trunk_revert
+from pr_open_rest import prohibited_attribution_line
 
 CLI_DESCRIPTION = "Arm a pull request for its exact head after a live check that nothing holds it."
 
@@ -31,7 +32,8 @@ HOLD_LABEL = pr_landing.HOLD_LABEL
 REPOSITORY = "BenchBox-dev/benchbox"
 BASE_BRANCH = "develop"
 VIEW_FIELDS = (
-    "number,state,isDraft,labels,reviewDecision,headRefOid,baseRefName,headRefName,id,mergeable,mergeStateStatus"
+    "number,state,isDraft,labels,reviewDecision,headRefOid,baseRefName,headRefName,id,mergeable,mergeStateStatus,"
+    "title,body"
 )
 
 BASELINE_DIRECTORY = "tests/fixtures/fast_tier_baseline"
@@ -407,6 +409,16 @@ def _base_hint(actual: object, requested: str) -> str:
     return f"; pass BASE={actual} to arm it" if actual != requested else ""
 
 
+def attribution_refusals(view: Mapping[str, object]) -> list[str]:
+    line = prohibited_attribution_line(str(view.get("title") or ""), str(view.get("body") or ""))
+    if line is None:
+        return []
+    return [
+        "the PR title or body carries a prohibited agent or service attribution "
+        f"(AGENTS.md [COMMIT-IDENTITY-001]); remove it: {line}"
+    ]
+
+
 def refusals(
     view: dict,
     local_head: str,
@@ -433,6 +445,7 @@ def refusals(
         reasons.append("a reviewer requested changes")
     if unresolved_threads:
         reasons.append(pr_landing.describe_unresolved_threads(unresolved_threads))
+    reasons.extend(attribution_refusals(view))
     reasons.extend(hidden_failures)
     reasons.extend(f"unpublished work: {problem}" for problem in unpublished)
     if view.get("headRefOid") != local_head:

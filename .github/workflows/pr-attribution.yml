@@ -3,7 +3,7 @@ name: pr-attribution
 run-name: pr-attribution (${{ github.event.action }} pr=${{ github.event.pull_request.number }})
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, edited]
 
 permissions:

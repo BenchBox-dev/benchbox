@@ -552,6 +552,15 @@ def test_refuses_a_pr_from_a_fork(world: World, ready_pr: FakeGitHub, capsys: py
     assert "condition 1: fork PR" in _refusal(world, ready_pr, capsys)
 
 
+def test_refuses_a_pr_whose_body_carries_an_agent_attribution(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ready_pr.view["body"] = "Fixes the gate.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+    err = _refusal(world, ready_pr, capsys)
+    assert "condition 6: the PR title or body carries a prohibited agent or service attribution" in err
+    assert "Generated with [Claude Code]" in err
+
+
 def test_refuses_a_would_block_duration_verdict_unless_the_baseline_changes(
     world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
