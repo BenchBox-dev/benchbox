@@ -256,6 +256,15 @@
       "op": "promote",
       "op_id": "33ec018f12704c3a82d3d0617a9bc397",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T14:06:14Z",
+      "client": "omp-coding-agent",
+      "generation": "8085311d277c4f1c84abed321963ffca",
+      "op": "take",
+      "op_id": "02744d4b1ab448e2b51129aec69c2047",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
 }
