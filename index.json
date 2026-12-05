@@ -39531,12 +39531,17 @@
       "title": "Record a parallel calibration probe in CI to find a PR-independent runner-speed yardstick"
     },
     "fast-gate-phase-and-fixture-timing-remeasure": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T13:57:30Z",
+        "generation": "bd633128507a46e2abb6a352c46181ea",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [
         "fast-gate-charge-pr-own-tests"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record per-test phases and fixture setups in fast-tier calibration"
     },
     "fast-gate-refresh-records-normalizer-and-ceiling-state": {
