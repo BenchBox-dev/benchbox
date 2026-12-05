@@ -2,6 +2,7 @@
   "acceptance": [
     "The named pairs are removed or each has a recorded reason to stay; duplicate-check-delta does not increase; scoped tests pass; residuals doc updated; merged with benchbox-review SHIP."
   ],
+  "closing_note": "Merged in #4709 (squash 6f9ff6c4b7). docs/internal/duplication-residuals.md now classifies all 36 unreviewed pylint R0801 pairs (the earlier count of 37 was a miscount: 55 pairs minus the 19 under R-02/R-05/R-07/R-08/R-09) as C-01 to C-13, each with evidence, a disposition and the constraint a change must respect. Accepted: C-01, C-07, C-09, the nyctaxi/tsbs schema pair, read_primitives projection tuples, Redshift key lists. The nine extraction candidates are filed as low-priority items dup-c03, dup-c12, dup-c08, dup-c05, dup-c10, dup-c11, dup-c04, dup-c06 and dup-c02-c13 (all -20261205), not started. Checks on the PR: docs-reference-inventory-check, docs-validate, comment-policy-check and pr-preflight passed; CI green at merge.",
   "context": "2026-12-05 owner decisions (choice dialog): dup_divergent_default=\"preserve_exactly\": preserve behaviour exactly (logger names, log text, errors); if exact preservation needs only a parameter, add it; otherwise leave the site and record why in the residuals doc; ask only when neither works. dup_candidates=\"file_items\": file the nine extraction candidates from #4709 as low-priority items, not started. r09_logger=\"keep_family_logger\" (R-09: shared hook takes the caller's logger).",
   "description": "## Problem\ndocs/internal/duplication-residuals.md lists 37 pylint R0801 pairs as \"Not Yet Classified\" (develop 89c92a7953). The largest family is 12 pairs between tpch/dataframe_queries.py and tpchavoc/dataframe_queries (q05, q07, q08, q12); the rest are query-plan parsers, schema declarations, official_benchmark and simple_benchmark_mixin.\n\n## Change\nDocs-only: give each pair an evidence-backed disposition (accepted residual with rationale, or a named follow-up). File narrow tracker items only for real extraction candidates.\n\n## Decision gates\n- Behaviour-preserving only: if any site differs in validation semantics, log text or error handling, keep it separate and record why; do not unify behaviour.\n- If the shared helper would need a platform-specific branch, STOP: that is evidence the residual is intentional.\n\n## Verification rubric\nPass: the pylint R0801 pairs named here disappear (pylint 4.1.5, `--min-similarity-lines=15`); `make duplicate-check-delta` does not increase; platform and adapter tests touching each migrated site pass; `make platform-manifest-check` and `make lint-imports` pass; docs/internal/duplication-residuals.md entry updated; benchbox-review SHIP.\nFail: behaviour change, new ignore or exclusion, or shims left behind.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
@@ -40,6 +41,15 @@
       "generation": "d9708558a87e47a393b3c2d87b105ecc",
       "op": "take",
       "op_id": "757ba0551b61802d4c5db66c9022202c",
+      "session_id": "f1bac1327ddd41e9876672aeaf20e57a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03",
+      "at": "2026-12-05T16:13:32Z",
+      "client": "omp-coding-agent",
+      "generation": "d9708558a87e47a393b3c2d87b105ecc",
+      "op": "finish",
+      "op_id": "4a37c45b511c976eb6c0decb28ebc55c",
       "session_id": "f1bac1327ddd41e9876672aeaf20e57a"
     }
   ]

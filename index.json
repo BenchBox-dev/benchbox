@@ -37935,15 +37935,10 @@
       "title": "Share the DuckDB and DuckLake driver-forward and verbosity keys (cluster C-12)"
     },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T16:13:08Z",
-        "generation": "d9708558a87e47a393b3c2d87b105ecc",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Classify the 37 unreviewed pylint R0801 pairs in the duplication residuals record"
     },
     "dup-r02-adapter-row-count-validation-helper-20261205": {
