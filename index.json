@@ -20374,7 +20374,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-reopen-r2",
-      "integration_head": "f65a1d082378a709519ca26c5af6d3caaf01064e",
+      "integration_head": "5cab02171b9b9f4c95689a69937976dd2dc1e6cc",
       "integration_log": [
         {
           "at": "2026-11-29T13:26:48Z",
@@ -21811,6 +21811,47 @@
             "tpcdi-validator-admission-and-results-database-20261121"
           ],
           "seq": 24
+        },
+        {
+          "at": "2026-12-05T08:00:59Z",
+          "changed_files": [
+            ".github/soundness-paths.txt",
+            ".github/workflows/ci.yml",
+            "AGENTS.md",
+            "_project/decisions/sqlglot-maintenance-decision-record.md",
+            "_project/scripts/check_complexity.py",
+            "benchbox/utils/host_lock.py",
+            "docs/agent/cloud-builder.md",
+            "docs/agent/heavy-work.md",
+            "docs/internal/nightly-t3.md",
+            "docs/internal/quality-gate-policy.md",
+            "docs/internal/release-guide.md",
+            "make/help.mk",
+            "make/pr-landing.mk",
+            "make/quality.mk",
+            "scripts/audit_skip_xfail.py",
+            "scripts/build_fast_duration_baseline.py",
+            "scripts/check_sqlglot_upstream_freshness.py",
+            "scripts/fast_tier_calibration.py",
+            "scripts/release_flow.py",
+            "tests/fixtures/coverage_always_select.txt",
+            "tests/fixtures/medium_shard_durations.json",
+            "tests/system/test_ci_lint_parity.py",
+            "tests/unit/scripts/test_audit_skip_xfail.py",
+            "tests/unit/scripts/test_check_complexity.py",
+            "tests/unit/scripts/test_check_sqlglot_advisories.py",
+            "tests/unit/scripts/test_check_sqlglot_upstream_freshness.py",
+            "tests/unit/scripts/test_fast_tier_calibration.py",
+            "tests/unit/scripts/test_release_flow.py",
+            "tests/unit/scripts/test_release_line_carried_tests.py",
+            "tests/unit/scripts/test_verify_fast_duration.py"
+          ],
+          "head": "5cab02171b9b9f4c95689a69937976dd2dc1e6cc",
+          "kind": "develop-merge",
+          "merged_parent": "af8ff74db3497a80b5d01ed74567fb7b0d304cc6",
+          "op_id": "1b59b562d68c40baa6621fff9e510283",
+          "previous_head": "f65a1d082378a709519ca26c5af6d3caaf01064e",
+          "seq": 25
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
