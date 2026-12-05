@@ -28958,7 +28958,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Oracle reviewers error/absent and review dispatches race PR snapshots"
     },
     "ci-pipeline-for-docker-based-integration-tests": {
