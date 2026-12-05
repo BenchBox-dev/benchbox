@@ -65172,8 +65172,8 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
-      "title": "Validate Submission fetches the merge ref shallow, so every diff finds no merge base and all checks pass without checking"
+      "status": "blocked",
+      "title": "Validate Submission checks nothing on a PR: shallow merge fetch (no merge base) and stale merge refs make its diffs see no or old changes"
     },
     "validation-missing-count-unvalidated-status-20261111": {
       "claim": null,
