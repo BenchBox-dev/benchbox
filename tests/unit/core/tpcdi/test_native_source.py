@@ -46,12 +46,15 @@ class NativeWriter:
     def __init__(self, rate: str = "371851.01") -> None:
         self.calls: list[tuple[Any, ...]] = []
         self.rate = rate
+        self.__version__ = benchbox_datagen.__version__
 
-    def __call__(self, benchmark: str, scale_factor: int, output_dir: str, threads: int | None = None) -> list[Any]:
+    def write_source_files(
+        self, benchmark: str, scale_factor: int, output_dir: str, threads: int | None = None
+    ) -> list[Any]:
         self.calls.append((benchmark, scale_factor, output_dir, threads))
         out = fake_digen_output(["-sf", str(scale_factor), "-o", output_dir])
         (out / digen.REPORT_NAME).write_text(
-            NATIVE_REPORT.format(sf=scale_factor, out=out, rate=self.rate, version=benchbox_datagen.__version__)
+            NATIVE_REPORT.format(sf=scale_factor, out=out, rate=self.rate, version=self.__version__)
         )
         return []
 
@@ -59,7 +62,7 @@ class NativeWriter:
 @pytest.fixture
 def writer(monkeypatch: pytest.MonkeyPatch) -> NativeWriter:
     fake = NativeWriter()
-    monkeypatch.setattr(benchbox_datagen, "write_source_files", fake)
+    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: fake)
     return fake
 
 
@@ -127,10 +130,10 @@ def test_the_native_manifest_digest_is_stable_across_runs_and_directories(
 
 
 def test_the_native_manifest_digest_changes_with_the_library_version(
-    tmp_path: Path, writer: NativeWriter, no_java: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     first = digen.generate(3, tmp_path / "one", backend="native")
-    monkeypatch.setattr(benchbox_datagen, "__version__", "9.9.9")
+    writer.__version__ = "9.9.9"
     second = digen.generate(3, tmp_path / "two", backend="native")
 
     assert first.manifest_hash != second.manifest_hash
@@ -138,7 +141,7 @@ def test_the_native_manifest_digest_changes_with_the_library_version(
 
 
 def test_complete_native_staging_is_reused_until_the_library_version_changes(
-    tmp_path: Path, writer: NativeWriter, no_java: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     out = tmp_path / "out"
     first = digen.generate(3, out, backend="native")
@@ -147,7 +150,7 @@ def test_complete_native_staging_is_reused_until_the_library_version_changes(
     assert again.manifest_hash == first.manifest_hash
     assert len(writer.calls) == 1
 
-    monkeypatch.setattr(benchbox_datagen, "__version__", "9.9.9")
+    writer.__version__ = "9.9.9"
     upgraded = digen.generate(3, out, backend="native")
     assert upgraded.reused is False
     assert len(writer.calls) == 2
