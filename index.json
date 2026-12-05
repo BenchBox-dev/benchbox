@@ -62807,15 +62807,10 @@
       "title": "TPC-H RF1 native ingest for Snowflake (PUT then COPY INTO), gated on live-run approval"
     },
     "tpch-sf001-session-cache-loses-dists-file-20261127": {
-      "claim": {
-        "expires_at": "2026-12-06T21:42:29Z",
-        "generation": "9e94e9482d9a4c269a2101b82e0dce8d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Find what deletes dists.dss from the session TPC-H SF 0.01 cache during a test run"
     },
     "tpch-skew-dataframe-sql-id-mapping": {
