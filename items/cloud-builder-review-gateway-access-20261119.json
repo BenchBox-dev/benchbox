@@ -1,10 +1,14 @@
 {
   "acceptance": [
-    "The tailnet policy has tag:review-cloud with a grant limited to the gateway host on tcp:4000 and a passing tests block; no tag:oracle-cloud remains.",
-    "A cloud-builder session joins with the new TS_AUTHKEY and reaches the gateway (evidence recorded); port 22 is denied.",
-    "BenchBox docs and review guidance name tag:review-cloud, and a grep of live docs finds no tag:oracle-cloud."
+    "Decision gate: the owner confirms cloud-builder gateway access is wanted, and chooses before any tailnet change whether cloud sessions share `tag:review-ci` (as the docs now say) or get a separate `tag:review-cloud`; a separate tag requires the docs to be updated to match.",
+    "Verify: the tailnet policy grants the chosen tag only the gateway host on tcp:4000, its tests block accepts :4000 and denies :22, and no `tag:oracle-cloud` remains.",
+    "Verify: a cloud-builder session joins with the new TS_AUTHKEY and reaches the gateway (`/healthz` and authenticated `/v1/models` through the local proxy), evidence recorded, port 22 refused.",
+    "Verify: docs/agent/cloud-builder.md, docs/internal/review-gateway-host.md and .github/review-guidance.md name the chosen tag and a grep of live docs finds no `tag:oracle-cloud`.",
+    "Negative check: every other host and port is refused from a cloud-builder node.",
+    "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
-  "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was still in use: the cloud builder `TS_AUTHKEY` tags each cloud session node `tag:oracle-cloud`, and its grant was the only path from cloud sessions to the review gateway on tcp:4000. Cloud-builder sessions therefore cannot reach the gateway, and the existing TS_AUTHKEY likely no longer authenticates. The owner chose to leave it deleted and re-enable later under a non-oracle name.\n\nRe-enable: add `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22); the owner mints a new reusable, ephemeral, pre-approved auth key tagged `tag:review-cloud` and stores it as the cloud builders' TS_AUTHKEY; update docs/agent/cloud-builder.md, docs/internal/review-gateway-host.md and the `tag:oracle-cloud` entry in .github/review-guidance.md. Consider adding the tag to the Theseus `infra:` config so `theseus infra setup` manages it.\n\nDecision gate: the owner confirms that cloud-builder gateway access is wanted again before any tailnet change. The tailnet policy edit and the auth key are owner console actions.\nVerification rubric: oracle-gateway-cloud-builder-smoke-20261031 is this item's live proof. It depends on this item, and its checks (gateway reachable, pr-open review through the gateway, every other host and port refused) must pass in an owner-launched cloud session.\nGuardrails: the grant reaches only the gateway host on tcp:4000. The tests block denies :22. The key is ephemeral and tagged. No agent reads or prints the auth key.",
+  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.",
+  "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b5abc8a4010555c0d8f96bb",
@@ -21,6 +25,14 @@
       "op": "update",
       "op_id": "d0348878a0b845f8d0faa509ece4961d",
       "session_id": "85f847e9be7f4d2f8dd166c7531f637d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:54:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "70e1bf33532845448b3f28e56e7888e2",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

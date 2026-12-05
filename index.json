@@ -29950,7 +29950,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Re-enable cloud-builder access to the review gateway under a review tag"
+      "title": "Confirm and restore cloud-builder access to the review gateway (tag choice and auth key)"
     },
     "cloud-bundle-metadata-gaps": {
       "claim": null,
