@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import select
@@ -14,6 +15,9 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 from string import Template
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pr_open_rest import prohibited_attribution_line
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
@@ -27,6 +31,7 @@ SESSION = re.compile(r"(?:--teleport\s+|claude\.ai/code/)(?P<id>session_[A-Za-z0
 SHA = re.compile(r"[0-9a-f]{40}")
 TRUST_PROMPT = "Itrustthisfolder"
 FINAL_STATES = {"success": 0, "failure": 1, "error": 1}
+PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -201,7 +206,7 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     if dry_run:
         print(prompt)
         return 0
-    _run(["git", "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"])
+    _run(["git", "push", "--quiet", "--set-upstream", "origin", f"HEAD:refs/heads/{branch}"])
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
@@ -213,6 +218,29 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     print(f"cloud-handoff: session {session} {url}")
     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
     return 0
+
+
+def pr_text(number: str) -> tuple[str, str, str]:
+    repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
+    data = json.loads(_run(["gh", "pr", "view", number, "--repo", repo, "--json", "title,body,headRefOid"]))
+    return str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("headRefOid") or "")
+
+
+def opened_pr_problem(description: str, sha: str) -> str | None:
+    match = PR_NUMBER.search(description)
+    if match is None:
+        return "the success report names no PR number, so its title and body cannot be checked"
+    number = match.group("number")
+    try:
+        title, body, head = pr_text(number)
+    except (HandoffError, ValueError) as exc:
+        return f"cannot read PR #{number} to check its title and body: {exc}"
+    if head != sha:
+        return f"PR #{number} is at {head[:12] or 'an unknown head'}, not the handed-off {sha[:12]}"
+    line = prohibited_attribution_line(title, body)
+    if line is None:
+        return None
+    return f"PR #{number} carries a prohibited agent or service attribution (AGENTS.md [COMMIT-IDENTITY-001]): {line}"
 
 
 def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
@@ -237,6 +265,10 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
             code = final_exit(state)
             if code is not None:
                 print(message)
+                problem = opened_pr_problem(description, sha) if state == "success" else None
+                if problem is not None:
+                    print(f"cloud-handoff: failure: {problem}", flush=True)
+                    code = 1
                 _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
                 return code
         if time.monotonic() >= deadline:
