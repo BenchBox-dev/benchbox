@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -198,6 +199,19 @@ def test_trend_uses_the_manifest_calibration_exponent_and_stays_continuous_at_th
     assert point(2.0, 1.0) == pytest.approx(500.0)
     assert point(2.0, 2.0) == pytest.approx(1000.0 / 4.0 * report.TREND_ANCHOR_SECONDS)
     assert point(report.TREND_ANCHOR_SECONDS, 1.7) == pytest.approx(point(report.TREND_ANCHOR_SECONDS, 1.0))
+
+
+def test_trend_of_a_speed_model_baseline_uses_the_calibration_equivalent_of_its_anchor() -> None:
+    manifest: dict[str, Any] = {
+        "generated_at": stamp(START),
+        "reference_calibration_best_seconds": 2.0,
+        "calibration_exponent": 1.0,
+        "speed_model": {"anchor": "m", "anchor_kind": "model", "calibration_intercept": math.log(2.0), "factors": {}},
+        "ceiling_state": {"total_seconds": 1000.0},
+    }
+    point = report._fast_point(manifest)
+    assert point is not None
+    assert point.normalized == pytest.approx(1000.0 / (2.0 / 2.0))
 
 
 def test_alarm_stays_silent_until_four_weeks_of_normalized_history(tmp_path: Path) -> None:

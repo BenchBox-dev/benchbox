@@ -17,10 +17,11 @@ from scripts.build_fast_duration_baseline import (
     BaselineError,
     _cell,
     _utc,
+    anchor_calibration_seconds,
     baseline_exponent,
-    baseline_reference,
     baseline_tests_map,
     ceiling_markdown,
+    previous_units_scale,
     read_collected_ids,
     read_medium_recorded,
     read_shard_measured,
@@ -238,10 +239,11 @@ def _fast_point(manifest: object) -> TrendPoint | None:
         return None
     try:
         exponent = baseline_exponent(manifest)
+        effective = anchor_calibration_seconds(manifest)
     except BaselineError:
         return None
-    normalized = float(total) / float(reference) ** exponent * TREND_ANCHOR_SECONDS ** (exponent - 1.0)
-    return TrendPoint(date, normalized, float(total), float(reference))
+    normalized = float(total) / effective**exponent * TREND_ANCHOR_SECONDS ** (exponent - 1.0)
+    return TrendPoint(date, normalized, float(total), effective)
 
 
 def _medium_point(durations: object) -> TrendPoint | None:
@@ -612,7 +614,7 @@ def over_ceiling_issue_markdown(
     run_url: str | None,
 ) -> str:
     current = baseline_tests_map(current_baseline)
-    scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+    scale = previous_units_scale(current_baseline, previous_baseline)
     previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
     lines = [ceiling_markdown(report).rstrip("\n"), ""]
     slow = slow_tests(current, collected)

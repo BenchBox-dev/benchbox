@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -1870,3 +1871,60 @@ def test_verify_without_a_manifest_exponent_normalizes_linearly(tmp_path: Path) 
 
     assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
     assert report["sum_ratio"] == pytest.approx(1.0)
+
+
+def set_speed_model(
+    baseline_dir: Path, factors: dict[str, float], intercept: float = 0.0, exponent: float = 1.0
+) -> None:
+    path = baseline_dir / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["calibration_exponent"] = exponent
+    manifest["speed_model"] = {
+        "anchor": baseline.ANCHOR_MODEL,
+        "anchor_kind": "model",
+        "calibration_intercept": intercept,
+        "factors": {model: {"factor": factor, "runs": 3} for model, factor in factors.items()},
+    }
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def label_cpu(run: Path, model: str) -> None:
+    path = run / "calibration.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**payload, "cpu_model": model}), encoding="utf-8")
+
+
+def test_verify_divides_a_known_cpu_model_by_its_factor_whatever_its_calibration(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    set_speed_model(baseline_dir, {"fast cpu": 0.5})
+    run = write_run(tmp_path, "fast", cases(50, 1.0), best_seconds=3.0)
+    label_cpu(run, "fast cpu")
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["speed_source"] == "model"
+    assert report["speed_factor"] == pytest.approx(2.0)
+    assert report["sum_ratio"] == pytest.approx(1.0)
+
+
+def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_units(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    set_speed_model(baseline_dir, {"fast cpu": 0.5}, intercept=0.2, exponent=1.5)
+    run = write_run(tmp_path, "other", cases(50, 2.0), best_seconds=0.5)
+    label_cpu(run, "unseen cpu")
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["speed_source"] == "calibration"
+    assert report["speed_factor"] == pytest.approx(math.exp(-0.2))
+
+
+def test_verify_ceiling_is_converted_through_the_calibration_fallback_into_model_units(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    set_speed_model(baseline_dir, {}, intercept=0.2, exponent=1.5)
+    run = write_run(tmp_path, "other", cases(50, 2.0), best_seconds=0.5)
+    ceiling = ceiling_file(run, seconds=1000.0, reference=0.25)
+
+    report = verify_files(baseline_dir, run, ceiling=ceiling)
+
+    assert report["ceiling_seconds"] == pytest.approx(1000.0 * 2.0**1.5 / math.exp(0.2))

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -1422,9 +1424,14 @@ def synthetic_runs(exponent: float, *, count: int = 12, low: float = 0.5, high: 
     ]
 
 
+def fitted_exponent(runs: list[tuple[float, dict[str, list[float]]]]) -> float:
+    speeds = baseline.run_log_speeds([samples for _best, samples in runs])
+    return baseline.fit_calibration([best for best, _samples in runs], speeds)[0]
+
+
 @pytest.mark.parametrize("exponent", [1.3, 1.6, 2.2])
 def test_fit_recovers_a_known_exponent_from_synthetic_runs(exponent: float) -> None:
-    assert baseline.fit_calibration_exponent(synthetic_runs(exponent)) == pytest.approx(exponent, abs=1e-3)
+    assert fitted_exponent(synthetic_runs(exponent)) == pytest.approx(exponent, abs=1e-3)
 
 
 def test_fit_ignores_a_constant_test_speed_offset() -> None:
@@ -1432,22 +1439,22 @@ def test_fit_ignores_a_constant_test_speed_offset() -> None:
         (best, {nodeid: [3.0 * values[0]] for nodeid, values in samples.items()})
         for best, samples in synthetic_runs(1.5)
     ]
-    assert baseline.fit_calibration_exponent(runs) == pytest.approx(1.5, abs=1e-3)
+    assert fitted_exponent(runs) == pytest.approx(1.5, abs=1e-3)
 
 
 def test_fit_clamps_to_the_supported_range() -> None:
-    assert baseline.fit_calibration_exponent(synthetic_runs(4.0)) == baseline.MAX_CALIBRATION_EXPONENT
-    assert baseline.fit_calibration_exponent(synthetic_runs(0.3)) == baseline.MIN_CALIBRATION_EXPONENT
+    assert fitted_exponent(synthetic_runs(4.0)) == baseline.MAX_CALIBRATION_EXPONENT
+    assert fitted_exponent(synthetic_runs(0.3)) == baseline.MIN_CALIBRATION_EXPONENT
 
 
 def test_fit_falls_back_to_linear_on_degenerate_input() -> None:
     too_few = synthetic_runs(1.6, count=baseline.MIN_SOURCE_RUNS - 1)
     flat = [(1.0 + 0.001 * index, samples) for index, (_best, samples) in enumerate(synthetic_runs(1.6))]
     under_floor = synthetic_runs(1.6, base=0.0001)
-    assert baseline.fit_calibration_exponent(too_few) == 1.0
-    assert baseline.fit_calibration_exponent(flat) == 1.0
-    assert baseline.fit_calibration_exponent(under_floor) == 1.0
-    assert baseline.fit_calibration_exponent([]) == 1.0
+    assert fitted_exponent(too_few) == 1.0
+    assert fitted_exponent(flat) == 1.0
+    assert fitted_exponent(under_floor) == 1.0
+    assert fitted_exponent([]) == 1.0
 
 
 def power_law_entries(tmp_path: Path, exponent: float) -> list[dict[str, Any]]:
@@ -1471,10 +1478,12 @@ def test_build_scales_each_run_by_the_fitted_power_of_its_calibration(tmp_path: 
     exponent = built["calibration_exponent"]
     assert exponent == pytest.approx(1.5, abs=1e-3)
     reference = built["reference_calibration_best_seconds"]
+    intercept = built["speed_model"]["calibration_intercept"]
     for run in built["runs"]:
-        assert run["speed_factor"] == pytest.approx((reference / run["calibration_best_seconds"]) ** exponent)
+        expected = (reference / run["calibration_best_seconds"]) ** exponent / math.exp(intercept)
+        assert run["speed_factor"] == pytest.approx(expected)
     spread = [record["p50_seconds"] for record in built["tests"]]
-    assert spread[0] == pytest.approx(0.2 * reference**exponent, rel=1e-3)
+    assert spread[0] == pytest.approx(0.2 * reference**exponent / math.exp(intercept), rel=1e-3)
 
 
 def test_build_without_calibration_exponent_stays_linear(tmp_path: Path) -> None:
@@ -1542,8 +1551,178 @@ def test_reproduce_rejects_an_unusable_exponent(reproduce: ReproduceFixture) -> 
 
 
 def test_reproduce_still_reproduces_a_manifest_without_an_exponent(reproduce: ReproduceFixture) -> None:
-    edit_manifest(reproduce, calibration_exponent=None)
+    legacy, _rejected = baseline.build_baseline(reproduce.entries, GENERATED_AT, linear_calibration=True)
+    legacy["ceiling_state"] = baseline.ceiling_state(
+        baseline.ceiling_report(legacy, reproduce.ids, reproduce.ceiling), None
+    )
+    assert "units" not in legacy["ceiling_state"]
+    shutil.rmtree(reproduce.directory)
+    baseline.write_sharded_baseline(reproduce.directory, legacy)
     baseline.write_summary(reproduce.previous, reproduce.directory)
     reproduce.commit()
 
     assert reproduce.problems() == []
+
+
+ANCHOR = baseline.ANCHOR_MODEL
+
+
+def model_entries(tmp_path: Path, spec: list[tuple[str, float, float]]) -> list[dict[str, Any]]:
+    entries = []
+    for index, (model, speed, best) in enumerate(spec):
+        run_dir = write_run(
+            tmp_path,
+            f"model-{index}",
+            best_seconds=best,
+            cases=(("test_alpha", 1.0 * speed), ("test_beta", 3.0 * speed), ("test_gamma", 0.5 * speed)),
+            cpu_model=model,
+        )
+        entries.append(
+            {"run_id": index, "pr": index, "sha": SHA[index % 10], "artifact_id": index, "dir": str(run_dir)}
+        )
+    return entries
+
+
+MIXED_SPEC = [
+    (ANCHOR, 1.0, 1.0),
+    (ANCHOR, 1.0, 1.1),
+    (ANCHOR, 1.0, 0.9),
+    ("fast cpu", 0.5, 0.7),
+    ("fast cpu", 0.5, 0.8),
+    ("lone cpu", 2.0, 1.2),
+    (ANCHOR, 1.0, 1.0),
+    ("fast cpu", 0.5, 0.75),
+    (ANCHOR, 1.0, 1.05),
+    ("fast cpu", 0.5, 0.72),
+]
+
+
+def test_speed_model_records_per_model_factors_relative_to_the_anchor(tmp_path: Path) -> None:
+    built, _rejected = baseline.build_baseline(model_entries(tmp_path, MIXED_SPEC), GENERATED_AT)
+
+    model = built["speed_model"]
+    assert model["anchor"] == ANCHOR
+    assert model["anchor_kind"] == "model"
+    assert model["factors"][ANCHOR] == {"factor": 1.0, "runs": 5}
+    assert model["factors"]["fast cpu"]["factor"] == pytest.approx(0.5, abs=1e-6)
+    assert model["factors"]["fast cpu"]["runs"] == 4
+    assert "lone cpu" not in model["factors"]
+    tests = {record["id"].rsplit("::", 1)[1]: record["p50_seconds"] for record in built["tests"]}
+    assert tests["test_alpha"] == pytest.approx(1.0)
+    assert tests["test_beta"] == pytest.approx(3.0)
+    sources = {run["cpu_model"]: run["speed_source"] for run in built["runs"]}
+    assert sources == {ANCHOR: "model", "fast cpu": "model", "lone cpu": "calibration"}
+
+
+def test_speed_model_anchors_on_the_cross_run_median_when_the_anchor_model_is_missing(tmp_path: Path) -> None:
+    spec = [("fast cpu" if model == ANCHOR else model, speed, best) for model, speed, best in MIXED_SPEC]
+
+    built, _rejected = baseline.build_baseline(model_entries(tmp_path, spec), GENERATED_AT)
+
+    assert built["speed_model"]["anchor"] == "median"
+    assert built["speed_model"]["anchor_kind"] == "median"
+    assert set(built["speed_model"]["factors"]) == {"fast cpu"}
+    assert baseline.speed_units(built) == "anchor cross-run median"
+
+
+def test_models_below_the_minimum_run_count_stay_out_of_the_table() -> None:
+    speeds = [0.0, 0.0, math.log(2.0)]
+    model = baseline.build_speed_model([ANCHOR, ANCHOR, "lone"], speeds, 0.0)
+
+    assert set(model["factors"]) == {ANCHOR}
+
+
+def model_baseline(**overrides: Any) -> dict[str, Any]:
+    speed_model = {
+        "anchor": ANCHOR,
+        "anchor_kind": "model",
+        "calibration_intercept": 0.25,
+        "factors": {"fast cpu": {"factor": 0.5, "runs": 3}},
+    }
+    return {
+        "reference_calibration_best_seconds": 1.0,
+        "calibration_exponent": 1.5,
+        "speed_model": speed_model,
+        **overrides,
+    }
+
+
+def test_a_known_model_divides_by_its_factor_and_an_unknown_one_falls_back_to_the_calibration_law() -> None:
+    manifest = model_baseline()
+
+    assert baseline.run_speed_factor(manifest, 4.0, "fast cpu") == (2.0, "model")
+    factor, source = baseline.run_speed_factor(manifest, 4.0, "new cpu")
+    assert source == "calibration"
+    assert factor == pytest.approx((1.0 / 4.0) ** 1.5 / math.exp(0.25))
+    assert baseline.run_speed_factor(manifest, 4.0, None)[1] == "calibration"
+
+
+def test_a_manifest_without_a_speed_model_normalizes_exactly_as_before() -> None:
+    manifest = {"reference_calibration_best_seconds": 2.0, "calibration_exponent": 1.5}
+
+    assert baseline.run_speed_factor(manifest, 4.0, "fast cpu") == ((2.0 / 4.0) ** 1.5, "calibration")
+    assert baseline.run_speed_factor({"reference_calibration_best_seconds": 2.0}, 4.0, "x") == (0.5, "calibration")
+    assert baseline.speed_units(manifest) is None
+    assert baseline.anchor_calibration_seconds(manifest) == 2.0
+
+
+def test_ceiling_enters_anchor_units_through_the_calibration_fallback(tmp_path: Path) -> None:
+    ceiling = tmp_path / "ceiling.json"
+    ceiling.write_text(
+        json.dumps({"schema": 1, "ceiling_seconds": 100.0, "reference_calibration_best_seconds": 2.0, "reason": "x"}),
+        encoding="utf-8",
+    )
+
+    converted = baseline.ceiling_in_baseline_scale(ceiling, model_baseline())
+
+    assert converted == pytest.approx(100.0 * (1.0 / 2.0) ** 1.5 / math.exp(0.25))
+
+
+def test_ceiling_state_records_its_units_only_for_a_speed_model_baseline() -> None:
+    with_model = {"total": 10.0, "ceiling": 20.0, "over": False, "units": "anchor model x"}
+    without = {"total": 10.0, "ceiling": 20.0, "over": False}
+
+    assert baseline.ceiling_state(with_model, None)["units"] == "anchor model x"
+    assert "units" not in baseline.ceiling_state(without, None)
+    assert baseline.ceiling_state_problems(baseline.ceiling_state(with_model, None), {"a": 10.0}) == []
+    assert baseline.ceiling_state_differences(
+        baseline.ceiling_state(with_model, None), baseline.ceiling_state(without, None)
+    ) == ["ceiling state: units differ from the rebuilt baseline"]
+
+
+@pytest.mark.parametrize(
+    "speed_model",
+    [
+        "x",
+        {"anchor": ANCHOR, "anchor_kind": "model", "calibration_intercept": 0.0, "factors": {"m": {"factor": 0}}},
+        {"anchor": ANCHOR, "anchor_kind": "other", "calibration_intercept": 0.0, "factors": {}},
+        {"anchor": ANCHOR, "anchor_kind": "model", "calibration_intercept": "a", "factors": {}},
+    ],
+)
+def test_a_malformed_speed_model_is_rejected(speed_model: object) -> None:
+    with pytest.raises(baseline.BaselineError, match="speed_model"):
+        baseline.baseline_speed_model(model_baseline(speed_model=speed_model))
+
+
+def test_reproduce_rejects_an_edited_model_factor(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    factors = manifest["speed_model"]["factors"]
+    assert set(factors) == {"Model 0", "Model 1"}
+    edited = {**manifest["speed_model"], "factors": {**factors, "Model 0": {**factors["Model 0"], "factor": 3.0}}}
+    edit_manifest(reproduce, speed_model=edited)
+
+    problems = reproduce.problems()
+
+    assert len(problems) == 1
+    assert problems[0].startswith("manifest: speed_model factor for 'Model 0' differs")
+
+
+def test_reproduce_rejects_an_edited_intercept_and_a_dropped_model_table(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    model = manifest["speed_model"]
+    edit_manifest(reproduce, speed_model={**model, "calibration_intercept": model["calibration_intercept"] + 0.5})
+    assert "calibration_intercept" in reproduce.problems()[0]
+    edit_manifest(reproduce, speed_model={**model, "factors": {}})
+    assert reproduce.problems() == ["manifest: speed_model model set differs refit from the source runs"]
+    edit_manifest(reproduce, speed_model=None)
+    assert reproduce.problems() == ["manifest: speed_model presence differs from the source runs"]
