@@ -61533,7 +61533,7 @@
         "tpcdi-settle-appendix-sql-source-20261121"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Bundled TPC-DI NOTICE still says the appendix SQL ships in distributions"
     },
     "tpcdi-audit-spec-parser-misses-tests-20261204": {
