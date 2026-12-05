@@ -182,36 +182,52 @@ def test_trend_is_normalized_by_the_reference_calibration(tmp_path: Path) -> Non
     assert [point.normalized for point in trends["medium"].points] == [100.0, 100.0]
 
 
-def test_trend_uses_the_manifest_calibration_exponent_and_stays_continuous_at_the_anchor() -> None:
-    def point(reference: float, exponent: float | None) -> float:
-        manifest: dict[str, Any] = {
-            "generated_at": stamp(START),
-            "reference_calibration_best_seconds": reference,
-            "ceiling_state": {"total_seconds": 1000.0},
-        }
-        if exponent is not None:
-            manifest["calibration_exponent"] = exponent
-        fast_point = report._fast_point(manifest)
-        assert fast_point is not None
-        return fast_point.normalized
-
-    assert point(2.0, None) == pytest.approx(500.0)
-    assert point(2.0, 1.0) == pytest.approx(500.0)
-    assert point(2.0, 2.0) == pytest.approx(1000.0 / 4.0 * report.TREND_ANCHOR_SECONDS)
-    assert point(report.TREND_ANCHOR_SECONDS, 1.7) == pytest.approx(point(report.TREND_ANCHOR_SECONDS, 1.0))
-
-
-def test_trend_of_a_speed_model_baseline_uses_the_calibration_equivalent_of_its_anchor() -> None:
+def trend_manifest(when: datetime, total: float, reference: float, exponent: float | None, anchor_kind: str | None):
     manifest: dict[str, Any] = {
-        "generated_at": stamp(START),
-        "reference_calibration_best_seconds": 2.0,
-        "calibration_exponent": 1.0,
-        "speed_model": {"anchor": "m", "anchor_kind": "model", "calibration_intercept": math.log(2.0), "factors": {}},
-        "ceiling_state": {"total_seconds": 1000.0},
+        "generated_at": stamp(when),
+        "reference_calibration_best_seconds": reference,
+        "ceiling_state": {"total_seconds": total},
     }
-    point = report._fast_point(manifest)
-    assert point is not None
-    assert point.normalized == pytest.approx(1000.0 / (2.0 / 2.0))
+    if exponent is not None:
+        manifest["calibration_exponent"] = exponent
+    if anchor_kind is not None:
+        manifest["speed_model"] = {
+            "anchor": "m",
+            "anchor_kind": anchor_kind,
+            "calibration_intercept": 0.0,
+            "factors": {},
+        }
+    return manifest
+
+
+def test_legacy_trend_points_are_divided_by_the_calibration_law() -> None:
+    legacy = report._fast_point(trend_manifest(START, 1000.0, 2.0, None, None))
+    squared = report._fast_point(trend_manifest(START, 1000.0, 2.0, 2.0, "median"))
+    assert legacy is not None and squared is not None
+    assert legacy.normalized == pytest.approx(500.0)
+    assert squared.normalized == pytest.approx(250.0)
+    assert not legacy.anchored and not squared.anchored
+
+
+def test_an_anchored_trend_point_is_the_recorded_total_and_earlier_points_align_to_the_first_one() -> None:
+    older = report._fast_point(trend_manifest(START, 1000.0, 2.0, None, None))
+    first = report._fast_point(trend_manifest(START + timedelta(days=7), 1250.0, 2.5, 1.0, "model"))
+    second = report._fast_point(trend_manifest(START + timedelta(days=14), 1300.0, 2.5, 1.0, "model"))
+    assert older is not None and first is not None and second is not None
+    assert first.anchored and first.normalized == 1250.0
+
+    aligned = report._align_fast_points({point.date: point for point in (older, first, second)})
+
+    assert [aligned[date].normalized for date in sorted(aligned)] == pytest.approx([1250.0, 1250.0, 1300.0])
+
+
+def test_trend_points_stay_unaligned_without_an_anchored_baseline() -> None:
+    older = report._fast_point(trend_manifest(START, 1000.0, 2.0, None, None))
+    median = report._fast_point(trend_manifest(START + timedelta(days=7), 1000.0, 2.0, 1.0, "median"))
+    assert older is not None and median is not None
+    points = {point.date: point for point in (older, median)}
+
+    assert report._align_fast_points(points) == points
 
 
 def test_alarm_stays_silent_until_four_weeks_of_normalized_history(tmp_path: Path) -> None:

@@ -212,9 +212,17 @@ def run_speed_factor(baseline: dict[str, Any], best: float, cpu_model: str | Non
 
 
 def previous_units_scale(current: dict[str, Any], previous: dict[str, Any]) -> float:
-    if baseline_speed_model(previous) is not None:
+    current_model, previous_model = baseline_speed_model(current), baseline_speed_model(previous)
+    if (
+        current_model is not None
+        and previous_model is not None
+        and current_model["anchor_kind"] == previous_model["anchor_kind"] == "model"
+        and current_model["anchor"] == previous_model["anchor"]
+    ):
         return 1.0
-    return run_speed_factor(current, baseline_reference(previous), None)[0]
+    return calibration_factor(
+        anchor_calibration_seconds(current), anchor_calibration_seconds(previous), baseline_exponent(current)
+    )
 
 
 def speed_units(baseline: dict[str, Any]) -> str | None:
@@ -273,9 +281,7 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def build_baseline(
-    entries: list[dict[str, Any]], generated_at: str, *, linear_calibration: bool = False
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     ordered = sorted(entries, key=lambda entry: (int(entry["run_id"]), int(entry["artifact_id"])))
     usable: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
@@ -309,15 +315,13 @@ def build_baseline(
     if not usable:
         raise BaselineError("no usable source runs: every run is missing a calibration value or junit samples")
     reference = float(statistics.median([run["best_seconds"] for run in usable]))
-    scale_source: dict[str, Any] = {"reference_calibration_best_seconds": reference}
-    if not linear_calibration:
-        bests = [float(run["best_seconds"]) for run in usable]
-        speeds = run_log_speeds([run["samples"] for run in usable])
-        exponent, intercept = fit_calibration(bests, speeds)
-        scale_source["calibration_exponent"] = exponent
-        scale_source["speed_model"] = build_speed_model(
-            [run["metadata"].get("cpu_model") for run in usable], speeds, intercept
-        )
+    speeds = run_log_speeds([run["samples"] for run in usable])
+    exponent, intercept = fit_calibration([float(run["best_seconds"]) for run in usable], speeds)
+    scale_source: dict[str, Any] = {
+        "reference_calibration_best_seconds": reference,
+        "calibration_exponent": exponent,
+        "speed_model": build_speed_model([run["metadata"].get("cpu_model") for run in usable], speeds, intercept),
+    }
     normalized: dict[str, list[float]] = {}
     run_records: list[dict[str, Any]] = []
     for run in usable:
@@ -330,7 +334,7 @@ def build_baseline(
             "artifact_id": run["artifact_id"],
             "calibration_best_seconds": best,
             "speed_factor": factor,
-            **({} if linear_calibration else {"speed_source": source}),
+            "speed_source": source,
             "test_count": sum(len(values) for values in run["samples"].values()),
         }
         record.update(run["metadata"])
@@ -818,6 +822,16 @@ def tree_differences(baseline_dir: Path, tree: dict[str, tuple[str, str]], gener
     return problems
 
 
+def manifest_header_problems(manifest: dict[str, Any], not_after: datetime) -> list[str]:
+    generated_at = _utc(manifest.get("generated_at"))
+    if generated_at is None:
+        return ["manifest: generated_at is not a UTC timestamp"]
+    if generated_at > not_after:
+        return ["manifest: generated_at is after the pull request event"]
+    missing = [key for key in ("calibration_exponent", "speed_model") if key not in manifest]
+    return [f"manifest: {' and '.join(missing)} required"] if missing else []
+
+
 def reproduce_problems(
     baseline_dir: Path,
     previous_dir: Path,
@@ -840,11 +854,10 @@ def reproduce_problems(
         raise BaselineError("the committed baseline manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise BaselineError("the committed baseline manifest must be an object")
-    generated_at = _utc(manifest.get("generated_at"))
-    if generated_at is None:
-        return ["manifest: generated_at is not a UTC timestamp"]
-    if generated_at > not_after:
-        return ["manifest: generated_at is after the pull request event"]
+    header = manifest_header_problems(manifest, not_after)
+    if header:
+        return header
+    generated_at = _utc(manifest["generated_at"])
     resolved = workdir.resolve()
     if resolved == Path.cwd().resolve() or Path.cwd().resolve() in resolved.parents:
         raise BaselineError("the working directory must lie outside the current directory")
@@ -864,8 +877,7 @@ def reproduce_problems(
     if problems:
         return problems
     scratch_dir = workdir / "reproduced"
-    legacy = "calibration_exponent" not in manifest
-    rebuilt, _rejected = build_baseline(entries, manifest["generated_at"], linear_calibration=legacy)
+    rebuilt, _rejected = build_baseline(entries, manifest["generated_at"])
     exponent_problems = calibration_exponent_problems(manifest, rebuilt)
     if exponent_problems:
         return exponent_problems

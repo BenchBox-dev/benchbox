@@ -7,7 +7,7 @@ import re
 import statistics
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,7 @@ from scripts.build_fast_duration_baseline import (
     _utc,
     anchor_calibration_seconds,
     baseline_exponent,
+    baseline_speed_model,
     baseline_tests_map,
     ceiling_markdown,
     previous_units_scale,
@@ -35,7 +36,6 @@ FAST_STEP_NAME = "Run fast tests"
 MEDIUM_COLLECT_JOB = "medium-collect"
 MEDIUM_SHARD_JOB = re.compile(r"^medium-test \(shard \d+\)$")
 MEDIUM_SHARD_COUNT = 4
-TREND_ANCHOR_SECONDS = 1.2
 TREND_MIN_HISTORY_DAYS = 28
 TREND_RISE_THRESHOLD = 0.15
 MEDIUM_COMPARABLE_MIN_P95_SECONDS = 0.05
@@ -192,6 +192,8 @@ class TrendPoint:
     normalized: float
     raw_seconds: float
     reference: float
+    anchored: bool = False
+    exponent: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -242,8 +244,21 @@ def _fast_point(manifest: object) -> TrendPoint | None:
         effective = anchor_calibration_seconds(manifest)
     except BaselineError:
         return None
-    normalized = float(total) / effective**exponent * TREND_ANCHOR_SECONDS ** (exponent - 1.0)
-    return TrendPoint(date, normalized, float(total), effective)
+    model = baseline_speed_model(manifest)
+    anchored = model is not None and model["anchor_kind"] == "model"
+    normalized = float(total) if anchored else float(total) / effective**exponent
+    return TrendPoint(date, normalized, float(total), effective, anchored, exponent)
+
+
+def _align_fast_points(points: dict[datetime, TrendPoint]) -> dict[datetime, TrendPoint]:
+    first = next((points[date] for date in sorted(points) if points[date].anchored), None)
+    if first is None:
+        return points
+    unit = first.reference**first.exponent
+    return {
+        date: point if point.anchored else replace(point, normalized=point.normalized * unit)
+        for date, point in points.items()
+    }
 
 
 def _medium_point(durations: object) -> TrendPoint | None:
@@ -282,6 +297,7 @@ def history_points(
     if not fast:
         return {"fast": [], "medium": []}
     since = min(fast)
+    fast = _align_fast_points(fast)
     return {
         "fast": [fast[date] for date in sorted(fast)],
         "medium": [medium[date] for date in sorted(medium) if date >= since],
@@ -308,8 +324,9 @@ def evaluate_trends(history: dict[str, list[TrendPoint]]) -> list[Trend]:
 
 def trend_markdown(trends: list[Trend]) -> list[str]:
     lines = [
-        f"Normalized sum is in runner-calibration units: fast = sum of per-test p50 seconds divided by the reference "
-        f"calibration seconds recorded with the baseline; medium = median over Trunk runs of the summed shard test "
+        f"Normalized sum is in runner-speed units: fast = sum of per-test p50 seconds over the collected tier in the "
+        f"baseline's anchor-runner seconds (older baselines are divided by their calibration seconds raised to the "
+        f"recorded exponent and aligned to the first anchored baseline); medium = median over Trunk runs of the summed shard test "
         f"seconds divided by each shard's own speed factor (median of its tests' seconds over their committed p95, "
         f"tests above {MEDIUM_COMPARABLE_MIN_P95_SECONDS} s). The alarm stays silent until "
         f"{TREND_MIN_HISTORY_DAYS} days of normalized history exist and fires when the latest sum is more than "

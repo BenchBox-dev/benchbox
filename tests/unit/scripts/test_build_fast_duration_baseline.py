@@ -4,7 +4,6 @@ import io
 import json
 import math
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -1486,19 +1485,6 @@ def test_build_scales_each_run_by_the_fitted_power_of_its_calibration(tmp_path: 
     assert spread[0] == pytest.approx(0.2 * reference**exponent / math.exp(intercept), rel=1e-3)
 
 
-def test_build_without_calibration_exponent_stays_linear(tmp_path: Path) -> None:
-    entries = power_law_entries(tmp_path, 1.5)
-
-    built, _rejected = baseline.build_baseline(entries, GENERATED_AT, linear_calibration=True)
-
-    assert "calibration_exponent" not in built
-    assert baseline.baseline_exponent(built) == 1.0
-    for run in built["runs"]:
-        assert run["speed_factor"] == pytest.approx(
-            built["reference_calibration_best_seconds"] / run["calibration_best_seconds"]
-        )
-
-
 @pytest.mark.parametrize("value", [0, -1.0, True, "1.5", float("nan")])
 def test_baseline_exponent_rejects_unusable_values(value: object) -> None:
     with pytest.raises(baseline.BaselineError, match="calibration_exponent"):
@@ -1550,18 +1536,46 @@ def test_reproduce_rejects_an_unusable_exponent(reproduce: ReproduceFixture) -> 
     assert reproduce.problems() == ["manifest: baseline manifest calibration_exponent must be a finite positive number"]
 
 
-def test_reproduce_still_reproduces_a_manifest_without_an_exponent(reproduce: ReproduceFixture) -> None:
-    legacy, _rejected = baseline.build_baseline(reproduce.entries, GENERATED_AT, linear_calibration=True)
-    legacy["ceiling_state"] = baseline.ceiling_state(
-        baseline.ceiling_report(legacy, reproduce.ids, reproduce.ceiling), None
-    )
-    assert "units" not in legacy["ceiling_state"]
-    shutil.rmtree(reproduce.directory)
-    baseline.write_sharded_baseline(reproduce.directory, legacy)
-    baseline.write_summary(reproduce.previous, reproduce.directory)
-    reproduce.commit()
+@pytest.mark.parametrize(
+    "missing", [("calibration_exponent",), ("speed_model",), ("calibration_exponent", "speed_model")]
+)
+def test_reproduce_rejects_a_manifest_without_the_fitted_speed_fields(
+    reproduce: ReproduceFixture, missing: tuple[str, ...]
+) -> None:
+    edit_manifest(reproduce, **dict.fromkeys(missing))
 
-    assert reproduce.problems() == []
+    problems = reproduce.problems()
+
+    assert problems == [f"manifest: {' and '.join(missing)} required"]
+    assert reproduce.attempts == 1
+    assert not any(reproduce.tmp_path.joinpath("work-1").glob("*"))
+
+
+def test_previous_baseline_units_convert_through_each_anchor_calibration() -> None:
+    def manifest(reference: float, exponent: float, anchor: str, kind: str, intercept: float) -> dict[str, Any]:
+        return {
+            "reference_calibration_best_seconds": reference,
+            "calibration_exponent": exponent,
+            "speed_model": {"anchor": anchor, "anchor_kind": kind, "calibration_intercept": intercept, "factors": {}},
+        }
+
+    same = manifest(2.0, 1.5, ANCHOR, "model", 0.3)
+    assert baseline.previous_units_scale(same, manifest(9.0, 1.2, ANCHOR, "model", 0.1)) == 1.0
+
+    other = manifest(3.0, 1.5, "other cpu", "model", 0.3)
+    expected = (baseline.anchor_calibration_seconds(other) / baseline.anchor_calibration_seconds(same)) ** 1.5
+    assert baseline.previous_units_scale(other, same) == pytest.approx(expected)
+    assert expected != 1.0
+
+    median = manifest(2.0, 1.5, "median", "median", 0.0)
+    assert baseline.previous_units_scale(median, median) == pytest.approx(1.0)
+    assert baseline.previous_units_scale(median, same) != 1.0
+
+    legacy = {"reference_calibration_best_seconds": 4.0}
+    assert baseline.previous_units_scale(same, legacy) == pytest.approx(
+        (baseline.anchor_calibration_seconds(same) / 4.0) ** 1.5
+    )
+    assert baseline.previous_units_scale(legacy, {"reference_calibration_best_seconds": 2.0}) == pytest.approx(2.0)
 
 
 ANCHOR = baseline.ANCHOR_MODEL
@@ -1725,4 +1739,4 @@ def test_reproduce_rejects_an_edited_intercept_and_a_dropped_model_table(reprodu
     edit_manifest(reproduce, speed_model={**model, "factors": {}})
     assert reproduce.problems() == ["manifest: speed_model model set differs refit from the source runs"]
     edit_manifest(reproduce, speed_model=None)
-    assert reproduce.problems() == ["manifest: speed_model presence differs from the source runs"]
+    assert reproduce.problems() == ["manifest: speed_model required"]
