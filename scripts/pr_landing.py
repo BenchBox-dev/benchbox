@@ -1022,25 +1022,23 @@ def _batch_scope_paths(
     if failures or (start_head is None and not has_merge):
         return set(), failures
 
+    receipt_paths = []
+    for member, receipt in receipts.items():
+        paths = receipt.get("changed_files") if isinstance(receipt, dict) else None
+        if not isinstance(paths, list) or any(not isinstance(path, str) or not path for path in paths):
+            return set(), [f"member {member} receipt does not have a valid changed_files list"]
+        receipt_paths.append({"changed_files": paths})
+
     scripts_project = REPO_ROOT / "_project" / "scripts"
     request = {
         "head": head,
         "start_head": start_head,
         "integration_log": entries,
-        "receipts": [{"changed_files": r["changed_files"]} for r in receipts.values() if isinstance(r, dict)],
+        "receipts": receipt_paths,
     }
     try:
         result = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--project",
-                str(scripts_project),
-                "--locked",
-                "--",
-                "python",
-                str(scripts_project / "batch_scope_paths.py"),
-            ],
+            [sys.executable, "-I", str(scripts_project / "batch_scope_paths.py")],
             input=json.dumps(request),
             text=True,
             capture_output=True,

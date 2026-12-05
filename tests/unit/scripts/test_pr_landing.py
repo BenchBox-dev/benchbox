@@ -1854,6 +1854,16 @@ def test_batch_evidence_refuses_a_receipt_changed_since_the_evidence_was_built(t
     assert any("receipts changed" in failure for failure in failures)
 
 
+def test_batch_evidence_refuses_receipt_without_changed_paths(tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    fresh = batch.tracker()
+    del fresh["receipts"]["a"]["changed_files"]
+
+    failures = _verdict(batch, tracker=fresh)
+
+    assert "member a receipt does not have a valid changed_files list" in failures
+
+
 def test_batch_evidence_refuses_a_receipt_whose_accepted_head_is_not_in_the_final_head(tmp_path: Path) -> None:
     batch = _batch(tmp_path)
     batch.receipts["a"]["accepted_head"] = "c" * 40

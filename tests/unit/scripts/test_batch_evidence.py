@@ -81,7 +81,10 @@ def test_evidence_reruns_required_members_at_the_final_head_and_writes_the_contr
     }
 
 
-def test_finish_payload_retains_branch_edits_from_a_develop_merge(world: World) -> None:
+def test_finish_payload_retains_branch_edits_from_a_develop_merge(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "empty-uv-cache"))
     integration = _ready_for_evidence(world)
     start = world.tracker.log[0]["head"]
     before_fix = world.head()
