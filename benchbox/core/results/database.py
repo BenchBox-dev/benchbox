@@ -32,6 +32,11 @@ from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
+from benchbox.core.results.query_workload_policy import (
+    effective_results_query_revisions,
+    stored_query_revisions_key,
+    stored_query_workload_tag,
+)
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
     admitted_for_ranking,
@@ -418,6 +423,9 @@ class ResultDatabase:
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
         }
+        effective_revisions, _ = effective_results_query_revisions(result)
+        if effective_revisions:
+            metadata["query_revisions"] = effective_revisions
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -761,6 +769,9 @@ class ResultDatabase:
                     lanes = (corpus_rule.LANE_POWER_ONLY,)
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
+                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                if workload_tag:
+                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -956,12 +967,14 @@ class ResultDatabase:
             return []
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
         newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
+        newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
         return [
             (timestamp, value, _stored_variant(platform, metadata))
             for timestamp, value, metadata in parsed
             if stored_fetch_mode(metadata) == newest_mode
             and stored_timing_method(metadata) == newest_method
             and power_sequence(metadata.get("power_sequence")) == newest_sequence
+            and stored_query_revisions_key(benchmark, metadata) == newest_revisions
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:

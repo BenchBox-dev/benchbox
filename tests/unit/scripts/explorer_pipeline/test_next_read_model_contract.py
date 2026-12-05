@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "explorer_read_model" / "next_read_model_contract.json"
 CHECKER = REPO_ROOT / "scripts" / "publication" / "check_explorer_compat.py"
-NEXT_VERSION = 22
+NEXT_VERSION = 23
 REQUIRED_RESULT_FIELDS = (
     "corpus_class",
     "corpus_lanes",
@@ -27,9 +27,10 @@ REQUIRED_RESULT_FIELDS = (
     "observed_engine",
     "row_count_evidence_label",
     "iteration_label",
+    "workload_revision",
 )
 REQUIRED_MEDIAN_FIELDS = ("run_count", "median_score", "spread", "rank", "total_in_cohort", "ranking_exclusion_reason")
-REQUIRED_RANKING_FIELDS = ("cohort_key", "lane", "comparison_version", "power_sequence")
+REQUIRED_RANKING_FIELDS = ("cohort_key", "lane", "comparison_version", "power_sequence", "workload_revision")
 DEFAULTS_BY_TYPE = {"VARCHAR": "placeholder", "DOUBLE": 0.0, "INTEGER": 0, "BOOLEAN": False, "BIGINT": 0}
 
 

@@ -199,12 +199,18 @@ def report_probe(
     reconcile: Callable[[dict[str, int]], None] | None = None,
     existing: Callable[[], str | None] | None = None,
     dispatch_url: str | None = None,
+    dispatch_allowed: bool = True,
 ) -> int:
     touched = touches_probed_paths(files)
     if not touched:
         print("no release-v2 probe input changed; nothing to probe")
         post_status(repository, head_sha, "success", "No release input changed", runner=runner)
         return 0
+    if not dispatch_allowed:
+        message = f"Release inputs changed in a fork pull request ({', '.join(touched[:3])}); probe it from a branch of this repository"
+        print(f"::error::{message}", file=sys.stderr)
+        post_status(repository, head_sha, "failure", message, runner=runner)
+        return 1
     if existing is not None:
         outcome = existing()
         if outcome is not None:
@@ -244,6 +250,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--branch")
     parser.add_argument("--pull-request", type=int)
     parser.add_argument("--fail", help="Record a failed probe status with this message instead of dispatching")
+    parser.add_argument(
+        "--no-dispatch",
+        action="store_true",
+        help="Report only: post success when no release input changed and failure otherwise, never dispatching probes",
+    )
     args = parser.parse_args(argv)
     try:
         if args.fail is not None:
@@ -269,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
             reconcile=reconcile,
             existing=existing,
             dispatch_url=run_url(args.repository, int(dispatch_run)) if dispatch_run.isdigit() else None,
+            dispatch_allowed=not args.no_dispatch,
         )
     except RuntimeError as exc:
         print(f"::error::{exc}", file=sys.stderr)

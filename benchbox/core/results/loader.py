@@ -29,6 +29,7 @@ from benchbox.core.results.query_execution import (
 )
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import QueryPlanDAG
+from benchbox.core.results.query_workload_policy import normalize_query_revisions
 from benchbox.core.results.schema_policy import (
     LOADER_SCHEMA_POLICY,
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
@@ -321,6 +322,10 @@ def reconstruct_benchmark_results(
         data_generation_hash=_coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         data_generation_seed=_coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         power_stream_policy=_coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
+        query_revisions=normalize_query_revisions(
+            benchmark_section.get("query_revisions"),
+            benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
+        ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
         tpcdi=tpcdi if isinstance(tpcdi, dict) else None,
         tpcdi_metrics=tpcdi_metrics or None,

@@ -34,6 +34,10 @@ from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
 )
+from benchbox.core.results.query_workload_policy import (
+    find_results_query_revision_transitions,
+    match_query_transition,
+)
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
 
 logger = logging.getLogger(__name__)
@@ -66,6 +70,7 @@ class PlatformComparison:
         self.config = config or ComparisonConfig()
         self._validation_result: Optional[ValidationResult] = None
         self._comparison_report: Optional[ComparisonReport] = None
+        self._workload_transitions: dict[str, dict[str, Any]] = {}
 
     @classmethod
     def from_files(
@@ -164,9 +169,37 @@ class PlatformComparison:
         common_queries = set.intersection(*query_sets)
         all_queries = set.union(*query_sets)
 
+        transitions = find_results_query_revision_transitions(self.results)
+        self._workload_transitions = transitions
+        benchmark_id = self.results[0].benchmark_id or self.results[0].benchmark_name
+        separated = {
+            query_id
+            for query_id in common_queries
+            if match_query_transition(transitions, benchmark_id, query_id) is not None
+        }
+        if separated:
+            common_queries -= separated
+            for query_id in sorted(separated):
+                detail = match_query_transition(transitions, benchmark_id, query_id) or {}
+                revisions = " vs ".join(detail.get("revisions") or ())
+                warnings.append(
+                    f"Separated query {query_id} across workload transition ({revisions}); "
+                    "unchanged queries remain comparable."
+                )
+
+        if self._workload_transitions:
+            has_cost = any(
+                (cost := published_total_cost(result.cost_summary)) is not None and cost > 0 for result in self.results
+            )
+            if has_cost:
+                warnings.append(
+                    "Whole-run cost-performance and best-value analysis is suppressed across a workload transition "
+                    "because whole-run costs cannot be separated per query."
+                )
+
         if not common_queries:
             errors.append("No common queries found across all platforms")
-        elif len(common_queries) < len(all_queries):
+        elif len(common_queries) < len(all_queries) - len(separated):
             missing_pct = (1 - len(common_queries) / len(all_queries)) * 100
             warnings.append(
                 f"Only {len(common_queries)}/{len(all_queries)} queries "
@@ -177,13 +210,24 @@ class PlatformComparison:
 
         return common_queries
 
+    def _comparable_query_times(self, result: BenchmarkResults) -> dict[str, float]:
+        times = _extract_query_times(result)
+        if not self._workload_transitions:
+            return times
+        benchmark_id = result.benchmark_id or result.benchmark_name
+        return {
+            query_id: time_ms
+            for query_id, time_ms in times.items()
+            if match_query_transition(self._workload_transitions, benchmark_id, query_id) is None
+        }
+
     def _detect_outliers(self, warnings: list[str]) -> list[Any]:
         if self.config.outlier_method == "none":
             return []
 
         outliers_detected: list[Any] = []
         for result in self.results:
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             if not times:
                 continue
             outlier_indices = detect_outliers_iqr(
@@ -264,6 +308,7 @@ class PlatformComparison:
             metadata={
                 "num_platforms": len(self.platforms),
                 "num_queries_compared": len(common_queries),
+                **({"workload_transitions": self._workload_transitions} if self._workload_transitions else {}),
                 "config": {
                     "significance_level": self.config.significance_level,
                     "outlier_method": self.config.outlier_method,
@@ -403,7 +448,7 @@ class PlatformComparison:
 
         for result in self.results:
             platform = result.platform
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             query_times = list(times.values()) if times else []
 
             geo_mean = calculate_geometric_mean(query_times) if query_times else 0.0
@@ -478,6 +523,8 @@ class PlatformComparison:
         return comparisons
 
     def _analyze_cost_performance(self) -> Optional[CostPerformanceAnalysis]:
+        if self._workload_transitions:
+            return None
         cost_data = {}
         perf_data = {}
         query_counts = {}
@@ -634,7 +681,7 @@ class PlatformComparison:
     def _insight_consistency(self) -> list[str]:
         insights: list[str] = []
         for result in self.results:
-            times = _extract_query_times(result)
+            times = self._comparable_query_times(result)
             if not times:
                 continue
             cv = _calculate_cv(list(times.values()))
