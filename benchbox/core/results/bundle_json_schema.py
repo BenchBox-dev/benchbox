@@ -356,6 +356,11 @@ def _forbid_keys(keys: tuple[str, ...], *, under: str | None = None) -> dict[str
     return {"properties": {under: forbidden}}
 
 
+def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, Any]]:
+    versions = _versions_where(lambda version: not supported(version))
+    return [{"if": _version_in(versions), "then": then}] if versions else []
+
+
 def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
@@ -419,44 +424,19 @@ def _version_gates() -> list[dict[str, Any]]:
                 },
             }
         )
-    without_qualification = _versions_where(lambda v: not supports_qualification_receipt(v))
-    if without_qualification:
-        gates.append(
-            {
-                "if": _version_in(without_qualification),
-                "then": _forbid_keys(("qualification",), under="validation"),
+    gates += _unsupported_gate(supports_qualification_receipt, _forbid_keys(("qualification",), under="validation"))
+    gates += _unsupported_gate(
+        supports_two_run_tpch,
+        {
+            "properties": {
+                "queries": {"items": _forbid_keys(("run",))},
+                "phases": _forbid_keys(("power_test_2",)),
+                "summary": _forbid_keys(("reported_run",), under="tpc_metrics"),
             }
-        )
-    without_two_run = _versions_where(lambda v: not supports_two_run_tpch(v))
-    if without_two_run:
-        gates.append(
-            {
-                "if": _version_in(without_two_run),
-                "then": {
-                    "properties": {
-                        "queries": {"items": _forbid_keys(("run",))},
-                        "phases": _forbid_keys(("power_test_2",)),
-                        "summary": _forbid_keys(("reported_run",), under="tpc_metrics"),
-                    }
-                },
-            }
-        )
-    without_timeout_marker = _versions_where(lambda v: not supports_run_timeout_marker(v))
-    if without_timeout_marker:
-        gates.append(
-            {
-                "if": _version_in(without_timeout_marker),
-                "then": {"properties": {"execution": _forbid_keys(("timeout",))}},
-            }
-        )
-    without_tpcdi = _versions_where(lambda v: not supports_tpcdi_block(v))
-    if without_tpcdi:
-        gates.append(
-            {
-                "if": _version_in(without_tpcdi),
-                "then": {"properties": {"benchmark": _forbid_keys(("tpcdi",))}},
-            }
-        )
+        },
+    )
+    gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
+    gates += _unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}})
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -573,20 +553,100 @@ def _version_equality_gates() -> list[dict[str, Any]]:
     ]
 
 
-def _tpcdi_schema() -> dict[str, Any]:
-    def record(fields: dict[str, Any]) -> dict[str, Any]:
-        return _object(tuple(fields), fields, closed=True)
+_BOOLEAN = {"type": "boolean"}
+_SHA256_HEX = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+_NULLABLE_INT = {"type": ["integer", "null"]}
 
-    def items(schema: dict[str, Any]) -> dict[str, Any]:
-        return {"type": "array", "items": schema}
 
-    text = _NON_EMPTY_STRING
-    strings = items(text)
-    flag = {"type": "boolean"}
-    digest = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-    integer = {"type": "integer"}
+def _closed_record(fields: dict[str, Any]) -> dict[str, Any]:
+    return _object(tuple(fields), fields, closed=True)
+
+
+def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "array", "items": schema}
+
+
+def _tpcdi_audit_schema() -> dict[str, Any]:
+    text, strings = _NON_EMPTY_STRING, _array_of(_NON_EMPTY_STRING)
+    return _closed_record(
+        {
+            "engine": text,
+            "sql_sha256": _SHA256_HEX,
+            "substitutions": _array_of(
+                _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
+            ),
+            "approved_modifications": strings,
+            "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+            "tests_total": _NON_NEGATIVE_INT,
+            "tests_ok": _NON_NEGATIVE_INT,
+            "failed": strings,
+            "excluded": strings,
+            "dvalues_not_stored": _array_of(
+                _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
+            ),
+            "tests": _array_of(
+                _closed_record(
+                    {
+                        "test": text,
+                        "batch": _NULLABLE_INT,
+                        "result": text,
+                        "description": {"type": "string"},
+                        "evaluable": _BOOLEAN,
+                    }
+                )
+            ),
+        }
+    )
+
+
+def _tpcdi_visibility_schema() -> dict[str, Any]:
+    text, seconds = _NON_EMPTY_STRING, _NON_NEGATIVE_NUMBER
+    gaps = _array_of(_closed_record({"from": text, "to": text, "seconds": seconds, "late": _BOOLEAN}))
+    execution = {
+        "kind": text,
+        "trigger": text,
+        "started_at": text,
+        "start_monotonic_seconds": seconds,
+        "end_monotonic_seconds": seconds,
+        "seconds": seconds,
+        "error": {"type": ["string", "null"]},
+        "retried": _BOOLEAN,
+    }
+    return _closed_record(
+        {
+            "interval_seconds": seconds,
+            "allowed_lateness_seconds": seconds,
+            "executions": _array_of(_closed_record(execution)),
+            "gaps": gaps,
+            "late": gaps,
+            "missing": _array_of(text),
+        }
+    )
+
+
+def _tpcdi_validity_schema() -> dict[str, Any]:
     seconds = _NON_NEGATIVE_NUMBER
-    durations = record(dict.fromkeys(("eh", "ei1", "ei2"), seconds))
+    update = {
+        "batch_id": _NON_NEGATIVE_INT,
+        "elapsed_seconds": seconds,
+        "reported_seconds": seconds,
+        "over_limit": _BOOLEAN,
+        "below_1800_seconds": _BOOLEAN,
+    }
+    return _closed_record(
+        {
+            "valid": _BOOLEAN,
+            "reasons": _array_of(_NON_EMPTY_STRING),
+            "incremental_updates": _array_of(_closed_record(update)),
+        }
+    )
+
+
+def _tpcdi_schema() -> dict[str, Any]:
+    record, items = _closed_record, _array_of
+    text, flag, digest = _NON_EMPTY_STRING, _BOOLEAN, _SHA256_HEX
+    integer = {"type": "integer"}
+    durations = record(dict.fromkeys(("eh", "ei1", "ei2"), _NON_NEGATIVE_NUMBER))
     difference = {
         "data_set": text,
         "batch": _NON_NEGATIVE_INT,
@@ -595,7 +655,6 @@ def _tpcdi_schema() -> dict[str, Any]:
         "recount_value": integer,
         "clause": text,
     }
-    gaps = items(record({"from": text, "to": text, "seconds": seconds, "late": flag}))
     return record(
         {
             "label": text,
@@ -606,7 +665,7 @@ def _tpcdi_schema() -> dict[str, Any]:
                     "pdgf_version": text,
                     "tools_sha256": digest,
                     "report_sha256": digest,
-                    "java_major": {"type": ["integer", "null"]},
+                    "java_major": _NULLABLE_INT,
                     "licence_notice_shown": flag,
                     "staging_unchanged": flag,
                 }
@@ -629,85 +688,12 @@ def _tpcdi_schema() -> dict[str, Any]:
                     "canonical_dialect": text,
                     "sql_sha256": digest,
                     "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
-                    "departures_kept": strings,
+                    "departures_kept": items(text),
                 }
             ),
-            "audit": record(
-                {
-                    "engine": text,
-                    "sql_sha256": digest,
-                    "substitutions": items(
-                        record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
-                    ),
-                    "approved_modifications": strings,
-                    "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
-                    "tests_total": _NON_NEGATIVE_INT,
-                    "tests_ok": _NON_NEGATIVE_INT,
-                    "failed": strings,
-                    "excluded": strings,
-                    "dvalues_not_stored": items(
-                        record(
-                            {
-                                "data_set": text,
-                                "batch": {"type": ["integer", "null"]},
-                                "attribute": text,
-                                "dvalue": text,
-                            }
-                        )
-                    ),
-                    "tests": items(
-                        record(
-                            {
-                                "test": text,
-                                "batch": {"type": ["integer", "null"]},
-                                "result": text,
-                                "description": {"type": "string"},
-                                "evaluable": flag,
-                            }
-                        )
-                    ),
-                }
-            ),
-            "visibility": record(
-                {
-                    "interval_seconds": seconds,
-                    "allowed_lateness_seconds": seconds,
-                    "executions": items(
-                        record(
-                            {
-                                "kind": text,
-                                "trigger": text,
-                                "started_at": text,
-                                "start_monotonic_seconds": seconds,
-                                "end_monotonic_seconds": seconds,
-                                "seconds": seconds,
-                                "error": {"type": ["string", "null"]},
-                                "retried": flag,
-                            }
-                        )
-                    ),
-                    "gaps": gaps,
-                    "late": gaps,
-                    "missing": strings,
-                }
-            ),
-            "validity": record(
-                {
-                    "valid": flag,
-                    "reasons": strings,
-                    "incremental_updates": items(
-                        record(
-                            {
-                                "batch_id": _NON_NEGATIVE_INT,
-                                "elapsed_seconds": seconds,
-                                "reported_seconds": seconds,
-                                "over_limit": flag,
-                                "below_1800_seconds": flag,
-                            }
-                        )
-                    ),
-                }
-            ),
+            "audit": _tpcdi_audit_schema(),
+            "visibility": _tpcdi_visibility_schema(),
+            "validity": _tpcdi_validity_schema(),
         }
     )
 

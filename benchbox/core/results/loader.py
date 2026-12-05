@@ -170,6 +170,8 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
+        raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
         if not supports_qualification_receipt(version):
             raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
@@ -194,6 +196,17 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
             )
 
 
+def _mapping_or_empty(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    tpcdi = benchmark_section.get("tpcdi")
+    metrics = _mapping_or_empty(summary_section.get("tpc_metrics"))
+    tpcdi_metrics = {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics}
+    return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
+
+
 def reconstruct_benchmark_results(
     data: dict[str, Any],
     plans_data: dict[str, Any] | None = None,
@@ -203,8 +216,6 @@ def reconstruct_benchmark_results(
     _validate_versioned_query_extensions(data)
     run_section = data.get("run", {})
     benchmark_section = data.get("benchmark", {})
-    if "tpcdi" in benchmark_section and not supports_tpcdi_block(result_schema_version_value(data)):
-        raise ResultLoadError("benchmark.tpcdi requires schema version 2.10 or later")
     platform_section = data.get("platform", {})
     summary_section = data.get("summary", {})
     execution_section = data.get("execution", {})
@@ -215,11 +226,6 @@ def reconstruct_benchmark_results(
 
     timing = _extract_timing_metrics(summary_section)
     tpc = _extract_tpc_metrics(summary_section)
-    tpcdi = benchmark_section.get("tpcdi")
-    metrics = summary_section.get("tpc_metrics")
-    tpcdi_metrics = (
-        {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics} if isinstance(metrics, dict) else {}
-    )
     platform_info = _extract_platform_info(platform_section)
     config_section = data.get("config", {})
     if result_schema_version_value(data) in ("2.0", "2.1", "2.2") and not platform_info.get("variant"):
@@ -250,10 +256,9 @@ def reconstruct_benchmark_results(
     plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
-    tables_section = data.get("tables", {})
     table_statistics = {
         name: {"rows": stats.get("rows"), "load_time_ms": stats.get("load_ms")}
-        for name, stats in tables_section.items()
+        for name, stats in data.get("tables", {}).items()
     }
 
     execution_phases = _reconstruct_execution_phases(data.get("phases", {}), summary_section)
@@ -327,8 +332,7 @@ def reconstruct_benchmark_results(
             benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
-        tpcdi=tpcdi if isinstance(tpcdi, dict) else None,
-        tpcdi_metrics=tpcdi_metrics or None,
+        **_tpcdi_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),
