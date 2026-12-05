@@ -65541,9 +65541,9 @@
     },
     "version-matrix-data-cleanup-residual-gaps-20261122": {
       "claim": {
-        "expires_at": "2026-12-06T15:43:52Z",
-        "generation": "c129b922bf784b67997c91013a87c842",
-        "renewals": 1,
+        "expires_at": "2026-12-06T15:44:00Z",
+        "generation": "a8c7e9392acf4438bb1902bdcee0d27f",
+        "renewals": 2,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
       },
       "needs": [],
