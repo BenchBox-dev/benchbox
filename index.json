@@ -59920,7 +59920,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: owner full-diff review of PR #46, which was merged without it"
     },
     "theseus-promotion-pr-review-scope-decision-20261202": {
