@@ -39750,12 +39750,17 @@
       "title": "Record per-test phases and fixture setups in fast-tier calibration"
     },
     "fast-gate-refresh-records-normalizer-and-ceiling-state": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T21:03:55Z",
+        "generation": "2af23deefba2464b9b6ebe0e9b95e5f0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [
         "fast-gate-charge-pr-own-tests"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record CPU model, ceiling state and normalized tier trends in each duration refresh"
     },
     "fast-gate-remove-probe-normalizer-path-20261204": {
