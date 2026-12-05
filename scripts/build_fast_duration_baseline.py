@@ -1002,6 +1002,12 @@ def _format_ratio(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.3f}"
 
 
+def _format_net_seconds(value: float) -> str:
+    if 0 < value < 0.001:
+        return "+<0.001"
+    return f"{value:+.3f}"
+
+
 VERIFY_RATIO_THRESHOLD = 0.30
 VERIFY_DELTA_SECONDS = 360.0
 VERIFY_TEST_BLOCK_SECONDS = 3.0
@@ -1685,7 +1691,7 @@ def verify_command(args: argparse.Namespace) -> int:
             if report.get("ceiling_rule_fired"):
                 reasons.append(
                     f"fast tier {float(report['tier_total_seconds']):.1f} s plus the PR's net would exceed the ceiling "
-                    f"{float(report['ceiling_seconds']):.1f} s and the PR adds {float(report['net_added_seconds']):+.1f} s"
+                    f"{float(report['ceiling_seconds']):.1f} s and the PR adds {_format_net_seconds(float(report['net_added_seconds']))} s"
                 )
             if report.get("ratio_rule_fired"):
                 reasons.append(
