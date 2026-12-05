@@ -14083,7 +14083,20 @@
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
-      "final_pr_history": [],
+      "final_pr": {
+        "head": "56df8e86eeb4bc9220b43c59a90e0240d57ac9fa",
+        "node_id": "PR_kwDOQ7J64c8AAAABUUVjRw",
+        "number": 4693,
+        "repository": "BenchBox-dev/benchbox"
+      },
+      "final_pr_history": [
+        {
+          "at": "2026-12-05T07:43:37Z",
+          "head": "56df8e86eeb4bc9220b43c59a90e0240d57ac9fa",
+          "op_id": "524bee2400b944628b29e480312486e9",
+          "previous_head": null
+        }
+      ],
       "integrated_members": {
         "derived-benchmark-data-copies-20261122": {
           "accepted_head": "89daf5edc881fc88f0220611671f23c84aa5ad33",
