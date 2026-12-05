@@ -46022,7 +46022,7 @@
         "oracle-local-prepr-review-20261025"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Serve oracle size classification from the gateway host so runners and authors need no TypeSafe key"
     },
     "oracle-clean-rebase-rereview-20261028": {
