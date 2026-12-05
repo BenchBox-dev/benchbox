@@ -3,7 +3,7 @@
     "CI records parallel-probe timings in the verdict artifact with no verdict change (tests prove the verdict is identical with and without the field).",
     "Analysis over 15+ runs and 3+ CPU classes reported on this item with CVs and a recommendation; owner decision recorded."
   ],
-  "context": "PR #4692 merged (af8ff74db3 2026-12-05T07:30:54Z): CI now records parallel_probe best/median in calibration.json and the verdict report, with no verdict change. Analysis step pending: wait for 15+ PR runs across 3+ CPU classes, then compute CVs and report to the owner.\n\n2026-12-05 regression: PR #4692 made tests/unit/scripts/test_fast_tier_calibration.py ~5.9 s slower in the fast tier (real multiprocessing probes in tests). The shared-growth rule charges it to unrelated PRs (#4686 verify: shared_growth_seconds 7.69, net_added_with_shared_growth 13.25 s, would-block). Fix in progress on branch test/fast-tier-calibration-probe-speed: inject a tiny workload so tests stay fast; production probe unchanged.\n\nPR #4704 merged (03b0e4db6b): calibration tests back to 0.92 s (from 5.28 s) via a context seam; one real 2-process test kept.",
+  "context": "PR #4692 merged (af8ff74db3 2026-12-05T07:30:54Z): CI now records parallel_probe best/median in calibration.json and the verdict report, with no verdict change. Analysis step pending: wait for 15+ PR runs across 3+ CPU classes, then compute CVs and report to the owner.\n\n2026-12-05 regression: PR #4692 made tests/unit/scripts/test_fast_tier_calibration.py ~5.9 s slower in the fast tier (real multiprocessing probes in tests). The shared-growth rule charges it to unrelated PRs (#4686 verify: shared_growth_seconds 7.69, net_added_with_shared_growth 13.25 s, would-block). Fix in progress on branch test/fast-tier-calibration-probe-speed: inject a tiny workload so tests stay fast; production probe unchanged.\n\nPR #4704 merged (03b0e4db6b): calibration tests back to 0.92 s (from 5.28 s) via a context seam; one real 2-process test kept.\n\n2026-12-05: remediation lock retired; this item is now claimable normally.",
   "description": "## Problem\nThe single-thread probe misjudges runner speed (test/probe CV 0.110 across 20 runs); collection time tracks well (CV 0.025) but a PR can change it. A guard or normalizer needs a yardstick the PR cannot move that still tracks test speed. Candidate: the same probe loop run in `cpu_count` processes concurrently, under the test step's conditions.\n\n## Change\nAdd measurement only: run the probe in parallel (one process per vCPU) inside or immediately around the fast test step, record its best/median seconds in the verdict artifact, and change no verdict, threshold or baseline.\n\n## Decision gates\n- After at least 15 PR runs spanning at least three CPU classes (EPYC 7763, 9V45/9V74, Xeon 8573C), compute CV of test time / parallel probe and compare with collection (0.025) and the single probe (0.110). Report to the owner with a recommendation; the owner chooses how #4691 uses it.\n- If the probe adds more than 10 s to the fast job, STOP and report.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "scripts/fast_tier_calibration.py",
@@ -42,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dea692f7c8d04bdeabc7bb738fa7d0e4",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T13:00:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d5b2649d7c2a4975bfe9e9520eb48186",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
