@@ -1,9 +1,13 @@
 {
   "acceptance": [
-    "Documented behavior: either an unchanged patch carries the verdict and keeps arming, or the reason it cannot is recorded.",
-    "Adds or updates the matching scenario in tests/integration/oracle (registered in ORACLE_SCENARIO_TESTS), proven to fail with this item's defect reintroduced; the scenario runs only the fake omp executable and fake servers, never a real omp or model-provider call."
+    "Verify: on one real BenchBox pull request rebased without a content change, the review-verdict status on the new head is success with a 'carried' review and no reviewer attempt; record the PR number, both heads and the run ids.",
+    "Verify: record whether auto-merge stayed armed across that rebase; if it did not, make pr-arm re-arms from the carried verdict in one command and the PR merges without a fresh full review.",
+    "Negative check: a rebase that changes the PR's diff (the base moved in a file the PR also edits) is reviewed again, not carried.",
+    "Decision gate: if BenchBox's make pr-arm or arming flow needs a change, the owner approves it before any edit; engine behaviour is a Theseus matter and is not changed here.",
+    "Guardrail: do not force-push or rebase a PR only to provoke the case unless the PR needs it anyway; no stand-in review and no ruleset change."
   ],
-  "description": "Core PR 3545 was rebased six times onto a moving develop; each forced a fresh full review of about 25 minutes and cleared auto-merge, even when the rebase changed no PR content beyond regenerated files. The oracle protocol has a CARRY decision; whether it covers a rebase with an identical patch is not established.",
+  "context": "2026-12-05: re-scoped after the oracle system was replaced by Theseus. The engine half (carry across an identical-patch rebase) is proven by merged Theseus code and tests listed in the description, so no Theseus item is needed. The original acceptance named tests/integration/oracle and ORACLE_SCENARIO_TESTS, which no longer exist.",
+  "description": "Core PR 3545 was rebased six times onto a moving develop (October 2026); each rebase forced a fresh full review of about 25 minutes and cleared auto-merge, even when the rebase changed no PR content beyond regenerated files. The review engine is now Theseus (locked at 0.2.28 in BenchBox). Engine side, checked 2026-12-05 on Theseus origin/main (9588ca8): protocol.plan_round plans a CARRY round when the patch digest is unchanged, including after the base moved, so an identical-patch rebase posts a carried verdict on the new head without a reviewer attempt (tests/integration/test_carry_scenarios.py::test_a_rebase_with_an_identical_merge_base_diff_carries_the_decision and ::test_a_rebase_onto_a_develop_that_changed_the_same_file_is_reviewed_again; tests/integration/test_golden_outputs.py::test_golden_carry). What is not yet shown is the BenchBox side: that a real BenchBox pull request keeps its armed auto-merge, or that make pr-arm re-arms cleanly, after a conflict-free rebase that carries the decision.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8e0dd140d544b1f9b6cf783a",
@@ -20,6 +24,14 @@
       "op": "update",
       "op_id": "4eeabe543e5d49a9a43c9094ae43019a",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:53:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "43a249682d454cd38e97f10edd125d0f",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
