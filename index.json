@@ -61911,7 +61911,9 @@
     },
     "tpcdi-settle-appendix-sql-source-20261121": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-restore-standard-lanes-and-correct-record-20261205"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Settle the source of the TPC-DI appendix SQL (audit, validation, visibility) before any release"
