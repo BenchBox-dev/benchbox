@@ -41689,6 +41689,13 @@
       "status": "done",
       "title": "host_load reports cpu_frequency_mhz as 4 on Apple Silicon"
     },
+    "host-lock-long-holder-blocks-preflight-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give PR preflight and batch evidence a route when a long benchmark holds the host test lock"
+    },
     "hosted-review-recovery-steps-undocumented-20261112": {
       "claim": null,
       "needs": [],
