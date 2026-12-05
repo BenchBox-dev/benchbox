@@ -141,21 +141,24 @@ def test_dialects_with_native_qualify_are_not_rewritten(dialect):
 
 
 def test_eliminating_dialect_set_matches_the_vendored_generators():
+    from benchbox._vendor.sqlglot.dialects import DIALECT_MODULE_NAMES
     from benchbox._vendor.sqlglot.dialects.dialect import Dialect
 
     sql = "SELECT a FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY a ORDER BY a) = 1"
+    installed_on_translation = {"doris", "singlestore", "starrocks"}
     eliminating = set()
-    for name in Dialect.classes:
-        if not name or name == "starrocks":
-            continue
+    for name in DIALECT_MODULE_NAMES:
         try:
-            rendered = sqlglot.parse_one(sql, read="duckdb").sql(name)
+            if name in installed_on_translation:
+                rendered = translate_sql_query(sql, name, source_dialect="duckdb")
+            else:
+                rendered = sqlglot.parse_one(sql, read="duckdb").sql(Dialect.get_or_raise(name))
         except Exception:
             continue
         if "QUALIFY" not in rendered.upper():
             eliminating.add(name)
 
-    assert eliminating == QUALIFY_ELIMINATING_DIALECTS - {"starrocks"}
+    assert eliminating == QUALIFY_ELIMINATING_DIALECTS
 
 
 CLAUSES_SQL = (

@@ -29,6 +29,8 @@ if TYPE_CHECKING:
         UnifiedTuningConfiguration,
     )
 
+from benchbox.core.manifest.file_headers import partition_files_by_header
+
 from ..core.exceptions import ConfigurationError
 from ..core.execution_engine import DEFAULT_EXECUTION_ENGINE, platform_default_receipt
 from ..core.gateway import (
@@ -1240,7 +1242,7 @@ class SnowflakeAdapter(PlatformAdapter):
         benchmark: Any,
     ) -> str | None:
         dialect = resolve_csv_dialect(data_source, table_name, first_file, benchmark)
-        if not dialect.null_marker and not dialect.has_header:
+        if not dialect.null_marker and not dialect.has_header and dialect.delimiter in ("|", ","):
             return None
         marker = (dialect.null_marker or "").replace("'", "''")
         key = f"{dialect.delimiter}\x1f{marker}\x1f{int(dialect.has_header)}\x1f{self.compression}"
@@ -1304,29 +1306,36 @@ class SnowflakeAdapter(PlatformAdapter):
             if "does not exist or not authorized" not in str(e):
                 raise
 
-        for file_idx, file_path in enumerate(valid_files):
-            chunk_msg = f" (chunk {file_idx + 1}/{len(valid_files)})" if len(valid_files) > 1 else ""
-            self.log_very_verbose(f"Uploading file{chunk_msg} with PUT: {file_path.name}")
-            try:
-                cursor.execute(f"PUT file://{file_path.absolute()} {stage_name} OVERWRITE = TRUE")
-            except Exception as e:
-                if "does not exist or not authorized" in str(e):
-                    stage_name = f'@%"{table_name}"'
-                    target_table = f'"{table_name}"'
-                    cursor.execute(f"PUT file://{file_path.absolute()} {stage_name} OVERWRITE = TRUE")
-                else:
-                    raise
-
         ds = data_source or DataSource(source_type="snowflake_stage", tables={})
         bm = benchmark if benchmark is not None else NO_BENCHMARK
-        is_parquet = str(valid_files[0]).lower().endswith(".parquet")
-        if is_parquet:
-            file_format_clause = "FILE_FORMAT = (TYPE = 'PARQUET') MATCH_BY_COLUMN_NAME = 'CASE_INSENSITIVE'"
-        else:
-            file_format = self._ensure_preserve_file_format(cursor, table_name, valid_files[0], ds, bm)
+        groups = partition_files_by_header(valid_files, ds.table_metadata.get(table_name.lower()))
+        group_suffixes = [f"/g{group_index}/" if len(groups) > 1 else "" for group_index in range(len(groups))]
+
+        file_idx = 0
+        for group, suffix in zip(groups, group_suffixes, strict=True):
+            for file_path in group:
+                chunk_msg = f" (chunk {file_idx + 1}/{len(valid_files)})" if len(valid_files) > 1 else ""
+                self.log_very_verbose(f"Uploading file{chunk_msg} with PUT: {file_path.name}")
+                file_idx += 1
+                try:
+                    cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
+                except Exception as e:
+                    if "does not exist or not authorized" in str(e):
+                        stage_name = f'@%"{table_name}"'
+                        target_table = f'"{table_name}"'
+                        cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
+                    else:
+                        raise
+
+        file_format_clauses: list[str] = []
+        for group in groups:
+            if str(group[0]).lower().endswith(".parquet"):
+                file_format_clauses.append("FILE_FORMAT = (TYPE = 'PARQUET') MATCH_BY_COLUMN_NAME = 'CASE_INSENSITIVE'")
+                continue
+            file_format = self._ensure_preserve_file_format(cursor, table_name, group[0], ds, bm)
             if file_format is None:
-                file_format = self._get_file_format_for_table(table_name, valid_files[0], ds, bm)
-            file_format_clause = f"FILE_FORMAT = (FORMAT_NAME = '{file_format}')"
+                file_format = self._get_file_format_for_table(table_name, group[0], ds, bm)
+            file_format_clauses.append(f"FILE_FORMAT = (FORMAT_NAME = '{file_format}')")
 
         try:
             self.log_very_verbose(f"Truncating {target_table} before COPY INTO")
@@ -1334,32 +1343,33 @@ class SnowflakeAdapter(PlatformAdapter):
         except Exception as e:
             if "does not exist or not authorized" not in str(e):
                 raise
-        copy_command = f"""
+        for suffix, file_format_clause in zip(group_suffixes, file_format_clauses, strict=True):
+            copy_command = f"""
             COPY INTO {target_table}
-            FROM {stage_name}
+            FROM {stage_name}{suffix}
             {file_format_clause}
             ON_ERROR = 'CONTINUE'
             PURGE = TRUE
             FORCE = TRUE
         """
-        self.log_very_verbose(f"Executing COPY INTO for {target_table}")
-        try:
-            cursor.execute(copy_command)
-        except Exception as e:
-            if target_table != f'"{table_name}"' and "does not exist or not authorized" in str(e):
-                target_table = f'"{table_name}"'
-                copy_command = f"""
+            self.log_very_verbose(f"Executing COPY INTO for {target_table}")
+            try:
+                cursor.execute(copy_command)
+            except Exception as e:
+                if target_table != f'"{table_name}"' and "does not exist or not authorized" in str(e):
+                    target_table = f'"{table_name}"'
+                    copy_command = f"""
                     COPY INTO {target_table}
-                    FROM {stage_name}
+                    FROM {stage_name}{suffix}
                     {file_format_clause}
                     ON_ERROR = 'CONTINUE'
                     PURGE = TRUE
                     FORCE = TRUE
                 """
-                cursor.execute(copy_command)
-            else:
-                raise
-        self._parse_copy_results(cursor.fetchall())
+                    cursor.execute(copy_command)
+                else:
+                    raise
+            self._parse_copy_results(cursor.fetchall())
 
         try:
             cursor.execute(f"SELECT COUNT(*) FROM {target_table}")

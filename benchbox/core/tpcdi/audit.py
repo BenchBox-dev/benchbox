@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
-from benchbox.core.tpcdi.appendix import appendix_path, load_appendix_sql
+from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql
 from benchbox.core.tpcdi.etl.staging import SOURCE_DIALECT, execute_sql
 from benchbox.core.tpcdi.sources.recount import recount_answer_key
 from benchbox.utils.run_deadline import enter_run_phase
@@ -17,6 +17,7 @@ AUDIT_FILE_PATTERN = "*_audit.csv"
 OK_RESULT = "OK"
 FAILED_STATUS = "FAILED"
 FINAL_BATCH = 3
+APPROVED_AUDIT_MODIFICATIONS: tuple[str, ...] = ()
 
 _COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _UNION = re.compile(r"\bunion\b", re.IGNORECASE)
@@ -29,6 +30,22 @@ _SUMMED = re.compile(
     r"sum\(\s*Value\s*\)\s+from\s+Audit\s+where\s+DataSet\s*=\s*'(\w+)'\s+and\s+Attribute\s*=\s*'(\w+)'\s*\)",
     re.IGNORECASE,
 )
+_OUTER_OPEN = re.compile(r"^\s*select\s+\*\s+from\s*\(", re.IGNORECASE)
+_OUTER_CLOSE = re.compile(r"\)\s*q\s+order\s+by\s+Test\s*,\s*Batch\s*$", re.IGNORECASE)
+_LINE_COMMENT = re.compile(r"--[^\n]*")
+_FIRST_ROW = re.compile(
+    r"^\s*select\s+'([^']+)'\s*(\|\|\s*MessageSource\s*)?(?:as\s+\w+\s*)?,\s*(NULL|\d+|BatchID)\b", re.IGNORECASE
+)
+_BATCH_LIST = re.compile(r"BatchID\s+in\s*\(([\d,\s]+)\)", re.IGNORECASE)
+_MESSAGE_BATCHES = re.compile(r"from\s+DImessages\s+a\b", re.IGNORECASE)
+_MESSAGE_SOURCE = re.compile(r"'(\w+)'\s+as\s+MessageSource\s*,\s*'([^']+)'\s+as\s+MessageText", re.IGNORECASE)
+_SOURCED_FAMILIES = {
+    "Batch row count: ": (("validation", "Row count"),),
+    "Batch joined row count: ": (("validation", "Row count joined"),),
+    "Data visibility row counts: ": (("visibility_1", "Row count"), ("visibility_2", "Row count")),
+    "Data visibility joined row counts: ": (("visibility_1", "Row count joined"),),
+}
+MESSAGE_BATCHES = tuple(range(FINAL_BATCH + 1))
 
 AUDIT_FILES = """
 read_csv(
@@ -139,6 +156,54 @@ def audit_test_specs(text: str | None = None) -> dict[str, AuditTestSpec]:
             summed=tuple(_SUMMED.findall(block)) if whole_run else (),
         )
     return specs
+
+
+def _without_comments(text: str) -> str:
+    return _LINE_COMMENT.sub("", _COMMENT.sub("", text))
+
+
+def _sourced_names(prefix: str, texts: Mapping[str, str]) -> list[str]:
+    families = _SOURCED_FAMILIES.get(prefix)
+    if families is None:
+        raise ValueError(f"unrecognised message-source audit test: {prefix!r}")
+    names = {
+        f"{prefix}{source}"
+        for file, wanted in families
+        for source, message in _MESSAGE_SOURCE.findall(_without_comments(texts[file]))
+        if message == wanted
+    }
+    if not names:
+        raise ValueError(f"no message sources found for audit test family {prefix!r}")
+    return sorted(names)
+
+
+def audit_inventory(sql: Mapping[str, str] | None = None) -> dict[str, list[int | None]]:
+    texts = (
+        sql if sql is not None else {name: appendix_path(name).read_text(encoding="utf-8") for name in APPENDIX_FILES}
+    )
+    audit = _OUTER_CLOSE.sub("", _OUTER_OPEN.sub("", _without_comments(texts["audit"]), count=1).strip())
+    rows: dict[str, set[int | None]] = {}
+    for block in _UNION.split(audit):
+        first = _FIRST_ROW.match(block)
+        if first is None:
+            raise ValueError(f"unrecognised audit test: {block.strip()[:80]!r}")
+        name, sourced, batch = first.groups()
+        if batch.upper() == "NULL":
+            batches: list[int | None] = [None]
+        elif batch.isdigit():
+            batches = [int(batch)]
+        elif listed := _BATCH_LIST.findall(block):
+            batches = [int(number) for number in listed[-1].replace(" ", "").split(",")]
+        elif _MESSAGE_BATCHES.search(block):
+            batches = list(MESSAGE_BATCHES)
+        else:
+            raise ValueError(f"unrecognised batches for audit test {name!r}")
+        for test in _sourced_names(name, texts) if sourced else [name]:
+            rows.setdefault(test, set()).update(batches)
+    return {
+        test: sorted(batches, key=lambda number: (number is not None, number or 0))
+        for test, batches in sorted(rows.items())
+    }
 
 
 def is_evaluable(spec: AuditTestSpec | None, batch: int | None, latest_batch: int, later: set[tuple[str, str]]) -> bool:

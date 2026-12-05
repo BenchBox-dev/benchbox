@@ -143,6 +143,7 @@ def test_stream_count_mismatch_excludes_geomean_throughput_from_ranking(tmp_path
         canonical_phase(invalid_detail.test_type),
         invalid_entry.stream_count,
         None,
+        None,
     )
     _, summary = _build_benchmark_summaries(
         {key: pairs},
@@ -416,7 +417,7 @@ def _split_accumulator(tmp_path: Path) -> tuple[dict, dict[str, str]]:
     accum: dict = {}
     full_to_short: dict[str, str] = {}
     for entry, detail in _pairs(tmp_path, bundles):
-        key = ("tpch", entry.scale_factor, canonical_phase(detail.test_type), detail.stream_count, None)
+        key = ("tpch", entry.scale_factor, canonical_phase(detail.test_type), detail.stream_count, None, None)
         accum.setdefault(key, []).append((entry, detail))
         full_to_short[entry.result_id] = entry.result_id[-8:]
     return accum, full_to_short
@@ -427,9 +428,9 @@ def test_throughput_rankings_are_split_by_stream_count(tmp_path: Path) -> None:
 
     summaries = dict(_build_benchmark_summaries(accum, full_to_short))
 
-    assert sorted(summaries) == [("tpch", 1.0, "throughput", 2, None), ("tpch", 1.0, "throughput", 3, None)]
-    three = summaries[("tpch", 1.0, "throughput", 3, None)]
-    two = summaries[("tpch", 1.0, "throughput", 2, None)]
+    assert sorted(summaries) == [("tpch", 1.0, "throughput", 2, None, None), ("tpch", 1.0, "throughput", 3, None, None)]
+    three = summaries[("tpch", 1.0, "throughput", 3, None, None)]
+    two = summaries[("tpch", 1.0, "throughput", 2, None, None)]
     assert three.stream_count == 3
     assert two.stream_count == 2
     assert three.ranking.primary_metric == "throughput_at_size"
@@ -460,7 +461,7 @@ def test_power_cohort_label_and_key_are_unchanged(tmp_path: Path) -> None:
     other = scored_minimal_bundle(500.0)
     other["platform"] = {"name": "sqlite", "version": "3.0"}
     pairs = _pairs(tmp_path, {"duckdb": payload, "sqlite": other})
-    accum = {("tpch", 0.1, "power", None, None): pairs}
+    accum = {("tpch", 0.1, "power", None, None, None): pairs}
     full_to_short = {entry.result_id: entry.result_id[-8:] for entry, _ in pairs}
 
     meta = _build_meta_leaderboard(_build_benchmark_summaries(accum, full_to_short), "2026-10-04T00:00:00Z")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -7,17 +8,25 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
+from benchbox.core.results.loader import ResultLoadError, load_result_file
+from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
+from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, platform_power
-from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_test_specs, is_evaluable
+from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
-from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test
+from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
+from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
+from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
+from tests.fixtures.tpcdi_result import digen_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -50,6 +59,9 @@ class DuckDBTarget:
     def get_target_dialect(self) -> str:
         return "duckdb"
 
+    def get_table_row_count(self, connection, table):
+        return 1
+
     def new_stream_connection(self, connection, *, benchmark_type=None):
         return connection.cursor()
 
@@ -77,6 +89,27 @@ def outcome_with(results: tuple[AuditResult, ...]) -> AuditOutcome:
 
 def record(name: str, batch: int, second: int) -> PhaseRecord:
     return PhaseRecord(name, batch, datetime(2026, 11, 25, 12, 0, second), float(second))
+
+
+@pytest.fixture
+def measured_benchmark(tmp_path, monkeypatch):
+    manifest = digen_manifest()
+    monkeypatch.setattr(phases, "verify_staging", lambda _path: manifest)
+    monkeypatch.setattr(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        benchmark_module, "run_initialization", lambda *_args, **_kwargs: record(phases.INITIALIZATION_PHASE, 0, 1)
+    )
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+    benchmark.run_skipped_data_load(DuckDBTarget(), None)
+    return benchmark
+
+
+def measured_records():
+    return (
+        record(phases.HISTORICAL_PHASE, 1, 9),
+        record("iu1", 2, 20),
+        record("iu2", 3, 30),
+    )
 
 
 def validity_with(*reasons: str) -> Validity:
@@ -123,6 +156,48 @@ def test_whole_run_sums_name_the_audit_attributes_they_add_up():
     assert specs["DimTrade row count"].summed == ()
 
 
+INVENTORY_SQL = {
+    "audit": """/* header */
+select * from (
+-- note
+select 'Whole run' as Test, NULL as Batch, 'OK', 'd' FROM DUMMY TABLE
+union
+select 'Fixed batch', 1, 'OK', 'd'
+union
+select 'Listed batches', BatchID, 'OK', 'd' from Audit a where BatchID in (1, 2, 3)
+union
+select 'Messages', BatchID, 'OK', 'd' from DImessages a
+union
+select 'Batch row count: ' || MessageSource, BatchID, 'OK', 'd' from Audit a where BatchID in (1, 2, 3)
+union
+select 'Data visibility row counts: ' || MessageSource, NULL, 'OK', 'd' from DImessages
+) q
+order by Test, Batch""",
+    "validation": "select 'DimA' as MessageSource, 'Row count' as MessageText "
+    "union select 'FactB' as MessageSource, 'Row count joined' as MessageText",
+    "visibility_1": "select 'DimA' as MessageSource, 'Row count' as MessageText",
+    "visibility_2": "select 'FactC' as MessageSource, 'Row count' as MessageText",
+}
+
+
+def test_the_audit_inventory_expands_batches_and_message_sources():
+    assert audit_inventory(INVENTORY_SQL) == {
+        "Batch row count: DimA": [1, 2, 3],
+        "Data visibility row counts: DimA": [None],
+        "Data visibility row counts: FactC": [None],
+        "Fixed batch": [1],
+        "Listed batches": [1, 2, 3],
+        "Messages": [0, 1, 2, 3],
+        "Whole run": [None],
+    }
+
+
+def test_an_audit_shape_the_inventory_cannot_read_is_refused():
+    sql = {**INVENTORY_SQL, "audit": "select * from (select 'Unknown', BatchID from Audit) q order by Test, Batch"}
+    with pytest.raises(ValueError, match="unrecognised batches for audit test 'Unknown'"):
+        audit_inventory(sql)
+
+
 @pytest.mark.parametrize(
     ("batch", "later", "expected"),
     [(1, set(), True), (2, set(), False), (None, set(), False)],
@@ -148,6 +223,26 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
 
 
 @pytest.mark.parametrize(
+    "results",
+    [
+        (),
+        (
+            AuditResult("DimTrade row count", 1, "OK", "", True),
+            AuditResult("DimTrade batches", None, "Not 3 batches", "", False),
+        ),
+    ],
+    ids=["no-tests", "one-not-evaluated"],
+)
+def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
+    records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
+    block, metrics = build_tpcdi_evidence(
+        digen_manifest(), records, outcome_with(results), validity_with(), staging_unchanged=True
+    )
+    assert block["audit"]["status"] != "OK"
+    assert metrics is None
+
+
+@pytest.mark.parametrize(
     ("latest", "expected"),
     [(1, False), (2, False), (3, True)],
 )
@@ -158,7 +253,7 @@ def test_the_tests_counting_batches_are_evaluable_only_after_the_last_batch(late
 
 def test_a_late_visibility_gap_makes_a_clean_audit_failed():
     passing = AuditResult("DimTrade row count", 1, "OK", "", True)
-    assert combined_status(outcome_with((passing,)), validity_with()) == "NOT_VALIDATED"
+    assert combined_status(outcome_with((passing,)), validity_with()) == "PASSED"
     assert combined_status(outcome_with((passing,)), validity_with("a gap was late")) == "FAILED"
 
 
@@ -266,45 +361,47 @@ def test_a_run_without_the_extension_option_is_refused_before_initialization(tmp
     assert connection.execute("SELECT count(*) FROM information_schema.tables").fetchone() == (0,)
 
 
-def test_the_result_carries_the_audit_block_and_its_status(tmp_path):
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+def test_the_result_carries_the_audit_block_and_its_status(measured_benchmark):
+    benchmark = measured_benchmark
     failing = AuditResult("DimTrade Type", None, "Bad value", "", True)
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
-        (record(phases.HISTORICAL_PHASE, 1, 9),),
+        measured_records(),
         outcome_with((failing,)),
         validity_with(),
+        staging_unchanged=True,
     )
 
     result = benchmark.create_enhanced_benchmark_result(
         "DuckDB", [], validation_status="PASSED", validation_details={"row_counts": "ok"}
     )
 
-    block = result.validation_details["tpcdi_audit"]
+    block = result.tpcdi
     assert result.validation_status == "FAILED"
     assert result.validation_details["row_counts"] == "ok"
-    assert [entry["batch_id"] for entry in block["phases"]] == [0, 1]
-    assert block["tests"][0]["test"] == "DimTrade Type"
+    assert block["audit"]["failed"] == ["DimTrade Type"]
+    assert list(block["timing"]["completion_records"]) == ["ct0", "ct1", "ct2", "ct3"]
     assert publish_admission(result, "unofficial-research").allowed is False
 
 
-def test_a_failed_run_stays_failed_and_the_audit_outcome_is_used_once(tmp_path):
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+def test_a_failed_run_stays_failed_and_the_audit_outcome_is_used_once(measured_benchmark):
+    benchmark = measured_benchmark
     passing = AuditResult("DimTrade row count", 1, "OK", "", True)
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
-        (record(phases.HISTORICAL_PHASE, 1, 9),),
+        measured_records(),
         outcome_with((passing,)),
         validity_with(),
+        staging_unchanged=True,
     )
 
     failed = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="FAILED")
     later = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="FAILED")
 
     assert failed.validation_status == "FAILED"
-    assert "tpcdi_audit" in failed.validation_details
+    assert failed.tpcdi is not None
     assert later.validation_status == "FAILED"
-    assert "tpcdi_audit" not in (later.validation_details or {})
+    assert later.tpcdi is None
 
 
 @pytest.mark.parametrize(
@@ -319,14 +416,15 @@ def test_a_failed_run_stays_failed_and_the_audit_outcome_is_used_once(tmp_path):
         ("UNCERTAIN", True, "FAILED"),
     ],
 )
-def test_the_audit_never_softens_a_non_clean_status(tmp_path, incoming, audit_failing, expected):
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+def test_the_audit_never_softens_a_non_clean_status(measured_benchmark, incoming, audit_failing, expected):
+    benchmark = measured_benchmark
     result = AuditResult("DimTrade Type", None, "Bad value" if audit_failing else "OK", "", True)
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
-        (record(phases.HISTORICAL_PHASE, 1, 9),),
+        measured_records(),
         outcome_with((result,)),
         validity_with(),
+        staging_unchanged=True,
     )
 
     assert benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status=incoming).validation_status == (
@@ -334,14 +432,14 @@ def test_the_audit_never_softens_a_non_clean_status(tmp_path, incoming, audit_fa
     )
 
 
-def test_the_power_test_completes_with_the_audit_and_the_measured_interval(tmp_path, monkeypatch):
+def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measured_benchmark, monkeypatch):
     audited: list[int] = []
     monkeypatch.setattr(
         benchmark_module,
         "run_audit",
         lambda _connection, _staging, *, latest_batch, platform: audited.append(latest_batch) or outcome_with(()),
     )
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+    benchmark = measured_benchmark
     initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
     historical, first, second = (record("historical_load", 1, 9), record("iu1", 2, 20), record("iu2", 3, 30))
     runner = StubRunner()
@@ -355,18 +453,108 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(tmp_p
     assert timing == (initialization.completed_at.isoformat(), second.completed_at.isoformat(), 29000)
     assert benchmark.complete_power_test(DuckDBTarget(), None) is None
     result = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="PASSED")
-    block = result.validation_details["tpcdi_audit"]
-    assert block["status"] == "NOT_VALIDATED"
+    block = result.tpcdi
+    assert result.validation_status == "NOT_VALIDATED"
     assert block["validity"]["valid"] is True
-    assert [entry["batch_id"] for entry in block["phases"]] == [0, 1, 2, 3]
+    assert block["timing"]["monotonic_seconds"] == {"eh": 8.0, "ei1": 11.0, "ei2": 10.0}
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
 
 
-def test_the_audit_visibility_query_failing_makes_the_run_failed(tmp_path, monkeypatch):
+def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark, tmp_path):
+    import jsonschema
+
+    benchmark = measured_benchmark
+    initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
+    measured = measured_records()
+    outcome = outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
+    benchmark.record_power_phases(initialization, measured, outcome, validity_with(), staging_unchanged=True)
+    row_ids = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
+    rows = [
+        timed_row(name, previous, current, index, {})
+        for index, (name, previous, current) in enumerate(zip(row_ids, (initialization, *measured), measured), start=1)
+    ]
+    payload = build_result_payload(
+        benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
+    )
+    assert payload["result_schema_version"] == "2.10"
+    assert [row["id"] for row in payload["queries"]] == list(row_ids)
+    block = payload["benchmark"]["tpcdi"]
+    assert set(block) == {
+        "label",
+        "source",
+        "row_counts",
+        "timing",
+        "answer_key",
+        "etl",
+        "audit",
+        "visibility",
+        "validity",
+    }
+    assert block["label"] == (
+        "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
+    )
+    assert block["source"]["provider"] == "digen"
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES[3]["report_sha256"]
+    assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
+    assert not find_public_path_leaks(block)
+    assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert block["audit"]["tests"] == [
+        {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
+    ]
+    assert block["audit"]["dvalues_not_stored"] == []
+    assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
+    schema = build_result_bundle_schema()
+    jsonschema.validate(payload, schema)
+
+    path = tmp_path / "result.json"
+    payload["summary"]["validation"] = "passed"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result, _ = load_result_file(path)
+    assert result.tpcdi == block
+    assert result.tpcdi_metrics == payload["summary"]["tpc_metrics"]
+    assert result.validation_status == "NOT_VALIDATED"
+    assert legacy_tpcdi_note(result) is None
+
+    payload["version"] = payload["result_schema_version"] = "2.9"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    message = "benchmark.tpcdi requires schema version 2.10 or later"
+    with pytest.raises(SchemaV2ValidationError, match=message):
+        SchemaV2Validator().validate(payload)
+    with pytest.raises(ResultLoadError, match=message):
+        load_result_file(path)
+    assert any(message in error for error in validate_bundles([path])[0].errors)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(payload, schema)
+
+
+def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monkeypatch):
+    def finish_audit(*_args, **_kwargs):
+        from benchbox.core.tpcdi.sources.digen import StagingTamperedError
+
+        def changed(_path):
+            raise StagingTamperedError("DIGen input changed")
+
+        monkeypatch.setattr(phases, "verify_staging", changed)
+        return outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
+
+    monkeypatch.setattr(benchmark_module, "run_audit", finish_audit)
+    benchmark = measured_benchmark
+    benchmark.record_measured_phases(record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner())
+
+    benchmark.complete_power_test(DuckDBTarget(), None)
+    result = benchmark.create_enhanced_benchmark_result("DuckDB", [])
+
+    assert result.validation_status == "FAILED"
+    assert result.tpcdi["source"]["staging_unchanged"] is False
+    assert result.tpcdi["validity"]["reasons"] == ["DIGen staging changed after loading"]
+    assert result.tpcdi_metrics is None
+
+
+def test_the_audit_visibility_query_failing_makes_the_run_failed(measured_benchmark, monkeypatch):
     monkeypatch.setattr(
         benchmark_module, "run_audit", lambda _connection, _staging, *, latest_batch, platform: outcome_with(())
     )
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+    benchmark = measured_benchmark
     runner = StubRunner(audit_error="boom")
     benchmark.record_measured_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
@@ -378,7 +566,7 @@ def test_the_audit_visibility_query_failing_makes_the_run_failed(tmp_path, monke
     result = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="PASSED")
 
     assert result.validation_status == "FAILED"
-    block = result.validation_details["tpcdi_audit"]["validity"]
+    block = result.tpcdi["validity"]
     assert block["valid"] is False
     assert any("Visibility_1" in reason for reason in block["reasons"])
     assert publish_admission(result, "unofficial-research").allowed is False

@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import pytest
+from click.testing import CliRunner
+
+from benchbox.cli.app import cli
+from benchbox.core.benchmark_registry import get_all_benchmarks
+from benchbox.core.dryrun import DryRunExecutor
+from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsupported_run
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+from tests.unit.mcp.public_api import get_tool_functions
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+PLATFORM_REFUSAL = (
+    "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
+    "(historical load, two incremental updates, automated audit). Earlier BenchBox TPC-DI results were withdrawn."
+)
+PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
+ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
+REGISTRY_DESCRIPTION = "TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on DIGen data."
+TPCDI_RUN = ["run", "--benchmark", "tpcdi", "--platform", "duckdb", "--scale", "3"]
+
+
+def _config() -> BenchmarkConfig:
+    return BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
+
+
+class TestGate:
+    @pytest.mark.parametrize("platform", ["duckdb", "DuckDB", " duckdb "])
+    def test_duckdb_is_accepted(self, platform: str) -> None:
+        assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
+
+    @pytest.mark.parametrize("platform", ["datafusion", "ducklake", "sqlite", "snowflake", "polars-df"])
+    def test_every_other_platform_is_refused(self, platform: str) -> None:
+        assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
+
+    @pytest.mark.parametrize("phases", ["throughput", "warmup", "maintenance", "statistics", "load,throughput"])
+    def test_other_phases_are_refused(self, phases: str) -> None:
+        assert tpcdi_refusal(platform="duckdb", phases=phases) == PHASES_REFUSAL
+
+    @pytest.mark.parametrize("phases", ["generate", "load", "power", "generate,load,power", ["load", "power"], None])
+    def test_the_three_phases_are_accepted(self, phases) -> None:
+        assert tpcdi_refusal(platform="duckdb", phases=phases) is None
+
+    @pytest.mark.parametrize(("iterations", "refused"), [(None, False), (1, False), (2, True), (10, True)])
+    def test_iterations_above_one_are_refused(self, iterations: int | None, refused: bool) -> None:
+        expected = ITERATIONS_REFUSAL if refused else None
+        assert tpcdi_refusal(platform="duckdb", iterations=iterations) == expected
+
+    def test_official_is_refused(self) -> None:
+        assert tpcdi_refusal(platform="duckdb", official=True) is not None
+
+    @pytest.mark.parametrize("name", ["tpcdi", "TPCDI", "TPC-DI", "tpc_di", " tpcdi "])
+    def test_every_spelling_of_the_name_is_gated(self, name: str) -> None:
+        with pytest.raises(RunRefusedError, match="supports only the generate, load and power phases"):
+            refuse_unsupported_run(name, platform="duckdb", phases="throughput")
+
+    @pytest.mark.parametrize("name", ["tpch", "tpcds", None, ""])
+    def test_other_benchmarks_are_never_gated(self, name) -> None:
+        arguments = {"platform": "datafusion", "phases": "throughput", "iterations": 5, "official": True}
+        with pytest.raises(RunRefusedError):
+            refuse_unsupported_run("tpcdi", **arguments)
+        assert refuse_unsupported_run(name, **arguments) is None
+
+
+class TestCli:
+    @pytest.mark.parametrize(
+        ("args", "message"),
+        [
+            (["--iterations", "2", "--phases", "generate,load,power"], ITERATIONS_REFUSAL),
+            (["--phases", "throughput"], PHASES_REFUSAL),
+            (["--phases", "warmup"], PHASES_REFUSAL),
+            (["--phases", "maintenance"], PHASES_REFUSAL),
+            (["--phases", "statistics"], PHASES_REFUSAL),
+            (["--phases", "load,power,throughput"], PHASES_REFUSAL),
+        ],
+        ids=["iterations", "throughput", "warmup", "maintenance", "statistics", "mixed"],
+    )
+    def test_run_exits_2_with_the_exact_message(self, args: list[str], message: str) -> None:
+        result = CliRunner().invoke(cli, [*TPCDI_RUN, *args])
+
+        assert result.exit_code == 2
+        assert message in " ".join(result.output.split())
+
+    @pytest.mark.parametrize("platform", ["datafusion", "ducklake"])
+    def test_other_platforms_exit_2_with_the_platform_reason(self, platform: str) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3", "--phases", "generate"]
+        )
+
+        assert result.exit_code == 2
+        assert PLATFORM_REFUSAL in " ".join(result.output.split())
+
+    def test_official_exits_2(self) -> None:
+        result = CliRunner().invoke(cli, [*TPCDI_RUN[:-2], "--scale", "10", "--official"])
+
+        assert result.exit_code == 2
+
+    def test_dry_run_on_another_platform_exits_2(self, tmp_path) -> None:
+        result = CliRunner().invoke(
+            cli,
+            ["run", "--benchmark", "tpcdi", "--platform", "datafusion", "--dry-run", str(tmp_path / "preview")],
+        )
+
+        assert result.exit_code == 2
+        assert PLATFORM_REFUSAL in " ".join(result.output.split())
+
+    def test_other_benchmarks_are_not_refused(self, tmp_path) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpch", "--platform", "duckdb", "--dry-run", str(tmp_path / "preview")]
+        )
+
+        assert PLATFORM_REFUSAL not in result.output
+        assert PHASES_REFUSAL not in result.output
+
+
+class TestPythonEntryPoints:
+    def test_execute_run_refuses_a_wrong_platform_before_touching_the_benchmark(self) -> None:
+        with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
+            execute_run(
+                config=_config(),
+                benchmark_instance=object(),
+                database_config=SimpleNamespace(type="datafusion"),
+                system_profile=None,
+                platform_config=None,
+                output_root=None,
+                phases_to_run=["generate"],
+                adapter_factory=lambda **_: None,
+                verbosity=None,
+            )
+
+    def test_execute_run_refuses_other_phases(self) -> None:
+        with pytest.raises(RunRefusedError, match="supports only the generate, load and power phases"):
+            execute_run(
+                config=_config(),
+                benchmark_instance=object(),
+                database_config=SimpleNamespace(type="duckdb"),
+                system_profile=None,
+                platform_config=None,
+                output_root=None,
+                phases_to_run=["load", "throughput"],
+                adapter_factory=lambda **_: None,
+                verbosity=None,
+            )
+
+    def test_lifecycle_refuses_another_platform(self) -> None:
+        from benchbox.core.runner.runner import run_benchmark_lifecycle
+
+        with pytest.raises(RunRefusedError):
+            run_benchmark_lifecycle(_config(), SimpleNamespace(type="datafusion"), None)
+
+    def test_dry_run_executor_refuses_another_platform(self, tmp_path) -> None:
+        with pytest.raises(RunRefusedError):
+            DryRunExecutor(output_dir=tmp_path).execute_dry_run(_config(), None, SimpleNamespace(type="datafusion"))
+
+    def test_core_backstop_refuses_a_non_duckdb_adapter_before_touching_the_connection(self, tmp_path) -> None:
+        benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "data")
+        adapter = SimpleNamespace(platform_name="DuckLake")
+
+        with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
+            benchmark.run_skipped_data_load(adapter, object())
+
+    def test_generate_data_runs_digen_and_returns_the_staging_directory(self, tmp_path, monkeypatch) -> None:
+        benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "data")
+        staging = tmp_path / "staging"
+        monkeypatch.setattr(
+            benchmark, "generate_digen_source_data", lambda timeout_seconds=None: SimpleNamespace(output_dir=staging)
+        )
+
+        assert benchmark.generate_data() == [staging]
+
+
+@pytest.fixture(scope="module")
+def tools():
+    from benchbox.mcp import create_server
+
+    return get_tool_functions(create_server())
+
+
+class TestMcpSurface:
+    @pytest.mark.parametrize(
+        ("kwargs", "message"),
+        [
+            ({"phases": "throughput"}, PHASES_REFUSAL),
+            ({"phases": "warmup"}, PHASES_REFUSAL),
+            ({"iterations": 2}, ITERATIONS_REFUSAL),
+            ({"platform": "datafusion"}, PLATFORM_REFUSAL),
+            ({"platform": "datafusion", "dry_run": True}, PLATFORM_REFUSAL),
+            ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
+        ],
+    )
+    def test_run_tool_refuses(self, tools, kwargs: dict, message: str) -> None:
+        call = {"platform": "duckdb", "benchmark": "tpcdi", "scale_factor": 3, **kwargs}
+
+        response = tools["run_benchmark"](**call)
+
+        assert response["status"] == "failed"
+        assert message in json.dumps(response)
+
+    def test_discovery_reports_the_experimental_status_without_an_unavailable_note(self) -> None:
+        from benchbox.mcp.tools.discovery import _get_benchmark_info_impl, build_benchmark_payload
+
+        payload = build_benchmark_payload("tpcdi")
+        info = _get_benchmark_info_impl("tpcdi")
+
+        assert payload["support_status"] == "experimental"
+        assert "unavailable" not in payload
+        assert "unavailable" not in info
+
+
+class TestRegistry:
+    def test_status_description_and_scales(self) -> None:
+        entry = get_all_benchmarks()["tpcdi"]
+
+        assert entry["support_status"] == "experimental"
+        assert entry["description"] == REGISTRY_DESCRIPTION
+        assert entry["default_scale"] == 5.0
+        assert entry["scale_options"] == [3.0, 5.0, 10.0, 100.0]
+
+
+class TestUatEnumeration:
+    def test_group_selected_tpcdi_is_recorded_as_pruned_with_the_java_reason(self) -> None:
+        from tests.uat.config import validate_config
+        from tests.uat.phases import enumerate as enum_phase
+
+        config = validate_config(
+            {
+                "name": "group-accounting",
+                "platforms": {"include": ["duckdb", "datafusion"]},
+                "benchmarks": {"groups": ["tpc"]},
+                "scales": {"rungs": [0.01]},
+            }
+        )
+
+        result = enum_phase.enumerate_cells_with_pruning(config)
+
+        assert "tpcdi" not in {cell.benchmark for cell in result.cells}
+        reasons = {row.platform: row.reason for row in result.compatibility_pruned if row.benchmark == "tpcdi"}
+        assert reasons == {
+            "duckdb": "needs Java 8 and DIGen; run it through make heavy-run",
+            "datafusion": PLATFORM_REFUSAL,
+        }

@@ -703,7 +703,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
                             FILE_TYPE = 'CSV',
                             FIELDTERMINATOR = '{field_terminator}',
                             ROWTERMINATOR = '0x0A',
-                            FIRSTROW = 1,
+                            FIRSTROW = {2 if dialect.has_header else 1},
                             ENCODING = 'UTF8'
                         )
                     """
@@ -753,6 +753,8 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
                 with open(data_file, encoding="utf-8") as f:
                     reader = csv.reader(f, delimiter=delimiter)
+                    if dialect.has_header:
+                        next(reader, None)
                     batch = []
 
                     for row in reader:

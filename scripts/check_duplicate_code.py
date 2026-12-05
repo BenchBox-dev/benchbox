@@ -18,6 +18,12 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.delta_base import NoMergeBaseError, resolve_delta_base
+
 
 @dataclass(frozen=True)
 class FunctionInfo:
@@ -323,27 +329,10 @@ def _repo_root(cwd: Path | None = None) -> Path:
 
 
 def resolve_delta_base_sha(repo: Path, ref: str) -> str:
-    verify = subprocess.run(
-        ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if verify.returncode != 0:
-        raise RuntimeError(f"cannot resolve base ref {ref!r}: {verify.stderr.strip()}")
-    tip = verify.stdout.strip()
-
-    merge_base = subprocess.run(
-        ["git", "merge-base", "HEAD", tip],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if merge_base.returncode == 0 and merge_base.stdout.strip():
-        return merge_base.stdout.strip()
-    return tip
+    try:
+        return resolve_delta_base(repo, ref)[1]
+    except NoMergeBaseError as exc:
+        return exc.base_sha
 
 
 def materialize_source_at_ref(repo: Path, ref_sha: str, source_root_name: str, dest: Path) -> Path:

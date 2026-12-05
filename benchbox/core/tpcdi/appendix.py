@@ -50,8 +50,7 @@ def appendix_path(name: str) -> Path:
     path = APPENDIX_DIR / APPENDIX_FILES[name]
     if not path.is_file():
         raise FileNotFoundError(
-            f"TPC-DI appendix SQL {APPENDIX_FILES[name]} is not available: it is excluded from BenchBox "
-            f"wheels and source distributions and is only present in a source checkout (expected at {path})"
+            f"TPC-DI appendix SQL {APPENDIX_FILES[name]} is missing from this installation (expected at {path})"
         )
     return path
 

@@ -17,6 +17,8 @@ COMPANION_SUFFIXES = (".manifest.json", ".plans.json", ".tuning.json", ".applied
 LEGACY_MANIFEST_NAME = "submission-manifest.json"
 
 MINIMUM_PLATFORMS_PER_COHORT = 3
+TPCDI_BENCHMARK_ID = "tpcdi"
+TPCDI_PRIMARY_METRIC = "tpc_di_rps"
 DOCUMENTED_SHALLOW_COHORTS = {
     ("clickbench", "0.1"): frozenset({"bigquery", "snowflake"}),
     ("datavault", "0.01"): frozenset({"clickhouse-local^container"}),
@@ -566,8 +568,15 @@ def _combined_evidence_defects(payload: dict) -> list[str]:
     return _load_bundle_validation().combined_evidence_defects(payload)
 
 
+def _tpcdi_rps(payload: dict) -> float | None:
+    value = _mapping(_mapping(payload.get("summary")).get("tpc_metrics")).get(TPCDI_PRIMARY_METRIC)
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
 def _primary_metric_value(payload: dict, display: list[tuple[str, float | None, int]]) -> float | None:
     benchmark_id = CORPUS_SCORE.tpc_benchmark_id(payload)
+    if _mapping(payload.get("benchmark")).get("id") == TPCDI_BENCHMARK_ID:
+        return _tpcdi_rps(payload)
     phase = bundle_phase(payload)
     if phase == COMBINED_PHASE and benchmark_id in COMBINED_QPH_METRICS:
         return _combined_score(payload)
@@ -714,6 +723,8 @@ def _cohort_key(payload: dict) -> CohortKey:
     try:
         benchmark_id = payload["benchmark"]["id"]
         scale_factor = str(payload["benchmark"].get("scale_factor", ""))
+        if benchmark_id == TPCDI_BENCHMARK_ID:
+            scale_factor = str(float(scale_factor))
     except Exception as exc:
         raise CorpusReadError(f"ERROR missing cohort fields: {exc}") from exc
     return (benchmark_id, f"{scale_factor}{cohort_phase_suffix(payload)}")
@@ -901,7 +912,9 @@ def documented_shallow_cohorts(
     bundles: list[pathlib.Path], cohorts: dict[CohortKey, set[str]]
 ) -> dict[CohortKey, set[str]]:
     shallow = shallow_cohorts(cohorts)
-    documented: dict[CohortKey, set[str]] = {}
+    documented: dict[CohortKey, set[str]] = {
+        key: platforms for key, platforms in shallow.items() if key[0] == TPCDI_BENCHMARK_ID
+    }
     for bundle in bundles:
         if not sidecar_known_defects(bundle):
             continue
@@ -969,7 +982,7 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         )
         return 1
     if low:
-        print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor with known-defective exclusions:")
+        print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor (known-defective exclusions or TPC-DI):")
         for key, platforms in sorted(low.items()):
             print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
 

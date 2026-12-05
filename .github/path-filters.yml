@@ -41,6 +41,7 @@ code-ci:
   - "_project/config/**"
   - "_project/compat/**"
   - "quality/docs-ownership.json"
+  - "quality/corpus-rule-allowlist.json"
   - "make/documentation.mk"
   - "docs/**.py"
   - "docs/**.css"
