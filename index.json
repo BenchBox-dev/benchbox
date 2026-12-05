@@ -28730,12 +28730,17 @@
       "title": "Require public-site visual acceptance before merging into develop"
     },
     "ci-delta-guards-charge-develop-drift-to-pr-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T10:21:06Z",
+        "generation": "3cd75b4aa1fc472495b837c654be7e31",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [
         "complexity-report-advisory-length-and-arity-20261202"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Delta guards compare the CI merge ref against a stale event base and charge develop drift to the PR"
     },
     "ci-dependency-bump-runs-cross-surface-draws-20261204": {
