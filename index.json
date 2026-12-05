@@ -45044,6 +45044,13 @@
       "status": "done",
       "title": "Audit function-local imports in the files mirrored to published-results"
     },
+    "mocker-compose-up-wait-ignores-healthcheck-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Local mocker compose bring-up reports OK before the stack is healthy"
+    },
     "mocker-doris-singlestore-stacks-start-20261107": {
       "claim": null,
       "needs": [],

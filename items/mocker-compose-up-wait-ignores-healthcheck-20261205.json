@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Compose bring-up under mocker waits for service healthchecks before reporting OK.",
+    "Unit tests cover the wait and the timeout; a live Presto bring-up answers its first query."
+  ],
+  "description": "## Problem\nmocker 0.7.2 `compose up -d --wait` returns before compose healthchecks pass. scripts/uat-bring-up/uat_bring_up.py then reports `UAT bring-up OK` from a TCP probe alone: on 2026-12-05 Trino reported OK seconds before its coordinator exited, and Presto reported OK while its first query failed with SERVER_STARTING_UP. Every cell that follows such a bring-up fails for a reason unrelated to the benchmark. tests/uat/mocker_launch.py already polls healthchecks for its own launch path (doris, lakesail, singlestore); the compose path used by Trino, Presto and ClickHouse does not.\n\n## Change\nWhen the resolved CLI is mocker, make compose bring-up (uat_bring_up and the UAT orchestrator) poll each service healthcheck (for example `mocker compose exec <service> <healthcheck>`) until it passes or the existing start timeout ends, reusing the mocker_launch polling.\n\n## Decision gate\nNone; do not change start timeouts or engine limits.\n\n## Verification rubric\nPass: unit tests show compose bring-up under mocker waits for a failing-then-passing healthcheck and fails after the timeout; a live local Presto bring-up answers its first query. Fail: a longer timeout instead of a health wait.\n\n## Guardrails\nLinked worktree; heavy work via make heavy-run; no test skips; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
+  "links": [
+    "scripts/uat-bring-up/uat_bring_up.py",
+    "tests/uat/phases/execute.py",
+    "tests/uat/mocker_launch.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-05T16:19:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ea5beaacb3aa45d32e7c34574a87fc3f",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    }
+  ]
+}
