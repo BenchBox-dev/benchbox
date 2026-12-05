@@ -31287,7 +31287,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Stop the CI comment-policy check failing on a head until the oracle SHIPs it"
+      "title": "Make the CI comment-policy result independent of review verdict timing"
     },
     "comment-policy-ci-job-timeout-20261017": {
       "claim": null,

@@ -1,8 +1,13 @@
 {
   "acceptance": [
-    "The comment-policy result for a head does not change with oracle verdict timing; a test or recorded run shows it passing before SHIP."
+    "Decision gate: the owner confirms whether review coverage should affect the comment-policy result at all, or whether the review-dependent allowance should be moved or removed.",
+    "Verify: the comment-policy result for a fixed head is identical before and after review-gate/review-verdict report success (a test or a recorded pair of runs on the same head).",
+    "Verify: the failure message when a head lacks the review allowance names the review dependency and the action, instead of a bare policy failure.",
+    "Negative check: a head that needs the review allowance but lacks a passing review is still rejected, and an API error reading review state still fails closed.",
+    "Guardrail: Theseus gains no CI-inspection behaviour; the change stays in BenchBox scripts and workflow; the comment policy is not weakened to make the check pass."
   ],
-  "description": "On #3827 (head a20d6ebac4) CI's comment-policy job failed and passed only after a manual rerun once the oracle had SHIPped the head. A required check whose result depends on oracle timing forces manual reruns and adds a CI cycle per PR. Find why the job reads oracle state (or races it) and make it deterministic for a given head.",
+  "context": "2026-12-05: oracle wording replaced; the dependency is now on the review-gate and review-verdict statuses posted by the Theseus-backed workflows (BenchBox #4674). #3827 is merged (feat(oracle): run the local review through the shared driver).",
+  "description": "On BenchBox #3827 (head a20d6ebac4) the comment-policy job failed and passed only after a manual rerun once the head was reviewed and shipped. A required check whose result depends on review timing forces manual reruns and adds a CI cycle per PR. Current code: scripts/check_comment_policy.py:528 computes `reviewed = compared and review_covers(root)`, and review_covers (scripts/check_comment_cleanup_scope.py:1747) queries the review-gate and review-verdict statuses for the PR head through the GitHub API, returning False when they are missing or pending. When `reviewed` is False, policy exceptions that are not already in the base baseline are not counted (counted_exceptions, check_comment_policy.py:201-215) and candidate-scope notices are skipped, so a head that adds such exceptions fails first and passes once review covers it. Decide whether the review dependency is intended and, if it is, make the pre-review outcome deterministic and non-blocking (or move the review-dependent part to a separate check).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:166ba848256931e9cd45b59e",
@@ -11,6 +16,14 @@
       "op": "create",
       "op_id": "e2e8f8915f4e46508439449bfe614b84",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:54:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02170e09d05e4ca2a3575e5e5630f04e",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
