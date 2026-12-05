@@ -7,6 +7,7 @@
   ],
   "context": "2026-10-27 (from another session): FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\nUnblocks docs-mig-tpc-adjacent-eulas (PR 3168), whose diff contains canonical Windows-1252 EULA.txt files that must stay byte-identical. The oracle-verdict plan step crashed in `_project/scripts/oracle_reviewers/github.py:get_diff` because `subprocess.run(..., text=True)` strictly decodes stdout as UTF-8. This fix changes nothing about review criteria: it only replaces undecodable bytes with U+FFFD so review proceeds on the decodable remainder. The fix PR itself carries no binary files, so the oracle reviews it normally. Guardrails G1-G11 and stop conditions from the batch apply; soundness-prefix change requires oracle review (G6).",
   "description": "Fix a crash in the oracle reviewers GitHub API helper: `_gh` in `_project/scripts/oracle_reviewers/github.py` runs `gh api` with `text=True`, so any response containing non-UTF-8 bytes (for example a PR diff touching the canonical Windows-1252 TPC EULA files) raises UnicodeDecodeError and fails the oracle-verdict workflow instead of producing a review. Capture bytes and decode with errors=replace for both stdout and the stderr detail in the GitHubError path. Add a regression test with non-UTF-8 fixture bytes. No change to review selection, verdict logic, or required checks.",
+  "drop_reason": "Obsolete: the oracle reviewer helper this item fixes was deleted from BenchBox in #3942 (dff1efde16) when review moved to the Theseus package. Replacement: joeharris76/theseus src/theseus_reviewer/gitdiff.py (local_diff, lines 109-110, decodes git diff bytes with errors='replace'). The PR 3168 EULA diff it was meant to unblock is reviewed by Theseus.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox"
   ],
@@ -61,6 +62,14 @@
       "op": "release",
       "op_id": "630336b302ad45c98e3f46cb93feb9be",
       "session_id": "b833d84af4ae4e4b999f435d3c8fd25e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:49:01Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "9b67ec3eff764b0e9f9ad054fffbfca7",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

@@ -37090,7 +37090,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Fix oracle reviewer crash on non-UTF-8 PR diffs"
     },
     "docs-mig-site-baseline-build": {
