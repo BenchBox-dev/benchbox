@@ -4,7 +4,7 @@
     "The installation's repository_selection and per-repository installation checks match the choice (results recorded).",
     "A review run on BenchBox and on benchbox-sqlglot succeeds after any change."
   ],
-  "context": "Observed 2026-12-02 during fork review activation (fork item fork-theseus-review-activation-20261201).",
+  "context": "Observed 2026-12-02 during fork review activation (fork item fork-theseus-review-activation-20261201).\n\nObserved again 2026-12-05 with the owner token: the benchbox-review installation still has repository_selection 'all'. No owner decision recorded yet. Theseus holds no installation settings; docs/consumer-policy.md there only describes the permissions each consumer's installation must accept.",
   "description": "## Problem\nWhen the fork was added to the benchbox-review installation (168245381) on 2026-12-02, its repository selection changed from 'selected' to 'all'. The App holds contents read, issues write, pull requests write and statuses write, so it can now post statuses and comments on every BenchBox-dev repository, including ones with no review wiring. Agents cannot change installation scope (the gh token gets 403 on `/user/installations/168245381/repositories`).\n\n## Change\nAsk the owner (choice dialog): keep 'all', or switch to 'Only select repositories' listing BenchBox, benchbox-sqlglot, and any repository whose review setup is planned (for example benchbox-datagen, for which a setup prompt was prepared). If narrowed, the owner changes it in Organization settings > GitHub Apps > benchbox-review > Configure > Repository access; then verify.\n\n## Decision gates\n- The scope decision and the console change are owner-only.\n- Do not remove a repository whose review workflows depend on the App (check each repository's review-verdict runs first).\n\n## Verification\nWith the owner's gh token, `gh api orgs/BenchBox-dev/installations` shows benchbox-review's `repository_selection` and permissions (no App key needed). For a narrowed selection, also check per repository as the App (JWT built in-process from the review App key in the keychain store, never printed): `GET /repos/{owner}/{repo}/installation` returns 200 for each intended repository and 404 for the others.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "b63ce25dcc4745a58ca7f39a57971375",
       "session_id": "0e50ff827dca4be38c33bd4d87d24ae3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:53:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c9c6b0f1903446c7be7dbc58d6d21f1c",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
