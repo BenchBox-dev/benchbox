@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Waits on: a Theseus release containing theseus-derived-brief-overstates-attestation-20261126, promoted through an ordinary BenchBox lock update.",
+    "Verify: after promotion, a summary-only verdict run id is recorded whose brief shows the new derived_block text and no claim about what the attesting check verifies.",
+    "Negative check: the brief still carries the not-read instruction for data files; if the old wording appears, the promotion did not take effect and the item stays open.",
+    "Guardrail: read-only measurement; no live-model spend beyond one ordinary review."
+  ],
+  "context": "Split from Theseus item theseus-derived-brief-overstates-attestation-20261126 on 2026-12-05 so that the Theseus item closes on a released wheel and the BenchBox run measurement stays in BenchBox. Origin: hosted review D8 on BenchBox #4541.",
+  "description": "After the Theseus release containing theseus-derived-brief-overstates-attestation-20261126 is promoted into BenchBox's lock, record a summary-only verdict run on a BenchBox pull request whose log or artifact shows the new derived_block text in the brief.\n\nBlocked: waits on a Theseus release containing theseus-derived-brief-overstates-attestation-20261126 and on BenchBox promoting it.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4541"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:11:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e37862f14fb3450084852e832021a54b",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    }
+  ]
+}

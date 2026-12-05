@@ -35293,6 +35293,13 @@
       "status": "done",
       "title": "Make benchmarks derived from TPC-H read the source data folder and stop keeping their own copy"
     },
+    "derived-brief-attestation-run-verification-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Record a run showing the reworded summary-only brief after the Theseus release is promoted"
+    },
     "derived-path-readiness-watcher-misses-tracker-note": {
       "claim": null,
       "needs": [
