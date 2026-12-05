@@ -286,7 +286,10 @@ recorded (`batch-advance`) before the next `prepare`, or the tracker refuses
 2. `make pr-open` from the integration worktree, then `bind_batch_pr` with the
    PR's repository, number, node id, and head.
 3. `make batch-evidence` (it refuses unless the PR is bound at the integration
-   head) writes the evidence the readiness check reads.
+   head) writes the evidence the readiness check reads. Final scope starts
+   with the Git diff from the batch start to the final head. A path listed
+   by a develop merge is exempt only when it matches the last recorded
+   develop parent and no prepared member or leader fix owns the path.
 4. `make pr-arm`, `make pr-ready` and the remote arming targets discover batch
    membership from the tracker before every arm, reading the registry at a
    pinned state-branch commit and matching the PR's repository, head branch,
@@ -326,9 +329,12 @@ member is `done`.
 
 After the final PR is green on the bound head, the leader runs the acceptance
 reruns (`make batch-evidence`), then `take` and `finish` each member with the
-printed payload (`finish` carries the cumulative current-tree evidence). Finish
-follows the PR's merge decision; an open or green PR is not proof of merge. The
-leader ends at the merged final PR.
+printed payload (`finish` carries the cumulative current-tree evidence). Before
+using it, check that the running MCP server's `tractable_batch.tool_version`
+matches `tracker.capability.tool_version` in the evidence. If it differs,
+restart the server on the pinned version and regenerate the evidence. Do not
+edit `changed_files` to make an older server accept it. Finish follows the
+PR's merge decision; an open or green PR is not proof of merge.
 
 After every member is `done`, the batch is completed, and the final PR has
 merged, run `make batch-finish` from the integration worktree. It is a dry run
