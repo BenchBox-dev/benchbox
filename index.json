@@ -38084,15 +38084,10 @@
       "title": "Share the adapter row-count validate-and-log block (duplication residual R-02)"
     },
     "dup-r07-query-catalog-category-index-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T21:16:16Z",
-        "generation": "b24997ace2c748b987b563c1e0aa0dd1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Move the query-catalog category index and getters into BaseQueryCatalogMixin (residual R-07)"
     },
     "dup-r09-execution-mixin-hooks-20261205": {
