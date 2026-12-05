@@ -40605,7 +40605,12 @@
       "title": "Rewrite the fork PR runbook so outside PRs are reviewed and merged as the contributor's own"
     },
     "fork-pr-sponsorship-and-mirror-runbook-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T11:41:45Z",
+        "generation": "2070c31757c1421199eb831bb37f4497",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
+      },
       "needs": [
         "land-fork-pr-4518-as-contributor-pr-20261204",
         "trino-seed-corpus-sponsor-4509-20261204",
@@ -40613,7 +40618,7 @@
         "fork-pr-runbook-rewrite-20261204"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Sponsor accepted fork PRs through release-v2 probe, seed missing GHCR digests, and document the maintainer mirror checklist"
     },
     "formalize-mcp-internal-apis": {
