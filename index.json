@@ -46288,7 +46288,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Measure in-run oracle-gate latency and the force-back residual over 7 days"
+      "title": "Measure verdict-to-review-gate latency per head and the stale-status window under the Theseus workflows"
     },
     "oracle-gate-policy-change-refresh-20261025": {
       "claim": null,

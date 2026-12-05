@@ -1,5 +1,12 @@
 {
-  "context": "Owner waived the live latency measurement on 2026-10-30 for oracle-gate-from-verdict-job-20261026 and oracle-gate-verdict-to-status-latency-20261025. #3828 (d18d419c98) moved the oracle-gate post into the verdict run. Over the 7 days after merge, measure verdict-to-oracle-gate-status latency per head (p50/p90) against the old dispatch baseline (median 54 s, p90 779 s), and record how often a head change leaves a stale status before the pending post lands (force-back residual window).",
+  "acceptance": [
+    "Verify: p50 and p90 verdict-to-review-gate latency per head over 7 consecutive days, with sample size and method, recorded next to the old baseline (median 54 s, p90 779 s).",
+    "Verify: the number and share of head changes that left a stale review-gate status before the pending post landed, with the longest observed window, recorded.",
+    "Verify: if measurement is impossible from retained data, record that and what was missing instead of estimating.",
+    "Guardrail: read-only measurement; no PRs, pushes or workflow dispatches made to generate samples."
+  ],
+  "context": "Owner waived the live latency measurement on 2026-10-30 for oracle-gate-from-verdict-job-20261026 and oracle-gate-verdict-to-status-latency-20261025. #3828 (d18d419c98) moved the oracle-gate post into the verdict run. Over the 7 days after merge, measure verdict-to-oracle-gate-status latency per head (p50/p90) against the old dispatch baseline (median 54 s, p90 779 s), and record how often a head change leaves a stale status before the pending post lands (force-back residual window).\n\n2026-12-05: names and mechanism updated. Old: #3828 (d18d419c98) moved oracle-gate post into the verdict run. Current: Theseus review.yml posts review-gate from the verdict run; BenchBox locks Theseus 0.2.28 (#4674). Snapshot of 400 review-gate runs over about 19 hours (2026-12-04T21:37Z..2026-12-05T16:16Z): 143 pull_request_target, 97 issue_comment, 78 workflow_dispatch, 44 workflow_run, 36 push, 2 schedule; 61 cancelled in total (32 pull_request_target, 16 push, 12 workflow_dispatch, 1 issue_comment). This is a run-count snapshot, not the latency measurement.\n\nIf the measurement shows the engine-side retry design needs changes, file a Theseus item then; none is implied now.",
+  "description": "The gate status is now posted from the verdict run itself (Theseus review.yml; a dispatched gate is the retry when the in-run post fails). The owner waived the live latency measurement on 2026-10-30. Over 7 days of normal BenchBox pull-request activity, measure verdict-to-review-gate status latency per head (p50 and p90) from workflow run and status timestamps, compare with the old dispatch baseline (median 54 s, p90 779 s), and record how often a head change leaves a stale review-gate status before the pending post lands (the force-back residual window). Read run and status history only; create no runs for it.",
   "not_before": "2026-11-07T21:30:00Z",
   "sessions": [
     {
@@ -9,6 +16,14 @@
       "op": "create",
       "op_id": "89e5e09234ce4cd2b5c58011d9eb05a9",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:55:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d69b400771bb4c60ad8c25c8243c82be",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
