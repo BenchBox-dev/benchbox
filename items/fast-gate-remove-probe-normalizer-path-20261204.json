@@ -3,6 +3,7 @@
     "Probe-rule path and its thresholds removed; missing new fields fail clearly.",
     "Replay results unchanged from the collection rule; scoped tests pass; merged with benchbox-review SHIP."
   ],
+  "context": "2026-12-05: remediation lock retired; this item is now claimable normally.",
   "description": "## Problem\nThe collection normalizer lands in steps: (a) the script keeps the old probe rule while the committed baseline lacks `reference_collection_seconds`/`sample_to_p50_ratio`; (b) the refresh workflow commits a baseline with those fields. After (b), the probe-rule path is dead code.\n\n## Change\nRemove the probe-rule branch, its thresholds (0.30 / 360 s) and tests; require the new manifest fields (clear error if absent); keep the probe only where the collection-growth guard uses it.\n\n## Decision gates\n- Start only after the refresh PR with the new fields is merged on develop and one PR verify run used the new rule.\n- If any consumer (release artifact consumer, reproduce job, SUMMARY generation) still reads the old fields, migrate it in this PR or STOP and report.\n\n## Verification rubric\nPass: grep shows no probe-rule branch; verify on a baseline lacking the new fields fails with a clear message (unit test); replay of the six recorded runs unchanged versus step (a); scoped verify/build/workflow tests pass; benchbox-review SHIP.\nFail: a fallback or alias kept, thresholds changed, or tests removed without replacement.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "scripts/build_fast_duration_baseline.py"
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "abc0c9b248c34eb8b4b39ab700df895b",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T13:00:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8bd2238c601449f4af22c6e60c674860",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]

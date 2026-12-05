@@ -39553,8 +39553,7 @@
     "fast-gate-remove-probe-normalizer-path-20261204": {
       "claim": null,
       "needs": [
-        "fast-gate-would-block-on-changes-that-touch-no-tests-20261204",
-        "remediation-execution-lock-20261204"
+        "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
       ],
       "priority": "medium",
       "status": "open",
