@@ -1,4 +1,5 @@
 {
+  "context": "## Decision gate\nStart only when a second query-level workload transition is added to benchmark.query_revisions (any benchmark). Until then the two encodings in benchmark/core/results/query_workload_policy.py (key Q43=limit-10-offset-1000 for trends, tag q43-limit-10-offset-1000 for lanes and Explorer) are correct and this item stays deferred. If unifying would change the published read model, the benchbox-site reader must accept it first (docs/internal/adr/adr-corpus-derived-outcome-rule.md, site-first).\n\n## Verification rubric\nPass: one encoding drives trends, lanes and Explorer workload_revision; tests/unit/core/results/test_query_workload_policy.py and tests/unit/scripts/explorer_pipeline/test_workload_revision_cohorts.py pass; historical bundles and published cohort keys are unchanged (results-data/validate_corpus.py). Fail: any change to historical bundles or a read-model change without the site PR first.\n\n## Guardrails\nLinked worktree via make worktree-create and make agent-write-preflight; never rewrite results-data/bundles; no test skips or loosened assertions; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "description": "Promoted from deferral 1 on clickbench-q43-explorer-workload-identity-site-first-20261203: Pre-merge review of #4649 found the module keeps a key string (Q43=limit-10-offset-1000) for trends and a tag (q43-limit-10-offset-1000) for lanes and Explorer. Both are correct today; merging them now would widen #4649.",
   "sessions": [
     {
@@ -7,6 +8,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "f9875ee9aaadfcd15ccc1d95c645438e",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T11:42:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b2fc20e723998114fea892cdceb5c666",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
