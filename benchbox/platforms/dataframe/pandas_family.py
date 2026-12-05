@@ -605,7 +605,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             return result
 
         except Exception as e:
-            return self._build_query_failure_result(qid, elapsed_seconds(start_time), e)
+            return self._build_dataframe_query_failure(qid, elapsed_seconds(start_time), e, logger)
 
     def execute_query_profiled(
         self,
@@ -674,7 +674,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
 
             profile = profile_ctx.get_profile()
             execution_time = profile.execution_time_ms / 1000.0
-            return self._build_query_failure_result(qid, execution_time, e), profile
+            return self._build_dataframe_query_failure(qid, execution_time, e, logger), profile
 
     def _read_parquet_file(self, path: Path, columns: list[str] | None) -> DF:
         if columns is None:

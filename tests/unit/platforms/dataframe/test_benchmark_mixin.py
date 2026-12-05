@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -937,8 +938,10 @@ class TestSharedExecutionHooks:
 
         assert self._adapter()._resolve_load_format("t", [Path("a.parquet"), Path("b.tbl")], None) == "parquet"
 
-    def test_build_query_failure_result_shape(self):
-        result = BenchmarkExecutionMixin._build_query_failure_result("q1", 1.5, RuntimeError("boom"))
+    def test_build_dataframe_query_failure_shape(self):
+        result = BenchmarkExecutionMixin._build_dataframe_query_failure(
+            "q1", 1.5, RuntimeError("boom"), logging.getLogger("custom")
+        )
         assert result == {
             "query_id": "q1",
             "status": "FAILED",

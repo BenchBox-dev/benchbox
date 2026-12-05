@@ -772,7 +772,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             return result
 
         except Exception as e:
-            return self._build_query_failure_result(qid, elapsed_seconds(start_time), e)
+            return self._build_dataframe_query_failure(qid, elapsed_seconds(start_time), e, logger)
 
     def execute_query_profiled(
         self,
@@ -875,7 +875,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
 
             profile = profile_ctx.get_profile()
             execution_time = profile.execution_time_ms / 1000.0
-            return self._build_query_failure_result(qid, execution_time, e), profile
+            return self._build_dataframe_query_failure(qid, execution_time, e, logger), profile
 
     def _load_parquet_files(self, file_paths: list[Path]) -> LazyDF:
         if len(file_paths) == 1:

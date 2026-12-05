@@ -435,9 +435,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         )
 
     @staticmethod
-    def _build_query_failure_result(query_id: str, execution_time: float, error: Exception) -> dict[str, Any]:
+    def _build_dataframe_query_failure(
+        query_id: str, execution_time: float, error: Exception, log: logging.Logger
+    ) -> dict[str, Any]:
         error_msg = str(error)
-        logger.error(f"Query {query_id} failed: {error_msg}")
+        log.error(f"Query {query_id} failed: {error_msg}")
         return build_failure_result_dict(
             query_id=query_id,
             execution_time_seconds=execution_time,

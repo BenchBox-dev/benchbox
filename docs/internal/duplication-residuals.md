@@ -61,12 +61,11 @@ two metrics stay separate.
 
 ### Remaining clusters by disposition
 
-1. **Open follow-ups with a concrete extraction target**: R-02 (12 pairs),
-   R-07 (1 pair), R-09 (3 pairs between the family adapters).
+1. **Open follow-ups with a concrete extraction target**: R-02 (12 pairs).
 2. **Accepted residuals**: R-01, R-03, R-05, R-10, the R-08 lock and
    `OperationResult` leftovers, and the R-09 abstract-signature mirror.
-3. **Resolved since the last review**: R-04, and the partial extractions in
-   R-07 and R-09.
+3. **Resolved since the last review**: R-04, R-07, and the R-09 behavior
+   pairs.
 4. **Not yet classified**: see "Clusters Not Yet Classified".
 
 ## Consolidation Log
@@ -253,14 +252,14 @@ two metrics stay separate.
 - **Resolved**: both adapters inherit `BenchmarkExecutionMixin` from
   `benchbox/platforms/dataframe/benchmark_mixin.py`, which now owns
   `_resolve_load_format`, `_detect_format`, `_build_query_success_result`,
-  `_build_query_failure_result`, and `_measure_profiled_result`. The families
+  `_build_dataframe_query_failure`, and `_measure_profiled_result`. The families
   keep the engine-specific `collect`/`compute` calls, timing branches, CSV
   dialect handling, and plan capture. Per-call result dicts still come from
   `_result_helpers.py`. None of the three pairs remains in pylint output.
-- **Behavior notes**: the shared failure path logs through the
-  `benchmark_mixin` logger rather than each family module's logger; message
-  text is unchanged. The `load_table` CSV delimiter defaults differ between
-  the families (`delimiter or` versus `is not None`) and stay separate.
+- **Behavior notes**: the shared failure hook takes the caller's logger, so
+  each family still logs failures under its own module logger. The
+  `load_table` CSV delimiter defaults differ between the families
+  (`delimiter or` versus `is not None`) and stay separate.
 - **Accepted residual**: the 99-line pair between `core/dataframe/context.py`
   and `expression_family.py` duplicates the abstract method signature list,
   not behavior. The redeclaration gives each family its own `Expr`/`LazyDF`
@@ -335,13 +334,12 @@ AST-only top groups (not pylint pairs): `build_*_duckdb` equivalence builders
 Re-run the inventory with the commands above, replace the measured-tree
 line with the resulting `develop` SHA, and update the snapshot table. Then:
 
-- Land the R-02 base-adapter helper, the R-07 mixin extension, and the R-09
-  `BenchmarkExecutionMixin` hooks, or record why each was declined.
+- Land the R-02 base-adapter helper, or record why it was declined.
 - Classify the pairs under "Clusters Not Yet Classified".
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.
 
-R-04, R-06, and R-08 are resolved (see above). The remaining pylint pairs are
-dominated by the R-02 validation ladder, the TPC-H/TPC-H Avoc query variants,
-and intentional forks (R-05).
+R-04, R-06, R-07, R-08, and the R-09 behavior pairs are resolved (see above).
+The remaining pylint pairs are dominated by the R-02 validation ladder, the
+TPC-H/TPC-H Avoc query variants, and intentional forks (R-05).
