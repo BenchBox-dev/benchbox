@@ -34317,7 +34317,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Activate the review gate and merge ruleset on benchbox-datagen"
+      "title": "Add the Actions event policy that lets pull_request_target review callers start on benchbox-datagen"
     },
     "datagen-lib-ssb-and-synthetic-framework": {
       "claim": null,
