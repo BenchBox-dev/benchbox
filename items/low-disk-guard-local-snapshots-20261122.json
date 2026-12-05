@@ -7,6 +7,7 @@
     "Verification rubric: unit tests cover snapshots present, none, tool missing, tool timeout and non-macOS, with the command runner injected; plus one live `make heavy-status` or `make disk-check` output from the maintainer host pasted in the PR.",
     "Guardrails: no code path deletes, thins or mounts a snapshot; no sudo; third-party snapshots (Arq) are reported by name only and never suggested for deletion; admission thresholds and the 50 GiB floor are unchanged; the guard still never deletes, moves or prunes anything."
   ],
+  "closing_note": "Delivered by PR #4693 (https://github.com/BenchBox-dev/benchbox/pull/4693), squash-merged 2026-12-05 as 49290455aa. Batch shared-data-lifecycle was aborted before merge (owner decision) because make batch-evidence could not re-run a receipt naming a test file develop had replaced; the PR landed as an ordinary PR after hosted CI and review passed.",
   "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes. Prior incident: host-disk-exhaustion-enospc-20261006.\n\nOwner decision 2026-11-23 (choice dialog): 'Docs plus a report line in the low-disk refusal and make disk-check'. Report only; nothing deletes a snapshot.\n\n2026-12-01: the same pattern happened twice more.\n- 2026-11-27: free space was 34 GiB (floor 50). Deleting two benchmark_runs directories (about 29 GiB) and two Homebrew caches changed nothing; deleting the two Time Machine local snapshots took free space to 136 GiB.\n- 2026-12-01: free space was 45 GiB, then 35 GiB after deleting 28 GiB of run output and 8 GiB of app caches, because four Time Machine local snapshots held it. After the running backup finished, deleting them took free space to 170 GiB.\n\nNew guardrail for the runbook section this item adds: check `tmutil status` shows `Running = 0` before deleting a local snapshot. On 2026-11-27 13:23 a snapshot was deleted while a backup was copying, and that backup failed with `BACKUP_FAILED_DISCONNECTED_LOCAL_SNAPSHOT (71)`; the next attempt fell back to a deep scan of over a million items. The safe sequence used on 2026-12-01 was: wait for `Running = 0`, then delete. Arq's own snapshot was left alone both times.",
   "description": "Problem: on 2026-11-22 the root volume was at 46 GiB free. Deleting 32.8 GB of duplicate generated data returned 0.4 GB. Deleting two Time Machine local snapshots (`tmutil deletelocalsnapshots 2026-11-20-140045` and `2026-11-22-085225`, which worked without sudo) then took free space from 47 GiB to about 300 GiB. The snapshots, not live files, were holding most of the 'used' space, including data deleted earlier in October's cleanup.\n\nNothing in the tooling or docs points there. `docs/internal/low-disk-guard.md` lists worktrees, the uv cache, datagen and experiment directories. The admission refusal from `make heavy-run` and the `make disk-check` report list the largest directories under the output root, which sends the reader to delete live files that free nothing while a snapshot holds them. An Arq backup snapshot (`com_haystacksoftware_arqagent_...`) was also present and was left alone; its size is unknown.\n\nThis is the second disk incident on this host (see host-disk-exhaustion-enospc-20261006). The first closed with a guard and directory-size recommendations only.\n\nExpected outcome: when free space is low on macOS, the report says whether local snapshots exist, and the runbook tells the owner to check them before deleting data.",
   "links": [
@@ -91,6 +92,15 @@
       "generation": "a126a516f44d4ca19e1cef3b924912e0",
       "op": "take",
       "op_id": "b74a4863a76844368c9c32e552d54359",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:44:17Z",
+      "client": "omp-coding-agent",
+      "generation": "a126a516f44d4ca19e1cef3b924912e0",
+      "op": "finish",
+      "op_id": "98988555f04d42679e0921a0365bed17",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]

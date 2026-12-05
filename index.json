@@ -43439,15 +43439,10 @@
       "title": "Raise DataLoadingError instead of silent zero-row loads in SQL/file loader"
     },
     "low-disk-guard-local-snapshots-20261122": {
-      "claim": {
-        "expires_at": "2026-12-06T15:44:14Z",
-        "generation": "a126a516f44d4ca19e1cef3b924912e0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Make the low-disk guidance and reports account for space held by local snapshots"
     },
     "lxml-cve-pysec-2026-87-blocked-by-redshift-connector": {
