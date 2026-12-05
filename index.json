@@ -65683,7 +65683,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Confirm on a real matrix run that failure cleanup, keep-for-resume and DuckDB pins behave as tested"
     },
     "visible-metrics-has-plans-contract-stale-20261108": {
