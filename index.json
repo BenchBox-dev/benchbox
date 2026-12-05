@@ -28732,8 +28732,7 @@
     "ci-delta-guards-charge-develop-drift-to-pr-20261205": {
       "claim": null,
       "needs": [
-        "complexity-report-advisory-length-and-arity-20261202",
-        "remediation-execution-lock-20261204"
+        "complexity-report-advisory-length-and-arity-20261202"
       ],
       "priority": "high",
       "status": "open",
