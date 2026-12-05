@@ -2,7 +2,7 @@
 title: Duplication Residuals
 status: living-document
 owner: Joe Harris
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-05
 ---
 
 # Duplication Residuals
@@ -14,17 +14,13 @@ New clusters should be added here only after confirming that extraction would
 collapse meaningful platform differences or require cross-boundary refactors
 owned by separate work.
 
-## Snapshot (2026-12-04)
+## Snapshot (2026-12-05)
 
 The two metrics below measure different things and are not interchangeable.
 AST counts duplicated function-body lines; pylint counts duplicated
 line-span pairs between two files.
 
-- **Measured tree**: origin/develop `07bced93625bed2fe87bf0a636528008aca0a12f`
-  + PR #4641 head `66fcf9ae5d95942304f4273ef6f6f9992d489792`
-  + PR #4665 head `f5cb5de32598934f991915445b9f8cc7250ff6e4`, merged into a
-  detached worktree. Re-measure on `develop` after both PRs land and update
-  this section.
+- **Measured tree**: origin/develop `89c92a7953dd461965162cd9806e520c0d445c70`.
 - **Toolchain**: CPython 3.12.15, pylint 4.1.5 (parser library 4.4.0), run through
   `uvx` so no dependency is added.
 
@@ -40,9 +36,9 @@ Earlier snapshots, for orientation only (different tree states, same units):
 | w1 baseline | not recorded | ~110 | 632 lines (lakesail_df ↔ pyspark_df) |
 | w6 (post-w5) | not recorded | 102 | 334 lines (lakesail_df ↔ pyspark_df) |
 | origin/develop `e923bd7973` | 1,818 (94) | not recorded | not recorded |
-| **2026-12-04 (tree above)** | **1,767 (91)** | **55** | **99 lines (`core/dataframe/context.py` ↔ `expression_family.py`)** |
+| **2026-12-05 (tree above)** | **1,767 (91)** | **55** | **99 lines (`core/dataframe/context.py` ↔ `expression_family.py`)** |
 
-The 2026-12-04 pylint count of 55 pairs is above the original ≤50 stretch goal
+The 2026-12-05 pylint count of 55 pairs is above the original ≤50 stretch goal
 and no longer led by the LakeSail/PySpark pair, which pylint no longer reports
 (see R-03). pylint attributes every R0801 message to
 `benchbox/validation/__init__.py:1`; the pair files are listed in the message
@@ -116,7 +112,7 @@ two metrics stay separate.
   `_build_query_result_with_validation(...)`. 16 adapter files construct
   `QueryValidator()` inline under `benchbox/platforms/`; `core/benchmark_mixins.py`
   carries a variant of the same block.
-- **Evidence (pylint, 2026-12-04 tree)**: 12 pairs of 22-34 lines:
+- **Evidence (pylint, 2026-12-05 tree)**: 12 pairs of 22-34 lines:
   `databricks/adapter.py` ↔ `presto_trino_adapter_base.py` (34),
   `databend/adapter.py` ↔ `firebolt.py` (30), `core/benchmark_mixins.py` ↔
   `firebolt.py` (30) and `databend/adapter.py` (29), `base/spark_execution_mixin.py` ↔
@@ -149,7 +145,7 @@ two metrics stay separate.
   shared module that both families import from - which reintroduces a
   single-point-of-failure for dialect-compatible code paths that the two
   implementations are designed to exercise independently.
-- **Evidence (2026-12-04)**: pylint reports no pair between `lakesail_df.py`
+- **Evidence (2026-12-05)**: pylint reports no pair between `lakesail_df.py`
   and `pyspark_df.py`.
 - **Status**: Accepted; intrinsic to the PySpark-compat design.
 
@@ -163,7 +159,7 @@ two metrics stay separate.
   `presto_trino_bulk.py`. `presto.py` (193 lines) and `trino.py` (206 lines)
   keep only connection parameters, `drop_database`,
   `generate_tuning_clause`, and `apply_table_tunings`.
-- **Evidence (2026-12-04)**: pylint reports no pair between `presto.py` and
+- **Evidence (2026-12-05)**: pylint reports no pair between `presto.py` and
   `trino.py`. The only pairs involving `presto_trino_adapter_base.py` are the
   R-02 validation ladder.
 - **Status**: Resolved. The per-platform methods that remain differ by SQL
@@ -174,7 +170,7 @@ two metrics stay separate.
 - **Pattern**: the public wrapper in `benchbox/tpch.py` and
   `benchbox/tpch_skew.py` share the `get_query` argument validation and
   delegation scaffolding. The earlier 108-line figure covered more of the
-  generator scaffolding; pylint on 2026-12-04 reports a single 52-line pair
+  generator scaffolding; pylint on 2026-12-05 reports a single 52-line pair
   (`tpch.py` 30-82 ↔ `tpch_skew.py` 38-85).
 - **Rationale**: TPC-H skew is a research benchmark that intentionally forks
   the canonical TPC-H generator so it can evolve independently. Consolidating
@@ -197,7 +193,7 @@ two metrics stay separate.
   `min_success_rate` and TPC-DS's 70% contract.
 - **Pylint verification**: `pylint R0801` count at `--min-similarity-lines=15`
   over both throughput_test modules = **0** (was 1 cluster, 77 lines).
-  Re-checked 2026-12-04: still no pair between `tpch/throughput_test.py` and
+  Re-checked 2026-12-05: still no pair between `tpch/throughput_test.py` and
   `tpcds/throughput_test.py`; the only TPC-H ↔ TPC-DS pairs are in
   `official_benchmark.py` (see "Clusters Not Yet Classified").
 - **Status**: Resolved 2026-04-14.
@@ -212,7 +208,7 @@ two metrics stay separate.
   `benchbox/core/query_catalog_base.py` now owns `get_query` and
   `has_variant` (also used by `read_primitives`), typed through a
   `CatalogEntry` protocol.
-- **Evidence (pylint, 2026-12-04)**: one remaining pair,
+- **Evidence (pylint, 2026-12-05)**: one remaining pair,
   `ai_primitives/queries.py` 14-46 ↔ `metadata_primitives/queries.py` 14-46
   (32 lines).
 - **Follow-up**: move the category index and the four getters into
@@ -236,7 +232,7 @@ two metrics stay separate.
   on the base eliminates the shared `execute_operation` preamble (C1 cluster).
 - **Pylint verification**: `pylint R0801` count at `--min-similarity-lines=15`
   over all four target files = **0** (was 3 clusters, 311 lines total).
-- **Current residuals (2026-12-04)**: one pylint pair of 23 lines
+- **Current residuals (2026-12-05)**: one pylint pair of 23 lines
   (`transaction_primitives/benchmark.py` 77-100 ↔ `write_primitives/benchmark.py`
   85-108, the tail of the `_pk_lock_bypass_required` compat-registry check plus
   the head of the `OperationResult` dataclass) and one AST
@@ -256,12 +252,12 @@ two metrics stay separate.
   inherit `BenchmarkExecutionMixin` from
   `benchbox/platforms/dataframe/benchmark_mixin.py`, and the per-call result
   dicts come from `_result_helpers.py`.
-- **Evidence (pylint, 2026-12-04)**: three pairs remain between
+- **Evidence (pylint, 2026-12-05)**: three pairs remain between
   `expression_family.py` and `pandas_family.py`: 43 lines (end of
   `execute_query` through the start of `execute_query_profiled`), 35 lines
   (`get_context` and the `load_table` format-detection prologue), and 22 lines
   (the profiled-query row-count and memory-metric block). A fourth pair of 99
-  lines, `core/dataframe/context.py` 198-297 ↔ `expression_family.py` 501-606,
+  lines, `core/dataframe/context.py` 198-297 ↔ `expression_family.py` 503-608,
   is the abstract method signature list (`date_sub`, `cast_date`, `read_csv`,
   `window_*`, and so on) that `ExpressionFamilyAdapter` redeclares with
   `Expr`/`LazyDF` types.
@@ -282,7 +278,7 @@ two metrics stay separate.
   `ducklake.py`, `firebolt.py`, `redshift.py`, `snowflake.py`. The base default
   is `ResultCaptureMixin.get_normalized_result_metadata`, which calls
   `build_default_normalized_result_metadata`.
-- **Evidence (2026-12-04)**: neither the AST check nor pylint reports a group
+- **Evidence (2026-12-05)**: neither the AST check nor pylint reports a group
   or pair for these methods. The shared scaffolding in seven of them is the
   4-line prologue (resolve `info` from `platform_info` or
   `get_platform_info`, call `build_default_normalized_result_metadata`, read
@@ -311,7 +307,7 @@ two metrics stay separate.
 
 ## Clusters Not Yet Classified
 
-The 2026-12-04 pylint run reports these pairs outside R-01 to R-10. They have
+The 2026-12-05 pylint run reports these pairs outside R-01 to R-10. They have
 not been evaluated for extraction. Parser, lock, and dry-run similarities
 should not be unified without a separate behavior review.
 
@@ -338,9 +334,8 @@ AST-only top groups (not pylint pairs): `build_*_duckdb` equivalence builders
 
 ## Next Review
 
-Re-run the inventory with the commands above after PRs #4641 and #4665 merge,
-replace the measured-tree line with the resulting `develop` SHA, and update
-the snapshot table. Then:
+Re-run the inventory with the commands above, replace the measured-tree
+line with the resulting `develop` SHA, and update the snapshot table. Then:
 
 - Land the R-02 base-adapter helper, the R-07 mixin extension, and the R-09
   `BenchmarkExecutionMixin` hooks, or record why each was declined.
