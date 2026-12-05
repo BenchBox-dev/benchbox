@@ -223,6 +223,8 @@ def _native_obt(tmp_path: Path, source_dir: Path) -> tuple[TPCDSOBTBenchmark, _M
 
 
 def test_native_obt_built_from_a_reused_legacy_source_is_not_rebuilt(tmp_path: Path) -> None:
+    from benchbox.utils.datagen_version import manifest_datagen_is_current
+
     source_dir = tmp_path / "tpcds"
     _write_source_manifest(source_dir, identity="source-a", backend=None)
     benchmark, transformer = _native_obt(tmp_path, source_dir)
@@ -230,6 +232,21 @@ def test_native_obt_built_from_a_reused_legacy_source_is_not_rebuilt(tmp_path: P
     benchmark.generate_data()
     benchmark.generate_data()
     assert len(transformer.calls) == 1
+    manifest = json.loads((tmp_path / "out" / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest_datagen_is_current(
+        manifest,
+        benchmark="tpcds_obt",
+        expected_backend="native",
+        expected_backend_version="0.1.0",
+        expected_table_format="parquet",
+    )
+    assert not manifest_datagen_is_current(
+        {**manifest, "scale_factor": 100.0},
+        benchmark="tpcds_obt",
+        expected_backend="native",
+        expected_backend_version="0.1.0",
+        expected_table_format="parquet",
+    )
 
     _write_source_manifest(source_dir, identity="source-b", backend=None)
     benchmark.generate_data()

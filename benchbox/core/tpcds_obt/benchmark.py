@@ -211,7 +211,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def _write_datagen_manifest(self, table_path: Path, obt_manifest_path: Path, output_format: str) -> None:
         from benchbox.utils.datagen_manifest import DataGenerationManifest
-        from benchbox.utils.datagen_version import compute_datagen_identity_hash
+        from benchbox.utils.datagen_version import DUCKDB_COPY_PARQUET_WRITER, compute_datagen_identity_hash
 
         rows_total = 0
         try:
@@ -223,7 +223,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         source = self._source_provenance()
         is_parquet = output_format.lower() == "parquet"
-        parquet_writer = "duckdb-copy" if is_parquet else None
+        parquet_writer = DUCKDB_COPY_PARQUET_WRITER if is_parquet else None
         parquet_row_group_size = 122880 if is_parquet else None
         base_identity = self._current_source_identity(source)
         obt_identity_hash = compute_datagen_identity_hash(
@@ -312,11 +312,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
+        bound_backend = resolve_bound_backend(self)
         return manifest_datagen_is_current(
             manifest,
             benchmark="tpcds_obt",
-            expected_backend=manifest.get("generator_backend"),
-            expected_backend_version=manifest.get("generator_backend_version"),
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
             expected_table_format=output_format,
         )
 

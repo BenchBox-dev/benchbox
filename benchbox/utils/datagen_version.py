@@ -46,6 +46,13 @@ _BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
     }
 )
 
+DUCKDB_COPY_PARQUET_WRITER = "duckdb-copy"
+SOURCE_DERIVED_PARQUET_WRITERS = frozenset({DUCKDB_COPY_PARQUET_WRITER})
+
+
+def is_source_derived_parquet_writer(parquet_writer: str | None) -> bool:
+    return parquet_writer is not None and str(parquet_writer).strip().lower() in SOURCE_DERIVED_PARQUET_WRITERS
+
 
 _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
     "tpch": ("benchbox/core/tpch/generator_specs.yaml",),
@@ -160,7 +167,7 @@ def is_byte_identical_backend_output(
     parquet_writer: str | None = None,
     scale_factor: float | None = None,
 ) -> bool:
-    if not is_benchbox_parquet_writer(parquet_writer):
+    if not is_benchbox_parquet_writer(parquet_writer) and not is_source_derived_parquet_writer(parquet_writer):
         return False
     return is_byte_identical_source_data(
         benchmark,
@@ -274,6 +281,7 @@ def _backend_staleness(
         and NATIVE_BACKEND_NAME in {recorded_backend, wanted_backend}
         and expected_table_format is not None
         and str(expected_table_format).strip().lower() == "parquet"
+        and not is_source_derived_parquet_writer(parquet_writer)
     ):
         return (
             f"cached dataset was generated with backend '{recorded_backend}'; "
