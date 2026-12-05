@@ -60224,7 +60224,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Measure whether the adopted Theseus review changes improve convergence without losing defects"
+      "title": "Measure whether the adopted Theseus review changes improve convergence on BenchBox pull requests"
     },
     "theseus-validated-additions-release-20261202": {
       "claim": null,
