@@ -61684,8 +61684,13 @@
     "tpcdi-first-publication-20261121": {
       "claim": null,
       "needs": [
+        "tpcdi-32-core-docs-and-adr-20261120",
         "tpcdi-34-explorer-display-20261120",
-        "tpcdi-32-core-docs-and-adr-20261120"
+        "tpcdi-anonymizer-keeps-audit-evidence-20261204",
+        "tpcdi-evidence-limits-disclosure-20261204",
+        "tpcdi-nonwhole-scale-wording-20261204",
+        "tpcdi-restore-standard-lanes-and-correct-record-20261205",
+        "tpcdi-visibility-label-and-boundary-checks-20261204"
       ],
       "priority": "medium",
       "status": "open",
