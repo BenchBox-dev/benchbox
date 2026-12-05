@@ -65175,6 +65175,15 @@
       "status": "done",
       "title": "Validate isolated runtime importability before treating as cache hit"
     },
+    "validate-submission-diff-steps-mask-git-failures-20261205": {
+      "claim": null,
+      "needs": [
+        "validate-submission-shallow-merge-fetch-fails-open-20261204"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Validate Submission's change-list steps still turn any git failure into \"no changes\" with || true"
+    },
     "validate-submission-empty-bundle-arg-scans-live-corpus": {
       "claim": null,
       "needs": [],
