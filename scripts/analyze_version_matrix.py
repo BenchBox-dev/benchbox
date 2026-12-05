@@ -7,6 +7,7 @@ import copy
 import csv
 import hashlib
 import json
+import re
 import statistics
 import sys
 from collections import defaultdict
@@ -17,12 +18,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.version_matrix_specs import SPECS, MatrixSpec
+from scripts.version_matrix_specs import SPECS, MatrixSpec, query_revisions
 
 CLI_DESCRIPTION = "Compute median engine version-matrix metrics from a run manifest."
 ACCEPTED_STATUSES = {"SUCCESS", "PASS", "PASSED"}
 EVIDENCE_REQUIRED = {"uncertain", "not_run", "no_reference"}
 PINNED_KEYS = ("benchbox_commit", "pyarrow", "thread_count", "datagen_manifests")
+PAGINATION_REVISION = re.compile(r"limit-(\d+)-offset-(\d+)")
 
 CellKey = tuple[str, str, str]
 
@@ -256,6 +258,26 @@ def load_qualification(path: Path, spec: MatrixSpec) -> dict[str, Any]:
     }
 
 
+def _recorded_revisions(root: Path, record: dict[str, Any]) -> dict[str, str]:
+    path = root / str(record.get("result_path"))
+    if record.get("result_path") is None or not path.is_file():
+        raise ValueError(f"missing result file for {record['benchmark']}/{record['version']}/{record['setup']}: {path}")
+    return query_revisions(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _query_revision(revisions: dict[str, str], key: str) -> str | None:
+    query_id = key.split(":", 1)[1]
+    return revisions.get(f"Q{query_id}", revisions.get(query_id))
+
+
+def revised_reference(rows: int | None, revision: str) -> int | None:
+    match = PAGINATION_REVISION.fullmatch(revision)
+    if match is None or rows is None:
+        return None
+    limit, offset = int(match[1]), int(match[2])
+    return max(0, min(limit, rows - offset))
+
+
 def load_manifests(paths: list[Path], spec: MatrixSpec) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     manifests = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
     if not manifests:
@@ -269,6 +291,10 @@ def load_manifests(paths: list[Path], spec: MatrixSpec) -> tuple[list[dict[str, 
             raise ValueError(f"{path} used a workload seed")
         if any(manifest["pins"].get(key) != manifests[0]["pins"].get(key) for key in PINNED_KEYS):
             raise ValueError(f"{path} has different pinned values from {paths[0]}")
+    for path, manifest in zip(paths, manifests, strict=True):
+        for record in manifest["records"]:
+            if record.get("outcome") == "completed" and "query_revisions" not in record:
+                record["query_revisions"] = _recorded_revisions(path.parent, record)
     records = [record for manifest in manifests for record in manifest["records"]]
     return manifests, records
 
@@ -327,10 +353,20 @@ def assess_record(spec: MatrixSpec, qualification: dict[str, Any], record: dict[
         reasons.append("measured query set differs from the reference query set")
     divergences = qualification["divergences"].get(benchmark, {})
     differing = []
+    revisions = record.get("query_revisions") or {}
+    underived = []
     for key, query in queries.items():
         accepted = divergences[key]["observed"] if key in divergences else reference.get(key)
+        revision = _query_revision(revisions, key)
+        if revision is not None:
+            accepted = revised_reference(accepted, revision)
+            if accepted is None:
+                underived.append(f"{key} ({revision})")
+                continue
         if query.get("rows") != accepted:
             differing.append(key)
+    if underived:
+        reasons.append(f"no reference can be derived for revised queries: {', '.join(sorted(underived)[:5])}")
     if differing:
         reasons.append(f"row counts differ from the DuckDB reference: {', '.join(sorted(differing)[:5])}")
     return reasons

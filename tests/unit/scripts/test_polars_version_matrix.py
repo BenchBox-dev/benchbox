@@ -10,7 +10,12 @@ from typing import Any
 
 import pytest
 
-from scripts import analyze_polars_version_matrix as analyzer, run_polars_version_matrix as runner, run_version_matrix
+from scripts import (
+    analyze_polars_version_matrix as analyzer,
+    analyze_version_matrix,
+    run_polars_version_matrix as runner,
+    run_version_matrix,
+)
 from scripts.polars_matrix_spec import POLARS, SETUP_ENGINES, PolarsMatrixSpec, round_order
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -79,6 +84,7 @@ def _record(
         "polars_version": version,
         "polars_runtime_version": version,
         "installed": {"polars": version},
+        "query_revisions": {},
         "queries": {
             "0:1": {"rows": rows[0], "status": "SUCCESS", "ms": total_ms / 2},
             "0:2": {"rows": rows[1], "status": "SUCCESS", "ms": total_ms / 2},
@@ -595,6 +601,58 @@ def test_analyzer_rejects_row_counts_that_disagree_with_the_reference(tmp_path: 
     assert cell["qualified"] is False
     assert any("row counts differ from the DuckDB reference: 0:2" in reason for reason in cell["reasons"])
     assert _cell(result, "2.0.0", "A")["qualified"] is True
+
+
+@pytest.mark.parametrize(
+    ("rows", "revision", "expected"),
+    [
+        (159, "limit-10-offset-1000", 0),
+        (1005, "limit-10-offset-1000", 5),
+        (2000, "limit-10-offset-1000", 10),
+        (159, "rewritten-join-order", None),
+        (None, "limit-10-offset-1000", None),
+    ],
+)
+def test_a_pagination_revision_derives_the_reference_row_count(
+    rows: int | None, revision: str, expected: int | None
+) -> None:
+    assert analyze_version_matrix.revised_reference(rows, revision) == expected
+
+
+def _revised(records: list[dict[str, Any]], revision: str, rows: int) -> list[dict[str, Any]]:
+    for record in records:
+        record["query_revisions"] = {"Q2": revision}
+        record["queries"]["0:2"]["rows"] = rows
+    return records
+
+
+@pytest.mark.parametrize(("rows", "qualified"), [(1, True), (5, False)])
+def test_a_revised_query_is_checked_against_its_derived_reference(tmp_path: Path, rows: int, qualified: bool) -> None:
+    result = _analyze(tmp_path, _revised(_full_records(TIMINGS), "limit-2-offset-4", rows))
+
+    assert all(cell["qualified"] is qualified for cell in result["cells"])
+
+
+def test_a_revision_without_a_derivable_reference_fails_the_cell(tmp_path: Path) -> None:
+    result = _analyze(tmp_path, _revised(_full_records(TIMINGS), "rewritten-join-order", 5))
+
+    cell = _cell(result, "2.0.0", "A")
+    assert cell["qualified"] is False
+    assert "no reference can be derived for revised queries: 0:2 (rewritten-join-order)" in cell["reasons"][0]
+
+
+def test_the_analyzer_reads_query_revisions_from_the_result_file_when_the_record_lacks_them(tmp_path: Path) -> None:
+    records = _revised(_full_records(TIMINGS), "limit-2-offset-4", 1)
+    for index, record in enumerate(records):
+        del record["query_revisions"]
+        record["result_path"] = f"results/{index}.json"
+        path = tmp_path / record["result_path"]
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"benchmark": {"query_revisions": {"Q2": "limit-2-offset-4"}}}), encoding="utf-8")
+
+    result = _analyze(tmp_path, records)
+
+    assert all(cell["qualified"] for cell in result["cells"])
 
 
 def test_analyzer_accepts_no_reference_status_only_with_clean_evidence(tmp_path: Path) -> None:
