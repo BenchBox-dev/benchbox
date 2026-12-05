@@ -42,6 +42,7 @@ def test_the_workflow_runs_on_a_schedule_on_demand_and_after_ci_and_review_with_
     assert inputs["dry_run"]["default"] is True
     assert inputs["retry"]["default"] is False
     assert triggers["workflow_run"]["types"] == ["completed"]
+    assert set(triggers["workflow_run"]["workflows"]) == {"Trunk", "CI", "review-verdict", "review-gate"}
 
 
 def cron_field(field: str, low: int, high: int) -> set[int]:

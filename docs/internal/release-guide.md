@@ -1158,12 +1158,15 @@ arming of an open adoption pull request; they never plan or publish.
 GitHub starts scheduled runs late and drops many of them: between 2026-11-09
 and 2026-11-16 the fork controller (cron 05:41 UTC) started between 12:30Z and
 13:59Z and this workflow (then cron 06:37 UTC) started between 13:46Z and
-16:48Z, 7 to 10 hours late. From 2026-11-28 to 2026-12-05 this workflow got 10
-of its 28 scheduled runs, with gaps of up to 28.7 hours, while `Trunk` ran 63
-times on `develop` pushes. Adoption after the fork publishes therefore waits for
-the next push to `develop` (about 9 a day) plus that `Trunk` run, and the
-schedule bounds it when `develop` is quiet. A run with nothing new ends at
-state current in about a minute.
+16:48Z, 7 to 10 hours late. From 2026-11-28 to 2026-12-05 GitHub started 10 of
+28 scheduled delivery runs. The three longest gaps were 28.7, 24.4 and 24.0
+hours. In the same week, `Trunk` ran 63 times on `develop` pushes, about nine
+times a day.
+
+After the fork publishes, the next completed `Trunk` push run can start
+adoption without waiting for cron. When `develop` is quiet, cron remains a
+fallback, not a guaranteed six-hour bound. A run with nothing new ends at
+state `current` in about a minute.
 
 - **Trust root.** `.github/sqlglot-delivery.json` fixes the producer
   repository, workflow path, branch `main`, allowed events, artifact prefix and
