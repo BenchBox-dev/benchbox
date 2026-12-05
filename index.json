@@ -59976,7 +59976,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Remove every use of \"oracle\" from Theseus and migrate consumers to Theseus-native names"
+      "title": "Remove BenchBox's remaining oracle residue: stale review-gate path entries, oracle environment and gateway client evidence"
     },
     "theseus-repository-governance-bootstrap-20261102": {
       "claim": null,
