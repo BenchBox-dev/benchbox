@@ -61549,7 +61549,8 @@
       "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
-        "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205"
+        "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205",
+        "tpcdi-19-platform-datafusion-20261120"
       ],
       "priority": "medium",
       "status": "open",
