@@ -56342,7 +56342,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Sync the agent-execution skill without google-antigravity into BenchBox"
     },
     "skill-sync-git-source-subdir": {
