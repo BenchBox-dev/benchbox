@@ -46235,7 +46235,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Most oracle-gate bridge runs do nothing but wait for a runner first"
     },
     "oracle-gate-consumers-cutover-20261021": {
