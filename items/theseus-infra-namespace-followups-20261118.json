@@ -5,6 +5,7 @@
     "Merged under G7."
   ],
   "description": "Two non-blocking notes from the independent security review of Theseus #98 (infra store namespacing, merged as 051594ce):\n1. config.py:245: the error refusing a root name in `infra.secrets` says only 'theseus infra seed', with no secret name and no `--config PATH`. Every other seed hint shows both.\n2. test_namespace.py does not catch a mutation that reads the gateway rotator's `.previous` from the raw, unscoped backend; only the rotate tests catch it. Add a two-repository gateway rotation case so the namespace suite covers the gateway path on its own.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-infra-namespace-followups-20261118",
   "links": [
     "https://github.com/joeharris76/theseus/pull/98"
   ],
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "e183da25283344008ad0b4db5ca49009",
       "session_id": "045b6d4d12cf4622b6f5f4ab89e94f4e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:22Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "294081005b0f4f26922f482f97afacbc",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

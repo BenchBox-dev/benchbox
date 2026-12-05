@@ -59768,7 +59768,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus infra: root-name error hint and gateway namespace test"
     },
     "theseus-infra-setup-and-rotate-20261115": {
