@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A recorded run shows which copy of validate-submission.yml GitHub executes for a published-results PR.",
+    "The owner's decision on the copies is recorded on this item.",
+    "Runbook, ADR and drift-check text match the decision, merged with CI green."
+  ],
+  "description": "## Problem\nValidate Submission is a pull_request_target workflow for PRs into published-results. The process keeps two copies (develop and published-results), requires the published-results copy to change first through a hand-opened, owner-merged workflow-only PR (docs/internal/results-phase-2-runbook.md; the slim-branch ADR named in the drift-check error), and enforces equality with scripts/check_submission_validator_sync.py and submission-validator-drift-check.yml.\n\nObserved 2026-12-04: run 47375944180 on #4655 had base e11b70154c, whose copy contained the fix from #4656, but its log shows the old `--depth=1` script, i.e. develop's copy. This matches GitHub's change that pull_request_target takes the workflow file from the default branch. If that holds, the published-results copy never runs, the landing order makes every validator change wait on an owner merge that changes nothing, and documents that describe the published-results copy as the one that runs are wrong.\n\n## Expected outcome\nThe docs, the drift guard and the landing order match which copy GitHub runs, and the owner has decided whether the second copy is kept.\n\n## Decision gate (owner)\n1. Confirm the behaviour with one more recorded run: a no-op marker change (for example an echo) in only one copy, observed on a throwaway published-results PR, closed unmerged. Record which copy's marker appears.\n2. Owner decides, through the blocking question tool, among: keep both copies (and reverse the landing order so develop lands first), keep published-results as a mirror only, or delete it from published-results (and retire the drift check). Record the answer here before any change.\n3. Do not remove the drift guard or the published-results copy before that decision.\n\n## Verification rubric\nPass: the marker run is recorded with its run id; the owner's decision is recorded; the runbook, the ADR and the drift-check error text describe the chosen model; a PR implementing it merges with CI green. Fail: any change to the copies or the guard before the decision, or a doc claim not backed by the recorded run.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- The marker PR must not merge and must not change published-results content beyond the workflow file; close it after the run.\n- Workflow-only published-results PRs are owner-merged; develop PRs go through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm.\n- Report only observed results with run ids and heads.",
+  "links": [
+    ".github/workflows/validate-submission.yml",
+    "scripts/check_submission_validator_sync.py",
+    "docs/internal/results-phase-2-runbook.md",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47375944180",
+    "#4656"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2",
+      "at": "2026-12-05T14:09:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7a3e24ba50dc99cda4fd14c419b8d8b5",
+      "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    }
+  ]
+}
