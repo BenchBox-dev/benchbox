@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -394,7 +395,10 @@ def selection_filter() -> str:
     return match.group(1)
 
 
-@pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not installed")
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("jq") is None,
+    reason="the selection filter runs under bash and jq on the Linux runner",
+)
 def test_refresh_picks_the_latest_successful_same_repository_run_created_before_the_merge() -> None:
     def run(run_id: int, created: str, **overrides: Any) -> dict[str, Any]:
         record = {
