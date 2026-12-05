@@ -62843,7 +62843,7 @@
     "trino-484-live-char-coercion-and-seed-staging-20261203": {
       "claim": null,
       "needs": [
-        "trino-seed-corpus-sponsor-4509-20261204"
+        "trino-seed-cell-not-validated-20261205"
       ],
       "priority": "high",
       "status": "open",
