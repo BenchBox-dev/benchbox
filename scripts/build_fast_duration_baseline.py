@@ -1040,6 +1040,18 @@ def read_collection_max(run_dir: Path) -> float | None:
     return float(value)
 
 
+def read_parallel_probe(run_dir: Path) -> dict[str, float | None]:
+    empty: dict[str, float | None] = {"best_seconds": None, "median_seconds": None}
+    try:
+        probe = json.loads((run_dir / "calibration.json").read_text(encoding="utf-8"))["parallel_probe"]
+        values = {key: probe[key] for key in empty}
+    except (OSError, ValueError, KeyError, TypeError):
+        return empty
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values.values()):
+        return empty
+    return {key: float(value) for key, value in values.items()}
+
+
 def _pair_key(nodeid: str) -> tuple[str, str] | None:
     path, separator, tail = nodeid.partition("::")
     if not separator or not tail:
@@ -1526,6 +1538,9 @@ def verify_run(
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
+    parallel = read_parallel_probe(run_dir)
+    report["parallel_probe_best_seconds"] = parallel["best_seconds"]
+    report["parallel_probe_median_seconds"] = parallel["median_seconds"]
     return report
 
 
@@ -1567,6 +1582,9 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",
         f"| Runner speed factor | {fmt(report['speed_factor'], '.3f')} |",
         f"| Pytest collection time (max) | {fmt(report['collection_max_seconds'], '.1f')} s |",
+        f"| Parallel probe best / median (informational, not used by the verdict) | "
+        f"{fmt(report.get('parallel_probe_best_seconds'), '.3f')} s / "
+        f"{fmt(report.get('parallel_probe_median_seconds'), '.3f')} s |",
         "",
     ]
     verb = "Blocks" if effective_mode == "block" else "Would block"
