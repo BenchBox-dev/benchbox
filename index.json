@@ -37222,18 +37222,13 @@
       "title": "Decide whether public-contracts and hosted-results-contract stay published"
     },
     "docs-refresh-duplication-residuals-20261202": {
-      "claim": {
-        "expires_at": "2026-12-06T13:00:01Z",
-        "generation": "bd6a17bf038f4d21bc97accaf524c130",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [
         "dedup-transactional-lock-and-exact-clones-20261202",
         "dataproc-gcs-helpers-duplicated-20261125"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Refresh duplication-residuals.md after closed adapter-base and protocol TODOs"
     },
     "docs-remediation-full-surface-audit": {
