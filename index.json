@@ -47062,6 +47062,13 @@
       "status": "done",
       "title": "Write preflight does not detect new untracked files written into the primary clone"
     },
+    "preflight-coverage-gap-first-ci-failures-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Close the preflight coverage gap behind first-CI failures (medium tier, fast py3.14, lint-guard, Windows)"
+    },
     "preflight-misses-ci-lint-guards-20261122": {
       "claim": null,
       "needs": [

@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "For each top category (medium tier, fast tests on py3.14, lint-guard, Windows selected tests, verify-fast-duration), state whether pr-preflight runs an equivalent check, and why the first CI run still fails (sample at least 3 failed first runs per category).",
+    "Propose the cheapest preflight or CI change per category with its local time cost, and get an owner decision before changing preflight scope.",
+    "Re-measure four weeks after any change with the same method."
+  ],
+  "description": "Re-measurement on 2026-12-05 (440 PRs merged into develop 2026-11-08..12-04, baseline method: first ci.yml pull_request run per head branch, cancelled runs in the denominator): first-CI failure rate 63/440 = 14.3% (baseline 16.4%, target <= 10%); PRs with any failed CI run 34.3% (baseline 35%). Weekly rate rose from 9.0% (week of 11-15) to 25.4% (week of 11-29). Failed first runs by root job (overlapping): medium tests 21, fast tests ubuntu py3.14 17, lint-guard 14, Windows selected tests 12, verify-fast-duration 8, tooling 4, short-checks comment policy 3. These are mostly checks the pr-preflight receipt does not run or does not run in the CI configuration. Data and scripts: ~/.cache/benchbox/first-ci-measure/.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T00:51:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dc0b152c7110af1ef539e0d4f85a88e9",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}
