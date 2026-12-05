@@ -58255,7 +58255,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Adopt a benchbox-sqlglot wheel based on upstream v30.38.0 before its freshness grace period ends at 2026-12-07T14:29:07Z"
     },
     "sqlite-below-346-real-engine-coverage-and-docs-20261126": {
