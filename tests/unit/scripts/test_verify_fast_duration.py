@@ -1693,7 +1693,10 @@ def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
     kwargs = {"base_ids": set(base), "head_ids": set(head), "ceiling_seconds": tier + 2.0}
 
     plain = baseline.verify_durations(base, head, **kwargs)
-    phased = baseline.verify_durations(base, head, **kwargs, phases=phases, touched_paths=["tests/test_sample.py"])
+    touched = ["tests/test_sample.py"]
+    fixtures = baseline.new_fixture_report(phases, touched, block_seconds=3.0, warn_seconds=1.0)
+    phased = baseline.verify_durations(base, head, **kwargs, touched_paths=touched)
+    baseline.attach_fixture_report(phased, fixtures)
 
     assert plain["ceiling_rule_fired"] is True
     for key in ("ceiling_rule_fired", "verdict", "net_added_seconds", "tier_after_seconds", "net_budget_would_block"):

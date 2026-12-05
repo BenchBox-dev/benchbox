@@ -1202,6 +1202,13 @@ def new_fixture_report(
     }
 
 
+def attach_fixture_report(report: dict[str, object], fixture_report: dict[str, object]) -> None:
+    by_test = fixture_report.pop("new_fixture_seconds_by_test")
+    report.update(fixture_report)
+    for item in report["slowest_added"]:
+        item["new_fixture_seconds"] = by_test.get(item["id"], 0.0)
+
+
 def added_test_report(
     baseline_tests: dict[str, float],
     pr_tests: dict[str, float],
@@ -1211,7 +1218,6 @@ def added_test_report(
     block_seconds: float,
     warn_seconds: float,
     net_budget_seconds: float,
-    new_fixture_by_test: dict[str, float] | None = None,
     touched_paths: list[str] | None = None,
 ) -> dict[str, object]:
     uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
@@ -1219,7 +1225,6 @@ def added_test_report(
     head_ids = head_ids | set(uncollected)
     added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests), set(pr_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
-    new_fixture_by_test = new_fixture_by_test or {}
     added_seconds = {nodeid: pr_tests.get(nodeid, 0.0) for nodeid in added}
     added_total = float(sum(added_seconds.values()))
     removed_total = float(sum(baseline_tests.get(nodeid, 0.0) for nodeid in removed))
@@ -1255,14 +1260,7 @@ def added_test_report(
         "removed_baseline_seconds": removed_total,
         "moved_growth_seconds": moved_growth,
         "net_added_seconds": net,
-        "slowest_added": [
-            {
-                "id": nodeid,
-                "seconds": added_seconds[nodeid],
-                "new_fixture_seconds": new_fixture_by_test.get(nodeid, 0.0),
-            }
-            for nodeid in slowest
-        ],
+        "slowest_added": [{"id": nodeid, "seconds": added_seconds[nodeid]} for nodeid in slowest],
         "added_without_junit_count": len(without_junit),
         "added_without_junit": without_junit[:VERIFY_LISTED_ID_LIMIT],
         "bucket_block_seconds": block_seconds,
@@ -1391,7 +1389,6 @@ def verify_durations(
     ceiling_seconds: float | None = None,
     touched_paths: list[str] | None = None,
     head_deselected: set[str] | None = None,
-    phases: dict[str, Any] | None = None,
 ) -> dict[str, object]:
     charged_head_ids = head_ids | set(
         uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
@@ -1430,12 +1427,6 @@ def verify_durations(
         and control_ratio > 1 + VERIFY_TIGHT_RATIO_THRESHOLD
         and control_delta > VERIFY_TIGHT_DELTA_SECONDS
     )
-    fixture_report = new_fixture_report(
-        phases,
-        touched_paths,
-        block_seconds=bucket_block_seconds,
-        warn_seconds=bucket_warn_seconds,
-    )
     added_report = added_test_report(
         baseline_tests,
         pr_tests,
@@ -1444,7 +1435,6 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
-        new_fixture_by_test=fixture_report.pop("new_fixture_seconds_by_test"),
         touched_paths=touched_paths,
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
@@ -1512,7 +1502,6 @@ def verify_durations(
         "head_not_in_junit_count": len(head_not_in_junit),
         "head_not_in_junit": head_not_in_junit[:VERIFY_LISTED_ID_LIMIT],
         **added_report,
-        **fixture_report,
     }
 
 
@@ -1640,9 +1629,15 @@ def verify_run(
         ceiling_seconds=ceiling,
         touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
         head_deselected=read_head_deselected_ids(head_ids_path),
-        phases=None if phases is None else scale_phases(phases, factor),
     )
     report["fixture_phases_problem"] = phases_problem
+    fixture_report = new_fixture_report(
+        None if phases is None else scale_phases(phases, factor),
+        None if path_decision_path is None else read_changed_paths(path_decision_path),
+        block_seconds=VERIFY_TEST_BLOCK_SECONDS,
+        warn_seconds=VERIFY_TEST_WARN_SECONDS,
+    )
+    attach_fixture_report(report, fixture_report)
     report["net_budget_tier_over"] = tier_over
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
