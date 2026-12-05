@@ -22,6 +22,7 @@ for _path in (REPO_ROOT, Path(__file__).resolve().parent):
         sys.path.insert(0, str(_path))
 
 import theseus_cli
+from pr_open_rest import prohibited_attribution_line
 
 from _project.scripts import check_suites
 from _project.scripts.soundness_manifest import any_soundness_path
@@ -505,6 +506,16 @@ def unpublished_work(repo: Path) -> list[str]:
     return problems
 
 
+def attribution_refusals(view: dict) -> list[str]:
+    line = prohibited_attribution_line(str(view.get("title") or ""), str(view.get("body") or ""))
+    if line is None:
+        return []
+    return [
+        "the PR title or body carries a prohibited agent or service attribution "
+        f"(AGENTS.md [COMMIT-IDENTITY-001]); remove it: {line}"
+    ]
+
+
 def view_pr(
     run: Runner,
     repo_full: str,
@@ -526,7 +537,7 @@ def view_pr(
             repo_full,
             str(pr_number),
             "--json",
-            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision",
+            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision,title,body",
         ]
     )
     if rc != 0:
@@ -1528,17 +1539,18 @@ def enqueue_pr(
             f"remote head moved to {remote_head[:12]} during enqueue; "
             "readiness is invalid, re-evaluate instead of arming"
         )
-    if expected_branch is not None or expected_node_id is not None:
-        if expected_branch is None or expected_node_id is None:
-            raise LandingError("bound enqueue requires both branch and GraphQL node id")
-        current = view_pr(
-            run,
-            repo_full,
-            pr_number,
-            expected_branch=expected_branch,
-            expected_node_id=expected_node_id,
-            expected_head=expected_head,
-        )
+    bound = expected_branch is not None or expected_node_id is not None
+    if bound and (expected_branch is None or expected_node_id is None):
+        raise LandingError("bound enqueue requires both branch and GraphQL node id")
+    current = view_pr(
+        run,
+        repo_full,
+        pr_number,
+        expected_branch=expected_branch,
+        expected_node_id=expected_node_id,
+        expected_head=expected_head if bound else None,
+    )
+    if bound:
         if any(
             str(label.get("name") or "") == HOLD_LABEL
             for label in current.get("labels") or []
@@ -1559,6 +1571,9 @@ def enqueue_pr(
             raise LandingError(
                 "PR review threads changed before enqueue; unresolved threads remain (outdated ones included)"
             )
+    attribution = attribution_refusals(current)
+    if attribution:
+        raise LandingError("; ".join(attribution))
     gate_reasons = theseus_cli.gate_refusals(run, repo_full, pr_number, expected_head, "pr-landing")
     if gate_reasons:
         raise LandingError("; ".join(gate_reasons))

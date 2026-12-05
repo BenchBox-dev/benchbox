@@ -490,7 +490,7 @@ def _readiness_refusals(
     ]
     if unresolved:
         reasons.append(f"condition 6: {pr_landing.describe_unresolved_threads(unresolved)}")
-    reasons.extend(f"condition 6: {reason}" for reason in pr_arm.attribution_refusals(view))
+    reasons.extend(f"condition 6: {reason}" for reason in pr_landing.attribution_refusals(view))
     reasons.extend(f"condition 6: {reason}" for reason in failing_required_checks(verdicts, required, statuses or {}))
     reasons.extend(f"condition 6: {reason}" for reason in hidden_failures)
     return reasons

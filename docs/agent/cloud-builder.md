@@ -202,8 +202,8 @@ also reads the reported pull request and exits 1 when its branch and head are
 not the handed-off ones, or, naming the line, when its title or body carries an
 agent or service attribution (the pattern
 `make pr-open` already refuses); the session must not edit them after
-`make pr-open`. `make pr-arm` and `make pr-arm-remote` also refuse to arm a
-pull request while its live title or body carries one, and the `pr-attribution`
+`make pr-open`. `make pr-arm`, `make pr-arm-remote` and `make pr-landing-ready
+ARM=1` also refuse to arm a pull request while its live title or body carries one, and the `pr-attribution`
 workflow (not a required check; it runs base-branch code) reports the same
 pattern on every pull request on open, edit, reopen, push and arming, and
 disables auto-merge of an armed one. Do not use
