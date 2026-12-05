@@ -37860,6 +37860,13 @@
       "status": "done",
       "title": "DuckLake-specific benchmarks (time travel, schema evolution, snapshot/maintenance workloads)"
     },
+    "dup-r02-adapter-row-count-validation-helper-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Share the adapter row-count validate-and-log block (duplication residual R-02)"
+    },
     "duplicate-code-followup-triage-centralization": {
       "claim": null,
       "needs": [
