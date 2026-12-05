@@ -46893,7 +46893,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Find why /oracle-review after a Dispute: reply was skipped on backoff"
     },
     "oracle-review-docs-claims-sweep-20261026": {
