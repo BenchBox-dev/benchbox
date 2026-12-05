@@ -39889,7 +39889,8 @@
       "claim": null,
       "needs": [
         "fast-gate-flip-to-blocking",
-        "fast-tier-reallocate-phase1-slow-to-medium"
+        "fast-tier-reallocate-phase1-slow-to-medium",
+        "fast-gate-calibration-power-scaling"
       ],
       "priority": "high",
       "status": "open",
