@@ -49483,6 +49483,13 @@
       "status": "done",
       "title": "Audit the whole suite for regression reproducers parked outside required develop CI"
     },
+    "promote-theseus-0-3-0-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Promote Theseus 0.3.0 into BenchBox's review lock"
+    },
     "promote-vector-search-beta-stable-once-it-has-a-benchmarkspe": {
       "claim": null,
       "needs": [],
