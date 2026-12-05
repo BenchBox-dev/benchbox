@@ -59992,7 +59992,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: importing retry or selection first fails with a circular import"
     },
     "theseus-review-brief-binary-read-requirement-20261122": {

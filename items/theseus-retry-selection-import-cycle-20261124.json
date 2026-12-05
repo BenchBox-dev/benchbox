@@ -6,6 +6,7 @@
     "Full suite green; merged under the Theseus review rule."
   ],
   "description": "Problem: on Theseus main (139930e, and PR #108), collecting tests/unit/reviewer/test_retry.py or test_selection.py on its own fails with `ImportError: cannot import name 'PoolBlock' from partially initialized module 'theseus_reviewer.selection'`. The cycle is retry -> selection -> capacity -> promotion -> github -> retry. The full suite passes only because another module imports first. A production entry point that imports retry or selection first would fail the same way.\n\nDecision gate: confirm the cycle with `uv run -- python -c 'import theseus_reviewer.retry'` and `... selection` on current main before changing code; if neither fails from a clean interpreter, record the exact import order that does fail.\n\nGuardrails: break the cycle by moving the shared type or deferring one import at its use site; do not change behaviour, public names or persisted state formats; no lazy-import shims kept for compatibility.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-retry-selection-import-cycle-20261124",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85211dc6cc54201508c6fab8",
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "d73e4811a02f38db208322812c54fb99",
       "session_id": "ba268bb399814e16b3d44ff7bdc73914"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:59Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "4ec250ddb19041f884bfd322feafb8fa",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
