@@ -78,7 +78,7 @@ Decision on the appendix SQL source of 2026-11-21:
 
 > "rely on the shared common versions for now and file a tracker to follow up on this later and settle it"
 
-## Owner decisions of 2026-11-20, 2026-11-28, 2026-12-01, 2026-12-03 and 2026-12-04, verbatim
+## Owner decisions of 2026-11-20, 2026-11-28, 2026-12-01 and 2026-12-03, verbatim
 
 Decisions of 2026-11-20, first rounds. Each line is the tracker's text for that decision, or the quoted part of it:
 
@@ -109,6 +109,8 @@ Decisions of 2026-12-01:
 Decision of 2026-12-03, which replaces the schema version of the 2026-12-01 decision 1:
 
 > - Result schema: "renumber-2.9". Develop's #4606 (TPC qualification receipt) took result schema 2.8 before the reopen batch merged. The TPC-DI block moves to 2.9, the next free version, by the same rule as "renumber-2.8".
+
+## Result schema 2.10 and the admission-trust decision of 2026-12-04
 
 Develop's #4623 (the TPC sequence in official mode) then took result schema 2.9 before the reopen batch merged, so by the same rule the TPC-DI block and `summary.tpc_metrics` ship in result schema 2.10, the next free version. This applies the 2026-12-03 decision and adds none.
 
