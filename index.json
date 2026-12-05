@@ -60013,7 +60013,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Theseus: mirror threadless findings as check-run annotations"
+      "title": "Check-run mirror: owner grants checks: write to BenchBox's review App and one BenchBox PR shows threadless-finding annotations"
     },
     "theseus-review-dashboard-comment-20261113": {
       "claim": null,
