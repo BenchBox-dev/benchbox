@@ -104,6 +104,8 @@ def normalize_tbl_trailing_delimiters(path: Path) -> bool:
 def _stage_distributions(source: Path, work_dir: Path) -> None:
     target = work_dir / "dists.dss"
     if target.exists():
+        with contextlib.suppress(OSError):
+            os.utime(target)
         return
     if not source.exists():
         raise FileNotFoundError(f"TPC-H dbgen distributions file not found: {source} (also missing from {target})")
