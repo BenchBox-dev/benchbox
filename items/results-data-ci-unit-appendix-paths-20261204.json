@@ -3,7 +3,7 @@
     "A change to only the TPC-DI appendix SQL or audit parser triggers the corpus rule data check (observed run).",
     "merged PR."
   ],
-  "context": "2026-12-05 OWNER DECISION 5: keep. Land tpcdi-visibility-label-and-boundary-checks-20261204, results-data-ci-unit-appendix-paths-20261204, tpcdi-fixture-status-override-removal-20261204 and tpcdi-r1-performance-trends-check-20261204 as ONE hardening PR, in parallel with the Explorer and the evidence PR. tpcdi-visibility-label-and-boundary-checks-20261204 is a need of tpcdi-first-publication-20261121; the others gate nothing in the TPC-DI sequence.",
+  "context": "2026-12-05 OWNER DECISION 5: keep. Land tpcdi-visibility-label-and-boundary-checks-20261204, results-data-ci-unit-appendix-paths-20261204, tpcdi-fixture-status-override-removal-20261204 and tpcdi-r1-performance-trends-check-20261204 as ONE hardening PR, in parallel with the Explorer and the evidence PR. tpcdi-visibility-label-and-boundary-checks-20261204 is a need of tpcdi-first-publication-20261121; the others gate nothing in the TPC-DI sequence.\n\n2026-12-05: needs tpcdi-restore-standard-lanes-and-correct-record-20261205 (same corpus_rule.py and rule data files).",
   "description": "## Problem\ncorpus_rule_data.json now includes the TPC-DI audit inventory and SQL digest derived from benchbox/_binaries/tpc-di/*.sql and benchbox/core/tpcdi/audit.py. The results-data CI unit's path filter (.github/ci-units.yml) does not list them, so a change to only those files may skip the --check.\n\n## Change\nAdd the appendix SQL and the TPC-DI audit, appendix, tools, reference_counts and visibility modules to the unit that runs scripts/generate_corpus_rule_data.py --check.\n\n## Decision gates\nNone beyond existing CI conventions.\n\n## Verification rubric\nPass: a branch changing only the audit SQL comment triggers the check job (observed run linked); ci-units tests pass; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "07ef4c29c4e7460d881273112a612e54",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:35:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "820b9706165243248a97c28d0619926e",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
