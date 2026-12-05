@@ -62854,6 +62854,13 @@
       "status": "open",
       "title": "Run live Trino 484 CHAR-coercion verification (#4505) and SF 0.01 seed-corpus staging proof (#4509)"
     },
+    "trino-484-removed-session-property-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop sending Trino 484 the removed optimizer_hash_generation_enabled session property"
+    },
     "trino-platform-adapter": {
       "claim": null,
       "needs": [],

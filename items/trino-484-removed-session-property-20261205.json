@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Trino servers at or above the release that removed optimizer_hash_generation_enabled no longer receive it; older servers still do; unit tests cover both sides of the cutoff.",
+    "A live Trino 484 run shows no INVALID_SESSION_PROPERTY error (run or log recorded).",
+    "A changelog.d fragment describes the fix."
+  ],
+  "description": "## Problem\nEvery tuned Trino run on the pinned Trino 484 server logs `Failed to apply setting SET SESSION optimizer_hash_generation_enabled = true: TrinoUserError(type=USER_ERROR, name=INVALID_SESSION_PROPERTY ...)` (seed-corpus run 47506330628, job 145631333031). The run continues, but users see an error on the default Trino image that v0.6.0 ships (#4642 pinned 484).\n\n## Change\nSend the property only to Trino servers older than the release that removed it, using the server version recorded as engine_version (#4643 records it for every adapter). Find the removing Trino release from the Trino release notes and cite it in the PR.\n\n## Decision gates\n- Owner decision 2026-12-05 (choice dialog): version-gate the property; do not remove it for older servers.\n- If engine_version is not available when session settings are applied, read the server version once per connection (SELECT version()) rather than guessing; if that is impossible, stop and report.\n\n## Verification rubric\nPass: unit tests show the property is emitted for a server version below the cutoff and omitted at and above it, and omitted when the version is unknown only if the test proves the unknown case cannot reach a pre-cutoff server (otherwise emitted, matching today's behaviour); a live Trino 484 run (`make heavy-run` against docker/trino, or Docker integration) shows no INVALID_SESSION_PROPERTY line. Fail: any change to other Trino session properties, or SQL text changes outside translate_sql_query.\n\n## Guardrails\nLinked worktree via make worktree-create and make agent-write-preflight; heavy runs only through make heavy-run (check make heavy-status first; hand off with make cloud-handoff MODEL=sonnet EFFORT=medium when the host refuses); no test skips or loosened assertions; changelog.d fragment (user-visible); no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47506330628"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T14:43:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ef39662b1428eeac8aa1ddb847358308",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
