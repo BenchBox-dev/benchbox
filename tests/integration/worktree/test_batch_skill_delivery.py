@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.medium]
 ROOT = Path(__file__).resolve().parents[3]
 
 
-DELIVERY_CATALOG_REV = "3b684e08b884f17f87e7855faa2364d1b67263ff"
+DELIVERY_CATALOG_REV = "86abe4367c8fbd45caa1b82de5a4806c9d172b0e"
 SOURCE_REV = "90e78685d1f2a36223647c5cf2deabb10fde0efd"
 TRACTABLE_VERSION = "1.3.2"
 SCRIPTS_PROJECT = ROOT / "_project/scripts"
