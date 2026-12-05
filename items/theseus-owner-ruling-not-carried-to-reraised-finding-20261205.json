@@ -6,6 +6,7 @@
     "Guardrails: fail closed on any unreadable record; no author-controlled path settles a finding; no matching by text similarity; merged in Theseus with hosted SHIP and an independent review on the exact head, released, and locked in BenchBox through an ordinary lock PR."
   ],
   "description": "On BenchBox #4674 the owner withdrew D1 (intermediate Theseus commits trusted to the main-review-gate ruleset) on head aad5999. After the next push (b5eca14) the hosted reviewer raised the same defect as D10. The owner's 'Review adjudication: WITHDRAW D10' was refused by the plan ('D10 is not escalated and is not a claimed prior', review-verdict run 47467287361, ruling_problem in protocol.py), so the owner had to post a Dispute and wait for another review round (1-4 hours under the Actions backlog). The same happened on Theseus #134 (D4). This item covers only the adjudication path: today an owner ruling is accepted only for an escalated finding or a claimed prior. Suppressing a finding that restates a withdrawn one is owned by theseus-withdrawn-finding-reraised-each-round-20261126 (evidence added there); a claimed prior that stays open after withdrawal is theseus-claimed-prior-survives-withdrawal-20261118.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-owner-ruling-not-carried-to-reraised-finding-20261205",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4674"
   ],
@@ -25,6 +26,14 @@
       "op": "update",
       "op_id": "d5bf384f12544a914425a9451d9271f1",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:41Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "f9394c618d8745119275e6840e48afc4",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

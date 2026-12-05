@@ -59871,7 +59871,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: let the owner adjudicate an open finding on the latest head without first escalating it"
     },
     "theseus-package-identity-install-20261102": {
