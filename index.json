@@ -66060,15 +66060,10 @@
       "title": "Windows nightly: isolate local ClickHouse tests from unavailable chDB (9 failures)"
     },
     "windows-dataframe-native-query-generator-flake-20261203": {
-      "claim": {
-        "expires_at": "2026-12-06T22:39:27Z",
-        "generation": "01b7c1950d7c4dbfb521c334ec5ca663",
-        "renewals": 0,
-        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Windows CI: test_dataframe_load_only_and_failed_load_never_construct_native_query_generator failed with AttributeError benchmark_mixin, then passed on rerun"
     },
     "windows-docker-integration-pin-test-path-separator-20261021": {
