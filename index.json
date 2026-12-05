@@ -42265,15 +42265,10 @@
       "title": "Measure actual uncompressed sizes at SF=1 for all benchmarks"
     },
     "measure-first-ci-failure-after-preflight-receipt-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T00:52:05Z",
-        "generation": "0ba3dfe987e340ccb4928025e02b9f4b",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Re-measure the first-CI failure rate four weeks after the preflight receipt landed"
     },
     "measure-runner-demand-github-team-20261126": {

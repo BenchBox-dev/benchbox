@@ -3,6 +3,7 @@
     "The first-CI failure rate and the share of PRs with a failed CI run for the four weeks are reported against the baseline, with the method.",
     "If the target is missed, the main failure categories are named and follow-up items filed."
   ],
+  "closing_note": "Measured 2026-12-05 with the baseline method (merged PRs into develop; first ci.yml pull_request run per head branch by created_at; cancelled first runs kept in the denominator; method recovered from the baseline session and replicated on the baseline window: 287 PRs, 48 failed, 97 cancelled vs recorded 47/287, 97). Window 2026-11-08..2026-12-05T00Z: 440 PRs; first-CI failure 63/440 = 14.3% (14.0% excluding 12-04 runs, when Actions was backed up); completed-only 63/313 = 20.1%; PRs with any failed CI run 151/440 = 34.3%. Baseline 16.4% / 35%. Target <= 10% missed. Weekly: 12.2%, 9.0%, 17.6%, 25.4%. Main failure categories (overlapping, per PR): medium tests 21, fast tests py3.14 17, lint-guard 14, Windows selected tests 12, verify-fast-duration 8. .github/preflight-known-failures.json unchanged since 6d2c431 (one linux-pytest entry). Follow-up filed: preflight-coverage-gap-first-ci-failures-20261205. Data: ~/.cache/benchbox/first-ci-measure/.",
   "context": "Reconcile denominators with the convergence plan: 47/188 completed first runs = 25%; 47/286 across all first runs = 16.4%. Report both, including cancelled and other runs, plus the share of PRs with any failure (baseline 35%, target <=20%). Do not compare the completed-run target with a denominator that includes cancellations. Link results to theseus-v025-review-convergence-20261107; retain this item’s own window.",
   "description": "#4025 (6d2c431, merged 2026-11-07) made `make pr-open` require a preflight receipt bound to the pushed tree. Baseline (2026-10-28 to 11-07): 47 of 286 first CI runs failed (16.4%), and 35% of PRs had a failed CI run. The target is a first-CI failure rate of 10% or less. Measure 2026-11-08 to 2026-12-05 the same way, and review whether `.github/preflight-known-failures.json` has grown.",
   "not_before": "2026-12-05T00:00:00Z",
@@ -39,6 +40,15 @@
       "generation": "0ba3dfe987e340ccb4928025e02b9f4b",
       "op": "take",
       "op_id": "c2b258f8f09bccb25c6248d97c2acc7f",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T00:52:17Z",
+      "client": "omp-coding-agent",
+      "generation": "0ba3dfe987e340ccb4928025e02b9f4b",
+      "op": "finish",
+      "op_id": "9caf6bfccc5852d7968bc2b3862eaf01",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
