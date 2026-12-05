@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "SF10 and SF100 references come from two agreeing native generations, recorded with commands.",
-    "Relabelled lower-scale evidence at SF10/SF100 is refused; a genuine SF10 bundle passes; merged PR."
+    "Relabelled lower-scale evidence at SF10/SF100 is refused; a genuine SF10 bundle passes; merged PR.",
+    "README and decision record no longer say SF 10/100 are checked for internal consistency only."
   ],
   "context": "2026-12-05: PR #4672 (commit 8fe580e960) now admits standard-scale TPC-DI results unranked (timings only, no own lane) unless tpcdi_source.references records the scale; only 3.0 and 5.0 are recorded. Adding SF10/SF100 references (report hash and rh/ri1/ri2) is what reopens ranking at those scales; the admission rule needs no further change. Raised by hosted review finding D2 on #4672.\n\n2026-12-05 OWNER DECISION 5: keep; OWNER DECISION 1 \"restore-lane\": ranking at 10 and 100 no longer waits for these references (the earlier note that they gate ranking is superseded). When added, the evidence rule compares SF 10/100 evidence with them; README/decision record then drop \"internal consistency only\" for those scales.",
   "description": "## Problem\nSource references (report digest, rh/ri1/ri2) and warehouse row-count references exist only at SF3 and SF5. A bundle at SF10 or SF100 cannot be compared with a known reference, so relabelled or altered evidence at those scales is only self-consistent.\n\n## Change\nFrom native generation (byte-identical to DIGen), measure the report digest and rh/ri1/ri2 at SF10 and SF100 and the DuckDB warehouse row counts, and add them to the generated rule data and reference_counts. Two independent generations must agree.\n\n## Decision gates\nIf two generations disagree, stop and report the differing value.\n\n## Verification rubric\nPass: references at 10 and 100 from two agreeing generations, recorded with commands; evidence-rule tests refuse SF3/SF5 evidence relabelled as SF10/SF100 and accept genuine SF10; generator --check passes; make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
@@ -28,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "64f358f06c6449d0a612f51f8a9b9109",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:36:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "57d78d7e7dd7429e8041d4f09fc13efc",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
