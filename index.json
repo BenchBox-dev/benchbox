@@ -47275,7 +47275,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "A push and ready_for_review in the same second can leave the new head without an oracle verdict"
+      "title": "Adopt the head-isolated review-verdict concurrency group in BenchBox's review-verdict.yml"
     },
     "oracle-verdict-single-job-20261025": {
       "claim": null,
