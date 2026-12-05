@@ -3,6 +3,7 @@
     "Renamed gap label, missing Visibility_2 and a boundary query inside update 1 are each refused by the evidence rule, bundle validator and publish admission.",
     "Genuine SF3/SF5 producer bundles still pass; merged PR."
   ],
+  "context": "2026-12-05 OWNER DECISION 5: keep. Land tpcdi-visibility-label-and-boundary-checks-20261204, results-data-ci-unit-appendix-paths-20261204, tpcdi-fixture-status-override-removal-20261204 and tpcdi-r1-performance-trends-check-20261204 as ONE hardening PR, in parallel with the Explorer and the evidence PR. tpcdi-visibility-label-and-boundary-checks-20261204 is a need of tpcdi-first-publication-20261121; the others gate nothing in the TPC-DI sequence.",
   "description": "## Problem\nThe evidence rule checks visibility limits, gap arithmetic, the phase span and audit-query placement, but not: gap labels matching the executions (V4), at least one Visibility_2 and exactly one phase_start Visibility_1 (V7), or the boundary query starting after update 1 ends (V9). Design and reasoning: agent://TimingProof (2026-12-04 research) — re-derive if unavailable.\n\n## Change\nAdd those three consistency checks to benchbox/core/results/corpus_rule.py (stdlib only, rule-data driven), each with a single-field negative fixture and the positive interval/retry schedules kept passing.\n\n## Decision gates\nAny check that refuses a genuine producer bundle (retained SF3/SF5 runs or a fresh run) is dropped, not loosened by tolerance tuning, and reported.\n\n## Verification rubric\nPass: negative fixtures (renamed gap label, no Visibility_2, boundary moved into update 1) refused by tpcdi_evidence_problems, validate_bundles and publish_admission; retained and fresh SF3/SF5 bundles produce no new problem; make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4105e8c1cafe4fa1a4ab2707ff0f868e",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:20:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "82b3b34b76f945be94f4335e92daff5e",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
