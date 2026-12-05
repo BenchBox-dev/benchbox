@@ -46066,7 +46066,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "dropped",
       "title": "Let the oracle review PRs too large for its read-every-changed-file coverage gate"
     },
     "oracle-coverage-independence-disclosure": {
