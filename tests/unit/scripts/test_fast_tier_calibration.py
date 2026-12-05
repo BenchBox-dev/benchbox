@@ -83,3 +83,50 @@ def test_the_record_carries_the_cpu_model(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(calibration, "read_cpu_model", lambda: "test cpu")
 
     assert calibration.build_record(tmp_path / "missing.jsonl")["cpu_model"] == "test cpu"
+
+
+def test_parallel_probe_runs_one_process_per_requested_slot_and_records_best_and_median() -> None:
+    result = calibration.measure_parallel_workload(processes=3, iterations=1000, repeats=2)
+
+    assert result["processes"] == 3
+    assert len(result["run_seconds"]) == 3
+    assert all(len(runs) == 2 for runs in result["run_seconds"])
+    bests = sorted(min(runs) for runs in result["run_seconds"])
+    assert result["best_seconds"] == bests[0]
+    assert result["median_seconds"] == bests[1]
+
+
+def test_main_records_the_parallel_probe_in_the_calibration_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(calibration, "CALIBRATION_ITERATIONS", 1000)
+    output = tmp_path / "calibration.json"
+
+    assert (
+        calibration.main(
+            ["--collection-file", str(tmp_path / "none.jsonl"), "--output", str(output), "--parallel-processes", "2"]
+        )
+        == 0
+    )
+
+    record = json.loads(output.read_text(encoding="utf-8"))
+    assert record["parallel_probe"]["processes"] == 2
+    assert record["parallel_probe"]["best_seconds"] <= record["parallel_probe"]["median_seconds"]
+    assert "Parallel probe best" in capsys.readouterr().out
+
+
+def test_a_failing_parallel_probe_keeps_the_single_probe_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(calibration, "CALIBRATION_ITERATIONS", 1000)
+
+    def broken(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise RuntimeError("no processes")
+
+    monkeypatch.setattr(calibration, "measure_parallel_workload", broken)
+    output = tmp_path / "calibration.json"
+
+    assert calibration.main(["--collection-file", str(tmp_path / "none.jsonl"), "--output", str(output)]) == 0
+    record = json.loads(output.read_text(encoding="utf-8"))
+    assert "parallel_probe" not in record
+    assert record["workload"]["best_seconds"] >= 0
