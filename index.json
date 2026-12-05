@@ -37898,6 +37898,15 @@
       "status": "open",
       "title": "Share the JoinOrder query grouping by complexity and pattern (cluster C-10)"
     },
+    "dup-c11-glue-create-schema-helper-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Share create_schema between the EMR Serverless and Glue adapters (cluster C-11)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
