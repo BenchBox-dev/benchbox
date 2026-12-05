@@ -433,6 +433,7 @@ class BenchmarkResults:
     data_generation_hash: str | None = None
     data_generation_seed: int | None = None
     power_stream_policy: str | None = None
+    query_revisions: dict[str, str] | None = None
     flightdata_source_provenance: dict[str, Any] | None = None
     tpcdi: dict[str, Any] | None = None
     tpcdi_metrics: dict[str, float | int] | None = None

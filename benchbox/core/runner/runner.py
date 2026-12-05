@@ -673,6 +673,15 @@ def _attach_power_stream_policy(result: BenchmarkResults, *, official: bool) -> 
     return result
 
 
+def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
+    from benchbox.core.results.query_workload_policy import current_query_revisions
+
+    revisions = current_query_revisions(result.benchmark_id)
+    if revisions:
+        result.query_revisions = revisions
+    return result
+
+
 def _attach_variant_comparability_metadata(result: BenchmarkResults, benchmark: Any) -> BenchmarkResults:
     try:
         info_getter = getattr(benchmark, "get_benchmark_info", None)
@@ -1746,6 +1755,13 @@ def _enforce_gateway_lifecycle(
     )
 
 
+def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: Any, platform_adapter: Any) -> None:
+    from benchbox.core.run_service import refuse_unsupported_run
+
+    platform = getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None)
+    refuse_unsupported_run(benchmark_config.name, platform=platform)
+
+
 def run_benchmark_lifecycle(
     benchmark_config: BenchmarkConfig,
     database_config: DatabaseConfig | None,
@@ -1762,12 +1778,7 @@ def run_benchmark_lifecycle(
     enable_resource_monitoring: bool = True,
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
-    from benchbox.core.run_service import refuse_unsupported_run
-
-    refuse_unsupported_run(
-        benchmark_config.name,
-        platform=getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None),
-    )
+    _refuse_unsupported_run(benchmark_config, database_config, platform_adapter)
     phases = phases or LifecyclePhases()
     validation_opts = validation_opts or ValidationOptions()
     _enforce_gateway_lifecycle(benchmark_config, database_config, platform_adapter, phases)
@@ -1908,6 +1919,7 @@ def run_benchmark_lifecycle(
         result_obj = _attach_translation_metadata(result_obj, translation_outcomes, strict_mode=strict_translation)
         result_obj = _attach_variant_comparability_metadata(result_obj, benchmark)
         result_obj = _attach_power_stream_policy(result_obj, official=benchmark_config.official)
+        result_obj = _attach_query_revisions(result_obj)
         return _attach_datagen_version(
             result_obj,
             benchmark,
@@ -2016,6 +2028,7 @@ def run_benchmark_lifecycle(
     finalized = _attach_translation_metadata(finalized, translation_outcomes, strict_mode=strict_translation)
     finalized = _attach_variant_comparability_metadata(finalized, benchmark)
     finalized = _attach_power_stream_policy(finalized, official=benchmark_config.official)
+    finalized = _attach_query_revisions(finalized)
     return _attach_datagen_version(
         finalized,
         benchmark,

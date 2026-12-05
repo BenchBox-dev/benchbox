@@ -1855,10 +1855,8 @@ class BundleTransformer:
         logical_query_count = _logical_query_count(bundle, display_timings)
         timing_contract = timing_eligibility(display_timings, logical_query_count)
         normalized_cost = _normalized_cost(bundle)
-        environment_facets = _environment_facets(
-            bundle,
-            normalized_cost=normalized_cost if _raw_normalized_cost_block(bundle) is not None else None,
-        )
+        facet_cost = normalized_cost if _raw_normalized_cost_block(bundle) is not None else None
+        environment_facets = _environment_facets(bundle, normalized_cost=facet_cost)
         override = _override_display(bundle_path)
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)

@@ -225,7 +225,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         result = self.generate_digen_source_data()
         return [result.output_dir]
 
-    def get_queries(self) -> dict[str, str]:
+    def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
         return {}
 
     def get_query(self, query_id: Union[int, str], *, params: Optional[dict[str, Any]] = None) -> str:

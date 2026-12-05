@@ -20,6 +20,7 @@ from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
@@ -219,6 +220,26 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
     assert outcome_with((passing, excluded)).status == "NOT_VALIDATED"
     assert outcome_with((passing, excluded, failing)).status == "FAILED"
     assert outcome_with((passing, excluded)).excluded_tests == ("DimTrade batches",)
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        (),
+        (
+            AuditResult("DimTrade row count", 1, "OK", "", True),
+            AuditResult("DimTrade batches", None, "Not 3 batches", "", False),
+        ),
+    ],
+    ids=["no-tests", "one-not-evaluated"],
+)
+def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
+    records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
+    block, metrics = build_tpcdi_evidence(
+        digen_manifest(), records, outcome_with(results), validity_with(), staging_unchanged=True
+    )
+    assert block["audit"]["status"] != "OK"
+    assert metrics is None
 
 
 @pytest.mark.parametrize(

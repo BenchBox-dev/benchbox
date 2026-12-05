@@ -670,6 +670,9 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generation_seed"] = result.data_generation_seed
     if getattr(result, "power_stream_policy", None) is not None:
         section["power_stream_policy"] = result.power_stream_policy
+    query_revisions = getattr(result, "query_revisions", None)
+    if isinstance(query_revisions, Mapping) and query_revisions:
+        section["query_revisions"] = dict(query_revisions)
     source_provenance = getattr(result, "flightdata_source_provenance", None)
     if source_provenance is not None:
         section["source_provenance"] = source_provenance

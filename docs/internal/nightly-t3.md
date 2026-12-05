@@ -126,14 +126,20 @@ base ID absent from head counts as removed, and its baseline time is credited,
 only when it is also absent from the PR JUnit; one still measured is treated as
 shared, or as merged since the refresh when it is not in the baseline.
 
-Two report-only rules cover added tests and never change the job outcome: the
-per-test bucket (an added fast test over 3.0 normalized seconds would block;
-over 1.0 s warns) and the net budget (added normalized seconds minus the
-baseline time of removed tests, plus the growth of paired moved tests over
-their old baseline time, over 5.0 s would block). The step summary shows
-the added, removed and moved counts, the slowest added tests and the net. A
-single-run time carries runner noise, so these findings are advisory until a
-later change makes them blocking.
+The net budget blocks: added normalized seconds minus the baseline time of
+removed tests, plus the growth of paired moved tests over their old baseline
+time, over 5.0 s fails the job. When the committed baseline manifest carries
+`ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
+`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
+write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
+The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
+warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
+are report-only and never change the job outcome. The marker-credit flag fires
+only when refusing credit for removed tests that stay collected under deselected
+markers is what pushes the net over the budget. The step summary labels the net budget
+blocking and the other rules report only.
+The step summary shows the added, removed and moved counts, the slowest added
+tests and the net.
 
 `verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
 file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
@@ -174,6 +180,16 @@ refreshes medium-shard weights from successful Trunk runs. Both regenerate
 `CROSS_SURFACE_BASELINE_PR_TOKEN` secret lets those PRs trigger normal CI;
 the fallback `GITHUB_TOKEN` cannot trigger the normal downstream PR workflows.
 These are reviewed baseline changes, not an automatic waiver for a failing PR.
+
+In the pull request workflow, `ci-paths` flags a change under
+`tests/fixtures/fast_tier_baseline/` in its `fast-baseline-changed` output,
+computed from a `git diff` step that runs before any step that executes
+repository scripts. Only then does `collect-fast-tier-ids` start; `tooling`
+expects it to succeed when the flag is true and accepts it skipped when it is
+false. `reproduce-fast-baseline` runs on every pull request and `tooling`
+always requires it: it does nothing when the flag is false, and fails when the
+flag is true and the collection did not succeed or when `ci-paths` did not
+succeed. The reproduction reads the ceiling from the base commit.
 
 The refresh also sums the refreshed baseline over the currently collected fast
 tests and compares it with the ceiling. When the sum is over, the refresh opens

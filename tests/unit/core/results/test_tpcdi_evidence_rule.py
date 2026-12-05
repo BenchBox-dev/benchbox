@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ from tests.fixtures.tpcdi_result import (
     scheduled_payload,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_audit"]["tests"].values())
 
@@ -602,6 +603,17 @@ def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
     assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
     assert corpus_rule.public_refusal_for_facts(facts, data) is None
+
+
+@pytest.mark.parametrize(("scale", "ranked"), [(5.0, True), (10.0, False), (100.0, False)])
+def test_only_a_standard_scale_with_a_source_reference_is_ranked(scale: float, ranked: bool) -> None:
+    facts = replace(corpus_rule.facts_from_result(complete_payload()), scale_factor=scale)
+
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert outcome.public_admission and outcome.maintainer_admission
+    assert outcome.lanes == ((corpus_rule.LANE_OWN,) if ranked else ())
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
 
 
 @pytest.mark.parametrize("scale", [4, 7])

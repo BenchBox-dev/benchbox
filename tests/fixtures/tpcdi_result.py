@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import sys
 import tempfile
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -69,9 +70,21 @@ def open_rule_data() -> dict[str, Any]:
     return rule_data_with_status(EXPERIMENTAL_STATUS)
 
 
+def _corpus_rule_copies() -> list[Any]:
+    source = Path(corpus_rule.__file__).resolve()
+    found = {id(module): module for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule)}
+    for module in list(sys.modules.values()):
+        namespace = vars(module) if module is not None else {}
+        for candidate in (module, namespace.get("_corpus_rule")):
+            path = vars(candidate).get("__file__") if candidate is not None else None
+            if path and Path(path).resolve() == source:
+                found[id(candidate)] = candidate
+    return list(found.values())
+
+
 def pin_tpcdi_status(monkeypatch: Any, status: str) -> dict[str, Any]:
     data = rule_data_with_status(status)
-    for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule):
+    for module in _corpus_rule_copies():
         monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
     return data
 

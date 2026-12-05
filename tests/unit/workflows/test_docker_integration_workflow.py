@@ -106,6 +106,30 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
     assert "@sha256:" in tag_and_digest
     assert nightly["jobs"]["docker"]["env"][image_variable] == expected
     assert integration["jobs"][service]["env"][image_variable] == expected
+    if service == "clickhouse":
+        measurement = yaml.safe_load(
+            (REPO_ROOT / ".github" / "workflows" / "measurement.yml").read_text(encoding="utf-8")
+        )
+        assert measurement["env"][image_variable] == expected
+
+
+def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
+    workflow = _load_workflow()
+    triggers = _triggers(workflow)
+    assert {
+        "benchbox/core/query_plans/parsers/clickhouse.py",
+        "tests/integration/test_plan_capture_synthetic_parsers_live.py",
+    } <= set(triggers["pull_request"]["paths"])
+    plan_step = next(
+        step
+        for step in workflow["jobs"]["clickhouse"]["steps"]
+        if "TestLiveClickHouseQueryPlanCapture" in str(step.get("run", ""))
+    )
+    assert plan_step["env"]["CLICKHOUSE_HOST"] == "localhost"
+    assert plan_step["env"]["CLICKHOUSE_PORT"] == "9000"
+    assert plan_step["env"]["CLICKHOUSE_PASSWORD"] == "benchbox"
+    assert "-n 0" in plan_step["run"]
+    assert "no passing tests" in plan_step["run"]
 
 
 def test_postgres_job_pulls_the_ghcr_mirror_at_the_compose_digest() -> None:

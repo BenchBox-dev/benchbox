@@ -790,7 +790,7 @@ _CLICKBENCH_VACUOUS = (
     "the canonical ClickBench query)."
 )
 _CLICKBENCH_LEGITIMATELY_EMPTY: dict[Any, str] = dict.fromkeys(
-    ("Q20", "Q23", "Q28", "Q29", "Q39", "Q40", "Q41", "Q42"), _CLICKBENCH_VACUOUS
+    ("Q20", "Q23", "Q28", "Q29", "Q39", "Q40", "Q41", "Q42", "Q43"), _CLICKBENCH_VACUOUS
 )
 
 _DATAVAULT_Q17_VACUOUS = (

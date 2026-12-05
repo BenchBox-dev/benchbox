@@ -17,7 +17,7 @@ from benchbox.core.results.anonymization import AnonymizationManager
 from benchbox.core.tpcdi.metric import compute_metric
 from tests.fixtures.tpcdi_result import build_complete_payload, complete_payload, open_tpcdi_status
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 class Row:
