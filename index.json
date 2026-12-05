@@ -47267,7 +47267,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove the gate dispatch from the verdict run now that it posts oracle-gate itself"
     },
     "oracle-verdict-same-second-push-and-ready-cancels-new-head-20261101": {
