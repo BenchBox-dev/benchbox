@@ -59758,6 +59758,13 @@
       "status": "done",
       "title": "Do not consume an owner retry reset when the workflow never admits a review"
     },
+    "theseus-owner-ruling-not-carried-to-reraised-finding-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Theseus: an owner WITHDRAW does not carry to the same finding raised again on a later head"
+    },
     "theseus-package-identity-install-20261102": {
       "claim": null,
       "needs": [

@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Decision gate (owner, via the choice dialog, before any code): choose among (a) the brief of every later round on the PR lists the owner's earlier rulings with their reasons as binding, and a finding that restates a withdrawn one is withdrawn by the reviewer citing it; (b) a new finding whose claim matches a withdrawn one (same claim hash or same file and title) is withdrawn mechanically; (c) the owner may adjudicate any open finding on the latest head, escalated or not; or a combination. Record the choice on this item.",
+    "Verification rubric: a deterministic replay of the #4674 record sequence (D1 withdrawn on aad5999, D10 raised on b5eca14) shows the chosen behaviour: no extra review round is needed, the ruling is cited in the verdict, and the gate result is unchanged otherwise.",
+    "Negative tests: an author comment, an edited comment, a ruling from a non-attester, or a ruling for a different defect cannot withdraw a finding; a Critical finding is never withdrawn mechanically; a ruling never carries across pull requests.",
+    "Guardrails: fail closed on any unreadable record; no author-controlled path settles a finding; merged in Theseus with hosted SHIP and an independent review on the exact head, released, and locked in BenchBox through an ordinary lock PR."
+  ],
+  "description": "On BenchBox #4674 the owner withdrew D1 (intermediate Theseus commits trusted to the main-review-gate ruleset) by adjudication on head aad5999 (record 2026-12-04T22:56Z). After the next push (b5eca14) the hosted reviewer raised the same defect as D10. An owner 'Review adjudication: WITHDRAW D10' was then refused by the plan ('D10 is not escalated and is not a claimed prior', review-verdict run 47467287361), so the owner had to post a Dispute and wait for another review round; under the backed-up Actions queue each round took 1-4 hours. The same pattern appeared on Theseus #134 (D4). Owner rulings are not visible to later rounds as binding, and a fresh finding cannot be ruled on until it is escalated.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4674"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:50:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "02e01138c94c26c89edc4232c9f48e9f",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}
