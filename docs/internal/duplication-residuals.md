@@ -67,7 +67,8 @@ two metrics stay separate.
    `OperationResult` leftovers, and the R-09 abstract-signature mirror.
 3. **Resolved since the last review**: R-04, and the partial extractions in
    R-07 and R-09.
-4. **Not yet classified**: see "Clusters Not Yet Classified".
+4. **Classified from the unreviewed backlog**: C-01 to C-13, see
+   "Classified Clusters".
 
 ## Consolidation Log
 
@@ -195,7 +196,7 @@ two metrics stay separate.
   over both throughput_test modules = **0** (was 1 cluster, 77 lines).
   Re-checked 2026-12-05: still no pair between `tpch/throughput_test.py` and
   `tpcds/throughput_test.py`; the only TPC-H ↔ TPC-DS pairs are in
-  `official_benchmark.py` (see "Clusters Not Yet Classified").
+  `official_benchmark.py` (see "Classified Clusters", C-07).
 - **Status**: Resolved 2026-04-14.
 
 ### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - PARTIALLY RESOLVED
@@ -305,32 +306,254 @@ two metrics stay separate.
 - **Status**: Accepted; no extraction recommended. Revisit only if the
   prologue grows or a ninth adapter copies it.
 
-## Clusters Not Yet Classified
+## Classified Clusters (C-01 to C-13)
 
-The 2026-12-05 pylint run reports these pairs outside R-01 to R-10. They have
-not been evaluated for extraction. Parser, lock, and dry-run similarities
-should not be unified without a separate behavior review.
+The 2026-12-05 pylint run reports 55 pairs. R-01 to R-10 account for 19
+(R-02 12, R-09 4, R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
+here, re-measured on tree `d6a40080b9` (no `benchbox/` change since
+`89c92a7953`) with the same pylint command. The earlier "37 pairs" figure was
+a miscount: the area table summed to 36. Sizes are pylint line spans of the
+first listed file. Evidence is from reading both sites; no behavior was
+changed.
 
-| Area | Pairs | Sizes (lines) |
+Dispositions: **Accepted** keeps both copies (the pair differs in behavior or
+encodes intent); **Candidate** is a behavior-preserving extraction that is
+not yet scheduled, with the constraint a change must respect.
+
+### C-01: `tpch/dataframe_queries.py` ↔ `tpchavoc/dataframe_queries/q05, q07, q08, q12` - ACCEPTED
+
+12 pairs of 19-41 lines: q08 (8), q05 (2), q07 (1), q12 (1).
+
+- **Pattern**: each TPC-Havoc variant restates the canonical TPC-H DataFrame
+  implementation and changes one construct. A diff against the canonical
+  function shows the single change per variant: q5 v5 moves the revenue
+  expression into a `with_columns` before the aggregation, q7 v9 spells the
+  sort as `descending=[False, False, False]`, q8 v5 (pandas) reorders the
+  merges ahead of the region filter, q8 v7 starts the join chain from
+  `lineitem`, q12 v10 replaces `is_in` with chained `==` / `|`.
+- **Rationale**: the variants are the benchmark's test subjects. TPC-Havoc
+  exists to exercise different DataFrame call sequences that must return the
+  canonical result (`tpchavoc/dataframe_equivalence.py` compares them against
+  the reference rows). A helper parameterized on the changed construct would
+  replace the variant text with the flags that select it and remove what the
+  benchmark measures. Variants with no distinct plan already delegate to the
+  canonical function (`q8_v1_*`, `q8_v8_*` call the base or `v2` directly).
+- **Status**: Accepted; do not unify.
+
+### C-02: `tpchavoc` variant registries - 2 pairs - ACCEPTED, one small candidate
+
+- `variant_sets/__init__.py` 76-100 ↔ `variants.py` 32-56 (24 lines): the
+  `__all__` lists of `Q1_VARIANTS` to `Q22_VARIANTS`. Accepted: the export
+  surfaces of two public modules; pylint counts them as duplicated lines
+  only because the names are identical.
+- `queries.py` 43-75 ↔ `variant_sets/__init__.py` 51-75 (24-32 lines): the
+  `{1: Q1_VARIANTS, ...}` literal in
+  `TPCHavocQueryManager._initialize_variant_generators` repeats
+  `VARIANT_REGISTRY`. **Candidate**: import `VARIANT_REGISTRY` from
+  `tpchavoc.variants` (already exported) and return `dict(VARIANT_REGISTRY)`
+  from `_initialize_variant_generators`, then drop the 22 per-query imports
+  from `queries.py`. Keep the fresh per-instance dict so mutation stays
+  local.
+
+### C-03: `core/query_plans/parsers` - 4 pairs - CANDIDATES (two behavior families)
+
+| Pair | Lines | What repeats |
 |---|---|---|
-| `core/tpch/dataframe_queries.py` ↔ `core/tpchavoc/dataframe_queries/q05,q07,q08,q12` | 12 | 19-41 |
-| `core/tpchavoc` variant modules (`queries`, `variant_sets`, `variants`) | 2 | 24-32 |
-| `core/query_plans/parsers` (datafusion↔redshift, clickhouse↔spark, databend↔questdb, fabric_warehouse↔firebolt) | 4 | 22-37 |
-| `core/simple_benchmark_mixin.py` ↔ `h2odb/benchmark.py`, `read_primitives/benchmark.py` | 2 | 37-49 |
-| `core/dataframe/data_loader.py`, `datavault/etl/transformer.py`, `read_primitives/dataframe_queries.py` | 3 | 16-34 |
-| Schema declarations (`nyctaxi` ↔ `tsbs_devops`, `amplab` ↔ `h2odb`) | 2 | 31-52 |
-| `tpcds/official_benchmark.py` ↔ `tpch/official_benchmark.py` | 2 | 20-32 |
-| `tpcds/generator/filesystem.py`, `tpcds/constants.py`, `validation/engines.py` | 3 | 18-26 |
-| `nyctaxi/benchmark.py` ↔ `tsbs_devops/benchmark.py` | 1 | 30 |
-| `joinorder` ↔ `joinorder_synthetic` queries | 1 | 24 |
-| `platforms/aws/emr_serverless_adapter.py` ↔ `glue_adapter.py` (`create_schema`, also AST) | 1 | 29 |
-| `platforms/duckdb.py` ↔ `ducklake.py` | 1 | 26 |
-| `platforms/credentials/redshift.py` ↔ `redshift.py`, `databricks/__init__.py` ↔ `adapter.py` | 2 | 16-18 |
+| `datafusion` ↔ `redshift` | 37 | `_build_tree` stack builder, key `indent`; the last root wins |
+| `fabric_warehouse` ↔ `firebolt` | 22 | `_build_tree` stack builder, key `depth`; the last root wins |
+| `clickhouse` ↔ `spark` | 28 | `_build_tree` stack builder (key `indent` / `depth`); a second root becomes a child of the first root |
+| `databend` ↔ `questdb` | 24 | the `_parse_impl` skeleton (empty check, error-banner check, `_parse_lines`, `_build_raw_tree`, `_convert_raw`, `QueryPlanDAG`) |
+
+- **Evidence**: the empty-output check and the "Failed to get query plan" /
+  "Could not get query plan" check are byte-identical in `databend`, `doris`,
+  `questdb`, `singlestore`, and `spark`; the indentation-stack `_build_tree`
+  appears in seven parsers. Last root wins: `datafusion`, `redshift`,
+  `fabric_warehouse`, `firebolt`. A second root is appended to the first:
+  `clickhouse`, `spark`, and `doris` (which returns `None` instead of raising
+  when there is no root). `singlestore` tracks the last node per depth and is
+  a different algorithm.
+- **Why the stack builders are not one function yet**: the two root policies
+  differ in output when a plan has several top-level nodes, and the depth key
+  differs. A shared helper must take the depth key and keep both root
+  policies as separate named behaviors; a single merged policy would change
+  parsed plans.
+- **Candidate 1**: a `QueryPlanParser` helper for the five-site input
+  preamble (same messages, same `ValueError`s).
+- **Candidate 2**: a shared stack builder with the depth key and node
+  converter as parameters, one function per root policy, migrating the six
+  sites that raise on a missing root; `doris` (returns `None`) and
+  `singlestore` stay separate.
+- **Not a candidate**: the per-parser `_convert_to_logical_operator`
+  methods; they map platform operators and encode the dialect.
+
+### C-04: `simple_benchmark_mixin.py` ↔ `h2odb/benchmark.py`, `read_primitives/benchmark.py` - 2 pairs (49, 37 lines) - CANDIDATE
+
+- **Evidence**: the per-query timing loop in `SimpleBenchmarkMixin.run_benchmark`
+  (result dict, iteration records, min/max/avg/`rows_returned`) is the same
+  code in `H2ODBBenchmark.run_benchmark` (49 lines) and
+  `ReadPrimitivesBenchmark.run_benchmark` (37 lines). `mono_time()` is
+  `perf_counter()`, so `read_primitives`' direct `time.perf_counter()` timing
+  is equivalent. Differences: `h2odb` hard-codes the label
+  `"H2O Database Benchmark"` and does not use the mixin; `read_primitives`
+  adds `category` and `comparability` to each query record and uses
+  `_get_query_safe` for `sql_text`.
+- **Candidate**: extract the per-query iteration and statistics block into
+  one mixin method that takes the query id and an initial record, so that
+  `read_primitives` keeps its extra fields and `h2odb` either adopts the mixin
+  or calls the same method. The result dict keys and the exception handling
+  (every exception recorded per iteration) must not change.
+
+### C-05: TPC-H column lists - 3 pairs (16-34 lines) - ONE CANDIDATE, TWO ACCEPTED
+
+- `core/dataframe/data_loader.py` 1196-1230 ↔ `datavault/etl/transformer.py`
+  56-95 (34 lines): the hard-coded `ImportError` fallback in
+  `get_tpch_column_names()` and `DataVaultETLTransformer.TPCH_COLUMNS` both
+  copy the column lists of `benchbox.core.tpch.schema.TABLES`. Verified equal
+  to the schema output for all eight tables. **Candidate**: derive
+  `TPCH_COLUMNS` from `get_tpch_column_names()`; the transformer lookup uses
+  only table keys and ordered columns. The fallback inside `data_loader.py`
+  is a separate decision (it only runs when the schema import fails).
+- `data_loader.py` ↔ `read_primitives/dataframe_queries.py` and
+  `transformer.py` ↔ `read_primitives/dataframe_queries.py` (16 lines each):
+  the 16-column `lineitem` projection tuples in the generated read-primitive
+  filter specs. Accepted: the
+  projection is part of the query definition and pins the expected output
+  columns; deriving it from the schema would let a schema edit change a
+  query's output silently.
+
+### C-06: Schema declarations - 2 pairs - ONE CANDIDATE, ONE ACCEPTED
+
+- `amplab/schema.py` 9-40 ↔ `h2odb/schema.py` 7-38 (23 lines): the YAML
+  spec loader and `get_create_table_sql` are line-for-line identical apart
+  from a `cast` around `table['name']`. The same `_load_schema_specs` loader
+  exists in 16 schema modules. **Candidate**: a loader helper in
+  `benchbox/core/schema_utils.py` (which already hosts
+  `collect_create_table_sql`) plus one shared create-table renderer for the
+  `columns`-list shape (`amplab`, `h2odb`, and the other `TABLES`-by-id
+  schemas); the `nyctaxi`/`tsbs_devops` dict shape stays separate.
+- `nyctaxi/schema.py` 51-103 ↔ `tsbs_devops/schema.py` 29-81 (52 lines):
+  `_generate_create_table` has per-engine branches that differ:
+  `toYYYYMM` versus `toYYYYMMDD` partitioning, PostgreSQL range partitions
+  versus a Timescale hypertable (`tags` excluded). Both are registered
+  `@compat_local` platform-specific storage-layout renderers. Accepted: a
+  shared function would need a platform branch.
+
+### C-07: `tpcds/official_benchmark.py` ↔ `tpch/official_benchmark.py` - 2 pairs (20-32 lines) - ACCEPTED
+
+- **Evidence**: the pairs are the power-phase result handling and the
+  `validate_compliance` / error-epilogue tail. The phases differ where
+  the specification differs: TPC-H builds a separate refresh connection and
+  rejects reuse of the query session, passes `seed` and the refresh update
+  set, and checks `maintenance_result.success`; TPC-DS builds its power test
+  from `connection_factory` and passes `dialect`. The identical tail is the
+  `validate_compliance` body (`success`, `power_at_size > 0`,
+  `throughput_at_size > 0`) and the error epilogue.
+- **Rationale**: this is the compliance-critical path of each spec and the
+  audit trail is already shared
+  (`generate_official_benchmark_audit_trail`). Same position as R-06:
+  success gating stays spec-local.
+- **Status**: Accepted.
+
+### C-08: TPC-DS table-name lists - 3 pairs (18-26 lines) - CANDIDATE
+
+- **Pairs**: `tpcds/generator/filesystem.py` 187-213 and 214-232 ↔
+  `validation/engines.py` 45-71 and 72-90, and `tpcds/constants.py` 7-31 ↔
+  `filesystem.py` 187-211.
+- **Evidence**: the 25 critical tables, 17 dimension tables, and fact-table
+  list appear in the generator manifest `validation_metadata`
+  (`filesystem.py`) and in `DataValidationEngine.BENCHMARK_EXPECTATIONS`;
+  `constants.TPCDS_TABLE_NAMES` holds the 24 data tables, and `dbgen_version`
+  is the 25th critical table.
+- **Candidate**: add the dimension/fact lists beside `TPCDS_TABLE_NAMES` in
+  `tpcds/constants.py` and build both consumers from it. `dbgen_version`
+  stays an explicit addition to the critical list. No list order or content
+  may change (the manifest metadata carries these lists).
+
+### C-09: `nyctaxi/benchmark.py` ↔ `tsbs_devops/benchmark.py` - 1 pair (30 lines) - ACCEPTED (conditional)
+
+- **Evidence**: the `_load_data` table loop (skip messages, per-table load,
+  commit) repeats in both and in `SimpleBenchmarkMixin._load_data`, but the
+  three copies differ in log text: the mixin logs `table_name.upper()` and
+  uses `%`-style arguments, the two benchmarks log the raw name through
+  f-strings. The load order and schema call differ too (`nyctaxi` builds the
+  order from `taxi_types`, `tsbs_devops` uses a fixed list and
+  `include_constraints=False`), and `_load_table_data` differs (`nyctaxi`
+  raises `ValueError` for unknown tables, `tsbs_devops` passes
+  `delimiter=","`).
+- **Rationale**: unifying would change log text and error behavior, which the
+  gate forbids. Reconsider only if the owner approves normalizing the log
+  text; the loop body would then move into the mixin.
+- **Status**: Accepted.
+
+### C-10: `joinorder/queries.py` ↔ `joinorder_synthetic/queries.py` - 1 pair (24 lines) - CANDIDATE
+
+- **Evidence**: `get_queries_by_complexity` and `get_queries_by_pattern`
+  are identical functions of the query mapping; the synthetic manager
+  differs only in where the mapping comes from (`get_all_queries()` per
+  call versus the instance `_queries`).
+- **Candidate**: two module-level functions taking the query mapping, used
+  by both managers. Complexity thresholds (3 and 6) and the
+  `movie_companies` / `movie_info` star-join test must stay as they are.
+
+### C-11: `aws/emr_serverless_adapter.py` ↔ `aws/glue_adapter.py` - 1 pair (29 lines, also AST) - CANDIDATE
+
+- **Evidence**: `create_schema` is identical: `get_database`, create on
+  `EntityNotFoundException`, same log text, same description
+  `"BenchBox benchmark database"`, same re-raise. Both adapters already
+  obtain the client through `_get_glue_client`.
+- **Candidate**: one Glue-catalog helper in `benchbox/platforms/aws/` that
+  takes the client and database name and is called by both `create_schema`
+  methods. `load_data` differs (`table_format` versus a `parquet` default)
+  and stays per-adapter. The boto3 import stays lazy.
+
+### C-12: `duckdb.py` ↔ `ducklake.py` - 1 pair (26 lines) - CANDIDATE
+
+- **Evidence**: `from_config` forwards the same two key lists in both
+  adapters and in `gizmosql.py`: the tuning/verbosity keys (`tuning_*`,
+  `verbose_enabled`, `very_verbose`) and the ten `driver_*` keys.
+  `base/config_utils.py` already owns `TUNING_FORWARD_KEYS`,
+  `PLAN_FORWARD_KEYS`, and `FETCH_FORWARD_KEYS`.
+- **Candidate**: add `DRIVER_FORWARD_KEYS` (and the verbosity pair) next to
+  the existing constants and use them in the three adapters; `gizmosql.py`
+  already names its copy `_DRIVER_FORWARD_KEYS`. Key order and the
+  `if key in config` (not `is not None`) semantics must not change. The
+  surrounding `from_config` logic differs per adapter and stays.
+
+### C-13: Credential and adapter key lists - 2 pairs (16-18 lines) - ACCEPTED, one narrow candidate
+
+- `platforms/credentials/redshift.py` 269-285 ↔ `platforms/redshift.py`
+  304-320: the credential-to-adapter key tuple and the `_build_config`
+  field list share a 16-line run, but the lists are not the same set:
+  the credential tuple includes `database`, while the config list omits it
+  (generated database name) and adds `aws_session_token`,
+  `disable_result_cache`, and `strict_validation`. Accepted: unifying would
+  forward different keys to the adapter.
+- `databricks/__init__.py` 31-49 ↔ `databricks/adapter.py` 579-597: the
+  config field list in the platform hook and the `from_config` forwarding
+  list share a common run of Unity Catalog, region, Delta, and Hudi keys. **Candidate**: one
+  module-level tuple for those keys, used by both; the adapter's extra
+  `gateway` key and the tuning keys stay local to `from_config`.
 
 AST-only top groups (not pylint pairs): `build_*_duckdb` equivalence builders
 (4 copies, 63 lines), `_register_all_queries` (5 copies, 56 lines), the
 `q8`/`q2` variant implementations, and the paired `_measure_*` and
 `_analyze_*` functions.
+
+### Extraction candidates from this review
+
+Ranked by the amount of duplicated code removed per unit of risk; none is
+filed from this record.
+
+1. C-03 parser preamble and stack builders.
+2. C-12 `DRIVER_FORWARD_KEYS` constant.
+3. C-08 TPC-DS table lists; C-05 `TPCH_COLUMNS`.
+4. C-10 JoinOrder query classification; C-11 Glue `create_schema`.
+5. C-04 per-query timing loop; C-06 schema loader and renderer.
+6. C-02 `VARIANT_REGISTRY` reuse; C-13 Databricks key tuple.
+
+Pairs in C-01, C-07, C-09, the `nyctaxi`/`tsbs_devops` schema pair, the
+`__all__` lists, the `read_primitives` projection tuples, and the Redshift key
+lists stay as accepted residuals.
 
 ## Next Review
 
@@ -339,7 +562,8 @@ line with the resulting `develop` SHA, and update the snapshot table. Then:
 
 - Land the R-02 base-adapter helper, the R-07 mixin extension, and the R-09
   `BenchmarkExecutionMixin` hooks, or record why each was declined.
-- Classify the pairs under "Clusters Not Yet Classified".
+- Re-check the candidates in "Classified Clusters" (C-02 to C-13) and file
+  an item only for those still worth the extraction.
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.
