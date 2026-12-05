@@ -21909,7 +21909,7 @@
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-tpcdi-reopen-r2",
-      "lifecycle": "active",
+      "lifecycle": "completed",
       "members": [
         "tpcdi-metric-and-result-block-20261121",
         "tpcdi-validator-admission-and-results-database-20261121",
@@ -61270,17 +61270,12 @@
       "title": "TPC-DI step 42: DataFrame mode on Polars"
     },
     "tpcdi-32-core-docs-and-adr-20261120": {
-      "claim": {
-        "expires_at": "2026-12-06T14:06:14Z",
-        "generation": "8085311d277c4f1c84abed321963ffca",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 28: core documentation and decision record"
     },
     "tpcdi-33-site-pages-20261120": {
