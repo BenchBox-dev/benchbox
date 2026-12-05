@@ -203,7 +203,7 @@ The conditions are these:
 
 ## Scale factors, status and publication
 
-The standard scale factors are 3, 5, 10 and 100. A result at a standard scale has its own ranking lane, scored by TPC_DI_RPS. Any other whole-number scale factor that DIGen accepts is non-standard: it carries the label "Non-standard scale: compared only at the same scale" and is not ranked (decision R5). No scale factor is refused. The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
+The standard scale factors are 3, 5, 10 and 100. A result at a standard scale whose DIGen source reference (report hash and row counts) is recorded in the rule data has its own ranking lane, scored by TPC_DI_RPS; today that is 3 and 5. A result at 10 or 100 is admitted unranked until its reference is recorded, because its row counts cannot otherwise be checked (owner decision "consistent", 2026-12-04: trust rests on internal consistency plus known references). Any other whole-number scale factor that DIGen accepts is non-standard: it carries the label "Non-standard scale: compared only at the same scale" and is not ranked (decision R5). No scale factor is refused. The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
 
 ## What BenchBox does not attempt
 

@@ -107,6 +107,6 @@ def build_tpcdi_evidence(
         "visibility": visibility,
         "validity": validity_block,
     }
-    if outcome.failures or not validity.valid:
+    if block["audit"]["status"] != OK_RESULT or not validity.valid:
         return block, None
     return block, {"th": metric.th, "ti1": metric.ti1, "ti2": metric.ti2, "tpc_di_rps": metric.tpc_di_rps}
