@@ -39394,15 +39394,10 @@
       "title": "Ceiling refusal message prints \"+0.0 s\" for a positive net that triggers it"
     },
     "fast-gate-whole-file-ids-charged-as-added-20261204": {
-      "claim": {
-        "expires_at": "2026-12-06T06:21:47Z",
-        "generation": "50054297351143a7b2694cc9bbf57c4d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Whole-file test IDs for tests/integration/test_native_*.py are charged as added to unrelated PRs"
     },
     "fast-gate-would-block-on-changes-that-touch-no-tests-20261204": {
