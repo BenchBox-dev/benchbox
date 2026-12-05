@@ -46437,7 +46437,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Jev classification failed through omp auth-gateway; oracle now calls TypeSafe directly"
+      "title": "Record a hosted review whose classification was answered live by TypeSafe on the locked Theseus build"
     },
     "oracle-local-b1-engine-pin": {
       "claim": null,
