@@ -5,6 +5,7 @@
     "Guardrails: no stand-in; no lock bump while any open Theseus PR has an unsettled .review-promotion/ finding; no ruleset change."
   ],
   "description": "Theseus reviews its own pull requests with the reviewer pinned in its .github/theseus-lock.json, still 0.2.25 (#131). Under 0.2.25, a Theseus PR that changes that lock still stages and reviews upstream source, and the gate proof (merged PR, same tree, App review-gate success at merge) and WHOLE_SCOPE_RULE do not apply to Theseus's own reviews. RELEASING.md says Theseus's own lock moves only when Theseus needs the new behaviour, after the rollout check (no open finding on a .review-promotion/ path in any open Theseus PR).",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-self-lock-update-028-20261205",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "9f6299fd137385a3a35a75449e6ec378",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:48:08Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "7c5c943c2000451399ebee54d28c4b63",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
