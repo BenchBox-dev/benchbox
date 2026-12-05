@@ -39283,10 +39283,15 @@
       "title": "Delete the probe-normalization path after the collection-normalized baseline lands"
     },
     "fast-gate-verify-message-rounds-positive-net-to-zero-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T03:19:58Z",
+        "generation": "3a74cf38a4ff4e7c82e197ef63490600",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Ceiling refusal message prints \"+0.0 s\" for a positive net that triggers it"
     },
     "fast-gate-whole-file-ids-charged-as-added-20261204": {
