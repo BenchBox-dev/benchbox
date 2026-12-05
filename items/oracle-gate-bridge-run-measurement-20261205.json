@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Verify: counts of workflow_run review-gate runs over at least 3 days (run counts by event, runs that dispatched versus found no open pull request, skipped and cancelled runs), plus queue-wait and run-time percentiles, are recorded in the item with the exact gh query so the method can be repeated.",
+    "Verify: the numbers and method are copied into Theseus item oracle-gate-bridge-noop-runs-hold-runner-slots-20261101, whose owner decides whether any bridge change is worth making.",
+    "Negative check: skipped and cancelled runs are reported separately from no-op runs and from dispatching runs, and scheduled sweep runs are not counted as bridge runs.",
+    "Guardrail: measurement only; no change to review-gate.yml, required checks or the lock in this item, and no live model call. Any change to the gate is a Theseus release adopted by a separate lock-update PR."
+  ],
+  "context": "Split from Theseus item oracle-gate-bridge-noop-runs-hold-runner-slots-20261101 (originally BenchBox tracker, moved 2026-12-05) because the measurement is of BenchBox's runs. Original 2026-10-31/11-01 numbers above; an adversarial review on 2026-10-31 found that a job-level skip runs workflow-level concurrency first and can cancel a real gate run, that a skipped required check counts as success, and that the sweep is the only trusted backstop; GitHub drops schedules (2 scheduled runs in the 19-hour sample against 19 expected hourly). The bridge was about 0.1% of runner time against about 97% for CI. BenchBox #3829 retired the generic bridge; BenchBox locks Theseus 0.2.28 (#4674). Tests pinning the workflow are in tests/unit/workflows/test_review_gate_workflow.py.",
+  "description": "BenchBox's review-gate workflow (.github/workflows/review-gate.yml) calls Theseus's gate, whose bridge job (gate.yml:299-345 in joeharris76/theseus at v0.2.28, 9588ca8) runs only for workflow_run completions of the review-request workflow. In the earlier review system the bridge ran after every completed verdict run: of 40 sampled bridge runs that executed, 30 found no open pull request at that head and 10 dispatched; 36 of 156 were cancelled; they waited 30 to 58 minutes for a runner and ran 3 to 6 seconds. A 2026-12-05 sample of BenchBox's latest 400 review-gate runs (about 19 hours) showed 44 workflow_run runs (78 workflow_dispatch, 143 pull_request_target, 97 issue_comment, 36 push, 2 schedule), none skipped or cancelled. Re-measure BenchBox's current bridge runs over at least 3 days: how many dispatch a gate versus find no open pull request at the head, and how long they wait for a runner. Read-only, no live model. Hand the result to Theseus item oracle-gate-bridge-noop-runs-hold-runner-slots-20261101, which decides whether the bridge in gate.yml changes.",
+  "links": [
+    "https://github.com/joeharris76/theseus/blob/main/.github/workflows/gate.yml",
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/.github/workflows/review-gate.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:11:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d1346b39d021407ca5578a88f9f7cdb0",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    }
+  ]
+}

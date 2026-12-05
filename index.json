@@ -46245,6 +46245,13 @@
       "status": "dropped",
       "title": "Most oracle-gate bridge runs do nothing but wait for a runner first"
     },
+    "oracle-gate-bridge-run-measurement-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure BenchBox review-gate bridge runs: no-op share and runner wait"
+    },
     "oracle-gate-consumers-cutover-20261021": {
       "claim": null,
       "needs": [
