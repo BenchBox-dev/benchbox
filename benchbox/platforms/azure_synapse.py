@@ -493,11 +493,11 @@ class AzureSynapseAdapter(PlatformAdapter):
 
                 blob_paths = self._upload_to_blob(table_name, valid_files)
 
-                first_file = valid_files[0]
-                field_terminator = resolve_csv_dialect(data_source, table_name, first_file, bm).delimiter
-
                 qualified_table = f"[{self.schema}].[{table_name}]"
-                for blob_path in blob_paths:
+                for blob_path, source_file in zip(blob_paths, valid_files, strict=True):
+                    dialect = resolve_csv_dialect(data_source, table_name, source_file, bm)
+                    field_terminator = dialect.delimiter
+                    first_row = 2 if dialect.has_header else 1
                     if self.storage_sas_token:
                         credential_clause = f", CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = '{self.storage_sas_token}')"
                     elif self.storage_credential:
@@ -512,7 +512,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                             FILE_TYPE = 'CSV',
                             FIELDTERMINATOR = '{field_terminator}',
                             ROWTERMINATOR = '0x0A',
-                            FIRSTROW = 1,
+                            FIRSTROW = {first_row},
                             ENCODING = 'UTF8'
                             {credential_clause}
                         )
@@ -563,11 +563,14 @@ class AzureSynapseAdapter(PlatformAdapter):
                 qualified_table = f"[{self.schema}].[{table_name}]"
 
                 for file_path in valid_files:
-                    delimiter = resolve_csv_dialect(data_source, table_name, file_path, bm).delimiter
+                    dialect = resolve_csv_dialect(data_source, table_name, file_path, bm)
+                    delimiter = dialect.delimiter
 
                     with open(file_path, encoding="utf-8") as f:
                         batch_size = 1000
                         batch_data = []
+                        if dialect.has_header:
+                            next(f, None)
 
                         for line in f:
                             line = line.strip()

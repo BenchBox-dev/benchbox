@@ -213,6 +213,7 @@ class ManifestEntry(BaseModel):
     lane_scores: list[CorpusLaneScore] = Field(default_factory=list)
     ranking_lane: str | None = None
     power_sequence: str | None = None
+    workload_revision: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:

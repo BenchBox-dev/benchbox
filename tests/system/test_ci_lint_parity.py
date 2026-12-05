@@ -103,6 +103,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Validate no agent authorship or attribution in PR commits"): "ci-lint",
     ("ci.yml", "code-lint", "UAT spec LOC table drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Compatibility governance drift check"): "ci-lint",
+    ("ci.yml", "code-lint", "Corpus rule reader guard"): "ci-lint",
     ("ci.yml", "code-lint", "Platform manifest drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Oracle coverage map drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Public contract drift check"): "ci-lint",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, cast
 
@@ -145,7 +146,17 @@ def stream_reader(schema: pa.Schema, batches: Iterable[pa.RecordBatch]) -> pa.Re
     return pa.RecordBatchReader.from_batches(plain_schema(schema), batches)
 
 
-def count_source_rows(files: Iterable[Path], dialect: CsvDialect | None) -> int:
+def with_file_header(
+    dialect: CsvDialect | None, path: Path, file_headers: Mapping[str, bool] | None
+) -> CsvDialect | None:
+    if dialect is None or not file_headers or path.name not in file_headers:
+        return dialect
+    return replace(dialect, has_header=file_headers[path.name])
+
+
+def count_source_rows(
+    files: Iterable[Path], dialect: CsvDialect | None, file_headers: Mapping[str, bool] | None = None
+) -> int:
     total = 0
     for path in files:
         if is_parquet_format(path):
@@ -153,5 +164,6 @@ def count_source_rows(files: Iterable[Path], dialect: CsvDialect | None) -> int:
             continue
         with open_binary(path) as stream:
             lines = sum(1 for line in stream if line.strip())
-        total += max(lines - (1 if dialect is not None and dialect.has_header else 0), 0)
+        file_dialect = with_file_header(dialect, path, file_headers)
+        total += max(lines - (1 if file_dialect is not None and file_dialect.has_header else 0), 0)
     return total

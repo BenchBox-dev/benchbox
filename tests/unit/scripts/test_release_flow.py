@@ -353,6 +353,23 @@ def test_check_fails_when_a_delegated_check_fails(tree: Path, script_name: str, 
     assert problems[0].startswith(label)
 
 
+def test_freshness_grace_warning_is_shown_without_failing_the_check(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    warning = "::warning title=SQLGlot upstream freshness grace period::grace period ends 2026-12-07T14:29:07Z"
+
+    def runner(argv, cwd):
+        name = Path(argv[1]).name if len(argv) > 1 else ""
+        if name == "check_sqlglot_upstream_freshness.py":
+            return 0, warning
+        return 0, "advisory output" if name == "check_sqlglot_advisories.py" else ""
+
+    assert release_flow.run_checks(tree, VERSION, runner) == []
+    err = capsys.readouterr().err
+    assert warning in err.splitlines()
+    assert "advisory output" not in err
+
+
 def test_dependency_bounds_check_blocks_on_cap_reached(tree: Path) -> None:
     seen: list[list[str]] = []
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
@@ -22,6 +23,7 @@ from benchbox.core.dataframe.profiling import (
 from benchbox.core.dataframe.query import DataFrameQuery
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.errors import PlanCaptureError
+from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -723,6 +725,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 null_marker=null_marker,
                 string_columns=string_columns,
                 temporal_columns=temporal_columns,
+                file_headers=table_file_headers(data_source, table_name),
             )
 
         ctx.register_table(table_name, df)
@@ -946,10 +949,10 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        file_headers: Mapping[str, bool] | None = None,
     ) -> LazyDF:
         read_kwargs: dict[str, Any] = {
             "delimiter": delimiter,
-            "has_header": has_header,
             "column_names": column_names,
             "null_marker": null_marker,
         }
@@ -958,11 +961,9 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         if temporal_columns:
             read_kwargs["temporal_columns"] = temporal_columns
 
-        if len(file_paths) == 1:
-            return self.read_csv(file_paths[0], **read_kwargs)
-
-        dfs = [self.read_csv(f, **read_kwargs) for f in file_paths]
-        return self._concat_dataframes(dfs)
+        file_headers = file_headers or {}
+        dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
+        return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
 
     def concat_dataframes(self, dfs: list[LazyDF]) -> LazyDF:
         return self._concat_dataframes(dfs)

@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
@@ -19,6 +20,7 @@ from benchbox.core.dataframe.profiling import (
 )
 from benchbox.core.dataframe.query import DataFrameQuery
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -26,7 +28,10 @@ from benchbox.platforms.dataframe._result_helpers import (
     dataframe_result_bytes,
 )
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
-from benchbox.platforms.dataframe.shared_loading import declared_load_columns, resolve_dataframe_csv_dialect
+from benchbox.platforms.dataframe.shared_loading import (
+    declared_load_columns,
+    resolve_dataframe_csv_dialect,
+)
 from benchbox.platforms.dataframe.tuning_mixin import TuningConfigurableMixin
 from benchbox.platforms.dataframe.unified_pandas_frame import UnifiedPandasFrame
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -558,6 +563,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 column_names=column_names,
                 null_marker=null_marker,
                 column_types=column_types,
+                file_headers=table_file_headers(data_source, table_name),
             )
 
         ctx.register_table(table_name, df)
@@ -746,32 +752,23 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         column_names: list[str] | None,
         null_marker: str | None = None,
         column_types: list[str] | None = None,
+        file_headers: Mapping[str, bool] | None = None,
     ) -> DF:
-        header = 0 if has_header else None
         names = column_names
-
-        if len(file_paths) == 1:
-            return self.read_csv(
-                file_paths[0],
-                delimiter=delimiter,
-                header=header,
-                names=names,
-                null_marker=null_marker,
-                column_types=column_types,
-            )
+        file_headers = file_headers or {}
 
         dfs = [
             self.read_csv(
                 f,
                 delimiter=delimiter,
-                header=header,
+                header=0 if file_headers.get(f.name, has_header) else None,
                 names=names,
                 null_marker=null_marker,
                 column_types=column_types,
             )
             for f in file_paths
         ]
-        return self.concat_shards(dfs)
+        return dfs[0] if len(dfs) == 1 else self.concat_shards(dfs)
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None
