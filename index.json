@@ -57507,7 +57507,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Bring the 2026-12-01 sqlglot decision-record section up to the merged state"
     },
     "sqlglot-delivery-arm-waits-for-daily-run-20261107": {
