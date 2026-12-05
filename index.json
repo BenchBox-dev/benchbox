@@ -46118,7 +46118,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Observe one live dispute re-judgement and one same-head rerun that returns the existing verdict"
+      "title": "Observe a live dispute re-judgement and a same-head rerun that returns the existing verdict"
     },
     "oracle-dispute-keyed-published-evidence-20261026": {
       "claim": null,
