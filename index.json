@@ -56338,6 +56338,13 @@
       "status": "done",
       "title": "Re-land the skill catalog pin so the mirrored skills match the batch tooling"
     },
+    "skill-sync-agent-execution-antigravity-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Sync the agent-execution skill without google-antigravity into BenchBox"
+    },
     "skill-sync-git-source-subdir": {
       "claim": null,
       "needs": [],
