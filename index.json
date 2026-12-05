@@ -37867,6 +37867,13 @@
       "status": "open",
       "title": "Share the adapter row-count validate-and-log block (duplication residual R-02)"
     },
+    "dup-r07-query-catalog-category-index-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Move the query-catalog category index and getters into BaseQueryCatalogMixin (residual R-07)"
+    },
     "duplicate-code-followup-triage-centralization": {
       "claim": null,
       "needs": [
