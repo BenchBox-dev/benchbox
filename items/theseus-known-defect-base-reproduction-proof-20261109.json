@@ -6,6 +6,7 @@
   ],
   "context": "Parked 2026-11-12 (owner decision): no base-branch reproduction design for now. Findings are model judgements, so reproducing one on the base means a second paid review compared against the first, and the need is unmeasured. Acceptance suspended until theseus-known-defects-pre-existing-20261109 reaches its reopen trigger (three owner adjudications of findings that were only pre-existing) and the owner reopens the design.",
   "description": "Owner chose reviewer judgement plus mechanical checks as the proof that a finding is pre-existing (theseus-known-defects-pre-existing-20261109). That accepts that uncited triggers (a new caller, input or config change, a guard removed elsewhere, a doc change) can pass as known. A stronger proof is to reproduce the defect against the base commit, which needs the same trusted isolated, secret-free runner as theseus-trusted-candidate-evaluator-20261109.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-known-defect-base-reproduction-proof-20261109",
   "links": [
     "theseus-known-defects-pre-existing-20261109"
   ],
@@ -25,6 +26,14 @@
       "op": "update",
       "op_id": "dc460fa8449f4f07a0b19130cc62dea1",
       "session_id": "88f192edfe954a75a195b192ece667bc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:30Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "3ff03f415fdf4a4ba573cc235c9ac5aa",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

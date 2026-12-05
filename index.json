@@ -59791,7 +59791,7 @@
         "theseus-trusted-candidate-evaluator-20261109"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Prove a known defect exists at the base by reproducing it in a trusted isolated runner"
     },
     "theseus-known-defects-pre-existing-20261109": {
