@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Each of the three findings is fixed in theseus with a test, or the item records the owner's decision to keep it.",
+    "The fix ships in a theseus release adopted by BenchBox through a lock promotion PR."
+  ],
+  "description": "## Problem\nIndependent reviews of joeharris76/theseus #137 (merged 983d04a8, released in 0.2.27 and 0.2.28) left optional P3 findings in `src/theseus_reviewer/cli.py`:\n1. A stateless retry is never run for a fork: after a base change, `_state_after_base_change` returns None, the sweep dispatches with `sweep.STATELESS_RETRY_REASON`, and `_maintainer_requested` refuses it, so the run posts the fork status and a maintainer must comment `/review <sha>` again.\n2. The sweep reads a reviewed fork's state twice per run (`github.latest_state` in the fork filter, again in `_retry_reason`), doubling artifact listing and download calls.\n3. `_state_covers_head` and the plan-path `latest_state` read catch GitHubError, KeyError and ValueError but not OSError, so an artifact read error on a reopened fork ends the plan with an error instead of falling back to the fork status.\n\n## Change\nFix each in theseus, or record why it stays: pass the fetched state through the sweep; catch OSError where a fallback exists; decide whether a fork stateless retry should run under the maintainer's original head-bound request.\n\n## Decision gates\n- Item 1 changes who may spend review quota on a fork: ask the owner before letting any automatic retry review a fork head the maintainer did not name.\n- Each change to gate, receipt, dedup or posting code needs an independent fresh-context review of the exact final head (theseus CONTRIBUTING.md).\n\n## Verification rubric\nPass: theseus unit tests cover each fix (fork stateless-retry outcome, single state read per fork per sweep, OSError fallback); `uv run -- ruff check .`, `ruff format --check .` and the focused pytest suites pass; theseus-review[bot] SHIP and the independent review on the final head; a BenchBox lock promotion adopts the release. Fail: any path where a non-maintainer event triggers a fork review.\n\n## Guardrails\nWork in a theseus worktree under ~/Developer/worktrees; follow theseus CONTRIBUTING.md and RELEASING.md; no `pull_request_target` checkout of candidate code; no explanatory comments or docstrings; no agent attribution; do not race another session's lock promotion PR in BenchBox.",
+  "links": [
+    "https://github.com/joeharris76/theseus/pull/137"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T14:22:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aa1697523e6bd3983ffa890a23ec8f60",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}

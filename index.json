@@ -59472,6 +59472,13 @@
       "status": "open",
       "title": "Tell the reviewer that forced dispute rounds count findings across the full PR"
     },
+    "theseus-fork-review-residual-findings-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Theseus: close the residual P3 findings from the maintainer-requested fork review change"
+    },
     "theseus-format-proposal-doc-status-note-20261113": {
       "claim": null,
       "needs": [],
