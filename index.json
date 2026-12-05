@@ -59577,10 +59577,15 @@
       "title": "Theseus: promote its own reviewer lock to review-format release B"
     },
     "theseus-maintainer-triggered-fork-review-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T08:21:18Z",
+        "generation": "bf2afafa3f2c418584cace6dc3dad941",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make theseus review a fork PR when a maintainer requests it, then bump the BenchBox pin"
     },
     "theseus-neutralize-indented-heading-in-list-20261120": {
