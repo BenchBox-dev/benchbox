@@ -1,13 +1,16 @@
 {
   "acceptance": [
     "Waits on: a Theseus release containing Theseus item theseus-adr-0001-known-exceptions-20261126 (for the lock promotion); the guidance move and reader change can land earlier.",
+    "Decision gate: before the reader change, the owner's approved new member-schema name is recorded on Theseus item theseus-adr-0001-known-exceptions-20261126; do not choose a name here.",
+    "Decision gate: before .github/review-guidance.md is edited, the owner's approval of the moved rule text is recorded on that Theseus item; do not word or move the rules here without it.",
     ".github/review-guidance.md contains every rule the Theseus templates will drop, each mapped one-to-one in the item context to its source template line.",
     "batch_integration.py and pr_landing.py accept both schema names (tests with records of each); old-name records still pass.",
     "Negative check: a member record with an unknown schema name is still rejected.",
-    "BenchBox promotes the Theseus lock only after both changes are on develop."
+    "BenchBox promotes the Theseus lock only after both changes are on develop.",
+    "Guardrail: land through a normal reviewed PR (hosted SHIP on the exact head, no stand-in); do not promote the Theseus lock to a release with neutral templates while any mapped rule is absent from .github/review-guidance.md on develop."
   ],
   "context": "Theseus-side work moved to Theseus item theseus-adr-0001-known-exceptions-20261126 on 2026-12-05. Open owner decisions that remain: approval of the moved text and the new schema name (carried on the Theseus item).",
-  "description": "Theseus ADR 0001 exceptions (Theseus item theseus-adr-0001-known-exceptions-20261126) require two BenchBox changes ahead of the Theseus release. (a) Move the domain rules now embedded in Theseus's review templates (benchmark results and expected answers, allow_network and the network guard, become_subreaper and child reaping) into BenchBox's .github/review-guidance.md, loaded through consumer.review_guidance in .github/review.yml (origin/develop has the key but not these rules). (b) Make scripts/batch_integration.py (line 53) and scripts/pr_landing.py (line 86), which require MEMBER_REVIEW_SCHEMA 'benchbox_member_review_v1' exactly, accept both the old and the new schema name, with tests. Then promote the Theseus lock only after both changes are on develop.",
+  "description": "Theseus ADR 0001 exceptions (Theseus item theseus-adr-0001-known-exceptions-20261126) require two BenchBox changes ahead of the Theseus release. (a) Move the domain rules now embedded in Theseus's review templates (benchmark results and expected answers, allow_network and the network guard, become_subreaper and child reaping) into BenchBox's .github/review-guidance.md, loaded through consumer.review_guidance in .github/review.yml (origin/develop has the key but not these rules). (b) Make scripts/batch_integration.py (lines 53, 487, 950) and scripts/pr_landing.py (lines 86, 1391), which require MEMBER_REVIEW_SCHEMA 'benchbox_member_review_v1' exactly, accept both the old and the new schema name, with tests. Then promote the Theseus lock only after both changes are on develop.\nBlocked: waiting on owner approval of the new member-schema name and of the moved rule text (Theseus item theseus-adr-0001-known-exceptions-20261126).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
@@ -23,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fb1d9804bda347b79240cd38c8d1f127",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:16:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d2c0993935b540f49ad86fbeb2991003",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]

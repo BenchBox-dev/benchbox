@@ -59574,7 +59574,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "BenchBox: take in the domain review rules and dual schema readers needed before Theseus neutralises its templates and renames the member schema"
     },
     "theseus-adr-inventory-baseline-20261102": {
