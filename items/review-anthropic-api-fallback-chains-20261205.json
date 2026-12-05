@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Waits on: a Theseus release containing theseus-api-key-providers-local-cloud-github-20261110, promoted through an ordinary BenchBox lock update.",
+    "Verify: every Claude reviewer chain in BenchBox's review policy lists the subscription anthropic/... model first and anthropic-api after it; no chain has anthropic-api as primary (policy test or chain dump).",
+    "Verify: a degraded run with the subscription model unavailable is served by the anthropic-api fallback and the status reports the model used; recorded with the run id.",
+    "Negative check: a missing key or a 'credit balance is too low' answer degrades and falls back; it never fails or blocks the review.",
+    "Negative check: no key text (including sk-ant- patterns) appears in logs, artifacts, review bodies or statuses.",
+    "Guardrail: no live model calls in tests; no key committed; the key is not stored under the built-in anthropic provider; the change merges under the normal review rules."
+  ],
+  "context": "Owner request 2026-11-09 from the dropped BenchBox item review-anthropic-api-fallback-provider-20261109, which was merged on 2026-11-11 into the item that moved to Theseus (theseus-api-key-providers-local-cloud-github-20261110). That left no BenchBox item implementing the chain change; this restores it. Related: review-provider-loss-resilience-20261106.",
+  "description": "Add anthropic-api as a fallback after the subscription anthropic/... model in every Claude reviewer chain in BenchBox's review policy, never as primary (owner request 2026-11-09). The capability (an opted-in, allow-listed API-key provider served through the gateway, with its own report reason and model metadata) is built by Theseus item theseus-api-key-providers-local-cloud-github-20261110; this item is the BenchBox policy and lock adoption that uses it. Guardrails: the API key is never printed, logged or committed; never read ~/.omp/agent/models.yml directly; an API-key model is never primary and a spent balance or missing key degrades and falls back, never failing or blocking a review.\n\nBlocked: waits on a Theseus release containing theseus-api-key-providers-local-cloud-github-20261110 (and, if the upstream OMP gateway change is still needed, on that change).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:11:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9d4e692b67114a06a82437585f92fc9d",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    }
+  ]
+}
