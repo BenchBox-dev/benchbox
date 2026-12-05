@@ -46827,7 +46827,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Verify remediated oracle through real local and CI review flows"
+      "title": "Record hosted and local review-flow evidence for the remediated review engine on the locked Theseus build"
     },
     "oracle-response-read-boundary-prerequisite-20261021": {
       "claim": null,
