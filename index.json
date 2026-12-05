@@ -30072,6 +30072,13 @@
       "status": "done",
       "title": "Restore atomicity for multi-statement Snowflake operations"
     },
+    "cloud-handoff-errored-report-branch-blocks-retry-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "After a cloud-handoff session ends in error, handing the same head off again fails because its report branch still exists"
+    },
     "cloud-handoff-leaves-branch-tracking-develop-20261205": {
       "claim": {
         "expires_at": "2026-12-06T03:45:55Z",

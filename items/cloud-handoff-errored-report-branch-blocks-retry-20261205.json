@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Re-handing off a head with a final report on its branch works or prints the clearing command.",
+    "A pending report branch is never deleted (test).",
+    "Unit tests cover both cases."
+  ],
+  "description": "## Problem\nOn 2026-12-03 a cloud-handoff session for 8e15d5d357 ended with `error: review gateway unavailable after bootstrap and cloud-gateway; stopped before preflight`. A second `make cloud-handoff` for the same head failed with `! [remote rejected] ... -> cloud-handoff/8e15d5d357... (cannot lock ref ...: reference already exists)` and make Error 2. Running `make cloud-handoff ACTION=wait SHA=<sha>` first read the error report and deleted the branch, after which the hand-off worked. Nothing in the failure message says so.\n\n## Expected outcome\nRe-handing off a head whose previous session ended (error or failure) either works directly or tells the operator the exact command that clears it.\n\n## Decision gate\nChoose: the start path detects an existing report branch whose last report is final (error/failure/success), prints it and deletes it before pushing; or it refuses with a message naming `make cloud-handoff ACTION=wait SHA=<sha>`. Never delete a report branch whose last report is `pending` (a live session).\n\n## Verification rubric\nPass: a unit test in the cloud_handoff tests covers both an existing final report (handled per the decision) and a pending one (refused, branch kept). Fail: a pending branch deleted.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Do not change the report-branch protocol other sessions read.\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm.\n- Report only observed results.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "docs/agent/cloud-builder.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2",
+      "at": "2026-12-05T14:09:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1304df602bfc2438b369ccd1337259e3",
+      "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    }
+  ]
+}
