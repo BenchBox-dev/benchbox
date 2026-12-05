@@ -6,6 +6,7 @@
   ],
   "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\nPart (1) is done in #2798 (merged 2026-10-09, 7b639aba1): the runner hashes the staged diff before and after a review and records the reviewer as invalid when it changed, with a test. Parts (2), credential concurrency, and (3), the stand-in window on pending reviews, remain open.\n\n2026-10-09 tracker review: removed the finished part 1 and its criterion; the remaining two parts are renumbered 1 and 2 in the description. The title now names the two open decisions.",
   "description": "Two Low findings deferred on #2769: (1) Removing the per-credential concurrency groups lets runs for different pull requests use one reviewer credential at the same time. Decide whether to accept that or restore the groups. (2) The stand-in window ignores later pending or integrity-withheld oracle reviews. Decide whether a later pending oracle review voids a stand-in, and document the behaviour.\n\nThe former part 1 (the staged diff hidden from the integrity check) is done in #2798 (_project/scripts/oracle_reviewers/runner.py:114,131; tests/unit/scripts/oracle_reviewers/test_runner.py:216-243).",
+  "drop_reason": "moved to joeharris76/theseus tracker as oracle-runner-integrity-lows-20261008",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/2769"
   ],
@@ -65,6 +66,14 @@
       "op": "update",
       "op_id": "cba0ac100f7e4d8abcb11e82d3685f01",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:46:26Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "37ef6533c45d461aac80f28be11a9e05",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

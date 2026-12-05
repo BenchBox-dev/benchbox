@@ -47057,7 +47057,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Decide shared-credential concurrency and whether a later pending oracle review voids a stand-in"
     },
     "oracle-same-head-rebuttal-rereview-20261017": {
