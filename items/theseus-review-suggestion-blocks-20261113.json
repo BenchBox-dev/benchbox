@@ -6,6 +6,7 @@
   ],
   "context": "2026-11-13: Released in Theseus v0.2.12 (#81). Enabled for Theseus (#84) and BenchBox (#4215). Remaining: one live PR with a mechanical finding shows a working suggestion block; the eval did not record suggestions.",
   "description": "Owner decision 2026-11-13: build suggestion blocks (proposal section 8.6 option 3). For a mechanical fix (a typo, an import, a constant) the finding thread includes a ```suggestion block covering the exact line span, so the author can commit it in one click.\nConstraints:\n- Opt-in through a consumer policy flag, default false.\n- Never offered on gate paths, soundness paths or the policy, lock and workflow files.\n- Only when the reviewer marks the fix mechanical and supplies replacement text for lines inside the diff hunk.\n- Fence-safe: the replacement cannot close the block or inject markdown.\n- Exact line span, validated against the head.\n- The thread still states the finding and the dispute footer.\n- A committed suggestion is reviewed like any other change on the next head; it gets no trust from having been suggested.\nNeeds a reviewer-brief change, so it goes through the same evaluation as theseus-review-structured-findings-20261110 (manual comparison, spend approved for those runs).\nGuardrails: Theseus merge rule G7 (hosted SHIP + green checks + independent review of the exact final head); markers, fingerprints and the review-protocol record unchanged; verdict reviews and threads never edited after posting unless this item says otherwise; no owner-only actions; shipped through a Theseus release and the BenchBox and Theseus locks.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-review-suggestion-blocks-20261113",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b89414e427d02d5b37262d82",
@@ -22,6 +23,14 @@
       "op": "update",
       "op_id": "e9df9d5bcd2249eb823c679f7e6e351e",
       "session_id": "88f192edfe954a75a195b192ece667bc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:53:23Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b8ef2378a74442ecaf558507845b1b1d",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

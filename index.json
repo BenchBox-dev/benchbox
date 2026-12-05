@@ -60142,7 +60142,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: offer GitHub suggestion blocks for mechanical fixes, opt-in and never on gate or soundness paths"
     },
     "theseus-review-thread-ids-footer-20261110": {
