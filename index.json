@@ -35618,10 +35618,15 @@
       "title": "Make DataFrame-mode dry runs check platform options against the DataFrame adapter"
     },
     "dsqgen-limit-test-flakes-on-cold-exec-probe-cache-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T00:36:57Z",
+        "generation": "79147718675247ef964f8c60c042d091",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "test_dsqgen_query_outliving_the_old_limit_is_not_stopped fails when it is the first dsqgen use in its worker"
     },
     "duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203": {
