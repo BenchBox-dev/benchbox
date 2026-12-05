@@ -161,6 +161,7 @@ TUNING_METADATA_TABLE = (
 )
 TUNING_METADATA_DELETE = re.compile(r"DELETE FROM " + TUNING_METADATA_TABLE + r"(?: WHERE TRUE)?", re.IGNORECASE)
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)
+TUNING_METADATA_TRUNCATE = re.compile(r"TRUNCATE TABLE " + TUNING_METADATA_TABLE, re.IGNORECASE)
 ALLOWANCES = (
     Allowance(
         None,
@@ -173,6 +174,12 @@ ALLOWANCES = (
         "save_tuning_metadata",
         TUNING_METADATA_REPLACE,
         "BigQuery rewrites the metadata table's CREATE TABLE as CREATE OR REPLACE TABLE before the rows are saved",
+    ),
+    Allowance(
+        "starrocks",
+        "save_tuning_metadata",
+        TUNING_METADATA_TRUNCATE,
+        "StarRocks Duplicate Key tables reject unconditional DELETE, so save_tuning_metadata truncates the metadata table",
     ),
     Allowance(
         "snowflake",
@@ -847,7 +854,7 @@ DATABRICKS = Spec(
 SPECS: dict[str, Spec] = {
     "athena": Spec(config=AWS),
     "athena-spark": Spec(
-        config={**AWS, "workgroup": "spark-wg"}, patches={"_wait_for_session_ready": lambda *a, **k: None}
+        config={**AWS, "compute_resource": "spark-wg"}, patches={"_wait_for_session_ready": lambda *a, **k: None}
     ),
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
@@ -859,7 +866,7 @@ SPECS: dict[str, Spec] = {
     "dataproc-serverless": Spec(config=GCP),
     "ducklake": Spec(config=DUCKLAKE, scripted={r"version\(\)": [("v1.4.0",)]}),
     "emr-serverless": Spec(
-        config={**AWS, "execution_role_arn": ROLE_ARN, "application_id": "app-1"},
+        config={**AWS, "execution_role_arn": ROLE_ARN, "compute_resource": "app-1"},
         patches={"_ensure_application_started": lambda *a, **k: None},
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),
@@ -900,7 +907,7 @@ SPECS: dict[str, Spec] = {
     "synapse-spark": Spec(
         config={
             "workspace_name": "ws",
-            "spark_pool_name": "pool",
+            "compute_resource": "pool",
             "storage_account": "acct",
             "storage_container": "bench",
         },
@@ -919,11 +926,11 @@ VARIANTS: dict[str, dict[str, Spec]] = {
     "firebolt": {
         "cloud": Spec(
             config={
-                "deployment_mode": "cloud",
+                "_deployment_selector": "cloud",
                 "client_id": "id",
                 "client_secret": "secret",
                 "account_name": "acct",
-                "engine_name": "engine",
+                "compute_resource": "engine",
             }
         )
     },
@@ -1584,6 +1591,11 @@ UNSAFE_SEQUENCES = {
     ),
     "metadata-delete-in-load": ("", [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
     "metadata-delete-in-other-schema": ("", [("save_tuning_metadata", ["DELETE FROM prod.benchbox_tuning_metadata"])]),
+    "metadata-truncate-for-other-adapter": (
+        "postgresql",
+        [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
+    ),
+    "metadata-truncate-in-load": ("starrocks", [("load_data", ["TRUNCATE TABLE benchbox_tuning_metadata"])]),
     "several-tables-in-one-drop": (
         "",
         [("create_schema", [*CREATE_REGION, "DROP TABLE region, prod.customer"])],
@@ -1623,6 +1635,10 @@ SAFE_SEQUENCES = {
         [("create_schema", ["/* reset */ DROP TABLE region;", "-- rebuild\nCREATE TABLE region (r INTEGER)"])],
     ),
     "metadata-delete-in-save": ("", [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "starrocks-metadata-truncate-in-save": (
+        "starrocks",
+        [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
+    ),
     "metadata-delete-with-quoted-qualifier": (
         "",
         [("save_tuning_metadata", ["DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE TRUE"])],

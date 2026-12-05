@@ -6,15 +6,50 @@ from unittest.mock import Mock
 
 import pytest
 
-from benchbox.core.runner.runner import _ensure_data_generated
+from benchbox.core.expected_results.row_count_references import load_row_count_reference
+from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_stamp
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.mark.parametrize("version", ["0.1.0", "0.2.0"])
+def test_native_parquet_reference_check_requires_matching_source_version(tmp_path, version):
+    from types import SimpleNamespace
+
+    manifest = {
+        **current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"),
+        "benchmark": "tpcds",
+        "scale_factor": 1.0,
+        "formats": ["tbl", "parquet"],
+        "parquet_writer": "benchbox-datagen-0",
+        "parquet_row_group_size": 122_880,
+        "parquet_data_generation_identity_hash": "b" * 64,
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    benchmark = SimpleNamespace(output_dir=tmp_path, datagen_binding=BoundDatagenBackend("native", version))
+    reference = load_row_count_reference("tpcds", 1.0).streams[0]
+    decision = decide_row_count(
+        "tpcds",
+        "1",
+        reference.row_counts["1"] - 1,
+        1.0,
+        generation=QueryGeneration(seed=reference.seed, streams_index=0),
+        run_data_stamp=_pre_run_data_stamp(benchmark, True, "parquet"),
+    )
+    if version == "0.1.0":
+        assert not decision.is_valid
+        assert decision.expected_row_count == reference.row_counts["1"]
+    else:
+        assert decision.is_valid
+        assert decision.expected_row_count is None
 
 
 @pytest.fixture()
@@ -30,7 +65,7 @@ def benchmark_config() -> BenchmarkConfig:
     )
 
 
-def _write_manifest(tmp_path: Path, *, table_names: list[str]) -> dict:
+def _write_manifest(tmp_path: Path, *, table_names: list[str], scale_factor: float = 0.01) -> dict:
     tables: dict[str, dict] = {}
     file_count = 0
     for table in table_names:
@@ -52,7 +87,7 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str]) -> dict:
 
     manifest = {
         "benchmark": "tpcds",
-        "scale_factor": 0.01,
+        "scale_factor": scale_factor,
         **current_datagen_stamp("tpcds"),
         "compression": {"enabled": True, "type": "zstd", "level": None},
         "parallel": 1,
@@ -65,6 +100,75 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str]) -> dict:
         json.dump(manifest, fh)
 
     return manifest
+
+
+def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    benchmark_config.scale_factor = 10.0
+    benchmark_config.options = {}
+    generator = SimpleNamespace(force_regenerate=False)
+
+    class Benchmark:
+        output_dir = tmp_path
+        tables = None
+        datagen_binding = BoundDatagenBackend("native", "0.1.0")
+        data_generator = generator
+
+        def generate_data(self):
+            manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
+            manifest["scale_factor"] = 10.0
+            manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+            (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    benchmark = Benchmark()
+    assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
+    assert _ensure_data_generated(benchmark, benchmark_config) == (False, True)
+
+
+def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=10.0)
+    benchmark_config.scale_factor = 10.0
+    benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
+    generator = SimpleNamespace(force_regenerate=False)
+
+    class Benchmark:
+        output_dir = tmp_path
+        tables = None
+        datagen_binding = BoundDatagenBackend("native", "0.1.0")
+        data_generator = generator
+
+        def generate_data(self):
+            if self.data_generator.force_regenerate:
+                manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=10.0)
+                manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+                (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    benchmark = Benchmark()
+    assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == "benchbox-datagen"
+    assert generator.force_regenerate is False
+
+
+def test_native_generation_rejects_a_still_stale_manifest(tmp_path, benchmark_config):
+    from types import SimpleNamespace
+
+    _write_manifest(tmp_path, table_names=["customer"], scale_factor=10.0)
+    benchmark_config.scale_factor = 10.0
+    benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
+    benchmark = SimpleNamespace(
+        output_dir=tmp_path,
+        tables=None,
+        datagen_backend="native",
+        datagen_backend_version="0.1.0",
+        data_generator=SimpleNamespace(force_regenerate=False),
+        generate_data=lambda: None,
+    )
+    with pytest.raises(RuntimeError, match="missing or stale manifest"):
+        _ensure_data_generated(benchmark, benchmark_config)
 
 
 def test_manifest_reuse_populates_tables_and_logs(

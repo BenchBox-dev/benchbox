@@ -10,6 +10,11 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from benchbox.core.tuning.applied_ledger import PHASE_DDL, PHASE_POST_LOAD, AppliedTuningLedger, recording_connection
+from tests.fixtures.snowflake_warehouses import (
+    SHOW_WAREHOUSES_COLUMNS,
+    warehouse_description as _warehouse_description,
+    warehouse_row as _warehouse_row,
+)
 
 pytestmark = [
     pytest.mark.unit,
@@ -33,7 +38,7 @@ def _make_adapter(**kwargs):
         "account": "test_account",
         "username": "test_user",
         "password": "test_pass",
-        "warehouse": "COMPUTE_WH",
+        "compute_resource": "COMPUTE_WH",
         "database": "BENCHBOX",
     }
     defaults.update(kwargs)
@@ -155,22 +160,106 @@ class TestBuildCtasSortSql:
                 adapter._build_ctas_sort_sql("T", [col])
 
 
+def _platform_info_for(cursor_description, row):
+    adapter = _make_adapter(compute_resource="MY_WH")
+    mock_conn = Mock()
+    mock_cursor = Mock()
+    mock_conn.cursor.return_value = mock_cursor
+    mock_cursor.description = cursor_description
+
+    def _execute_side_effect(sql):
+        if "SHOW WAREHOUSES" in sql:
+            mock_cursor.fetchone.return_value = row
+        else:
+            mock_cursor.fetchone.return_value = None
+        return mock_cursor
+
+    mock_cursor.execute = Mock(side_effect=_execute_side_effect)
+    return adapter.get_platform_info(connection=mock_conn)
+
+
+class TestWarehouseMetadataByColumnName:
+    VALUES = {
+        "min_cluster_count": 1,
+        "max_cluster_count": 3,
+        "auto_suspend": 300,
+        "auto_resume": "true",
+        "enable_query_acceleration": "true",
+        "query_acceleration_max_scale_factor": 8,
+        "scaling_policy": "ECONOMY",
+    }
+
+    def _assert_values(self, cc):
+        assert cc["warehouse_name"] == "MY_WH"
+        assert cc["warehouse_state"] == "STARTED"
+        assert cc["warehouse_type"] == "STANDARD"
+        assert cc["warehouse_size"] == "LARGE"
+        assert cc["min_cluster_count"] == 1
+        assert cc["max_cluster_count"] == 3
+        assert cc["auto_suspend"] == 300
+        assert cc["auto_resume"] == "true"
+        assert cc["enable_query_acceleration"] == "true"
+        assert cc["query_acceleration_max_scale_factor"] == 8
+        assert cc["scaling_policy"] == "ECONOMY"
+
+    def test_current_column_order(self):
+        info = _platform_info_for(_warehouse_description(), _warehouse_row(**self.VALUES))
+
+        self._assert_values(info["compute_configuration"])
+
+    def test_inserted_column_does_not_shift_values(self):
+        columns = list(SHOW_WAREHOUSES_COLUMNS)
+        columns.insert(5, "new_snowflake_column")
+        columns.insert(14, "another_new_column")
+        columns = tuple(columns)
+        row = _warehouse_row(columns, new_snowflake_column="x", another_new_column="y", **self.VALUES)
+
+        info = _platform_info_for(_warehouse_description(columns), row)
+
+        self._assert_values(info["compute_configuration"])
+
+    def test_uppercase_column_names_are_matched(self):
+        description = [(name.upper(), 0, None, None, None, None, True) for name in SHOW_WAREHOUSES_COLUMNS]
+
+        info = _platform_info_for(description, _warehouse_row(**self.VALUES))
+
+        self._assert_values(info["compute_configuration"])
+
+    def test_absent_column_is_recorded_as_none(self):
+        columns = tuple(name for name in SHOW_WAREHOUSES_COLUMNS if name != "query_acceleration_max_scale_factor")
+
+        info = _platform_info_for(_warehouse_description(columns), _warehouse_row(columns, **self.VALUES))
+
+        cc = info["compute_configuration"]
+        assert cc["query_acceleration_max_scale_factor"] is None
+        assert cc["enable_query_acceleration"] == "true"
+        assert cc["scaling_policy"] == "ECONOMY"
+        assert cc["auto_suspend"] == 300
+
+    def test_acceleration_fields_are_numeric_or_none_and_boolean_like(self):
+        info = _platform_info_for(_warehouse_description(), _warehouse_row(**self.VALUES))
+
+        cc = info["compute_configuration"]
+        assert isinstance(cc["query_acceleration_max_scale_factor"], (int, float, type(None)))
+        assert str(cc["enable_query_acceleration"]).lower() in {"true", "false"}
+
+
 class TestGetPlatformInfoWithWarehouse:
     def test_warehouse_details_captured(self):
-        adapter = _make_adapter(warehouse="MY_WH")
+        adapter = _make_adapter(compute_resource="MY_WH")
 
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
 
-        wh_row = ["MY_WH", "STARTED", "STANDARD", "LARGE"] + [None] * 27
-        wh_row[4] = 1
-        wh_row[5] = 3
-        wh_row[11] = 300
-        wh_row[12] = True
-        wh_row[21] = None
-        wh_row[22] = None
-        wh_row[27] = "STANDARD"
+        wh_row = _warehouse_row(
+            min_cluster_count=1,
+            max_cluster_count=3,
+            auto_suspend=300,
+            auto_resume=True,
+            scaling_policy="STANDARD",
+        )
+        mock_cursor.description = _warehouse_description()
 
         def _execute_side_effect(sql):
             if "current_version" in sql.lower():
@@ -195,11 +284,11 @@ class TestGetPlatformInfoWithWarehouse:
 
     def test_normalized_metadata_maps_requested_and_observed_snowflake_fields(self):
         adapter = _make_adapter(
-            warehouse="MY_WH",
+            compute_resource="MY_WH",
             database="BENCH_DB",
             schema="BENCH_SCHEMA",
             role="ANALYST",
-            warehouse_size="MEDIUM",
+            compute_size="MEDIUM",
             disable_result_cache=True,
             file_format="PARQUET",
             compression="ZSTD",
@@ -211,14 +300,16 @@ class TestGetPlatformInfoWithWarehouse:
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
 
-        wh_row = ["MY_WH", "STARTED", "STANDARD", "LARGE"] + [None] * 27
-        wh_row[4] = 1
-        wh_row[5] = 3
-        wh_row[11] = 300
-        wh_row[12] = True
-        wh_row[21] = True
-        wh_row[22] = 8
-        wh_row[27] = "ECONOMY"
+        wh_row = _warehouse_row(
+            min_cluster_count=1,
+            max_cluster_count=3,
+            auto_suspend=300,
+            auto_resume=True,
+            enable_query_acceleration=True,
+            query_acceleration_max_scale_factor=8,
+            scaling_policy="ECONOMY",
+        )
+        mock_cursor.description = _warehouse_description()
 
         def _execute_side_effect(sql):
             if "current_version" in sql.lower():
@@ -290,7 +381,7 @@ class TestGetPlatformInfoWithWarehouse:
 
     def test_normalized_metadata_keeps_requested_compute_when_warehouse_metadata_unavailable(self):
         adapter = _make_adapter(
-            warehouse="MY_WH", warehouse_size="XLARGE", modify_warehouse_settings=True, disable_result_cache=False
+            compute_resource="MY_WH", compute_size="XLARGE", modify_warehouse_settings=True, disable_result_cache=False
         )
         adapter.configure_for_benchmark(_configure_connection(), "olap")
 
@@ -433,7 +524,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "database": "EXPLICIT_DB",
                 "benchmark": "tpch",
                 "scale_factor": 1.0,
@@ -453,7 +544,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "benchmark": "tpch",
                 "scale_factor": 1.0,
             }
@@ -469,7 +560,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "database": "DB",
                 "role": "SYSADMIN",
             }
@@ -485,7 +576,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "database": "DB",
                 "authenticator": "externalbrowser",
             }
@@ -501,7 +592,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "database": "DB",
                 "disable_result_cache": False,
             }
@@ -517,7 +608,7 @@ class TestFromConfig:
                 "account": "my_account",
                 "username": "user",
                 "password": "pass",
-                "warehouse": "WH",
+                "compute_resource": "WH",
                 "database": "DB",
                 "file_format": "PARQUET",
                 "compression": "ZSTD",
@@ -545,7 +636,7 @@ class TestConstructorValidation:
             SnowflakeAdapter(
                 username="u",
                 password="p",
-                warehouse="WH",
+                compute_resource="WH",
                 database="DB",
             )
 
@@ -557,7 +648,7 @@ class TestConstructorValidation:
             SnowflakeAdapter(
                 account="a",
                 username="u",
-                warehouse="WH",
+                compute_resource="WH",
                 database="DB",
             )
 
@@ -569,7 +660,7 @@ class TestConstructorValidation:
             SnowflakeAdapter(
                 account="a",
                 password="p",
-                warehouse="WH",
+                compute_resource="WH",
                 database="DB",
             )
 
@@ -786,34 +877,10 @@ class TestGetPlatformMetadata:
     def _make_cursor(self, version="8.0.0", session_row=None, wh_row=None, tables=None):
         mock_cursor = Mock()
         session_row = session_row or ("user1", "role1", "WH1", "DB1", "PUBLIC", "AWS_US_EAST_1", "ACCT1")
-        wh_row = wh_row or (
-            "WH",
-            "STARTED",
-            "STANDARD",
-            "LARGE",
-            1,
-            3,
-            1,
-            0,
-            0,
-            False,
-            True,
-            None,
-            300,
-            True,
-            "100%",
-            "0%",
-            "0%",
-            "0%",
-            "2025-01-01",
-            "2025-01-01",
-            "2025-01-01",
-            "owner",
-            "",
-            None,
-            None,
-            "STANDARD",
+        wh_row = wh_row or _warehouse_row(
+            name="WH", min_cluster_count=1, max_cluster_count=3, auto_suspend=300, auto_resume=True
         )
+        mock_cursor.description = _warehouse_description()
         tables = tables or [("ORDERS", 1000, 1024, 1, None, None, None)]
 
         call_count = [0]
@@ -857,7 +924,7 @@ class TestGetPlatformMetadata:
         assert result["session_info"]["current_user"] == "user1"
 
     def test_warehouse_info_populated(self):
-        adapter = _make_adapter(warehouse="WH")
+        adapter = _make_adapter(compute_resource="WH")
         mock_conn = Mock()
         mock_conn.cursor.return_value = self._make_cursor()
 
@@ -1626,7 +1693,8 @@ def _connection_reporting_size(observed_size):
     mock_conn = Mock()
     mock_cursor = Mock()
     mock_conn.cursor.return_value = mock_cursor
-    wh_row = ["MY_WH", "STARTED", "STANDARD", observed_size] + [None] * 27
+    wh_row = _warehouse_row(size=observed_size)
+    mock_cursor.description = _warehouse_description()
 
     def _execute_side_effect(sql):
         if "current_version" in sql.lower():
@@ -1649,7 +1717,7 @@ def _configure_connection():
 
 class TestRecordedWarehouseSize:
     def test_unapplied_default_is_not_recorded_as_size_used(self):
-        adapter = _make_adapter(warehouse="MY_WH", modify_warehouse_settings=False)
+        adapter = _make_adapter(compute_resource="MY_WH", modify_warehouse_settings=False)
 
         info = adapter.get_platform_info(connection=_connection_reporting_size("X-Small"))
 
@@ -1658,12 +1726,12 @@ class TestRecordedWarehouseSize:
         assert info["compute_configuration"]["warehouse_size"] == "X-Small"
 
     def test_unapplied_request_without_observation_records_no_size(self):
-        adapter = _make_adapter(warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=False)
+        adapter = _make_adapter(compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=False)
 
         assert adapter.get_platform_info(connection=None)["configuration"]["warehouse_size"] is None
 
     def test_applied_resize_records_observed_size(self):
-        adapter = _make_adapter(warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=True)
+        adapter = _make_adapter(compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=True)
 
         info = adapter.get_platform_info(connection=_connection_reporting_size("Large"))
 
@@ -1671,7 +1739,7 @@ class TestRecordedWarehouseSize:
 
     def test_applied_resize_without_observation_records_requested_size(self):
         adapter = _make_adapter(
-            warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=True, disable_result_cache=False
+            compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=True, disable_result_cache=False
         )
         adapter.configure_for_benchmark(_configure_connection(), "olap")
 
@@ -1679,20 +1747,20 @@ class TestRecordedWarehouseSize:
 
     def test_unresized_benchmark_type_does_not_claim_requested_size(self):
         adapter = _make_adapter(
-            warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=True, disable_result_cache=False
+            compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=True, disable_result_cache=False
         )
         adapter.configure_for_benchmark(_configure_connection(), "clickbench")
 
         assert adapter.get_platform_info(connection=None)["configuration"]["warehouse_size"] is None
 
     def test_modification_enabled_but_not_configured_does_not_claim_requested_size(self):
-        adapter = _make_adapter(warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=True)
+        adapter = _make_adapter(compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=True)
 
         assert adapter.get_platform_info(connection=None)["configuration"]["warehouse_size"] is None
 
     def test_multi_cluster_modification_does_not_claim_requested_size(self):
         adapter = _make_adapter(
-            warehouse="MY_WH", warehouse_size="LARGE", modify_warehouse_settings=True, multi_cluster_warehouse=True
+            compute_resource="MY_WH", compute_size="LARGE", modify_warehouse_settings=True, multi_cluster_warehouse=True
         )
 
         assert adapter.get_platform_info(connection=None)["configuration"]["warehouse_size"] is None

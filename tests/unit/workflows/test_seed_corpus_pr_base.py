@@ -15,6 +15,7 @@ import yaml
 
 import scripts.check_make_targets as make_targets
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
+from benchbox.validation.bundle import _manifest_declares_internal_source
 
 pytestmark = [
     pytest.mark.unit,
@@ -145,7 +146,7 @@ def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
 
     workflow = _workflow()
     steps = workflow["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
     upload = next(step for step in steps if step.get("name") == "Upload bundle artifact")
     assert "scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert upload["if"] == "env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'"
@@ -153,11 +154,15 @@ def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
 
 def _clean_payload() -> dict[str, Any]:
     return {
-        "benchmark": {"id": "ssb"},
+        "benchmark": {"id": "ssb", "scale_factor": 1.0},
+        "phases": {},
         "summary": {"validation": "passed", "queries": {"total": 2}},
         "execution": {"translation": "success"},
         "environment": {"hostname": "seed-runner.internal"},
-        "queries": [{"id": "1", "ms": 12.0}, {"id": "2", "ms": 15.0}],
+        "queries": [
+            {"id": "1", "ms": 12.0, "run_type": "measurement", "status": "SUCCESS"},
+            {"id": "2", "ms": 15.0, "run_type": "measurement", "status": "SUCCESS"},
+        ],
         "export": {"tool": "benchbox", "anonymized": False},
     }
 
@@ -361,7 +366,7 @@ def test_seed_workflow_reports_every_failed_cell() -> None:
 
 def test_seed_staging_runs_in_the_project_environment_with_the_salt_secret() -> None:
     steps = _workflow()["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
 
     assert "uv run -- python scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert stage["env"]["BENCHBOX_MACHINE_ID_SALT"] == "${{ secrets.BENCHBOX_MACHINE_ID_SALT }}"
@@ -409,7 +414,7 @@ def test_tpc_matrix_jobs_never_run_official_below_an_official_scale_point() -> N
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
     assert 'if [ "${{ matrix.official }}" = "true" ]; then' in run_step
-    assert "command+=(--official --seed 42)" in run_step
+    assert "command+=(--official)" in run_step
     assert '"${command[@]}"' in run_step
 
 
@@ -543,10 +548,11 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_tells_the_owner_to_merge_the_mirror_and_recut() -> None:
-    body = _create_pr_steps()["Open pull request"]
+def test_seed_pr_body_says_the_mirror_merges_itself_then_recuts() -> None:
+    body = " ".join(_create_pr_steps()["Open pull request"].split())
 
-    assert "The owner merges that mirror PR in the same cycle." in body
+    assert "merges its own mirror PR" in body
+    assert "The owner merges that mirror PR" not in body
     assert "make ledger-seed-recut" in body
 
 
@@ -594,6 +600,29 @@ def test_internal_staging_writes_internal_manifest_matching_staged_bytes(tmp_pat
     assert manifest["companion_hashes"] == {
         "bundle.plans.json": hashlib.sha256((destination / "bundle.plans.json").read_bytes()).hexdigest()
     }
+
+
+@pytest.mark.parametrize("internal_manifest", [False, True])
+def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path, internal_manifest: bool) -> None:
+    defects = ["defective-variant-or-loader-wrong-result"]
+    process, destination = _stage_bundle(
+        tmp_path,
+        _clean_payload(),
+        (".manifest.json",),
+        internal_manifest=internal_manifest,
+        companion_payloads={".manifest.json": {"known_defects": defects}},
+    )
+
+    assert process.returncode == 0, process.stderr
+    path = destination / "bundle.json"
+    manifest = json.loads(path.with_suffix(".manifest.json").read_text(encoding="utf-8"))
+    assert manifest["known_defects"] == defects
+    assert manifest["bundle_hash"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert _manifest_declares_internal_source(path) is internal_manifest
+    if internal_manifest:
+        assert (manifest["result_source"], manifest["submitted_by"]) == ("internal", "maintainer")
+    else:
+        assert not {"result_source", "submitted_by", "funding"} & manifest.keys()
 
 
 def test_seed_staging_writes_no_manifest_by_default(tmp_path: Path) -> None:

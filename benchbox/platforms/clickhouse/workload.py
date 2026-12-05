@@ -6,10 +6,11 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, excluded_from_query_timer
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
-from benchbox.platforms.base.result_capture import row_count_validation_record, strip_leading_sql_comments
+from benchbox.platforms.base.result_capture import strip_leading_sql_comments
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.dialect_utils import translate_ddl
@@ -114,6 +115,7 @@ class ClickHouseWorkloadMixin:
             )
             nullable_columns_by_table = self._get_nullable_columns_by_table(benchmark)
             schema_tables = self._get_schema_table_names(benchmark)
+            self._require_no_existing_schema_tables(connection, schema_tables)
 
             table_tunings = None
             if self.tuning_enabled and effective_config is not None:
@@ -153,6 +155,15 @@ class ClickHouseWorkloadMixin:
             raise
 
         return elapsed_seconds(start_time)
+
+    def _require_no_existing_schema_tables(self, connection: Any, schema_tables: set[str]) -> None:
+        clashes = sorted(set(self._get_existing_tables(connection)) & {name.lower() for name in schema_tables})
+        if clashes:
+            raise RuntimeError(
+                f"Refusing to create the schema: table(s) {', '.join(clashes)} already exist in database "
+                f"'{getattr(self, 'database', 'default')}', and no table was created. Re-run with --force to drop "
+                "and recreate the database, or use an empty database."
+            )
 
     def _translate_schema_statement(
         self,

@@ -25,6 +25,8 @@ Personal defaults apply only where this guide is silent; where behavior conflict
 
 `[MERGE-AUTHORITY-001]` A hold is the `no-auto-merge` label, applied in the turn the owner asks. Lift one or post a stand-in only when the owner names that PR now; never bypass a check (`docs/agent/merge-authority.md`).
 
+`[OWNER-DECISION-001]` Ask for an owner decision through the blocking question tool, one question per decision, and record the answer on the tracker item it governs. "Proceed" continues approved work; it never answers an open question. An open decision blocks the work it governs: set those items `blocked` (`docs/agent/owner-decisions.md`).
+
 ## Code Review Rules
 
 Do not report commit identity. Review sandboxes may use synthetic identities.
@@ -63,12 +65,12 @@ The primary clone `/Users/joe/Developer/BenchBox` is read-only for agents.
 Before any edit, branch, commit, push, or PR action:
 
 ```bash
-make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug
-cd <WORKTREE_PATH>
+make worktree-create BRANCH=fix/descriptive-slug
+cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 ```
 
-`worktree-create` pins identity via `git config --worktree`, so later writes cannot reauthor it. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`).
+`worktree-create` pins identity via `git config --worktree`, so later writes cannot reauthor it. It creates the worktree under `/Users/joe/Developer/worktrees/`, which backups exclude; keep every worktree there. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`).
 
 Stop if `git rev-parse --show-toplevel` is the primary clone; emergency writes there need explicit authorization plus `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1`. Preserve unrelated dirty work; never use destructive Git/filesystem commands without approval. Stage only authorized paths; never `git add -A`.
 
@@ -87,11 +89,11 @@ A disposable clone (remote session, CI runner) declares `BENCHBOX_EPHEMERAL_CLON
 - No credentials in Git; redact logs and use environment variables.
 - Live cloud tests and broad/destructive cleanup require explicit approval.
 - `[CHANGELOG-001]` User-facing PRs add a `changelog.d/` fragment; never edit `CHANGELOG.md`.
-- `[HEAVY-LOCK-001]` Heavy work (benchmarks, test tiers, UAT, hand-started servers) runs only via lock-taking entry points or `make heavy-run CMD='...'`; check `make heavy-status` first and stop hand-started servers after. Never move, delete, or recreate the lock file, or set `BENCHBOX_SKIP_TEST_LOCK`, `BENCHBOX_HEAVY_ADMIT=force`, or `BENCHBOX_HEAVY_WATCHDOG=off` without owner approval in the current task (`docs/agent/heavy-work.md`).
+- `[HEAVY-LOCK-001]` Heavy work (benchmarks, test tiers, UAT, hand-started servers) runs only via lock-taking entry points or `make heavy-run CMD='...'`; check `make heavy-status` first and stop hand-started servers after. A committed branch whose `pr-preflight` waits on the lock may use `make cloud-handoff`. Never move, delete, or recreate the lock file, or set `BENCHBOX_SKIP_TEST_LOCK`, `BENCHBOX_HEAVY_ADMIT=force`, or `BENCHBOX_HEAVY_WATCHDOG=off` without owner approval in the current task (`docs/agent/heavy-work.md`).
 
 For long output, write `/tmp/<slug>.log` (report status + short tail). UAT/stress runs use `BENCHBOX_OUTPUT_DIR=~/Developer/benchmark_runs` (announce command, max runtime, log path, and stop condition). Do not commit raw logs, screenshots, browser reports, or generated binaries.
 
-`[RUN-DATA-001]` Runs share `datagen/`: a run that needs its own root for results also passes `--output ~/Developer/benchmark_runs/datagen`. A session deletes the `datagen/` and `databases/` it created under a private or `/tmp` root before close-out.
+`[RUN-DATA-001]` Share `datagen/`: set `BENCHBOX_RESULTS_DIR` for results; private roots need `--output ~/Developer/benchmark_runs/datagen`. A session deletes the `datagen/` and `databases/` it created under a private or `/tmp` root before close-out.
 
 ## Verification and close-out
 

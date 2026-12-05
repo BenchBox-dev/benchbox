@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Callable
 
@@ -9,13 +10,52 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
+from benchbox.utils.datagen_version import PARQUET_WRITER, PARTITIONED_PARQUET_WRITER
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,
     ConversionOptions,
     ConversionResult,
     SchemaError,
+    normalize_schema_columns,
 )
+
+
+def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
+    table = pa.Table.from_batches(batches, schema=schema)
+    if len(batches) == 1:
+        return table
+    return table.combine_chunks()
+
+
+def _row_groups(batches: Iterator[pa.RecordBatch], schema: pa.Schema, size: int) -> Iterator[pa.Table]:
+    buffer: list[pa.RecordBatch] = []
+    buffered_rows = 0
+    for batch in batches:
+        offset = 0
+        total = batch.num_rows
+        while offset < total:
+            take = min(size - buffered_rows, total - offset)
+            piece = batch if offset == 0 and take == total else batch.slice(offset, take)
+            buffer.append(piece)
+            buffered_rows += take
+            offset += take
+            if buffered_rows == size:
+                ready = buffer
+                buffer = []
+                buffered_rows = 0
+                group = _combine_group(ready, schema)
+                del ready
+                yield group
+                del group
+        del batch
+    if buffered_rows:
+        ready = buffer
+        buffer = []
+        group = _combine_group(ready, schema)
+        del ready
+        yield group
+        del group
 
 
 class ParquetConverter(BaseFormatConverter):
@@ -26,7 +66,7 @@ class ParquetConverter(BaseFormatConverter):
         return "Parquet"
 
     def _validate_partition_columns(self, partition_cols: list[str], schema: dict[str, Any]) -> None:
-        available_columns = {col["name"] for col in schema["columns"]}
+        available_columns = {col["name"] for col in normalize_schema_columns(schema)}
         for col in partition_cols:
             if col not in available_columns:
                 raise ConversionError(
@@ -53,18 +93,13 @@ class ParquetConverter(BaseFormatConverter):
             progress_callback(f"Starting Parquet conversion for {table_name}", 0.0)
 
         try:
-            self._build_arrow_schema(schema)
+            arrow_schema = self._build_arrow_schema(schema, strict=opts.strict_schema)
         except SchemaError:
             raise
         except Exception as e:
             raise SchemaError(f"Failed to build Arrow schema: {e}") from e
 
-        combined_table = self.read_tbl_files(
-            source_files, schema, progress_callback, progress_start=0.0, progress_end=0.8
-        )
-
-        column_names = [col["name"] for col in schema["columns"]]
-
+        column_names = [field.name for field in arrow_schema]
         source_dir = source_files[0].parent
         output_dir = opts.output_dir if opts.output_dir else source_dir
 
@@ -79,33 +114,99 @@ class ParquetConverter(BaseFormatConverter):
 
         if opts.partition_cols:
             return self._write_partitioned(
-                combined_table=combined_table,
+                source_files=source_files,
+                schema=schema,
+                arrow_schema=arrow_schema,
                 table_name=table_name,
                 output_dir=output_dir,
-                source_files=source_files,
                 column_names=column_names,
                 opts=opts,
                 compression=compression,
                 progress_callback=progress_callback,
             )
-        else:
-            return self._write_single_file(
-                combined_table=combined_table,
-                table_name=table_name,
-                output_dir=output_dir,
-                source_files=source_files,
-                column_names=column_names,
-                opts=opts,
-                compression=compression,
+        return self._write_single_file(
+            source_files=source_files,
+            schema=schema,
+            arrow_schema=arrow_schema,
+            table_name=table_name,
+            output_dir=output_dir,
+            column_names=column_names,
+            opts=opts,
+            compression=compression,
+            progress_callback=progress_callback,
+        )
+
+    def _write_single_file_pyarrow(
+        self,
+        *,
+        source_files: list[Path],
+        output_path: Path,
+        schema: dict[str, Any],
+        arrow_schema: pa.Schema,
+        opts: ConversionOptions,
+        compression: str | None,
+        progress_callback: Callable[[str, float], None] | None,
+        source_line_counter: list[int] | None,
+    ) -> int:
+        writer_kwargs: dict[str, Any] = {
+            "compression": compression,
+            "use_dictionary": True,
+            "write_statistics": True,
+        }
+        if opts.data_page_version is not None:
+            writer_kwargs["data_page_version"] = opts.data_page_version
+
+        rows_read = 0
+        rows_written = 0
+        row_group_target = opts.row_group_size
+
+        def _count_rows() -> Iterator[pa.RecordBatch]:
+            nonlocal rows_read
+            for batch in self.iter_record_batches(
+                source_files,
+                schema,
+                options=opts,
                 progress_callback=progress_callback,
-            )
+                progress_start=0.0,
+                progress_end=0.8,
+                source_line_counter=source_line_counter,
+            ):
+                rows_read += batch.num_rows
+                yield batch
+
+        try:
+            with pq.ParquetWriter(output_path, arrow_schema, **writer_kwargs) as writer:
+                for group in _row_groups(_count_rows(), arrow_schema, row_group_target):
+                    if progress_callback and rows_written == 0:
+                        progress_callback("Writing Parquet file", 0.9)
+                    writer.write_table(group, row_group_size=row_group_target)
+                    rows_written += group.num_rows
+                    del group
+                    pa.default_memory_pool().release_unused()
+
+                if rows_written == 0:
+                    if progress_callback:
+                        progress_callback("Writing Parquet file", 0.9)
+                    writer.write_table(pa.Table.from_pylist([], schema=arrow_schema), row_group_size=row_group_target)
+        except ConversionError:
+            if output_path.exists():
+                with contextlib.suppress(Exception):
+                    output_path.unlink()
+            raise
+        except Exception as e:
+            if output_path.exists():
+                with contextlib.suppress(Exception):
+                    output_path.unlink()
+            raise ConversionError(f"Failed to write Parquet file: {e}") from e
+        return rows_read
 
     def _write_single_file(
         self,
-        combined_table: pa.Table,
+        source_files: list[Path],
+        schema: dict[str, Any],
+        arrow_schema: pa.Schema,
         table_name: str,
         output_dir: Path,
-        source_files: list[Path],
         column_names: list[str],
         opts: ConversionOptions,
         compression: str | None,
@@ -114,33 +215,40 @@ class ParquetConverter(BaseFormatConverter):
         output_path = output_dir / f"{table_name}.parquet"
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        try:
-            if progress_callback:
-                progress_callback("Writing Parquet file", 0.9)
-
-            write_kwargs: dict[str, Any] = {
-                "compression": compression,
-                "use_dictionary": True,
-                "write_statistics": True,
-                "row_group_size": opts.row_group_size,
-            }
-            if opts.data_page_version is not None:
-                write_kwargs["data_page_version"] = opts.data_page_version
-            pq.write_table(combined_table, output_path, **write_kwargs)
-
-        except Exception as e:
-            if output_path.exists():
-                with contextlib.suppress(Exception):
-                    output_path.unlink()
-            raise ConversionError(f"Failed to write Parquet file: {e}") from e
+        source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
+        rows_read = self._write_single_file_pyarrow(
+            source_files=source_files,
+            output_path=output_path,
+            schema=schema,
+            arrow_schema=arrow_schema,
+            opts=opts,
+            compression=compression,
+            progress_callback=progress_callback,
+            source_line_counter=source_line_counter,
+        )
+        expected_source_rows = (
+            opts.expected_row_count
+            if opts.expected_row_count is not None
+            else (source_line_counter[0] if source_line_counter is not None else rows_read)
+        )
 
         source_size = self.calculate_file_size(source_files)
         output_size = output_path.stat().st_size
-        row_count = combined_table.num_rows
+        parquet_meta = pq.read_metadata(output_path)
 
         if opts.validate_row_count:
             try:
-                self.validate_row_count(source_files, row_count, table_name)
+                self._verify_inline_row_count(
+                    expected_rows=expected_source_rows,
+                    written_rows=parquet_meta.num_rows,
+                    table_name=table_name,
+                )
+                if rows_read != expected_source_rows:
+                    self._verify_inline_row_count(
+                        expected_rows=expected_source_rows,
+                        written_rows=rows_read,
+                        table_name=table_name,
+                    )
             except ConversionError:
                 if output_path.exists():
                     with contextlib.suppress(Exception):
@@ -148,20 +256,21 @@ class ParquetConverter(BaseFormatConverter):
                 raise
 
         metadata = {
-            "row_groups": pq.read_metadata(output_path).num_row_groups,
+            "row_groups": parquet_meta.num_row_groups,
             "compression": opts.compression,
             "num_columns": len(column_names),
             "partitioned": False,
+            "parquet_writer": PARQUET_WRITER,
         }
 
         if progress_callback:
-            progress_callback(f"Conversion complete: {row_count:,} rows", 1.0)
+            progress_callback(f"Conversion complete: {rows_read:,} rows", 1.0)
 
         source_format = self._detect_source_format(source_files)
 
         return ConversionResult(
             output_files=[output_path],
-            row_count=row_count,
+            row_count=rows_read,
             source_size_bytes=source_size,
             output_size_bytes=output_size,
             metadata=metadata,
@@ -178,10 +287,11 @@ class ParquetConverter(BaseFormatConverter):
 
     def _write_partitioned(
         self,
-        combined_table: pa.Table,
+        source_files: list[Path],
+        schema: dict[str, Any],
+        arrow_schema: pa.Schema,
         table_name: str,
         output_dir: Path,
-        source_files: list[Path],
         column_names: list[str],
         opts: ConversionOptions,
         compression: str | None,
@@ -190,6 +300,26 @@ class ParquetConverter(BaseFormatConverter):
         partitioned_dir = output_dir / table_name
         partitioned_dir.mkdir(parents=True, exist_ok=True)
 
+        rows_read = 0
+        source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
+        partition_values: dict[str, set[Any]] = {col: set() for col in opts.partition_cols}
+
+        def _stream_batches() -> Iterator[pa.RecordBatch]:
+            nonlocal rows_read
+            for batch in self.iter_record_batches(
+                source_files,
+                schema,
+                options=opts,
+                progress_callback=progress_callback,
+                progress_start=0.0,
+                progress_end=0.8,
+                source_line_counter=source_line_counter,
+            ):
+                rows_read += batch.num_rows
+                for col in opts.partition_cols:
+                    partition_values[col].update(batch.column(col).unique().to_pylist())
+                yield batch
+
         try:
             if progress_callback:
                 progress_callback(
@@ -197,16 +327,20 @@ class ParquetConverter(BaseFormatConverter):
                     0.9,
                 )
 
-            partition_fields = [combined_table.schema.field(col) for col in opts.partition_cols]
+            partition_fields = [arrow_schema.field(col) for col in opts.partition_cols]
             partitioning = ds.partitioning(pa.schema(partition_fields), flavor="hive")
+            batch_reader = pa.RecordBatchReader.from_batches(arrow_schema, _stream_batches())
 
             ds.write_dataset(
-                combined_table,
+                batch_reader,
                 partitioned_dir,
                 format="parquet",
                 partitioning=partitioning,
                 basename_template="part-{i}.parquet",
                 existing_data_behavior="overwrite_or_ignore",
+                preserve_order=True,
+                min_rows_per_group=opts.row_group_size,
+                max_rows_per_group=opts.row_group_size,
                 file_options=ds.ParquetFileFormat().make_write_options(
                     compression=compression,
                     write_statistics=True,
@@ -214,6 +348,10 @@ class ParquetConverter(BaseFormatConverter):
                 ),
             )
 
+        except ConversionError:
+            if partitioned_dir.exists():
+                shutil.rmtree(partitioned_dir, ignore_errors=True)
+            raise
         except Exception as e:
             if partitioned_dir.exists():
                 shutil.rmtree(partitioned_dir, ignore_errors=True)
@@ -223,23 +361,37 @@ class ParquetConverter(BaseFormatConverter):
 
         source_size = self.calculate_file_size(source_files)
         output_size = sum(f.stat().st_size for f in output_files)
-        row_count = combined_table.num_rows
 
         if opts.validate_row_count:
+            written_rows = sum(pq.read_metadata(f).num_rows for f in output_files)
+            expected_rows = (
+                opts.expected_row_count
+                if opts.expected_row_count is not None
+                else (source_line_counter[0] if source_line_counter is not None else rows_read)
+            )
             try:
-                self.validate_row_count(source_files, row_count, table_name)
+                self._verify_inline_row_count(
+                    expected_rows=expected_rows,
+                    written_rows=written_rows,
+                    table_name=table_name,
+                )
+                if rows_read != expected_rows:
+                    self._verify_inline_row_count(
+                        expected_rows=expected_rows,
+                        written_rows=rows_read,
+                        table_name=table_name,
+                    )
             except ConversionError:
                 if partitioned_dir.exists():
                     shutil.rmtree(partitioned_dir, ignore_errors=True)
                 raise
 
-        partition_counts = {}
-        for col in opts.partition_cols:
-            partition_counts[col] = len(combined_table.column(col).unique())
+        partition_counts = {col: len(vals) for col, vals in partition_values.items()}
 
         metadata = {
             "compression": opts.compression,
             "num_columns": len(column_names),
+            "parquet_writer": PARTITIONED_PARQUET_WRITER,
             "partitioned": True,
             "partition_cols": opts.partition_cols,
             "partition_counts": partition_counts,
@@ -249,7 +401,7 @@ class ParquetConverter(BaseFormatConverter):
 
         if progress_callback:
             progress_callback(
-                f"Conversion complete: {row_count:,} rows across {len(output_files)} files",
+                f"Conversion complete: {rows_read:,} rows across {len(output_files)} files",
                 1.0,
             )
 
@@ -257,7 +409,7 @@ class ParquetConverter(BaseFormatConverter):
 
         return ConversionResult(
             output_files=[partitioned_dir],
-            row_count=row_count,
+            row_count=rows_read,
             source_size_bytes=source_size,
             output_size_bytes=output_size,
             metadata=metadata,

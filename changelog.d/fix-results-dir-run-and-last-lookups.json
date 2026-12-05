@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "benchbox run now writes results under BENCHBOX_RESULTS_DIR when set, and export, submit, publish, visualize and compare find the latest result in the directory run writes to. With no variable set inside a Git checkout, those lookups now read <checkout parent>/benchmark_runs/results, where run already writes, instead of ./benchmark_runs/results; compare still falls back to the old paths."
+    }
+  ]
+}

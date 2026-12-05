@@ -226,3 +226,26 @@ class TestConfigCapture:
 
     def test_live_results_are_current(self) -> None:
         assert results_config_capture(SimpleNamespace()) == CONFIG_CAPTURE_CURRENT
+
+
+def _policy(policy: str | None) -> dict:
+    return {"benchmark": {} if policy is None else {"power_stream_policy": policy}}
+
+
+class TestPowerSequence:
+    @pytest.mark.parametrize("warm", [None, "fixed-stream-0", "per-iteration-stream"])
+    def test_a_spec_sequence_run_is_refused_against_a_warm_run(self, warm) -> None:
+        assert bundle_mode_differences(_policy(warm), _policy("spec-sequence")) == [
+            "power sequence differs (warm vs spec-sequence)"
+        ]
+
+    @pytest.mark.parametrize(
+        ("baseline", "current"),
+        [(None, "fixed-stream-0"), ("fixed-stream-0", "per-iteration-stream"), ("spec-sequence", "spec-sequence")],
+    )
+    def test_runs_in_the_same_power_sequence_stay_comparable(self, baseline, current) -> None:
+        assert modes_comparable(_policy(baseline), _policy(current))
+
+    def test_live_results_report_their_power_sequence(self) -> None:
+        results = [SimpleNamespace(power_stream_policy="spec-sequence"), SimpleNamespace(power_stream_policy=None)]
+        assert results_mode_differences(results) == ["power sequence differs (spec-sequence vs warm)"]

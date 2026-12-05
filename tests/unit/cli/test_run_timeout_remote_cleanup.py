@@ -19,6 +19,7 @@ from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.run_deadline import (
+    HARD_STOP_GRACE_SECONDS,
     RUN_TIMEOUT_CONFIG_KEY,
     RunDeadline,
     active_run_deadline,
@@ -32,6 +33,8 @@ pytestmark = [
     pytest.mark.medium,
 ]
 
+HARD_STOP_EXIT_SECONDS = 5.0
+
 HARD_STOP_SCRIPT = """
 import functools, subprocess, sys, time
 from pathlib import Path
@@ -44,8 +47,10 @@ from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.run_deadline import arm_hard_stop, current_run_deadline, register_remote_cleanup
 
-run_deadline.HARD_STOP_GRACE_SECONDS = 0.3
-run_deadline.HARD_STOP_EXPORT_MARGIN_SECONDS = 0.1
+REAL_GRACE = len(sys.argv) > 3
+if not REAL_GRACE:
+    run_deadline.HARD_STOP_GRACE_SECONDS = 0.3
+    run_deadline.HARD_STOP_EXPORT_MARGIN_SECONDS = 0.1
 run_module = sys.modules["benchbox.cli.commands.run"]
 orchestrator = BenchmarkOrchestrator(base_dir=sys.argv[1])
 BLOCKS = sys.argv[2] == "blocks"
@@ -66,7 +71,7 @@ class StartedWork:
 
 def blocks_past_the_limit(*_args, **_kwargs):
     deadline = current_run_deadline()
-    Path(sys.argv[1], "started.at").write_text(repr(time.time()))
+    Path(sys.argv[1], "started.at").write_text(repr(time.monotonic()))
     modes = (("failing", "fails"), ("working", "ok")) + ((("stuck", "blocks"),) if BLOCKS else ())
     for name, mode in modes:
         work = StartedWork(name, mode)
@@ -89,7 +94,16 @@ def reaches_the_run(_s):
 
 orchestrator.execute_benchmark = blocks_past_the_limit
 run_time_limit.dispatch_run = reaches_the_run
-run_time_limit.arm_hard_stop = functools.partial(arm_hard_stop, grace_seconds=0.3)
+if REAL_GRACE:
+    real_hard_stop = run_time_limit.hard_stop
+
+    def recording_hard_stop(deadline):
+        Path(sys.argv[1], "hard-stop.at").write_text(repr(time.monotonic()))
+        real_hard_stop(deadline)
+
+    run_time_limit.hard_stop = recording_hard_stop
+else:
+    run_time_limit.arm_hard_stop = functools.partial(arm_hard_stop, grace_seconds=0.3)
 run_module.run.main(
     ["--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--non-interactive", "--timeout", "1"],
     obj={"config": ConfigManager()},
@@ -159,6 +173,32 @@ def test_an_alias_of_a_cloud_platform_gets_the_warning() -> None:
     alias = next(name for name, key in aliases.items() if key == "bigquery")
 
     assert "try to cancel the work it started on Google BigQuery" in (cloud_cleanup_warning(alias) or "")
+
+
+def test_databricks_gets_the_cancel_warning_in_sql_mode_and_the_cannot_cancel_warning_in_dataframe_mode() -> None:
+    assert cloud_cleanup_warning("databricks", "sql") == remote_cleanup_warning("Databricks SQL", True)
+    assert cloud_cleanup_warning("databricks", "dataframe") == remote_cleanup_warning("Databricks DataFrame", False)
+    assert cloud_cleanup_warning("databricks-df") == cloud_cleanup_warning("databricks", "dataframe")
+
+
+@pytest.mark.parametrize(
+    "mode, implemented, display",
+    [("sql", True, "Databricks SQL"), ("dataframe", False, "Databricks DataFrame")],
+)
+def test_the_cli_warning_follows_the_execution_mode(printed, mode, implemented, display) -> None:
+    wrapper = run_time_limit.bounded_orchestrated_run(lambda *_a, **_k: SimpleNamespace(validation_status="PASSED"))
+
+    def dispatch(_s: Any) -> None:
+        wrapper(None, None, None, SimpleNamespace(type="databricks", execution_mode=mode), ["power"], quiet=True)
+
+    original = run_time_limit.dispatch_run
+    run_time_limit.dispatch_run = dispatch
+    try:
+        run_time_limit.run_within_time_limit(_settings("databricks", 5))
+    finally:
+        run_time_limit.dispatch_run = original
+
+    assert remote_cleanup_warning(display, implemented) in _output(printed)
 
 
 def test_every_cloud_platform_gets_exactly_one_of_the_two_warnings() -> None:
@@ -290,15 +330,17 @@ def test_a_cleanup_error_is_printed_even_when_the_console_is_quiet(monkeypatch, 
     assert "Remote cleanup failed: Onehouse: RuntimeError: the service refused" in capfd.readouterr().err
 
 
-def _run_hard_stop_script(tmp_path: Path, mode: str) -> tuple[subprocess.CompletedProcess[str], float]:
+def _run_hard_stop_script(
+    tmp_path: Path, mode: str, real_grace: bool = False
+) -> tuple[subprocess.CompletedProcess[str], float]:
     completed = subprocess.run(
-        [sys.executable, "-c", HARD_STOP_SCRIPT, str(tmp_path), mode],
+        [sys.executable, "-c", HARD_STOP_SCRIPT, str(tmp_path), mode, *(["real"] if real_grace else [])],
         capture_output=True,
         text=True,
         timeout=90,
         check=False,
     )
-    finished = time.time()
+    finished = time.monotonic()
     started = float((tmp_path / "started.at").read_text(encoding="utf-8"))
     return completed, finished - started
 
@@ -324,6 +366,24 @@ def test_a_blocked_cleanup_does_not_move_the_hard_bound_and_is_reported_unfinish
     assert (tmp_path / "stuck.cancelled").exists(), output
     assert "Remote cleanup did not finish within 0.2 seconds" in completed.stderr
     assert elapsed < 1 + 0.3 + 6, f"the hard stop took {elapsed:.1f}s with a blocked cleanup"
+    bundles = [path for path in tmp_path.rglob("*.json") if "manifest" not in path.name]
+    assert len(bundles) == 1, output
+
+
+@pytest.mark.slow
+def test_a_cleanup_that_never_returns_starts_the_hard_stop_at_limit_plus_30_and_exits_within_the_stated_bound(
+    tmp_path,
+) -> None:
+    completed, elapsed = _run_hard_stop_script(tmp_path, "blocks", real_grace=True)
+
+    output = completed.stdout + completed.stderr
+    assert completed.returncode == 124, output
+    assert (tmp_path / "stuck.cancelled").exists(), output
+    assert "Remote cleanup did not finish within 25 seconds" in completed.stderr
+    started = float((tmp_path / "started.at").read_text(encoding="utf-8"))
+    hard_stop_began = float((tmp_path / "hard-stop.at").read_text(encoding="utf-8")) - started
+    assert abs(hard_stop_began - (1 + HARD_STOP_GRACE_SECONDS)) <= 0.5, hard_stop_began
+    assert elapsed - hard_stop_began < HARD_STOP_EXIT_SECONDS, elapsed
     bundles = [path for path in tmp_path.rglob("*.json") if "manifest" not in path.name]
     assert len(bundles) == 1, output
 

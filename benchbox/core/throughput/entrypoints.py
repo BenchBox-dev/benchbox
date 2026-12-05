@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
 from typing import Any
 
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
@@ -19,6 +20,17 @@ def require_stream_minimum(count: int, source: str) -> int:
             f"got {count} from '{source}'."
         )
     return count
+
+
+def requested_stream_count(run_config: Mapping[str, Any], default: int = MIN_THROUGHPUT_STREAMS) -> int:
+    for key in ("num_streams", "stream_count", "streams"):
+        value = run_config.get(key)
+        if value is not None:
+            return require_stream_minimum(int(value), key)
+    value = run_config.get("concurrent_streams")
+    if value is None:
+        return default
+    return require_stream_minimum(int(value), "concurrent_streams")
 
 
 def finalize_throughput_metrics(result: Any, num_streams: int, query_subset: list[str] | None) -> None:

@@ -82,8 +82,8 @@ class TPCDS(BaseBenchmark):
     def get_available_queries(self) -> list[int]:
         return self._impl.get_available_queries()
 
-    def generate_table_data(self, table_name: str, output_dir: Optional[str] = None) -> str:
-        return self._impl.generate_table_data(table_name, output_dir)
+    def generate_table_data(self, table_name: str) -> str:
+        return self._impl.generate_table_data(table_name)
 
     def get_schema(self) -> list[dict]:
         return self._impl.get_schema()

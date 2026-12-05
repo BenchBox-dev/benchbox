@@ -73,17 +73,95 @@ class JoinOrderBenchmark(TranslatableQueryMixin, BaseBenchmark):
         data_dir = self._fetch_and_verify_data()
         data_files = [data_dir / table.file for table in self._data_manifest.tables]
         self.tables = {table.name: data_dir / table.file for table in self._data_manifest.tables}
+        self._write_datagen_manifest(data_dir)
         fetch_time = elapsed_seconds(start_time)
 
         self.log_verbose(f"Verified {len(data_files)} canonical Parquet files in {fetch_time:.2f}s")
 
         return data_files
 
+    def _write_datagen_manifest(self, data_dir: Path) -> None:
+        from benchbox.utils.datagen_manifest import DataGenerationManifest
+        from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+        parquet_writer = "canonical-imdb-2013"
+        parquet_row_group_size = 100_000
+        configuration = {
+            "dataset_version": self._data_manifest.dataset_version,
+            "manifest_hash": self._data_manifest.manifest_hash,
+            "data_archive_hash": self._data_manifest.data_archive_hash,
+        }
+        identity_hash = compute_datagen_identity_hash(
+            "joinorder",
+            configuration,
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+            scale_factor=self.scale_factor,
+        )
+        manifest = DataGenerationManifest(
+            output_dir=data_dir,
+            benchmark="joinorder",
+            scale_factor=self.scale_factor,
+            parallel=self.parallel,
+            formats=["parquet"],
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+            extra_metadata={
+                "dataset_version": self._data_manifest.dataset_version,
+                "manifest_hash": self._data_manifest.manifest_hash,
+                "data_archive_hash": self._data_manifest.data_archive_hash,
+                "data_generation_identity_hash": identity_hash,
+                "parquet_data_generation_identity_hash": identity_hash,
+            },
+        )
+        for table in self._data_manifest.tables:
+            manifest.add_entry(
+                table.name,
+                data_dir / table.file,
+                row_count=table.row_count,
+                checksum=table.sha256,
+                format="parquet",
+            )
+        manifest.write()
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        recorded = manifest.get("manifest_hash")
+        if not (isinstance(recorded, str) and recorded == self._data_manifest.manifest_hash):
+            return False
+        manifest_tables = manifest.get("tables")
+        if not isinstance(manifest_tables, dict):
+            return False
+        canonical_names = {table.name for table in self._data_manifest.tables}
+        if set(manifest_tables.keys()) != canonical_names:
+            return False
+        from benchbox.core.data_fetch.downloader import sha256_of
+        from benchbox.utils.datagen_manifest import get_table_files
+
+        output_root = self.output_dir.resolve()
+        for table in self._data_manifest.tables:
+            entries = get_table_files(manifest, table.name)
+            if len(entries) != 1:
+                return False
+            entry_path = entries[0].get("path")
+            if not isinstance(entry_path, str) or not entry_path:
+                return False
+            candidate = (self.output_dir / entry_path).resolve()
+            expected = (self.output_dir / table.file).resolve()
+            if output_root not in (candidate, *candidate.parents) or candidate != expected:
+                return False
+            if not candidate.is_file() or sha256_of(candidate) != table.sha256:
+                return False
+            recorded_checksum = entries[0].get("checksum")
+            if recorded_checksum is not None and recorded_checksum != table.sha256:
+                return False
+        return True
+
     def _clear_cached_data(self) -> None:
         for table in self._data_manifest.tables:
             (self.output_dir / table.file).unlink(missing_ok=True)
         archive_name = Path(self._data_manifest.url).name or "joinorder-imdb-2013-v1.tar.zst"
         (self.output_dir / archive_name).unlink(missing_ok=True)
+        (self.output_dir / "_datagen_manifest.json").unlink(missing_ok=True)
 
     def _fetch_and_verify_data(self) -> Path:
         try:

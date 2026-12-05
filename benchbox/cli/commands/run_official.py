@@ -29,7 +29,7 @@ from benchbox.utils.printing import fatal
     multiple=True,
     help="Platform option in KEY=VALUE form (repeatable).",
 )
-@click.option("--seed", type=int, help="Random seed for reproducible official-mode runs")
+@click.option("--seed", type=int, help="Refused: official runs derive the seed from the load end time")
 @click.option("--output", "output_dir", type=click.Path(), help="Output directory")
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose logging")
 @click.option("-q", "--quiet", is_flag=True, help="Emit the exported result path on the final non-empty stdout line")
@@ -75,10 +75,6 @@ def run_official(
         fatal(f"Error: Scale factor {scale} is not a TPC-specified scale factor")
         fatal(f"Allowed scale factors: {sorted(TPC_ALLOWED_SCALE_FACTORS)}")
         sys.exit(1)
-
-    if seed is None and not quiet:
-        console.print("[yellow]Warning: No seed specified. TPC official mode requires a random seed.[/yellow]")
-        console.print("Use --seed <N> for reproducible results")
 
     try:
         validate_stream_count(streams, phases, benchmark=benchmark, scale_factor=scale)

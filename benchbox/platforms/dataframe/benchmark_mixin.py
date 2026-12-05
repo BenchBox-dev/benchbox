@@ -12,7 +12,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from unittest.mock import DEFAULT
 
 from benchbox.core.benchmark_loader import COMPLIANCE_GATED_BENCHMARKS
 from benchbox.core.constants import (
@@ -32,6 +31,7 @@ from benchbox.core.dataframe.load_validation import (
 )
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.dataframe.query_resolution import (
+    benchmark_defines_dataframe_hook,
     benchmark_provides_dataframe_queries,
     build_dataframe_query_filter_from_config,
     get_dataframe_queries_for_benchmark,
@@ -42,7 +42,13 @@ from benchbox.core.dataframe.query_validation import DataFrameQueryValidationSum
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.exceptions import ConfigurationError, InsufficientMemoryError, RunTimeoutError
-from benchbox.core.execution_engine import DEFAULT_EXECUTION_ENGINE, ExecutionEngineHook
+from benchbox.core.execution_engine import (
+    DEFAULT_EXECUTION_ENGINE,
+    ExecutionEngineHook,
+    ExecutionEngineReceipt,
+    ObservationNotRecognizedError,
+    summarize_observed_engines,
+)
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -57,14 +63,18 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
-from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
+from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
+from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
+from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.query_generation import resolve_native_query_generator, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
     current_run_deadline,
     enter_run_phase,
@@ -81,33 +91,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 console = quiet_console
-
-
-def _benchmark_defines_hook(benchmark: Any | None, hook_name: str) -> bool:
-    if benchmark is None:
-        return False
-
-    hook = type(benchmark).__dict__.get(hook_name)
-    if callable(hook):
-        return True
-
-    instance_hook = benchmark.__dict__.get(hook_name)
-    if callable(instance_hook):
-        return True
-
-    mock_children = getattr(benchmark, "_mock_children", None)
-    if not isinstance(mock_children, dict):
-        return False
-
-    child = mock_children.get(hook_name)
-    if child is None:
-        return False
-
-    return (
-        getattr(child, "_mock_return_value", DEFAULT) is not DEFAULT
-        or getattr(child, "_mock_side_effect", None) is not None
-        or getattr(child, "_mock_wraps", None) is not None
-    )
 
 
 def _record_power_stop(builder: Any) -> None:
@@ -145,14 +128,14 @@ def refuse_insufficient_generation_memory(benchmark: Any | None, benchmark_confi
 
 
 def _benchmark_manages_dataframe_loading(benchmark: Any | None) -> bool:
-    if not _benchmark_defines_hook(benchmark, "skip_dataframe_data_loading"):
+    if not benchmark_defines_dataframe_hook(benchmark, "skip_dataframe_data_loading"):
         return False
 
     return bool(benchmark.skip_dataframe_data_loading())
 
 
 def _benchmark_supports_dataframe_workload(benchmark: Any | None) -> bool:
-    return _benchmark_defines_hook(benchmark, "execute_dataframe_workload")
+    return benchmark_defines_dataframe_hook(benchmark, "execute_dataframe_workload")
 
 
 def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
@@ -160,6 +143,10 @@ def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
 
 
 def dataframe_compliance_class(benchmark_instance: object | None, benchmark_config: object) -> str | None:
+    options = getattr(benchmark_config, "options", None) or {}
+    if resolve_bound_backend(benchmark_instance, options).is_native:
+        return NONSTANDARD_COMPLIANCE_CLASS
+
     from_instance = getattr(benchmark_instance, "compliance_class", None)
     if from_instance is not None:
         return _compliance_value(from_instance)
@@ -176,12 +163,11 @@ def dataframe_compliance_class(benchmark_instance: object | None, benchmark_conf
 
         classify = classify_tpcds_run
 
-    return _compliance_value(
-        classify(
-            float(getattr(benchmark_config, "scale_factor", 0) or 0),
-            official=bool(getattr(benchmark_config, "official", False)),
-        )
+    classified = classify(
+        float(getattr(benchmark_config, "scale_factor", 0) or 0),
+        official=bool(getattr(benchmark_config, "official", False)),
     )
+    return None if classified is None else _compliance_value(classified)
 
 
 def _compliance_value(compliance_class: object) -> str:
@@ -251,6 +237,32 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
+    return RunConfigInput(
+        compression_type=options_map.get("compression_type"),
+        compression_level=options_map.get("compression_level"),
+        seed=options_map.get("seed"),
+        seed_source=options_map.get("seed_source"),
+        phases=options_map.get("phases"),
+        query_subset=getattr(benchmark_config, "queries", None),
+        tuning_mode=options_map.get("tuning_mode"),
+        tuning_config=options_map.get("df_tuning_config"),
+        query_parameters=_describe_query_parameters(benchmark_config),
+        execution_engine=execution_engine,
+    )
+
+
+def _apply_official_load_end_seed(
+    builder: Any, benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any
+) -> None:
+    if apply_load_end_seed(
+        options_map,
+        normalize_benchmark_id(benchmark_config.name),
+        official=bool(getattr(benchmark_config, "official", False)),
+    ):
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, execution_engine))
+
+
 def _client_host_profile(system_profile: Any) -> dict[str, Any]:
     if system_profile is not None:
         return system_profile_snapshot(system_profile)
@@ -295,6 +307,49 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     def tpch_refresh_backend(self) -> Any | None:
         return None
+
+    def _record_engine_observation(self, result: dict[str, Any], lazy: Any) -> None:
+        if self.OBSERVED_ENGINE_SOURCE == "none" or self.engine_observation_gap() is not None:
+            return
+        try:
+            with outside_query_timer():
+                observed = self.observe_execution_engine(lazy)
+        except ObservationNotRecognizedError as exc:
+            logger.debug("Engine observation not recognized: %s", exc)
+            observed = None
+            self._unrecognized_observations = getattr(self, "_unrecognized_observations", 0) + 1
+        except Exception as exc:
+            logger.debug("Engine observation failed: %s", exc)
+            observed = None
+        observations = getattr(self, "_engine_observations", None)
+        if observations is None:
+            observations = self._engine_observations = []
+        observations.append(observed)
+        if observed:
+            result["execution_engine"] = observed
+
+    def _finalize_engine_observation(self, platform_info: Any) -> None:
+        recorded = platform_info.config.get("execution_engine")
+        if self.OBSERVED_ENGINE_SOURCE == "none" or not isinstance(recorded, dict):
+            return
+        summary = summarize_observed_engines(
+            ExecutionEngineReceipt(**recorded),
+            getattr(self, "_engine_observations", []),
+            self.OBSERVED_ENGINE_SOURCE,
+            unavailable=self.engine_observation_gap(),
+        )
+        reason = summary.observed_reason
+        unrecognized = getattr(self, "_unrecognized_observations", 0)
+        if unrecognized and self.engine_observation_gap() is None:
+            reason = (
+                f"physical plan format not recognized for {unrecognized} of "
+                f"{len(getattr(self, '_engine_observations', []))} queries"
+            )
+        recorded.update(
+            observed=summary.observed,
+            observed_source=summary.observed_source,
+            observed_reason=reason,
+        )
 
     @abstractmethod
     def create_context(self) -> Any:
@@ -374,6 +429,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         logger.info(f"Platform: {platform_name}, Scale Factor: {scale_factor}")
 
         platform_info = build_platform_info(self, execution_mode="dataframe")
+        self._engine_observations = []
+        self._unrecognized_observations = 0
 
         builder = ResultBuilder(
             benchmark=BenchmarkInfoInput(
@@ -398,19 +455,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(
-            RunConfigInput(
-                compression_type=options_map.get("compression_type"),
-                compression_level=options_map.get("compression_level"),
-                seed=options_map.get("seed"),
-                phases=options_map.get("phases"),
-                query_subset=getattr(benchmark_config, "queries", None),
-                tuning_mode=options_map.get("tuning_mode"),
-                tuning_config=options_map.get("df_tuning_config"),
-                query_parameters=_describe_query_parameters(benchmark_config),
-                execution_engine=self.requested_execution_engine,
-            )
-        )
+        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -489,13 +534,16 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     self._attach_applied_tuning_ledger(builder)
                     self._stamp_host_load(builder, host_load_start)
                     builder.mark_completed()
+                    self._finalize_engine_observation(platform_info)
                     return builder.build()
             elif phases.load and skip_data_loading:
                 logger.info("Skipping DataFrame table loading for benchmark-managed workload")
                 builder.set_phase_status("data_loading", "SKIPPED")
 
             if phases.execute:
+                _apply_official_load_end_seed(builder, benchmark_config, options_map, self.requested_execution_engine)
                 enter_run_phase("execute")
+                builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
                 query_results = self._execute_query_phases(
                     ctx=ctx,
                     builder=builder,
@@ -528,7 +576,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
                 for qr in query_results:
                     builder.add_query_result(
-                        normalize_query_result({k: v for k, v in qr.items() if k != "data_refreshed"})
+                        normalize_query_result(
+                            {k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}}
+                        )
                     )
 
                 plans_captured, capture_failures, capture_errors = compute_plan_capture_stats(
@@ -545,6 +595,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             self._attach_applied_tuning_ledger(builder)
             self._stamp_host_load(builder, host_load_start)
             builder.mark_completed()
+            self._finalize_engine_observation(platform_info)
             return builder.build()
 
         except (PlanCaptureError, RunTimeoutError):
@@ -559,6 +610,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             self._attach_applied_tuning_ledger(builder)
             self._stamp_host_load(builder, host_load_start)
             builder.mark_completed()
+            self._finalize_engine_observation(platform_info)
             return builder.build()
 
     @staticmethod
@@ -918,6 +970,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             resolve_refresh_plan,
             resolve_stream_count,
             run_throughput,
+            second_run_plan,
         )
 
         if phases.throughput and not (
@@ -932,33 +985,50 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         plan = resolve_refresh_plan(self, benchmark_instance, benchmark_config, ctx)
         try:
             query_results: list[dict[str, Any]] = []
-            if phases.power:
-                power_refresh = PowerRefresh(plan) if plan is not None else None
-                query_results = self._execute_queries_phase(
-                    ctx=ctx,
-                    benchmark_config=benchmark_config,
-                    benchmark_instance=benchmark_instance,
-                    monitor=monitor,
-                    run_options=run_options,
-                    power_refresh=power_refresh,
-                )
-                builder.set_phase_status("power_test", "COMPLETED")
-                _record_power_stop(builder)
-                if plan is not None:
-                    builder.set_power_refresh(plan.first_set, plan.power_functions)
-                if power_refresh is not None and power_refresh.error:
-                    query_results.append(failed_power_row(power_refresh.error))
-            if phases.throughput and not run_stop_requested():
-                console.print("\n[cyan]Running throughput phase...[/cyan]")
-                phase, throughput_rows = run_throughput(
-                    self,
-                    ctx,
-                    benchmark_config,
-                    plan,
-                    bool(run_options and (run_options.verbose or run_options.very_verbose)),
-                )
-                builder.set_throughput_phase(phase)
-                query_results.extend(throughput_rows)
+            two_runs = bool(
+                phases.power
+                and phases.throughput
+                and getattr(benchmark_config, "official", False)
+                and normalize_benchmark_id(benchmark_config.name) == "tpch"
+            )
+            verbose = bool(run_options and (run_options.verbose or run_options.very_verbose))
+            run_plan = plan
+            for run in (1, 2) if two_runs else (1,):
+                if run == 2:
+                    if run_stop_requested():
+                        break
+                    run_plan = second_run_plan(plan, benchmark_instance, benchmark_config) if plan is not None else None
+                if phases.power:
+                    power_refresh = PowerRefresh(run_plan) if run_plan is not None else None
+                    power_rows = self._execute_queries_phase(
+                        ctx=ctx,
+                        benchmark_config=benchmark_config,
+                        benchmark_instance=benchmark_instance,
+                        monitor=monitor,
+                        run_options=run_options,
+                        power_refresh=power_refresh,
+                    )
+                    if run == 1:
+                        builder.set_phase_status("power_test", "COMPLETED")
+                        _record_power_stop(builder)
+                    else:
+                        for row in power_rows:
+                            row["run"] = run
+                    if run_plan is not None:
+                        builder.set_power_refresh(run_plan.first_set, run_plan.power_functions, run=run)
+                    if power_refresh is not None and power_refresh.error:
+                        power_rows.append(failed_power_row(power_refresh.error, run=run))
+                    query_results.extend(power_rows)
+                if phases.throughput and not run_stop_requested():
+                    console.print(f"\n[cyan]Running throughput phase{' (run 2)' if run == 2 else ''}...[/cyan]")
+                    qgen = None if benchmark_instance is None else resolve_native_query_generator(benchmark_instance)
+                    phase, throughput_rows = run_throughput(
+                        self, ctx, benchmark_config, run_plan, verbose, qgen=qgen, run=run
+                    )
+                    builder.set_throughput_phase(phase, run=run)
+                    query_results.extend(throughput_rows)
+                if run == 2 and run_plan is not None:
+                    run_plan.close()
             return query_results
         finally:
             if plan is not None:
@@ -1204,7 +1274,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             )
 
             console.print(f"[dim]Warmup {warmup_iter + 1}/{warmup_iterations} (stream {warmup_stream_id})[/dim]")
-            with self._stream_parameter_scope(benchmark_config, warmup_stream_id):
+            with self._stream_parameter_scope(benchmark_config, warmup_stream_id, benchmark_instance):
                 for query in warmup_queries:
                     if stop_requested_before_query(query.query_id):
                         return
@@ -1234,15 +1304,24 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         return int(getattr(benchmark_config, "stream_id", 0) or 0)
 
     @staticmethod
-    def _stream_parameter_scope(benchmark_config: BenchmarkConfig, stream_id: int) -> AbstractContextManager[None]:
+    def _stream_parameter_scope(
+        benchmark_config: BenchmarkConfig,
+        stream_id: int,
+        benchmark_instance: Any | None = None,
+    ) -> AbstractContextManager[None]:
         from benchbox.core.tpch.dataframe_queries import TPCH_FAMILY_DATAFRAME_IDS, seeded_parameter_overrides
 
         if normalize_benchmark_id(benchmark_config.name) not in TPCH_FAMILY_DATAFRAME_IDS:
             return nullcontext()
 
-        seed = (getattr(benchmark_config, "options", {}) or {}).get("seed")
+        options = getattr(benchmark_config, "options", {}) or {}
+        seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
-        return seeded_parameter_overrides(None if seed is None else int(seed), scale_factor, stream_id)
+        backend = resolve_bound_backend(benchmark_instance, options).name
+        qgen = resolve_native_query_generator(benchmark_instance) if benchmark_instance is not None else None
+        return seeded_parameter_overrides(
+            None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen
+        )
 
     def _run_measurement_iterations(
         self,
@@ -1293,7 +1372,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             if refresh is not None and not refresh.start():
                 break
             try:
-                with self._stream_parameter_scope(benchmark_config, measurement_stream_id):
+                with self._stream_parameter_scope(benchmark_config, measurement_stream_id, benchmark_instance):
                     for i, query in enumerate(measurement_queries, 1):
                         if stop_requested_before_query(query.query_id):
                             break

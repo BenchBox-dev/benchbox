@@ -37,7 +37,7 @@ jobs:
       comment-policy: ${{ steps.comment-policy.conclusion == 'success' && steps.notice-drift.conclusion == 'success' && 'success' || 'failure' }}
       copy-guard: ${{ steps.copy-guard.conclusion == 'success' && 'success' || 'failure' }}
       spellcheck: ${{ steps.spellcheck.conclusion || 'skipped' }}
-      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-validator.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
+      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5} {6}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-mirror-parity.conclusion, steps.results-validator.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
       example-validation: ${{ contains(format('{0} {1} {2} {3} {4}', steps.docs-python.conclusion, steps.docs-install.conclusion, steps.docs-validate.conclusion, steps.docs-urls.conclusion, steps.docs-generate.conclusion), 'failure') && 'failure' || steps.docs-generate.conclusion == 'success' && 'success' || 'skipped' }}
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -159,6 +159,7 @@ jobs:
           UV_PYTHON: "3.12"
         run: |
           uv run -- python scripts/generate_corpus_inventory.py --check
+          uv run -- python scripts/generate_corpus_rule_data.py --check
           uv run -- python scripts/corpus_compliance_snapshot.py --check
       - name: Corpus validation
         id: results-corpus
@@ -166,6 +167,14 @@ jobs:
         env:
           UV_PYTHON: "3.12"
         run: uv run -- python results-data/validate_corpus.py
+      - name: Mirror and develop validators agree on the stored corpus
+        id: results-mirror-parity
+        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv python install 3.11
+          uv run -- python scripts/check_mirror_validator_parity.py --mirror-python "$(uv python find 3.11)"
       - name: Submission validator stays in sync
         id: results-validator
         if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' && needs.ci-paths.outputs.submission-validator-changed == 'true' }}
@@ -186,7 +195,15 @@ jobs:
         run: |
           uv run -- python -m pytest -p no:cacheprovider -o addopts='' -q \
             tests/unit/scripts/test_generate_corpus_inventory.py \
+            tests/unit/scripts/test_corpus_score_guard.py \
+            tests/unit/scripts/test_corpus_rule_parity.py \
+            tests/unit/scripts/test_check_mirror_validator_parity.py \
+            tests/unit/scripts/test_generate_corpus_rule_data.py \
+            tests/unit/cli/test_corpus_rule_lane_canary.py \
             tests/unit/scripts/test_validate_submission.py \
+            tests/unit/scripts/publication/test_ledger_seed.py \
+            tests/unit/scripts/publication/test_check_corpus_bijection.py \
+            tests/unit/scripts/test_site_inputs.py \
             tests/unit/scripts/explorer_pipeline \
             tests/unit/workflows/test_corpus_trust_boundary.py \
             tests/unit/publication \
@@ -241,7 +258,11 @@ jobs:
       api-contract-changed: ${{ steps.path-flags.outputs.api-contract-changed }}
       tuning-paths-changed: ${{ steps.path-flags.outputs.tuning-paths-changed }}
       generator-volume-needed: ${{ steps.path-flags.outputs.generator-volume-needed }}
+      native-datagen-parity-needed: ${{ steps.path-flags.outputs.native-datagen-parity-needed }}
+      native-datagen-pin-changed: ${{ steps.path-flags.outputs.native-datagen-pin-changed }}
       sql-evidence-paths-changed: ${{ steps.path-flags.outputs.sql-evidence-paths-changed }}
+      fast-baseline-changed: ${{ steps.fast-baseline-paths.outputs.fast-baseline-changed }}
+      snowflake-connector5-needed: ${{ steps.path-flags.outputs.snowflake-connector5-needed }}
       windows-leg-needed: ${{ steps.windows-select.outputs.windows-leg-needed }}
       trunk-lane-plain-needed: ${{ steps.path-flags.outputs.trunk-lane-plain-needed }}
       trunk-lane-coverage-needed: ${{ steps.path-flags.outputs.trunk-lane-coverage-needed }}
@@ -288,6 +309,21 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+
+      - name: Flag fast-baseline path changes
+        id: fast-baseline-paths
+        env:
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
+          git fetch --no-tags origin "$EVENT_BASE_SHA"
+          git diff --name-only -z --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/fast-baseline-changed.txt"
+          if grep -qz '^tests/fixtures/fast_tier_baseline/' "$RUNNER_TEMP/fast-baseline-changed.txt"; then
+            echo "fast-baseline-changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fast-baseline-changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Enforce untracked handoff boundary
         run: sh scripts/check_untracked_handoffs.sh
@@ -412,9 +448,23 @@ jobs:
           echo "trunk-lane-plain-needed=$trunk_plain" >> "$GITHUB_OUTPUT"
           echo "trunk-lane-coverage-needed=$trunk_coverage" >> "$GITHUB_OUTPUT"
           echo "sql-evidence-paths-changed=$sql_evidence" >> "$GITHUB_OUTPUT"
+          snowflake_connector5=false
+          if grep -qE '^(benchbox/platforms/snowflake|benchbox/core/gateway\.py|benchbox/core/hooks/|tests/unit/platforms/(.*/)?test_snowflake|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then snowflake_connector5=true; fi
+          echo "snowflake-connector5-needed=$snowflake_connector5" >> "$GITHUB_OUTPUT"
           generator_volume=false
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
+          native_datagen_parity=false
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_(backend_plugin|parity_scales)\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
+          native_datagen_pin=false
+          if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
+            datagen_pin() { git show "$1:$2" 2>/dev/null | grep -E -A2 '^name = "benchbox-datagen"|"benchbox-datagen[=<>~ !]' || true; }
+            for pin_file in pyproject.toml uv.lock; do
+              if [ "$(datagen_pin "$EVENT_BASE_SHA" "$pin_file")" != "$(datagen_pin HEAD "$pin_file")" ]; then native_datagen_pin=true; fi
+            done
+          fi
+          echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
         id: units
@@ -866,6 +916,11 @@ jobs:
         continue-on-error: true
         run: make compat-inventory-check
 
+      - name: Corpus rule reader guard
+        id: guard-corpus-rule-readers
+        continue-on-error: true
+        run: uv run -- python scripts/check_corpus_rule_readers.py
+
       - name: Platform manifest drift check
         id: guard-platform-manifest
         continue-on-error: true
@@ -924,6 +979,13 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
+
+      - name: Check added tests for assertion-free and tautological bodies
+        id: guard-added-test-usefulness
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/check_added_test_usefulness.py
 
       - name: Complexity policy and report
         id: guard-complexity-policy
@@ -1105,7 +1167,7 @@ jobs:
           ) &
           sampler=$!
           status=0
-          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
+          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl --head-ids fast-junit/head-ids.json -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
           kill "$sampler" 2>/dev/null || true
           total_mib=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
           if [ -s "$RUNNER_TEMP/mem-available-min-kb" ]; then
@@ -1144,7 +1206,7 @@ jobs:
           name: fast-junit-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-junit/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
           overwrite: true
 
       - name: Upload xdist failure trace
@@ -1664,6 +1726,125 @@ jobs:
       - name: Run real-CLI tuning liveness matrix
         run: make tuning-liveness-gate
 
+  snowflake-connector5:
+    name: snowflake-connector5
+    needs: ci-paths
+    if: ${{ needs.ci-paths.outputs.snowflake-connector5-needed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Run Snowflake unit tests on snowflake-connector-python 5.x
+        env:
+          CONNECTOR5: snowflake-connector-python>=5,<6
+        run: |
+          set -euo pipefail
+          uv run --group dev --extra snowflake --with "$CONNECTOR5" -- python -c "import snowflake.connector as c; assert c.__version__.startswith('5.'), f'expected connector 5.x, loaded {c.__version__}'; print(c.__version__)"
+          uv run --group dev --extra snowflake --with "$CONNECTOR5" -- python -m pytest tests/unit/platforms -k snowflake -q -n 0 --tb=short
+
+  native-datagen-parity:
+    name: native-datagen-parity
+    needs: ci-paths
+    if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install dependencies
+        run: uv sync --group dev --extra duckdb --extra native-datagen
+
+      - name: Verify native datagen parity against the bundled dbgen and dsdgen
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
+
+      - name: Verify native SSB golden hashes, specification row counts and recorded query row counts
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0 -v
+
+      - name: Replay the query corpus and published bundle parameters through the library
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
+
+      - name: Run the derived TPC consumer smoke suites on the native backend
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          -m "not stress and not live_integration and not resource_heavy"
+          tests/integration/test_native_derived_consumers.py
+          tests/integration/test_tpchavoc_duckdb.py
+          tests/integration/test_read_primitives_integration.py
+          tests/integration/test_write_primitives_duckdb.py
+          tests/integration/test_transaction_primitives_duckdb.py
+          tests/integration/test_datavault_duckdb.py
+          tests/integration/test_tpcds_obt_etl.py
+
+      - name: Generate and dry-run ai_primitives without a query generator
+        run: |
+          uv run --no-sync -- benchbox datagen --benchmark ai_primitives --scale 0.01 --output "$RUNNER_TEMP/ai_primitives_data"
+          uv run --no-sync -- benchbox run --platform duckdb --benchmark ai_primitives --scale 0.01 --dry-run "$RUNNER_TEMP/ai_primitives_dry_run"
+
+  native-datagen-pin-parity:
+    name: native-datagen-pin-parity
+    needs: ci-paths
+    if: ${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Free runner disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install dependencies
+        run: uv sync --group dev --extra duckdb --extra native-datagen
+
+      - name: Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.1,1,10'
+        run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
+
   generator-volume:
     name: generator-volume
     needs: ci-paths
@@ -1773,6 +1954,7 @@ jobs:
         run: |
           uv build
           uv run -- python -m scripts.verify_sqlglot_runtime_distribution dist/*.whl dist/*.tar.gz
+          uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz
 
       - name: Test package installation
         shell: bash
@@ -1802,7 +1984,10 @@ jobs:
           uv venv --python 3.12 .venv
           uv pip install --python .venv/bin/python "$wheel[duckdb]"
           .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01
-          test -n "$(find benchmark_runs/results -name '*.json' -print -quit)"
+          result=$(find "$tmpdir/benchmark_runs/results" -name 'tpch_*.json' ! -name '*.*.json' -print -quit)
+          test -n "$result"
+          cd "$GITHUB_WORKSPACE"
+          uv run -- python -m scripts.check_result_row_counts_validated "$result"
 
   dependency-audit:
     name: dependency-audit
@@ -1885,7 +2070,7 @@ jobs:
 
   core:
     name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'core (text edit)' || 'core' }}
-    needs: [ci-paths, code-lint, code-test, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, generator-volume, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
+    needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tpch-binary-framing, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -1976,12 +2161,16 @@ jobs:
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
+            --expect collect-fast-tier-base-ids=${{ needs.ci-paths.outputs.code-tests-needed == 'true' && github.event_name == 'pull_request' }} \
             --expect medium-collect=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
             --expect medium-test=${{ needs.ci-paths.outputs.medium-shards != '[]' }} \
             --expect correctness-gate=${{ needs.ci-paths.outputs.heavy-needed == 'true' }} \
             --expect tpch-binary-framing=${{ needs.ci-paths.outputs.heavy-needed == 'true' || needs.ci-paths.outputs.framing-needed == 'true' }} \
             --expect tuning-liveness=${{ needs.ci-paths.outputs.tuning-paths-changed == 'true' }} \
+            --expect snowflake-connector5=${{ needs.ci-paths.outputs.snowflake-connector5-needed == 'true' }} \
             --expect generator-volume=${{ needs.ci-paths.outputs.generator-volume-needed == 'true' }} \
+            --expect native-datagen-parity=${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }} \
+            --expect native-datagen-pin-parity=${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }} \
             --expect sql-execution-evidence=${{ needs.ci-paths.outputs.sql-evidence-paths-changed == 'true' }} \
             --expect windows-tests=${{ needs.ci-paths.outputs.windows-leg-needed == 'true' }} \
             --expect package-smoke=${{ needs.ci-paths.outputs.packaging-needed == 'true' || needs.ci-paths.outputs.first-command-needed == 'true' }} \
@@ -2012,6 +2201,22 @@ jobs:
           name: fast-junit-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: fast-junit
 
+      - name: Download fast-tier base ids for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: fast-tier-ids
+
+      - name: Download path decision for duration verification
+        if: ${{ always() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ci-path-decision
+          path: ci-path-decision
+
       - name: verify-fast-duration
         if: ${{ github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
         timeout-minutes: 2
@@ -2020,6 +2225,9 @@ jobs:
             --baseline tests/fixtures/fast_tier_baseline \
             --ceiling quality/fast-duration-ceiling.json \
             --run-dir fast-junit \
+            --base-manifest fast-tier-ids/base-manifest.json \
+            --head-ids fast-junit/head-ids.json \
+            --path-decision ci-path-decision/ci-path-decision.json \
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -2179,9 +2387,186 @@ jobs:
           gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
           sleep 90
 
+  collect-fast-tier-ids:
+    name: Collect the fast tier for the baseline reproduction
+    needs: ci-paths
+    if: ${{ !cancelled() && needs.ci-paths.outputs.fast-baseline-changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Collect the current fast tier
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/collected"
+          uv run -- python -m pytest --collect-only -q -p no:cacheprovider -n 0 --assert=plain \
+            -m "fast and not (slow or stress or resource_heavy or live_integration)" tests/ \
+            | grep -E "^tests/.*::" | sort -u > "$RUNNER_TEMP/collected/collected-ids.txt"
+          wc -l "$RUNNER_TEMP/collected/collected-ids.txt"
+
+      - name: Upload the collected ids
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fast-baseline-collected-ids
+          path: ${{ runner.temp }}/collected/collected-ids.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  collect-fast-tier-base-ids:
+    name: Collect the base tree markers at the first parent
+    needs: ci-paths
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request merge commit with its first parent
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Collect the base tree markers once in a clean worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fast-tier-base"
+          base_tree="$RUNNER_TEMP/fast-tier-base-tree"
+          git worktree add --detach "$base_tree" HEAD^1
+          cd "$base_tree"
+          uv sync --group dev
+          uv run -- python -m pytest --collect-only -q -p no:warnings -p no:cacheprovider -n 0 --assert=plain \
+            -p tests.utilities.marker_manifest \
+            --marker-manifest="$RUNNER_TEMP/fast-tier-base/base-manifest.json" tests/ > /dev/null
+          wc -c "$RUNNER_TEMP/fast-tier-base/base-manifest.json"
+
+      - name: Upload the base marker manifest
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fast-tier-base-ids-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/fast-tier-base/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  reproduce-fast-baseline:
+    name: Reproduce the fast-tier duration baseline
+    needs: [ci-paths, collect-fast-tier-ids]
+    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    env:
+      BASELINE_DIR: tests/fixtures/fast_tier_baseline
+    steps:
+      - name: Require the upstream jobs
+        if: needs.ci-paths.result != 'success' || (needs.ci-paths.outputs.fast-baseline-changed != 'true' && needs.ci-paths.outputs.fast-baseline-changed != 'false') || (needs.ci-paths.outputs.fast-baseline-changed == 'true' && needs.collect-fast-tier-ids.result != 'success')
+        run: |
+          echo "::error::The change detection or the fast-tier collection did not succeed, so the baseline cannot be reproduced."
+          exit 1
+
+      - name: Checkout the base commit that supplies the reproduction script
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/build_fast_duration_baseline.py
+            scripts/release_canary_sharding.py
+            tests/__init__.py
+            tests/duration_policy.py
+            tests/fixtures/fast_tier_baseline/
+            quality/fast-duration-ceiling.json
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout the pull request head for its committed baseline only
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: tests/fixtures/fast_tier_baseline/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python 3.12
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Download the collected ids
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: fast-baseline-collected-ids
+          path: ${{ runner.temp }}/collected
+
+      - name: Reproduce the baseline from its source runs
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
+        working-directory: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_UPDATED_AT: ${{ github.event.pull_request.updated_at }}
+        run: |
+          python3 -m scripts.build_fast_duration_baseline reproduce \
+            --baseline "../head/$BASELINE_DIR" \
+            --previous "$BASELINE_DIR" \
+            --workdir "$RUNNER_TEMP/reproduce" \
+            --collected-ids "$RUNNER_TEMP/collected/collected-ids.txt" \
+            --ceiling quality/fast-duration-ceiling.json \
+            --not-after "$EVENT_UPDATED_AT"
+
   tooling:
     name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'tooling (text edit)' || 'tooling' }}
-    needs: [ci-paths, content-guard, skill-integrity, audit-sha, short-checks]
+    needs: [ci-paths, content-guard, skill-integrity, audit-sha, short-checks, collect-fast-tier-ids, reproduce-fast-baseline]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2207,6 +2592,8 @@ jobs:
             --unit tooling \
             --needs "$NEEDS_JSON" \
             --always ci-paths \
+            --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
+            --always reproduce-fast-baseline \
             --always short-checks.comment-policy \
             --always short-checks.copy-guard \
             --expect content-guard=${{ needs.ci-paths.outputs.content-guard-needed == 'true' }} \

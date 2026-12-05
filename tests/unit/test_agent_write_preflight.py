@@ -32,6 +32,12 @@ AGENT_IDENTITY = {
     "GIT_AUTHOR_NAME": "Claude",
     "GIT_AUTHOR_EMAIL": "noreply@anthropic.com",
 }
+ESCAPE_HATCHES = ("BENCHBOX_ALLOW_MAIN_CLONE_WRITE", "ALLOW_MAIN_CLONE_WRITE", "BENCHBOX_EPHEMERAL_CLONE")
+
+
+def _human_env(**extra: str) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items() if key not in ESCAPE_HATCHES}
+    return {**env, **HUMAN_IDENTITY, **extra}
 
 
 def _run_script(script: Path, *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -106,10 +112,7 @@ def test_preflight_rejects_primary_clone_without_override() -> None:
 
     assert result.returncode == 1
     assert "Refusing BenchBox write preflight in the primary clone" in result.stderr
-    assert (
-        "make worktree-create BRANCH=fix/descriptive-slug WORKTREE_PATH=../BenchBox.wt-fix-descriptive-slug"
-        in result.stderr
-    )
+    assert "make worktree-create BRANCH=fix/descriptive-slug\n" in result.stderr
 
 
 def test_preflight_allows_explicit_primary_clone_override(tmp_path: Path) -> None:
@@ -160,7 +163,7 @@ def test_configured_hook_requires_primary_clone_declaration_and_preserves_escape
     human_commit = subprocess.run(
         ["git", "commit", "-m", "human primary"],
         cwd=repo,
-        env={**os.environ, **HUMAN_IDENTITY},
+        env=_human_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -172,7 +175,7 @@ def test_configured_hook_requires_primary_clone_declaration_and_preserves_escape
     allowed = subprocess.run(
         ["git", "commit", "-m", "authorized primary"],
         cwd=repo,
-        env={**os.environ, **HUMAN_IDENTITY, "BENCHBOX_ALLOW_MAIN_CLONE_WRITE": "1"},
+        env=_human_env(BENCHBOX_ALLOW_MAIN_CLONE_WRITE="1"),
         capture_output=True,
         text=True,
         check=False,
@@ -190,7 +193,7 @@ def test_configured_hook_requires_primary_clone_declaration_and_preserves_escape
     ephemeral = subprocess.run(
         ["git", "commit", "-m", "disposable clone"],
         cwd=repo,
-        env={**os.environ, **HUMAN_IDENTITY, "BENCHBOX_EPHEMERAL_CLONE": "1"},
+        env=_human_env(BENCHBOX_EPHEMERAL_CLONE="1"),
         capture_output=True,
         text=True,
         check=False,
@@ -234,13 +237,8 @@ def _run_check_in(
     linked: Path, primary: Path, mode: str, *, extra_env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     skip_without_posix_shell()
-    env = {**os.environ, **HUMAN_IDENTITY, "BENCHBOX_AGENT_PRIMARY_CLONE": str(primary)}
-    for key in (
-        "BENCHBOX_ALLOW_MAIN_CLONE_WRITE",
-        "ALLOW_MAIN_CLONE_WRITE",
-        "BENCHBOX_EPHEMERAL_CLONE",
-        *SESSION_ENV_KEYS,
-    ):
+    env = _human_env(BENCHBOX_AGENT_PRIMARY_CLONE=str(primary))
+    for key in SESSION_ENV_KEYS:
         env.pop(key, None)
     env.update(extra_env or {})
     return run_posix_shell(
@@ -335,9 +333,7 @@ def test_stray_override_does_not_hide_a_primary_edit(tmp_path: Path, kind: str) 
 def test_stray_override_does_not_admit_preflight_in_the_primary(tmp_path: Path, kind: str) -> None:
     primary, _ = _linked_worktree(tmp_path)
     stray = _stray_override(primary, tmp_path, kind)
-    env = {**os.environ, **HUMAN_IDENTITY, "BENCHBOX_AGENT_PRIMARY_CLONE": str(stray)}
-    for key in ("BENCHBOX_ALLOW_MAIN_CLONE_WRITE", "ALLOW_MAIN_CLONE_WRITE", "BENCHBOX_EPHEMERAL_CLONE"):
-        env.pop(key, None)
+    env = _human_env(BENCHBOX_AGENT_PRIMARY_CLONE=str(stray))
 
     result = _run_script(SCRIPT, cwd=primary, env=env)
 
@@ -513,13 +509,8 @@ SESSION_ENV_KEYS = (
 def _write_preflight_in(
     linked: Path, primary: Path, *, session: str | None = "session-a", extra_env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, **HUMAN_IDENTITY, "BENCHBOX_AGENT_PRIMARY_CLONE": str(primary)}
-    for key in (
-        "BENCHBOX_ALLOW_MAIN_CLONE_WRITE",
-        "ALLOW_MAIN_CLONE_WRITE",
-        "BENCHBOX_EPHEMERAL_CLONE",
-        *SESSION_ENV_KEYS,
-    ):
+    env = _human_env(BENCHBOX_AGENT_PRIMARY_CLONE=str(primary))
+    for key in SESSION_ENV_KEYS:
         env.pop(key, None)
     if session is not None:
         env["PI_SESSION_ID"] = session

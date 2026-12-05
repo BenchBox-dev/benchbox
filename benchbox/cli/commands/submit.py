@@ -55,9 +55,11 @@ from benchbox.core.results.submission_history import record_hosted_submission
 from benchbox.core.results.submit_classification import (
     SubmitTerminalState,
     classify_loaded_result,
+    result_public_refusal_reason,
+    result_unchecked_reference_reason,
 )
-from benchbox.core.results.subscale_policy import result_compliance_class
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
+from benchbox.core.runtime_paths import resolve_results_dir_from_env
 from benchbox.validation.bundle import (
     COMPANION_SUFFIXES,
     PLAN_TIERS,
@@ -345,15 +347,15 @@ _TPC_BENCHMARK_NAME = re.compile(r"^tpc-?(h|ds)(?: benchmark)?$")
 
 
 def _unofficial_refusal_message(result: object) -> str:
-    compliance_class = result_compliance_class(result)
+    compliance_class = result_public_refusal_reason(result)
     raw_name = str(getattr(result, "benchmark_name", "") or "").strip()
     match = _TPC_BENCHMARK_NAME.match(raw_name.lower())
     name = f"TPC-{match.group(1).upper()}" if match else (raw_name or "benchmark")
     message = (
         f"\n[red]❌ Submission refused: compliance_class={compliance_class}[/red]\n"
         f"   This result was produced with an unofficial {name} configuration and\n"
-        "   must not be submitted as a comparable result. Only results with\n"
-        "   compliance_class=official may be submitted."
+        "   must not be submitted as a comparable result. Only results at scale\n"
+        "   factor 1 or above that were not routed through a gateway may be submitted."
     )
     if name == "TPC-DS":
         message += "\n   See _sources/tpcds-subscale-contract.md for details."
@@ -368,7 +370,11 @@ def _refuse_legacy_tpcdi_result(ctx: click.Context, result: object) -> None:
 
 def _refuse_non_submittable_result(ctx: click.Context, result: object, submit_state: SubmitTerminalState) -> None:
     if submit_state is SubmitTerminalState.unvalidated:
-        unvalidated_reason = result_unvalidated_reason(result) or result_non_clean_reason(result)
+        unvalidated_reason = (
+            result_unvalidated_reason(result)
+            or result_non_clean_reason(result)
+            or result_unchecked_reference_reason(result)
+        )
         status = None
         if unvalidated_reason and unvalidated_reason.startswith("validation_status="):
             status = unvalidated_reason.split("=", 1)[1]
@@ -841,7 +847,7 @@ def submit(
     if result_file:
         source_path = Path(result_file)
     elif last:
-        default_results_dir = Path("benchmark_runs/results")
+        default_results_dir = resolve_results_dir_from_env()
         source_path = find_latest_result(
             default_results_dir,
             benchmark=benchmark,
@@ -857,7 +863,7 @@ def submit(
                 if platform:
                     filters.append(f"platform={platform}")
                 console.print(f"  Filters: {', '.join(filters)}")
-            console.print("\n[dim]Tip: Run a benchmark first or check benchmark_runs/results/[/dim]")
+            console.print(f"\n[dim]Tip: Run a benchmark first or check {default_results_dir}/[/dim]")
             ctx.exit(1)
             return
 

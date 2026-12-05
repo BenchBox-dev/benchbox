@@ -9,9 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.contracts.platform_capabilities import resolve_refresh_ingester
+from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 
 REFRESH_CHUNK_SIZE = 1000
 _DECIMAL_PATTERN = re.compile(r"^DECIMAL\(\d+,\s*\d+\)$")
+
+
+NATIVE_REFRESH_UNAVAILABLE = "TPC-DS refresh sets are not native yet"
 
 
 class RefreshDataError(RuntimeError):
@@ -254,7 +258,11 @@ def generate_refresh_sets(
     count: int,
     output_dir: Path,
     seed: int | None = None,
+    *,
+    backend: BoundDatagenBackend | None = None,
 ) -> dict[int, RefreshSet]:
+    if backend is not None and backend.is_native:
+        raise DatagenBackendError(NATIVE_REFRESH_UNAVAILABLE)
     for label, value in (("first_set", first_set), ("count", count)):
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError(f"{label} must be an integer, got {type(value).__name__}")

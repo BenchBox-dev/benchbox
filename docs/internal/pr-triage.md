@@ -190,10 +190,11 @@ lookup mechanism before updating the digest.
 
 `.github/workflows/trunk.yml` tests `develop` on pushes (fast lane,
 four-shard medium tier, correctness gate and required-local-cases), and builds
-the verified release distribution artifact. Develop pushes share one concurrency
-group: one run is in flight and only the newest push waits behind it, so a
-commit replaced while waiting has no run of its own and a red run covers every
-commit merged since the last run. A missing
+the verified release distribution artifact. Develop pushes use a per-commit
+`trunk-${{ github.sha }}` concurrency group (`cancel-in-progress: false`,
+restored 2026-11-06), so every delivered push runs; when multiple commits merge
+before a green run (or a push event is dropped), a red run covers every commit
+merged since the last green run. A missing
 push event still needs separate recovery. A red develop tip is a trunk
 failure that the PR's own checks did not catch. Revert first: run
 `make trunk-revert PR=<n>` for the culprit and fix it afterwards. While trunk has
@@ -204,3 +205,58 @@ stays refused until that authorization exists; see
 [Fix-forward authorization](../agent/merge-authority.md#fix-forward-authorization).
 The revert flow is unchanged. The green-unmerged sweep does not report it.
 See [Merge and trunk governance](merge-queue-governance.md).
+
+## Fork PR sponsorship and GHCR image mirroring
+
+The `develop` ruleset requires `release-v2 probe`. On a fork pull request,
+`.github/workflows/release-v2-probe.yml` reports it from a base-only job: success
+when no release input changed, failure when one did. A fork pull request that bumps
+a pinned container image also cannot
+write to `ghcr.io/benchbox-dev/`. Never grant `packages: write`,
+`statuses: write`, or `pull_request_target` checkout-and-exec to a fork, and
+never use a review stand-in to get past missing tests or `release-v2 probe`.
+Land a vetted fork change through a maintainer-sponsored branch instead:
+
+1. **Review the fork head first.** Fix accepted defects on the fork branch
+   when `maintainerCanModify` allows it, or on the sponsored branch. Keep the
+   contributor's commits and their human `Co-authored-by` trailers.
+2. **Give the sponsored branch its own head.** Create a linked worktree from
+   the reviewed head (`make worktree-create`, `make agent-write-preflight`) and
+   merge `origin/develop` into it before review. Commit statuses attach to the
+   SHA, but the review gate accepts a `review-verdict` only when the run that
+   posted it left a review on the same pull request. A sponsored PR that keeps
+   the fork's exact head can therefore stay at "review-verdict SHIP has no
+   matching unedited review" whatever happens to the fork PR.
+3. **Open the sponsored PR.** Run `make pr-preflight`, then `make pr-open`. When
+   the conditions in [Heavy work](../agent/heavy-work.md) for a hand-off hold,
+   run `make cloud-handoff` instead; it runs both steps in the cloud session, so
+   do not run `make pr-open` again. Start the body with
+   `Continues #<n> by @<author>.`, add a `Closes #<issue>` line for each issue
+   the fork PR resolves, and include no agent or service attribution
+   (`docs/agent/attribution-surfaces.md`); `make pr-open` refuses one.
+4. **Mirror a new image digest.** On a same-repository pull request,
+   `docker-integration.yml` calls the `workflow_call`-only
+   `mirror-ci-images.yml` with `packages: write`, so the sponsored PR's
+   `Docker integration` run seeds the digest. Do not dispatch the mirror
+   workflow directly. Only when that job cannot seed it, copy the exact
+   multi-arch digest without repacking:
+
+   ```bash
+   skopeo copy --all --preserve-digests \
+     docker://<upstream-repo>@sha256:<digest> \
+     docker://ghcr.io/benchbox-dev/<service>:digest-<digest>
+   gh api --paginate orgs/BenchBox-dev/packages/container/<service>/versions \
+     --jq '.[] | {name, tags: .metadata.container.tags}'
+   ```
+
+   A new package must also be linked to the repository before a workflow can
+   pull it with `packages: read`. A package listing proves only that the
+   version exists; the proof that CI can use it is the service job's pull in
+   `Docker integration` or `measurement.yml`. Keep immutable `@sha256:` pins.
+5. **Sequence dependent PRs.** When sponsored PRs touch the same workflow or
+   test files, or one consumes a pin another bumps, land the prerequisite
+   first, merge `origin/develop` into the dependent branch, align its pin, and
+   then arm it with `make pr-arm`.
+6. **Close the fork PR after the sponsored PR merges.** Squash merges do not
+   close it. Comment that the sponsored PR superseded it, crediting the
+   contributor, and close it.

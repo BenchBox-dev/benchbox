@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "--datagen-backend native now generates TPC-DS at scale factors from 0.01 and writes TPC-H maintenance refresh data, both byte-identical to the bundled tools; TPC-DS refresh sets still require the legacy backend."
+    }
+  ]
+}

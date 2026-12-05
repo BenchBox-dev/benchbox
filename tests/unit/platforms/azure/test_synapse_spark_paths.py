@@ -32,7 +32,7 @@ def _make_adapter(**overrides):
 
         kwargs: dict[str, Any] = {
             "workspace_name": "ws",
-            "spark_pool_name": "pool",
+            "compute_resource": "pool",
             "storage_account": "sa",
             "storage_container": "c",
         }
@@ -94,7 +94,7 @@ class TestInitGuards:
         with pytest.raises(ConfigurationError):
             SynapseSparkAdapter(
                 workspace_name="ws",
-                spark_pool_name="pool",
+                compute_resource="pool",
                 storage_account="sa",
                 storage_container="c",
             )
@@ -111,7 +111,7 @@ class TestInitGuards:
             with caplog.at_level("WARNING", logger="benchbox.platforms.azure.synapse_spark_adapter"):
                 fresh = SynapseSparkAdapter(
                     workspace_name="ws",
-                    spark_pool_name="pool",
+                    compute_resource="pool",
                     storage_account="sa",
                     storage_container="c",
                 )
@@ -235,7 +235,7 @@ class TestWaitPollAndDeleteFailures:
         states = [{"state": "running"}, {"state": "idle"}]
         with _transport() as http:
             http.get.side_effect = [_response(payload=s) for s in states]
-            with patch("benchbox.platforms.azure.synapse_spark_adapter.time.sleep") as nap:
+            with patch("benchbox.platforms.azure.spark_execution_utils.livy_pause") as nap:
                 assert adapter._wait_for_session_state(7, ["idle"]) == "idle"
         nap.assert_called_once()
 
@@ -297,7 +297,7 @@ class TestTuningNoOps:
             adapter = SynapseSparkAdapter.from_config(
                 {
                     "workspace_name": "ws",
-                    "spark_pool_name": "pool",
+                    "compute_resource": "pool",
                     "storage_account": "sa",
                     "storage_container": "c",
                     "tuning_enabled": True,

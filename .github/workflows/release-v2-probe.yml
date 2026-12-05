@@ -3,9 +3,11 @@ name: Release v2 probe
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
 concurrency:
-  group: release-v2-probe-${{ github.event.pull_request.number }}
+  group: release-v2-probe-${{ github.event_name }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -14,6 +16,7 @@ permissions:
 jobs:
   probe:
     name: release-v2 probe dispatch
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -22,17 +25,15 @@ jobs:
       statuses: write
       pull-requests: read
     steps:
-      - name: Refuse a fork pull request, whose token cannot create commit statuses
-        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          echo "::error::release-v2 probe cannot report from a fork pull request: its token can neither create commit statuses nor dispatch workflows. Push the branch to $REPOSITORY and open the pull request from there."
-          exit 1
-
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check out the base revision, whose launch script matches this workflow definition
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base-launcher
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -58,6 +59,7 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        working-directory: base-launcher
         run: |
           set -euo pipefail
           python3 -m scripts.release_probe_launch \
@@ -72,9 +74,42 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        working-directory: base-launcher
         run: |
           set -euo pipefail
           python3 -m scripts.release_probe_launch \
             --repository "$REPOSITORY" \
             --head-sha "$HEAD_SHA" \
             --fail "The release-v2 job graph check failed; see the dispatch job log."
+
+  probe-fork:
+    name: release-v2 probe for a fork pull request
+    if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+    steps:
+      - name: Check out the base revision only; the fork's code is never checked out or run
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Report whether the fork pull request changes a release input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.release_probe_launch \
+            --repository "$REPOSITORY" \
+            --pull-request "$PULL_REQUEST" \
+            --branch "$HEAD_BRANCH" \
+            --head-sha "$HEAD_SHA" \
+            --no-dispatch

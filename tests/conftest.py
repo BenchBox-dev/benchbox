@@ -140,6 +140,7 @@ def _format_lock_refusal(test_lock_path, holder_info, exc, waited_note) -> str:
         f"    \u2022 Wait for the other run to finish and retry; raise BENCHBOX_TEST_LOCK_WAIT_SECONDS to wait longer.\n"
         f"    \u2022 Check who holds the host lock:  make heavy-status\n"
         f"    \u2022 Run heavy work through the gate:  make heavy-run CMD='...'\n"
+        f"    \u2022 Committed branch waiting on make pr-preflight? Run it and pr-open in a Claude cloud session:  make cloud-handoff\n"
         f"    \u2022 Rules for heavy work: docs/agent/heavy-work.md\n\n"
     )
 
@@ -272,6 +273,12 @@ def pytest_collection_modifyitems(session, config, items) -> None:
         _create_test_databases()
 
 
+def pytest_report_header(config) -> str:
+    import sqlite3
+
+    return f"sqlite3.sqlite_version: {sqlite3.sqlite_version}"
+
+
 def pytest_collection_finish(session) -> None:
     _warn_on_unreasoned_skip_markers(session.items)
 
@@ -338,12 +345,11 @@ def _restore_logging_state():
 
 
 @pytest.fixture(autouse=True)
-def _reset_deprecation_notices():
-    from benchbox.core.deprecation_notices import begin_run
+def _pinned_sqlite_engine_version():
+    from tests.utilities.sqlite_engine_pin import pinned_sqlite_engine_version
 
-    begin_run()
-    yield
-    begin_run()
+    with pinned_sqlite_engine_version():
+        yield
 
 
 @pytest.fixture(autouse=True)

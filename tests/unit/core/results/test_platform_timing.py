@@ -342,6 +342,7 @@ def test_tpcds_power_test_resolves_platform_history_after_phase_end(monkeypatch)
     test._determine_available_query_ids = lambda: [1]
     test._build_queries_to_execute = lambda ids: [(1, None)]
     test._preflight_validate_generation = lambda ids: None
+    test._official_stream = None
     test.connection_factory = lambda: connection
     test.config = Mock(verbose=False, seed=1, stream_id=0)
     test.logger = Mock()

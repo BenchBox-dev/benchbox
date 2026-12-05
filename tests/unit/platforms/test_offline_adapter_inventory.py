@@ -145,7 +145,7 @@ EXPECTED_SQL: dict[str, tuple[str, str]] = {
     "doris": (
         "CREATE TABLE `t` (`id` INT NOT NULL, `name` VARCHAR(20), `amt` DECIMAL(10, 2), `d` DATE, PRIMARY KEY (`id`));",
         "SELECT `name`, SUM(`amt`) AS `s` FROM `t` WHERE `d` >= CAST('2020-01-01' AS DATE) GROUP BY `name` "
-        "ORDER BY CASE WHEN SUM(`amt`) IS NULL THEN 1 ELSE 0 END DESC, SUM(`amt`) DESC LIMIT 5;",
+        "ORDER BY `s` DESC NULLS FIRST LIMIT 5;",
     ),
     "athena": (
         "CREATE TABLE `t` (`id` INT NOT NULL, `name` VARCHAR(20), `amt` DECIMAL(10, 2), `d` DATE, PRIMARY KEY (`id`));",
@@ -258,4 +258,10 @@ def test_snowflake_fixture_stub_does_not_hide_real_cli_options() -> None:
     real_parser = argparse.ArgumentParser()
     SnowflakeAdapter.add_cli_arguments.real(real_parser)
     options = {option for action in real_parser._actions for option in action.option_strings}
-    assert {"--account", "--warehouse", "--schema", "--private-key-path", "--modify-warehouse-settings"} <= options
+    assert {
+        "--account",
+        "--compute-resource",
+        "--schema",
+        "--private-key-path",
+        "--modify-warehouse-settings",
+    } <= options

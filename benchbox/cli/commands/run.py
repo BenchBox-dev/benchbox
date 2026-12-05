@@ -53,6 +53,7 @@ from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
+    _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
     _parse_plat_bench_options,
@@ -84,10 +85,7 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
     resolve_dataframe_tuning_config,
 )
-from benchbox.core.benchmark_registry import (
-    get_presort_table_configs,
-    presort_capable_benchmarks,
-)
+from benchbox.core.benchmark_registry import get_presort_table_configs, presort_capable_benchmarks
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
     DEFAULT_OUTPUT_COMPRESSION_TYPE,
@@ -99,10 +97,11 @@ from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
-from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec, require_official_datagen_backend
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
@@ -161,51 +160,6 @@ def _apply_platform_optimization_overrides(
             platform_optimizations.liquid_clustering_enabled = True
 
     platform_optimizations.__post_init__()
-
-
-def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
-    if unified_tuning is None:
-        return None
-
-    table_configs: dict[str, list[dict[str, str]]] = {}
-    table_partition_configs: dict[str, list[str]] = {}
-    table_cluster_configs: dict[str, list[str]] = {}
-
-    table_tunings = getattr(unified_tuning, "table_tunings", {}) or {}
-    for table_name, table_tuning in table_tunings.items():
-        sorting = sorted(getattr(table_tuning, "sorting", []) or [], key=lambda c: c.order)
-        partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
-        clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
-
-        if sorting:
-            table_configs[table_name] = [{"name": c.name, "order": str(c.sort_order).lower()} for c in sorting]
-        if partitioning:
-            table_partition_configs[table_name] = [c.name for c in partitioning]
-        if clustering:
-            table_cluster_configs[table_name] = [c.name for c in clustering]
-
-    if not table_configs and not table_partition_configs and not table_cluster_configs:
-        return None
-
-    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
-    method = "z_order"
-    method_hint = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").lower()
-    databricks_strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
-    if databricks_strategy in {"liquid_clustering", "liquid_clustering_auto"} or getattr(
-        platform_opts, "liquid_clustering_enabled", False
-    ):
-        method = "liquid_clustering"
-    elif method_hint == "hilbert":
-        method = "hilbert"
-    elif method_hint == "z_order" or getattr(platform_opts, "z_ordering_enabled", False):
-        method = "z_order"
-
-    return {
-        "table_configs": table_configs,
-        "table_partition_configs": table_partition_configs,
-        "table_cluster_configs": table_cluster_configs,
-        "clustering_method": method,
-    }
 
 
 def _resolve_data_organization_payload(
@@ -611,8 +565,6 @@ def _validate_initial_flags(s: types.SimpleNamespace) -> None:
         console.print("[bold blue]TPC Official Mode Benchmark Run[/bold blue]")
         console.print(f"[dim]{official_mode_disclaimer(benchmark)}[/dim]")
         console.print(f"Scale Factor: {s.scale} (TPC-allowed)")
-        if s.seed is not None:
-            console.print(f"Seed: {s.seed}")
         console.print()
 
 
@@ -654,7 +606,7 @@ def _validate_non_interactive(s: types.SimpleNamespace) -> None:
     phase_list = [p.strip() for p in s.phases.split(",") if p.strip()]
     is_data_only = phase_list == ["generate"] or (
         "generate" in phase_list
-        and not set(phase_list) & {"load", "statistics", "warmup", "power", "throughput", "maintenance"}
+        and not set(phase_list) & {"qualify", "load", "statistics", "warmup", "power", "throughput", "maintenance"}
     )
 
     missing_args = []
@@ -986,9 +938,16 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         return
     plan: ResolvedRunPlan = s.resolved_run_plan
     benchmark = normalize_benchmark_name(plan.benchmark) if plan.benchmark else None
-    if not (plan.platform_key and plan.benchmark):
-        return
+    resolved_backend = getattr(s, "resolved_datagen_backend", None)
+    datagen_backend = resolved_backend.backend if resolved_backend is not None else getattr(s, "datagen_backend", None)
     if not {"warmup", "power", "standard", "throughput", "maintenance"} & set(plan.phases):
+        try:
+            require_official_datagen_backend(benchmark, datagen_backend)
+        except ValueError as exc:
+            fatal(f"❌ {exc}")
+            s.ctx.exit(1)
+        return
+    if not (plan.platform_key and plan.benchmark):
         return
     try:
         require_full_spec(
@@ -999,6 +958,7 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
             streams=plan.concurrency,
             query_subset=plan.queries,
             refresh_functions=refresh_functions_enabled({"benchmark_options": s.parsed_benchmark_options or {}}),
+            datagen_backend=datagen_backend,
         )
     except ValueError as exc:
         fatal(f"❌ {exc}")
@@ -1032,6 +992,12 @@ def _resolve_run_request(
     _resolve_compression_settings(s)
     _validate_output_dir(s)
     s.resolved_run_plan = _capture_resolved_run_plan(s)
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.resolved_run_plan.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.resolved_run_plan.scale,
+        official=s.official,
+    )
     _enforce_full_spec(s)
 
 
@@ -1098,6 +1064,19 @@ def _build_benchmark_config(
         **({"df_tuning_config": plan.dataframe_tuning_config} if plan.dataframe_tuning_config else {}),
         **({"data_organization": dict(plan.data_organization)} if plan.data_organization is not None else {}),
         **({"seed": plan.seed} if plan.seed is not None else {}),
+        **(
+            {
+                "datagen_backend": s.resolved_datagen_backend.backend,
+                **(
+                    {"datagen_backend_version": s.resolved_datagen_backend.backend_version}
+                    if s.resolved_datagen_backend.backend_version is not None
+                    else {}
+                ),
+                **({"datagen_backend_explicit": True} if getattr(s, "datagen_backend", None) is not None else {}),
+            }
+            if getattr(s, "resolved_datagen_backend", None) is not None
+            else {}
+        ),
         **({"power_iterations": plan.iterations} if plan.iterations is not None else {}),
         **_stream_timeout_config_entries(s),
         **({"validation_mode": s.validation_mode} if s.validation_mode is not None else {}),
@@ -1147,7 +1126,6 @@ def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, obj
     return enforce_billable_acknowledgement(
         s.platform_key,
         deployment=getattr(s, "deployment_selector", None),
-        options=s.parsed_platform_options,
         flag=bool(getattr(s, "acknowledge_billable_platform", False)),
         non_interactive=bool(s.non_interactive),
     )
@@ -1768,7 +1746,7 @@ def _data_or_load_handle_result(
         "  benchbox run --platform duckdb --benchmark tpch\n"
         "  benchbox run --platform duckdb --benchmark tpch --queries Q1,Q6,Q17\n"
         "  benchbox run --dry-run ./preview --platform snowflake --benchmark tpch\n"
-        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100 --seed 42\n"
+        "  benchbox run --official --platform snowflake --benchmark tpch --scale 100\n"
         "\n\b\nDeployment Targets:\n"
         "  benchbox run --platform clickhouse:local --benchmark tpch    # ClickHouse local mode via chDB\n"
         "  benchbox run --platform clickhouse:server --benchmark tpch   # ClickHouse server\n"
@@ -1799,15 +1777,19 @@ def _data_or_load_handle_result(
     help=(
         "Directory for generated data and databases; works for local paths and is how a run with its own "
         "BENCHBOX_OUTPUT_DIR reuses shared generated data. Required for cloud platforms (s3://, gs://, abfss://, "
-        "dbfs:/Volumes/). Result JSON is not written here: it goes to <benchmark_runs>/results ($BENCHBOX_OUTPUT_DIR "
-        "or the default). The absolute result path is printed when the run finishes."
+        "dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
+        "else $BENCHBOX_OUTPUT_DIR/results, else the default benchmark_runs/results directory. "
+        "The absolute result path is printed when the run finishes."
     ),
 )
 @click.option(
     "--phases",
     type=str,
     default="power",
-    help=f"Phases: {','.join(VALID_PHASES)}",
+    help=(
+        f"Phases: {','.join(VALID_PHASES)}. Official TPC-H and TPC-DS runs always run qualify; "
+        "add it elsewhere to check a separate scale factor 1 database against the specification answers"
+    ),
 )
 @click.option(
     "--queries",
@@ -1873,7 +1855,7 @@ def _data_or_load_handle_result(
 @click.option(
     "--official",
     is_flag=True,
-    help="TPC official mode: validates scale factors, requires seed for reproducibility; results are derived and do not comply with the TPC Specification",
+    help="TPC official mode: validates scale factors and derives the query seed from the load end time (--seed is refused); results are derived and do not comply with the TPC Specification",
 )
 @advanced_option(
     "--capture-plans",
@@ -2023,7 +2005,7 @@ def _data_or_load_handle_result(
     is_flag=True,
     default=False,
     hidden=True,
-    help="Deprecated alias for --execution-engine streaming on polars-df.",
+    help="Removed in 0.6.0; use --execution-engine streaming.",
 )
 @advanced_option(
     "--gateway",
@@ -2044,6 +2026,14 @@ def _data_or_load_handle_result(
     ),
 )
 @advanced_option("--seed", type=int, help="RNG seed for query parameter generation")
+@advanced_option(
+    "--datagen-backend",
+    "datagen_backend",
+    type=click.Choice(["legacy", "native"], case_sensitive=False),
+    default=None,
+    hidden=True,
+    help="Data generation backend ('legacy' or 'native'; omit for benchmark default).",
+)
 @advanced_option(
     "--streams",
     "--concurrency",
@@ -2182,21 +2172,20 @@ def run(
     polars_streaming: bool = False,
     allow_greybeam_inline_load: bool = False,
     acknowledge_billable_platform: bool = False,
+    datagen_backend: str | None = None,
 ) -> None:
     from benchbox.cli.unavailable_benchmark import exit_if_benchmark_unavailable, exit_unavailable_benchmark
-    from benchbox.core.run_service import BenchmarkUnavailableError, apply_polars_streaming_flag, begin_run
+    from benchbox.core.removed_options import removed_polars_streaming_flag_message
+    from benchbox.core.run_service import BenchmarkUnavailableError, begin_run
 
+    if polars_streaming:
+        raise click.UsageError(removed_polars_streaming_flag_message())
     exit_if_benchmark_unavailable(benchmark)
 
     if publish:
         enforce_maintainer_label(publish_label)
 
     begin_run()
-    if polars_streaming:
-        try:
-            platform_option_pairs = apply_polars_streaming_flag(platform_option_pairs, execution_engine)
-        except ValueError as exc:
-            raise click.UsageError(str(exc)) from exc
     s = types.SimpleNamespace(
         ctx=ctx,
         platform=platform,
@@ -2250,9 +2239,9 @@ def run(
         client_region=client_region,
         client_cloud=client_cloud,
         no_link_probe=no_link_probe,
-        polars_streaming=polars_streaming,
         allow_greybeam_inline_load=allow_greybeam_inline_load,
         acknowledge_billable_platform=acknowledge_billable_platform,
+        datagen_backend=datagen_backend,
     )
     with replay_quiet_output_on_failure(bool(s.quiet)):
         try:
@@ -2266,7 +2255,7 @@ def run(
         except DriverAutoInstallRefused as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.ACKNOWLEDGEMENT_REQUIRED)
-        except InvalidDriverVersion as exc:
+        except (InvalidDriverVersion, DatagenBackendError) as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
         except BenchmarkUnavailableError as exc:

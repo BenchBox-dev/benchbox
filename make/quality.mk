@@ -281,6 +281,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed uat-loc-table"; \
 	$(MAKE) compat-inventory-check; \
 	[ $$? -eq 0 ] || failed="$$failed compat-inventory-check"; \
+	uv run -- python scripts/check_corpus_rule_readers.py; \
+	[ $$? -eq 0 ] || failed="$$failed corpus-rule-readers"; \
 	$(MAKE) platform-manifest-check; \
 	[ $$? -eq 0 ] || failed="$$failed platform-manifest-check"; \
 	$(MAKE) oracle-coverage-map-check; \
@@ -305,6 +307,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
+	uv run -- python scripts/check_added_test_usefulness.py; \
+	[ $$? -eq 0 ] || failed="$$failed added-test-usefulness"; \
 	uv run -- python scripts/check_patch_safety.py; \
 	[ $$? -eq 0 ] || failed="$$failed patch-safety"; \
 	$(MAKE) spellcheck; \
@@ -364,6 +368,7 @@ test-package:
 	rm -rf dist/
 	uv build
 	uv run -- python -m scripts.verify_sqlglot_runtime_distribution dist/*.whl dist/*.tar.gz
+	uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz
 	uvx twine check dist/*
 	@echo "Testing package installation..."
 	@wheel_count=$$(find "$$PWD/dist" -maxdepth 1 -type f -name '*.whl' | wc -l | tr -d '[:space:]'); \

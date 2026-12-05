@@ -754,6 +754,7 @@ class TestPromptPhases:
             (["5"], ["generate", "load", "warmup", "power", "throughput", "maintenance"]),
             (["6", "1,2,5"], ["generate", "load", "power"]),
             (["6", "1,2,3"], ["generate", "load", "statistics"]),
+            (["6", "8,2,5"], ["qualify", "load", "power"]),
             (["6", "generate,power,throughput"], ["generate", "power", "throughput"]),
             (["6", "power,power,load,power"], ["power", "load"]),
             (["6", ""], ["power"]),
