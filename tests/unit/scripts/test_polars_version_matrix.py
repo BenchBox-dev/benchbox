@@ -131,12 +131,12 @@ def test_a_cell_with_a_round_stopped_outside_the_runner_reports_the_measured_pea
     stopped = next(
         record for record in records if (record["version"], record["setup"], record["round"]) == ("2.0.0", "A", 2)
     )
-    stopped.update(outcome="resource-policy-exceeded", peak_rss_gib=None, swap_out_growth_gib=None)
+    stopped.update(outcome="stopped-outside-runner", peak_rss_gib=None, swap_out_growth_gib=None)
 
     cell = _cell(_analyze(tmp_path, records), "2.0.0", "A")
 
     assert cell["qualified"] is False
-    assert cell["reasons"] == ["round 2: outcome resource-policy-exceeded"]
+    assert cell["reasons"] == ["round 2: outcome stopped-outside-runner"]
     assert cell["peak_rss_gib"] == 4.0
 
 

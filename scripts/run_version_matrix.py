@@ -41,6 +41,7 @@ CRITICAL_SAMPLES = 3
 REGENERABLE_SUBDIRS = ("datagen", "databases")
 WATCHDOG_HEADROOM_GIB = 1.0
 MANIFEST_NAME = "matrix-manifest.json"
+OUTSIDE_STOP_ATTEMPTS = 2
 
 CLI_DESCRIPTION = (
     "Run a reproducible engine version matrix.\n"
@@ -819,9 +820,6 @@ def _resumed_manifest(
     if changed:
         raise ValueError(f"cannot resume: {', '.join(changed)} differ from the recorded matrix")
     return manifest
-
-
-OUTSIDE_STOP_ATTEMPTS = 2
 
 
 def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
