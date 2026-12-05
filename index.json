@@ -59999,7 +59999,7 @@
       "needs": [],
       "priority": "medium",
       "status": "blocked",
-      "title": "Theseus review brief does not tell the reviewer that each changed binary needs one read"
+      "title": "Prove first-attempt binary coverage on the next BenchBox bundled-binary rebuild PR"
     },
     "theseus-review-cannot-withdraw-finding-on-staged-upstream-path-20261109": {
       "claim": null,
