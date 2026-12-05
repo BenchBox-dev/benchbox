@@ -935,6 +935,14 @@ def _settle_data(output_dir: Path, *, keep_data: bool, failed: bool, resumable: 
     return True
 
 
+def _has_incomplete_manifest(output_dir: Path) -> bool:
+    try:
+        manifest = json.loads((output_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(manifest, dict) and not manifest.get("complete")
+
+
 def _run_and_settle(
     run: Callable[[], dict[str, Any]],
     output_dir: Path,
@@ -945,16 +953,19 @@ def _run_and_settle(
     resumable: bool = False,
     resuming: bool = False,
 ) -> dict[str, Any] | None:
-    settle = settle and (resuming or not (output_dir.exists() and any(output_dir.iterdir())))
+    preexisting = output_dir.exists() and any(output_dir.iterdir())
     manifest: dict[str, Any] | None = None
     try:
         manifest = run()
     except errors as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
     finally:
+        failed = manifest is None
+        can_resume = failed and resumable and _has_incomplete_manifest(output_dir)
+        untouched = (preexisting and not resuming) or (resuming and failed and not can_resume)
         removed = (
-            _settle_data(output_dir, keep_data=keep_data, failed=manifest is None, resumable=resumable)
-            if settle
+            _settle_data(output_dir, keep_data=keep_data, failed=failed, resumable=can_resume)
+            if settle and not untouched
             else True
         )
     return manifest if removed else None
