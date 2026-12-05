@@ -47236,7 +47236,7 @@
         "docs-mig-oracle-diff-decode"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Oracle verdict should label undecodable diff content as unreviewed"
     },
     "oracle-verdict-name-still-says-shadow-20261009": {

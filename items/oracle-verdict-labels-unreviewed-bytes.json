@@ -7,6 +7,7 @@
   ],
   "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\nFound 2026-10-19 while unblocking PR 3168 (docs-mig-tpc-adjacent-eulas): the canonical TPC EULA files are Windows-1252 and must stay byte-identical. docs-mig-oracle-diff-decode (PR 3170) stops the oracle-verdict crash by decoding with replacement characters, which means the oracle will review U+FFFD mojibake in place of the real bytes without saying so. A verdict that silently passes over unreadable content overstates what was reviewed. Follow-up to docs-mig-oracle-diff-decode; implement after that item merges.\n\noracle-response-evidence-secrets-20261021 adds no blanket binary exemption. Binary/unreviewable content labels remain owned by this item; actual pinned-harness binary notice/result-shape evidence is recorded by oracle-response-live-verification-20261021 when available. No closure implied.",
   "description": "After the oracle diff-decode fix, the oracle reviews U+FFFD replacement characters wherever a PR diff contains non-UTF-8 bytes (for example the canonical TPC EULA files), with no record that those bytes were never actually reviewed. Detect undecodable spans during diff fetch and surface the affected paths in the verdict as explicitly unreviewed, so approval scope is honest. Byte-identity of such files must continue to be enforced by dedicated drift tests, not by the oracle.",
+  "drop_reason": "moved to joeharris76/theseus tracker as oracle-verdict-labels-unreviewed-bytes",
   "links": [
     "https://github.com/BenchBox-dev/benchbox"
   ],
@@ -58,6 +59,14 @@
       "op": "update",
       "op_id": "6abc6f1027284d30b07ac033b24b5497",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:46:47Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "ff1b09a42be0438cb24a4db6505c7027",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
