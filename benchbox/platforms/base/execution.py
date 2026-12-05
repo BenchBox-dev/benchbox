@@ -146,6 +146,13 @@ def _legacy_throughput_run_config(benchmark: Any, benchmark_id: str, options: di
     return run_config
 
 
+def _row_count_validation_requested(run_config: dict) -> bool:
+    from benchbox.core.expected_results.models import ValidationMode
+    from benchbox.core.expected_results.tpcds_results import parse_validation_mode
+
+    return parse_validation_mode(run_config.get("validation_mode")) is not ValidationMode.SKIP
+
+
 def _format_throughput_metric(result: Any) -> str:
     if result.throughput_at_size is None:
         return "Throughput@Size not reported (query_subset runs are not TPC-compliant)"
@@ -438,8 +445,6 @@ class TestDriversMixin:
             ]
 
     def _execute_tpch_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        from benchbox.core.expected_results.models import ValidationMode
-        from benchbox.core.expected_results.tpcds_results import parse_validation_mode
         from benchbox.core.tpch.throughput_test import (
             TPCHThroughputTest,
             TPCHThroughputTestConfig,
@@ -460,7 +465,7 @@ class TestDriversMixin:
             require_throughput_stream_capability(self, platform_name=self.platform_name, connection=connection)
             benchmark_type = run_config.get("benchmark_type", "olap")
 
-            validate_row_counts = parse_validation_mode(run_config.get("validation_mode")) is not ValidationMode.SKIP
+            validate_row_counts = _row_count_validation_requested(run_config)
 
             def connection_factory():
                 stream_connection = open_stream_connection(self, connection, benchmark_type)
@@ -1220,6 +1225,7 @@ class TestDriversMixin:
         query_id: str,
         query_sql: str,
         benchmark_type: str | None = None,
+        validate_row_count: bool = True,
     ) -> dict[str, Any]:
         if isinstance(benchmark, OperationExecutor):
             return self._execute_operation_query(benchmark, connection, query_id)
@@ -1236,7 +1242,7 @@ class TestDriversMixin:
                     query_id,
                     benchmark_type=benchmark_type,
                     scale_factor=scale_factor,
-                    validate_row_count=self.enable_validation,
+                    validate_row_count=validate_row_count,
                 )
 
         return self.execute_query(
@@ -1245,7 +1251,7 @@ class TestDriversMixin:
             query_id,
             benchmark_type=benchmark_type,
             scale_factor=scale_factor,
-            validate_row_count=self.enable_validation,
+            validate_row_count=validate_row_count,
         )
 
     def _execute_operation_query(self, benchmark, connection: Any, query_id: str) -> dict[str, Any]:
@@ -1376,6 +1382,7 @@ class TestDriversMixin:
             )
         )
         benchmark_name = run_config.get("benchmark_name", "")
+        validate_row_count = _row_count_validation_requested(run_config)
         queries = self._filter_queries(queries, benchmark, benchmark_name, run_config)
 
         results = []
@@ -1413,6 +1420,7 @@ class TestDriversMixin:
                         query_id,
                         query_sql,
                         benchmark_type=benchmark_name or None,
+                        validate_row_count=validate_row_count,
                     )
 
                     if "run_type" not in result or not result.get("run_type"):
