@@ -822,6 +822,25 @@ def _resumed_manifest(
     return manifest
 
 
+def _resume_progress(
+    spec: MatrixSpec, manifest: dict[str, Any], output_dir: Path
+) -> tuple[set[tuple[int, Cell]], dict[tuple[int, Cell], int]]:
+    retried: dict[tuple[int, Cell], int] = {}
+    stopped = manifest.pop("in_flight", None)
+    if stopped is not None:
+        attempts = stopped.get("attempts", 1)
+        if attempts >= OUTSIDE_STOP_ATTEMPTS:
+            manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        else:
+            retried[(stopped["round"], Cell(stopped["benchmark"], stopped["version"], stopped["setup"]))] = attempts + 1
+        _write_json(output_dir / MANIFEST_NAME, manifest)
+    recorded = {
+        (record["round"], Cell(record["benchmark"], record["version"], record["setup"]))
+        for record in manifest["records"]
+    }
+    return recorded, retried
+
+
 def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
     cell = Cell(in_flight["benchmark"], in_flight["version"], in_flight["setup"])
     return {
@@ -897,17 +916,7 @@ def run_polars_matrix(
         "records": [],
         "complete": False,
     }
-    retried: dict[tuple[int, Cell], int] = {}
-    stopped = manifest.pop("in_flight", None)
-    if stopped is not None:
-        attempts = stopped.get("attempts", 1)
-        if attempts >= OUTSIDE_STOP_ATTEMPTS:
-            manifest["records"].append(_stopped_outside_runner(spec, stopped))
-        else:
-            retried[(stopped["round"], Cell(stopped["benchmark"], stopped["version"], stopped["setup"]))] = attempts + 1
-        _write_json(output_dir / MANIFEST_NAME, manifest)
-    previous: list[dict[str, Any]] = [] if resumed is None else resumed["records"]
-    recorded = {(record["round"], Cell(record["benchmark"], record["version"], record["setup"])) for record in previous}
+    recorded, retried = _resume_progress(spec, manifest, output_dir)
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
         manifest["round_order"][str(round_index)] = [cell.cell_id for cell in order]
