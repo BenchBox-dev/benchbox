@@ -1,11 +1,14 @@
 {
   "acceptance": [
-    "The window start date and the 30-day round-trip and merge-latency measurement are recorded in this item's context and copied into Theseus item oracle-signed-presubmission-verdict-20261025.",
-    "If the owner later approves a signed-verdict design, any BenchBox adoption (signing service on the gateway host, policy change) waits on a Theseus release containing Theseus item oracle-signed-presubmission-verdict-20261025 and is a separate lock-update PR.",
-    "If the measurement does not support it, the item is dropped with the measurement as the reason."
+    "Decision gate: the owner confirms the window start date (proposed, and open to rejection: the merge date of oracle-local-prepr-review-20261025) before measuring.",
+    "Verify: for opened, non-draft BenchBox PRs in the window, count review-verdict runs that ended DO NOT SHIP or SHIP WITH FIXES and were followed by a new head, and compare total open-to-merge time against time spent waiting on those rounds; record the gh query and the run ids, and copy the window start and results into Theseus item oracle-signed-presubmission-verdict-20261025.",
+    "Negative check: sweep and dispatch reruns on an unchanged head are not counted as round trips.",
+    "Guardrail: measurement only; no change to review-gate, attesters or make pr-open.",
+    "Decision gate: if the owner later approves a signed-verdict design, any BenchBox adoption (signing service on the gateway host, policy change) waits on a Theseus release containing Theseus item oracle-signed-presubmission-verdict-20261025 and is a separate lock-update PR.",
+    "If the measurement does not support the change, the item is dropped with the measurement as the reason."
   ],
   "context": "2026-10-26: owner decision Q4: local findings, rebuttals and dispositions carry into CI as claims only (oracle-local-findings-record-disputes-20261026); a local result never counts towards oracle-gate. This item's question (a signed pre-submission verdict that counts) remains open and unchanged.\n\nRe-homed from the deferred signed-verdict option of the 2026-10-25 proposal.\n\nTheseus item oracle-signed-presubmission-verdict-20261025 now carries the gate-trust decision and the guardrails. The owner's 2026-10-26 ruling (a local result never counts towards the gate) still holds.",
-  "description": "BenchBox owns the measurement that decides whether a signed pre-submission review verdict is worth building. Record, from BenchBox pull requests, how many NO-SHIP and SHIP WITH FIXES round trips occurred on opened PRs over a 30-day window that starts once `theseus local-review` is routinely used before opening PRs, and whether those round trips remain the main cause of merge latency. The decision on trusting a signed verdict, and any build, are in Theseus item oracle-signed-presubmission-verdict-20261025.",
+  "description": "BenchBox owns the measurement that decides whether a signed pre-submission review verdict is worth building. Over a 30-day window, count the round trips on opened, non-draft BenchBox pull requests: review-verdict runs whose decision was DO NOT SHIP or SHIP WITH FIXES and that were followed by a new head. Compare total open-to-merge time with the time spent waiting on those rounds, and judge whether they remain the main cause of merge latency. make pr-open has always run the local review (`theseus local-review`), so the window start needs an explicit date. The decision on trusting a signed verdict, and any build, are in Theseus item oracle-signed-presubmission-verdict-20261025.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a1b3362c09536f35d316a0a5",
@@ -37,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b83d3fb67a99416e86e04c14c0e19302",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:14:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "045dcc90504347f1ab80125fee456647",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
