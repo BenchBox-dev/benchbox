@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The next real matrix run's log path, head, and observed cleanup behaviour (completion, DuckDB pins, and any failure or resume paths) are recorded in the context.",
+    "Each behaviour is marked observed-and-matching, observed-and-different (with a new defect item), or not observed."
+  ],
+  "context": "Follow-up from version-matrix-data-cleanup-residual-gaps-20261122 (done). Owner decision 2026-12-05: a failed setup matrix keeps its data for --resume.",
+  "description": "## Problem\nPR #4693 changed scripts/run_version_matrix.py:\n- a failed DuckDB matrix deletes datagen/ and databases/ unless --keep-data is given;\n- a failed setup (Polars) matrix keeps its data when an incomplete data manifest exists, and prints how to resume or delete it;\n- a resumed matrix that completes deletes its data;\n- the DuckDB matrix manifest records `pins` before `current_pins`.\nUnit tests cover these paths. No real matrix has run on the new code: the only live check, pvm-p1-run-ssb-clickbench (2026-12-04, develop cebb4d7584), predates it. The PR listed this under \"Not covered\".\n\n## Decision gate (owner)\nDo not start a dedicated heavy run for this item. Check it during the next owner-approved real matrix run. Run a small dedicated matrix only if the owner approves one, with the command, maximum run time and log path announced first.\n\n## Verification rubric\nPass when, from the next real matrix run, the context records:\n- the output root after completion has no datagen/ or databases/;\n- for a DuckDB matrix, matrix-manifest.json contains `pins`;\n- if a configuration failed, the final message stated whether data was kept or removed and gave its path;\n- if `--resume` was used, the resumed run completed and then removed the data.\nObserved paths that the run did not exercise are listed as not observed, not as passed.\n\n## Guardrails\n- Heavy work only through make heavy-run after make heavy-status; never touch the host lock or another session's processes.\n- Never cause a failure by killing processes; record only failures that happen.\n- No change to cell commands, timing or the per-cell pin check.\n- A discrepancy gets a new defect item with the log path; do not patch the runner during the run.",
+  "links": [
+    "scripts/run_version_matrix.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/4693"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:54:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b3fccb7881d240c0845e26f175f01252",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    }
+  ]
+}
