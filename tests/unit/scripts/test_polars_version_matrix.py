@@ -398,15 +398,16 @@ def test_a_configuration_stopped_at_the_memory_limit_is_recorded_as_exceeding_th
     assert record["memory_limit_gib"] == 1.0
 
 
-def test_a_resumed_matrix_records_the_stopped_configuration_and_runs_only_the_rest(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(("attempts", "recorded_stop"), [(1, False), (2, True)])
+def test_a_resumed_matrix_retries_a_stopped_configuration_once_then_records_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, attempts: int, recorded_stop: bool
 ) -> None:
     spec, qualification, ran = _resumable(monkeypatch, tmp_path)
     output_dir = tmp_path / "out"
     order = [cell.cell_id for cell in round_order(spec, 7, 1)]
     cells = [dict(zip(("benchmark", "version", "setup"), cell_id.split("/"))) for cell_id in order]
     done = [{"round": 1, **cell} for cell in cells[:2]]
-    in_flight = {"round": 1, "position": 3, **cells[2], "started_at": "2026-12-05T00:00:00+00:00"}
+    in_flight = {"round": 1, "position": 3, **cells[2], "started_at": "2026-12-05T00:00:00+00:00", "attempts": attempts}
     output_dir.mkdir()
     (output_dir / run_version_matrix.MANIFEST_NAME).write_text(
         json.dumps(
@@ -437,11 +438,9 @@ def test_a_resumed_matrix_records_the_stopped_configuration_and_runs_only_the_re
         resume=True,
     )
 
-    assert ran == [f"1:{cell_id}" for cell_id in order[3:]]
+    assert ran == [f"1:{cell_id}" for cell_id in order[3 if recorded_stop else 2 :]]
     assert [f"{r['benchmark']}/{r['version']}/{r['setup']}" for r in manifest["records"]] == order
-    stopped = manifest["records"][2]
-    assert stopped["outcome"] == "resource-policy-exceeded"
-    assert stopped["stopped_outside_runner"] is True
+    assert (manifest["records"][2].get("outcome") == "stopped-outside-runner") is recorded_stop
     assert "in_flight" not in manifest
     assert manifest["complete"] is True
 

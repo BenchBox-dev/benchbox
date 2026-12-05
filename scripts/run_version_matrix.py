@@ -821,6 +821,9 @@ def _resumed_manifest(
     return manifest
 
 
+OUTSIDE_STOP_ATTEMPTS = 2
+
+
 def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
     cell = Cell(in_flight["benchmark"], in_flight["version"], in_flight["setup"])
     return {
@@ -828,8 +831,7 @@ def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict
         "engine": cell.engine,
         "scale": spec.scales[cell.benchmark],
         "exit_code": None,
-        "outcome": "resource-policy-exceeded",
-        "stopped_outside_runner": True,
+        "outcome": "stopped-outside-runner",
         "peak_rss_gib": None,
         "swap_out_growth_gib": None,
     }
@@ -897,9 +899,14 @@ def run_polars_matrix(
         "records": [],
         "complete": False,
     }
+    retried: dict[tuple[int, Cell], int] = {}
     stopped = manifest.pop("in_flight", None)
     if stopped is not None:
-        manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        attempts = stopped.get("attempts", 1)
+        if attempts >= OUTSIDE_STOP_ATTEMPTS:
+            manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        else:
+            retried[(stopped["round"], Cell(stopped["benchmark"], stopped["version"], stopped["setup"]))] = attempts + 1
         _write_json(output_dir / MANIFEST_NAME, manifest)
     previous: list[dict[str, Any]] = [] if resumed is None else resumed["records"]
     recorded = {(record["round"], Cell(record["benchmark"], record["version"], record["setup"])) for record in previous}
@@ -916,6 +923,7 @@ def run_polars_matrix(
                 "version": cell.version,
                 "setup": cell.setup,
                 "started_at": datetime.now(tz=timezone.utc).isoformat(),
+                "attempts": retried.get((round_index, cell), 1),
             }
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
