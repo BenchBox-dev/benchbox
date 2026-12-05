@@ -59563,7 +59563,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: support API-key-backed OMP providers in local, cloud and GitHub-hosted reviews"
     },
     "theseus-atomic-benchbox-cutover-20261102": {
