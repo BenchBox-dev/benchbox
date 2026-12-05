@@ -39700,6 +39700,13 @@
       "status": "done",
       "title": "Report shared-test slowdowns and slow-marker escapes per pull request, and guard selection shadow mode"
     },
+    "fast-gate-calibration-power-scaling": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Scale fast-tier test times by a fitted calibration exponent instead of linearly"
+    },
     "fast-gate-charge-pr-own-tests": {
       "claim": null,
       "needs": [],

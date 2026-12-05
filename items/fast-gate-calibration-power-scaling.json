@@ -1,0 +1,13 @@
+{
+  "description": "## Problem\nThe fast-duration gate divides each run's test times by (calibration best / reference) linearly. Measured across 20 source runs, test time scales about as calibration^1.6: slow runners look 10-18% slower than they are and fast runners 5-9% faster. That inflates refreshed baselines when slow runners dominate and makes the blocking ratio rule fire on slow runners (#4647, #4669, #4678 false blocks, median ratios 1.22-1.32).\n\n## Change\nFit the exponent at refresh time from the source runs (log of per-run median test ratio against log of calibration ratio), record it in the manifest, use it wherever runs are normalized (build, reproduce, verify, ceiling report), and have the reproduce job recompute and check it. Keep a linear fallback only for manifests without the field.\n\n## Acceptance\nOn the 20 source runs of the 2026-12-05 refresh, the per-run residual (median test ratio / scaled calibration ratio) has a spread within about 0.95-1.05; the reproduce check accepts the refreshed manifest; unit tests cover fit, recording and use.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14",
+      "at": "2026-12-05T22:47:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a99eaa11b67947be87900dd93f0dc2e9",
+      "session_id": "e9c1ef428a56444ba9ec16aa81f6819a"
+    }
+  ]
+}
