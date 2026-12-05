@@ -101,6 +101,7 @@ class TestDataFrameInit:
             return original_import(name, globals, locals, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", guarded_import)
+        monkeypatch.setattr(sys.modules["benchbox.platforms"], "dataframe", df_mod)
         monkeypatch.delitem(sys.modules, "benchbox.platforms.dataframe", raising=False)
         monkeypatch.delitem(sys.modules, module_name, raising=False)
 
