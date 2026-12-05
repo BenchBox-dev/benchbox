@@ -59812,7 +59812,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Theseus: an owner WITHDRAW does not carry to the same finding raised again on a later head"
+      "title": "Theseus: let the owner adjudicate an open finding on the latest head without first escalating it"
     },
     "theseus-package-identity-install-20261102": {
       "claim": null,
