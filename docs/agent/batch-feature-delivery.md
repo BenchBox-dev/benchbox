@@ -357,9 +357,9 @@ model catalog cannot be read). `batch-land`, `batch-advance` (both `fix` and
 `develop-merge`), `batch-status` and `batch-evidence` run it through the verified
 Theseus install. Landing, advancing and evidence refuse on exit 3 or 2 and print
 Theseus's reasons verbatim; status prints the answer and refuses nothing.
-Refusals include a landing that carries a Theseus lock change (land that on its
-own pull request) and a change too large for any reviewer's capacity (split the
-batch). Advisories from a reviewable answer print as warnings. Before
+Refusals include a change too large for any reviewer's capacity (split the
+batch). A Theseus lock change is not refused: it is verified mechanically and
+reviewed with the rest of the change. Advisories from a reviewable answer print as warnings. Before
 registration only an existing branch can be measured; after members land,
 `make batch-status` reports the answer for the integration head, which covers
 landed members only.
