@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+from scripts.build_fast_duration_baseline import MAX_SOURCE_RUNS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -72,7 +78,7 @@ def test_refresh_bounds_and_logs_api_calls() -> None:
     text = all_run_text()
     assert "API_CALL_BUDGET" in text
     assert "MAX_SOURCE_RUNS" in text
-    assert "MAX_RUNS_SCAN" in text
+    assert "MAX_PRS_SCAN" in text
     assert "api-calls.log" in text
 
 
@@ -86,7 +92,8 @@ def test_refresh_rebuilds_and_gate_checks_the_baseline() -> None:
 
 def test_refresh_job_no_longer_touches_the_medium_durations() -> None:
     text = all_run_text()
-    assert "medium" not in text
+    assert "medium-refresh" not in text
+    assert "t2-medium" not in text
     assert "tests/fixtures/medium_shard_durations.json" not in text
 
 
@@ -138,7 +145,7 @@ def test_medium_pr_body_reports_drift_and_the_before_after_ratio() -> None:
 
 
 def test_refresh_only_accepts_successful_source_runs() -> None:
-    assert 'run.get("conclusion") == "success"' in all_run_text()
+    assert '.conclusion == "success"' in step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
 
 
 def step_index(name_fragment: str, name: str = "refresh") -> int:
@@ -239,8 +246,8 @@ CEILING_PATH = "quality/fast-duration-ceiling.json"
 OVER_TITLE = "Fast-tier duration is over its ceiling"
 
 
-def test_refresh_pr_is_gated_on_the_ceiling_output() -> None:
-    assert "steps.ceiling.outputs.over != 'true'" in step_named("Create refresh PR")["if"]
+def test_refresh_pr_is_not_blocked_by_the_ceiling_output() -> None:
+    assert step_named("Create refresh PR")["if"] == "steps.check.outputs.changed == 'true'"
     ceiling = step_named("Check the refreshed baseline against the ceiling")
     assert ceiling["id"] == "ceiling"
     assert step_index("Gate-check the refreshed baseline") < step_index(
@@ -257,8 +264,9 @@ def test_previous_baseline_is_copied_before_the_build_overwrites_it() -> None:
     assert build.index("fast-refresh/previous-baseline") < build.index("scripts.build_fast_duration_baseline build")
 
 
-def test_over_ceiling_opens_or_updates_one_issue_then_fails() -> None:
-    step = step_named("Report the over-ceiling baseline")
+def test_over_ceiling_opens_or_updates_one_issue_and_still_commits_the_baseline() -> None:
+    step = step_named("Open or update the over-ceiling issue")
+    assert step["id"] == "issue"
     assert step["if"] == "steps.ceiling.outputs.over == 'true'"
     assert step["env"]["GH_TOKEN"] == "${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}"
     text = step["run"]
@@ -266,11 +274,78 @@ def test_over_ceiling_opens_or_updates_one_issue_then_fails() -> None:
     assert "gh issue edit" in text
     assert f'select(.title == "{OVER_TITLE}")' in text
     assert OVER_TITLE in step["env"]["ISSUE_TITLE"]
-    assert "::error::" in text
-    assert "exit 1" in text
+    assert "scripts.duration_refresh_report over-ceiling-issue" in text
+    assert "--previous fast-refresh/previous-baseline" in text
+    assert "number=$NUMBER" in text
+    assert "exit 1" not in text
+    assert "::error::" not in text
     assert step_index("Check the refreshed baseline against the ceiling") < step_index(
-        "Report the over-ceiling baseline"
+        "Open or update the over-ceiling issue"
     )
+
+
+def test_ceiling_state_is_recorded_after_the_issue_and_before_the_change_check() -> None:
+    step = step_named("Record the ceiling state in the baseline manifest")
+    assert step["env"]["ISSUE_NUMBER"] == "${{ steps.issue.outputs.number }}"
+    assert "scripts.build_fast_duration_baseline ceiling-state" in step["run"]
+    assert '--issue "$ISSUE_NUMBER"' in step["run"]
+    assert "--ceiling quality/fast-duration-ceiling.json" in step["run"]
+    assert step_index("Open or update the over-ceiling issue") < step_index("Record the ceiling state")
+    assert step_index("Record the ceiling state") < step_index("Check for baseline changes")
+
+
+def test_refresh_pr_body_carries_the_report_and_the_over_ceiling_issue() -> None:
+    step = step_named("Create refresh PR")
+    assert step["env"]["ISSUE_NUMBER"] == "${{ steps.issue.outputs.number }}"
+    assert "cat fast-refresh/report.md" in step["run"]
+    assert "see issue #$ISSUE_NUMBER" in step["run"]
+
+
+def test_refresh_budget_covers_the_jobs_calls_added_for_the_step_medians() -> None:
+    fetch = step_named("Fetch recent merged-PR fast-junit artifacts")
+    env = fetch["env"]
+    trunk = 1 + 2 * int(env["TRUNK_RUNS"])
+    bound = 1 + 2 * int(env["MAX_PRS_SCAN"]) + 2 * MAX_SOURCE_RUNS + trunk
+    assert int(env["API_CALL_BUDGET"]) == bound
+    assert int(env["MAX_PRS_SCAN"]) >= MAX_SOURCE_RUNS
+    run = fetch["run"]
+    assert 'api_call "run $run_id jobs"' in run
+    assert "gh run list --workflow trunk.yml --branch develop --event push --status success" in run
+    assert 'api_call "run $trunk_id jobs"' in run
+    assert "fast-junit-trunk-$trunk_sha" in run
+
+
+def test_refresh_summary_reports_medians_trends_and_alarm_state() -> None:
+    step = step_named("Report CPU-model medians")
+    assert "scripts.duration_refresh_report fast-report" in step["run"]
+    assert "--jobs-dir fast-refresh/jobs" in step["run"]
+    assert "--trunk-dir fast-refresh/trunk" in step["run"]
+    assert "$GITHUB_STEP_SUMMARY" in step["run"]
+    assert step_index("Record the ceiling state") < step_index("Report CPU-model medians")
+    assert step_index("Report CPU-model medians") < step_index("Create refresh PR")
+
+
+def test_trend_alarm_replaces_the_raw_median_workflow_with_one_issue() -> None:
+    step = step_named("Open, update or close the normalized trend issue")
+    text = step["run"]
+    assert step["env"]["ALARM"] == "${{ steps.report.outputs.alarm }}"
+    assert text.count("gh issue create") == 1
+    assert "gh issue edit" in text
+    assert "gh issue close" in text
+    assert not (WORKFLOW.parent / "trunk-duration-trend.yml").exists()
+
+
+def test_medium_job_reports_path_growth_and_trend_into_the_summary_and_pr_body() -> None:
+    text = all_run_text("medium")
+    step = step_named("Report the medium path", "medium")
+    assert "scripts.duration_refresh_report medium-report" in step["run"]
+    assert "$GITHUB_STEP_SUMMARY" in step["run"]
+    assert step_index("Rebuild the medium-shard durations", "medium") < step_index("Report the medium path", "medium")
+    assert step_index("Report the medium path", "medium") < step_index("Create medium durations PR", "medium")
+    assert "cat fast-refresh/medium-report.md" in text
+    assert 'gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100"' in text
+    assert 'name=$(printf \'%s\\n\' "$names" | grep "^t2-medium-nodeids-" | sed -n 1p)' in text
+    assert "sha.txt" in text
 
 
 def test_refresh_never_writes_the_ceiling_file() -> None:
@@ -302,31 +377,118 @@ def test_refresh_commits_the_whole_baseline_directory_with_its_summary() -> None
     )
 
 
-def test_refresh_only_keeps_runs_that_are_the_final_head_of_a_merged_same_repository_pull_request() -> None:
-    text = all_run_text()
-    assert "gh run list --workflow ci.yml --event pull_request" in text
-    assert "headSha" in text
-    assert "--json state,headRefOid,isCrossRepository,baseRefName,mergedAt" in text
-    assert '[ "$base_ref" = "$BASELINE_BRANCH" ] || continue' in text
-    assert '[ "$state" = "MERGED" ] || continue' in text
-    assert '[ "$cross" = "false" ] || continue' in text
-    assert '[ "$sha" = "$pr_head" ] || continue' in text
-    assert '[ "$sha" = "$run_sha" ] || continue' in text
+def test_refresh_selects_from_merged_same_repository_pull_requests_newest_first() -> None:
+    run = step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
+    assert 'gh pr list --state merged --base "$BASELINE_BRANCH" --limit "$MAX_PRS_SCAN"' in run
+    assert "--json number,headRefOid,mergedAt,isCrossRepository" in run
+    assert "select(.isCrossRepository == false)" in run
+    assert "sort_by([.mergedAt, .number]) | reverse" in run
+    assert "gh run list --workflow ci.yml" not in run
+    assert 'name="fast-junit-$pr_number-$pr_head"' in run
+    assert "head_sha=$pr_head&event=pull_request" in run
 
 
-def test_refresh_mirrors_the_merge_time_and_head_repository_rules_of_the_reproduction() -> None:
-    text = all_run_text()
-    assert "createdAt" in text
-    assert "mergedAt" in text
-    assert '[[ "$run_created" > "$merged_at" ]] && continue' in text
-    assert "-q .head_repository.full_name" in text
-    assert '[ "${run_repo,,}" = "${GITHUB_REPOSITORY,,}" ] || continue' in text
+def selection_filter() -> str:
+    run = step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
+    match = re.search(r"'(\[\.workflow_runs\[\].*?\| \.id // empty)'", run, re.DOTALL)
+    assert match
+    return match.group(1)
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("jq") is None,
+    reason="the selection filter runs under bash and jq on the Linux runner",
+)
+def test_refresh_picks_the_latest_successful_same_repository_run_created_before_the_merge() -> None:
+    def run(run_id: int, created: str, **overrides: Any) -> dict[str, Any]:
+        record = {
+            "id": run_id,
+            "path": ".github/workflows/ci.yml",
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": "abc",
+            "head_repository": {"full_name": "Owner/Repo"},
+            "created_at": created,
+        }
+        record.update(overrides)
+        return record
+
+    runs = [
+        run(1, "2026-12-01T00:00:00Z"),
+        run(2, "2026-12-02T00:00:00Z"),
+        run(3, "2026-12-03T00:00:00Z", conclusion="failure"),
+        run(4, "2026-12-03T01:00:00Z", head_repository={"full_name": "fork/Repo"}),
+        run(5, "2026-12-03T02:00:00Z", path=".github/workflows/other.yml"),
+        run(6, "2026-12-03T03:00:00Z", status="in_progress", conclusion=None),
+        run(7, "2026-12-03T04:00:00Z", head_sha="def"),
+        run(8, "2026-12-05T00:00:00Z"),
+    ]
+
+    def pick(payload: list[dict[str, Any]], merged: str) -> str:
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                'jq -r --arg repo owner/repo --arg sha abc --arg merged "$1" --arg path .github/workflows/ci.yml "$2"',
+                "bash",
+                merged,
+                selection_filter(),
+            ],
+            input=json.dumps({"workflow_runs": payload}),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    assert pick(runs, "2026-12-04T00:00:00Z") == "2"
+    assert pick(list(reversed(runs)), "2026-12-04T00:00:00Z") == "2"
+    assert pick(runs, "2026-12-06T00:00:00Z") == "8"
+    assert pick(runs, "2026-11-30T00:00:00Z") == ""
 
 
 def test_refresh_takes_its_run_bounds_from_the_script_and_fails_below_the_floor() -> None:
     fetch = step_named("Fetch recent merged-PR fast-junit artifacts")
     assert "MAX_SOURCE_RUNS" not in fetch["env"]
     run = fetch["run"]
-    assert "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS" in run
+    assert (
+        "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, CI_WORKFLOW_PATH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS"
+        in run
+    )
     assert '[ "$kept" -lt "$MIN_SOURCE_RUNS" ]' in run
     assert "exit 1" in run.split('"$kept" -lt "$MIN_SOURCE_RUNS"')[1].split("\n          fi")[0].split("\nfi")[0]
+
+
+def test_medium_fetch_declares_and_counts_every_call_within_its_bound() -> None:
+    fetch = step_named("Fetch the five newest", "medium")
+    env = fetch["env"]
+    per_kept_run = 4 + 1 + 1
+    bound = 1 + int(env["MAX_RUNS_SCAN"]) + int(env["SOURCE_RUNS"]) * per_kept_run
+    assert int(env["API_CALL_BUDGET"]) == bound
+    run = fetch["run"]
+    assert '"$calls" -gt "$API_CALL_BUDGET"' in run
+    gh_calls = len(re.findall(r"^\s*(?:names=\$\(|if ! )?gh (?:run|api)\b|\$\(gh run list", run, re.MULTILINE))
+    assert len(re.findall(r"^\s*api_call \"", run, re.MULTILINE)) == gh_calls
+
+
+def test_medium_report_normalizes_against_the_pre_refresh_durations_without_extra_downloads() -> None:
+    fetch = step_named("Fetch the five newest", "medium")["run"]
+    assert "fast-junit-trunk" not in fetch
+    drift = step_named("Report medium-shard drift", "medium")["run"]
+    assert "cp tests/fixtures/medium_shard_durations.json fast-refresh/medium/previous-durations.json" in drift
+    report = step_named("Report the medium path", "medium")["run"]
+    assert "--recorded fast-refresh/medium/previous-durations.json" in report
+    assert step_index("Report medium-shard drift", "medium") < step_index(
+        "Rebuild the medium-shard durations", "medium"
+    )
+
+
+def test_trend_issue_is_closed_only_when_the_alarm_is_armed_and_quiet() -> None:
+    report = step_named("Report CPU-model medians")["run"]
+    assert "armed=$(jq -r .armed fast-refresh/alarm.json)" in report
+    step = step_named("Open, update or close the normalized trend issue")
+    assert step["env"]["ARMED"] == "${{ steps.report.outputs.armed }}"
+    text = step["run"]
+    assert 'elif [ "$ARMED" = "true" ] && [ -n "$EXISTING" ]; then' in text
+    assert text.index("gh issue close") > text.index('"$ARMED" = "true"')

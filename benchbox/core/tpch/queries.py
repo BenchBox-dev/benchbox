@@ -96,7 +96,7 @@ class QGenBinary:
                 work_dir = tempfile.mkdtemp(prefix="benchbox_qgen_")
                 dists_src = self.templates_dir / "dists.dss"
                 if dists_src.exists():
-                    shutil.copy2(dists_src, Path(work_dir) / "dists.dss")
+                    shutil.copyfile(dists_src, Path(work_dir) / "dists.dss")
                 atexit.register(shutil.rmtree, work_dir, ignore_errors=True)
                 self._work_dir = work_dir
 

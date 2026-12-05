@@ -83,7 +83,7 @@ def _run_dbgen_refresh(scale_factor: float, first_set: int, last_set: int, outpu
     if not distributions.is_file():
         raise FileNotFoundError(f"DBGen distribution file was not found: {distributions}")
     shutil.copy2(dbgen_path, output_dir / dbgen_path.name)
-    shutil.copy2(distributions, output_dir / "dists.dss")
+    shutil.copyfile(distributions, output_dir / "dists.dss")
 
     environment = os.environ.copy()
     environment["PATH"] = os.pathsep.join((str(output_dir), environment.get("PATH", "")))
