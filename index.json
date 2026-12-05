@@ -30184,6 +30184,13 @@
       "status": "open",
       "title": "make cloud-handoff leaves the local branch tracking origin/develop, so pr-arm refuses the opened PR as unpublished work"
     },
+    "cloud-handoff-leaves-branch-tracking-develop-20261205-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Support cloud updates to an already-reviewed pull request"
+    },
     "cloud-handoff-pr-body-attribution-footer-20261205": {
       "claim": null,
       "needs": [],

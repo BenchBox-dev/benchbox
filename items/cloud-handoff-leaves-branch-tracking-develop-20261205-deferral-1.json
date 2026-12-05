@@ -1,0 +1,13 @@
+{
+  "description": "Promoted from deferral 1 on cloud-handoff-leaves-branch-tracking-develop-20261205: Out of scope for the tracking fix. Observed 2026-12-05 on PR #4694 at 950a2ff: soundness_merge_digest._graphql_review_edits needs GraphQL (REST has no review edit history); the cloud session refused it and pr-open stopped. Workaround: run make pr-preflight and make pr-open locally.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-05T23:59:45Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "fed9afb6e7468524b2751421190db829",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    }
+  ]
+}

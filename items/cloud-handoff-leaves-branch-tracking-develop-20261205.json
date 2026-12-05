@@ -12,7 +12,9 @@
       "from_item": "cloud-handoff-leaves-branch-tracking-develop-20261205",
       "id": 1,
       "reason": "Out of scope for the tracking fix. Observed 2026-12-05 on PR #4694 at 950a2ff: soundness_merge_digest._graphql_review_edits needs GraphQL (REST has no review edit history); the cloud session refused it and pr-open stopped. Workaround: run make pr-preflight and make pr-open locally.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-05T23:59:44Z",
+      "resolved_item": "cloud-handoff-leaves-branch-tracking-develop-20261205-deferral-1",
       "summary": "cloud-handoff cannot republish a reviewed PR: pr-open's review plan reads review edit state via GraphQL, which cloud sessions block"
     }
   ],
@@ -61,6 +63,14 @@
       "generation": "eca747f8e16a4cdf9c08372cce975ff6",
       "op": "release",
       "op_id": "72bc97343d17184e5cad0cf2c956be02",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-05T23:59:45Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "fed9afb6e7468524b2751421190db829",
       "session_id": "e39ef9338a894e6eb36b13400f014e5b"
     }
   ]
