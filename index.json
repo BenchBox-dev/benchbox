@@ -46776,7 +46776,7 @@
         "oracle-reviewer-checkout-has-no-base-commit-20261009"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Oracle read evidence still accepts reads that show none of the head file's content"
     },
     "oracle-redaction-marker-and-summary-20261026": {

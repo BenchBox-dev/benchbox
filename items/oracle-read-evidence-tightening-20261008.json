@@ -7,6 +7,7 @@
   ],
   "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\n2026-10-09 tracker review: priority lowered from medium to low. The loopholes are real (a bare `git diff` on a clean head checkout, `grep -l/-c`, `rg -q`), but the hollow reviews observed so far had no reads at all, and the read check now catches those. The former acceptance 3 (Claude Grep and limited Reads) is dropped: the decision record (_project/decisions/oracle-review-protocol-2026-10-08.md:47) already says a Read or Grep naming the file counts, and docs/operations/oracle-review-v2.md:213 repeats it. The item now needs oracle-reviewer-checkout-has-no-base-commit-20261009: base-ref commands cannot work until the reviewer workspace holds the base commit, and the base-ref rules in acceptance 1 depend on it.\n\nOracle response remediation preserves the existing partial-read tripwire. oracle-response-evidence-secrets-20261021 disables source summaries and extends exact documented selectors; it does not implement this item's out-of-bounds/notice-only or legacy command-content tightening. Retained scope remains here; no closure implied.",
   "description": "evidence.reads_file counts any content-reading command with the file as an operand. Several of these print nothing of the head version: `git diff -- path` on the clean head checkout, `git show <base>:path`, `git show HEAD -- path`, `head -n 0`, `grep -l/-c` and `rg -q`. The check is a tripwire for reviewers that read nothing, but a reviewer can satisfy it without seeing the changed code. A Read or Grep naming the file counts by design (decision record, _project/decisions/oracle-review-protocol-2026-10-08.md:47), so that is out of scope. Deferred from #2783 (Medium, and a Low in its review body). The base-ref rules (`git show <base>:path`, ranged `git diff`) need the base commit in the reviewer workspace, which is tracked in oracle-reviewer-checkout-has-no-base-commit-20261009.",
+  "drop_reason": "Obsolete: oracle_reviewers/evidence.py (shell-command read matching) is gone from BenchBox develop (#3942 dff1efde16, #4055 0e54237903). Replaced by joeharris76/theseus src/theseus_reviewer/evidence.py: only omp read and grep tool results count, a read credits only the lines it returned (_returned_ranges), grep never credits a line, and src/theseus_reviewer/commands.py:16 gives reviewers read,grep,glob only (no shell). Tests: tests/unit/reviewer/test_evidence.py test_omp_trace_counts_only_reads_that_returned_content, test_a_read_whose_returned_lines_cannot_be_determined_credits_nothing, test_grep_never_credits_a_line, test_check_requires_returned_lines_for_every_required_file_outside_the_diff.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/2783"
   ],
@@ -74,6 +75,14 @@
       "op": "update",
       "op_id": "28d61ca398a4449594bf66b7a96c20ef",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:49:15Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "0efe23102dfb4a72a1e1b9d07c78f69b",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
