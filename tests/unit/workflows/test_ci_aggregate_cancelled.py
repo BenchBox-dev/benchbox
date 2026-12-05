@@ -106,4 +106,18 @@ def test_cancel_step_cancels_its_own_run_and_waits(name: str) -> None:
 
 @pytest.mark.parametrize("name", AGGREGATE_JOBS)
 def test_aggregate_permissions_stay_minimal(name: str) -> None:
-    assert _job(name)["permissions"] == {"actions": "write", "contents": "read"}
+    assert _job(name)["permissions"] == {"actions": "write", "checks": "read", "contents": "read"}
+
+
+def test_every_job_running_the_aggregator_can_read_run_jobs_and_check_annotations() -> None:
+    jobs = _load("ci.yml")["jobs"]
+    users = {
+        name: job
+        for name, job in jobs.items()
+        if any("scripts/ci_unit_result.py" in str(step.get("run", "")) for step in job.get("steps", []))
+    }
+    assert set(AGGREGATE_JOBS) <= set(users)
+    for name, job in users.items():
+        permissions = job.get("permissions", {})
+        assert permissions.get("checks") in {"read", "write"}, f"{name} cannot read check-run annotations"
+        assert permissions.get("actions") in {"read", "write"}, f"{name} cannot list the run's jobs"
