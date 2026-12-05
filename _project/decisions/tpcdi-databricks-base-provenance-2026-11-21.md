@@ -2,7 +2,7 @@
 
 ## Status
 
-Recorded. This file is the public record of how BenchBox treats the licence of shannon-barrow/databricks-tpc-di, of the decision to ship the TPC-DI tools, and of every owner decision of 2026-11-20, 2026-11-21, 2026-11-28 and 2026-12-01 that shaped the TPC-DI rework. It adds no decision of its own: the quoted text below is the owner's, verbatim, and the sections that follow it only name what the repository does because of it. They cover the run boundary, the timing source, the audit, the answer-key corrections, the departures kept, the shipped tools and what BenchBox does not attempt.
+Recorded. This file is the public record of how BenchBox treats the licence of shannon-barrow/databricks-tpc-di, of the decision to ship the TPC-DI tools, and of every owner decision of 2026-11-20, 2026-11-21, 2026-11-28, 2026-12-01, 2026-12-03 and 2026-12-04 that shaped the TPC-DI rework. It adds no decision of its own: the quoted text below is the owner's, verbatim unless marked as recorded, and the sections that follow it only name what the repository does because of it. They cover the run boundary, the timing source, the audit, the answer-key corrections, the departures kept, the shipped tools and what BenchBox does not attempt.
 
 ## Owner decisions, verbatim
 
@@ -78,7 +78,7 @@ Decision on the appendix SQL source of 2026-11-21:
 
 > "rely on the shared common versions for now and file a tracker to follow up on this later and settle it"
 
-## Owner decisions of 2026-11-20, 2026-11-28, 2026-12-01 and 2026-12-03, verbatim
+## Owner decisions of 2026-11-20, 2026-11-28, 2026-12-01, 2026-12-03 and 2026-12-04, verbatim
 
 Decisions of 2026-11-20, first rounds. Each line is the tracker's text for that decision, or the quoted part of it:
 
@@ -109,6 +109,12 @@ Decisions of 2026-12-01:
 Decision of 2026-12-03, which replaces the schema version of the 2026-12-01 decision 1:
 
 > - Result schema: "renumber-2.9". Develop's #4606 (TPC qualification receipt) took result schema 2.8 before the reopen batch merged. The TPC-DI block moves to 2.9, the next free version, by the same rule as "renumber-2.8".
+
+Develop's #4623 (the TPC sequence in official mode) then took result schema 2.9 before the reopen batch merged, so by the same rule the TPC-DI block and `summary.tpc_metrics` ship in result schema 2.10, the next free version. This applies the 2026-12-03 decision and adds none.
+
+Decision of 2026-12-04 on admission trust, as recorded on the tracker rather than verbatim:
+
+> - Admission trust: "consistent". Admission verifies internal consistency and known provenance and reference evidence without claiming attestation. No new trust service and no scale floor.
 
 ## Licence texts the decision to ship the tools rests on
 
