@@ -59567,7 +59567,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Pin the Theseus release that fixes theseus#77, then close soundness gap #2807"
     },
     "theseus-adr-0001-known-exceptions-20261126": {

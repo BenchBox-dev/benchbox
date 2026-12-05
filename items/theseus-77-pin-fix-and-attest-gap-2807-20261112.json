@@ -1,12 +1,13 @@
 {
   "acceptance": [
-    "Waits on: a Theseus release containing Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112.",
+    "Unblock: a tagged Theseus release whose notes name #77 exists.",
+    "Decision gate: only the owner may accept the retarget race instead of waiting for the fix; if so, the decision is recorded here before any attestation is posted on #2807.",
     ".github/theseus-lock.json pins a Theseus release that contains the #77 fix (check the release notes name #77).",
     "A listed attester comment on #2807 passes is_attested_review and the soundness digest closes the issue.",
     "Negative check: no attestation is posted while the pinned version still trusts runs by timing alone."
   ],
   "context": "Filed after the external reviews of the seven open soundness gap issues on 2026-11-12: six closed clean, #2807 kept its Medium finding.\n\nEngine fix moved to Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 on 2026-12-05. Acceptance waits on a Theseus release containing it.",
-  "description": "Soundness-gap issue BenchBox-dev/benchbox#2807 (commit 9c005a17a, PR #2769) stays open on one live Medium finding: the retarget timing race in Theseus's pull_request_target state trust (joeharris76/theseus#77, still open at origin/main 9588ca8). The engine fix is tracked in Theseus under item theseus-77-pin-fix-and-attest-gap-2807-20261112. After a Theseus release contains it, promote .github/theseus-lock.json to that release through the normal lock-update flow, then run an external review (codex, muse or agy) of the fixed trust check and the #2807 threads, and have a listed attester post the clean result on #2807 so the soundness digest closes it. Do not post an attestation while the race is present in the pinned version. An owner decision to accept the race explicitly is the owner's call only.",
+  "description": "Soundness-gap issue BenchBox-dev/benchbox#2807 (commit 9c005a17a, PR #2769) stays open on one live Medium finding: the retarget timing race in Theseus's pull_request_target state trust (joeharris76/theseus#77, still open at origin/main 9588ca8). The engine fix is tracked in Theseus under item theseus-77-pin-fix-and-attest-gap-2807-20261112. After a Theseus release contains it, promote .github/theseus-lock.json to that release through the normal lock-update flow, then run an external review (codex, muse or agy) of the fixed trust check and the #2807 threads, and have a listed attester post the clean result on #2807 so the soundness digest closes it. Do not post an attestation while the race is present in the pinned version. An owner decision to accept the race explicitly is the owner's call only.\nBlocked: waiting on a Theseus release containing Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 (joeharris76/theseus#77).",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/2807",
     "https://github.com/joeharris76/theseus/issues/77"
@@ -26,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "005db2d5e13b4a2087159ccd1a4eb0a8",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:15:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f97d386bb4be4e1d995af2968d566e86",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
