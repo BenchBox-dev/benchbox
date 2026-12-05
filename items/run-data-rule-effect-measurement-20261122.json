@@ -7,7 +7,7 @@
     "Verification rubric: every number is from a live read on the measurement day, with the command shown; no number is carried over from the 2026-11-22 baseline or from session memory.",
     "Guardrails: this item deletes nothing under benchmark_runs or /tmp; it never touches a directory with open files (`lsof +D`) or a run named in `make heavy-status`; result files and dated experiment directories are evidence and are out of scope; do not clear this item's hold early to get work."
   ],
-  "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.",
+  "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.\n\n2026-12-05: PRs #4475 (run and --last honour BENCHBOX_RESULTS_DIR) and #4693 (derived benchmarks share tpch_<sf>, matrix data removed on failure unless --keep-data, low-disk reports name local snapshots) merged. Count the derived-benchmark folders that #4693 made unused (tracked in orphan-derived-benchmark-datagen-copies-20261205) separately from new private copies. Root volume: 94 GiB free on 2026-12-05.",
   "description": "Problem: [RUN-DATA-001] in AGENTS.md is an instruction with no mechanical check. Before it existed, session transcripts set a per-run `BENCHBOX_OUTPUT_DIR` about as often as the shared one, and 127 of 154 run folders were less than two months old. Whether the instruction changes that is unknown.\n\nBaseline taken 2026-11-22 after cleanup: `~/Developer/benchmark_runs` 131 GiB; shared `datagen/` about 8 GiB; `datagen` folders outside the shared one: 12 real folders, 24.4 GiB, all in two runs started before the rule merged (`std-scales-20261122`, `gvg-sf1-20261122`), plus 7 dangling symlinks; 101 `datagen` folders under `/tmp` and the user temp directory.\n\nRelated dead code: `DirectoryManager.clean_old_files` in `benchbox/cli/config.py` (30-day age-based deletion over results, datagen and databases) has no caller.\n\nExpected outcome: a measured answer after two weeks of normal use, and a decision based on it: nothing more needed, or a sweep/guard. The hold date is the end of that window.",
   "links": [
     "AGENTS.md",
@@ -25,6 +25,14 @@
       "op": "create",
       "op_id": "3803fa491c4f43539daac4c3844069e8",
       "session_id": "326a88b3a63f4096aae1118667c53175"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:54:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e66c711a090d4c3b9cb8b6a9ac8265e9",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
 }
