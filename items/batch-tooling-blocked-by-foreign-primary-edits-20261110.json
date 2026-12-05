@@ -5,7 +5,7 @@
     "Whatever the choice, a batch is never blocked silently: the message names the paths and that they are not the batch's, and guidance says what to do.",
     "Tests cover own-member stray edits (still refused) versus foreign pre-existing edits."
   ],
-  "context": "Related done item batch-primary-clone-dirty-guard-20261104 introduced the refusal. Guardrail: do not weaken detection of the batch's own stray writes (see relative-path-primary-writes-recur-after-guard-20261110). Verification rubric: reproduce; fix; tests; comment-policy and ruff; PR merged with green CI.",
+  "context": "Related done item batch-primary-clone-dirty-guard-20261104 introduced the refusal. Guardrail: do not weaken detection of the batch's own stray writes (see relative-path-primary-writes-recur-after-guard-20261110). Verification rubric: reproduce; fix; tests; comment-policy and ruff; PR merged with green CI.\n\nRevalidated 2026-12-05 against origin/develop: scripts/batch_integration.py still refuses on any uncommitted primary-clone change in a member's scope (_refuse_primary_edits, line 258) and on any tracked primary-clone edit (_refuse_dirty_primary, line 285); the guard has not been narrowed to foreign edits. The guardrail stands: detection of the batch's own stray writes must not be weakened (relative-path-primary-writes-recur-after-guard-20261110). Not a Theseus concern.",
   "description": "batch-member-create, batch-member-check and batch-land refuse while the primary clone has uncommitted tracked changes in member scope. During this session other sessions' edits (.github/workflows/review-gate.yml and review-verdict.yml, scripts/batch_integration.py, benchbox/platforms/base/mysql_wire.py, psycopg2_mixin.py, pg_mooncake.py) blocked two unrelated batches for up to hours, and the leader could only wait. The guard protects the primary but turns any concurrent session's slip into a stall for everyone.",
   "links": [
     "scripts/batch_integration.py",
@@ -20,6 +20,14 @@
       "op": "create",
       "op_id": "d3ce8b106b484938a8d49d8aa6216a3e",
       "session_id": "039807d800674f11b2d8d71dccd4e6ed"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:53:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0548984880144a7995787628c87f8089",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
