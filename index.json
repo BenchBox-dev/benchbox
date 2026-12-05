@@ -49015,7 +49015,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Make pr-rerun re-run the oracle-gate job that failed waiting for a verdict"
     },
     "pr-rerun-reruns-stale-merge-ref-20261101": {
