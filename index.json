@@ -26625,6 +26625,13 @@
       "status": "open",
       "title": "Fix batch-advance develop-merge replaying the last record, and add a shared BenchBox cache-root helper"
     },
+    "batch-advance-withdraw-step-when-unarmed-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Make batch-advance print the auto-merge withdraw step only when the final PR is armed"
+    },
     "batch-arrow-dataframe-roundtrips-20261104": {
       "claim": null,
       "needs": [],
