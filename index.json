@@ -59702,7 +59702,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: close the residual P3 findings from the maintainer-requested fork review change"
     },
     "theseus-format-proposal-doc-status-note-20261113": {
