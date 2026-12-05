@@ -63094,6 +63094,13 @@
       "status": "open",
       "title": "Stop sending Trino 484 the removed optimizer_hash_generation_enabled session property"
     },
+    "trino-compose-hostname-mocker-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Set HOSTNAME for the local Trino stack so it starts under mocker"
+    },
     "trino-platform-adapter": {
       "claim": null,
       "needs": [],
