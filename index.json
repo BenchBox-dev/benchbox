@@ -59782,7 +59782,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus infra: report Tailscale's error message when creating an OAuth client fails"
     },
     "theseus-known-defect-base-reproduction-proof-20261109": {
