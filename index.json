@@ -62862,6 +62862,13 @@
       "status": "open",
       "title": "Trino/Presto bulk load falls back to slow VALUES for varbinary text; verify the new cast projection against TPC-DS and wide schemas"
     },
+    "trino-seed-cell-not-validated-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Trino seed cells finish NOT_VALIDATED and never stage into the corpus"
+    },
     "trino-seed-corpus-sponsor-4509-20261204": {
       "claim": null,
       "needs": [

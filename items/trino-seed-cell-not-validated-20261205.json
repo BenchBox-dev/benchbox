@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A seed-corpus run on develop stages ssb and tpch Trino SF 0.01 bundles (validation PASSED) with plans companions that pass validate_corpus.py and the anonymization checks.",
+    "The cause of NOT_VALIDATED is named (which row-count checks were UNVALIDATED or skipped without a documented reason) and fixed at its source, with a unit test.",
+    "Trino 484 no longer receives SET SESSION optimizer_hash_generation_enabled, or the failure is documented as harmless with a test."
+  ],
+  "description": "## Problem\nIn seed-corpus run 47506330628 (develop 2a7a8a86f3), the ssb/trino/sf0.01 cell passed data validation and ran all 13 SSB queries for 3 iterations, with row counts identical to DuckDB, yet finished with validation_status=not_validated. stage_seed_corpus_bundle.py skipped it (validation_not_clean), so no Trino bundle reached the corpus PR. benchbox/core/results/query_status.py:row_evidence_roll_up returns NOT_VALIDATED when row counts are UNVALIDATED or skipped without a documented reason, so the Trino path is probably not recording row-count evidence. The same run logged Trino 484 rejecting SET SESSION optimizer_hash_generation_enabled (INVALID_SESSION_PROPERTY).\n\n## Decision gates\n- If the cause is missing reference answers rather than missing evidence, decide with the owner whether NO_REFERENCE is acceptable for seed staging; do not relax the staging rule on your own.\n\n## Verification rubric\nPass: a seed-corpus dispatch on develop shows both Trino cells staged and the corpus PR containing their bundles and .plans.json companions; unit tests cover the evidence path. Fail: any change that marks unvalidated rows as passed, or relaxes stage_seed_corpus_bundle.py eligibility.\n\nGuardrails: linked worktree via make worktree-create and make agent-write-preflight; heavy work only through lock-taking targets or CI; no test skips or loosened assertions; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47506330628"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T10:00:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2a766bcba83835e329e7ac7d80291036",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}
