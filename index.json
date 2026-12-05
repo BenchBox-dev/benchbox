@@ -25331,7 +25331,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Clean up leftover local branches and the stale primary-clone develop"
+      "title": "Clean up the leftover BenchBox branch, the stale primary-clone develop and saved patches"
     },
     "agent-reach-evidence-gate-20261112": {
       "claim": null,

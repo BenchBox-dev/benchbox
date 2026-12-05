@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "Each listed branch is confirmed merged or abandoned, then deleted locally and remotely with approval.",
-    "The primary clone's develop equals origin/develop.",
-    "Saved patches are reviewed and removed or kept on purpose."
+    "Decision gate: the owner states whether chore/smoke-seeded-credential is merged-equivalent or abandoned before it is deleted.",
+    "Verify: after approval the branch is gone locally and on the remote.",
+    "Verify: the primary clone's develop equals origin/develop.",
+    "Negative check: the saved patches are reviewed for unlanded work before any is removed; one that carries unlanded work is kept or moved into a worktree.",
+    "Guardrail: no reset, force delete or prune without the owner's approval in the current task; the primary clone stays read-only for agents."
   ],
-  "context": "Housekeeping only.",
-  "description": "Local branches left after merged work: `chore/smoke-seeded-credential` in BenchBox and `fix/omp-candidate-and-bump-retry` and `fix/forced-fixed-blocking-verdict` in the Theseus clone; their remote branches may also remain. The primary BenchBox clone's `develop` was behind `origin/develop`. Stray edits in the primary clone have recurred and were saved as patches under ~/Developer/benchbox-main-clone-*.patch. Deleting branches or resetting the clone needs owner approval.",
+  "context": "Housekeeping only.\n\nTheseus-side branches split out 2026-12-05 to the Theseus tracker (same id, agent-leftover-branches-and-clone-drift-20261109).",
+  "description": "Housekeeping in the BenchBox clones. Local branch chore/smoke-seeded-credential (47234156cf) is not merged into origin/develop and has no pull request. The primary clone's develop (859c9fbd1f) is behind origin/develop (6f9ff6c as of 2026-12-05). Stray primary-clone edits recurred and were saved as ~/Developer/benchbox-main-clone-*.patch (at least ...20261031T124529Z.patch still exists). Deleting a branch or resetting the clone needs owner approval. The two leftover Theseus branches are tracked in the Theseus tracker under the same id.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:76bfe83b21f0c666e957f760",
@@ -14,6 +16,14 @@
       "op": "create",
       "op_id": "483b8665cdf64b4ebf6a4ee3f05548ae",
       "session_id": "02c14526fd7648f49c893339d8cfcf9e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:53:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f65995e243d436daf96cc26408b1388",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
