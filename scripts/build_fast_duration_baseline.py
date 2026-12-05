@@ -51,7 +51,7 @@ BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
 GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
-ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json"})
+ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json", "phases.jsonl"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -1118,6 +1118,97 @@ def dropped_collection_skip_ids(
     return sorted(unmeasured_collection_skip_ids(pr_tests, candidates, touched_paths))
 
 
+def read_phases(run_dir: Path) -> dict[str, Any] | None:
+    path = run_dir / "phases.jsonl"
+    if not path.is_file():
+        return None
+    fixtures: list[dict[str, Any]] = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise BaselineError(f"unreadable phases.jsonl: {exc}") from exc
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError as exc:
+            raise BaselineError(f"phases.jsonl line {number} is not JSON") from exc
+        if not isinstance(record, dict) or record.get("kind") != "fixture":
+            continue
+        seconds = record.get("seconds")
+        name, location, test = record.get("name"), record.get("location"), record.get("test")
+        valid = (
+            isinstance(name, str)
+            and isinstance(location, str)
+            and isinstance(test, str)
+            and isinstance(seconds, (int, float))
+            and not isinstance(seconds, bool)
+            and math.isfinite(seconds)
+            and seconds >= 0
+        )
+        if not valid:
+            raise BaselineError(f"phases.jsonl line {number} is not a valid fixture record")
+        fixtures.append({"name": name, "location": location, "test": test, "seconds": float(seconds)})
+    return {"fixtures": fixtures}
+
+
+def scale_phases(phases: dict[str, Any], factor: float) -> dict[str, Any]:
+    return {"fixtures": [{**item, "seconds": item["seconds"] * factor} for item in phases["fixtures"]]}
+
+
+def fixture_path(item: dict[str, Any]) -> str:
+    return str(item["location"]).rpartition(":")[0]
+
+
+def new_fixture_report(
+    phases: dict[str, Any] | None,
+    touched_paths: list[str] | None,
+    *,
+    block_seconds: float,
+    warn_seconds: float,
+) -> dict[str, object]:
+    new: dict[tuple[str, str], dict[str, Any]] = {}
+    by_test: dict[str, float] = {}
+    if phases is not None and touched_paths is not None:
+        touched = set(touched_paths)
+        for item in phases["fixtures"]:
+            path = fixture_path(item)
+            if path not in touched:
+                continue
+            entry = new.setdefault(
+                (path, item["name"]),
+                {"name": item["name"], "location": item["location"], "seconds": 0.0, "max_seconds": 0.0, "runs": 0},
+            )
+            entry["seconds"] += item["seconds"]
+            entry["max_seconds"] = max(entry["max_seconds"], item["seconds"])
+            entry["runs"] += 1
+            if item["test"]:
+                by_test[item["test"]] = by_test.get(item["test"], 0.0) + item["seconds"]
+    entries = sorted(new.values(), key=lambda entry: (-entry["max_seconds"], entry["location"], entry["name"]))
+    total = float(sum(entry["seconds"] for entry in entries))
+    blocking = [entry for entry in entries if entry["max_seconds"] > block_seconds]
+    warning = [entry for entry in entries if warn_seconds < entry["max_seconds"] <= block_seconds]
+    return {
+        "fixture_phases_available": phases is not None,
+        "fixture_identity_available": phases is not None and touched_paths is not None,
+        "new_fixture_count": len(entries),
+        "new_fixture_seconds": total,
+        "new_fixture_would_block_count": len(blocking),
+        "new_fixture_warn_count": len(warning),
+        "new_fixtures": entries[:VERIFY_SLOWEST_ADDED_LIMIT],
+        "new_fixture_seconds_by_test": by_test,
+        "new_fixture_would_block": bool(blocking),
+    }
+
+
+def attach_fixture_report(report: dict[str, object], fixture_report: dict[str, object]) -> None:
+    by_test = fixture_report.pop("new_fixture_seconds_by_test")
+    report.update(fixture_report)
+    for item in report["slowest_added"]:
+        item["new_fixture_seconds"] = by_test.get(item["id"], 0.0)
+
+
 def added_test_report(
     baseline_tests: dict[str, float],
     pr_tests: dict[str, float],
@@ -1522,6 +1613,11 @@ def verify_run(
         pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
+    phases_problem = None
+    try:
+        phases = read_phases(run_dir)
+    except BaselineError as exc:
+        phases, phases_problem = None, str(exc)
     ceiling_state = baseline.get("ceiling_state")
     tier_over = isinstance(ceiling_state, dict) and ceiling_state.get("over") is True
     report = verify_durations(
@@ -1534,6 +1630,14 @@ def verify_run(
         touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
         head_deselected=read_head_deselected_ids(head_ids_path),
     )
+    report["fixture_phases_problem"] = phases_problem
+    fixture_report = new_fixture_report(
+        None if phases is None else scale_phases(phases, factor),
+        None if path_decision_path is None else read_changed_paths(path_decision_path),
+        block_seconds=VERIFY_TEST_BLOCK_SECONDS,
+        warn_seconds=VERIFY_TEST_WARN_SECONDS,
+    )
+    attach_fixture_report(report, fixture_report)
     report["net_budget_tier_over"] = tier_over
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
@@ -1661,9 +1765,44 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
     if modules:
         lines += ["", "Largest shared-test growth by module:", ""]
         lines += [f"- `{item['module']}` {float(item['seconds']):+.2f} s" for item in modules]
+    lines += fixtures_markdown(report)
     if report["marker_credit_refused"]:
         lines += ["", "Removed tests refused credit (still collected under deselected markers):", ""]
         lines += [f"- `{nodeid}`" for nodeid in report["marker_credit_refused"]]
+    return lines
+
+
+def fixtures_markdown(report: dict[str, object]) -> list[str]:
+    def seconds(value: object) -> str:
+        return f"{float(value):.2f} s"
+
+    problem = report.get("fixture_phases_problem")
+    if problem:
+        return ["", f"Non-function fixture setup not computed: {problem}"]
+    if not report.get("fixture_phases_available"):
+        return ["", "Non-function fixture setup not computed: the run has no phases.jsonl"]
+    if not report["fixture_identity_available"]:
+        return ["", "Non-function fixture setup not computed: the changed-path decision was unavailable"]
+    lines = [
+        "",
+        "#### New non-function fixtures (report only)",
+        "",
+        "Fixtures defined in files this pull request changed are treated as new. Their setup is already inside the "
+        "net and the per-test bucket time of the test that triggered it; the figures here are informational.",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| New non-function fixtures | {report['new_fixture_count']} ({seconds(report['new_fixture_seconds'])} setup) |",
+        f"| Fixture setup bucket | {report['new_fixture_would_block_count']} over {seconds(report['bucket_block_seconds'])}"
+        f" (would block), {report['new_fixture_warn_count']} over {seconds(report['bucket_warn_seconds'])} (warn) |",
+    ]
+    if report["new_fixtures"]:
+        lines += ["", "Slowest new fixtures:", ""]
+        lines += [
+            f"- `{item['name']}` (`{item['location']}`) {seconds(item['max_seconds'])} longest, "
+            f"{seconds(item['seconds'])} over {item['runs']} run(s)"
+            for item in report["new_fixtures"]
+        ]
     return lines
 
 
@@ -1695,7 +1834,15 @@ def added_markdown(report: dict[str, object]) -> list[str]:
     slowest = report["slowest_added"]
     if slowest:
         lines += ["", "Slowest added tests:", ""]
-        lines += [f"- `{item['id']}` {seconds(item['seconds'])}" for item in slowest]
+        lines += [
+            f"- `{item['id']}` {seconds(item['seconds'])}"
+            + (
+                f" (of which new-fixture setup {seconds(item['new_fixture_seconds'])})"
+                if item.get("new_fixture_seconds")
+                else ""
+            )
+            for item in slowest
+        ]
     if report.get("uncollected_measured_count"):
         lines += [
             "",
@@ -1755,6 +1902,7 @@ def verify_command(args: argparse.Namespace) -> int:
             ("shared_growth_would_block", "shared-test growth"),
             ("tight_ratio_would_block", "the 1.10 ratio rule"),
             ("marker_escape_would_block", "the marker-escape rule"),
+            ("new_fixture_would_block", "the new-fixture setup bucket"),
         )
         if report.get(key)
     ]

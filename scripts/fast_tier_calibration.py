@@ -30,6 +30,7 @@ _parallel_barrier: Any = None
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--collection-timing", type=Path, default=None)
     parser.addoption("--head-ids", type=Path, default=None)
+    parser.addoption("--phases", type=Path, default=None)
 
 
 def _is_xdist_controller(config: pytest.Config) -> bool:
@@ -85,6 +86,122 @@ def pytest_testnodedown(node: object, error: object) -> None:
     collected = {nodeid for entry in _worker_payloads.values() for nodeid in entry["collected"]}
     deselected = {nodeid for entry in _worker_payloads.values() for nodeid in entry["deselected"]}
     write_head_ids(output, collected, deselected)
+
+
+PHASES_SCHEMA = 1
+_PHASE_INDEX = {"setup": 0, "call": 1, "teardown": 2}
+
+
+class PhaseRecorder:
+    def __init__(self, config: pytest.Config) -> None:
+        from benchbox.utils.clock import elapsed_seconds, mono_time
+
+        self._elapsed = elapsed_seconds
+        self._now = mono_time
+        self._config = config
+        self._worker = getattr(config, "workerinput", {}).get("workerid", "main")
+        self._tests: dict[str, list[float]] = {}
+        self._fixtures: list[list[object]] = []
+        self._nested: list[float] = []
+        self._payloads: list[dict[str, object]] = []
+
+    def _controller(self) -> bool:
+        return _is_xdist_controller(self._config)
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        if self._controller():
+            return
+        phase = _PHASE_INDEX.get(report.when)
+        if phase is None:
+            return
+        self._tests.setdefault(report.nodeid, [0.0, 0.0, 0.0])[phase] += report.duration
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_fixture_setup(self, fixturedef: object, request: object) -> Iterator[None]:
+        scope = fixturedef.scope
+        if scope == "function":
+            yield
+            return
+        start = self._now()
+        self._nested.append(0.0)
+        yield
+        inner = self._nested.pop()
+        total = self._elapsed(start)
+        seconds = max(0.0, total - inner)
+        if self._nested:
+            self._nested[-1] += total
+        item = getattr(request, "_pyfuncitem", None)
+        self._fixtures.append(
+            [
+                fixturedef.argname,
+                _fixture_location(fixturedef, self._config.rootpath),
+                scope,
+                seconds,
+                "" if item is None else item.nodeid,
+            ]
+        )
+
+    def _payload(self) -> dict[str, object]:
+        return {"worker": self._worker, "tests": self._tests, "fixtures": self._fixtures}
+
+    def pytest_sessionfinish(self, session: pytest.Session) -> None:
+        if self._controller():
+            return
+        if hasattr(self._config, "workerinput"):
+            self._config.workeroutput["phases"] = self._payload()
+        else:
+            write_phases(self._config.getoption("phases"), [self._payload()])
+
+    def pytest_testnodedown(self, node: object, error: object) -> None:
+        payload = getattr(node, "workeroutput", {}).get("phases")
+        if payload is not None:
+            self._payloads.append(payload)
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_unconfigure(self, config: pytest.Config) -> None:
+        if self._controller() and self._payloads:
+            write_phases(config.getoption("phases"), self._payloads)
+
+
+def _fixture_location(fixturedef: object, root: Path) -> str:
+    import inspect
+
+    func = inspect.unwrap(fixturedef.func)
+    try:
+        source = inspect.getsourcefile(func)
+        line = inspect.getsourcelines(func)[1]
+    except (OSError, TypeError):
+        source, line = None, 0
+    if source is None:
+        baseid = str(getattr(fixturedef, "baseid", "")).partition("::")[0]
+        return f"{baseid}:0" if baseid else ""
+    path = Path(source)
+    try:
+        path = path.relative_to(root)
+    except ValueError:
+        pass
+    return f"{path.as_posix()}:{line}"
+
+
+def write_phases(path: Path, payloads: list[dict[str, object]]) -> None:
+    lines = [json.dumps({"kind": "header", "schema": PHASES_SCHEMA}, separators=(",", ":"))]
+    for payload in payloads:
+        worker = payload["worker"]
+        for nodeid, (setup, call, teardown) in payload["tests"].items():
+            record = {"kind": "test", "nodeid": nodeid, "setup": setup, "call": call, "teardown": teardown}
+            lines.append(json.dumps({**record, "worker": worker}, separators=(",", ":")))
+        for name, location, scope, seconds, test in payload["fixtures"]:
+            record = {"kind": "fixture", "name": name, "location": location, "scope": scope, "seconds": seconds}
+            lines.append(json.dumps({**record, "worker": worker, "test": test}, separators=(",", ":")))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + f".{os.getpid()}.tmp")
+    partial.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    partial.replace(path)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if config.getoption("phases") is not None:
+        config.pluginmanager.register(PhaseRecorder(config), "fast-tier-phase-recorder")
 
 
 def run_workload(iterations: int) -> int:
