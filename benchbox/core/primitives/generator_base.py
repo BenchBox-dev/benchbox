@@ -104,10 +104,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def source_dir(self) -> PathLike:
         if is_cloud_path(self.output_dir):
             return self.output_dir
-        own_folder = f"{self._benchmark_name}_{format_scale_factor(self.scale_factor)}"
-        if self.output_dir.name.lower() != own_folder:
+        scale = format_scale_factor(self.scale_factor)
+        own_folder = f"{self._benchmark_name}_{scale}"
+        name = self.output_dir.name.lower()
+        suffix = name[len(own_folder) :]
+        if not name.startswith(own_folder) or (suffix and not suffix.startswith("__")):
             return self.output_dir
-        return self.output_dir.parent / f"{self.get_data_source_benchmark()}_{format_scale_factor(self.scale_factor)}"
+        return self.output_dir.parent / f"{self.get_data_source_benchmark()}_{scale}{suffix}"
 
     def generate(self) -> dict[str, Path]:
         with interprocess_lock(self._generation_lock_target()):

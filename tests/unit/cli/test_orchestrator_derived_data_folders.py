@@ -101,6 +101,14 @@ class TestAuxiliaryBearingBenchmarks:
         assert Path(str(generator.tpch_generator.output_dir)) == datagen / SOURCE_FOLDER
         assert Path(str(generator.files_dir)).parent == datagen / f"{name}_sf001"
 
+    def test_backend_folder_reads_source_from_the_matching_backend_folder(self, orchestrator, tmp_path, name):
+        generator = orchestrator._get_benchmark_instance(_config(name), None).data_generator
+        datagen = tmp_path / "runs" / "datagen"
+
+        generator.output_dir = datagen / f"{name}_sf001__backend_native"
+
+        assert Path(str(generator.source_dir)) == datagen / f"{SOURCE_FOLDER}__backend_native"
+
     def test_output_path_keeps_auxiliary_folder_beside_source(self, orchestrator, tmp_path, name):
         orchestrator.set_custom_output_dir(normalize_output_root(str(tmp_path / "out"), name, SCALE))
 

@@ -434,8 +434,9 @@ def run_matrix(spec: MatrixSpec, *, output_dir: Path, repo_root: Path, dry_run: 
         "records": records,
     }
     if not dry_run:
+        _write_json(output_dir / MANIFEST_NAME, manifest)
         manifest["pins"] = current_pins(repo_root, output_dir / "datagen", spec)
-        _write_json(output_dir / "matrix-manifest.json", manifest)
+        _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest
 
 
@@ -1046,7 +1047,7 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
         lambda: run_matrix(selected, output_dir=output_dir, repo_root=repo_root, dry_run=args.dry_run),
         output_dir,
         keep_data=args.keep_data,
-        errors=(OSError, RuntimeError, ValueError, json.JSONDecodeError),
+        errors=(OSError, RuntimeError, ValueError, json.JSONDecodeError, subprocess.CalledProcessError),
         settle=not args.dry_run,
     )
     if manifest is None:

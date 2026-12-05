@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -396,3 +397,19 @@ def test_failing_cell_command_through_the_runner_removes_data_and_keeps_the_log(
     assert not (output_dir / "datagen").exists() and not (output_dir / "databases").exists()
     assert (output_dir / "matrix.log").is_file() and (output_dir / "matrix-records.jsonl").is_file()
     assert "Generated data removed" in capsys.readouterr().err
+
+
+def test_a_finished_matrix_keeps_its_manifest_when_pins_cannot_be_collected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output_dir = tmp_path / "out"
+
+    def no_pins(*args: object) -> dict[str, object]:
+        raise subprocess.CalledProcessError(128, ["git", "rev-parse", "HEAD"])
+
+    monkeypatch.setattr(matrix, "current_pins", no_pins)
+    monkeypatch.setattr(matrix, "plan_steps", lambda spec: [])
+
+    assert matrix.main(["--engine", "duckdb", "--output-dir", str(output_dir)]) == 1
+
+    assert json.loads((output_dir / "matrix-manifest.json").read_text(encoding="utf-8"))["records"] == []
