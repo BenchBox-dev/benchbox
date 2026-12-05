@@ -47090,7 +47090,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "muse SHIP verdicts on file-list briefs are self-attested"
     },
     "oracle-signed-presubmission-verdict-20261025": {
