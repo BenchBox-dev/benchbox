@@ -74,7 +74,7 @@ staged resolutions). No text of the third was found, so what it said is not
 documented here. The new definition is below.
 
 Citations are fork PRs in `BenchBox-dev/benchbox-sqlglot` unless marked BenchBox.
-Each was read from GitHub on 2026-12-02 and checked again on 2026-12-05.
+The review and merge evidence below was checked against GitHub on 2026-12-05.
 
 ### Refresh only on upstream tags
 
@@ -152,10 +152,9 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
   App-posted verdict was on fork PR #200, since merged. The first scheduled runs
   on `main` passed on 2026-12-03: review-verdict run 47005440724 and review-gate
   run 47007890594.
-- Not yet observed: how GitHub treats a controller refresh PR merged through the
-  bypass. It is checked at the first real conflict-free refresh; v30.37.0
-  conflicted, so it is still open. Until then it is an open point on the
-  certification item.
+- The certification item still needs a conflict-free controller PR to confirm
+  how GitHub handles the bypass. The v30.37.0 refresh conflicted and did not
+  exercise it.
 - Attester actions are owner-only. Agents never post `Stand-in review: APPROVE`,
   `Review adjudication:` or `Review backoff reset:` comments and never run
   `local-review --adjudicate`.
