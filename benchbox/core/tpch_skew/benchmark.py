@@ -18,9 +18,12 @@ from benchbox.core.tpch_skew.skew_config import (
     get_preset_config,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 
 class TPCHSkewBenchmark(TPCHBenchmark):
+    DATAGEN_BENCHMARK_KEY = "tpch_skew"
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -139,6 +142,7 @@ class TPCHSkewBenchmark(TPCHBenchmark):
             verbose=self.verbose,
             parallel=getattr(self, "parallel", 1),
         )
+        bind_datagen_backend(uniform_benchmark, "legacy", None)
 
         results: dict[str, Any] = {
             "queries": queries,

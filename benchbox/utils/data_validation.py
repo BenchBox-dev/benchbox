@@ -120,7 +120,13 @@ class BenchmarkDataValidator:
             return max(1, int(sf1_rows * self.scale_factor))
         return 0
 
-    def validate_data_directory(self, data_dir: Union[str, Path]) -> DataValidationResult:
+    def validate_data_directory(
+        self,
+        data_dir: Union[str, Path],
+        *,
+        expected_backend: str | None = None,
+        expected_backend_version: str | None = None,
+    ) -> DataValidationResult:
         data_path = Path(data_dir)
 
         if not data_path.exists():
@@ -147,8 +153,12 @@ class BenchmarkDataValidator:
 
         manifest = self._read_manifest(data_path)
         if manifest and self._manifest_matches_config(manifest):
-            if not manifest_datagen_is_current(manifest):
-                reason = describe_datagen_staleness(manifest)
+            if not manifest_datagen_is_current(
+                manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
+            ):
+                reason = describe_datagen_staleness(
+                    manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
+                )
                 return DataValidationResult(
                     valid=False,
                     tables_validated={},
@@ -343,7 +353,12 @@ class BenchmarkDataValidator:
         return uniq
 
     def should_regenerate_data(
-        self, data_dir: Union[str, Path], force_regenerate: bool = False
+        self,
+        data_dir: Union[str, Path],
+        force_regenerate: bool = False,
+        *,
+        expected_backend: str | None = None,
+        expected_backend_version: str | None = None,
     ) -> tuple[bool, DataValidationResult]:
         if force_regenerate:
             return True, DataValidationResult(
@@ -356,7 +371,9 @@ class BenchmarkDataValidator:
                 issues=["Force regeneration requested"],
             )
 
-        validation_result = self.validate_data_directory(data_dir)
+        validation_result = self.validate_data_directory(
+            data_dir, expected_backend=expected_backend, expected_backend_version=expected_backend_version
+        )
         return not validation_result.valid, validation_result
 
     def print_validation_report(self, result: DataValidationResult, verbose: bool = True) -> None:

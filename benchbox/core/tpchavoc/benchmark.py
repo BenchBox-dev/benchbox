@@ -38,6 +38,7 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARRO
 
 class TPCHavocBenchmark(TPCHBenchmark):
     DATA_SOURCE_BENCHMARK = "tpch"
+    DATAGEN_BENCHMARK_KEY = "tpchavoc"
 
     def __init__(
         self,
@@ -58,10 +59,11 @@ class TPCHavocBenchmark(TPCHBenchmark):
 
         self._name = "TPC-Havoc Benchmark"
 
-        self.query_manager = TPCHavocQueryManager()
-
         self.validator = ResultValidator(tolerance=validation_tolerance)
         self.validation_report = ValidationReport()
+
+    def _new_query_manager(self) -> TPCHavocQueryManager:
+        return TPCHavocQueryManager()
 
     def get_platform_skip_queries(self, platform_name: str) -> list[str]:
         platform = re.sub(r"[^a-z0-9]+", "-", platform_name.lower()).strip("-")

@@ -244,6 +244,7 @@ def _read_keys(query_id: int, family: str, defaults: dict[int, dict[str, Any]]) 
 
     original_get_parameters = query_module.get_parameters
     original_to_datetime = pd.to_datetime
+    original_is_datetime = pd.api.types.is_datetime64_any_dtype
     original_rollup = query_module._sales_returns_rollup_pandas
     original_expand_rollup = rollup_helper.expand_rollup_pandas
     query_module.get_parameters = lambda qid: Recorder(query_id=qid, params=dict(defaults.get(qid, {})))
@@ -252,6 +253,9 @@ def _read_keys(query_id: int, family: str, defaults: dict[int, dict[str, Any]]) 
         rollup_helper.expand_rollup_pandas = lambda *args, **kwargs: _Stub()
     pd.to_datetime = lambda value, *args, **kwargs: (
         _Stub() if isinstance(value, _Stub) else original_to_datetime(value, *args, **kwargs)
+    )
+    pd.api.types.is_datetime64_any_dtype = lambda value: (
+        False if isinstance(value, _Stub) else original_is_datetime(value)
     )
     previous_handler = signal.signal(signal.SIGALRM, _raise_timeout)
     started = mono_time()
@@ -278,6 +282,7 @@ def _read_keys(query_id: int, family: str, defaults: dict[int, dict[str, Any]]) 
         query_module._sales_returns_rollup_pandas = original_rollup
         rollup_helper.expand_rollup_pandas = original_expand_rollup
         pd.to_datetime = original_to_datetime
+        pd.api.types.is_datetime64_any_dtype = original_is_datetime
     return read, complete
 
 

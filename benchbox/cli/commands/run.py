@@ -96,8 +96,9 @@ from benchbox.core.constants import (
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
+from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
-from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec, require_official_datagen_backend
+from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
@@ -924,6 +925,9 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
             s.compression_type = "none"
             s.compression_level = None
 
+    if s.compress_data and not s.compression_cli_set and s.resolved_datagen_backend.backend == "native":
+        s.compress_data = False
+
     if not s.compress_data:
         s.compression_type = "none"
         s.compression_level = None
@@ -938,14 +942,7 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         return
     plan: ResolvedRunPlan = s.resolved_run_plan
     benchmark = normalize_benchmark_name(plan.benchmark) if plan.benchmark else None
-    resolved_backend = getattr(s, "resolved_datagen_backend", None)
-    datagen_backend = resolved_backend.backend if resolved_backend is not None else getattr(s, "datagen_backend", None)
     if not {"warmup", "power", "standard", "throughput", "maintenance"} & set(plan.phases):
-        try:
-            require_official_datagen_backend(benchmark, datagen_backend)
-        except ValueError as exc:
-            fatal(f"❌ {exc}")
-            s.ctx.exit(1)
         return
     if not (plan.platform_key and plan.benchmark):
         return
@@ -958,7 +955,6 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
             streams=plan.concurrency,
             query_subset=plan.queries,
             refresh_functions=refresh_functions_enabled({"benchmark_options": s.parsed_benchmark_options or {}}),
-            datagen_backend=datagen_backend,
         )
     except ValueError as exc:
         fatal(f"❌ {exc}")
@@ -989,15 +985,23 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.scale,
+        data_organization=s.data_organization_payload is not None,
+        compression=bool(s.compression_cli_set and s.comp_config.enabled),
+    )
+    validate_seed_for_backend(
+        s.seed,
+        s.benchmark,
+        s.resolved_datagen_backend.backend,
+        streams=getattr(s, "concurrency", None),
+        scale_factor=s.scale,
+    )
     _resolve_compression_settings(s)
     _validate_output_dir(s)
     s.resolved_run_plan = _capture_resolved_run_plan(s)
-    s.resolved_datagen_backend = resolve_datagen_backend(
-        s.resolved_run_plan.benchmark,
-        requested=getattr(s, "datagen_backend", None),
-        scale_factor=s.resolved_run_plan.scale,
-        official=s.official,
-    )
     _enforce_full_spec(s)
 
 

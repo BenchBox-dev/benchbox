@@ -455,7 +455,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_(backend_plugin|parity_scales)\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
@@ -1776,11 +1776,12 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify native datagen parity against the bundled dbgen and dsdgen
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.05,0.1,0.25,0.5,1'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
 
       - name: Verify native SSB golden hashes, specification row counts and recorded query row counts
@@ -1793,11 +1794,11 @@ jobs:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
 
-      - name: Run the derived TPC consumer smoke suites on the native backend
+      - name: Run the derived TPC consumer smoke suites on the shipped default
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: >
-          uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          uv run --no-sync -- python -m pytest -n 0 -v
           -m "not stress and not live_integration and not resource_heavy"
           tests/integration/test_native_derived_consumers.py
           tests/integration/test_tpchavoc_duckdb.py
@@ -1837,7 +1838,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests
         env:

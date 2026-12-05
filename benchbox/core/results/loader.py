@@ -312,6 +312,8 @@ def reconstruct_benchmark_results(
         data_generation_version=_coerce_datagen_version(benchmark_section.get("data_generation_version")),
         data_generation_hash=_coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         data_generation_seed=_coerce_datagen_version(benchmark_section.get("data_generation_seed")),
+        data_generator_backend=_coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
+        data_generator_backend_version=_coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
         power_stream_policy=_coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
         query_revisions=normalize_query_revisions(
             benchmark_section.get("query_revisions"),

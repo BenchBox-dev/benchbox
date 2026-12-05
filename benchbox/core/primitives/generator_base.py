@@ -18,7 +18,12 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
+from benchbox.utils.datagen_manifest import (
+    DataGenerationManifest,
+    read_source_generator,
+    require_manifest_files,
+    resolve_compression_metadata,
+)
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -226,6 +231,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not table_paths:
             return
 
+        source_backend, source_backend_version = read_source_generator(self.output_dir)
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark=self._benchmark_name,
@@ -233,6 +239,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             compression=resolve_compression_metadata(self.tpch_generator),
             parallel=self.parallel,
             seed=getattr(self.tpch_generator, "seed", None),
+            generator_backend=source_backend,
+            generator_backend_version=source_backend_version,
         )
 
         file_count = 0

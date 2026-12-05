@@ -59,9 +59,9 @@ def _fake_library(
 
 def test_missing_library_raises_actionable_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
-    with pytest.raises(DatagenBackendError, match="native-datagen.*uv sync --extra native-datagen.*legacy"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen.*Reinstall benchbox.*legacy"):
         load_benchbox_datagen()
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         write_native_tables("tpch", 1.0, Path("unused"))
 
 
@@ -198,10 +198,10 @@ def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> 
 
 
 @pytest.mark.parametrize("benchmark_class", [TPCH, TPCDS])
-def test_binding_native_backend_rejects_official_tpc_benchmark(benchmark_class, tmp_path):
+def test_binding_either_backend_is_accepted_on_official_tpc_benchmark(benchmark_class, tmp_path):
     benchmark = benchmark_class(scale_factor=1.0, output_dir=tmp_path, official=True)
-    with pytest.raises(DatagenBackendError, match="not supported with --official"):
-        bind_datagen_backend(benchmark, "native", "0.1.0")
+    bind_datagen_backend(benchmark, "native", "0.1.0")
+    assert benchmark.datagen_binding == BoundDatagenBackend("native", "0.1.0")
 
     bind_datagen_backend(benchmark, "legacy", None)
     assert benchmark.datagen_binding == BoundDatagenBackend("legacy", None)
@@ -257,9 +257,9 @@ def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi(
 
     root = Path(__file__).resolve().parents[3]
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    requirement = project["project"]["optional-dependencies"]["native-datagen"]
-    assert len(requirement) == 1 and requirement[0].startswith("benchbox-datagen==")
-    version = requirement[0].removeprefix("benchbox-datagen==")
+    requirements = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
+    assert len(requirements) == 1 and requirements[0].startswith("benchbox-datagen==")
+    version = requirements[0].removeprefix("benchbox-datagen==").split(";")[0].strip()
     assert {benchmark for benchmark, pinned in VERIFIED_BYTE_IDENTICAL_BACKENDS if pinned == version} == {
         "tpch",
         "tpcds",
@@ -450,3 +450,60 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
 
     assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.1.0")]
     assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.1.0")]
+
+
+def test_ci_parity_jobs_cover_the_verified_scales() -> None:
+    import yaml
+
+    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+
+    def parity_scales(job: str, step_name: str) -> set[float]:
+        (step,) = [step for step in jobs[job]["steps"] if step.get("name") == step_name]
+        return {float(value) for value in step["env"]["BENCHBOX_NATIVE_PARITY_SCALES"].split(",")}
+
+    verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
+    per_pr = parity_scales("native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen")
+    assert per_pr == {scale for scale in verified if scale <= 1.0}
+    pin = parity_scales(
+        "native-datagen-pin-parity", "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests"
+    )
+    assert 10.0 in pin and pin <= verified
+    assert max(verified) in pin
+
+
+def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.utils.datagen_backend.native_wheel_available", lambda *args, **kwargs: True)
+    monkeypatch.setattr("benchbox.utils.datagen_backend._glibc_older_than_wheel_baseline", lambda: False)
+    monkeypatch.delenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", raising=False)
+
+
+def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
+    from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
+    from benchbox.core.datavault.benchmark import DataVaultBenchmark
+    from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+    from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+
+    return {
+        "read_primitives": ReadPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "read"),
+        "write_primitives": WritePrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "write"),
+        "transaction_primitives": TransactionPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "txn"),
+        "datavault": DataVaultBenchmark(scale_factor=1.0, output_dir=tmp_path / "vault"),
+        "tpcds_obt": TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "obt"),
+        "ai_primitives": AIPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "ai"),
+    }
+
+
+def test_derived_benchmarks_fall_back_to_legacy_when_data_organization_is_in_effect(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from benchbox.utils.datagen_backend import resolve_bound_backend
+
+    _default_native_environment(monkeypatch)
+    monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", json.dumps({"tables": {}, "global_settings": {}}))
+    for name, benchmark in _derived_benchmarks(tmp_path).items():
+        assert not resolve_bound_backend(benchmark).is_native, name

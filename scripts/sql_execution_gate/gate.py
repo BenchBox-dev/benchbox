@@ -164,6 +164,7 @@ def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dic
             {table.name: directory / f"{table.name}.tbl" for table in TABLES},
         )
     if {"tpcds", OBT_BENCHMARK} & set(benchmarks):
+        from benchbox.core.equivalence.builders.tpcds import required_tpcds_tables
         from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark
         from benchbox.core.tpcds.schema import TABLES, get_create_all_tables_sql
 
@@ -172,7 +173,10 @@ def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dic
         datasets["tpcds"] = Dataset(
             "tpcds",
             get_create_all_tables_sql(enable_primary_keys=False, enable_foreign_keys=False),
-            {table.name: directory / f"{table.name}.dat" for table in TABLES},
+            {
+                name: directory / f"{name}.dat"
+                for name in required_tpcds_tables(directory, [table.name for table in TABLES])
+            },
         )
     if OBT_BENCHMARK in benchmarks:
         datasets[OBT_BENCHMARK] = build_obt_dataset(OBT_BENCHMARK, datasets["tpcds"], scale, scratch)

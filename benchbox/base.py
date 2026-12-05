@@ -152,6 +152,12 @@ class BaseBenchmark(BenchmarkResultValidationMixin, VerbosityMixin, ABC):
             force_regenerate=force_regenerate,
             **kwargs,
         )
+        self._adopt_implementation_binding()
+
+    def _adopt_implementation_binding(self) -> None:
+        default_binding = self._impl.__dict__.get("datagen_binding")
+        if default_binding is not None:
+            self.datagen_binding = default_binding
 
     @property
     def tables(self) -> dict:

@@ -457,11 +457,41 @@ def statement_number(query: str) -> int:
     return int(re.sub(r"\D", "", query))
 
 
-def render_statements(values: dict[str, Any], dialect: str) -> dict[str, str]:
-    from benchbox.core.tpcds.c_tools import DSQGenBinary
+def generator_identity(backend: str, dsqgen: Any) -> dict[str, Any]:
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+
+    binaries = {"dsqgen": {"path": str(dsqgen.dsqgen_path), "sha256": sha256(dsqgen.dsqgen_path)}}
+    if backend == "native":
+        from benchbox.utils.native_datagen import load_benchbox_datagen
+
+        return {
+            "backend": NATIVE_BACKEND_NAME,
+            "version": str(load_benchbox_datagen().__version__),
+            "binaries": binaries,
+        }
     from benchbox.tpcds import TPCDS
 
-    dsqgen = DSQGenBinary()
+    dsdgen = TPCDS(scale_factor=1.0).generator.dsdgen_exe
+    if dsdgen is None:
+        raise ValueError("Missing dsdgen binary")
+    return {
+        "backend": "legacy",
+        "version": None,
+        "binaries": {**binaries, "dsdgen": {"path": str(dsdgen), "sha256": sha256(dsdgen)}},
+    }
+
+
+def receipt_generator(identity: dict[str, Any]) -> dict[str, Any]:
+    if identity["backend"] == "legacy":
+        return {"backend": "legacy", **{name: binary["sha256"] for name, binary in identity["binaries"].items()}}
+    return {"backend": identity["backend"], "version": identity["version"]}
+
+
+def render_statements(values: dict[str, Any], dialect: str, backend: str) -> dict[str, str]:
+    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
+    from benchbox.tpcds import TPCDS
+
+    dsqgen = dsqgen_for_backend(backend)
     implementation = TPCDS(scale_factor=1.0)._impl
     sqls: dict[str, str] = {}
     for query in STATEMENTS:
@@ -474,11 +504,10 @@ def render_statements(values: dict[str, Any], dialect: str) -> dict[str, str]:
     return sqls
 
 
-def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
-    from benchbox.core.tpcds.c_tools import DSQGenBinary
+def prepare_inputs(answers_dir: Path, dialect: str, backend: str | None = None) -> dict[str, Any]:
     from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
-    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS
-    from benchbox.tpcds import TPCDS
+    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, dsqgen_for_backend
+    from benchbox.utils.datagen_backend import resolve_effective_backend
 
     inputs = json.loads(_INPUTS.read_text(encoding="utf-8"))
     if set(inputs["templates"]) != {f"query{number}.tpl" for number in range(1, 100)}:
@@ -487,14 +516,9 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
     answers = official_inventory(answers_dir, inputs)
     if set(ADAPTERS) != set(range(1, 100)):
         raise ValueError("Qualification adapters must cover all 99 queries")
-    dsqgen = DSQGenBinary()
-    dsdgen = TPCDS(scale_factor=1.0).generator.dsdgen_exe
-    if dsdgen is None:
-        raise ValueError("Missing dsdgen binary")
-    binaries = {
-        "dsqgen": {"path": str(dsqgen.dsqgen_path), "sha256": sha256(dsqgen.dsqgen_path)},
-        "dsdgen": {"path": str(dsdgen), "sha256": sha256(dsdgen)},
-    }
+    backend = resolve_effective_backend(backend, "tpcds")
+    dsqgen = dsqgen_for_backend(backend)
+    generator = generator_identity(backend, dsqgen)
     for name, digest in inputs["templates"].items():
         if sha256(dsqgen.templates_dir / name) != digest:
             raise ValueError(f"Qualification template hash differs: {name}")
@@ -505,7 +529,7 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
         if definition.expression_impl is None or definition.pandas_impl is None:
             raise ValueError(f"Missing qualification implementation: {registry_id}")
         ADAPTERS[number](document["values"][str(number)])
-    sqls = render_statements(document["values"], dialect)
+    sqls = render_statements(document["values"], dialect, backend)
     if len(sqls) != 103:
         raise ValueError("Qualification SQL inventory must contain all 103 statements")
     return {
@@ -517,7 +541,7 @@ def prepare_inputs(answers_dir: Path, dialect: str) -> dict[str, Any]:
         "parameter_values_hash": parameter_hash(document["values"]),
         "sql": sqls,
         "answers": answers,
-        "binaries": binaries,
+        "generator": generator,
         "templates": inputs["templates"],
         "answer_manifest_sha256": sha256(_INPUTS),
     }
@@ -611,9 +635,10 @@ def qualify_tpcds(
     dialect: str,
     database: dict[str, Any],
     identity: dict[str, Any],
+    backend: str | None = None,
 ) -> QualificationReceipt:
     started_at = utc_now()
-    inputs = prepare_inputs(answers_dir, dialect)
+    inputs = prepare_inputs(answers_dir, dialect, backend)
     results = []
     for query in STATEMENTS:
         sql = inputs["sql"][query]
@@ -657,7 +682,7 @@ def qualify_tpcds(
             "files": {answer["file"]: answer["sha256"] for files in inputs["answers"].values() for answer in files},
         },
         templates=inputs["templates"],
-        generator={name: binary["sha256"] for name, binary in inputs["binaries"].items()},
+        generator=receipt_generator(inputs["generator"]),
         database=database,
         identity={"dialect": dialect, **identity},
         expected_statements=STATEMENTS,

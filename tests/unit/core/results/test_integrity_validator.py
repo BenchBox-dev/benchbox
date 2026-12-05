@@ -579,3 +579,47 @@ class TestVectorSearchExportIntegrity:
         check = next(c for c in report.checks if c.name == "success_rate")
         assert check.status == CheckStatus.FAIL
         assert report.overall_status == CheckStatus.FAIL
+
+
+def _tpcds_sf1_tables(*, with_dbgen_version: bool) -> list[dict[str, Any]]:
+    spec = get_spec("tpcds")
+    return [
+        {"name": name, "rows": rows}
+        for name, rows in spec.sf1_row_counts.items()
+        if with_dbgen_version or name != "dbgen_version"
+    ]
+
+
+def _sf1_row_check(backend: str | None, *, with_dbgen_version: bool) -> Any:
+    raw: dict[str, Any] = {
+        "benchmark": {"id": "tpcds", "scale_factor": 1.0},
+        "tables": _tpcds_sf1_tables(with_dbgen_version=with_dbgen_version),
+    }
+    if backend is not None:
+        raw["benchmark"]["data_generator_backend"] = backend
+    checks: list[Any] = []
+    ResultIntegrityValidator()._check_sf1_row_counts(raw, get_spec("tpcds"), 1.0, checks)
+    return next(check for check in checks if check.name == "sf1_row_counts")
+
+
+def test_native_tpcds_sf1_run_without_dbgen_version_passes_row_counts() -> None:
+    assert _sf1_row_check("benchbox-datagen", with_dbgen_version=False).status == CheckStatus.PASS
+
+
+def test_legacy_tpcds_sf1_run_still_requires_dbgen_version() -> None:
+    check = _sf1_row_check("legacy", with_dbgen_version=False)
+    assert check.status == CheckStatus.FAIL
+    assert "dbgen_version" in str(check.details)
+    assert _sf1_row_check(None, with_dbgen_version=False).status == CheckStatus.FAIL
+    assert _sf1_row_check("legacy", with_dbgen_version=True).status == CheckStatus.PASS
+
+
+def test_native_tpcds_sf1_run_still_fails_when_another_table_is_missing() -> None:
+    raw = {
+        "benchmark": {"id": "tpcds", "scale_factor": 1.0, "data_generator_backend": "benchbox-datagen"},
+        "tables": [t for t in _tpcds_sf1_tables(with_dbgen_version=False) if t["name"] != "item"],
+    }
+    checks: list[Any] = []
+    ResultIntegrityValidator()._check_sf1_row_counts(raw, get_spec("tpcds"), 1.0, checks)
+    assert checks[0].status == CheckStatus.FAIL
+    assert "item" in str(checks[0].details)

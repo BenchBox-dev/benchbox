@@ -24,7 +24,9 @@ from benchbox.core.datavault.schema import (
     get_table_loading_order,
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 
@@ -45,6 +47,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         force_regenerate: bool = False,
         hash_algorithm: str = "md5",
         record_source: str = "TPCH",
+        seed: Optional[int] = None,
         compress_data: bool = False,
         compression_type: str = "none",
         compression_level: Optional[int] = None,
@@ -67,6 +70,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self.parallel = parallel
         self.force_regenerate = force_regenerate
+        self.seed = seed
         self.hash_algorithm = hash_algorithm
         self.record_source = record_source
 
@@ -85,6 +89,8 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self._tpch_source_dir: Optional[PathLike] = None
 
+        bind_default_datagen_backend(self, "datavault", compression=bool(compress_data))
+
     @property
     def tpch_source_dir(self) -> PathLike:
         if self._tpch_source_dir is None:
@@ -93,7 +99,14 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 parent = self.output_dir.parent
             else:
                 parent = Path.cwd() / "benchmark_runs" / "datagen"
-            self._tpch_source_dir = parent / f"tpch_{sf_str}"
+            bound_backend = resolve_bound_backend(self)
+            self._tpch_source_dir = resolve_backend_output_dir(
+                parent / f"tpch_{sf_str}",
+                "tpch",
+                backend=bound_backend.name,
+                scale_factor=self.scale_factor,
+                backend_version=bound_backend.version,
+            )
         result = self._tpch_source_dir
         assert result is not None
         return result
@@ -112,6 +125,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
             )
+            inherit_datagen_binding(self._tpch_generator, self)
         return self._tpch_generator
 
     @property
@@ -134,7 +148,9 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         if self._query_manager is None:
             from benchbox.core.datavault.queries import DataVaultQueryManager
 
-            self._query_manager = DataVaultQueryManager()
+            self._query_manager = inherit_datagen_binding(
+                DataVaultQueryManager(seed=self.seed, scale_factor=self.scale_factor), self
+            )
         return self._query_manager
 
     def _check_existing_manifest(self) -> Optional[dict[str, Path]]:
@@ -159,7 +175,13 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
             from benchbox.utils.datagen_version import manifest_datagen_is_current
 
-            if not manifest_datagen_is_current(manifest, benchmark="datavault"):
+            bound_backend = resolve_bound_backend(self)
+            if not manifest_datagen_is_current(
+                manifest,
+                benchmark="datavault",
+                expected_backend=bound_backend.name,
+                expected_backend_version=bound_backend.version,
+            ):
                 logger.debug("Manifest datagen provenance is missing or stale, regenerating")
                 return None
 
@@ -325,6 +347,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 from benchbox.core.hooks.benchmark_hooks import (
     BenchmarkHookRegistry,
     BenchmarkOptionSpec,
+    parse_int,
 )
 
 BenchmarkHookRegistry.register_option_specs(
@@ -341,6 +364,11 @@ BenchmarkHookRegistry.register_option_specs(
         default="TPCH",
         help="Record source identifier for audit columns",
         aliases=("record-source",),
+    ),
+    BenchmarkOptionSpec(
+        name="seed",
+        parser=parse_int,
+        help="Random seed for query parameter generation",
     ),
     BenchmarkOptionSpec(
         name="force_regenerate",

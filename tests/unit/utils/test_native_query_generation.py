@@ -123,9 +123,9 @@ def test_native_selection_without_the_library_fails_instead_of_falling_back(
     bound(tpch, "native")
     bound(tpcds, "native")
 
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         tpch.get_query(1, seed=1)
-    with pytest.raises(DatagenBackendError, match="native-datagen"):
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
         tpcds.get_query(1, seed=1)
     assert constructed == []
 
@@ -197,7 +197,7 @@ def test_legacy_runs_record_no_query_generator(library: FakeLibrary) -> None:
 
 
 def test_result_builder_reports_the_query_generator_in_the_run_config() -> None:
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_wrapped("46", 1.0, 42, None)
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -213,7 +213,7 @@ def test_result_builder_reports_the_query_generator_in_the_run_config() -> None:
     run_config = builder._build_execution_metadata()["run_config"]
 
     assert run_config["query_generator"]["name"] == "benchbox-datagen"
-    assert run_config["query_generator"]["version"] == "1.2.3"
+    assert run_config["query_generator"]["version"] == "0.1.0"
     assert run_config["query_generator"]["wrapped_queries"][0]["query"] == "46"
 
 
@@ -273,31 +273,25 @@ def test_tpch_native_dataframe_parameters_come_from_the_library(monkeypatch: pyt
         parameter_extractor.clear_cache()
 
 
-def test_bind_datagen_backend_refuses_native_on_official_tpc_benchmarks() -> None:
+def test_bind_datagen_backend_accepts_native_on_official_tpc_benchmarks() -> None:
     from benchbox.core.tpcds.compliance import TpcdsComplianceClass
     from benchbox.core.tpch.compliance import TpchComplianceClass
 
     official_tpch = SimpleNamespace(compliance_class=TpchComplianceClass.OFFICIAL, query_manager=TPCHQueries())
-    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
-        bind_datagen_backend(official_tpch, "native", "1.0.0")
+    bind_datagen_backend(official_tpch, "native", "1.0.0")
+    assert official_tpch.query_manager.uses_native_datagen is True
 
     official_tpcds = SimpleNamespace(
         _impl=SimpleNamespace(compliance_class=TpcdsComplianceClass.OFFICIAL, query_manager=TPCDSQueryManager())
     )
-    with pytest.raises(DatagenBackendError, match="--datagen-backend legacy"):
-        bind_datagen_backend(official_tpcds, "native", "1.0.0")
+    bind_datagen_backend(official_tpcds, "native", "1.0.0")
+    assert official_tpcds._impl.query_manager.uses_native_datagen is True
 
     bind_datagen_backend(official_tpch, "legacy", None)
     assert official_tpch.datagen_binding == BoundDatagenBackend("legacy", None)
 
-    unofficial_tpch = SimpleNamespace(
-        compliance_class=TpchComplianceClass.UNOFFICIAL_NONSTANDARD, query_manager=TPCHQueries()
-    )
-    bind_datagen_backend(unofficial_tpch, "native", "1.0.0")
-    assert unofficial_tpch.query_manager.uses_native_datagen is True
 
-
-def test_native_query_provenance_downgrades_result_compliance_and_refuses_submission() -> None:
+def test_native_query_provenance_is_recorded_and_the_official_result_stays_official() -> None:
     from benchbox.core.publishing.admission import publish_admission
     from benchbox.core.results.models import (
         ExecutionPhases,
@@ -306,13 +300,10 @@ def test_native_query_provenance_downgrades_result_compliance_and_refuses_submis
         ThroughputTestPhase,
     )
     from benchbox.core.results.submit_classification import SubmitTerminalState, classify_loaded_result
-    from benchbox.core.results.subscale_policy import (
-        NONSTANDARD_COMPLIANCE_CLASS,
-        result_compliance_class,
-    )
+    from benchbox.core.results.subscale_policy import result_compliance_class
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -355,40 +346,27 @@ def test_native_query_provenance_downgrades_result_compliance_and_refuses_submis
     )
     result = builder.build()
 
-    assert result.compliance_class == NONSTANDARD_COMPLIANCE_CLASS
-    assert result_compliance_class(result) == NONSTANDARD_COMPLIANCE_CLASS
-    assert result.qph_at_size is None
-    assert result.qphds_unavailable is not None
-    assert classify_loaded_result(result) is SubmitTerminalState.unofficial
-    assert publish_admission(result, "maintainer-run").allowed is False
-    assert publish_admission(result, "unofficial-research").allowed is True
+    recorded = result.execution_metadata["run_config"]["query_generator"]
+    assert (recorded["backend"], recorded["name"], recorded["version"]) == ("native", "benchbox-datagen", "0.1.0")
+    assert result.compliance_class == "official"
+    assert result_compliance_class(result) == "official"
+    assert classify_loaded_result(result) is not SubmitTerminalState.unofficial
+    assert publish_admission(result, "maintainer-run").code != "unofficial_compliance"
 
     native_cfg = {"query_generator": provenance.as_dict()}
-    vr_official = ValidationResult(Path("bundle.json"))
-    _validate_compliance_section(
-        {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": "official"}, "config": native_cfg},
-        vr_official,
-        allow_partial_validation=True,
-    )
-    assert any("benchbox-datagen" in err for err in vr_official.errors)
-
     vr_public = ValidationResult(Path("bundle.json"))
     _validate_compliance_section(
-        {
-            "benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": "unofficial_nonstandard"},
-            "config": native_cfg,
-        },
+        {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": "official"}, "config": native_cfg},
         vr_public,
     )
-    assert any("public submissions" in err for err in vr_public.errors)
+    assert not any("benchbox-datagen" in err or "public submissions" in err for err in vr_public.errors)
 
 
-def test_dataframe_compliance_class_is_nonstandard_for_native_backend() -> None:
-    from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
+def test_dataframe_compliance_class_is_official_for_native_backend() -> None:
     from benchbox.platforms.dataframe.benchmark_mixin import dataframe_compliance_class
 
     config = SimpleNamespace(name="tpch", scale_factor=1.0, official=True, options={"datagen_backend": "native"})
-    assert dataframe_compliance_class(None, config) == NONSTANDARD_COMPLIANCE_CLASS
+    assert dataframe_compliance_class(None, config) == "official"
 
 
 def test_provenance_read_is_non_initializing_when_no_query_was_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -593,10 +571,43 @@ def test_tpch_bound_native_qgen_is_used_without_duplicated_backend_option_and_wh
         parameter_extractor.clear_cache()
 
 
+def test_data_only_consumers_never_construct_a_query_generator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from benchbox import TPCDS, TPCH
+    from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
+
+    constructed: list[str] = []
+
+    def refuse(name: str) -> Any:
+        def build(*args: Any, **kwargs: Any) -> None:
+            constructed.append(name)
+            raise AssertionError(f"{name} is absent in a data-only run")
+
+        return build
+
+    monkeypatch.setattr("benchbox.core.tpch.queries.QGenBinary", refuse("qgen"))
+    monkeypatch.setattr("benchbox.core.tpcds.queries.DSQGenBinary", refuse("dsqgen"))
+
+    tpch = TPCH(scale_factor=1.0, output_dir=tmp_path / "tpch")
+    tpcds = TPCDS(scale_factor=1.0, output_dir=tmp_path / "tpcds")
+    ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path / "ai")
+    for benchmark in (tpch, tpcds):
+        assert benchmark.get_schema()
+        assert (
+            benchmark.query_generator_provenance() is None if hasattr(benchmark, "query_generator_provenance") else True
+        )
+    assert ai.generate_data()
+    assert constructed == []
+
+    bind_datagen_backend(tpch, "legacy", None)
+    with pytest.raises(AssertionError, match="absent in a data-only run"):
+        tpch._impl.query_manager.get_query(1, seed=1)
+    assert constructed == ["qgen"]
+
+
 def _native_tpcds_result(validation_status: str) -> Any:
     from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ThroughputTestPhase
 
-    provenance = NativeQueryProvenance("1.2.3")
+    provenance = NativeQueryProvenance("0.1.0")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -640,7 +651,7 @@ def _native_tpcds_result(validation_status: str) -> Any:
     return builder.build()
 
 
-def test_failed_validation_outranks_the_native_refusal() -> None:
+def test_native_and_legacy_results_get_the_same_refusals() -> None:
     from benchbox.core.publishing.admission import publish_admission
     from benchbox.core.results.submit_classification import (
         SubmitTerminalState,
@@ -654,15 +665,15 @@ def test_failed_validation_outranks_the_native_refusal() -> None:
     assert classify_loaded_result(result) is not SubmitTerminalState.unofficial
 
     clean = _native_tpcds_result("passed")
-    assert result_public_refusal_reason(clean) == "unofficial_nonstandard"
-    assert classify_loaded_result(clean) is SubmitTerminalState.unofficial
+    assert result_public_refusal_reason(clean) is None
+    assert classify_loaded_result(clean) is not SubmitTerminalState.unofficial
 
 
 @pytest.mark.parametrize("compliance", ["official", "unofficial_nonstandard"])
 def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> None:
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    native_cfg = {"query_generator": NativeQueryProvenance("1.2.3").as_dict()}
+    native_cfg = {"query_generator": NativeQueryProvenance("0.1.0").as_dict()}
     vr = ValidationResult(Path("bundle.json"))
     _validate_compliance_section(
         {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": compliance}, "config": native_cfg},
@@ -732,7 +743,7 @@ def test_legacy_runs_are_checked_as_before() -> None:
     assert result.expected_row_count == expected
 
 
-def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -> None:
+def test_native_result_stays_ranked_and_publishable_after_save_and_reload(tmp_path: Path) -> None:
     from benchbox.core.publishing.admission import publish_admission
     from benchbox.core.results.exporter import ResultExporter
     from benchbox.core.results.loader import load_result_file
@@ -743,10 +754,10 @@ def test_native_result_keeps_its_refusal_after_save_and_reload(tmp_path: Path) -
     exported = ResultExporter(output_dir=tmp_path).export_result(result, formats=["json"])
     reloaded, _raw = load_result_file(exported["json"])
 
-    assert result_public_refusal_reason(reloaded) == "unofficial_nonstandard"
-    assert publish_admission(reloaded, "maintainer-run").allowed is False
-    assert outcome_for_result(reloaded).held_reason == "native_query_generator"
-    assert outcome_for_result(reloaded).ranked is False
+    assert result_public_refusal_reason(reloaded) is None
+    assert publish_admission(reloaded, "maintainer-run").code != "unofficial_compliance"
+    assert outcome_for_result(reloaded).held_reason is None
+    assert outcome_for_result(reloaded).ranked is True
 
 
 def test_wrapped_stream_templates_record_the_parts_that_ran(

@@ -68,8 +68,14 @@ def test_ssb_native_backend_is_selectable_and_default_stays_legacy() -> None:
     assert selection.backend == "native"
     assert selection.backend_version == "0.1.0"
     assert resolve_datagen_backend("ssb", requested=None, scale_factor=1.0).backend == "legacy"
-    with pytest.raises(DatagenBackendError, match="not supported with --official"):
-        resolve_datagen_backend("ssb", requested="native", scale_factor=1.0, official=True)
+    explicit = resolve_datagen_backend(
+        "ssb",
+        requested="native",
+        scale_factor=1.0,
+        extra_checker=lambda module: True,
+        version_resolver=lambda p: "0.1.0",
+    )
+    assert (explicit.backend, explicit.backend_version) == ("native", "0.1.0")
 
 
 @pytest.mark.parametrize(
