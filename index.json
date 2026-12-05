@@ -56916,7 +56916,7 @@
         "land-fork-pr-4518-as-contributor-pr-20261204"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
     },
     "sql-compat-governance-ddl-hardening": {
