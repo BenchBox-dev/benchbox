@@ -3,6 +3,7 @@
     "The release test matrix runs the SF3 DuckDB audit check on native data with no Java, none of its cases skipped or deselected.",
     "A deliberately broken staging copy fails the job; merged PR."
   ],
+  "context": "2026-12-05: kept under R4 'dedicated-until-automatic'; sequence step (5).",
   "description": "## Problem\nThe full SF3/SF5 DuckDB audit check (tests/integration/core/test_tpcdi_phases_digen_output.py) runs only when someone sets BENCHBOX_TPCDI_DIGEN_OUTPUTS and selects `-m tpcdi`; otherwise it skips or is deselected, and no one owns running it. Owner decision R4 (\"dedicated-until-automatic\") adds TPC-DI to the standard release test matrix once BenchBox can provision prerequisites automatically, which the native switch provides.\n\n## Change\nAfter the native switch, generate SF3 natively inside the check (or a cached native SF3), and add it to the release test matrix per R4. Rename the input variable away from DIGen. No new Java dependency.\n\n## Decision gates\nThe required-check setting is owner-only; the PR proposes it and says so.\n\n## Verification rubric\nPass: the matrix job runs the check end to end on a clean runner with no Java and no TPC download, 0 skipped/deselected for the TPC-DI cases; failure of an audit row fails the job (demonstrated once on a branch with a deliberately broken staging copy, then removed); merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "158c7c1d506d4e4bbc0f734b2c3350f7",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:36:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4babd7eb77a6404e90527115703847f3",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
