@@ -59944,7 +59944,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: close the fail-open gaps in the read/write classifiers used for transient retries"
     },
     "theseus-release-bootstrap-evidence-20261102": {
