@@ -53953,7 +53953,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Verify and complete the review and gate reliability TODO group"
+      "title": "Close out the review and gate reliability group: every member done, moved to Theseus, or dropped with a recorded reason"
     },
     "review-gateway-disable-antigravity-20261205": {
       "claim": null,
