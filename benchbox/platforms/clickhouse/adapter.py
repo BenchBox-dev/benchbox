@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from benchbox.core.deployment import deployment_class
 from benchbox.core.removed_options import reject_removed_keywords
@@ -17,6 +18,17 @@ from .tuning import ClickHouseTuningMixin
 from .workload import ClickHouseWorkloadMixin
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_EXPLAIN_PLAN = "EXPLAIN PLAN"
+_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 0, pretty = 0, compact = 0"
+_UNSUPPORTED_CLASSIC_EXPLAIN_OPTION_RE = re.compile(
+    r'Unknown setting ["\']?(?:actions|pretty|compact)["\']? for EXPLAIN PLAN query',
+    re.IGNORECASE,
+)
+
+
+def _is_unsupported_classic_explain_option_error(error: Exception) -> bool:
+    return bool(_UNSUPPORTED_CLASSIC_EXPLAIN_OPTION_RE.search(str(error)))
 
 
 class ClickHouseAdapter(
@@ -101,12 +113,28 @@ class ClickHouseAdapter(
         from benchbox.platforms.base.sql_execution import join_explain_rows
 
         try:
-            result = connection.execute(f"EXPLAIN PLAN {query}")
-            if not result:
+            result = connection.execute(f"{_CLASSIC_EXPLAIN_PLAN} {query}")
+        except Exception as exc:
+            if not _is_unsupported_classic_explain_option_error(exc):
+                self.logger.debug("Could not get ClickHouse query plan with %s: %s", _CLASSIC_EXPLAIN_PLAN, exc)
                 return None
-            return join_explain_rows(list(result))
-        except Exception as e:
-            self.logger.debug(f"Could not get ClickHouse query plan: {e}")
+            self.logger.debug(
+                "ClickHouse rejected classic EXPLAIN PLAN options (%s); falling back to %s",
+                exc,
+                _DEFAULT_EXPLAIN_PLAN,
+            )
+            try:
+                result = connection.execute(f"{_DEFAULT_EXPLAIN_PLAN} {query}")
+            except Exception as fallback_exc:
+                self.logger.debug(
+                    "Could not get ClickHouse query plan with %s: %s", _DEFAULT_EXPLAIN_PLAN, fallback_exc
+                )
+                return None
+
+        try:
+            return join_explain_rows(list(result)) if result else None
+        except Exception as exc:
+            self.logger.debug("Could not format ClickHouse query plan rows: %s", exc)
             return None
 
     def get_query_plan_parser(self):
