@@ -355,6 +355,10 @@ def timing_stats(records: list[dict[str, Any]], excluded: set[str]) -> dict[str,
     return {"full_ms": _stats([full for full, _ in totals]), "common_ms": _stats([common for _, common in totals])}
 
 
+def _largest(records: list[dict[str, Any]], field: str) -> float | None:
+    return max((record[field] for record in records if record.get(field) is not None), default=None)
+
+
 def assess_cells(
     spec: MatrixSpec, qualification: dict[str, Any], grouped: dict[CellKey, dict[int, dict[str, Any]]]
 ) -> list[dict[str, Any]]:
@@ -385,8 +389,8 @@ def assess_cells(
                 "qualified": qualified,
                 "reasons": reasons,
                 "common_query_exclusions": sorted(excluded),
-                "peak_rss_gib": max(record["peak_rss_gib"] for record in records),
-                "swap_out_growth_gib": max(record["swap_out_growth_gib"] for record in records),
+                "peak_rss_gib": _largest(records, "peak_rss_gib"),
+                "swap_out_growth_gib": _largest(records, "swap_out_growth_gib"),
                 "headline": stats if qualified else None,
                 "reported_separately": stats if completed and not qualified else None,
             }
