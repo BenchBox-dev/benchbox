@@ -168,7 +168,7 @@ with maintainer and release-manager escalation as described in
 | `verify-seed-intake.yml` | product-safety | Verify scheduled seed additions against producer artifacts and regenerate corpus metadata |
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |
-| `sqlglot-delivery.yml` | product-safety | Daily SQLGlot delivery consumer: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion; gated by the kill switch and dry-run default |
+| `sqlglot-delivery.yml` | product-safety | SQLGlot delivery consumer, run after each `Trunk` push run on `develop`, on its 6-hour schedule and on dispatch: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion on adoption branches; gated by the kill switch and dry-run default |
 | `submission-validator-drift-check.yml` | product-safety | Submission validator sync |
 | `sync-results-data-to-published.yml` | product-safety | Corpus trust boundary sync |
 | `todo-state-validate.yml` | tooling | Tracker state validation |
