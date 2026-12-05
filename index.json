@@ -48825,7 +48825,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Flag or refuse at pr-arm a pull request opened without make pr-open's local review"
     },
     "pr-open-conflict-warning-untouched-files-20261112": {
