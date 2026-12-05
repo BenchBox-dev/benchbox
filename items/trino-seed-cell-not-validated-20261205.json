@@ -1,10 +1,9 @@
 {
   "acceptance": [
     "After ssb-results-not-validated-seed-skip-20261127 lands, a seed-corpus run on develop stages both the ssb and tpch Trino SF 0.01 bundles with validation passed, and their .plans.json companions pass validate_corpus.py and the anonymization checks (run id recorded).",
-    "If the Trino cells still finish NOT_VALIDATED after the SSB fix, the Trino-specific cause is named (which row-count checks were UNVALIDATED or skipped without a documented reason) and fixed at its source with a unit test.",
-    "Trino 484 no longer receives SET SESSION optimizer_hash_generation_enabled, with a test, or the item records why the error is harmless."
+    "If the Trino cells still finish NOT_VALIDATED after the SSB fix, the Trino-specific cause is named and fixed at its source with a unit test."
   ],
-  "context": "2026-12-05 re-scope: the same run shows SSB DuckDB and DataFusion cells also NOT_VALIDATED, so the SSB part is the general defect in ssb-results-not-validated-seed-skip-20261127 (now a need). The tpch/trino/sf0.01 cell did not run because of the benchmark=ssb filter, so its staging is unproven. Remaining Trino-specific work: prove both cells stage after the SSB fix and remove the rejected session property (logged as TrinoUserError INVALID_SESSION_PROPERTY optimizer_hash_generation_enabled).",
+  "context": "2026-12-05 re-scope: the same run shows SSB DuckDB and DataFusion cells also NOT_VALIDATED, so the SSB part is the general defect in ssb-results-not-validated-seed-skip-20261127 (now a need). The tpch/trino/sf0.01 cell did not run because of the benchmark=ssb filter, so its staging is unproven. Remaining Trino-specific work: prove both cells stage after the SSB fix and remove the rejected session property (logged as TrinoUserError INVALID_SESSION_PROPERTY optimizer_hash_generation_enabled).\n\n2026-12-05: the Trino 484 session-property part moved to trino-484-removed-session-property-20261205.",
   "description": "## Problem\nIn seed-corpus run 47506330628 (develop 2a7a8a86f3), the ssb/trino/sf0.01 cell passed data validation and ran all 13 SSB queries for 3 iterations, with row counts identical to DuckDB, yet finished with validation_status=not_validated. stage_seed_corpus_bundle.py skipped it (validation_not_clean), so no Trino bundle reached the corpus PR. benchbox/core/results/query_status.py:row_evidence_roll_up returns NOT_VALIDATED when row counts are UNVALIDATED or skipped without a documented reason, so the Trino path is probably not recording row-count evidence. The same run logged Trino 484 rejecting SET SESSION optimizer_hash_generation_enabled (INVALID_SESSION_PROPERTY).\n\n## Decision gates\n- If the cause is missing reference answers rather than missing evidence, decide with the owner whether NO_REFERENCE is acceptable for seed staging; do not relax the staging rule on your own.\n\n## Verification rubric\nPass: a seed-corpus dispatch on develop shows both Trino cells staged and the corpus PR containing their bundles and .plans.json companions; unit tests cover the evidence path. Fail: any change that marks unvalidated rows as passed, or relaxes stage_seed_corpus_bundle.py eligibility.\n\nGuardrails: linked worktree via make worktree-create and make agent-write-preflight; heavy work only through lock-taking targets or CI; no test skips or loosened assertions; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47506330628"
@@ -24,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9538c65e4601494532f12fd71e7755a3",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T14:43:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6679618e009a3dcbd64288703002fd52",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]
