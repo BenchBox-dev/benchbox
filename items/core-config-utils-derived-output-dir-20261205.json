@@ -1,14 +1,17 @@
 {
   "acceptance": [
     "The search for public use and its result are recorded in the item context.",
-    "build_benchmark_config either no longer exists, or returns the same data folder as the CLI for every derived benchmark, with a test.",
-    "A changelog.d fragment is added only if a public function changes."
+    "build_benchmark_config resolves the folder through BaseBenchmark.data_folder_name: tpchavoc, read_primitives and ai_primitives get tpch_<sf>, write_primitives gets write_primitives_<sf>, with tests for the default and explicit-output paths.",
+    "tests/examples/test_unified_runner_smoke.py passes, and a changelog.d fragment is added because a public function's result changes."
   ],
   "context": "Follow-up from derived-benchmark-data-copies-20261122 (done, delivered by PR #4693).",
-  "description": "## Problem\nPR #4693 made the CLI send tpchavoc, read_primitives and ai_primitives to the `tpch_<sf>` folder, and keep only staging and auxiliary files under write_primitives and transaction_primitives. `build_benchmark_config` and `_get_default_output_dir` in benchbox/core/config_utils.py still build `<output>/<name>_<sf>` (through `normalize_output_root`, or `get_benchmark_runs_datagen_path(benchmark_name, ...)`). The PR listed this under \"Not covered\".\n\n`git grep` on develop finds no caller outside tests/unit/core/test_config_utils.py, and no mention in docs or package `__init__` files. The function may be dead code.\n\n## Decision gate (first step, no code)\nSearch docs, examples, the MCP server, the published API reference and the changelog for `build_benchmark_config`.\n- No public use: delete the function, `_get_default_output_dir` if nothing else uses it, and their tests.\n- Public or documented: route it through the orchestrator's existing data-folder rule (`DATA_SOURCE_BENCHMARK` in benchbox/base.py, `_data_folder_name` in benchbox/cli/orchestrator.py), not a second implementation.\nStop and ask the owner if it is documented public API, because removing it would then need a deprecation.\n\n## Verification rubric\nPass when either the functions and their tests are gone and `make lint-imports`, the typecheck and the unit tests for benchbox/core pass; or a test shows `build_benchmark_config` for tpchavoc returns the `tpch_<sf>` path, matching the CLI.\n\n## Guardrails\n- Reproduce or measure before changing anything; record the command, log path and numbers in the item context.\n- Fix the root cause. Never skip, xfail or loosen a check, and never raise a timeout or limit only to make a run pass.\n- Work in a linked worktree from make worktree-create; one PR; run the local review before opening it and fix hosted-review findings. No stand-in approval unless the owner names the PR and head.\n- No explanatory comments or docstrings (make comment-policy-check); make duplicate-check-delta stays at +0; reuse existing helpers.\n- Heavy work only through make heavy-run after make heavy-status. Never touch the host lock or set BENCHBOX_SKIP_TEST_LOCK, BENCHBOX_HEAVY_ADMIT=force or BENCHBOX_HEAVY_WATCHDOG=off. No live cloud runs.\n- Re-read cited paths and line numbers before editing; report drift instead of guessing.\n- When a decision gate's stop condition is met, stop and report to the owner with the evidence; never substitute a different decision.\n- No change to the CLI's data-folder behaviour.",
+  "description": "## Problem\nPR #4693 made the CLI send tpchavoc, read_primitives and ai_primitives to the `tpch_<sf>` folder, and keep only staging and auxiliary files under write_primitives and transaction_primitives. `build_benchmark_config` and `_get_default_output_dir` in benchbox/core/config_utils.py still build `<output>/<name>_<sf>` (through `normalize_output_root`, or `get_benchmark_runs_datagen_path(benchmark_name, ...)`). The PR listed this under \"Not covered\" as a library-caller gap.\n\nCallers: tests/unit/core/test_config_utils.py, and examples/unified_runner.py (imports it at line 16, calls it at line 245), which is documented in examples/*.md and smoke-tested by tests/examples/test_unified_runner_smoke.py.\n\nThe data-folder rule is the public classmethod `BaseBenchmark.data_folder_name` in benchbox/base.py, which also handles `AUXILIARY_DATA_FOLDER`. benchbox/core must not import from benchbox.cli (make lint-imports).\n\n## Decision gate (first step, no code)\nSearch docs, examples, the MCP server, the published API reference and the changelog for `build_benchmark_config`, and record the result.\n- Default: fix the function by resolving the folder through `BaseBenchmark.data_folder_name` for the benchmark's class.\n- Delete it only if the owner agrees, and then also rewrite examples/unified_runner.py and its docs.\nStop and ask the owner if it is documented public API and the fix would change its result for existing callers in a way that needs a deprecation note.\n\n## Verification rubric\nPass when a test shows `build_benchmark_config` returns `tpch_<sf>` for tpchavoc, read_primitives and ai_primitives and `write_primitives_<sf>` for write_primitives, under both the default path and an explicit output; tests/examples/test_unified_runner_smoke.py and the benchbox/core unit tests pass; make lint-imports passes.\n\n## Guardrails\n- Reproduce or measure before changing anything; record the command, log path and numbers in the item context.\n- Fix the root cause. Never skip, xfail or loosen a check, and never raise a timeout or limit only to make a run pass.\n- Work in a linked worktree from make worktree-create; one PR; run the local review before opening it and fix hosted-review findings. No stand-in approval unless the owner names the PR and head.\n- No explanatory comments or docstrings (make comment-policy-check); make duplicate-check-delta stays at +0; reuse existing helpers.\n- Heavy work only through make heavy-run after make heavy-status. Never touch the host lock or set BENCHBOX_SKIP_TEST_LOCK, BENCHBOX_HEAVY_ADMIT=force or BENCHBOX_HEAVY_WATCHDOG=off. No live cloud runs.\n- Re-read cited paths and line numbers before editing; report drift instead of guessing.\n- When a decision gate's stop condition is met, stop and report to the owner with the evidence; never substitute a different decision.\n- No change to the CLI's data-folder behaviour; no second copy of the folder rule.",
   "links": [
     "benchbox/core/config_utils.py",
+    "benchbox/base.py",
+    "examples/unified_runner.py",
     "tests/unit/core/test_config_utils.py",
+    "tests/examples/test_unified_runner_smoke.py",
     "https://github.com/BenchBox-dev/benchbox/pull/4693"
   ],
   "sessions": [
@@ -18,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b9b867e949b34aac8196abcfbf8172b6",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T16:02:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "27c3ddf925314c3bbcc48ccee47bbb46",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]

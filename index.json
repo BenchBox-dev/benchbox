@@ -32000,7 +32000,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Remove or fix build_benchmark_config, which still gives derived benchmarks their own data folder"
+      "title": "Make build_benchmark_config give derived benchmarks the same data folder as the CLI"
     },
     "core-d9-language-boundary-guard-20261124": {
       "claim": null,
