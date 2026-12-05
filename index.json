@@ -37835,6 +37835,15 @@
       "status": "done",
       "title": "DuckLake-specific benchmarks (time travel, schema evolution, snapshot/maintenance workloads)"
     },
+    "dup-c03-query-plan-parser-helpers-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Share the query-plan parser preamble and indentation tree builder (cluster C-03)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
