@@ -61626,7 +61626,7 @@
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "TPC-DI optional: scale-5 qualification with the TPC's comparison tool"
     },
     "tpcdi-scd2-expire-update-never-runs": {
