@@ -47295,7 +47295,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Adopt the head-isolated review-verdict concurrency group in BenchBox's review-verdict.yml"
     },
     "oracle-verdict-single-job-20261025": {
