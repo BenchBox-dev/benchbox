@@ -51,6 +51,7 @@ BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
 GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
+CEILING_STATE_KEYS = frozenset({"over", "total_seconds", "ceiling_seconds", "issue"})
 ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
@@ -84,7 +85,7 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
         raise SourceRunError("calibration-invalid", "calibration workload.best_seconds is not finite and positive")
     metadata: dict[str, Any] = {}
     if isinstance(payload, dict):
-        for key in ("python", "cpu_count"):
+        for key in ("python", "cpu_count", "cpu_model"):
             if payload.get(key) is not None:
                 metadata[key] = payload[key]
     return float(best), metadata
@@ -214,7 +215,9 @@ def test_shard_index(nodeid: str) -> int:
 
 def write_sharded_baseline(output_dir: Path, baseline: dict[str, Any]) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {key: baseline[key] for key in baseline if key != "tests"}
+    manifest = {key: baseline[key] for key in baseline if key not in {"tests", "test_shard_count", "ceiling_state"}}
+    if "ceiling_state" in baseline:
+        manifest["ceiling_state"] = baseline["ceiling_state"]
     manifest["test_shard_count"] = TEST_SHARD_COUNT
     manifest_path = output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -394,6 +397,10 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
             f"| {_count(run['run_id'])} | {_count(run['pr'])} | {_cell(run['sha'])} | "
             f"{float(run['speed_factor']):.3f} | {_count(run['test_count'])} |"
         )
+    models = Counter(run["cpu_model"] for run in current.get("runs", []) if run.get("cpu_model"))
+    if models:
+        lines += ["", "## Runner CPU models", "", "| cpu model | runs |", "| --- | ---: |"]
+        lines += [f"| {_cell(model)} | {count} |" for model, count in sorted(models.items())]
     rejected = current.get("rejected_runs", [])
     lines += ["", f"Rejected source runs: {len(rejected)}."]
     if rejected:
@@ -674,6 +681,11 @@ def reproduce_problems(
         return problems
     scratch_dir = workdir / "reproduced"
     rebuilt, _rejected = build_baseline(entries, manifest["generated_at"])
+    state_problems = ceiling_state_problems(manifest.get("ceiling_state"), baseline_tests_map(rebuilt))
+    if state_problems:
+        return state_problems
+    recomputed = ceiling_state(ceiling_report(rebuilt, collected_ids, ceiling_path), manifest["ceiling_state"]["issue"])
+    rebuilt["ceiling_state"] = manifest["ceiling_state"]
     write_sharded_baseline(scratch_dir, rebuilt)
     write_summary(previous_dir, scratch_dir)
     generated = {
@@ -689,8 +701,9 @@ def reproduce_problems(
         problems.append("gate check: the baseline sum is outside tolerance of the source runs")
     if not report["coverage_within_minimum"]:
         problems.append("gate check: coverage of the collected fast tier is below the minimum")
-    if ceiling_report(rebuilt, collected_ids, ceiling_path, read_sharded_baseline(previous_dir))["over"]:
-        problems.append("ceiling check: the baseline is over the fast-duration ceiling")
+    problems += ceiling_state_differences(
+        manifest["ceiling_state"], recomputed, check_total=bool(report["coverage_within_minimum"])
+    )
     return problems
 
 
@@ -1879,6 +1892,72 @@ def ceiling_report(
     return report
 
 
+def ceiling_state(report: dict[str, object], issue: int | None) -> dict[str, object]:
+    return {
+        "over": bool(report["over"]),
+        "total_seconds": round(float(report["total"]), 6),
+        "ceiling_seconds": round(float(report["ceiling"]), 6),
+        "issue": issue,
+    }
+
+
+def ceiling_state_problems(state: object, tests: dict[str, float]) -> list[str]:
+    if not isinstance(state, dict):
+        return ["manifest: ceiling_state is missing"]
+    if set(state) != CEILING_STATE_KEYS:
+        return ["manifest: ceiling_state must hold exactly over, total_seconds, ceiling_seconds and issue"]
+    problems: list[str] = []
+    for key in ("total_seconds", "ceiling_seconds"):
+        value = state[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            problems.append(f"manifest: ceiling_state.{key} must be a finite positive number")
+    over, issue = state["over"], state["issue"]
+    if not isinstance(over, bool):
+        problems.append("manifest: ceiling_state.over must be a boolean")
+    if issue is not None and (isinstance(issue, bool) or not isinstance(issue, int) or issue <= 0):
+        problems.append("manifest: ceiling_state.issue must be null or a positive issue number")
+    if problems:
+        return problems
+    if over != (state["total_seconds"] > state["ceiling_seconds"]):
+        problems.append("manifest: ceiling_state.over disagrees with total_seconds and ceiling_seconds")
+    if over and issue is None:
+        problems.append("manifest: an over-ceiling refresh must record its issue")
+    if not over and issue is not None:
+        problems.append("manifest: ceiling_state.issue must be null when the baseline is within the ceiling")
+    if state["total_seconds"] > sum(tests.values()) + 1e-6:
+        problems.append("manifest: ceiling_state.total_seconds exceeds the sum of the baseline p50 values")
+    return problems
+
+
+def ceiling_state_differences(
+    recorded: dict[str, Any], recomputed: dict[str, object], *, check_total: bool = True
+) -> list[str]:
+    problems: list[str] = []
+    if abs(float(recorded["ceiling_seconds"]) - float(recomputed["ceiling_seconds"])) > 1e-5:
+        problems.append("ceiling state: ceiling_seconds differs from the ceiling file rescaled to the rebuilt baseline")
+    if recorded["over"] != recomputed["over"]:
+        problems.append("ceiling state: over differs from the rebuilt baseline against the ceiling")
+    expected = float(recomputed["total_seconds"])
+    if check_total and abs(float(recorded["total_seconds"]) - expected) > expected * GATE_SUM_TOLERANCE:
+        problems.append(
+            "ceiling state: total_seconds is outside tolerance of the rebuilt baseline over the collected tier"
+        )
+    return problems
+
+
+def ceiling_state_command(args: argparse.Namespace) -> int:
+    directory = Path(args.baseline)
+    current = read_sharded_baseline(directory)
+    report = ceiling_report(current, read_collected_ids(Path(args.collected_ids)), Path(args.ceiling))
+    current["ceiling_state"] = ceiling_state(report, args.issue)
+    problems = ceiling_state_problems(current["ceiling_state"], baseline_tests_map(current))
+    if problems:
+        raise BaselineError("; ".join(problems))
+    write_sharded_baseline(directory, current)
+    print(json.dumps(current["ceiling_state"], indent=2))
+    return 0
+
+
 def ceiling_check_command(args: argparse.Namespace) -> int:
     report = ceiling_report(
         read_sharded_baseline(Path(args.baseline)),
@@ -2039,6 +2118,14 @@ def main(argv: list[str] | None = None) -> int:
     ceiling_parser.add_argument("--report-out", default=None)
     ceiling_parser.add_argument("--markdown-out", default=None)
     ceiling_parser.set_defaults(handler=ceiling_check_command)
+    state_parser = subparsers.add_parser(
+        "ceiling-state", help="Record the ceiling state of a baseline in its manifest."
+    )
+    state_parser.add_argument("--baseline", required=True)
+    state_parser.add_argument("--collected-ids", required=True)
+    state_parser.add_argument("--ceiling", required=True)
+    state_parser.add_argument("--issue", type=int, default=None)
+    state_parser.set_defaults(handler=ceiling_state_command)
     args = parser.parse_args(argv)
     try:
         return int(args.handler(args))

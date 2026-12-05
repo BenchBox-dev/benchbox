@@ -582,7 +582,7 @@ def test_main_writes_the_report(tmp_path, monkeypatch):
 
 def test_main_reports_api_failure(tmp_path, monkeypatch, capsys):
     def failing(api, window, baseline, repository, max_job_runs):
-        raise dash.trend.TrendError("boom")
+        raise dash.gh.GitHubApiError("boom")
 
     monkeypatch.setattr(dash, "collect", failing)
     monkeypatch.setattr(dash, "_token", lambda: "token")
@@ -715,7 +715,7 @@ def test_transport_gives_up_after_the_attempt_limit(fake_connections):
     fake_connections.script = [_FakeResponse(503)] * (dash.TRANSPORT_ATTEMPTS - 1) + [_FakeResponse(503)]
     assert _transport()("GET", "https://api.github.com/x", {}, None).status == 503
     fake_connections.script = [OSError("down")] * dash.TRANSPORT_ATTEMPTS
-    with pytest.raises(dash.trend.TrendError):
+    with pytest.raises(dash.gh.GitHubApiError):
         _transport()("GET", "https://api.github.com/x", {}, None)
 
 
@@ -723,7 +723,7 @@ def test_fetch_all_jobs_skips_runs_whose_listing_keeps_failing():
     class FlakyApi(FakeApi):
         def json(self, method, path, payload=None):
             if "/runs/2/jobs" in path:
-                raise dash.trend.TrendError("GitHub API GET failed with status 502")
+                raise dash.gh.GitHubApiError("GitHub API GET failed with status 502")
             return super().json(method, path, payload)
 
     api = FlakyApi()
@@ -736,14 +736,14 @@ def test_fetch_all_jobs_skips_runs_whose_listing_keeps_failing():
 def test_fetch_all_jobs_stops_when_the_call_budget_is_spent():
     class SpentApi(FakeApi):
         def json(self, method, path, payload=None):
-            raise dash.trend.BudgetExceeded("budget")
+            raise dash.gh.BudgetExceeded("budget")
 
-    with pytest.raises(dash.trend.BudgetExceeded):
+    with pytest.raises(dash.gh.BudgetExceeded):
         dash.fetch_all_jobs(SpentApi(), [1, 2])
 
 
 def test_locked_api_counts_every_call_across_threads():
-    api = dash.LockedApi(REPO, "token", budget=10_000, transport=lambda *args: dash.trend.Response(200, {}, b"{}"))
+    api = dash.LockedApi(REPO, "token", budget=10_000, transport=lambda *args: dash.gh.Response(200, {}, b"{}"))
     with dash.ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda _: api.json("GET", "/x"), range(400)))
     assert api.calls == 400

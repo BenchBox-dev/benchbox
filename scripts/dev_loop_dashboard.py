@@ -28,7 +28,7 @@ for _entry in (REPO_ROOT, REPO_ROOT / "scripts"):
         sys.path.insert(0, str(_entry))
 
 import check_make_targets
-import trunk_duration_trend as trend
+import github_actions_client as gh
 import trunk_uat
 
 from tests.uat import rubric
@@ -106,7 +106,7 @@ class Window:
         return (self.end - self.start).total_seconds() / 86400
 
     def label(self) -> str:
-        return f"{trend.format_timestamp(self.start)} to {trend.format_timestamp(self.end)}"
+        return f"{gh.format_timestamp(self.start)} to {gh.format_timestamp(self.end)}"
 
 
 def resolve_window(days: int | None, since: str | None, until: str | None, now: datetime) -> Window:
@@ -121,7 +121,7 @@ def resolve_window(days: int | None, since: str | None, until: str | None, now: 
 
 
 def _parse_bound(value: str) -> datetime:
-    parsed = trend.parse_timestamp(value if "T" in value else f"{value}T00:00:00Z")
+    parsed = gh.parse_timestamp(value if "T" in value else f"{value}T00:00:00Z")
     if parsed is None:
         raise ValueError(f"unreadable window bound {value!r}")
     return parsed
@@ -136,14 +136,14 @@ def percentile(values: Iterable[float], fraction: float) -> float | None:
 
 
 def _seconds(start: str | None, end: str | None) -> float | None:
-    first, last = trend.parse_timestamp(start), trend.parse_timestamp(end)
+    first, last = gh.parse_timestamp(start), gh.parse_timestamp(end)
     if first is None or last is None:
         return None
     return max(0.0, (last - first).total_seconds())
 
 
 def _in_window(value: str | None, window: Window) -> bool:
-    stamp = trend.parse_timestamp(value)
+    stamp = gh.parse_timestamp(value)
     return stamp is not None and window.start <= stamp < window.end
 
 
@@ -157,7 +157,7 @@ def parse_baseline(text: str) -> dict[str, str]:
 
 
 def fetch_runs(api: Api, workflow: str | int, start: datetime, end: datetime) -> list[dict[str, Any]]:
-    created = f"{trend.format_timestamp(start)}..{trend.format_timestamp(end)}"
+    created = f"{gh.format_timestamp(start)}..{gh.format_timestamp(end)}"
     base = f"/repos/{api.repository}/actions/workflows/{workflow}/runs?created={created}&per_page={RUNS_PER_PAGE}"
     first = api.json("GET", f"{base}&page=1")
     total = int(first.get("total_count", 0))
@@ -200,7 +200,7 @@ def fetch_merged_prs(api: Api, window: Window) -> list[dict[str, Any]]:
             f"&per_page=100&page={page}",
         )
         merged.extend(pr for pr in batch if _in_window(pr.get("merged_at"), window))
-        oldest = trend.parse_timestamp(batch[-1].get("updated_at")) if batch else None
+        oldest = gh.parse_timestamp(batch[-1].get("updated_at")) if batch else None
         if len(batch) < 100 or oldest is None or oldest < window.start:
             return merged
 
@@ -209,7 +209,7 @@ def _concluded(runs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         run
         for run in runs
-        if run.get("status") == "completed" and run.get("conclusion") not in trend.EXCLUDED_RUN_CONCLUSIONS
+        if run.get("status") == "completed" and run.get("conclusion") not in gh.EXCLUDED_RUN_CONCLUSIONS
     ]
 
 
@@ -889,7 +889,7 @@ def _render_uat(dashboard: Dashboard) -> list[str]:
 
 def sample_runs(runs: Iterable[dict[str, Any]], cap: int) -> list[dict[str, Any]]:
     ordered = sorted(_concluded(runs), key=lambda run: (str(run.get("created_at")), int(run["id"])))
-    return trend.even_sample(ordered, cap)
+    return gh.even_sample(ordered, cap)
 
 
 def job_run_ids(
@@ -914,9 +914,9 @@ def job_run_ids(
 def _fetch_jobs_or_none(api: Api, run_id: int) -> list[dict[str, Any]] | None:
     try:
         return fetch_jobs(api, run_id)
-    except trend.BudgetExceeded:
+    except gh.BudgetExceeded:
         raise
-    except trend.TrendError:
+    except gh.GitHubApiError:
         return None
 
 
@@ -927,7 +927,7 @@ def fetch_all_jobs(api: Api, run_ids: Sequence[int]) -> tuple[dict[int, list[dic
     return jobs, [run_id for run_id, found in zip(run_ids, fetched) if found is None]
 
 
-class LockedApi(trend.GitHubApi):
+class LockedApi(gh.GitHubApi):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._lock = threading.Lock()
@@ -959,7 +959,7 @@ class KeepAliveTransport:
 
     def _connection(self, host: str) -> http.client.HTTPSConnection:
         if host not in self._connections:
-            self._connections[host] = self._connect(host, trend.HTTP_TIMEOUT_SECONDS)
+            self._connections[host] = self._connect(host, gh.HTTP_TIMEOUT_SECONDS)
         return self._connections[host]
 
     def _drop(self, host: str) -> None:
@@ -967,7 +967,7 @@ class KeepAliveTransport:
         if connection is not None:
             connection.close()
 
-    def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None) -> trend.Response:
+    def __call__(self, method: str, url: str, headers: dict[str, str], body: bytes | None) -> gh.Response:
         parts = urllib.parse.urlsplit(url)
         target = parts.path + (f"?{parts.query}" if parts.query else "")
         for attempt in range(TRANSPORT_ATTEMPTS):
@@ -980,14 +980,14 @@ class KeepAliveTransport:
             except (OSError, http.client.HTTPException) as error:
                 self._drop(parts.netloc)
                 if last:
-                    raise trend.TrendError(f"GitHub request failed for {url}: {error}") from error
+                    raise gh.GitHubApiError(f"GitHub request failed for {url}: {error}") from error
                 self._sleep(2.0**attempt)
                 continue
             if response.status in RETRY_STATUSES and not last:
                 self._drop(parts.netloc)
                 self._sleep(2.0**attempt)
                 continue
-            return trend.Response(response.status, {key.lower(): value for key, value in response.getheaders()}, data)
+            return gh.Response(response.status, {key.lower(): value for key, value in response.getheaders()}, data)
         raise AssertionError("unreachable")
 
 
@@ -997,7 +997,7 @@ def _token() -> str:
         return token
     result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
     if result.returncode != 0 or not result.stdout.strip():
-        raise trend.TrendError("set GITHUB_TOKEN or sign in with gh")
+        raise gh.GitHubApiError("set GITHUB_TOKEN or sign in with gh")
     return result.stdout.strip()
 
 
@@ -1026,7 +1026,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
             args.repository,
             args.max_job_runs,
         )
-    except (ValueError, OSError, trend.TrendError) as error:
+    except (ValueError, OSError, gh.GitHubApiError) as error:
         print(f"dev_loop_dashboard FAILED: {error}", file=sys.stderr)
         return 1
     args.output.parent.mkdir(parents=True, exist_ok=True)
