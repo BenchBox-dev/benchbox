@@ -60130,12 +60130,17 @@
       "title": "Theseus: rewrite review-verdict and review-gate status descriptions to lead with the decision and fit 140 characters"
     },
     "theseus-review-structured-findings-20261110": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T16:51:36Z",
+        "generation": "b09e122b6b4447fdb8eb4d6707f47e29",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4"
+      },
       "needs": [
         "theseus-review-format-release-b-20261110"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Theseus: ask reviewers for Problem, Impact and Fix so finding threads are shorter"
     },
     "theseus-review-suggestion-blocks-20261113": {
