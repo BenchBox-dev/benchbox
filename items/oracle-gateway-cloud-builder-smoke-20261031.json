@@ -1,9 +1,13 @@
 {
   "acceptance": [
-    "Cloud-session outputs for each check above recorded in context."
+    "Decision gate: the owner launches the cloud session and approves the throwaway smoke PR; no live cloud spend or PR is created without that approval.",
+    "Verify: make cloud-bootstrap output shows gateway=reachable with gateway_proxy set, recorded in the item.",
+    "Verify: make pr-open on a clean branch completes the review through the review-cloud client and opens a PR, which is then closed as a smoke artifact; the PR number is recorded.",
+    "Negative check: a connection from the cloud session to any other tailnet host or port is refused (command and refusal recorded), and without the REVIEW_CLOUD_GATEWAY_TOKEN the review reports the documented unavailable state rather than a pass.",
+    "Guardrail: do not run this before the review-cloud access item is done; record outputs only, no tokens or secrets in the item."
   ],
-  "context": "2026-11-11: merged duplicate oracle-cloud-review-reachability-smoke-20261030 into this item. That item asked for the same cloud-session observation: make cloud-bootstrap reports gateway=reachable with gateway_proxy set in cloud-gateway status, and make pr-open completes a local review through the cloud client. Both checks are in this item's steps.\n\n2026-11-23: depends on cloud-builder-review-gateway-access-20261119. tag:oracle-cloud was removed from the tailnet on 2026-11-19, so cloud sessions cannot reach the gateway until that item restores access under tag:review-cloud. The smoke's 'through oracle-cloud' step now means through the review-cloud tag.",
-  "description": "The owner waived the live cloud smoke for cloud-builder gateway access on 2026-10-30 so the code (#3830, 800fcc09ca) could land. In an owner-launched Claude cloud session: make cloud-bootstrap reports gateway=reachable; make pr-open on a clean branch runs the review through oracle-cloud and opens a PR (closed as a smoke artifact); a connection to any other tailnet host or port is refused. Record outputs.",
+  "context": "2026-11-11: merged duplicate oracle-cloud-review-reachability-smoke-20261030 into this item. That item asked for the same cloud-session observation: make cloud-bootstrap reports gateway=reachable with gateway_proxy set in cloud-gateway status, and make pr-open completes a local review through the cloud client. Both checks are in this item's steps.\n\n2026-11-23: depends on cloud-builder-review-gateway-access-20261119. tag:oracle-cloud was removed from the tailnet on 2026-11-19, so cloud sessions cannot reach the gateway until that item restores access under tag:review-cloud. The smoke's 'through oracle-cloud' step now means through the review-cloud tag.\n\n2026-12-05: wording moved from 'oracle-cloud' to 'review-cloud'; the pre-PR review is Theseus's local review (BenchBox locks 0.2.28, #4674). Merged duplicate oracle-cloud-review-reachability-smoke-20261030 (2026-11-11) already covered in the steps.\n\nStill blocked on cloud-builder-review-gateway-access-20261119. The check does not belong in the Theseus tracker: it observes BenchBox's cloud environment.",
+  "description": "The owner waived the live cloud smoke for cloud-builder gateway access on 2026-10-30 so the code (#3830, 800fcc09ca) could land. In an owner-launched Claude cloud session, after cloud-builder-review-gateway-access-20261119 has restored access under the review-cloud tag, record: (1) 'make cloud-bootstrap' reports gateway=reachable and the marker records gateway_proxy (see docs/agent/cloud-builder.md and 'make cloud-gateway' status); (2) 'make pr-open' on a clean branch completes the pre-PR review through the review-cloud client and opens a PR (closed afterwards as a smoke artifact); (3) a connection to any other tailnet host or port is refused. Record the outputs in the item.",
   "not_before": "2026-11-06T00:00:00Z",
   "sessions": [
     {
@@ -29,6 +33,14 @@
       "op": "update",
       "op_id": "b92499c36bf986f8491962eb684031ca",
       "session_id": "85f847e9be7f4d2f8dd166c7531f637d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:55:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b022b30a00f74f3a9bb21fc42528101c",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
