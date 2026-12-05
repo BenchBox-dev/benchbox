@@ -92,10 +92,10 @@ jobs:
       statuses: write
       pull-requests: read
     steps:
-      - name: Check out the base revision only; the fork's code is never checked out or run
+      - name: Check out the base branch tip the workflow came from; the fork's code is never checked out or run
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Report whether the fork pull request changes a release input

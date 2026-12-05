@@ -370,13 +370,11 @@ def test_the_events_of_one_pull_request_never_cancel_each_other():
     assert "github.event.pull_request.number" in group
 
 
-def test_the_fork_job_checks_out_only_the_base_revision_and_never_dispatches():
+def test_the_fork_job_runs_the_launcher_from_the_same_base_tip_as_its_workflow_and_never_dispatches():
     job = _workflow(PROBE_WORKFLOW)["jobs"]["probe-fork"]
     assert job["permissions"] == {"contents": "read", "statuses": "write", "pull-requests": "read"}
     checkouts = [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")]
-    assert [step["with"] for step in checkouts] == [
-        {"ref": "${{ github.event.pull_request.base.sha }}", "persist-credentials": False}
-    ]
+    assert [step["with"] for step in checkouts] == [{"ref": "${{ github.sha }}", "persist-credentials": False}]
     text = " ".join(str(step) for step in job["steps"])
     assert "head.repo" not in text
     assert "uv " not in text and "pip " not in text and "setup-python" not in text

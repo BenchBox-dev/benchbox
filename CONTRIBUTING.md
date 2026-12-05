@@ -420,6 +420,23 @@ opens, comments, or closes an incident.
 The site, the Results Explorer app, the landing page, the blog and blog drafts
 live only in `benchbox-site`. To change them, open a pull request there.
 
+## Pull requests from forks
+
+A pull request from a fork merges as your pull request. Expect a maintainer to:
+
+- start its CI runs: on a first contribution, the runs from your own pushes
+  wait for approval, and a maintainer either approves them or pushes a fix,
+  which starts new runs;
+- push fixes to your branch as new commits, never a force-push, explaining
+  each one in a comment;
+- comment `/review <head sha>` to start the automated review;
+- squash-merge it with you as the author.
+
+Keep "Allow edits by maintainers" turned on so these fixes can go on your
+branch. A change that needs repository secrets or touches release inputs may be
+finished on a maintainer branch instead; the maintainer says so on your pull
+request first and credits you when it merges.
+
 ## Releasing
 
 External contributions land via PR against `develop` (squash-merge). Releases
