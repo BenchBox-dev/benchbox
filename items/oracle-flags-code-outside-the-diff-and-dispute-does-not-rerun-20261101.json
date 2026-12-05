@@ -3,6 +3,7 @@
     "Reproduce whether the oracle judges unchanged files and whether out-of-diff findings should fail the gate, and why the Dispute comment run was skipped. Fix or document, with a test."
   ],
   "description": "PR #3883 (SingleStore write_primitives merge ops, head 39a11334ed) got a failure verdict whose one Medium finding concerned ddl_alter_table_rename_column, which that PR does not modify (it landed in #3851). The author replied with a comment starting \"Dispute:\"; the issue_comment-triggered oracle-verdict and oracle-gate runs completed as skipped, and oracle-gate stayed failure until a \"/oracle-review\" comment was posted. The PR was closed before the outcome was observed.",
+  "drop_reason": "moved to joeharris76/theseus tracker as oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101",
   "links": [
     "PR #3883",
     "oracle-dispute-and-rerun-live-observation-20261030"
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "4fa683da6c214bc0acf4edce6df1e605",
       "session_id": "b38147de5e3b4952857534e2b3c9221c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:45:59Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "291725f50b584f8b919a747f74a65072",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

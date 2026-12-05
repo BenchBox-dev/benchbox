@@ -46204,7 +46204,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Oracle failed #3883 on code the PR did not change, and a Dispute comment did not trigger a re-judgement"
     },
     "oracle-followup-read-bypass-out-of-scope-defect-20261009": {
