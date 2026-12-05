@@ -23,7 +23,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if line is None:
         print("No agent or service attribution in the pull request title or body.")
         return 0
-    shown = line.replace("%", "%25")
+    shown = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     print(
         "::error title=Agent attribution in pull request text::The pull request title or body carries a "
         f"prohibited agent or service attribution (AGENTS.md [COMMIT-IDENTITY-001]); remove it: {shown}"
