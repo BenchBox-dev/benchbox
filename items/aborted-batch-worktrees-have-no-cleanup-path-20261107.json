@@ -2,13 +2,17 @@
   "acceptance": [
     "A dry run on an aborted batch lists the integration and member worktrees and branches it would remove.",
     "EXECUTE=1 removes them with expected-OID branch deletion and refuses dirty, locked or unrecorded-commit cases, with tests.",
-    "docs/agent/batch-feature-delivery.md documents the aborted-batch cleanup step."
+    "docs/agent/batch-feature-delivery.md documents the aborted-batch cleanup step.",
+    "A member whose head is an ancestor of a recorded integration head whose final PR squash-merged is removable, checked by patch-id against the merged commit, with a test."
   ],
-  "context": "2026-11-07: the sqlglot-core-delivery worktrees (integration, --adoption, --consumer) were removed by hand with owner approval after verifying every touched file and feature is in develop via #3980; local branches deleted. Remote branch feat/sqlglot-core-delivery (9cc3b92f) still exists on origin (closed PR #3975). The defect stands for the next aborted batch.",
-  "description": "Problem. After abort_batch, the integration and member worktrees remain and no repository tool removes them. make batch-finish refuses: 'the batch lifecycle is aborted, not completed; finish it first'. make worktree-finish holds the integration worktree: 'No merged PR found for branch feat/sqlglot-core-delivery (found 1 unmerged PRs)', because the aborted batch's final PR (#3975) was closed, and the member branches never had PRs. Observed for batch sqlglot-core-delivery (worktrees BenchBox.wt-sqlglot-core-delivery, --adoption, --consumer), whose content shipped through a re-registered batch in #3980. The only remaining route is a manual git worktree remove and branch delete, which agents may not run without owner approval.\n\nChange. Give batch-finish (or a batch-cleanup target) an aborted-lifecycle mode that previews and, with EXECUTE=1, removes the integration and member worktrees and deletes their local branches with expected-OID checks, refusing dirty or locked worktrees and branches with unpushed commits not reachable from a recorded head.",
+  "context": "2026-11-07: the sqlglot-core-delivery worktrees (integration, --adoption, --consumer) were removed by hand with owner approval after verifying every touched file and feature is in develop via #3980; local branches deleted. Remote branch feat/sqlglot-core-delivery (9cc3b92f) still exists on origin (closed PR #3975). The defect stands for the next aborted batch.\n\n2026-12-05: second occurrence (batch shared-data-lifecycle, PR #4693). Description, acceptance and guardrails updated with the squash-merged case. Worktrees removed by hand after checks: each member head an ancestor of 5edbf9311d, every worktree clean, squash patch-id equal to the PR diff.",
+  "description": "Problem. After abort_batch, the integration and member worktrees remain and no repository tool removes them. make batch-finish refuses: 'the batch lifecycle is aborted, not completed; finish it first'. make worktree-finish holds the integration worktree: 'No merged PR found for branch feat/sqlglot-core-delivery (found 1 unmerged PRs)', because the aborted batch's final PR (#3975) was closed, and the member branches never had PRs. Observed for batch sqlglot-core-delivery (worktrees BenchBox.wt-sqlglot-core-delivery, --adoption, --consumer), whose content shipped through a re-registered batch in #3980. The only remaining route is a manual git worktree remove and branch delete, which agents may not run without owner approval.\n\nChange. Give batch-finish (or a batch-cleanup target) an aborted-lifecycle mode that previews and, with EXECUTE=1, removes the integration and member worktrees and deletes their local branches with expected-OID checks, refusing dirty or locked worktrees and branches with unpushed commits not reachable from a recorded head.\n\nSecond case, 2026-12-05: batch shared-data-lifecycle was aborted, then its final PR #4693 merged as an ordinary PR (squash 49290455aa). `make batch-finish` refused the aborted lifecycle. `make worktree-finish` removed the integration worktree, because its PR had merged, but held all four member worktrees, even with UNPUBLISHED=1: `Branch tip <sha> is not reachable from any ref on origin; removing it would lose commits` (scripts/worktree_finish.py). Squash merges leave member commits unreachable from origin, even though each member head was an ancestor of the merged PR head. They were removed by hand after checking that the squash commit's patch-id equalled the PR's diff.\n\n## Decision gate\nIf removing member branches needs a rule weaker than \"head is an ancestor of a recorded integration head whose PR merged, and the merge commit's patch-id equals the PR diff\", stop and ask the owner.\n\n## Verification rubric\nPass when unit tests cover: an aborted batch with a closed final PR (the sqlglot-core-delivery shape); an aborted batch whose final PR later merged by squash (the shared-data-lifecycle shape); and refusal for a dirty worktree, a locked worktree, and a member head that is not an ancestor of any recorded head.\n\n## Guardrails\n- Reproduce or measure before changing anything; record the command, log path and numbers in the item context.\n- Fix the root cause. Never skip, xfail or loosen a check, and never raise a timeout or limit only to make a run pass.\n- Work in a linked worktree from make worktree-create; one PR; run the local review before opening it and fix hosted-review findings. No stand-in approval unless the owner names the PR and head.\n- No explanatory comments or docstrings (make comment-policy-check); make duplicate-check-delta stays at +0; reuse existing helpers.\n- Heavy work only through make heavy-run after make heavy-status. Never touch the host lock or set BENCHBOX_SKIP_TEST_LOCK, BENCHBOX_HEAVY_ADMIT=force or BENCHBOX_HEAVY_WATCHDOG=off. No live cloud runs.\n- Re-read cited paths and line numbers before editing; report drift instead of guessing.\n- When a decision gate's stop condition is met, stop and report to the owner with the evidence; never substitute a different decision.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/3975",
-    "https://github.com/BenchBox-dev/benchbox/pull/3980"
+    "https://github.com/BenchBox-dev/benchbox/pull/3980",
+    "https://github.com/BenchBox-dev/benchbox/pull/4693",
+    "scripts/worktree_finish.py",
+    "scripts/batch_integration.py"
   ],
   "sessions": [
     {
@@ -26,6 +30,14 @@
       "op": "update",
       "op_id": "d714277f840b4a14b25fd49ecd96eb4a",
       "session_id": "2f41579dd2194a049659596cdd9a4f3d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:54:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "79c8af81189f46b1b30146badb3d958b",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
 }
