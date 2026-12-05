@@ -37907,6 +37907,15 @@
       "status": "open",
       "title": "Share create_schema between the EMR Serverless and Glue adapters (cluster C-11)"
     },
+    "dup-c12-duckdb-ducklake-forward-keys-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Share the DuckDB and DuckLake driver-forward and verbosity keys (cluster C-12)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
