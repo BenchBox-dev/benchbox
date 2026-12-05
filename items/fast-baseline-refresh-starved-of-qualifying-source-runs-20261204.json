@@ -3,6 +3,7 @@
     "One refresh dispatch after the ceiling raise, with its run ID and qualified-run count recorded.",
     "Either the refresh succeeds, or the rejecting filter is identified with evidence and an owner decision recorded before any change."
   ],
+  "context": "2026-12-05 owner decisions (choice dialog): refresh=\"retry_daily\": if fewer than 10 source runs qualify, dispatch once per day for up to 3 days; then report the rejecting filter. MIN_SOURCE_RUNS stays 10.",
   "description": "## Problem\nRefresh run 47337909432 failed: \"Only 8 source runs qualified ... needs at least 10\" (`MIN_SOURCE_RUNS=10`, `MAX_SOURCE_RUNS=20`, `scripts/build_fast_duration_baseline.py:47-48`). While the ceiling refused most PRs that add fast tests, passing runs dried up, so the refresh that restores headroom could not run: a deadlock. The same run's medium job failed because the medium refresh PR #4658 is still open.\n\n## Change\nAfter #4662 (ceiling 1511 s) has let normal PRs pass for a few days, dispatch the refresh once. If it qualifies, record the run and close. If not, determine which filter rejects runs and propose a fix that keeps sources trustworthy.\n\n## Decision gates\n- Lowering MIN_SOURCE_RUNS or loosening qualification needs an owner decision recorded here.\n- The medium job failure is #4658's owner's; do not close or merge #4658 from this item.\n\n## Verification rubric\nPass: one dispatched refresh after 2026-12-07 recorded with its qualified-run count, and either a refresh PR produced or the rejecting filter named with evidence and an owner decision recorded before any change. Fail: MIN_SOURCE_RUNS or the qualification rule changed without that decision, or repeated dispatches used as a retry loop.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "scripts/build_fast_duration_baseline.py",
@@ -24,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b0193d07a0634fb88dda8a86b8bc066f",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T14:48:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e4065791e6d140edb08fd5798bb75636",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
