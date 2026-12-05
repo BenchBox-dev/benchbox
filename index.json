@@ -37719,6 +37719,15 @@
       "status": "open",
       "title": "Turn the fast-gate net budget, 3 s bucket and slow-marker credit rules to blocking"
     },
+    "fast-gate-parallel-probe-measurement-20261205": {
+      "claim": null,
+      "needs": [
+        "remediation-execution-lock-20261204"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Record a parallel calibration probe in CI to find a PR-independent runner-speed yardstick"
+    },
     "fast-gate-phase-and-fixture-timing-remeasure": {
       "claim": null,
       "needs": [
