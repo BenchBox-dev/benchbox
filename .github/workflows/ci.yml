@@ -599,7 +599,8 @@ jobs:
         run: uv sync --group dev
 
       - name: Verify bundled dbgen binaries emit clean framing
-        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v
+        timeout-minutes: 5
+        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v --timeout=120 -n 0
 
   content-guard:
     name: content-guard
@@ -2090,6 +2091,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2167,11 +2169,16 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit core \
             --needs "$NEEDS_JSON" \
+            --job-name "code-lint=lint" \
+            --job-name "code-test=test" \
+            --job-name "collect-fast-tier-base-ids=Collect the base tree markers at the first parent" \
+            --job-name "tpch-binary-framing=TPC-H binary framing" \
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
@@ -2273,6 +2280,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2287,6 +2295,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2318,6 +2327,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2332,6 +2342,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2363,6 +2374,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2377,6 +2389,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2586,6 +2599,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2600,11 +2614,14 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit tooling \
             --needs "$NEEDS_JSON" \
+            --job-name "collect-fast-tier-ids=Collect the fast tier for the baseline reproduction" \
+            --job-name "reproduce-fast-baseline=Reproduce the fast-tier duration baseline" \
             --always ci-paths \
             --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
             --always reproduce-fast-baseline \
