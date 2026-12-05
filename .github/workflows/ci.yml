@@ -980,12 +980,19 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
-      - name: Check added tests for assertion-free and tautological bodies
+      - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: uv run -- python scripts/check_added_test_usefulness.py
+
+      - name: Report pytest skip sites added against the PR base
+        id: guard-skip-diff
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/audit_skip_xfail.py --base-ref
 
       - name: Complexity policy and report
         id: guard-complexity-policy
