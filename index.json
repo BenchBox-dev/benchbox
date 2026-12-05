@@ -47184,7 +47184,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Scheduled oracle sweeps run far less often than their cron says"
+      "title": "Measure sweep cadence after the external sweep trigger and record the worst-case delay for a lost dispatch"
     },
     "oracle-sweep-stale-pending-live-observation-20261030": {
       "claim": null,
