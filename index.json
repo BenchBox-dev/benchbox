@@ -34861,12 +34861,17 @@
       "title": "Remove datagen worktrees, scratch data and branches left by delivery agents"
     },
     "dataproc-gcs-helpers-duplicated-20261125": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T12:35:59Z",
+        "generation": "c7d989768dde4a53b0ccf733e898cfce",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [
         "fast-tier-interim-ceiling-raise-20261204"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Share the GCS upload and result-read helpers between the Dataproc and Dataproc Serverless adapters"
     },
     "dataproc-serverless-platform": {
