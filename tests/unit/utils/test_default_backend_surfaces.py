@@ -16,7 +16,7 @@ from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 
