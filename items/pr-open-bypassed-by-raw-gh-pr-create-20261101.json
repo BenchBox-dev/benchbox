@@ -1,8 +1,12 @@
 {
   "acceptance": [
-    "A PR whose head lacks a matching local review record is flagged or refused at pr-arm; trunk-revert PRs stay exempt."
+    "Decision gate: the owner states whether the check is advisory (flag at pr-arm) or refusing, before the check is built; the choice follows the trust model recorded on the Theseus item.",
+    "Verify: a pull request whose head lacks a matching local review record is flagged or refused at pr-arm, with a message naming make pr-open as the way to open it; a test in tests/unit/scripts/test_pr_arm.py covers a clean-review record, a findings record, an unavailable-review draft and a missing record.",
+    "Negative check: a trunk-revert pull request stays exempt; a record for a different head or patch does not satisfy the check; a pull request opened by make pr-open with a clean local review is not flagged.",
+    "Guardrail: no change to hold, stand-in or merge authority behaviour; does not read or trust the PR body as approval; implemented through scripts/pr_open_rest.py and scripts/pr_arm.py helpers without a duplicate parser for the marker."
   ],
-  "description": "During the oracle batch, #3835 and #3899 were opened with git push plus gh pr create, and #3829's final head was pushed after the local review blocked it, so make pr-open's local oracle review was skipped. Policy says make pr-open is the only creation path, but nothing enforces it. CI or pr-arm could require a local-review record bound to the patch digest (once the local findings record lands) or flag PRs without one.",
+  "context": "2026-12-05: engine part moved to Theseus under the same id (pr-open-bypassed-by-raw-gh-pr-create-20261101). Acceptance waits on a Theseus release containing pr-open-bypassed-by-raw-gh-pr-create-20261101; BenchBox adopts it through the lock-promotion pull request.",
+  "description": "Policy says make pr-open is the only creation path, but nothing enforces it: #3835, #3899 and #3829 were opened or pushed around the local review. Enforce it at pr-arm (scripts/pr_arm.py), reading the record that make pr-open stamps into the PR body (scripts/pr_open_rest.py: the review-local-record marker, or the `Local review: unavailable (...)` line for a draft). The current marker exists only when the local review found something, and the patch digest that binds it to a head is computed inside Theseus, so a clean review cannot be told from a skipped one. This item therefore waits for the Theseus change that records every cleared local review and lets a consumer check it against a head.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:166ba848256931e9cd45b59e",
@@ -11,6 +15,14 @@
       "op": "create",
       "op_id": "1b125580ea034cc2a6ed6addb6c2612c",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:57:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "012eae79d9f642fa90c5e57e0744d84c",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
