@@ -59602,7 +59602,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus brief leaves an unprotected font with no NUL byte unmarked although the check still requires its read"
     },
     "theseus-ci-test-job-near-timeout-20261117": {
