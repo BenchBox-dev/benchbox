@@ -4,6 +4,7 @@
     "seed-corpus.yml Trino cells use the digest docker/trino/docker-compose.yml defaults to.",
     "#4673 is closed unmerged with an explanation; #4512 is closed."
   ],
+  "closing_note": "Done. The contributor's own #4509 merged 2026-12-05 as 2a7a8a86f3c36e6520b6c5251f9738b09aaca9f1, authored by Albert T. Wong, with all required checks green and a Theseus SHIP on #4509 itself (maintainer /review b25722855c). seed-corpus.yml and docker/trino/docker-compose.yml on develop both use trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f. Copy #4673 closed unmerged with an explanation; #4512 closed.",
   "context": "2026-12-04: branch prepared at b25722855c; preflight refused by host admission at 16:2x and 16:3x local time (exit 76).\n\n2026-12-04: make pr-preflight passed (receipt for tree 3ba4dc6a07); sponsored PR #4673 opened at b25722855c (Closes #4512; local review SHIP, no Critical or High findings). Arming watcher running. Close #4509 as superseded after #4673 merges.\n\n2026-12-05: copy #4673 closed unmerged with a comment; alberttwong:ci/seed-corpus-trino fast-forwarded 9008f6f4e0 -> b25722855c (no force); now MERGEABLE. Next: after the Theseus 0.2.27 pin, '/review <head sha>' and make pr-arm PR=4509.",
   "description": "## Problem\nThe Trino seed cells and the Trino 484 pin sit on maintainer copy #4673 (head b25722855c), while the contributor's #4509 (head 9008f6f4e0, CONFLICTING) is unmerged. The fork head is an ancestor of the copy head, so his branch can fast-forward without a rewrite (`maintainerCanModify` is true).\n\n## Change\n1. Close #4673 unmerged, explaining the change lands on #4509.\n2. Fast-forward his branch `alberttwong:ci/seed-corpus-trino` to the copy head (after #4673 is closed).\n3. Approve his runs; a maintainer comments `/review`; fix findings on his branch.\n4. `make pr-arm PR=4509`; after merge, thank him and close #4512 if the merge did not.\n\n## Decision gates\n- Start only after fork-pr-release-probe-base-only-job-20261204 and theseus-maintainer-triggered-fork-review-20261204 have merged.\n- If review asks to keep Trino out of published seed cohorts, stop and ask the owner.\n- If the seed pin no longer matches `docker/trino/docker-compose.yml`, fix it on his branch.\n\n## Verification rubric\nPass: #4509 merged with all required checks green on its own head and review-gate passing from a verdict on #4509; #4673 closed unmerged; `test_seed_corpus_pr_base.py` passes. Fail: any stand-in, force-push or merged copy.\n\nGuardrails: work only in a linked worktree from `make worktree-create` after `make agent-write-preflight`, never the primary clone. Heavy work only through lock-taking targets; if `make pr-preflight` is stuck on the host lock or memory, hand off with `make cloud-handoff MODEL=sonnet EFFORT=medium`. No owner stand-in, no shared head commit between two open PRs, no test demotion, skip, xfail or loosened assertion, no `--no-verify`; one `make pr-rerun` only for runner noise. No agent or service attribution in commits, PR text or comments. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`, and a merge.\n\nOwner decisions 2026-12-04 (choice dialog): land the contributor's own fork PRs instead of maintainer copies; fork probe is automatic via a base-only `pull_request_target` job; the review bot reviews a fork PR when a maintainer triggers it; #4517 is worked on his branch; #4649 merges as a maintainer PR; runbook and tracker clean-up only after every contributor PR has merged and the route is proven.",
   "links": [
@@ -51,6 +52,15 @@
       "generation": "260d91476e2245039fe1d1ed595e7c83",
       "op": "take",
       "op_id": "200aa8715e6ff6df79d29a9113f2039a",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T09:50:39Z",
+      "client": "omp-coding-agent",
+      "generation": "260d91476e2245039fe1d1ed595e7c83",
+      "op": "finish",
+      "op_id": "942f9812da87176f6381ba5bb88d7b7c",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
     }
   ]

@@ -62863,18 +62863,13 @@
       "title": "Trino/Presto bulk load falls back to slow VALUES for varbinary text; verify the new cast projection against TPC-DS and wide schemas"
     },
     "trino-seed-corpus-sponsor-4509-20261204": {
-      "claim": {
-        "expires_at": "2026-12-06T09:50:26Z",
-        "generation": "260d91476e2245039fe1d1ed595e7c83",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
-      },
+      "claim": null,
       "needs": [
         "fork-pr-release-probe-base-only-job-20261204",
         "theseus-maintainer-triggered-fork-review-20261204"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Land the contributor's own #4509 (Trino seed corpus cells) and close maintainer copy #4673 unmerged"
     },
     "trunk-alarm-3511-selfclose-20261026": {
