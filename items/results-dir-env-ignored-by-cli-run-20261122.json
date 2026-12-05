@@ -4,11 +4,6 @@
     "The `benchbox run --output` help text says in its first sentence that it works for local paths and is how a run with its own BENCHBOX_OUTPUT_DIR reuses shared data, and stays accurate for current behaviour (results go to <benchmark_runs>/results).",
     "Guardrails: no behaviour change; benchbox/cli/commands/run.py stays within the module size limit; existing run command tests pass unchanged."
   ],
-  "batch": {
-    "batch_id": "shared-data-lifecycle",
-    "implementation_dependencies": [],
-    "member_id": "results-dir-env-ignored-by-cli-run-20261122"
-  },
   "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes. Noticed in the same runs and not in scope unless the owner adds it: with `--output` set, `DirectoryManager` still creates an empty `<BENCHBOX_OUTPUT_DIR>/datagen` directory (benchbox/cli/config.py `_ensure_directories`).\n\nOwner decision 2026-11-23 (choice dialog): 'CLI honours it'. The MCP-only option is not implemented.\n\n2026-11-23: batch landing review refused the BENCHBOX_RESULTS_DIR redirect alone (High: export/submit/publish --last, visualize and compare still read the literal benchmark_runs/results). Item narrowed to the help text; the behaviour change continues in results-dir-env-honoured-by-run-and-last-lookups-20261123.",
   "description": "Problem: `benchbox run` does not write its result JSON to `BENCHBOX_RESULTS_DIR`. `benchbox/cli/commands/run.py` builds `ResultExporter(anonymize=False)`, which resolves and creates the directory from `BENCHBOX_RESULTS_DIR`, then replaces it with `orchestrator.directory_manager.results_dir` (`<benchmark_runs>/results`). The MCP server and `ResultExporter` on its own honour the variable, so the two entry points disagree.\n\nObserved 2026-11-22 on develop at 1def232547: `BENCHBOX_RESULTS_DIR=<dir>/results benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load,power --non-interactive --quiet` created `<dir>/results` empty and wrote the result to `~/Developer/benchmark_runs/results/`.\n\nWhy it matters: a results-only override is the cheapest way to keep one investigation's results together without a private run root, which is what makes sessions regenerate data. Today the only working recipe is a private root plus `--output <shared>/datagen` (AGENTS.md [RUN-DATA-001]).\n\nExpected outcome: one documented behaviour for `benchbox run`. Either the result file and its companion files go to `BENCHBOX_RESULTS_DIR` when it is set, or the variable is documented as MCP-only and the CLI stops creating the empty directory.",
   "links": [
@@ -20,95 +15,6 @@
     "AGENTS.md",
     "https://github.com/BenchBox-dev/benchbox/pull/4451"
   ],
-  "prepared": {
-    "accepted_head": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-    "batch_id": "shared-data-lifecycle",
-    "changed_files": [
-      "benchbox/cli/commands/run.py",
-      "changelog.d/feat-shared-data-lifecycle--results-dir-env-ignored-by-cli-run-20261122.json"
-    ],
-    "integration_head": "144badc14fb4dd3c0552d7138862d81aeb4d4505",
-    "integration_seq": 2,
-    "member_id": "results-dir-env-ignored-by-cli-run-20261122",
-    "overlaps": [],
-    "owner_epoch": 0,
-    "schema": "prepared_work_v2",
-    "scope_hash": "6a9cb1983aa03b5c62a4c0681b3eac3427875bbd6d0a1880f61b694cb7003a17",
-    "source_base": "a8c3b06bc855a9f6492bbc1e53aa097ccf3591a8",
-    "source_revision": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-    "source_worktree": "/Users/joe/Developer/BenchBox.wt-shared-data-lifecycle--results-dir-env-ignored-by-cli-run-20261122",
-    "verification": {
-      "clean": true,
-      "command": [
-        "uv",
-        "run",
-        "--",
-        "python",
-        "-m",
-        "pytest",
-        "-n",
-        "0",
-        "-q",
-        "tests/system/test_module_size_thresholds.py",
-        "tests/uat/test_no_cli_surface_drift.py",
-        "tests/unit/cli/commands/test_run_tuning_mode_guard.py",
-        "tests/unit/cli/test_benchmark_hooks.py",
-        "tests/unit/cli/test_billable_platform_guard.py",
-        "tests/unit/cli/test_cli_dryrun.py",
-        "tests/unit/cli/test_cli_parameter_consistency.py",
-        "tests/unit/cli/test_cli_queries_flag.py",
-        "tests/unit/cli/test_compute_settings_end_to_end.py",
-        "tests/unit/cli/test_dataframe_third_party_extension_option.py",
-        "tests/unit/cli/test_dryrun_preview_redaction.py",
-        "tests/unit/cli/test_duckdb_third_party_extension_option.py",
-        "tests/unit/cli/test_execution_engine_sources_end_to_end.py",
-        "tests/unit/cli/test_interactive_dry_run.py",
-        "tests/unit/cli/test_load_failure_marker.py",
-        "tests/unit/cli/test_normalize_plan_literals_flag.py",
-        "tests/unit/cli/test_option_resolution.py",
-        "tests/unit/cli/test_output_control_static.py",
-        "tests/unit/cli/test_platform_options_reach_adapters.py",
-        "tests/unit/cli/test_quiet_mode.py",
-        "tests/unit/cli/test_removed_platform_cli.py",
-        "tests/unit/cli/test_run_command_branches.py",
-        "tests/unit/cli/test_run_command_interactive_paths.py",
-        "tests/unit/cli/test_run_command_options.py",
-        "tests/unit/cli/test_run_data_organization.py",
-        "tests/unit/cli/test_run_export_consistency.py",
-        "tests/unit/cli/test_run_output_flag_docs.py",
-        "tests/unit/cli/test_run_template_evidence_warning.py",
-        "tests/unit/cli/test_run_timeout_option.py",
-        "tests/unit/cli/test_shipped_docs_urls.py",
-        "tests/unit/cli/test_subscale_power_output.py",
-        "tests/unit/core/test_presort_registry_defaults.py",
-        "tests/unit/core/tpcdi/test_tpcdi_no_values_row_source.py",
-        "tests/unit/mcp/test_run_surface_contract.py",
-        "tests/unit/platforms/base/test_trailing_delimiter_loading.py",
-        "tests/unit/platforms/test_athena_spark_session_request.py",
-        "tests/unit/platforms/test_credential_error_messages.py",
-        "tests/unit/platforms/test_deployment_alias_notices.py",
-        "tests/unit/platforms/test_deployment_modes_recorded.py",
-        "tests/unit/platforms/test_questdb_coverage.py",
-        "tests/unit/platforms/test_throughput_run_options.py",
-        "tests/unit/scripts/test_inert_paths.py::test_checked_in_readers_match_the_rebuilt_index",
-        "tests/unit/test_run_orchestration_characterization.py",
-        "tests/unit/test_surface_constant_parity.py"
-      ],
-      "review": {
-        "base_sha": "a8c3b06bc855a9f6492bbc1e53aa097ccf3591a8",
-        "head_sha": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-        "head_tree": "d0d98ff7ea7ace287cb3795cc19536f153d0ec6a",
-        "outcome": "clear",
-        "patch_digest": "b37bb18e9fdbf1e23e762dcba64e4d68",
-        "reason": "decided SHIP WITH FIXES with no Critical or High findings",
-        "schema": "benchbox_member_review_v1",
-        "trusted_sha": "c2ccf3b30b44f53e04e979a652ddcb612f76d052"
-      },
-      "revision": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-      "status": "passed",
-      "suite": "member-tests"
-    }
-  },
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1666d419ebd76239145cfb5d",
@@ -176,6 +82,14 @@
       "op": "recover",
       "op_id": "2253fe117c6d4214bcd2d550ea6242ec",
       "reason": "The leader session process ended on 2026-11-24 and its tracker worker identity cannot be resumed; the same agent continues the batch in a new session.",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T14:16:41Z",
+      "client": "omp-coding-agent",
+      "op": "abort",
+      "op_id": "6fd110e8ccc04ff9a7de32afdb1ed3cb",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]

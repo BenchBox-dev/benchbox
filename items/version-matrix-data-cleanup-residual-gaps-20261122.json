@@ -6,11 +6,6 @@
     "Verification rubric: `uv run -- python -m pytest tests/unit/scripts/test_polars_version_matrix.py tests/unit/scripts/test_duckdb_version_matrix.py -q` passes; the golden dry-run fixtures are unchanged unless a flag is added, in which case the fixture diff is shown in the PR.",
     "Guardrails: the matrix keeps generating into its own output root during the run (a shared folder could supply parquet written by a different pyarrow version, which the pins do not detect); cleanup stays limited to `datagen` and `databases` under the output root and still fails loudly on a removal error; no change to cell commands, timing, or the per-cell pin check; no comments or docstrings (comment policy)."
   ],
-  "batch": {
-    "batch_id": "shared-data-lifecycle",
-    "implementation_dependencies": [],
-    "member_id": "version-matrix-data-cleanup-residual-gaps-20261122"
-  },
   "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.\n\nOwner decision 2026-11-23 (choice dialog): gap 1 'Delete on failure unless --keep-data is passed'; gap 2 (first real run check) moved to pvm-p1-run-ssb-clickbench as an acceptance line so this item can close.\n\n2026-12-05 owner decision (choice dialog): a failed setup (Polars) matrix keeps its generated data and prints how to resume or delete it, because --resume (PR #4668) refuses when the data-generation manifests differ and a regenerated manifest always differs. Matrices that cannot resume (DuckDB) still delete on failure unless --keep-data is given. A completed or resumed-and-completed matrix deletes its data unless --keep-data is given. Delivered as a leader fix commit on the integration branch.",
   "description": "PR #4451 made `scripts/run_version_matrix.py` delete `<output>/datagen` and `<output>/databases` after the manifest is written. Three gaps remain.\n\n1. Failure path. A matrix that fails partway (generation, install, a cell, a pin mismatch) raises before the cleanup, so it keeps a full private copy (about 20 GB at SF10). The runner refuses a non-empty output root, so that copy can never be reused by a rerun.\n2. Not exercised live. The cleanup was verified by a unit test of the helper and the two runner test modules (50 passed). No real matrix has completed with it. In particular nobody has confirmed that nothing between the last cell and process exit still reads the data, or that removing roughly 20 GB completes in reasonable time.\n3. Follow-up reuse. Two earlier follow-up investigations reused a finished matrix's data through symlinks (`polars-2-1-spill-attribution-20261121`, `polars-version-matrix-reference-20261119/q41-*`). That is no longer possible, and there is no documented way to get byte-identical data for a follow-up. The Polars manifest pins datagen manifest hashes; the DuckDB matrix manifest has no data pins at all.\n\nExpected outcome: a failed matrix does not strand data without the operator knowing, the cleanup is proven on a real run, and a follow-up has a documented path to matching data.",
   "links": [
@@ -20,55 +15,6 @@
     "tests/unit/scripts/test_duckdb_version_matrix.py",
     "https://github.com/BenchBox-dev/benchbox/pull/4451"
   ],
-  "prepared": {
-    "accepted_head": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e",
-    "batch_id": "shared-data-lifecycle",
-    "changed_files": [
-      "scripts/run_version_matrix.py",
-      "tests/unit/scripts/test_duckdb_version_matrix.py"
-    ],
-    "integration_head": "a8c3b06bc855a9f6492bbc1e53aa097ccf3591a8",
-    "integration_seq": 1,
-    "member_id": "version-matrix-data-cleanup-residual-gaps-20261122",
-    "overlaps": [],
-    "owner_epoch": 0,
-    "schema": "prepared_work_v2",
-    "scope_hash": "6a9cb1983aa03b5c62a4c0681b3eac3427875bbd6d0a1880f61b694cb7003a17",
-    "source_base": "5e784d60394b5ec4f7535c6ea9a3c8fc5c4dc491",
-    "source_revision": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e",
-    "source_worktree": "/Users/joe/Developer/BenchBox.wt-shared-data-lifecycle--version-matrix-data-cleanup-residual-gaps-20261122",
-    "verification": {
-      "clean": true,
-      "command": [
-        "uv",
-        "run",
-        "--",
-        "python",
-        "-m",
-        "pytest",
-        "-n",
-        "0",
-        "-q",
-        "tests/unit/scripts/test_duckdb_version_matrix.py",
-        "tests/unit/scripts/test_inert_paths.py::test_checked_in_readers_match_the_rebuilt_index",
-        "tests/unit/scripts/test_polars_version_matrix.py",
-        "tests/unit/test_ledger_coverage.py"
-      ],
-      "review": {
-        "base_sha": "5e784d60394b5ec4f7535c6ea9a3c8fc5c4dc491",
-        "head_sha": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e",
-        "head_tree": "b230fa3f8645cdbab9d78ba4f63ee52b4acc95ec",
-        "outcome": "clear",
-        "patch_digest": "3b79a492fbc6340a7a130c43172e4666",
-        "reason": "decided SHIP WITH FIXES with no Critical or High findings",
-        "schema": "benchbox_member_review_v1",
-        "trusted_sha": "0d5e1a73761172c4f9ae502fe38ad4c3b4ed49ff"
-      },
-      "revision": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e",
-      "status": "passed",
-      "suite": "member-tests"
-    }
-  },
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1666d419ebd76239145cfb5d",
@@ -128,6 +74,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ada77d84de6d4b0aafe2457120e2e9be",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T14:16:41Z",
+      "client": "omp-coding-agent",
+      "op": "abort",
+      "op_id": "6fd110e8ccc04ff9a7de32afdb1ed3cb",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]

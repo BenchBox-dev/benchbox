@@ -14074,12 +14074,7 @@
       "terminal_outcome": "deliver"
     },
     "shared-data-lifecycle": {
-      "accepted_members": {
-        "derived-benchmark-data-copies-20261122": "89daf5edc881fc88f0220611671f23c84aa5ad33",
-        "low-disk-guard-local-snapshots-20261122": "b829571859f12e8e51cb9a80e8573a37ca041637",
-        "results-dir-env-ignored-by-cli-run-20261122": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-        "version-matrix-data-cleanup-residual-gaps-20261122": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e"
-      },
+      "accepted_members": {},
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
@@ -14103,61 +14098,7 @@
           "previous_head": "56df8e86eeb4bc9220b43c59a90e0240d57ac9fa"
         }
       ],
-      "integrated_members": {
-        "derived-benchmark-data-copies-20261122": {
-          "accepted_head": "89daf5edc881fc88f0220611671f23c84aa5ad33",
-          "changed_files": [
-            "benchbox/base.py",
-            "benchbox/cli/orchestrator.py",
-            "benchbox/core/ai_primitives/benchmark.py",
-            "benchbox/core/primitives/generator_base.py",
-            "benchbox/core/tpchavoc/benchmark.py",
-            "benchbox/core/transactional/benchmark_base.py",
-            "benchbox/core/write_primitives/benchmark.py",
-            "changelog.d/feat-shared-data-lifecycle--derived-benchmark-data-copies-20261122.json",
-            "tests/unit/cli/test_orchestrator_derived_data_folders.py"
-          ],
-          "integration_head": "34098ca904099ed137b998767876e3978ff8e7ad",
-          "integration_seq": 4
-        },
-        "low-disk-guard-local-snapshots-20261122": {
-          "accepted_head": "b829571859f12e8e51cb9a80e8573a37ca041637",
-          "changed_files": [
-            "benchbox/utils/disk_guard.py",
-            "benchbox/utils/heavy_status.py",
-            "benchbox/utils/host_lock.py",
-            "benchbox/utils/local_snapshots.py",
-            "changelog.d/feat-shared-data-lifecycle--low-disk-guard-local-snapshots-20261122.json",
-            "docs/agent/heavy-work.md",
-            "docs/internal/low-disk-guard.md",
-            "tests/unit/mcp/test_mcp_low_disk_guard.py",
-            "tests/unit/scripts/test_host_lock.py",
-            "tests/unit/utils/test_disk_guard.py",
-            "tests/unit/utils/test_heavy_status.py",
-            "tests/unit/utils/test_local_snapshots.py"
-          ],
-          "integration_head": "6b7e561b89e5c7a593b5ed8e139be533b58781a1",
-          "integration_seq": 3
-        },
-        "results-dir-env-ignored-by-cli-run-20261122": {
-          "accepted_head": "487a5c1abab5d474215a5f53af7495c4cb1ad9b1",
-          "changed_files": [
-            "benchbox/cli/commands/run.py",
-            "changelog.d/feat-shared-data-lifecycle--results-dir-env-ignored-by-cli-run-20261122.json"
-          ],
-          "integration_head": "144badc14fb4dd3c0552d7138862d81aeb4d4505",
-          "integration_seq": 2
-        },
-        "version-matrix-data-cleanup-residual-gaps-20261122": {
-          "accepted_head": "db63e3cc2f045c4b5a97804f213d390cbdfacc0e",
-          "changed_files": [
-            "scripts/run_version_matrix.py",
-            "tests/unit/scripts/test_duckdb_version_matrix.py"
-          ],
-          "integration_head": "a8c3b06bc855a9f6492bbc1e53aa097ccf3591a8",
-          "integration_seq": 1
-        }
-      },
+      "integrated_members": {},
       "integration_branch": "feat/shared-data-lifecycle",
       "integration_head": "5edbf9311d825f1d1c184cae086777661e2f5649",
       "integration_log": [
@@ -15764,7 +15705,7 @@
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-shared-data-lifecycle",
-      "lifecycle": "active",
+      "lifecycle": "aborted",
       "members": [
         "low-disk-guard-local-snapshots-20261122",
         "results-dir-env-ignored-by-cli-run-20261122",
