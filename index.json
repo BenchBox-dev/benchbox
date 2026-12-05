@@ -42685,18 +42685,13 @@
       "title": "Land canonical todo-db skill fixes (thinness + capability boundary) on skill-sync-skills main"
     },
     "land-fork-pr-4518-as-contributor-pr-20261204": {
-      "claim": {
-        "expires_at": "2026-12-06T09:15:03Z",
-        "generation": "e010dab3c613423686b79305c250c2a7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f"
-      },
+      "claim": null,
       "needs": [
         "fork-pr-release-probe-base-only-job-20261204",
         "theseus-maintainer-triggered-fork-review-20261204"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Land the contributor's own #4518 (ClickHouse 26.8) and close maintainer copy #4640 unmerged"
     },
     "landing-prompts-all-supported-platforms": {
