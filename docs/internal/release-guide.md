@@ -595,7 +595,7 @@ distributions, so it does not execute the `dist-artifact` job of `trunk.yml`;
 a drift test keeps the build and verification commands aligned.
 A fork pull request's token cannot create commit statuses or dispatch workflows, so the
 dispatch job runs only for branches of this repository. For a fork, a separate
-`pull_request_target` job checks out only the base revision, reads the pull request's
+`pull_request_target` job checks out only the base branch tip its workflow came from, reads the pull request's
 changed files through the API and reports without dispatching: success when no release
 input changed, failure when one did, because release inputs must be probed from a branch
 of this repository. It never checks out or runs the fork's code.

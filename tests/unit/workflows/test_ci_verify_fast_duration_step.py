@@ -63,6 +63,7 @@ def test_the_fast_run_writes_the_head_ids_beside_its_junit() -> None:
     run = next(step for step in fast["steps"] if step.get("name") == "Run fast tests")["run"]
     assert "-p scripts.fast_tier_calibration" in run
     assert "--head-ids fast-junit/head-ids.json" in run
+    assert "--phases fast-junit/phases.jsonl" in run
 
 
 def test_the_collect_job_collects_the_base_tree_once_and_uploads_one_short_lived_artifact() -> None:

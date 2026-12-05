@@ -849,6 +849,36 @@ def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(t
     assert "normalizer" not in report
 
 
+def test_parallel_probe_is_reported_without_changing_the_verdict(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    run = write_run(tmp_path, "pr", cases(50, 3.4), best_seconds=0.85)
+    plain = verify_files(baseline_dir, run)
+
+    calibration_path = run / "calibration.json"
+    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
+    payload["parallel_probe"] = {"processes": 4, "best_seconds": 1.5, "median_seconds": 1.7}
+    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
+    probed = verify_files(baseline_dir, run)
+
+    assert plain["parallel_probe_best_seconds"] is None
+    assert probed["parallel_probe_best_seconds"] == pytest.approx(1.5)
+    assert probed["parallel_probe_median_seconds"] == pytest.approx(1.7)
+    ignored = {"parallel_probe_best_seconds", "parallel_probe_median_seconds"}
+    assert {k: v for k, v in probed.items() if k not in ignored} == {k: v for k, v in plain.items() if k not in ignored}
+    assert "Parallel probe best / median" in baseline.verify_markdown(probed)
+    assert "n/a s / n/a s" in baseline.verify_markdown(plain)
+
+
+def test_a_malformed_parallel_probe_is_treated_as_missing(tmp_path: Path) -> None:
+    run = write_run(tmp_path, "pr", cases(5, 1.0))
+    calibration_path = run / "calibration.json"
+    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
+    payload["parallel_probe"] = {"best_seconds": "fast", "median_seconds": 1.0}
+    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert baseline.read_parallel_probe(run) == {"best_seconds": None, "median_seconds": None}
+
+
 def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
     base = ids(1000, 1.0)
     pr = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in removed} | extra
@@ -1054,6 +1084,79 @@ def test_a_measured_test_missing_from_the_collected_ids_is_charged_like_an_added
     text = baseline.verify_markdown(report | {"speed_factor": 1.0, "collection_max_seconds": None})
     assert "measured but not in the collected head ids" in text
     assert "tests/env.py::test_only_measured" in text
+
+
+def collection_skip_case(touched_paths: list[str] | None) -> dict[str, object]:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep"}
+    pr = {**baseline_tests, "tests/integration/test_native_skip.py": 0.0}
+    return baseline.verify_durations(
+        baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids), touched_paths=touched_paths
+    )
+
+
+def test_a_collection_skipped_file_the_pr_did_not_touch_is_not_charged_as_added() -> None:
+    report = collection_skip_case(["tests/a.py"])
+
+    assert report["uncollected_measured_count"] == 0
+    assert report["added_test_count"] == 0
+    assert report["verdict"] == "pass"
+
+
+def test_a_collection_skipped_file_the_pr_did_not_touch_is_listed_with_its_seconds() -> None:
+    report = collection_skip_case(["tests/a.py"])
+
+    assert report["collection_skipped_dropped"] == ["tests/integration/test_native_skip.py"]
+    assert report["collection_skipped_dropped_seconds"] == pytest.approx(0.0)
+    text = baseline.verify_markdown(report | {"speed_factor": 1.0, "collection_max_seconds": None})
+    assert "tests/integration/test_native_skip.py" in text
+
+
+def test_a_collection_skipped_file_with_measured_time_is_still_charged() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep"}
+    pr = {**baseline_tests, "tests/integration/test_native_skip.py": 3.0}
+
+    report = baseline.verify_durations(
+        baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids), touched_paths=["tests/a.py"]
+    )
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
+
+
+def test_a_global_test_change_keeps_charging_collection_skipped_files() -> None:
+    report = collection_skip_case(["tests/conftest.py"])
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
+
+
+def test_a_test_level_id_under_an_untouched_path_is_still_charged() -> None:
+    baseline_tests = {"tests/a.py::test_keep": 1000.0}
+    base_ids = {"tests/a.py::test_keep"}
+    pr = {**baseline_tests, "tests/x.py::test_y": 3.0}
+
+    report = baseline.verify_durations(
+        baseline_tests, pr, base_ids=base_ids, head_ids=set(base_ids), touched_paths=["tests/a.py"]
+    )
+
+    assert report["uncollected_measured"] == ["tests/x.py::test_y"]
+    assert report["added_test_count"] == 1
+
+
+def test_a_collection_skipped_file_the_pr_touches_is_still_charged_as_added() -> None:
+    report = collection_skip_case(["tests/a.py", "tests/integration/test_native_skip.py"])
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
+
+
+def test_a_collection_skipped_file_is_charged_when_no_path_decision_exists() -> None:
+    report = collection_skip_case(None)
+
+    assert report["uncollected_measured"] == ["tests/integration/test_native_skip.py"]
+    assert report["added_test_count"] == 1
 
 
 def test_base_ids_absent_from_the_baseline_are_not_reported_as_uncollected() -> None:
@@ -1471,6 +1574,158 @@ def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_u
     assert report["marker_credit_refused_unpriced"] == [unbaselined]
     assert report["marker_credit_refused_unpriced_count"] == 1
     assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
+
+
+FIRST_USER = "tests/test_sample.py::TestSample::test_first_user"
+
+
+def write_phases(run: Path, fixtures: list[dict[str, object]]) -> None:
+    lines = [json.dumps({"kind": "header", "schema": 1})]
+    lines += [json.dumps({"kind": "fixture", "scope": "module", "worker": "main", **item}) for item in fixtures]
+    (run / "phases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def fixture_run(
+    tmp_path: Path, fixtures: list[dict[str, object]], first_user_seconds: float
+) -> tuple[Path, dict[str, object]]:
+    baseline_dir = committed_baseline(tmp_path, cases(1000, 0.328))
+    run = write_run(
+        tmp_path,
+        "fixture_run",
+        {**cases(1000, 0.328), "test_first_user": first_user_seconds, "test_second_user": 0.1},
+        best_seconds=0.5,
+    )
+    write_phases(run, fixtures)
+    decision = tmp_path / "decision.json"
+    decision.write_text(json.dumps({"changed_paths": ["tests/test_sample.py"]}), encoding="utf-8")
+    base_ids = {nodeid for nodeid in baseline.read_run_samples(run) if "_user" not in nodeid}
+    base_path, head_path = id_paths(run, base=base_ids)
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run), decision)
+    return run, report
+
+
+def new_fixture(seconds: float, location: str = "tests/test_sample.py:7") -> dict[str, object]:
+    return {"name": "corpus", "location": location, "seconds": seconds, "test": FIRST_USER}
+
+
+def test_new_module_fixture_stays_in_the_net_and_the_users_bucket_and_is_listed(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+
+    assert report["new_fixture_count"] == 1
+    assert report["new_fixture_seconds"] == pytest.approx(2.9)
+    slowest_added = report["slowest_added"]
+    assert isinstance(slowest_added, list)
+    slowest = {item["id"]: item for item in slowest_added}
+    assert slowest[FIRST_USER]["seconds"] == pytest.approx(3.0)
+    assert slowest[FIRST_USER]["new_fixture_seconds"] == pytest.approx(2.9)
+    assert report["added_seconds"] == pytest.approx(3.1)
+    assert report["net_added_seconds"] == pytest.approx(3.1)
+    assert report["bucket_would_block_count"] == 0
+    assert report["bucket_warn_count"] == 1
+    assert report["new_fixture_warn_count"] == 1
+    assert report["new_fixture_would_block"] is False
+    assert report["verdict"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("seconds", "blocking", "warning"), [(3.5, 1, 0), (3.0, 0, 1), (1.5, 0, 1), (1.0, 0, 0), (0.4, 0, 0)]
+)
+def test_new_fixture_setup_buckets_are_report_only(tmp_path: Path, seconds: float, blocking: int, warning: int) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(seconds)], first_user_seconds=seconds + 0.1)
+
+    assert report["new_fixture_would_block_count"] == blocking
+    assert report["new_fixture_warn_count"] == warning
+    assert report["new_fixture_would_block"] is bool(blocking)
+    assert report["verdict"] == "pass"
+    assert "New non-function fixtures" in baseline.verify_markdown(report)
+
+
+BUCKET_KEYS = (
+    "added_seconds",
+    "net_added_seconds",
+    "bucket_would_block_count",
+    "bucket_warn_count",
+    "report_only_would_block",
+    "verdict",
+)
+FIXTURE_CASES = {
+    "split": [{**new_fixture(0.9), "name": f"small{index}"} for index in range(3)],
+    "two_warn": [{**new_fixture(1.5), "name": f"warn{index}"} for index in range(2)],
+    "single_flagged": [new_fixture(2.0)],
+    "unchanged_file": [new_fixture(2.0, "tests/other.py:3")],
+    "nested": [new_fixture(0.3, "tests/test_sample.py:3"), {**new_fixture(0.2), "name": "outer"}],
+}
+
+
+@pytest.mark.parametrize("case", sorted(FIXTURE_CASES))
+def test_phases_never_change_the_bucket_or_net(tmp_path: Path, case: str) -> None:
+    run, with_phases = fixture_run(tmp_path, FIXTURE_CASES[case], first_user_seconds=3.2)
+    (run / "phases.jsonl").unlink()
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+    decision = tmp_path / "decision.json"
+
+    without = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run), decision)
+
+    for key in BUCKET_KEYS:
+        assert with_phases[key] == without[key]
+    slowest_added = with_phases["slowest_added"]
+    assert isinstance(slowest_added, list)
+    assert slowest_added[0]["seconds"] == pytest.approx(3.2)
+    assert with_phases["bucket_would_block_count"] == 1
+
+
+def test_fixture_in_an_unchanged_file_is_not_listed(tmp_path: Path) -> None:
+    _run, report = fixture_run(tmp_path, [new_fixture(2.9, "tests/other.py:3")], first_user_seconds=3.0)
+
+    assert report["new_fixture_count"] == 0
+    assert report["new_fixture_seconds"] == 0.0
+
+
+def test_ceiling_rule_is_identical_with_and_without_phases() -> None:
+    base = ids(100, 0.3)
+    first = "tests/test_sample.py::test_new_first"
+    head = {**base, first: 3.0}
+    phases = {
+        "fixtures": [{"name": "corpus", "location": "tests/test_sample.py:7", "test": first, "seconds": 2.9}],
+    }
+    tier = sum(base.values())
+    kwargs = {"base_ids": set(base), "head_ids": set(head), "ceiling_seconds": tier + 2.0}
+
+    plain = baseline.verify_durations(base, head, **kwargs)
+    touched = ["tests/test_sample.py"]
+    fixtures = baseline.new_fixture_report(phases, touched, block_seconds=3.0, warn_seconds=1.0)
+    phased = baseline.verify_durations(base, head, **kwargs, touched_paths=touched)
+    baseline.attach_fixture_report(phased, fixtures)
+
+    assert plain["ceiling_rule_fired"] is True
+    for key in ("ceiling_rule_fired", "verdict", "net_added_seconds", "tier_after_seconds", "net_budget_would_block"):
+        assert phased[key] == plain[key]
+
+
+def test_run_without_phases_keeps_junit_time_and_says_fixtures_were_not_computed(tmp_path: Path) -> None:
+    run, _report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+    (run / "phases.jsonl").unlink()
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run))
+
+    assert report["added_seconds"] == pytest.approx(3.1)
+    assert report["fixture_phases_available"] is False
+    assert "no phases.jsonl" in baseline.verify_markdown(report)
+
+
+def test_unreadable_phases_are_reported_and_do_not_change_the_verdict(tmp_path: Path) -> None:
+    run, _report = fixture_run(tmp_path, [new_fixture(2.9)], first_user_seconds=3.0)
+    (run / "phases.jsonl").write_text("not json\n", encoding="utf-8")
+    baseline_dir = tmp_path / "baseline"
+    base_path, head_path = run.parent / "fixture_run-base-manifest.json", run.parent / "fixture_run-head-ids.json"
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run))
+
+    assert report["verdict"] == "pass"
+    assert "not JSON" in baseline.verify_markdown(report)
 
 
 def net_case(extra: dict[str, float], *, tier_over: bool | None, tmp_path: Path) -> dict[str, object]:

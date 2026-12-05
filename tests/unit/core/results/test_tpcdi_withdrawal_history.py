@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.validation.bundle import validate_bundles
+from tests.fixtures.tpcdi_result import close_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -61,7 +62,8 @@ def _withdrawal_rows() -> list[list[str]]:
 
 
 @skip_no_history
-def test_old_format_tpcdi_bundle_from_git_history_is_refused(tmp_path: Path) -> None:
+def test_old_format_tpcdi_bundle_from_git_history_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    close_tpcdi_status(monkeypatch)
     raw = _history_bytes(HISTORICAL_BUNDLE_PATH)
     assert hashlib.sha256(raw).hexdigest() == HISTORICAL_BUNDLE_SHA256
     assert json.loads(raw)["benchmark"]["id"] == "tpcdi"

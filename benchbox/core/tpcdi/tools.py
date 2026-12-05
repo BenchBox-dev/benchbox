@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 TOOLS_ARCHIVE_NAME = "TPC-DI_Tools_v1.1.0.zip"
 TOOLS_ARCHIVE_SHA256 = "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b"
+TOOLS_DIGEN_VERSION = "1.1.0"
+TOOLS_PDGF_VERSION = "PDGF v2.5_#1343_b4177"
 TOOLS_ARCHIVE_PATH = Path(__file__).resolve().parents[2] / "_binaries" / "tpc-di" / "tools" / TOOLS_ARCHIVE_NAME
 TOOLS_CACHE_NAME = "tpcdi-tools"
 TOOLS_ROOT_MEMBER = "Tools"

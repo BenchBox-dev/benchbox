@@ -127,7 +127,7 @@ def test_registry_scales_are_the_compliance_values():
     assert entry["default_scale"] == float(compliance.DIGEN_DEFAULT_SCALE)
     assert entry["scale_options"] == [float(scale) for scale in compliance.DIGEN_STANDARD_SCALES]
     assert entry["min_scale"] == float(compliance.DIGEN_MIN_SCALE)
-    assert entry["support_status"] == "document_only"
+    assert entry["support_status"] == "experimental"
 
 
 def test_xml_refusal_message_is_the_owners_text():
