@@ -2420,6 +2420,37 @@ def _develop_deleted_rerun(
     return kept, removed, exhausted
 
 
+def _final_member_acceptance(
+    repo: Path, head: str, ledger: dict, tracker: dict, receipts: dict[str, dict]
+) -> tuple[dict[str, dict], dict[str, list[str]]]:
+    current: dict[str, dict] = {}
+    dropped: dict[str, list[str]] = {}
+    for member in ledger["members"]:
+        verification = receipts[member]["verification"]
+        command = _validate_verification_command(verification.get("command"))
+        rerun_entry = _rerun(
+            repo, ledger, member, command, str(verification.get("suite", "")), "final-evidence", tracker
+        )
+        if rerun_entry["dropped_paths"]:
+            dropped[member] = rerun_entry["dropped_paths"]
+        save_ledger(repo, ledger)
+        if rerun_entry["status"] != "passed":
+            raise BatchError(f"rerun of {member!r} failed at the final head: {rerun_entry.get('output', '')}")
+        if not _is_clean(repo) or _rev(repo, "HEAD") != head:
+            raise BatchError(f"rerun of {member!r} left the integration worktree dirty or moved HEAD")
+        current[member] = {
+            "status": "passed",
+            "revision": head,
+            "clean": True,
+            "suite": verification["suite"],
+            "command": verification["command"],
+            "ran_command": rerun_entry["ran_command"],
+            "dropped_paths": rerun_entry["dropped_paths"],
+            "worktree": str(repo.resolve()),
+        }
+    return current, dropped
+
+
 def build_evidence(repo: Path) -> dict:
     batch_id = require_role(repo, ROLE_INTEGRATION)
     ledger = _require_ledger(repo, batch_id)
@@ -2452,31 +2483,7 @@ def build_evidence(repo: Path) -> dict:
     if problems:
         raise BatchError("cannot calculate final batch changed files: " + "; ".join(problems))
     changed = sorted(paths)
-    current: dict[str, dict] = {}
-    dropped: dict[str, list[str]] = {}
-    for member in members:
-        verification = receipts[member]["verification"]
-        command = _validate_verification_command(verification.get("command"))
-        rerun_entry = _rerun(
-            repo, ledger, member, command, str(verification.get("suite", "")), "final-evidence", tracker
-        )
-        if rerun_entry["dropped_paths"]:
-            dropped[member] = rerun_entry["dropped_paths"]
-        save_ledger(repo, ledger)
-        if rerun_entry["status"] != "passed":
-            raise BatchError(f"rerun of {member!r} failed at the final head: {rerun_entry.get('output', '')}")
-        if not _is_clean(repo) or _rev(repo, "HEAD") != final_head:
-            raise BatchError(f"rerun of {member!r} left the integration worktree dirty or moved HEAD")
-        current[member] = {
-            "status": "passed",
-            "revision": final_head,
-            "clean": True,
-            "suite": receipts[member]["verification"]["suite"],
-            "command": receipts[member]["verification"]["command"],
-            "ran_command": rerun_entry["ran_command"],
-            "dropped_paths": rerun_entry["dropped_paths"],
-            "worktree": str(repo.resolve()),
-        }
+    current, dropped = _final_member_acceptance(repo, final_head, ledger, tracker, receipts)
 
     reviews: dict[str, dict] = {}
     for member in members:
