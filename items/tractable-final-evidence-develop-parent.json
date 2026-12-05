@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A Git regression based on corpus-rule-r4 (merge 91f817fc87) proves that final evidence retains the conflict-resolution branch edit, excludes an unchanged upstream-only edit, and rejects an omitted or out-of-scope branch edit.",
+    "A later develop parent supersedes any older match, member or fix ownership stays in scope when the path remains in the actual diff, and a historical edit absent from that diff is not added.",
+    "Unverifiable Git history fails final evidence closed, and existing overlap, scope, and develop-merge admission checks still pass.",
+    "Tractable PR is merged; the next available patch release passes both pre-tag gates, and GitHub/PyPI verification confirms the same wheel for the downstream pin."
+  ],
+  "context": "Owner chose the strict latest-develop-parent comparison while retaining prepared receipt and leader-fix ownership. Owner authorized the reviewed GitHub and PyPI patch release and downstream pin; no scope widening, evidence rewrite, bypass, or deployment. Baseline run batch-evidence-repro.hVpGvU used git diff on the reported Git objects in both batches; log /var/folders/ts/dn1s8xqd0qx9pk6c12dx0x140000gn/T/batch-evidence-repro.hVpGvU. For corpus-rule-r4, both paths appear in 91f817fc87^1..91f817fc87 and differ from 91f817fc87^2 at final head fec5c5a28f.",
+  "description": "In Tractable, make finish and consumers use one final-batch file accounting rule. Start with the actual start-to-final Git diff (NUL-delimited, without rename detection). A path listed by any recorded develop merge is exempt only if it matches the latest recorded develop parent and no valid prepared member receipt or leader fix owns it. Do not accept an older parent as a match. A path missing from the start-to-final diff is never added by historical ownership. Keep frozen-scope, ancestry, receipt, acceptance and merge-admission checks; leave stored evidence and completed items unchanged. Fail closed if the recorded parent cannot be compared. Expose the calculation to BenchBox so the two tools do not reimplement the rule. Deliver a reviewed Tractable patch release through both pre-tag gates and verified GitHub/PyPI distribution before BenchBox changes its pin.",
+  "links": [
+    "https://github.com/joeharris76/tractable",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4521",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4672"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4765b74dcdcfc90185f6f55f",
+      "at": "2026-12-05T14:08:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d3f67f7efea682796d9f113ce4549cc7",
+      "session_id": "e7297502dfca4fa2ac5a55328f9c2814"
+    }
+  ]
+}
