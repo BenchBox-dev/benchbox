@@ -63272,10 +63272,15 @@
       "title": "Run live Trino 484 CHAR-coercion verification (#4505) and SF 0.01 seed-corpus staging proof (#4509)"
     },
     "trino-484-removed-session-property-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T21:13:15Z",
+        "generation": "5db4999ec3844903ac91cb938faa712e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Stop sending Trino 484 the removed optimizer_hash_generation_enabled session property"
     },
     "trino-compose-hostname-mocker-20261205": {
