@@ -62750,15 +62750,10 @@
       "title": "tractable expect_store accepts a prefix-named repository, so the wrong-tracker gate can pass for the wrong project"
     },
     "tractable-final-evidence-develop-parent": {
-      "claim": {
-        "expires_at": "2026-12-06T14:09:50Z",
-        "generation": "605ada988c7c467fb9e755536684dd3b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4765b74dcdcfc90185f6f55f"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Keep branch edits from develop merges in final batch evidence"
     },
     "tractable-mcp-mutation-exceeds-client-timeout-20261112": {
