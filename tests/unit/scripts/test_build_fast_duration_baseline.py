@@ -1412,3 +1412,138 @@ def test_rejected_source_runs_carry_fixed_codes(tmp_path: Path) -> None:
         "junit-time-invalid",
         "junit-unreadable",
     ]
+
+
+def synthetic_runs(exponent: float, *, count: int = 12, low: float = 0.5, high: float = 1.5, base: float = 0.2):
+    bests = [low + (high - low) * index / (count - 1) for index in range(count)]
+    return [
+        (best, {f"tests/test_s.py::test_{case}": [base * (case + 1) * best**exponent] for case in range(6)})
+        for best in bests
+    ]
+
+
+@pytest.mark.parametrize("exponent", [1.3, 1.6, 2.2])
+def test_fit_recovers_a_known_exponent_from_synthetic_runs(exponent: float) -> None:
+    assert baseline.fit_calibration_exponent(synthetic_runs(exponent)) == pytest.approx(exponent, abs=1e-3)
+
+
+def test_fit_ignores_a_constant_test_speed_offset() -> None:
+    runs = [
+        (best, {nodeid: [3.0 * values[0]] for nodeid, values in samples.items()})
+        for best, samples in synthetic_runs(1.5)
+    ]
+    assert baseline.fit_calibration_exponent(runs) == pytest.approx(1.5, abs=1e-3)
+
+
+def test_fit_clamps_to_the_supported_range() -> None:
+    assert baseline.fit_calibration_exponent(synthetic_runs(4.0)) == baseline.MAX_CALIBRATION_EXPONENT
+    assert baseline.fit_calibration_exponent(synthetic_runs(0.3)) == baseline.MIN_CALIBRATION_EXPONENT
+
+
+def test_fit_falls_back_to_linear_on_degenerate_input() -> None:
+    too_few = synthetic_runs(1.6, count=baseline.MIN_SOURCE_RUNS - 1)
+    flat = [(1.0 + 0.001 * index, samples) for index, (_best, samples) in enumerate(synthetic_runs(1.6))]
+    under_floor = synthetic_runs(1.6, base=0.0001)
+    assert baseline.fit_calibration_exponent(too_few) == 1.0
+    assert baseline.fit_calibration_exponent(flat) == 1.0
+    assert baseline.fit_calibration_exponent(under_floor) == 1.0
+    assert baseline.fit_calibration_exponent([]) == 1.0
+
+
+def power_law_entries(tmp_path: Path, exponent: float) -> list[dict[str, Any]]:
+    entries = []
+    for index, (best, samples) in enumerate(synthetic_runs(exponent, count=baseline.MIN_SOURCE_RUNS)):
+        run_dir = write_run(
+            tmp_path,
+            f"power-{index}",
+            best_seconds=best,
+            cases=tuple((nodeid.rsplit("::", 1)[1], values[0]) for nodeid, values in samples.items()),
+        )
+        entries.append({"run_id": index, "pr": index, "sha": SHA[index], "artifact_id": index, "dir": str(run_dir)})
+    return entries
+
+
+def test_build_scales_each_run_by_the_fitted_power_of_its_calibration(tmp_path: Path) -> None:
+    entries = power_law_entries(tmp_path, 1.5)
+
+    built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
+
+    exponent = built["calibration_exponent"]
+    assert exponent == pytest.approx(1.5, abs=1e-3)
+    reference = built["reference_calibration_best_seconds"]
+    for run in built["runs"]:
+        assert run["speed_factor"] == pytest.approx((reference / run["calibration_best_seconds"]) ** exponent)
+    spread = [record["p50_seconds"] for record in built["tests"]]
+    assert spread[0] == pytest.approx(0.2 * reference**exponent, rel=1e-3)
+
+
+def test_build_without_calibration_exponent_stays_linear(tmp_path: Path) -> None:
+    entries = power_law_entries(tmp_path, 1.5)
+
+    built, _rejected = baseline.build_baseline(entries, GENERATED_AT, linear_calibration=True)
+
+    assert "calibration_exponent" not in built
+    assert baseline.baseline_exponent(built) == 1.0
+    for run in built["runs"]:
+        assert run["speed_factor"] == pytest.approx(
+            built["reference_calibration_best_seconds"] / run["calibration_best_seconds"]
+        )
+
+
+@pytest.mark.parametrize("value", [0, -1.0, True, "1.5", float("nan")])
+def test_baseline_exponent_rejects_unusable_values(value: object) -> None:
+    with pytest.raises(baseline.BaselineError, match="calibration_exponent"):
+        baseline.baseline_exponent({"calibration_exponent": value})
+
+
+def test_ceiling_is_rescaled_between_references_with_the_baseline_exponent(tmp_path: Path) -> None:
+    ceiling = tmp_path / "ceiling.json"
+    ceiling.write_text(
+        json.dumps({"schema": 1, "ceiling_seconds": 100.0, "reference_calibration_best_seconds": 1.0, "reason": "x"}),
+        encoding="utf-8",
+    )
+    squared = {"reference_calibration_best_seconds": 2.0, "calibration_exponent": 2.0}
+    linear = {"reference_calibration_best_seconds": 2.0}
+
+    assert baseline.ceiling_in_baseline_scale(ceiling, squared) == pytest.approx(400.0)
+    assert baseline.ceiling_in_baseline_scale(ceiling, linear) == pytest.approx(200.0)
+
+
+def edit_manifest(reproduce: ReproduceFixture, **changes: object) -> None:
+    path = reproduce.directory / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for key, value in changes.items():
+        if value is None:
+            manifest.pop(key, None)
+        else:
+            manifest[key] = value
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    reproduce.commit()
+
+
+def test_reproduce_records_the_refit_exponent_in_the_manifest(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["calibration_exponent"] == pytest.approx(1.0, abs=1e-3)
+
+
+def test_reproduce_rejects_a_hand_edited_exponent(reproduce: ReproduceFixture) -> None:
+    edit_manifest(reproduce, calibration_exponent=1.6)
+
+    problems = reproduce.problems()
+
+    assert len(problems) == 1
+    assert "calibration_exponent 1.6 differs" in problems[0]
+
+
+def test_reproduce_rejects_an_unusable_exponent(reproduce: ReproduceFixture) -> None:
+    edit_manifest(reproduce, calibration_exponent="fast")
+
+    assert reproduce.problems() == ["manifest: baseline manifest calibration_exponent must be a finite positive number"]
+
+
+def test_reproduce_still_reproduces_a_manifest_without_an_exponent(reproduce: ReproduceFixture) -> None:
+    edit_manifest(reproduce, calibration_exponent=None)
+    baseline.write_summary(reproduce.previous, reproduce.directory)
+    reproduce.commit()
+
+    assert reproduce.problems() == []

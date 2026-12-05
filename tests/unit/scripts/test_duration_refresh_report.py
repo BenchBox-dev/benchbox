@@ -181,6 +181,25 @@ def test_trend_is_normalized_by_the_reference_calibration(tmp_path: Path) -> Non
     assert [point.normalized for point in trends["medium"].points] == [100.0, 100.0]
 
 
+def test_trend_uses_the_manifest_calibration_exponent_and_stays_continuous_at_the_anchor() -> None:
+    def point(reference: float, exponent: float | None) -> float:
+        manifest: dict[str, Any] = {
+            "generated_at": stamp(START),
+            "reference_calibration_best_seconds": reference,
+            "ceiling_state": {"total_seconds": 1000.0},
+        }
+        if exponent is not None:
+            manifest["calibration_exponent"] = exponent
+        fast_point = report._fast_point(manifest)
+        assert fast_point is not None
+        return fast_point.normalized
+
+    assert point(2.0, None) == pytest.approx(500.0)
+    assert point(2.0, 1.0) == pytest.approx(500.0)
+    assert point(2.0, 2.0) == pytest.approx(1000.0 / 4.0 * report.TREND_ANCHOR_SECONDS)
+    assert point(report.TREND_ANCHOR_SECONDS, 1.7) == pytest.approx(point(report.TREND_ANCHOR_SECONDS, 1.0))
+
+
 def test_alarm_stays_silent_until_four_weeks_of_normalized_history(tmp_path: Path) -> None:
     repo = history_repo(tmp_path, [(1000.0, 200.0), (1000.0, 200.0), (2000.0, 400.0), (3000.0, 600.0)])
     trends = trends_for(repo)

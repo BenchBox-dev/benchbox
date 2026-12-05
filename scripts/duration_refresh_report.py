@@ -17,6 +17,7 @@ from scripts.build_fast_duration_baseline import (
     BaselineError,
     _cell,
     _utc,
+    baseline_exponent,
     baseline_reference,
     baseline_tests_map,
     ceiling_markdown,
@@ -33,6 +34,7 @@ FAST_STEP_NAME = "Run fast tests"
 MEDIUM_COLLECT_JOB = "medium-collect"
 MEDIUM_SHARD_JOB = re.compile(r"^medium-test \(shard \d+\)$")
 MEDIUM_SHARD_COUNT = 4
+TREND_ANCHOR_SECONDS = 1.2
 TREND_MIN_HISTORY_DAYS = 28
 TREND_RISE_THRESHOLD = 0.15
 MEDIUM_COMPARABLE_MIN_P95_SECONDS = 0.05
@@ -234,7 +236,12 @@ def _fast_point(manifest: object) -> TrendPoint | None:
     numbers = (total, reference)
     if date is None or any(isinstance(n, bool) or not isinstance(n, (int, float)) or n <= 0 for n in numbers):
         return None
-    return TrendPoint(date, float(total) / float(reference), float(total), float(reference))
+    try:
+        exponent = baseline_exponent(manifest)
+    except BaselineError:
+        return None
+    normalized = float(total) / float(reference) ** exponent * TREND_ANCHOR_SECONDS ** (exponent - 1.0)
+    return TrendPoint(date, normalized, float(total), float(reference))
 
 
 def _medium_point(durations: object) -> TrendPoint | None:

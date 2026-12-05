@@ -1837,3 +1837,36 @@ def test_the_summary_labels_each_rule_blocking_or_report_only() -> None:
 
     assert "Net budget (blocking)" in text
     assert "Per-test bucket (report only)" in text
+
+
+def set_exponent(baseline_dir: Path, exponent: float | None) -> None:
+    path = baseline_dir / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if exponent is None:
+        manifest.pop("calibration_exponent", None)
+    else:
+        manifest["calibration_exponent"] = exponent
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def test_verify_normalizes_with_the_manifest_exponent(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    set_exponent(baseline_dir, 1.6)
+    slow = write_run(tmp_path, "slow", cases(50, 2.0 * (0.85 / 0.5) ** 1.6), best_seconds=0.85)
+
+    report = verify_files(baseline_dir, slow)
+
+    assert report["speed_factor"] == pytest.approx((0.5 / 0.85) ** 1.6)
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["verdict"] == "pass"
+
+
+def test_verify_without_a_manifest_exponent_normalizes_linearly(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
+    set_exponent(baseline_dir, None)
+    slow = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85)
+
+    report = verify_files(baseline_dir, slow)
+
+    assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
+    assert report["sum_ratio"] == pytest.approx(1.0)

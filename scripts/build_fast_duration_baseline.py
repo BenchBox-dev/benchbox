@@ -46,6 +46,13 @@ REJECTION_CODES = (
 )
 MAX_SOURCE_RUNS = 20
 MIN_SOURCE_RUNS = 10
+DEFAULT_CALIBRATION_EXPONENT = 1.0
+MIN_CALIBRATION_EXPONENT = 1.0
+MAX_CALIBRATION_EXPONENT = 2.5
+CALIBRATION_EXPONENT_DECIMALS = 4
+CALIBRATION_EXPONENT_TOLERANCE = 1e-3
+FIT_MIN_TEST_SECONDS = 0.005
+FIT_MIN_LOG_SPREAD = 0.02
 CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
 BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
@@ -91,6 +98,57 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
     return float(best), metadata
 
 
+def calibration_factor(reference: float, best: float, exponent: float) -> float:
+    return (reference / best) ** exponent
+
+
+def baseline_exponent(baseline: dict[str, Any]) -> float:
+    value = baseline.get("calibration_exponent", DEFAULT_CALIBRATION_EXPONENT)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise BaselineError("baseline manifest calibration_exponent must be a finite positive number")
+    return float(value)
+
+
+def _run_speed_log(samples: dict[str, list[float]], typical: dict[str, float]) -> float | None:
+    ratios = [
+        statistics.fmean(values) / typical[nodeid]
+        for nodeid, values in samples.items()
+        if nodeid in typical and typical[nodeid] > 0
+    ]
+    positive = [ratio for ratio in ratios if ratio > 0]
+    return math.log(statistics.median(positive)) if positive else None
+
+
+def fit_calibration_exponent(runs: list[tuple[float, dict[str, list[float]]]]) -> float:
+    if len(runs) < MIN_SOURCE_RUNS:
+        return DEFAULT_CALIBRATION_EXPONENT
+    reference = float(statistics.median([best for best, _samples in runs]))
+    per_test: dict[str, list[float]] = {}
+    for _best, samples in runs:
+        for nodeid, values in samples.items():
+            per_test.setdefault(nodeid, []).append(statistics.fmean(values))
+    typical = {
+        nodeid: float(statistics.median(values))
+        for nodeid, values in per_test.items()
+        if len(values) * 2 >= len(runs) and statistics.median(values) >= FIT_MIN_TEST_SECONDS
+    }
+    points: list[tuple[float, float]] = []
+    for best, samples in runs:
+        speed = _run_speed_log(samples, typical)
+        if speed is not None:
+            points.append((math.log(best / reference), speed))
+    if len(points) < MIN_SOURCE_RUNS:
+        return DEFAULT_CALIBRATION_EXPONENT
+    mean_x = statistics.fmean(x for x, _y in points)
+    mean_y = statistics.fmean(y for _x, y in points)
+    sxx = sum((x - mean_x) ** 2 for x, _y in points)
+    if math.sqrt(sxx / len(points)) < FIT_MIN_LOG_SPREAD:
+        return DEFAULT_CALIBRATION_EXPONENT
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / sxx
+    clamped = min(MAX_CALIBRATION_EXPONENT, max(MIN_CALIBRATION_EXPONENT, slope))
+    return round(clamped, CALIBRATION_EXPONENT_DECIMALS)
+
+
 def read_run_samples(run_dir: Path) -> dict[str, list[float]]:
     junit_path = run_dir / "junit.xml"
     try:
@@ -132,7 +190,9 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def build_baseline(
+    entries: list[dict[str, Any]], generated_at: str, *, linear_calibration: bool = False
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     ordered = sorted(entries, key=lambda entry: (int(entry["run_id"]), int(entry["artifact_id"])))
     usable: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
@@ -166,11 +226,16 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
     if not usable:
         raise BaselineError("no usable source runs: every run is missing a calibration value or junit samples")
     reference = float(statistics.median([run["best_seconds"] for run in usable]))
+    exponent = (
+        DEFAULT_CALIBRATION_EXPONENT
+        if linear_calibration
+        else fit_calibration_exponent([(float(run["best_seconds"]), run["samples"]) for run in usable])
+    )
     normalized: dict[str, list[float]] = {}
     run_records: list[dict[str, Any]] = []
     for run in usable:
         best = float(run["best_seconds"])
-        factor = reference / best
+        factor = calibration_factor(reference, best, exponent)
         record: dict[str, Any] = {
             "run_id": run["run_id"],
             "pr": run["pr"],
@@ -199,6 +264,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "marker_expression": MARKER_EXPRESSION,
         },
         "reference_calibration_best_seconds": reference,
+        **({} if linear_calibration else {"calibration_exponent": exponent}),
         "run_count": len(run_records),
         "rejected_count": len(rejected),
         "runs": run_records,
@@ -320,6 +386,12 @@ def _reference_seconds(baseline: dict[str, Any]) -> str:
     return f"{value:.6f}"
 
 
+def _exponent_rows(previous: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    if "calibration_exponent" not in current:
+        return []
+    return [f"| calibration exponent | {baseline_exponent(previous):.4f} | {baseline_exponent(current):.4f} | |"]
+
+
 def _rejection_code(reason: object) -> str:
     return reason if isinstance(reason, str) and reason in REJECTION_CODES else "unrecognized"
 
@@ -347,6 +419,7 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
         f"| sum over tests in both | {_seconds(kept_old)} | {_seconds(kept_new)} | {_change(kept_old, kept_new)} |",
         f"| tests | {len(old)} | {len(new)} | +{len(added)} / -{len(removed)} |",
         f"| reference calibration seconds | {_reference_seconds(previous)} | {_reference_seconds(current)} | |",
+        *_exponent_rows(previous, current),
         "",
         "## Change by area (tests in both)",
         "",
@@ -680,7 +753,11 @@ def reproduce_problems(
     if problems:
         return problems
     scratch_dir = workdir / "reproduced"
-    rebuilt, _rejected = build_baseline(entries, manifest["generated_at"])
+    legacy = "calibration_exponent" not in manifest
+    rebuilt, _rejected = build_baseline(entries, manifest["generated_at"], linear_calibration=legacy)
+    exponent_problems = calibration_exponent_problems(manifest, rebuilt)
+    if exponent_problems:
+        return exponent_problems
     state_problems = ceiling_state_problems(manifest.get("ceiling_state"), baseline_tests_map(rebuilt))
     if state_problems:
         return state_problems
@@ -705,6 +782,17 @@ def reproduce_problems(
         manifest["ceiling_state"], recomputed, check_total=bool(report["coverage_within_minimum"])
     )
     return problems
+
+
+def calibration_exponent_problems(manifest: dict[str, Any], rebuilt: dict[str, Any]) -> list[str]:
+    try:
+        recorded = baseline_exponent(manifest)
+    except BaselineError as exc:
+        return [f"manifest: {exc}"]
+    refit = baseline_exponent(rebuilt)
+    if abs(recorded - refit) > CALIBRATION_EXPONENT_TOLERANCE:
+        return [f"manifest: calibration_exponent {recorded} differs from {refit} refit from the source runs"]
+    return []
 
 
 def check_baseline(baseline: dict[str, Any], entries: list[dict[str, Any]], collected_ids: set[str]) -> dict[str, Any]:
@@ -1036,7 +1124,7 @@ VERIFY_MODE = "block"
 
 def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
     best, _metadata = read_calibration_best(run_dir)
-    factor = baseline_reference(baseline) / best
+    factor = calibration_factor(baseline_reference(baseline), best, baseline_exponent(baseline))
     samples = read_run_samples(run_dir)
     tests = {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in samples.items()}
     return tests, factor, best
@@ -1595,7 +1683,7 @@ def baseline_reference(baseline: dict[str, object]) -> float:
 
 def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
     ceiling, ceiling_reference = read_ceiling(path)
-    return ceiling * baseline_reference(baseline) / ceiling_reference
+    return ceiling * calibration_factor(baseline_reference(baseline), ceiling_reference, baseline_exponent(baseline))
 
 
 def verify_run(
@@ -2034,7 +2122,11 @@ def ceiling_report(
     total = float(sum(current[nodeid] for nodeid in collected if nodeid in current))
     report: dict[str, object] = {"total": total, "ceiling": ceiling, "over": total > ceiling}
     if previous_baseline is not None:
-        scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+        scale = calibration_factor(
+            baseline_reference(current_baseline),
+            baseline_reference(previous_baseline),
+            baseline_exponent(current_baseline),
+        )
         previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
         report["top_growth_files"] = ceiling_growth(current, previous, collected)
     return report
