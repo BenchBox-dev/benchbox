@@ -121,9 +121,9 @@ The files are the copy shared by the abroniewski/TPC-DI-MS-SQL-Benchmark reposit
 repository at 8e0f944 holds byte-identical copies of the audit, validation and visibility_2 files; its
 visibility_1 file differs from the shipped one in whitespace and line breaks only (see
 `_sources/tpc-di/databricks-tpc-di/PROVENANCE.md`). The shipped files are unmodified from the abroniewski
-copy; the shipped visibility_1 is that repository's version, not the Databricks one. The official archive
-is being sought, and a tracked follow-up will replace this copy once it is obtained. The Tools archive is
-not part of this copy.
+copy; the shipped visibility_1 is that repository's version, not the Databricks one. BenchBox ships this
+copy by owner decision (2026-12-05); if the TPC later supplies the official archive, its files are
+compared with these hashes. The Tools archive is not part of this copy.
 
 | File | SHA-256 |
 |------|---------|

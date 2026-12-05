@@ -195,10 +195,11 @@ result; not comparable to TPC Benchmark Results."
   is absent when the audit fails or the run is not valid: an incremental update
   over 3600 s, or a late visibility query, makes the run not valid.
 - **Rankings.** `benchbox report rankings` never ranks TPC-DI. The Results
-  Explorer ranks by TPC_DI_RPS only at scale factors whose DIGen source
-  reference BenchBox records (3 and 5); results at 10 and 100 are admitted
-  unranked until their references are recorded. Publishing a result needs a
-  full audit pass, a valid run and the owner's approval.
+  Explorer ranks by TPC_DI_RPS at the standard scale factors 3, 5, 10 and 100.
+  At 3 and 5 the source evidence is also compared with DIGen references that
+  BenchBox records; at 10 and 100 it is checked for internal consistency only.
+  Publishing a result needs a full audit pass, a valid run and the owner's
+  approval.
 
 ### Platforms
 
@@ -360,9 +361,9 @@ SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC.
 The TPC-DI audit, validation and visibility SQL (Appendix A, B and C) ships
 unmodified in `benchbox/_binaries/tpc-di/` under the TPC End User License
 Agreement (`EULA.txt` beside it), in the wheel and the source distribution. THE
-TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC. The SQL comes from an
-unofficial shared copy until the official archive is obtained (see
-`_sources/README.md`).
+TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC. The SQL is an unofficial
+shared copy, shipped by owner decision; `_sources/README.md` and `NOTICE.txt`
+name its source and hashes.
 
 The official TPC-DI tools archive (DIGen and PDGF, `TPC-DI_Tools_v1.1.0.zip`) ships
 unmodified in `benchbox/_binaries/tpc-di/tools/` with the TPC End User License
