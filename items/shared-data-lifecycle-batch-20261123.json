@@ -3,7 +3,7 @@
     "Every member is done and the batch's final PR is merged to develop.",
     "make batch-finish EXECUTE=1 has removed the member and integration worktrees."
   ],
-  "context": "Batch `shared-data-lifecycle`, integration branch feat/shared-data-lifecycle, worktree /Users/joe/Developer/BenchBox.wt-shared-data-lifecycle, start head 5e784d6039. Owner named feature delivery on 2026-11-23 and answered every member decision in one dialog (quoted on each member). State 2026-11-23: landed and prepared: version-matrix-data-cleanup-residual-gaps-20261122, results-dir-env-ignored-by-cli-run-20261122 (narrowed to help text), low-disk-guard-local-snapshots-20261122; integration head 6b7e561b89. Not landed: derived-benchmark-data-copies-20261122, implemented and committed in its member worktree; it must contain 6b7e561b89 and pass make batch-member-check there, which host memory pressure (admission Error 76) is currently refusing. The BENCHBOX_RESULTS_DIR behaviour change is delivered serially as results-dir-env-honoured-by-run-and-last-lookups-20261123 (PR #4475). Next: batch-land the derived member, take, prepare; then pr-preflight-fast-tests, pr-preflight, pr-open, bind_batch_pr, batch-evidence, pr-arm; after merge take and finish each member, then make batch-finish EXECUTE=1. Old tpchavoc_sf* folders in the shared datagen folder become orphans once the derived member merges.",
+  "context": "Batch `shared-data-lifecycle`, integration branch feat/shared-data-lifecycle, worktree /Users/joe/Developer/BenchBox.wt-shared-data-lifecycle, start head 5e784d6039. Owner named feature delivery on 2026-11-23 and answered every member decision in one dialog (quoted on each member). State 2026-11-23: landed and prepared: version-matrix-data-cleanup-residual-gaps-20261122, results-dir-env-ignored-by-cli-run-20261122 (narrowed to help text), low-disk-guard-local-snapshots-20261122; integration head 6b7e561b89. Not landed: derived-benchmark-data-copies-20261122, implemented and committed in its member worktree; it must contain 6b7e561b89 and pass make batch-member-check there, which host memory pressure (admission Error 76) is currently refusing. The BENCHBOX_RESULTS_DIR behaviour change is delivered serially as results-dir-env-honoured-by-run-and-last-lookups-20261123 (PR #4475). Next: batch-land the derived member, take, prepare; then pr-preflight-fast-tests, pr-preflight, pr-open, bind_batch_pr, batch-evidence, pr-arm; after merge take and finish each member, then make batch-finish EXECUTE=1. Old tpchavoc_sf* folders in the shared datagen folder become orphans once the derived member merges.\n\n2026-12-05: owner decision (choice dialog): abort the batch and land PR #4693 as an ordinary PR. Reason: make batch-evidence cannot pass. The snapshots member receipt names tests/unit/mcp/test_mcp_deprecations.py, which develop removed in PR #4534 in a commit that also added test files; the batch tool treats that as a replacement, keeps the path, and pytest fails with file not found. A recorded receipt command cannot be changed. State at abort: all four members landed and prepared; integration branch feat/shared-data-lifecycle at 5edbf9311d (develop merged, four leader fix commits); PR https://github.com/BenchBox-dev/benchbox/pull/4693 open at that head; hosted review SHIP on the previous head 56df8e86ee. Earlier owner decision the same day: a failed setup (Polars) matrix keeps its data for --resume. Batch ownership was recovered once (owner epoch 1) after the leader session restarted. Next: make pr-arm for #4693, then take and finish each of the four items and this one after merge, then remove the worktrees.",
   "description": "Batch notes for feature batch `shared-data-lifecycle`. This item is not a member. Members: low-disk-guard-local-snapshots-20261122, results-dir-env-ignored-by-cli-run-20261122, version-matrix-data-cleanup-residual-gaps-20261122, derived-benchmark-data-copies-20261122. One final PR to develop. Related, not members: run-data-rule-effect-measurement-20261122 (held until 2026-12-06); pre-rule-private-run-root-data-20261122 and stale-data-references-after-datagen-cleanup-20261122 (host-only, done 2026-11-23).",
   "sessions": [
     {
@@ -37,6 +37,14 @@
       "op": "update",
       "op_id": "33c219d8dfe140d9a2c80b2e1302c2f6",
       "session_id": "e94ef2c0cac942f885a89e503648c51e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T14:16:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9d9af8dc4ec044b9aed77b6d10b098db",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
 }
