@@ -32138,15 +32138,10 @@
       "title": "Accept tpch_skew presets, vector_search dimensions and TSBS options on the native backend"
     },
     "datagen-bb-native-multipart-header-loader": {
-      "claim": {
-        "expires_at": "2026-12-06T02:16:56Z",
-        "generation": "a030d274b4334fdd863345a6c02b392f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Load native multi-part delimited files whose header is only on part 1 without losing or misreading a row"
     },
     "datagen-bb-native-remaining-legacy-defaults": {

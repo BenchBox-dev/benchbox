@@ -4,6 +4,7 @@
     "The native manifest or loader records which parts carry a header; legacy single-file behaviour is unchanged (test).",
     "Merged PR on develop with required CI green and hosted review SHIP, before any header-bearing synthetic benchmark's default switch."
   ],
+  "closing_note": "Merged as #4680 (squash c3de4766f9) with required CI green and hosted review SHIP on 1d296e8924. Each loader and conversion path now honours a per-file header flag: SQL COPY (platforms/base/data_loading.py), DataFrame readers (core/dataframe/data_loader.py), format conversion (core/runner/conversion.py), Presto/Trino bulk (one staged directory and external table per header group, INSERT ... SELECT, per-group row check), and Redshift/Synapse/Fabric/Firebolt/Snowflake per header group (statement-level tests; these platforms previously ignored the header flag for every layout). tests/unit/platforms/base/test_multipart_header_loading.py writes 1-, 2- and 4-part header tables through write_delimited_manifest(header_on_first_part_only=True) and loads exact row counts through every loader family; legacy single-file behaviour unchanged. Review D1 (no producer yet) was withdrawn: native writes one file per table today; the header-bearing synthetic switches set header_on_first_part_only when they switch.",
   "description": "## Problem\nbenchbox-datagen writes the header of a delimited output only on part 1, so the parts concatenate to the single-file bytes (library README; test the_header_is_written_once_for_single_files_and_for_any_part_count). BenchBox loaders apply one header setting to every file of a table, so on parts 2..n they would skip a real data row, or on part 1 load the header as data. TPC-H/TPC-DS have no header, so the TPC switch is unaffected; tsbs_devops, vector_search, nyctaxi, flightdata and other header-bearing synthetic outputs are affected once they switch.\n\n## Outcome\nEvery loader and platform adapter reads native multi-part header-bearing tables with exact row counts.\n\n## Change\nRecord per-file header presence in the native manifest (or derive it from part index), and make each loader and conversion path (SQL COPY via benchbox/platforms/base/data_loading.py, DataFrame readers via benchbox/core/dataframe/data_loader.py, which resolves the dialect from paths[0] only, format conversion via benchbox/core/runner/conversion.py, which takes csv_has_header from the first manifest entry, and cloud stage loaders) skip the header only where it exists.\n\n## Decision gates\n- If a platform's bulk loader cannot take a per-file header setting, stop and report the platform and the options considered before choosing a workaround.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
     {
@@ -29,6 +30,15 @@
       "generation": "a030d274b4334fdd863345a6c02b392f",
       "op": "take",
       "op_id": "faf2b51c99cb885aba295677347bcd4c",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-05T02:16:59Z",
+      "client": "omp-coding-agent",
+      "generation": "a030d274b4334fdd863345a6c02b392f",
+      "op": "finish",
+      "op_id": "7c503d5db2155ed057995a4dc730d06a",
       "session_id": "43153d9e1b524223befc48a780a19ace"
     }
   ]
