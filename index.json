@@ -51749,11 +51749,14 @@
     "release-v0-6-0-20261124": {
       "claim": null,
       "needs": [
-        "removed-options-from-config-silently-ignored-20261124",
         "clickhouse-server-uat-shared-database-refusal-20261125",
-        "lakesail-uat-joinorder-sf1-server-dies-20261125",
         "doris-uat-array-length-not-found-20261126",
-        "doris-uat-joinorder-16b-mem-limit-20261126"
+        "doris-uat-joinorder-16b-mem-limit-20261126",
+        "lakesail-uat-joinorder-sf1-server-dies-20261125",
+        "removed-options-from-config-silently-ignored-20261124",
+        "sponsored-pr-wording-tests-and-engine-version-changelog-20261204",
+        "ssb-results-not-validated-seed-skip-20261127",
+        "trino-presto-release-gate-cell-restoration"
       ],
       "priority": "high",
       "status": "blocked",
