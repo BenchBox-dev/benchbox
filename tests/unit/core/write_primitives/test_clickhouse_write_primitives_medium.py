@@ -13,6 +13,8 @@ def test_supported_operations_are_not_skipped(wp):
         "update_single_row_pk",
         "delete_single_row_pk",
         "ddl_alter_table_add_column",
+        "update_conditional_multi_column",
+        "delete_with_aggregation",
     ):
         sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
         assert reason is None

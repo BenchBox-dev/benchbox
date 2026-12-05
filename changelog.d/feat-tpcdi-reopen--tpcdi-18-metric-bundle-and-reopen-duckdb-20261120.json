@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI reopens on DuckDB as an experimental benchmark: the historical load, two incremental updates and the automated audit run on DIGen data at scale factors 3, 5, 10 and 100 (default 5), and a run that passes the full audit reports `TPC_DI_RPS` with the label \"Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results.\" TPC-DI accepts only the `generate`, `load` and `power` phases and one iteration, and every other platform still refuses it.",
+      "benchmarks": ["tpcdi"],
+      "platforms": ["duckdb"]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The four TPC-DI appendix SQL files ship in the wheel and the source distribution, and the bundled-binary verification no longer exempts them.",
+      "benchmarks": ["tpcdi"]
+    }
+  ]
+}

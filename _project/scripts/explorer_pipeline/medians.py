@@ -26,7 +26,7 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
 
 
 @dataclass(frozen=True)
@@ -49,10 +49,11 @@ class IdentityMedian:
 
 
 def cohort_key_text(key: _SummaryKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence = key
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
-    return label if power_sequence is None else f"{label}/{power_sequence}"
+    label = label if power_sequence is None else f"{label}/{power_sequence}"
+    return label if workload_revision is None else f"{label}/{workload_revision}"
 
 
 def version_order(version: str) -> tuple[tuple[int, int, str], ...]:
@@ -160,6 +161,9 @@ def _median_score(
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
 ) -> float | None:
+    if canonical_benchmark_slug(key[0]) == "tpcdi":
+        rates = [row.tpc_di_rps for row in rows if row.tpc_di_rps is not None]
+        return statistics.median(rates) if rates else None
     if lane == corpus_rule.LANE_OWN or canonical_benchmark_slug(key[0]) not in corpus_score.POWER_QUERY_COUNTS:
         return _own_lane_score([details_by_result[row.result_id] for row in rows])
     return _lane_score(lane, median_result([data_by_result[row.result_id] for row in rows]))

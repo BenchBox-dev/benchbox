@@ -110,7 +110,10 @@ translator's outcomes are recorded through the standard translation recording
 The header placeholder `[||]` appears only inside the header comment and needs no pre-step. The labelled
 duration `Date-1 day` in `tpcdi_audit.sql` is parsed by the translator as `Date - 1` with the alias `day`,
 which equals a one-day subtraction on DuckDB (tested); each later platform needs the same proof. The
-translated output is pinned in the golden translation corpus (`area_tpcdi_appendix`).
+translated output is pinned in the golden translation corpus (`area_tpcdi_appendix`). The four SQL files
+ship in the wheel and the source distribution. A result records the SHA-256 of the SQL it ran and every
+substitution applied; it records an approved modification of a test only when a platform needs one, and
+no such modification exists for DuckDB.
 
 **The appendix SQL is an unofficial shared copy.** The TPC site offers no separate Appendix download.
 The files are the copy shared by the abroniewski/TPC-DI-MS-SQL-Benchmark repository at commit
@@ -137,7 +140,18 @@ numbering whitespace.
 
 The official `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`)
 contains no TPC EULA and no appendix SQL. It is committed once, byte-identical, in `benchbox/_binaries/tpc-di/tools/`
-(not under `_sources/`); see `SOURCING.md` there.
+(not under `_sources/`) with `EULA.txt`, `PDGF-LICENSE.txt`, `PDGF-THIRD-PARTY-LICENSE.txt` and `SOURCING.md`, and
+it ships in the wheel. BenchBox unpacks it into its cache directory on first use and runs DIGen from a per-run copy
+with the user's own Java 8; nothing is downloaded from the TPC. The tools are never edited, and DIGen output is
+never committed.
+
+The ETL SQL under `benchbox/core/tpcdi/etl/` is based on shannon-barrow/databricks-tpc-di at commit `8e0f944`:
+BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT). `_sources/tpc-di/databricks-tpc-di/`
+holds the notice (`LICENSE`), the source record (`PROVENANCE.md`) and `FORBIDDEN_HASHES.json`, which lists the
+project files BenchBox never takes. `benchbox/core/tpcdi/etl/PROVENANCE.json` lists every SQL file taken, and
+`benchbox/core/tpcdi/etl/DEPARTURES.yaml` lists every difference from the project and every behaviour of the
+project that BenchBox keeps. `_sources/tpc-di/djouallah-tpcdi/` holds the MIT notice of the DuckDB implementation
+that BenchBox compares its results with; nothing is taken from it.
 
 ## Applying BenchBox Patches
 

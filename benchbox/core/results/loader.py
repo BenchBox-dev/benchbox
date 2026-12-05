@@ -29,15 +29,18 @@ from benchbox.core.results.query_execution import (
 )
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import QueryPlanDAG
+from benchbox.core.results.query_workload_policy import normalize_query_revisions
 from benchbox.core.results.schema_policy import (
     LOADER_SCHEMA_POLICY,
     ROW_COUNT_VALIDATION_SCHEMA_VERSION,
+    TPCDI_METRIC_KEYS,
     is_loader_supported_result_schema,
     result_schema_version_value,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_stream_checks,
+    supports_tpcdi_block,
     two_run_field_problem,
 )
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
@@ -167,6 +170,8 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
+        raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
         if not supports_qualification_receipt(version):
             raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
@@ -189,6 +194,17 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
                 f"queries[{index}].row_count_validation requires schema version "
                 f"{ROW_COUNT_VALIDATION_SCHEMA_VERSION} or later, got {version!r}"
             )
+
+
+def _mapping_or_empty(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    tpcdi = benchmark_section.get("tpcdi")
+    metrics = _mapping_or_empty(summary_section.get("tpc_metrics"))
+    tpcdi_metrics = {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics}
+    return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
 
 
 def reconstruct_benchmark_results(
@@ -240,10 +256,9 @@ def reconstruct_benchmark_results(
     plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
-    tables_section = data.get("tables", {})
     table_statistics = {
         name: {"rows": stats.get("rows"), "load_time_ms": stats.get("load_ms")}
-        for name, stats in tables_section.items()
+        for name, stats in data.get("tables", {}).items()
     }
 
     execution_phases = _reconstruct_execution_phases(data.get("phases", {}), summary_section)
@@ -312,7 +327,12 @@ def reconstruct_benchmark_results(
         data_generation_hash=_coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         data_generation_seed=_coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         power_stream_policy=_coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
+        query_revisions=normalize_query_revisions(
+            benchmark_section.get("query_revisions"),
+            benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
+        ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
+        **_tpcdi_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),

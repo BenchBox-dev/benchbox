@@ -552,9 +552,11 @@ def test_validate_config(overrides: dict[str, Any], message: str) -> None:
     [
         (None, True, "timeout"),
         ("Code: 159. DB::Exception: Timeout exceeded: elapsed 300 seconds", False, "timeout"),
+        ("Query reached its timeout of 300 seconds", False, "timeout"),
         ("Code: 241. DB::Exception: Memory limit (total) exceeded", False, "memory_limit"),
         ("MEMORY_LIMIT_EXCEEDED while executing", False, "memory_limit"),
         ("Code: 210. Connection refused (localhost:9000)", False, "connection_lost"),
+        ("Backend node not found. Check if any backend node is down.", False, "connection_lost"),
         ("Binder Error: column not found", False, "error"),
         (None, False, None),
     ],

@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Decide TPC-DI validation, publication eligibility and ranking from one evidence rule. Local rankings exclude TPC-DI; the Explorer uses TPC_DI_RPS for eligible results."
+}

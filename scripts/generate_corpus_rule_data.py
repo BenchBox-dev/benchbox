@@ -12,11 +12,17 @@ CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
-from benchbox.core.benchmark_registry import get_scale_factor_rule, list_benchmark_ids
+from benchbox.core.benchmark_registry import get_benchmark_support_status, get_scale_factor_rule, list_benchmark_ids
 from benchbox.core.expected_results import has_row_count_reference
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS, reference_scales
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
+from benchbox.core.tpcdi.appendix import stored_sha256
+from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
+from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.sources.digen import PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
+from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
 
 DATA_PATH = CHECKOUT_ROOT / "benchbox" / "core" / "results" / "corpus_rule_data.json"
 REGENERATE_COMMAND = "uv run -- python scripts/generate_corpus_rule_data.py --write"
@@ -59,8 +65,30 @@ def build_data() -> dict[str, Any]:
         "row_count_reference_scales": row_count_reference_scales(),
         "scales": scales,
         "stream_minimum": stream_minimum,
+        "support_status": {
+            benchmark_id: get_benchmark_support_status(benchmark_id) for benchmark_id in sorted(list_benchmark_ids())
+        },
         "tpc_benchmarks": list(TPC_BENCHMARKS),
         "tpc_derived_benchmarks": dict(sorted(TPC_DERIVED_BENCHMARKS.items())),
+        "tpcdi_audit": {
+            "approved_modifications": list(APPROVED_AUDIT_MODIFICATIONS),
+            "sql_sha256": stored_sha256("audit"),
+            "tests": audit_inventory(),
+        },
+        "tpcdi_source": {
+            "providers": [DIGEN_PROVIDER],
+            "references": {_scale_key(scale): reference for scale, reference in sorted(REFERENCE_SOURCES.items())},
+            "tools": {
+                "provider": DIGEN_PROVIDER,
+                "digen_version": TOOLS_DIGEN_VERSION,
+                "pdgf_version": TOOLS_PDGF_VERSION,
+                "sha256": TOOLS_ARCHIVE_SHA256,
+            },
+        },
+        "tpcdi_visibility": {
+            "allowed_lateness_seconds": ALLOWED_LATENESS_SECONDS,
+            "interval_seconds": VISIBILITY_INTERVAL_SECONDS,
+        },
     }
 
 
@@ -73,7 +101,9 @@ def drift(path: Path = DATA_PATH) -> str | None:
     if not path.exists():
         return f"{path} does not exist. Run: {REGENERATE_COMMAND}"
     if path.read_text(encoding="utf-8") != expected:
-        return f"{path} differs from the scale registry and tpc_spec.py. Run: {REGENERATE_COMMAND}"
+        return (
+            f"{path} differs from the scale registry, tpc_spec.py and the TPC-DI audit SQL. Run: {REGENERATE_COMMAND}"
+        )
     return None
 
 
@@ -97,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if problem:
         print(f"FAIL: {problem}", file=sys.stderr)
         return 1
-    print(f"OK: {DATA_PATH.name} matches the scale registry and tpc_spec.py")
+    print(f"OK: {DATA_PATH.name} matches the scale registry, tpc_spec.py and the TPC-DI audit SQL")
     return 0
 
 

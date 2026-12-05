@@ -19,6 +19,7 @@ and advisory thresholds, and which CI jobs run it. One gate passing does not pro
 | Custom complexity policy | `make complexity-check`; isolated Ruff C901 at threshold 1 over `benchbox` | Unexcepted `CC > 18`. Invalid, stale, unowned, drifted, overlong, or expired exception metadata always fails, even with `--no-fail`. Also a missing policy or target, or empty or unparseable measurements. | Every `12 <= CC <= 18` score is printed, including targets of any future hard exception. | 0 current hard exceptions | 7,486 functions with `CC > 1`; 277 advisory; 0 hard; max CC 18 (remeasured 2026-10-17 at `1efc892a`) | Develop PR `guard-complexity-policy` and `make ci-lint` |
 | Repository ty pass | `uv run ty check`; configured `benchbox` and `tests` scope | A configured error rule fires | Warnings are printed without failing | 7 globally ignored rule families | 641 warnings, 0 errors | Develop PR and `make ci-lint` |
 | Quality-governance strict type island | `make quality-governance-typecheck`; only `_project/scripts/check_complexity.py` | Any rule (`ty check --error all`) | None | No architecture or production modules; their existing TODOs own them | 0 diagnostics | Develop PR `guard-quality-governance-typecheck` and `make ci-lint` |
+| Function length and arity delta | `make complexity-check BASE_REF=<ref>` (delta mode runs only when `BASE_REF` is set); Python functions in `benchbox/`, `scripts/`, `_project/scripts/` versus PR merge-base | A function over 100 own-body lines or 10 declared parameters that is new or grew versus its merge-base counterpart. Each metric is judged on its own. Click `command`/`group` and `@x.tool(...)` MCP functions are exempt from arity only. An unresolvable base or merge-base fails. | Failures list file, line, function, metric, and base value. | None; no waiver, exception list, or threshold override | Legacy over-cap functions pass while unchanged or shrinking | Develop PR `guard-complexity-delta` and `make ci-lint` |
 | Duplicate delta | `make duplicate-check-delta`; AST Type-2 clones in `benchbox` versus PR merge-base | Any increase in duplicated lines | Full changed-group report on failure | 2 excluded path patterns, 6 global function names, 38 path-scoped rules | Merge-base 6,198/282 groups; branch 6,187/281; **-11, passing** | Develop PR `guard-duplicate-delta` and `make ci-lint` |
 | Duplicate absolute | `make duplicate-check`; same AST scanner | More than 8,073 duplicated lines, when run | Report, always | Same duplicate scanner configuration | 6,187 of 8,073 | Local/campaign only; not required CI |
 
@@ -92,8 +93,23 @@ Never pair a new pin with an old lock, or suppress new rules to get a pass.
 Per-function McCabe and file cloc are hygiene; they do not measure the cost
 of adding a SQL platform, DataFrame platform, or benchmark family. Architecture
 reviews use that extension cost as the main complexity metric
-(`docs/agent/review-protocol.md`). This gate only sets the hard CC ceiling and
-advisory band.
+(`docs/agent/review-protocol.md`). The CC gate only sets the hard CC ceiling and
+advisory band. Function body length and arity are the exception to treating
+hygiene as advisory: Ruff C901 did not contain the complexity the owner
+observed, so `make complexity-check BASE_REF=<ref>` hard-fails new or grown excess on those
+two measures only.
+
+The delta gate measures a function's own body from its first body statement to
+its last, excluding the signature, decorators, and the bodies of nested
+functions and classes (each nested function is measured on its own). A class defined inside a function contributes its own non-method statements to
+the enclosing function's length; its methods are measured on their own. Arity
+counts every declared parameter, including `self`, `cls`, `*args`, and
+`**kwargs`. Identity is the file path (following `git diff -M` renames) plus the
+qualified scope, with same-named definitions keyed by definition order. A
+function with no counterpart whose normalized AST equals a base function that
+vanished elsewhere is a move and keeps the base values. The checker and its
+tests are soundness paths. Passing the caps does not show the architecture
+improved.
 
 All 152 former function exclusions were remeasured against current Ruff C901
 output before removal:

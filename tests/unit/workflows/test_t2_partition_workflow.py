@@ -238,8 +238,10 @@ def test_native_binary_framing_remains_required_before_merge() -> None:
         step for step in native["steps"] if step["name"] == "Verify bundled dbgen binaries emit clean framing"
     )
     assert framing["run"] == (
-        "uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v"
+        "uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py"
+        " -m 'unit or slow' -v --timeout=120 -n 0"
     )
+    assert framing["timeout-minutes"] == 5
     assert not native.get("continue-on-error")
     assert not framing.get("continue-on-error")
     assert "tpch-binary-framing" in jobs["core"]["needs"]

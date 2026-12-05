@@ -1362,10 +1362,10 @@ def test_a_clean_landing_prints_no_hunk_warning(world: World) -> None:
     assert world.land("alpha")["warnings"] == []
 
 
-def test_land_refuses_a_lock_bump_with_the_theseus_reasons_verbatim(world: World) -> None:
+def test_land_refuses_an_unreviewable_change_with_the_theseus_reasons_verbatim(world: World) -> None:
     world.start()
     world.deliver("zeta", {"src/a.py": "member\n"})
-    reason = "contains a Theseus promotion; land the lock change as its own pull request"
+    reason = "change exceeds reviewer capacity; split the batch"
     world.preflight_code = 3
     world.preflight_reasons = [reason]
     before = world.head()
@@ -1539,7 +1539,7 @@ def test_advance_develop_merge_refuses_a_head_the_preflight_rejects(world: World
     git(world.seed, "add", "other/dev.txt")
     git(world.seed, "commit", "-qm", "develop moves")
     git(world.seed, "push", "-q", "origin", "develop")
-    reason = "contains a Theseus promotion; land the lock change as its own pull request"
+    reason = "change exceeds reviewer capacity; split the batch"
     world.preflight_code = 3
     world.preflight_reasons = [reason]
     with _raises(f"is not reviewable:\n{reason}"):

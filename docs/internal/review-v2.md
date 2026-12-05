@@ -230,28 +230,28 @@ cancelled it reports on the default-branch commit, so nothing ever replaced them
 
 ### Rollback
 
-Rollback is a revert of the pin commit. Trigger it when a post-merge check fails or when
-reviews and gates stop posting on `develop`.
+Rollback is a forward fix, not a revert of the pin commit. A lock whose `source_commit`
+does not descend from the base lock's holds at plan and gate with "is not a descendant of
+the locked …", and there is no override, so a revert of the pin commit holds. Trigger it
+when a post-merge check fails or when reviews and gates stop posting on `develop`.
 
-1. Find the pin commit: `git log --format='%h %s' -- .github/theseus-lock.json`.
+1. Revert the bad change in Theseus and release a new version.
 2. In a linked worktree:
 
    ```bash
-   make worktree-create BRANCH=revert/theseus-pin-<version>
+   make worktree-create BRANCH=fix/theseus-pin-<version>
    cd <the WORKTREE_PATH it prints>
    make agent-write-preflight
-   git revert --no-commit <pin commit>
    ```
 
-3. A revert restores the lock, both callers, the matcher and the policy together. If a later
-   commit edited one of those files, resolve the conflict so that all three pin locations
-   return to the previous `workflow_sha` and nothing else is lost.
+3. Update the lock, both callers, the matcher and the policy together to the new release,
+   as in the bump procedure, so all three pin locations carry the new `workflow_sha`.
 4. Run the test command from the bump procedure. Commit with a subject that names the
-   restored Theseus version, then `make pr-open`.
-5. The revert is itself a lock change, so the gate holds it for the reviewer SHIP receipt for
-   its head. After the merge, repeat the checks above.
+   new Theseus version, then `make pr-open`.
+5. The update is a lock change: it is verified mechanically and reviewed with the rest of
+   the change. After the merge, repeat the checks above.
 
-If the bad pin stops the gate from posting on every pull request, the revert cannot pass
+If the bad pin stops the gate from posting on every pull request, the forward fix cannot pass
 the gate either, because the gate runs from `develop`'s callers. That is a base-pinned gate
 failure: follow `docs/agent/emergency-merge.md`. Relaxing the ruleset or the `review`
 environment is an owner action, and an agent never takes it.
@@ -416,8 +416,15 @@ sweep and health jobs. Steps:
    `TYPESAFE_API_KEY` and the optional `OPENAI_API_KEY`)
    resolves the PR and head through the API, refuses closed, draft and
    non-`develop` PRs, applies the rerun rules and writes a 0600 brief. A fork's
-   change outside the inert paths gets a pending `fork: owner review` status and
-   never reaches a reviewer; an inert-only change gets `success`. Every later
+   change outside the inert paths gets a pending status, "Not reviewed · fork PR · a
+   maintainer comments /review <head sha>", and no automatic event reaches a reviewer. An
+   inert-only change gets `success`. A fork PR is reviewed when an OWNER, MEMBER or
+   COLLABORATOR comments `/review <40-hex head sha>` or dispatches with `inputs.head`
+   set to the head; a model SHIP on that review clears `review-gate` like any other
+   review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
+   when a maintainer-requested review covers its current head. The owner accepted this
+   behaviour. Theseus 0.2.28 also adds `evidence.validated_additions`, which BenchBox
+   does not configure. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,
@@ -558,8 +565,8 @@ step per phase invocation; every phase step has its own `timeout-minutes`.
 | `dispatch` | Dispatches `review-gate` for the reviewed head when the pull request's base is `develop`; runs after the uploads so a failed upload withholds it. | App token, job token |
 | `sweep` | Dispatches due retries. | job token, App token |
 
-Phases pass state through files under `$RUNNER_TEMP` (`oracle-plan`,
-`oracle-classification`, `oracle-attempts`, `oracle-final`) and report through
+Phases pass state through files under `$RUNNER_TEMP` (`review-plan`,
+`review-classification`, `review-attempts`, `review-final`) and report through
 step outputs (`prepare`: `decision`, `post`, `pr`, `head_sha`; `harness`:
 `state`; `finalize`: `state`, `comment`, `review`, `has_state`, `attempts`;
 `publish`: `skip`, `state_recorded`), so `recover` and
@@ -626,7 +633,7 @@ _project/scripts/inert_paths.py --regenerate-readers` and commit.
 ## Rounds
 
 The reviewer keeps its history in its reviews. Each decisive review ends with a
-hidden marker, `<!-- oracle-protocol: v1 ... -->`, written by code after the
+hidden marker, `<!-- review-protocol: v1 ... -->`, written by code after the
 sanitised model text (which cannot contain an HTML comment; defect file paths
 are escaped likewise). It records cycle and round, round kind, decision, head,
 base branch, reviewer, size bucket (`tier` field), strike count, open defects
@@ -839,7 +846,7 @@ failed without a result.
 
 `post` drops any finding matching an open review thread from this App by file
 and normalized title, unless the new one is more severe. Each new thread carries
-a hidden `oracle-finding` marker with that fingerprint. A dropped finding still
+a hidden `review-finding` marker with that fingerprint. A dropped finding still
 counts toward the result and is listed in the review body. An open thread whose
 first comment was edited is ignored for this: its fingerprint never suppresses a
 finding. A dispute under an edited App first comment is never bound. If a
@@ -1323,12 +1330,12 @@ and posts nothing to GitHub.
   overrides the root; `THESEUS_OMP_DOWNLOAD_MIRROR` swaps the pinned URL's origin for a loopback one so tests can serve a build locally, and is refused if it names any other host), checks the SHA-256 before the file is marked executable,
   then checks the binary reports the pinned version. The CI `Install omp` step (`drive harness`),
   `scripts/cloud_gateway.sh` and the local review all use it, and the reviewer
-  runs the installed binary by its path (`ORACLE_OMP_BINARY`), never the `omp` on
+  runs the installed binary by its path (`REVIEW_OMP_BINARY`), never the `omp` on
   `PATH`. A platform with no pin refuses, naming the platform. Build keys must be
   platform names (`[a-z0-9]+-[a-z0-9_]+`); any other key is rejected, because the
   key becomes a cache path segment. The plan records the pinned SHA-256 for the
   running platform, and the runner re-hashes the binary named by
-  `ORACLE_OMP_BINARY` against it before every attempt: a swapped or modified
+  `REVIEW_OMP_BINARY` against it before every attempt: a swapped or modified
   binary, or a plan with no hash, is an error absence and the reviewer never
   starts. The `Install omp` step is not `continue-on-error`. When the install or
   the version check fails, the step reports `state=failed`, the attempt loop does
@@ -1971,10 +1978,15 @@ re-evaluates without a trusted trigger of its own.
 
 ## Theseus promotion trust
 
-A change to `.github/theseus-lock.json` reviews the materialized upstream delta,
-not only the consumer's lock edit. Preparation verifies the promoted wheel
-against the reviewed source tree and verifies every downloaded artifact's
-SHA-256. The hosted gate requires an unedited review SHIP receipt bound to the
+A change to `.github/theseus-lock.json` is reviewed as an ordinary change: the
+reviewer reads only the lock diff, never Theseus source. The source, delta and
+wheel-equals-source checks are mechanical and model-free, as are the workflow-pin
+checks, and every downloaded artifact's SHA-256 is verified. The locked
+`source_commit` must be the merge of a Theseus `main` pull request whose merged
+tree equals its head's tree and whose head had a `review-gate` success from the
+App named in `promotion.gate_login`. Commits between two locks are trusted to
+Theseus's `main-review-gate` ruleset without verification; this is a deliberate owner
+decision, adjudicated on #4674. The hosted gate requires an unedited review SHIP receipt bound to the
 exact consumer head and canonical lock digest; a stand-in approval cannot
 authorize a promotion.
 
@@ -2014,18 +2026,20 @@ pure-package rules, including rejection of native libraries and `.data` files.
 BenchBox's policy no longer carries `bootstrap_baseline_commit`,
 `bootstrap_path_map` or `bootstrap_reviewers`. The cutover to the Theseus
 package is complete, the base branch has a lock, and every promotion is a
-promotion from that lock. The block holds only `package`, `repository` and
-`dependencies`. Theseus parses the `bootstrap_*` keys as optional and reads them
+promotion from that lock. The block holds only `package`, `repository`,
+`gate_login` and `dependencies`. `gate_login` names the Theseus review App whose
+`review-gate` success the lock provenance check requires; without it every lock
+change holds. Theseus parses the `bootstrap_*` keys as optional and reads them
 only to authorize a first promotion, when the base branch has no lock, which
 this repository no longer is. Adding them back changes nothing for a promotion
 from the existing lock.
 
-A promotion's required reads are the executed surface of the promoted source,
-not the whole delta: the files of the wheel's package under `src/`,
-`pyproject.toml`, and the review and gate workflows the callers reference.
-Renamed files are detected, and a byte-identical rename needs no read. The rest
-of the delta is staged and listed as not required. The decision and its reason
-are in `_project/decisions/review-depth-and-capacity-2026-11-05.md`.
+No Theseus file is a required read, and nothing is staged under
+`.review-promotion/`. Workflow pins and the workflows the callers reference are
+checked mechanically (`executed_surface` in `verify_lock_change`). The Theseus
+ADR 0001 amendment, "a lock change is not a review of Theseus", supersedes
+earlier review-depth guidance for lock changes, including
+`_project/decisions/review-depth-and-capacity-2026-11-05.md`.
 
 The review size and capacity limits belong to Theseus. `brief_max_bytes` is not
 a policy key, and a policy with an unknown top-level key is refused.
@@ -2033,15 +2047,14 @@ a policy key, and a policy with an unknown top-level key is refused.
 ## Review vocabulary of Theseus 0.2.x
 
 Theseus 0.2.0 renamed every `oracle` name to `review`; BenchBox then renamed
-its in-repo names to match, and the Theseus v0.2.5 relock removes the last
-dependence on the old names. In BenchBox:
+its in-repo names to match. In BenchBox:
 
 - The caller workflows are `review-verdict.yml`, `review-gate.yml` and
   `review-request.yml` (workflow name `review-request`, which the gate's
   `workflow_run` trigger names). Their `if:` and concurrency expressions are the
   ones in Theseus's `examples/consumer`, and the Theseus CLI hard-codes the file
-  names. The concurrency groups still list the old command spellings because the
-  pinned Theseus engine reads them until the v0.2.5 relock, which removes them.
+  names. The concurrency groups name only the current `/review` and
+  `Review adjudication:` spellings.
 - The policy is `.github/review.yml` and the omp config is
   `.github/review-omp-config.yml`; both callers pass
   `policy_path: .github/review.yml`. `status_context` is `review-verdict`.

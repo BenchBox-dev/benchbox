@@ -22,7 +22,7 @@ from mcp.types import ToolAnnotations
 
 from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.run_selection import resolve_run_selection
-from benchbox.core.run_service import unavailable_benchmark_message
+from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.throughput.containment import await_quiescence, track_outstanding_results, tracked_stream_ids
 from benchbox.mcp.schemas import (
     validate_execution_engine,
@@ -39,6 +39,8 @@ from benchbox.mcp.security import (
     authenticated_principal,
 )
 from benchbox.mcp.tools.benchmark import (
+    MCPResolvedRun,
+    MCPRunRequest,
     _check_scale_factor,
     _execute_mcp_run_via_core,
     _resolve_mcp_mode_with_registry,
@@ -1161,24 +1163,32 @@ class DurableJobWorker:
             else [phase.strip() for phase in (phases or "load,power").split(",")]
         )
         return _execute_mcp_run_via_core(
-            platform=platform,
-            benchmark=benchmark_lower,
-            benchmark_class=benchmark_class,
-            scale_factor=scale_factor,
-            queries=queries,
-            phases=phases_list,
-            resolved_mode=resolved_mode,
-            capture_plans=capture_plans,
-            execution_engine=resolved_execution_engine,
-            link_probe=link_probe,
-            seed=seed,
-            iterations=iterations,
-            timeout_seconds=timeout_seconds,
-            normalized_platform_options=normalized_platform_options,
-            results_dir=results_dir,
-            execution_id=execution_id,
-            start_time=start_time,
-            anonymize=anonymize,
+            MCPRunRequest(
+                platform=platform,
+                benchmark=benchmark_lower,
+                scale_factor=scale_factor,
+                queries=queries,
+                phases=phases,
+                mode=mode,
+                capture_plans=capture_plans,
+                link_probe=link_probe,
+                execution_engine=resolved_execution_engine,
+                platform_options=normalized_platform_options,
+                seed=seed,
+                iterations=iterations,
+                timeout_seconds=timeout_seconds,
+                results_dir=results_dir,
+                anonymize=anonymize,
+            ),
+            MCPResolvedRun(
+                benchmark_class=benchmark_class,
+                phases=phases_list,
+                resolved_mode=resolved_mode,
+                execution_engine=resolved_execution_engine,
+                platform_options=normalized_platform_options,
+                execution_id=execution_id,
+                start_time=start_time,
+            ),
         )
 
     async def run(self) -> None:
@@ -1538,8 +1548,6 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         principal = authenticated_principal()
-        if (unavailable := unavailable_benchmark_message(benchmark)) is not None:
-            raise MCPError(-32602, unavailable)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -1549,6 +1557,10 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
             iterations = validate_iterations(iterations)
             timeout_seconds = validate_timeout_seconds(timeout_seconds)
         except ValueError as exc:
+            raise MCPError(-32602, str(exc)) from exc
+        try:
+            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+        except RunRefusedError as exc:
             raise MCPError(-32602, str(exc)) from exc
         request = {
             "platform": platform,

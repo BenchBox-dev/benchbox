@@ -90,6 +90,7 @@ tests/unit/scripts/explorer_pipeline/test_variant_identity_end_to_end.py
 tests/unit/scripts/publication/test_check_explorer_compat.py
 tests/unit/scripts/publication/test_ledger_seed.py
 tests/unit/scripts/test_agent_instruction_audit.py
+tests/unit/scripts/test_audit_skip_xfail.py
 tests/unit/scripts/test_batch_integration.py
 tests/unit/scripts/test_batch_member_pr_refusal.py
 tests/unit/scripts/test_branch_prune_merged.py
@@ -149,6 +150,7 @@ tests/unit/scripts/test_report_dead_comment_exceptions.py
 tests/unit/scripts/test_required_case_evidence.py
 tests/unit/scripts/test_review_gateway_host.py
 tests/unit/scripts/test_selection_pr_replays.py
+tests/unit/scripts/test_soundness_drain_report.py
 tests/unit/scripts/test_soundness_merge_digest.py
 tests/unit/scripts/test_soundness_merge_digest_dispatch.py
 tests/unit/scripts/test_soundness_merge_digest_release_lines.py

@@ -10,6 +10,11 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.delta_base import DeltaBaseError, resolve_delta_base
+
 _POLICY_PATH = REPO_ROOT / "tests" / "usefulness_policy.py"
 _spec = importlib.util.spec_from_file_location("usefulness_policy", _POLICY_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -114,7 +119,10 @@ def _base_violations(root: Path, base_analyzer: Any, base_path: str | None) -> s
 
 
 def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
-    merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
+    try:
+        _, merge_base = resolve_delta_base(root, base_ref)
+    except DeltaBaseError as exc:
+        raise SystemExit(str(exc)) from exc
     head_analyzer = policy.UsefulnessAnalyzer(root)
     base_analyzer = _base_analyzer(root, merge_base)
     found: list[tuple[str, str]] = []

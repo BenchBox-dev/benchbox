@@ -60,6 +60,37 @@ def _flagged(repo: Path) -> list[str]:
     return [f"{name}:{rule}" for name, rule in checker.added_violations(repo, "base")]
 
 
+def _merge_ref(repo: Path, pr_body: str, develop_body: str) -> None:
+    _git(repo, "checkout", "-q", "-b", "pr")
+    _write(repo, "tests/unit/test_pr.py", pr_body)
+    _commit(repo, "pr")
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "tests/unit/test_drift.py", develop_body)
+    _commit(repo, "develop moved on")
+    _git(repo, "checkout", "-q", "--detach", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+
+
+def test_develop_drift_is_not_charged_to_the_pull_request_on_a_merge_ref(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _merge_ref(repo, ASSERTING_TEST.format(name="pr"), EMPTY_TEST.format(name="drift"))
+
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert _flagged(repo) == ["tests/unit/test_drift.py::test_drift:S1"]
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert _flagged(repo) == []
+
+
+def test_the_pull_requests_own_violation_is_still_flagged_on_a_merge_ref(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _merge_ref(repo, EMPTY_TEST.format(name="pr"), ASSERTING_TEST.format(name="drift"))
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert _flagged(repo) == ["tests/unit/test_pr.py::test_pr:S1"]
+
+
 def test_pre_existing_violation_is_ignored_and_added_violation_is_flagged(repo: Path) -> None:
     _write(
         repo,

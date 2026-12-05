@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
+import urllib.error
+import urllib.request
+from typing import Callable
 
 CLI_DESCRIPTION = (
     "Aggregate one merge unit's job results into a single pass/fail.\n"
@@ -36,8 +41,22 @@ CLI_DESCRIPTION = (
     "fails only the unit that names it. A cancelled or skipped job passes that\n"
     "result to each of its checks, and an absent or unknown output is ``missing``,\n"
     "which never passes.\n"
+    "\n"
+    "When an upstream is cancelled and ``GITHUB_TOKEN`` (or ``GH_TOKEN``) is set,\n"
+    "the run's jobs are read from the Actions API and each cancelled job is given\n"
+    "a cause from its check-run annotations. GitHub's \"exceeded the maximum\n"
+    'execution time" and "not acquired by Runner" messages mean the job was not\n'
+    "superseded: the unit fails and names the cause (the limit and the step it\n"
+    "stopped in, or rerun advice). Everything else, or a failed lookup, stays a\n"
+    "supersede cancellation. Only jobs named by a cancelled entry of ``needs`` are\n"
+    "considered; ``--job-name NEED=DISPLAY`` gives the display name of a job whose\n"
+    "``name:`` differs from its id (matrix suffixes in parentheses are ignored).\n"
     ""
 )
+
+JOBS_PAGE_SIZE = 100
+JOBS_MAX_PAGES = 10
+API_TIMEOUT_SECONDS = 20
 
 OK_WHEN_NOT_REQUIRED = {"skipped", "success"}
 
@@ -64,6 +83,120 @@ def split_checks(needs: dict[str, dict], names: list[str]) -> dict[str, dict]:
             result = reported if reported in CHECK_RESULTS else "missing"
         resolved[name] = {"result": result}
     return resolved
+
+
+EXCEEDED_LIMIT_PATTERN = re.compile(r"exceeded the maximum execution time of (?:(?:(\d+)h)?(\d+)m0s|(\d+) minutes)")
+RUNNER_NOT_ACQUIRED_MARKER = "The job was not acquired by Runner of type hosted even after multiple attempts"
+
+
+def _limit_minutes(match: re.Match[str]) -> int:
+    hours, minutes, legacy_minutes = match.groups()
+    if legacy_minutes is not None:
+        return int(legacy_minutes)
+    return int(hours or 0) * 60 + int(minutes)
+
+
+def _stopped_step(job: dict) -> str | None:
+    steps = job.get("steps") or []
+    for step in steps:
+        if step.get("status") == "in_progress":
+            return str(step.get("name"))
+    for step in steps:
+        if step.get("conclusion") == "cancelled":
+            return str(step.get("name"))
+    started = [step for step in steps if step.get("started_at")]
+    if started:
+        return str(started[-1].get("name"))
+    return None
+
+
+def classify_cancelled_job(job: dict) -> tuple[str, str]:
+    name = str(job.get("name", "?"))
+    messages = [str(message) for message in job.get("annotation_messages") or []]
+    for message in messages:
+        if RUNNER_NOT_ACQUIRED_MARKER in message:
+            return "runner-never-acquired", (
+                f"{name}: no runner was acquired (GitHub: {RUNNER_NOT_ACQUIRED_MARKER!r}); "
+                "runner capacity, not a code failure; rerun the failed jobs"
+            )
+    for message in messages:
+        match = EXCEEDED_LIMIT_PATTERN.search(message)
+        if match:
+            step = _stopped_step(job)
+            where = f"step {step!r}" if step else "an unrecorded step"
+            return (
+                "exceeded-limit",
+                f"{name}: exceeded the {_limit_minutes(match)}-minute job limit and was cancelled in {where}",
+            )
+    return "superseded", f"{name}: cancelled (superseded)"
+
+
+def _api_get(url: str, token: str) -> object:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=API_TIMEOUT_SECONDS) as response:
+        return json.load(response)
+
+
+def fetch_run_jobs(api_url: str, repository: str, run_id: str, token: str) -> list[dict]:
+    jobs: list[dict] = []
+    for page in range(1, JOBS_MAX_PAGES + 1):
+        url = f"{api_url}/repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page={JOBS_PAGE_SIZE}&page={page}"
+        batch = _api_get(url, token).get("jobs", [])
+        jobs.extend(batch)
+        if len(batch) < JOBS_PAGE_SIZE:
+            break
+    for job in jobs:
+        if job.get("conclusion") != "cancelled":
+            continue
+        url = f"{api_url}/repos/{repository}/check-runs/{job['id']}/annotations?per_page={JOBS_PAGE_SIZE}"
+        try:
+            annotations = _api_get(url, token)
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+        job["annotation_messages"] = [str(item.get("message", "")) for item in annotations]
+    return jobs
+
+
+def jobs_from_environment() -> list[dict] | None:
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    if not (token and repository and run_id):
+        return None
+    api_url = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    try:
+        return fetch_run_jobs(api_url, repository, run_id, token)
+    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError, TypeError):
+        return None
+
+
+def _job_is_named(job_name: str, display: str) -> bool:
+    return job_name == display or job_name.startswith((f"{display} (", f"{display} / "))
+
+
+def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
+    if not jobs:
+        return []
+    return [
+        classify_cancelled_job(job)
+        for job in jobs
+        if job.get("conclusion") == "cancelled"
+        and any(_job_is_named(str(job.get("name", "")), display) for display in displays)
+    ]
+
+
+def parse_job_name(text: str) -> tuple[str, str]:
+    need, _, display = text.partition("=")
+    if not need or not display:
+        raise argparse.ArgumentTypeError(f"expected NEED=DISPLAY, got {text!r}")
+    return need.strip(), display.strip()
 
 
 def evaluate(needs: dict[str, dict], expectations: dict[str, bool], always: list[str]) -> tuple[list[str], list[str]]:
@@ -113,12 +246,13 @@ def parse_expectation(text: str) -> tuple[str, bool]:
     return name.strip(), value == "true"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | None] = jobs_from_environment) -> int:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--unit", required=True, help="Unit name, used only in messages")
     parser.add_argument("--needs", required=True, help="toJson(needs) of the result job")
     parser.add_argument("--expect", action="append", default=[], type=parse_expectation, metavar="NAME=BOOL")
     parser.add_argument("--always", action="append", default=[], metavar="NAME")
+    parser.add_argument("--job-name", action="append", default=[], type=parse_job_name, metavar="NEED=DISPLAY")
     args = parser.parse_args(argv)
 
     try:
@@ -130,9 +264,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.unit}: needs must be a JSON object", file=sys.stderr)
         return 1
 
+    cancelled_needs = [name for name, info in needs.items() if str(info.get("result", "")) == "cancelled"]
+    aliases = dict(args.job_name)
+    displays = [aliases.get(name, name) for name in cancelled_needs]
     names = [name for name, _ in args.expect] + list(args.always)
     needs = split_checks(needs, names)
     problems, cancelled = evaluate(needs, dict(args.expect), list(args.always))
+    if cancelled and not problems:
+        causes = cancellation_causes(jobs_source(), displays)
+        problems.extend(detail for kind, detail in causes if kind != "superseded")
     if problems:
         print(f"{args.unit}: FAILED")
         for problem in problems:

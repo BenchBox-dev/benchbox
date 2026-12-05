@@ -261,6 +261,7 @@ jobs:
       native-datagen-parity-needed: ${{ steps.path-flags.outputs.native-datagen-parity-needed }}
       native-datagen-pin-changed: ${{ steps.path-flags.outputs.native-datagen-pin-changed }}
       sql-evidence-paths-changed: ${{ steps.path-flags.outputs.sql-evidence-paths-changed }}
+      fast-baseline-changed: ${{ steps.fast-baseline-paths.outputs.fast-baseline-changed }}
       snowflake-connector5-needed: ${{ steps.path-flags.outputs.snowflake-connector5-needed }}
       windows-leg-needed: ${{ steps.windows-select.outputs.windows-leg-needed }}
       trunk-lane-plain-needed: ${{ steps.path-flags.outputs.trunk-lane-plain-needed }}
@@ -308,6 +309,21 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+
+      - name: Flag fast-baseline path changes
+        id: fast-baseline-paths
+        env:
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
+          git fetch --no-tags origin "$EVENT_BASE_SHA"
+          git diff --name-only -z --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/fast-baseline-changed.txt"
+          if grep -qz '^tests/fixtures/fast_tier_baseline/' "$RUNNER_TEMP/fast-baseline-changed.txt"; then
+            echo "fast-baseline-changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fast-baseline-changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Enforce untracked handoff boundary
         run: sh scripts/check_untracked_handoffs.sh
@@ -583,7 +599,8 @@ jobs:
         run: uv sync --group dev
 
       - name: Verify bundled dbgen binaries emit clean framing
-        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v
+        timeout-minutes: 5
+        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v --timeout=120 -n 0
 
   content-guard:
     name: content-guard
@@ -900,6 +917,11 @@ jobs:
         continue-on-error: true
         run: make compat-inventory-check
 
+      - name: Corpus rule reader guard
+        id: guard-corpus-rule-readers
+        continue-on-error: true
+        run: uv run -- python scripts/check_corpus_rule_readers.py
+
       - name: Platform manifest drift check
         id: guard-platform-manifest
         continue-on-error: true
@@ -959,16 +981,30 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
-      - name: Check added tests for assertion-free and tautological bodies
+      - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: uv run -- python scripts/check_added_test_usefulness.py
 
+      - name: Report pytest skip sites added against the PR base
+        id: guard-skip-diff
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/audit_skip_xfail.py --base-ref
+
       - name: Complexity policy and report
         id: guard-complexity-policy
         continue-on-error: true
+        run: make complexity-check
+
+      - name: Function length and arity delta vs PR base
+        id: guard-complexity-delta
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make complexity-check
 
       - name: Run promoted regression reproducers
@@ -2055,6 +2091,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2132,11 +2169,16 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit core \
             --needs "$NEEDS_JSON" \
+            --job-name "code-lint=lint" \
+            --job-name "code-test=test" \
+            --job-name "collect-fast-tier-base-ids=Collect the base tree markers at the first parent" \
+            --job-name "tpch-binary-framing=TPC-H binary framing" \
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
@@ -2238,6 +2280,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2252,6 +2295,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2283,6 +2327,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2297,6 +2342,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2328,6 +2374,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2342,6 +2389,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2366,63 +2414,16 @@ jobs:
           gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
           sleep 90
 
-  fast-baseline-changes:
-    name: Detect fast-tier baseline changes
-    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.changed.outputs.changed }}
-    steps:
-      - name: Detect baseline changes
-        id: changed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          require_head() {
-            current=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
-            if [ "$current" != "$EXPECTED_HEAD" ]; then
-              echo "::error::The pull request head is $current but this run is for $EXPECTED_HEAD, so the changed-file listing may not describe it. Re-run on the current head."
-              exit 1
-            fi
-          }
-          require_head
-          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
-            -q '.[] | [.filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/changed-files.tsv"
-          require_head
-          total=$(wc -l < "$RUNNER_TEMP/changed-files.tsv")
-          if [ "$total" -ge 3000 ]; then
-            echo "::error::The pull request lists 3000 or more changed files, which is the limit of the files API, so a change under tests/fixtures/fast_tier_baseline/ cannot be ruled out. Split the pull request."
-            exit 1
-          fi
-          matches=$(awk -F '\t' 'index($1, "tests/fixtures/fast_tier_baseline/") == 1 || index($2, "tests/fixtures/fast_tier_baseline/") == 1 { n++ } END { print n + 0 }' "$RUNNER_TEMP/changed-files.tsv")
-          [[ "$matches" =~ ^[0-9]+$ ]] || { echo "::error::The changed-file match count is not a number."; exit 1; }
-          if [ "$matches" -gt 0 ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Nothing under tests/fixtures/fast_tier_baseline/ changed; nothing to reproduce."
-          fi
-
   collect-fast-tier-ids:
     name: Collect the fast tier for the baseline reproduction
-    needs: fast-baseline-changes
-    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    needs: ci-paths
+    if: ${{ !cancelled() && needs.ci-paths.outputs.fast-baseline-changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - name: Checkout the pull request head
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -2430,23 +2431,19 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python 3.12
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
       - name: Install uv
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
           enable-cache: false
 
       - name: Install dependencies
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         run: uv sync --group dev
 
       - name: Collect the current fast tier
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -2457,7 +2454,6 @@ jobs:
           wc -l "$RUNNER_TEMP/collected/collected-ids.txt"
 
       - name: Upload the collected ids
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: fast-baseline-collected-ids
@@ -2521,7 +2517,7 @@ jobs:
 
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline
-    needs: [fast-baseline-changes, collect-fast-tier-ids]
+    needs: [ci-paths, collect-fast-tier-ids]
     if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2533,13 +2529,13 @@ jobs:
       BASELINE_DIR: tests/fixtures/fast_tier_baseline
     steps:
       - name: Require the upstream jobs
-        if: needs.fast-baseline-changes.result != 'success' || needs.collect-fast-tier-ids.result != 'success' || (needs.fast-baseline-changes.outputs.changed != 'true' && needs.fast-baseline-changes.outputs.changed != 'false')
+        if: needs.ci-paths.result != 'success' || (needs.ci-paths.outputs.fast-baseline-changed != 'true' && needs.ci-paths.outputs.fast-baseline-changed != 'false') || (needs.ci-paths.outputs.fast-baseline-changed == 'true' && needs.collect-fast-tier-ids.result != 'success')
         run: |
           echo "::error::The change detection or the fast-tier collection did not succeed, so the baseline cannot be reproduced."
           exit 1
 
       - name: Checkout the base commit that supplies the reproduction script
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -2556,7 +2552,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Checkout the pull request head for its committed baseline only
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -2567,20 +2563,20 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Set up Python 3.12
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
       - name: Download the collected ids
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: fast-baseline-collected-ids
           path: ${{ runner.temp }}/collected
 
       - name: Reproduce the baseline from its source runs
-        if: needs.fast-baseline-changes.outputs.changed == 'true'
+        if: needs.ci-paths.outputs.fast-baseline-changed == 'true'
         working-directory: base
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2597,12 +2593,13 @@ jobs:
 
   tooling:
     name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'tooling (text edit)' || 'tooling' }}
-    needs: [ci-paths, content-guard, skill-integrity, audit-sha, short-checks, fast-baseline-changes, collect-fast-tier-ids, reproduce-fast-baseline]
+    needs: [ci-paths, content-guard, skill-integrity, audit-sha, short-checks, collect-fast-tier-ids, reproduce-fast-baseline]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2617,14 +2614,16 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit tooling \
             --needs "$NEEDS_JSON" \
+            --job-name "collect-fast-tier-ids=Collect the fast tier for the baseline reproduction" \
+            --job-name "reproduce-fast-baseline=Reproduce the fast-tier duration baseline" \
             --always ci-paths \
-            --always fast-baseline-changes \
-            --always collect-fast-tier-ids \
+            --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
             --always reproduce-fast-baseline \
             --always short-checks.comment-policy \
             --always short-checks.copy-guard \

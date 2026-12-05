@@ -13,6 +13,10 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.delta_base import DeltaBaseError, resolve_delta_base
 
 CLI_DESCRIPTION = (
     "Warn about entries of the exported docs contract that the PR head adds, removes or changes against its base. "
@@ -166,7 +170,11 @@ def _git(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
 
 
 def changed_paths(base_sha: str) -> list[str] | None:
-    result = _git(["diff", "--name-only", "--no-renames", f"{base_sha}...HEAD"])
+    try:
+        _, compare_sha = resolve_delta_base(REPO_ROOT, base_sha)
+    except DeltaBaseError:
+        return None
+    result = _git(["diff", "--name-only", "--no-renames", f"{compare_sha}...HEAD"])
     if result.returncode != 0:
         return None
     return [line for line in result.stdout.splitlines() if line]
@@ -200,10 +208,11 @@ def export_contracts(tree: Path, output: Path) -> dict[str, Any]:
 def export_base_contracts(base_sha: str, scratch: Path) -> dict[str, Any]:
     if _git(["cat-file", "-e", f"{base_sha}^{{commit}}"]).returncode != 0:
         raise RuntimeError(f"base commit {base_sha} is not present in the checkout")
+    _, compare_sha = resolve_delta_base(REPO_ROOT, base_sha)
     tree = scratch / "base-tree"
-    added = _git(["worktree", "add", "--detach", str(tree), base_sha])
+    added = _git(["worktree", "add", "--detach", str(tree), compare_sha])
     if added.returncode != 0:
-        raise RuntimeError(f"cannot check out {base_sha}: {added.stderr.strip()}")
+        raise RuntimeError(f"cannot check out {compare_sha}: {added.stderr.strip()}")
     try:
         return export_contracts(tree, scratch / "base-doc-contracts.json")
     finally:

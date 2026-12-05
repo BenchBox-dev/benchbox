@@ -103,6 +103,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Validate no agent authorship or attribution in PR commits"): "ci-lint",
     ("ci.yml", "code-lint", "UAT spec LOC table drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Compatibility governance drift check"): "ci-lint",
+    ("ci.yml", "code-lint", "Corpus rule reader guard"): "ci-lint",
     ("ci.yml", "code-lint", "Platform manifest drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Oracle coverage map drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Public contract drift check"): "ci-lint",
@@ -110,7 +111,8 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "code-lint", "Dependency inventory drift check"): "ci-lint",
     ("ci.yml", "code-lint", "Untracked skill-mirror drift guard (cloud parity)"): "ci-lint",
     ("ci.yml", "code-lint", "Check for unsafe patch() string paths in tests"): "ci-lint",
-    ("ci.yml", "code-lint", "Check added tests for assertion-free and tautological bodies"): "ci-lint",
+    ("ci.yml", "code-lint", "Check added or modified tests for assertion-free and tautological bodies"): "ci-lint",
+    ("ci.yml", "code-lint", "Report pytest skip sites added against the PR base"): "ci-lint",
     ("ci.yml", "correctness-gate", "Run the required local-engine cases"): "test-required-local-cases",
     ("ci.yml", "correctness-gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"): (
         "polars-df-compat-check"
@@ -234,9 +236,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "medium-collect", "Collect the complete medium tier"): (
         "Hosted exact-SHA medium collection is consumed by both shards; local test-medium runs the same selector unsplit."
     ),
-    ("ci.yml", "fast-baseline-changes", "Detect baseline changes"): (
-        "Reads the pull request's changed-file listing from the hosted files API, which exists only on the hosted "
-        "event; its logic is pinned by tests/unit/workflows/test_ci_reproduce_fast_baseline.py."
+    ("ci.yml", "ci-paths", "Flag fast-baseline path changes"): (
+        "Hosted path flag computed from the pull request merge ref before any repository script runs; it gates the "
+        "baseline reproduction jobs, which have no local equivalent, and is pinned by "
+        "tests/unit/workflows/test_ci_reproduce_fast_baseline.py."
     ),
     ("ci.yml", "collect-fast-tier-ids", "Collect the current fast tier"): (
         "Hosted collection whose ids are handed to the reproduce job as an artifact; reproducing a baseline needs "
