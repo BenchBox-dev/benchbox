@@ -3,6 +3,7 @@
     "Refusal counts per benchmark through the real translate path, including JoinOrder (SF 1.0) and TPC-DI, are recorded here with the command used.",
     "Every refusal is resolved (date columns declared, or a reported TIMESTAMP query with an owner decision), and the on/off output diff for all other queries is empty."
   ],
+  "closing_note": "Measured 2026-12-05 on benchbox-sqlglot 30.37.0.1: 1,379 SQLite translations through each benchmark's own path (get_queries plus its hooks; Write and Transaction Primitives through their own SQLite rewrites; JoinOrder at scale_factor=1.0; TPC-DI ETL steps and appendix SQL via render_step/load_appendix_sql), guard on vs off (off = the time-dropping message filtered before _raise_on_unsafe_sqlite_messages), run under make heavy-run. Result: 0 refusals and an empty on/off diff for every benchmark except TPC-DI (tsbs_devops and nyctaxi needed seed=1234 to remove random parameters). TPC-DI: 4 refusals, all DATE operands (etl/historical and etl/incremental dim_customer.sql `b.batchdate - INTERVAL 100 YEAR`; fact_market_history.sql `q.quarter_start - INTERVAL 1 YEAR` and `min(dm_date) - INTERVAL 1 YEAR`); the other 43 TPC-DI steps unchanged. Owner decision 2026-12-05 (choice dialog): TPC-DI on SQLite is out of scope because TPC-DI runs only on DuckDB (TPCDI_PLATFORMS = (\"duckdb\",)); the 4 refusals are expected, and if TPC-DI is ever enabled on SQLite the guard fails loudly there instead of returning wrong rows. Rejected: passing TPC-DI's DATE columns for SQLite (quarter_start is a derived alias that date_columns cannot reach). Not run: queries on a real SQLite database (translation only); other source dialects. The probe script was not committed.",
   "context": "From the SqliteTimeGuard report (#4600, squash 2588431a).\n\nHeavy-run admission was refused during the original work; use the opt-in admission wait from heavy-run-admission-wait-20261111 (done) and see heavy-run-wait-for-admission-20261112 (open). Never bypass or signal the lock.",
   "description": "## Problem\n#4600 (SqliteTimeDroppingIntervalError) was checked by translating 1,742 queries to SQLite from netezza and duckdb with the guard on and off: no refusals. The check skipped JoinOrder (its loader accepts only scale_factor=1.0) and TPC-DI (unavailable at the time), and it called `get_queries()` directly rather than each benchmark's translate path, so date-column hints a benchmark passes (or fails to pass) were not exercised. A query refused on a real SQLite run would now fail loudly rather than return wrong rows, but nobody has shown none does.\n\n## Change\nRun the same on/off comparison through each benchmark's real translation path for SQLite, including JoinOrder at scale_factor=1.0 and TPC-DI, under `make heavy-run`. For each refusal, decide whether the column is a DATE the benchmark should declare (fix by passing date columns, as for Write Primitives) or a TIMESTAMP whose query needs a CAST (report).\n\n## Decision gates\n- Any refusal on a shipped benchmark query is reported before a fix; a fix must not change other SQLite output (show the on/off diff).\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
   "sessions": [
@@ -29,6 +30,15 @@
       "generation": "6243fcdb58464adaa2eb30250a2753b2",
       "op": "take",
       "op_id": "3084f1da055d46e6a9d6fc27d4a8b7ed",
+      "session_id": "f8caf4e6dee9492a82db0859a52f26f0"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35",
+      "at": "2026-12-05T16:13:42Z",
+      "client": "omp-sgw",
+      "generation": "6243fcdb58464adaa2eb30250a2753b2",
+      "op": "finish",
+      "op_id": "dd066f3eca96434e84f151f873f9f2ab",
       "session_id": "f8caf4e6dee9492a82db0859a52f26f0"
     }
   ]
