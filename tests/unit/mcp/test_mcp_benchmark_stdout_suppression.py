@@ -15,7 +15,7 @@ pytestmark = [
 
 
 def test_run_benchmark_impl_suppresses_transitive_stdout() -> None:
-    from benchbox.mcp.tools.benchmark import _run_benchmark_impl
+    from benchbox.mcp.tools.benchmark import MCPRunRequest, _run_benchmark_impl
 
     captured = io.StringIO()
     original_stdout = sys.stdout
@@ -27,14 +27,16 @@ def test_run_benchmark_impl_suppresses_transitive_stdout() -> None:
             patch("benchbox.core.run_service.execute_run", side_effect=lambda **_: print("LEAK: benchmark run output")),
         ):
             response = _run_benchmark_impl(
-                "duckdb",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "sql",
-                results_dir=Path("benchmark_runs/results"),
-                anonymize=False,
+                MCPRunRequest(
+                    platform="duckdb",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="sql",
+                    results_dir=Path("benchmark_runs/results"),
+                    anonymize=False,
+                )
             )
         assert response["mcp_metadata"]["status"] in {"completed", "no_results"}
         assert captured.getvalue() == ""
@@ -43,7 +45,7 @@ def test_run_benchmark_impl_suppresses_transitive_stdout() -> None:
 
 
 def test_data_only_core_run_suppresses_transitive_stdout(tmp_path: Path) -> None:
-    from benchbox.mcp.tools.benchmark import _run_benchmark_impl
+    from benchbox.mcp.tools.benchmark import MCPRunRequest, _run_benchmark_impl
 
     def build_dummy_benchmark(scale_factor: float, output_dir: Path, **_: object) -> SimpleNamespace:
         return SimpleNamespace(scale_factor=scale_factor, output_dir=output_dir)
@@ -61,15 +63,17 @@ def test_data_only_core_run_suppresses_transitive_stdout(tmp_path: Path) -> None
             ),
         ):
             response = _run_benchmark_impl(
-                "duckdb",
-                "tpch",
-                0.01,
-                None,
-                None,
-                "data_only",
-                results_dir=tmp_path,
+                MCPRunRequest(
+                    platform="duckdb",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases=None,
+                    mode="data_only",
+                    results_dir=tmp_path,
+                    anonymize=False,
+                ),
                 execution_id="mcp_test_id",
-                anonymize=False,
             )
         assert response["mcp_metadata"]["status"] == "completed"
         assert captured.getvalue() == ""

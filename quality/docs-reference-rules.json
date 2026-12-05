@@ -11,7 +11,7 @@
       "id": "oracle-exposure-exemptions",
       "match": [".github/review.yml"],
       "disposition": "governance-stays",
-      "reason": "Trusted oracle exposure policy matches documentation paths without reading site-owned page content or changing review scope."
+      "reason": "Trusted review exposure policy matches documentation paths without reading site-owned page content or changing review scope."
     },
     {
       "id": "lock-tests-docs-directory",
@@ -127,7 +127,7 @@
         "quality/comment-policy.json"
       ],
       "disposition": "wiring-updated",
-      "reason": "Protected comment-policy registries name docs paths and generator scripts that move or are deleted at cutover; edited with oracle review."
+      "reason": "Protected comment-policy registries name docs paths and generator scripts that move or are deleted at cutover; edited with review."
     },
     {
       "id": "ci-path-classification",
@@ -145,15 +145,17 @@
         "scripts/pr_landing.py",
         "scripts/pr_refresh_certification.py",
         "scripts/skill_sync_ci_policy.py",
+        "scripts/check_corpus_rule_readers.py",
         "tests/unit/scripts/test_canary_impact.py",
         "tests/unit/test_canary_impact.py",
         "tests/unit/scripts/test_ci_units.py",
         "tests/unit/scripts/test_inert_paths.py",
         "tests/unit/scripts/test_soundness_manifest.py",
-        "tests/unit/scripts/test_path_filter_decision.py"
+        "tests/unit/scripts/test_path_filter_decision.py",
+        "tests/unit/scripts/test_check_corpus_rule_readers.py"
       ],
       "disposition": "wiring-updated",
-      "reason": "Path filters, inert-path and soundness-path rules (including the public-record exceptions) and CI unit selection treat docs/ as a path class; entries for moved pages change at cutover."
+      "reason": "Path filters, inert-path and soundness-path rules (including the public-record exceptions), CI unit selection and the corpus rule reader guard's exempt prefixes treat docs/ as a path class; entries for moved pages change at cutover."
     },
     {
       "id": "agent-and-contributor-prose",

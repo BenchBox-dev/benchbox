@@ -1173,9 +1173,22 @@ class BigQueryAdapter(PlatformAdapter):
             )
             for file_path in valid_files
         ]
-        job_config = job_configs[0]
-        if any(config.to_api_repr() != job_config.to_api_repr() for config in job_configs[1:]):
-            raise ValueError(f"BigQuery source files for {table_name} have incompatible load settings")
+
+        def split_load_settings(config: Any) -> tuple[dict[str, Any], Any]:
+            api_repr = config.to_api_repr()
+            load = dict(api_repr.get("load", api_repr))
+            return load, load.pop("skipLeadingRows", None)
+
+        groups: list[tuple[Any, list[int]]] = [(job_configs[0], [0])]
+        if len(job_configs) > 1:
+            base_settings = split_load_settings(job_configs[0])[0]
+            if any(split_load_settings(config)[0] != base_settings for config in job_configs[1:]):
+                raise ValueError(f"BigQuery source files for {table_name} have incompatible load settings")
+            for index, config in enumerate(job_configs[1:], start=1):
+                if split_load_settings(config)[1] == split_load_settings(groups[-1][0])[1]:
+                    groups[-1][1].append(index)
+                else:
+                    groups.append((config, [index]))
 
         def upload_file(item: tuple[int, Any]) -> str:
             file_idx, file_path = item
@@ -1190,25 +1203,29 @@ class BigQueryAdapter(PlatformAdapter):
         with ThreadPoolExecutor(max_workers=min(8, len(valid_files))) as uploads:
             uris = list(uploads.map(upload_file, enumerate(valid_files)))
 
-        max_retries = 5
-        load_job = None
-        for attempt in range(max_retries):
-            try:
-                if load_job is None:
-                    load_job = connection.load_table_from_uri(uris, table_ref, job_config=job_config)
-                load_job.result()
-                break
-            except TooManyRequests as e:
-                if attempt >= max_retries - 1:
-                    raise
-                sleep_seconds = 2.5 * (2**attempt)
-                self.logger.warning(
-                    "Hit BigQuery rate limit loading %s, retrying in %.1fs: %s",
-                    table_name,
-                    sleep_seconds,
-                    e,
-                )
-                time.sleep(sleep_seconds)
+        for group_number, (job_config, indices) in enumerate(groups):
+            if group_number:
+                job_config.write_disposition = bigquery.WriteDisposition.WRITE_APPEND
+            group_uris = [uris[index] for index in indices]
+            max_retries = 5
+            load_job = None
+            for attempt in range(max_retries):
+                try:
+                    if load_job is None:
+                        load_job = connection.load_table_from_uri(group_uris, table_ref, job_config=job_config)
+                    load_job.result()
+                    break
+                except TooManyRequests as e:
+                    if attempt >= max_retries - 1:
+                        raise
+                    sleep_seconds = 2.5 * (2**attempt)
+                    self.logger.warning(
+                        "Hit BigQuery rate limit loading %s, retrying in %.1fs: %s",
+                        table_name,
+                        sleep_seconds,
+                        e,
+                    )
+                    time.sleep(sleep_seconds)
 
         return self._get_table_row_count(connection, resolved_name)
 
