@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A tooled or documented path readies a red-develop draft that has no hold label.",
+    "A test shows the path refuses a PR labelled no-auto-merge.",
+    "merge-authority.md and cloud-builder.md describe it; one real use recorded."
+  ],
+  "description": "## Problem\nWhen develop is red, make pr-open (including cloud-handoff sessions) opens the PR as a draft; cloud sessions are told not to change draft state. Draft status is also half of the owner-hold mechanism (docs/agent/merge-authority.md: `gh pr ready <n> --undo` plus the no-auto-merge label, released only when the owner names the PR). After develop turned green on 2026-12-04, #4644 and #4646 stayed drafts: `make pr-ready PR=<n> HEAD=<sha>` calls pr-arm, which refuses \"PR is a draft\" at once, and no doc says how to un-draft a PR that carries no hold label. The session used raw `gh pr ready`, which the docs otherwise reserve for releasing owner holds.\n\n## Expected outcome\nAn agent can tell a red-develop draft from an owner hold and has one documented, tooled path to ready the former; owner holds stay agent-proof.\n\n## Decision gate\n1. Decide where the distinction lives: pr-arm/pr-ready un-drafts only when the PR has no no-auto-merge label and develop is green (and records why it was a draft), or pr-open records a marker (label or body line) that pr-ready checks.\n2. If neither can be made reliable, document the manual `gh pr ready` step with the label check instead of adding code, and say so here.\n3. Never let the path un-draft a PR that carries no-auto-merge.\n\n## Verification rubric\nPass: a unit test shows pr-ready (or pr-arm) readies a draft without the hold label when develop is green and refuses one with the label; merge-authority.md and cloud-builder.md describe the path; one real red-develop draft readied with the tool is recorded (PR and output). Fail: any path that readies a labelled hold.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Do not weaken pr-arm's other refusals (trunk, review gate, duration, unpublished work).\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm.\n- Report only observed results.",
+  "links": [
+    "scripts/pr_arm.py",
+    "make/pr-landing.mk",
+    "docs/agent/merge-authority.md",
+    "docs/agent/cloud-builder.md",
+    "#4644",
+    "#4646"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:92d8a58bea352a5fcca4a1f2",
+      "at": "2026-12-05T14:09:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1539cc0438d5d72413801b4aff02f06a",
+      "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    }
+  ]
+}

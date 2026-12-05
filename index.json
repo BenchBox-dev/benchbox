@@ -51264,6 +51264,13 @@
       "status": "done",
       "title": "Snowflake output-location guidance contradicts itself (credential prompt defaults to a stage the registry never lists)"
     },
+    "red-develop-draft-has-no-documented-ready-path-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "A PR opened as a draft because develop was red has no documented way back to ready; make pr-ready refuses drafts"
+    },
     "rederive-corpus-to-single-pass": {
       "claim": null,
       "needs": [
