@@ -4,10 +4,11 @@ run-name: pr-attribution (${{ github.event.action }} pr=${{ github.event.pull_re
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, auto_merge_enabled]
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: pr-attribution-${{ github.event.pull_request.number }}
@@ -24,5 +25,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
 
-      - name: Refuse agent or service attribution in the pull request title and body
-        run: python3 scripts/check_pr_attribution.py "$GITHUB_EVENT_PATH"
+      - name: Refuse agent or service attribution in the pull request title and body, and disarm it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_pr_attribution.py --disarm "$GITHUB_EVENT_PATH"

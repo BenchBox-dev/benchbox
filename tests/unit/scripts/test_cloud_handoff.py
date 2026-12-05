@@ -178,7 +178,8 @@ def test_wait_checks_the_opened_pr_text_after_success(
     repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
     asked: list[str] = []
-    monkeypatch.setattr(handoff, "pr_text", lambda number: asked.append(number) or ("fix: grace", body, SHA))
+    branch = _git(repo, "branch", "--show-current")
+    monkeypatch.setattr(handoff, "pr_text", lambda number: asked.append(number) or ("fix: grace", body, SHA, branch))
     handoff.push_report(SHA, "success: PR #4687 opened\n\nHEAD: x")
 
     assert handoff.wait(SHA, timeout_minutes=1, interval_seconds=0) == code
@@ -191,14 +192,24 @@ def test_wait_checks_the_opened_pr_text_after_success(
     assert _git(repo, "ls-remote", "origin", f"refs/heads/cloud-handoff/{SHA}") == ""
 
 
-def test_wait_fails_a_success_naming_a_pr_at_another_head(tmp_path: Path, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize(
+    ("head", "branch", "shown"),
+    [
+        ("f" * 40, None, "at ffffffffffff, not the handed-off"),
+        (SHA, "fix/other", "PR #12 is fix/other at"),
+    ],
+)
+def test_wait_fails_a_success_naming_another_branch_or_head(
+    tmp_path: Path, monkeypatch, capsys, head: str, branch: str | None, shown: str
+) -> None:
     repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: other", "Clean body.", "f" * 40))
+    reported = branch or _git(repo, "branch", "--show-current")
+    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: other", "Clean body.", head, reported))
     handoff.push_report(SHA, "success: PR #12 opened")
 
     assert handoff.wait(SHA, timeout_minutes=1, interval_seconds=0) == 1
-    assert f"PR #12 is at ffffffffffff, not the handed-off {SHA[:12]}" in capsys.readouterr().out
+    assert shown in capsys.readouterr().out
 
 
 def test_wait_fails_a_success_it_cannot_check(tmp_path: Path, monkeypatch, capsys) -> None:

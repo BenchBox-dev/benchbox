@@ -220,23 +220,27 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     return 0
 
 
-def pr_text(number: str) -> tuple[str, str, str]:
+def pr_text(number: str) -> tuple[str, str, str, str]:
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
-    data = json.loads(_run(["gh", "pr", "view", number, "--repo", repo, "--json", "title,body,headRefOid"]))
-    return str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("headRefOid") or "")
+    data = json.loads(_run(["gh", "pr", "view", number, "--repo", repo, "--json", "title,body,headRefOid,headRefName"]))
+    title, body, head, branch = (str(data.get(field) or "") for field in ("title", "body", "headRefOid", "headRefName"))
+    return title, body, head, branch
 
 
-def opened_pr_problem(description: str, sha: str) -> str | None:
+def opened_pr_problem(description: str, sha: str, branch: str) -> str | None:
     match = PR_NUMBER.search(description)
     if match is None:
         return "the success report names no PR number, so its title and body cannot be checked"
     number = match.group("number")
     try:
-        title, body, head = pr_text(number)
+        title, body, head, head_branch = pr_text(number)
     except (HandoffError, ValueError) as exc:
         return f"cannot read PR #{number} to check its title and body: {exc}"
-    if head != sha:
-        return f"PR #{number} is at {head[:12] or 'an unknown head'}, not the handed-off {sha[:12]}"
+    if (head, head_branch) != (sha, branch):
+        return (
+            f"PR #{number} is {head_branch or 'an unknown branch'} at {head[:12] or 'an unknown head'}, "
+            f"not the handed-off {branch} at {sha[:12]}"
+        )
     line = prohibited_attribution_line(title, body)
     if line is None:
         return None
@@ -265,7 +269,11 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
             code = final_exit(state)
             if code is not None:
                 print(message)
-                problem = opened_pr_problem(description, sha) if state == "success" else None
+                problem = (
+                    opened_pr_problem(description, sha, _run(["git", "branch", "--show-current"]))
+                    if state == "success"
+                    else None
+                )
                 if problem is not None:
                     print(f"cloud-handoff: failure: {problem}", flush=True)
                     code = 1
