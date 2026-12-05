@@ -61427,8 +61427,7 @@
     "tpcdi-26-platform-presto-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-24-platform-cedardb-20261120",
-        "tpcdi-34-explorer-display-20261120"
+        "tpcdi-24-platform-cedardb-20261120"
       ],
       "priority": "medium",
       "status": "open",
