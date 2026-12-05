@@ -15,11 +15,15 @@ from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
-from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources.digen import StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import validate_bundles
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_digen_outputs import (
+    OUTPUTS_ENV,
+    digen_outputs,
+    duckdb_runtime,
+    run_power as run_power_with,
+)
 
 pytestmark = [
     pytest.mark.integration,
@@ -45,11 +49,12 @@ def staging_for(scale: int | None) -> Path:
     return OUTPUTS[scale]
 
 
+def duckdb_adapter(database: Path) -> DuckDBAdapter:
+    return DuckDBAdapter(database_path=str(database), allow_third_party_extensions=True)
+
+
 def run_power(scale: int, staging: Path, database: Path) -> Any:
-    benchmark = TPCDIBenchmark(scale_factor=scale, output_dir=database.parent / "tpcdi-output")
-    benchmark.digen_staging_dir = staging
-    adapter = DuckDBAdapter(database_path=str(database), allow_third_party_extensions=True)
-    return adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
+    return run_power_with(duckdb_adapter, scale, staging, database)
 
 
 def failed_tests(result: Any) -> set[str]:
@@ -184,7 +189,7 @@ def test_the_audit_changes_no_warehouse_table(scale):
     staging = staging_for(scale)
     connection = duckdb.connect()
     phases.run_initialization(connection)
-    phases.run_historical_load(connection, staging, allow_third_party_extensions=True)
+    phases.run_historical_load(connection, staging, allow_third_party_extensions=True, runtime=duckdb_runtime())
     phases.run_incremental_update(connection, staging, 2)
     phases.run_incremental_update(connection, staging, 3)
     before = table_counts(connection)

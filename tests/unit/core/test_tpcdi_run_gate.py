@@ -12,6 +12,7 @@ from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsupported_run
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.platform_profile import admitted_platforms
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from tests.unit.mcp.public_api import get_tool_functions
 
@@ -25,6 +26,7 @@ PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
 REGISTRY_DESCRIPTION = "TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on DIGen data."
 TPCDI_RUN = ["run", "--benchmark", "tpcdi", "--platform", "duckdb", "--scale", "3"]
+JAVA_REASON = "needs Java 8 and DIGen; run it through make heavy-run"
 
 
 def _config() -> BenchmarkConfig:
@@ -36,7 +38,11 @@ class TestGate:
     def test_duckdb_is_accepted(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
 
-    @pytest.mark.parametrize("platform", ["datafusion", "ducklake", "sqlite", "snowflake", "polars-df"])
+    @pytest.mark.parametrize("platform", admitted_platforms())
+    def test_every_admitted_platform_is_accepted(self, platform: str) -> None:
+        assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
+
+    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "polars-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
@@ -63,7 +69,7 @@ class TestGate:
 
     @pytest.mark.parametrize("name", ["tpch", "tpcds", None, ""])
     def test_other_benchmarks_are_never_gated(self, name) -> None:
-        arguments = {"platform": "datafusion", "phases": "throughput", "iterations": 5, "official": True}
+        arguments = {"platform": "snowflake", "phases": "throughput", "iterations": 5, "official": True}
         with pytest.raises(RunRefusedError):
             refuse_unsupported_run("tpcdi", **arguments)
         assert refuse_unsupported_run(name, **arguments) is None
@@ -88,7 +94,7 @@ class TestCli:
         assert result.exit_code == 2
         assert message in " ".join(result.output.split())
 
-    @pytest.mark.parametrize("platform", ["datafusion", "ducklake"])
+    @pytest.mark.parametrize("platform", ["snowflake", "ducklake"])
     def test_other_platforms_exit_2_with_the_platform_reason(self, platform: str) -> None:
         result = CliRunner().invoke(
             cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3", "--phases", "generate"]
@@ -105,7 +111,7 @@ class TestCli:
     def test_dry_run_on_another_platform_exits_2(self, tmp_path) -> None:
         result = CliRunner().invoke(
             cli,
-            ["run", "--benchmark", "tpcdi", "--platform", "datafusion", "--dry-run", str(tmp_path / "preview")],
+            ["run", "--benchmark", "tpcdi", "--platform", "snowflake", "--dry-run", str(tmp_path / "preview")],
         )
 
         assert result.exit_code == 2
@@ -126,7 +132,7 @@ class TestPythonEntryPoints:
             execute_run(
                 config=_config(),
                 benchmark_instance=object(),
-                database_config=SimpleNamespace(type="datafusion"),
+                database_config=SimpleNamespace(type="snowflake"),
                 system_profile=None,
                 platform_config=None,
                 output_root=None,
@@ -153,11 +159,11 @@ class TestPythonEntryPoints:
         from benchbox.core.runner.runner import run_benchmark_lifecycle
 
         with pytest.raises(RunRefusedError):
-            run_benchmark_lifecycle(_config(), SimpleNamespace(type="datafusion"), None)
+            run_benchmark_lifecycle(_config(), SimpleNamespace(type="snowflake"), None)
 
     def test_dry_run_executor_refuses_another_platform(self, tmp_path) -> None:
         with pytest.raises(RunRefusedError):
-            DryRunExecutor(output_dir=tmp_path).execute_dry_run(_config(), None, SimpleNamespace(type="datafusion"))
+            DryRunExecutor(output_dir=tmp_path).execute_dry_run(_config(), None, SimpleNamespace(type="snowflake"))
 
     def test_core_backstop_refuses_a_non_duckdb_adapter_before_touching_the_connection(self, tmp_path) -> None:
         benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "data")
@@ -190,8 +196,8 @@ class TestMcpSurface:
             ({"phases": "throughput"}, PHASES_REFUSAL),
             ({"phases": "warmup"}, PHASES_REFUSAL),
             ({"iterations": 2}, ITERATIONS_REFUSAL),
-            ({"platform": "datafusion"}, PLATFORM_REFUSAL),
-            ({"platform": "datafusion", "dry_run": True}, PLATFORM_REFUSAL),
+            ({"platform": "snowflake"}, PLATFORM_REFUSAL),
+            ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )
@@ -223,6 +229,12 @@ class TestRegistry:
         assert entry["default_scale"] == 5.0
         assert entry["scale_options"] == [3.0, 5.0, 10.0, 100.0]
 
+    def test_beta_status_needs_three_admitted_platforms(self) -> None:
+        entry = get_all_benchmarks()["tpcdi"]
+
+        if entry["support_status"] == "beta":
+            assert len(admitted_platforms()) >= 3
+
 
 class TestUatEnumeration:
     def test_group_selected_tpcdi_is_recorded_as_pruned_with_the_java_reason(self) -> None:
@@ -243,6 +255,6 @@ class TestUatEnumeration:
         assert "tpcdi" not in {cell.benchmark for cell in result.cells}
         reasons = {row.platform: row.reason for row in result.compatibility_pruned if row.benchmark == "tpcdi"}
         assert reasons == {
-            "duckdb": "needs Java 8 and DIGen; run it through make heavy-run",
-            "datafusion": PLATFORM_REFUSAL,
+            platform: JAVA_REASON if platform in admitted_platforms() else PLATFORM_REFUSAL
+            for platform in ("duckdb", "datafusion")
         }

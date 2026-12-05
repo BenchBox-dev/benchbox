@@ -297,7 +297,11 @@
     "tpchavoc": "tpch"
   },
   "tpcdi_audit": {
-    "approved_modifications": [],
+    "approved_modifications": [
+      "aggregate_correlated_scalar_subqueries",
+      "flag_comparisons_to_boolean",
+      "lowercase_identifiers"
+    ],
     "sql_sha256": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
     "tests": {
       "Audit table batches": [

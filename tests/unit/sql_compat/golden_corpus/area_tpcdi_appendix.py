@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from benchbox.core.tpcdi.appendix import APPENDIX_FILES, load_appendix_sql
-
 from . import Case, frozen_legacy
+from ._tpcdi_platform import APPENDIX_NAMES, render_appendix
 
 AREA = "area_tpcdi_appendix"
 
@@ -15,11 +14,7 @@ def case_id(target: str, name: str) -> str:
 
 def cases() -> list[Case]:
     return [
-        Case(
-            case_id(target, name),
-            frozen_legacy(AREA, case_id(target, name)),
-            lambda name=name, target=target: load_appendix_sql(name, target).sql,
-        )
-        for name in APPENDIX_FILES
+        Case(case_id(target, name), frozen_legacy(AREA, case_id(target, name)), render_appendix(name, target))
+        for name in APPENDIX_NAMES
         for target in TPCDI_APPENDIX_TARGETS
     ]

@@ -21,12 +21,14 @@ from benchbox.core.results.status import (
     normalize_validation_status,
     validation_status_is_non_clean,
 )
-from benchbox.core.run_service import refuse_unsupported_run
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.etl.staging import prepare_xml_reader
+from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
+from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
@@ -83,6 +85,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        self._profile: TPCDIPlatformProfile | None = None
 
     def _sync_output_dir_to_generators(self, path: Any) -> None:
         super()._sync_output_dir_to_generators(path)
@@ -103,18 +106,18 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._digen_staging_dir = Path(value)
 
     def run_skipped_data_load(self, adapter: Any, connection: Any) -> dict[str, int]:
-        refuse_unsupported_run("tpcdi", platform=getattr(adapter, "platform_name", None))
+        runtime = tpcdi_runtime(adapter)
+        self._profile = runtime.profile
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
         self._staging_manifest = check_staging(self.digen_staging_dir, scale_factor=self.scale_factor)
-        platform = adapter.get_target_dialect()
         prepare_xml_reader(
             connection,
             allow_third_party_extensions=bool(getattr(adapter, "allow_third_party_extensions", False)),
-            platform=platform,
+            runtime=runtime,
         )
-        self._initialization = run_initialization(connection, platform=platform)
+        self._initialization = run_initialization(connection, runtime=runtime)
         return {}
 
     def take_initialization_record(self) -> Optional[PhaseRecord]:
@@ -134,13 +137,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             return None
         (initialization, phases, visibility), self._measured_phases = self._measured_phases, None
         first, last = phases[0], phases[-1]
+        runtime = tpcdi_runtime(adapter)
         try:
             visibility.run_audit_query()
-            outcome = run_audit(
-                connection, self.digen_staging_dir, latest_batch=last.batch_id, platform=adapter.get_target_dialect()
-            )
+            outcome = run_audit(connection, self.digen_staging_dir, latest_batch=last.batch_id, runtime=runtime)
         finally:
             visibility.close()
+        export_warehouse(runtime, connection)
         validity = evaluate_validity(
             (initialization, *phases),
             visibility.evidence(iu1_start=first.completed_mono, iu2_end=last.completed_mono),
@@ -169,8 +172,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     ) -> None:
         manifest = self._staging_manifest
         assert manifest is not None
+        assert self._profile is not None
         evidence, metrics = build_tpcdi_evidence(
-            manifest, (initialization, *phases), outcome, validity, staging_unchanged=staging_unchanged
+            manifest,
+            (initialization, *phases),
+            outcome,
+            validity,
+            self._profile,
+            staging_unchanged=staging_unchanged,
         )
         self._power_evidence = (evidence, metrics, combined_status(outcome, validity))
 

@@ -23,6 +23,7 @@ from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
+from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 from benchbox.validation import bundle
 
 
@@ -177,6 +178,9 @@ def build_complete_payload(
 
         def get_target_dialect(self) -> str:
             return "duckdb"
+
+        def tpcdi_hooks(self) -> Any:
+            return DuckDBTPCDIHooks(self)
 
     manifest = digen_manifest(scale_factor)
     initialization = _record(phases.INITIALIZATION_PHASE, 0, 1)

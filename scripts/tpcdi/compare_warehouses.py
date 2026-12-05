@@ -3,16 +3,23 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import re
 import sys
-from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, field
+import tempfile
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
 import duckdb
 import yaml
+
+from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.schema import CORE_TABLES, TABLE_ORDER, TPCDISchemaManager
+from benchbox.utils.dialect_utils import SQLTranslationError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EXPECTED = Path(__file__).resolve().with_name("EXPECTED_DIFFERENCES.yaml")
@@ -45,6 +52,8 @@ SECURITY_KEY = "sk_securityid"
 CATALOGS = ("lhs", "rhs")
 MESSAGE_COLUMNS = ("batchid", "messagetype", "messagesource", "messagetext")
 AUDIT_ABSENT = "<absent>"
+RUN_DURATION_MESSAGE_TYPES = ("Visibility_1", "Visibility_2")
+EXPORT_MANIFEST = "manifest.json"
 
 KINDS: dict[str, set[str]] = {
     "table_missing": {"table", "side"},
@@ -514,10 +523,11 @@ def compare_table(
 
 def message_groups(catalog: str, table: str, columns: dict[str, tuple[str, str]]) -> str:
     batch, kind, message_source, text = (quote(columns[name][0]) for name in MESSAGE_COLUMNS)
+    excluded = ", ".join(f"'{message_type}'" for message_type in RUN_DURATION_MESSAGE_TYPES)
     return (
         f"SELECT CAST({batch} AS BIGINT) AS batchid, CAST({kind} AS VARCHAR) AS messagetype, "
         f"CAST({message_source} AS VARCHAR) AS messagesource, CAST({text} AS VARCHAR) AS messagetext, "
-        f"count(*) AS n FROM {source(catalog, table)} GROUP BY ALL"
+        f"count(*) AS n FROM {source(catalog, table)} WHERE CAST({kind} AS VARCHAR) NOT IN ({excluded}) GROUP BY ALL"
     )
 
 
@@ -566,19 +576,73 @@ def compare_messages(
     return table
 
 
-def run_official_audit(path: Path, memory_limit: str | None = None) -> list[tuple]:
-    from benchbox.core.tpcdi.appendix import load_appendix_sql
+def audit_profile(modifications: Sequence[str]) -> TPCDIPlatformProfile:
+    profile = profile_for("duckdb")
+    assert profile is not None
+    return replace(profile, appendix_modifications=tuple(modifications))
 
+
+def audit_sql_sha256(modifications: Sequence[str]) -> str:
+    appendix = load_appendix_sql("audit", profile=audit_profile(modifications))
+    return hashlib.sha256(appendix.sql.encode("utf-8")).hexdigest()
+
+
+def run_official_audit(path: Path, memory_limit: str | None = None, modifications: Sequence[str] = ()) -> list[tuple]:
+    statements = load_appendix_sql("audit", profile=audit_profile(modifications)).statements()
     connection = duckdb.connect(str(path), read_only=True)
     if memory_limit:
         connection.execute("SET memory_limit = ?", [memory_limit])
     try:
         rows: list[tuple] = []
-        for statement in load_appendix_sql("audit", "duckdb").statements():
+        for statement in statements:
             rows.extend(connection.execute(statement).fetchall())
         return rows
     finally:
         connection.close()
+
+
+def scoped(tables: dict[str, str], scope: Collection[str] | None) -> dict[str, str]:
+    return tables if scope is None else {lowered: name for lowered, name in tables.items() if lowered in scope}
+
+
+def export_scope() -> set[str]:
+    return {name.lower() for name in CORE_TABLES}
+
+
+def verify_export_manifest(directory: Path) -> dict[str, dict]:
+    path = directory / EXPORT_MANIFEST
+    if not path.is_file():
+        raise ConfigError(f"{directory}: no {EXPORT_MANIFEST}; this is not a warehouse export")
+    tables = json.loads(path.read_text(encoding="utf-8"))["tables"]
+    for name, entry in tables.items():
+        parquet = directory / f"{name}.parquet"
+        if not parquet.is_file():
+            raise ConfigError(f"{directory}: {parquet.name} is listed in the manifest but missing")
+        if hashlib.sha256(parquet.read_bytes()).hexdigest() != entry["sha256"]:
+            raise ConfigError(f"{parquet}: checksum differs from the manifest")
+    return tables
+
+
+def load_export(directory: Path, database: Path) -> Path:
+    tables = verify_export_manifest(directory)
+    ddl = dict(zip(TABLE_ORDER, TPCDISchemaManager().get_create_table_ddl("duckdb"), strict=True))
+    connection = duckdb.connect(str(database))
+    try:
+        for key, schema in CORE_TABLES.items():
+            name = schema["name"]
+            if name not in tables:
+                raise ConfigError(f"{directory}: the export has no table {name}")
+            connection.execute(ddl[key])
+            select = ", ".join(f"CAST({quote(column['name'])} AS {column['type']})" for column in schema["columns"])
+            connection.execute(
+                f"INSERT INTO {quote(name)} SELECT {select} FROM read_parquet(?)", [str(directory / f"{name}.parquet")]
+            )
+            loaded = connection.execute(f"SELECT count(*) FROM {quote(name)}").fetchone()[0]
+            if loaded != tables[name]["rows"]:
+                raise ConfigError(f"{name}: loaded {loaded} rows but the manifest lists {tables[name]['rows']}")
+    finally:
+        connection.close()
+    return database
 
 
 def audit_outcomes(rows: Sequence[tuple]) -> dict[tuple[str, str, str], list[str]]:
@@ -638,13 +702,14 @@ def compare(
     left_name: str = "left",
     right_name: str = "right",
     audit: AuditRunner | None = None,
+    scope: Collection[str] | None = None,
 ) -> Report:
     connection = connect(left, right)
     report = Report(left_name, right_name)
     used: set[str] = set()
     try:
-        left_tables = list_tables(connection, stored("lhs"))
-        right_tables = list_tables(connection, stored("rhs"))
+        left_tables = scoped(list_tables(connection, stored("lhs")), scope)
+        right_tables = scoped(list_tables(connection, stored("rhs")), scope)
         for lowered in sorted(set(left_tables) | set(right_tables)):
             if lowered not in left_tables or lowered not in right_tables:
                 side = "left" if lowered in left_tables else "right"
@@ -709,8 +774,45 @@ def render_audit(rows: Sequence[tuple]) -> tuple[str, int]:
     return "\n".join(lines), failed
 
 
+def render_audit_proof(
+    original_rows: Sequence[tuple],
+    modified_rows: Sequence[tuple],
+    original_sha256: str,
+    modified_sha256: str,
+    modifications: Sequence[str],
+) -> tuple[str, int, dict]:
+    original, modified = audit_outcomes(original_rows), audit_outcomes(modified_rows)
+    lines = [
+        f"audit modifications: {','.join(modifications)}",
+        f"audit SQL original sha256={original_sha256}",
+        f"audit SQL modified sha256={modified_sha256}",
+    ]
+    rows, differing = [], 0
+    for key in sorted(set(original) | set(modified)):
+        test, batch, description = key
+        before = ",".join(original.get(key, [AUDIT_ABSENT]))
+        after = ",".join(modified.get(key, [AUDIT_ABSENT]))
+        differing += before != after
+        lines.append(f"audit {test} batch {batch}: original={before} modified={after} ({description})")
+        rows.append({"test": test, "batch": batch, "description": description, "original": before, "modified": after})
+    not_ok = sum(result != "OK" for results in original.values() for result in results)
+    lines.append(f"RESULT: {len(rows)} audit rows, {differing} differ between original and modified, {not_ok} not OK")
+    proof = {
+        "modifications": list(modifications),
+        "original_sha256": original_sha256,
+        "modified_sha256": modified_sha256,
+        "rows": rows,
+        "differing": differing,
+        "original_not_ok": not_ok,
+    }
+    return "\n".join(lines), differing, proof
+
+
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Compare two TPC-DI DuckDB warehouses built from one staging manifest")
+    parser = argparse.ArgumentParser(
+        description="Compare two TPC-DI warehouses built from one staging manifest; the right-hand side may be a "
+        "DuckDB database or a BENCHBOX_TPCDI_WAREHOUSE_EXPORT directory"
+    )
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path, nargs="?")
     parser.add_argument("--expected", type=Path, default=DEFAULT_EXPECTED)
@@ -719,44 +821,81 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--right-name", default="duckdb-implementation")
     parser.add_argument("--audit", action="store_true")
     parser.add_argument("--audit-only", action="store_true")
+    parser.add_argument("--audit-modifications", type=lambda text: [item for item in text.split(",") if item])
     parser.add_argument("--memory-limit")
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args(argv)
     if arguments.audit_only == (arguments.right is not None):
         parser.error("give one database with --audit-only, or two databases without it")
+    if arguments.audit_modifications and not arguments.audit_only:
+        parser.error("--audit-modifications needs --audit-only")
     return arguments
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    arguments = parse_arguments(argv)
-    if arguments.audit_only:
-        rows = run_official_audit(arguments.left, arguments.memory_limit)
-        text, failed = render_audit(rows)
-        print(text)
-        if arguments.json:
-            outcomes = [
-                {"test": test, "batch": batch, "description": description, "results": results}
-                for (test, batch, description), results in sorted(audit_outcomes(rows).items())
-            ]
-            arguments.json.write_text(json.dumps(outcomes, indent=2), encoding="utf-8")
-        return 1 if failed else 0
+def run_audit_only(arguments: argparse.Namespace) -> int:
+    if arguments.audit_modifications:
+        return run_modified_audit(arguments)
+    rows = run_official_audit(arguments.left, arguments.memory_limit)
+    text, failed = render_audit(rows)
+    print(text)
+    if arguments.json:
+        outcomes = [
+            {"test": test, "batch": batch, "description": description, "results": results}
+            for (test, batch, description), results in sorted(audit_outcomes(rows).items())
+        ]
+        arguments.json.write_text(json.dumps(outcomes, indent=2), encoding="utf-8")
+    return 1 if failed else 0
+
+
+def run_modified_audit(arguments: argparse.Namespace) -> int:
+    modifications = tuple(arguments.audit_modifications)
+    try:
+        original = audit_sql_sha256(())
+        modified = audit_sql_sha256(modifications)
+        original_rows = run_official_audit(arguments.left, arguments.memory_limit)
+        modified_rows = run_official_audit(arguments.left, arguments.memory_limit, modifications)
+    except (ValueError, SQLTranslationError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    text, differing, proof = render_audit_proof(original_rows, modified_rows, original, modified, modifications)
+    print(text)
+    if arguments.json:
+        arguments.json.write_text(json.dumps(proof, indent=2), encoding="utf-8")
+    return 1 if differing else 0
+
+
+def run_comparison(arguments: argparse.Namespace) -> int:
     try:
         entries = load_expected(arguments.expected, arguments.departures)
     except (ConfigError, OSError, yaml.YAMLError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    report = compare(
-        arguments.left,
-        arguments.right,
-        entries,
-        arguments.left_name,
-        arguments.right_name,
-        partial(run_official_audit, memory_limit=arguments.memory_limit) if arguments.audit else None,
-    )
+    with tempfile.TemporaryDirectory() as scratch:
+        right, scope = arguments.right, None
+        if right.is_dir():
+            try:
+                right, scope = load_export(right, Path(scratch) / "export.duckdb"), export_scope()
+            except (ConfigError, OSError, duckdb.Error) as error:
+                print(f"error: {error}", file=sys.stderr)
+                return 2
+        report = compare(
+            arguments.left,
+            right,
+            entries,
+            arguments.left_name,
+            arguments.right_name,
+            partial(run_official_audit, memory_limit=arguments.memory_limit) if arguments.audit else None,
+            scope,
+        )
     print(render(report))
     if arguments.json:
         arguments.json.write_text(json.dumps(asdict(report), indent=2, default=str), encoding="utf-8")
     return 1 if report.unaccepted() else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = parse_arguments(argv)
+    return run_audit_only(arguments) if arguments.audit_only else run_comparison(arguments)
 
 
 if __name__ == "__main__":

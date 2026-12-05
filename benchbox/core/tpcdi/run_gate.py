@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
-TPCDI_PLATFORMS = ("duckdb",)
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
+
 TPCDI_PHASES = ("generate", "load", "power")
 
 TPCDI_PLATFORM_REFUSAL = (
@@ -23,6 +26,17 @@ def _phase_names(phases: str | Iterable[str] | None) -> list[str]:
     return [name.strip().lower() for name in items if name and name.strip()]
 
 
+def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
+    from benchbox.core.run_service import RunRefusedError
+
+    factory = getattr(adapter, "tpcdi_hooks", None)
+    hooks = factory() if callable(factory) else None
+    profile = profile_for(hooks.platform) if hooks is not None else None
+    if profile is None or not profile.admitted:
+        raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
+    return TPCDIRuntime(profile, hooks)
+
+
 def tpcdi_refusal(
     *,
     platform: str | None = None,
@@ -33,7 +47,7 @@ def tpcdi_refusal(
     if platform is not None:
         from benchbox.core.platform_registry import PlatformRegistry
 
-        if PlatformRegistry.resolve_platform_name(platform.strip()) not in TPCDI_PLATFORMS:
+        if PlatformRegistry.resolve_platform_name(platform.strip()) not in admitted_platforms():
             return TPCDI_PLATFORM_REFUSAL
     if official:
         return TPCDI_OFFICIAL_REFUSAL

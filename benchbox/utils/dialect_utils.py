@@ -467,6 +467,45 @@ def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) 
 
 
 STATEMENT_SEPARATOR = ";\n"
+UNSUPPORTED_RAISE = "raise"
+
+
+def _unsupported_options(unsupported: str | None) -> dict[str, Any]:
+    if unsupported is None:
+        return {}
+    if unsupported != UNSUPPORTED_RAISE:
+        raise ValueError(f"Unknown unsupported-construct mode: {unsupported!r}")
+    from benchbox._vendor.sqlglot.errors import ErrorLevel
+
+    return {"unsupported_level": ErrorLevel.RAISE}
+
+
+def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[str] | None):
+    if tgt == "questdb":
+        from benchbox.utils.questdb_subqueries import rewrite_subqueries
+
+        expression = rewrite_subqueries(expression.copy())
+
+    if tgt in QUALIFY_ELIMINATING_DIALECTS:
+        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
+    if tgt == "doris":
+        _keep_full_outer_join("doris")
+        for doris_rewrite, doris_args in (
+            ("alias_derived_tables", {}),
+            ("date_column_integer_arithmetic", {"suffix": "_date"}),
+            ("rollup_empty_input_row", {}),
+        ):
+            expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
+    if tgt == "singlestore":
+        _keep_full_outer_join("singlestore")
+        expression = apply_rewrite("rollup_empty_input_row", expression, tgt)
+    if tgt == "sqlite":
+        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
+        if date_columns:
+            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+    if tgt == "starrocks":
+        _eliminate_starrocks_qualify()
+    return expression
 
 
 def translate_sql_query(
@@ -479,6 +518,7 @@ def translate_sql_query(
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
     pretty: bool = False,
+    unsupported: str | None = None,
 ) -> str:
 
     logger = logging.getLogger(__name__)
@@ -510,6 +550,7 @@ def translate_sql_query(
         logger.warning("SQLGlot not available, returning original query")
         return query
 
+    generation_options = _unsupported_options(unsupported)
     try:
         should_identify = identify and (tgt not in NO_IDENTIFY_DIALECTS)
         translated_statements: list[str] = []
@@ -519,31 +560,10 @@ def translate_sql_query(
             for rewrite_name, rewrite_args in rewrites or ():
                 rewrite_args = dict(rewrite_args)
                 expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
-            if tgt == "questdb":
-                from benchbox.utils.questdb_subqueries import rewrite_subqueries
-
-                expression = rewrite_subqueries(expression.copy())
-
-            if tgt in QUALIFY_ELIMINATING_DIALECTS:
-                expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
-            if tgt == "doris":
-                _keep_full_outer_join("doris")
-                for doris_rewrite, doris_args in (
-                    ("alias_derived_tables", {}),
-                    ("date_column_integer_arithmetic", {"suffix": "_date"}),
-                    ("rollup_empty_input_row", {}),
-                ):
-                    expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
-            if tgt == "singlestore":
-                _keep_full_outer_join("singlestore")
-                expression = apply_rewrite("rollup_empty_input_row", expression, tgt)
-            if tgt == "sqlite":
-                expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
-                if date_columns:
-                    expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
-            if tgt == "starrocks":
-                _eliminate_starrocks_qualify()
-            statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
+            expression = _adapt_expression_for_target(expression, tgt, date_columns)
+            statement_sql = _generate_sql(
+                expression, tgt, sqlite_version, identify=should_identify, pretty=pretty, **generation_options
+            )
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)
             translated_statements.append(statement_sql)

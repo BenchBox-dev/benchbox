@@ -12,7 +12,7 @@ import pytest
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs, duckdb_runtime
 
 pytestmark = [
     pytest.mark.integration,
@@ -134,7 +134,12 @@ def loaded(request):
     connection = duckdb.connect()
     TPCDISchemaManager().create_schema(connection, "duckdb")
     results = staging.load_batch(
-        connection, source_dir, 1, steps=staging.INGEST_STEPS, allow_third_party_extensions=True
+        connection,
+        source_dir,
+        1,
+        steps=staging.INGEST_STEPS,
+        allow_third_party_extensions=True,
+        runtime=duckdb_runtime(),
     )
     yield source_dir, connection, results, before
     connection.close()

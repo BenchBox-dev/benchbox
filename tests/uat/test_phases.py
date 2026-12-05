@@ -243,9 +243,9 @@ def test_tpcdi_rule_names_java_and_digen_on_duckdb_and_the_run_gate_reason_elsew
     duckdb_rule = compatibility_rule_for("duckdb", "tpcdi", info)
     assert duckdb_rule is not None
     assert duckdb_rule.reason == "needs Java 8 and DIGen; run it through make heavy-run"
-    other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
+    other_rule = compatibility_rule_for("snowflake", "tpcdi", info)
     assert other_rule is not None
-    assert other_rule.reason == tpcdi_refusal(platform="datafusion")
+    assert other_rule.reason == tpcdi_refusal(platform="snowflake")
     assert compatibility_rule_for("duckdb", "tpcdi", info, scale=3.0) == duckdb_rule
 
 
