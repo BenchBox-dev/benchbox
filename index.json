@@ -60252,7 +60252,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: a finding withdrawn on dispute comes back under a new id in every later full review"
     },
     "throughput-adapter-session-capability-contract": {
