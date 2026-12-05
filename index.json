@@ -34170,9 +34170,9 @@
     },
     "datagen-lib-amplab-memory-growth": {
       "claim": {
-        "expires_at": "2026-12-06T15:07:13Z",
-        "generation": "2e18289b58b7493d80ea32e12ecb5656",
-        "renewals": 0,
+        "expires_at": "2026-12-06T15:07:30Z",
+        "generation": "969df7b0ff8048e2b4feea2b5b69669b",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
       },
       "needs": [
