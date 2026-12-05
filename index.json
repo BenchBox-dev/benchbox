@@ -48838,10 +48838,15 @@
       "title": "`make pr-open` titles a multi-commit PR with the branch name, which becomes the squash commit subject"
     },
     "pr-open-omp-pin-guidance": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T16:50:31Z",
+        "generation": "52c340bfd18e4e7dba726b67fabf079d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Tell make pr-open users how to obtain the pinned omp build when the installed one differs"
     },
     "pr-open-refuse-shared-head-with-open-pr-20261204": {
