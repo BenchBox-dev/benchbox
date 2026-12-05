@@ -4,6 +4,7 @@
     "A Theseus release containing validated_additions exists.",
     "BenchBox .github/theseus-lock.json is promoted to it through a promotion pull request with hosted SHIP."
   ],
+  "closing_note": "Done: #132 and #133 merged with current-head SHIP and independent review; released in v0.2.26 and v0.2.28; BenchBox locked v0.2.28 via promotion PR #4674 (81f8785) with hosted SHIP, no stand-in. Activation in BenchBox policy continues in seed-corpus-validated-review-policy-20261202, which this unblocks.",
   "context": "2026-12-02: Theseus PR 132 merged to main (squash, 2026-12-02T23:54Z) after hosted SHIP, green checks and two independent fresh-context reviews (4ec0e9f found 3 issues, fixed in d59b878; second review found no P0-P2). Remaining: release of the next Theseus version (owner authority per RELEASING.md), then the BenchBox lock promotion PR.\n\nDo not release #132 as rollout-ready. GitHub Actions run 47007485966 (pull_request_target, PR 4619) reports run.head_sha = pull_requests[0].head.sha = 3b49fc0c, not pull_requests[0].base.sha = e923bd79. The merged engine requires run.head_sha == subject.base_sha and receipt.validator_sha == run.head_sha. This rejects valid real runs. Correct the contract and fixture using separate authenticated run PR head/base fields; retain exact repository, PR, workflow, event, head, validator base and receipt checks. Also resolve verifier redispatch before workflow completion; prove the pair against a hosted run before activation.\n\nCorrection PR https://github.com/joeharris76/theseus/pull/133, head 364d9c14a1. Corrected validation accepted the real attached PR in BenchBox run 47065418373. Missing attachments refused; this tests identity, not a full seed receipt. No release authorized.\n\nCorrection PR #133 merged 2026-12-03T13:32:52Z after required checks, exact-head independent review and hosted SHIP. No release was made.\n\n2026-12-05: all three steps are done. Theseus #132 and its correction #133 merged with current-head hosted SHIP and recorded independent reviews; v0.2.26 (tag 997dc07) and v0.2.28 (tag 9588ca8) contain validated_additions; BenchBox locked 0.2.28 through promotion PR #4674 (squash 81f8785) with hosted SHIP on 7a4dcc7 and no stand-in. BenchBox does not configure evidence.validated_additions yet; that is seed-corpus-validated-review-policy-20261202.",
   "description": "## Problem\nMonthly seed corpus pull requests add result and plan files that the hosted reviewer cannot review when oversized. Theseus PR 132 adds an opt-in validated_additions policy entry. It needs an independent review, a release, and a BenchBox lock promotion before BenchBox can use it.\n\n## Steps\n1. Independent fresh-context review of the exact head of joeharris76/theseus PR 132 (required by Theseus CONTRIBUTING for gate and receipt code); Theseus review-verdict SHIP on that head; merge.\n2. Release the next Theseus version through its RELEASING.md process (owner authority).\n3. BenchBox lock bump as its own promotion pull request; a stand-in cannot authorize it.\n\n## Guardrails\nNo stand-ins, no ruleset or hosted-status changes, no blanket results-data exemption.",
   "links": [
@@ -65,6 +66,15 @@
       "generation": "08ef81a1b858429daf5bb97fe788c706",
       "op": "take",
       "op_id": "159741744adf767375678b6de313dd46",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:48:42Z",
+      "client": "omp-coding-agent",
+      "generation": "08ef81a1b858429daf5bb97fe788c706",
+      "op": "finish",
+      "op_id": "3c2114be9e10495b583aeb252bde29eb",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]

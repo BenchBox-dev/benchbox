@@ -60098,15 +60098,10 @@
       "title": "Measure whether the adopted Theseus review changes improve convergence without losing defects"
     },
     "theseus-validated-additions-release-20261202": {
-      "claim": {
-        "expires_at": "2026-12-06T15:48:39Z",
-        "generation": "08ef81a1b858429daf5bb97fe788c706",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Release the Theseus validated_additions review path and lock it in BenchBox"
     },
     "theseus-weekly-review-eval-failures-20261203": {
