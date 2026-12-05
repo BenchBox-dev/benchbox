@@ -424,7 +424,9 @@ live only in `benchbox-site`. To change them, open a pull request there.
 
 A pull request from a fork merges as your pull request. Expect a maintainer to:
 
-- start its CI runs, which wait for approval on a first contribution;
+- start its CI runs: on a first contribution, the runs from your own pushes
+  wait for approval, and a maintainer either approves them or pushes a fix,
+  which starts new runs;
 - push fixes to your branch as new commits, never a force-push, explaining
   each one in a comment;
 - comment `/review <head sha>` to start the automated review;
