@@ -54134,10 +54134,15 @@
       "title": "Prove in a scratch repository that minimising a superseded bot review is not an edit"
     },
     "review-omp-roster-off-antigravity-removed-models-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T21:17:20Z",
+        "generation": "dbd19a96909e40a1bc9b2a638204aa8f",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Move the reviewer model roster off the google-antigravity models removed from omp 18.21+, so the pin can reach omp 19.x"
     },
     "review-protocol-authority-single-source-cutover": {
