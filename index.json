@@ -60101,7 +60101,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Release the Theseus validated_additions review path and lock it in BenchBox"
     },
     "theseus-weekly-review-eval-failures-20261203": {
