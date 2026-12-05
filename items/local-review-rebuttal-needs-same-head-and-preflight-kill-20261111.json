@@ -1,10 +1,12 @@
 {
   "acceptance": [
-    "A rebuttal is accepted on a new head when the cited hunk is unchanged, with a test.",
-    "A watchdog kill reports the stage reached and a rerun skips completed stages."
+    "Decision gate: the owner approves any change to kill policy or the memory budget before it is made; this item adds reporting and stage resumption only.",
+    "Verify: a preflight killed during a stage prints the stage reached, and the next run on the same head skips completed stages and still produces a complete receipt.",
+    "Negative check: a changed head or changed inputs invalidates stage results; a skipped stage is never counted as passed without its recorded result.",
+    "Guardrail: linked worktree; heavy runs through make heavy-run; no weakening of the watchdog; changelog fragment if user-facing."
   ],
-  "context": "2026-11-17 recurrence: pr-preflight for the release/0.5.x rc2 line PR was killed by the host memory sentinel (exit 143) while many agent worktrees were active; a re-run passed. No gate change made.",
-  "description": "(1) After a fix commit changes the head, `make pr-open REBUTTALS_FILE=...` refuses with 'no local review of this patch exists to dispute', so a rebuttal written for the previous head is wasted and a full preflight plus review round is repeated for a Medium finding. (2) `make pr-preflight` exited 2 / Terminated (Error 79 from the heavy-work watchdog, or SIGTERM) several times on 2026-11-10 when swap was above 90% with parallel sessions, losing 6 to 25 minutes each time with no resume.\n\nChange. (1) Let pr-open re-use a rebuttal for a finding id whose cited file and lines are unchanged in the new head, or print the finding ids that need a new rebuttal. (2) Make preflight resumable per stage, or report which stage the watchdog killed. Related: pr-preflight-linux-vm-env-failures-20261102.\n\nGuardrails: linked worktree; no explanatory comments; changelog fragment if user-facing; no live cloud without owner approval quoted in context; heavy runs through make heavy-run.",
+  "context": "2026-11-17 recurrence: pr-preflight for the release/0.5.x rc2 line PR was killed by the host memory sentinel (exit 143) while many agent worktrees were active; a re-run passed. No gate change made.\n\nSplit 2026-12-05: the rebuttal-carry half moved to joeharris76/theseus as local-review-rebuttal-needs-same-head-and-preflight-kill-20261111 (same id). This remainder no longer depends on it.",
+  "description": "make pr-preflight exited 2 / Terminated (Error 79 from the heavy-work watchdog, or SIGTERM) several times on 2026-11-10 when swap was above 90% with parallel sessions, and again on 2026-11-17 (exit 143 from the host memory sentinel) for the release/0.5.x rc2 PR; each loss cost 6 to 25 minutes with no resume. Change: make preflight report which stage the watchdog killed, and let a rerun skip stages already completed on the same head. Related: pr-preflight-linux-vm-env-failures-20261102 and heavy-sentinel-kills-preflight-lock-waiters (finds the signal sender; report only). The rebuttal-carry half of the original item moved to Theseus.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:af4bd8f2705a8277cc153f66",
@@ -21,6 +23,14 @@
       "op": "update",
       "op_id": "8636f09a8cdb4c87859e7f9704c3741c",
       "session_id": "ad8ff63c31d0492faa7526a81e19db83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:55:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea9a6f7862804f348e1f589618fc560a",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

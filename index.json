@@ -43266,7 +43266,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "pr-open friction: keyed rebuttals only work for the head that was reviewed, and pr-preflight is killed under host memory pressure"
+      "title": "Make make pr-preflight survive or clearly report a host-watchdog kill"
     },
     "local-tpcdi-bundles-regenerate-current-generator": {
       "claim": null,
