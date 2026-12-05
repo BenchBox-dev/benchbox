@@ -50623,9 +50623,9 @@
     },
     "results-dir-env-honoured-by-run-and-last-lookups-20261123": {
       "claim": {
-        "expires_at": "2026-12-05T17:09:32Z",
-        "generation": "e73d58bf80d748fba647c74b8765062f",
-        "renewals": 0,
+        "expires_at": "2026-12-06T02:13:29Z",
+        "generation": "2ca609c3ed2344c7bc9a332bdefc7620",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
       },
       "needs": [],
