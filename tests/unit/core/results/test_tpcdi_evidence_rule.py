@@ -1,0 +1,756 @@
+from __future__ import annotations
+
+import copy
+import json
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner
+
+from benchbox.cli.app import cli
+from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.results import corpus_rule
+from benchbox.core.results.database import ResultDatabase
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.validation.bundle import validate_bundles
+from tests.fixtures.tpcdi_result import (
+    close_tpcdi_status,
+    complete_payload,
+    interval_after_update_schedule,
+    interval_schedule,
+    late_boundary_schedule,
+    open_rule_data,
+    open_tpcdi_status,
+    retried_schedule,
+    scheduled_payload,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
+
+AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_audit"]["tests"].values())
+
+
+def _block(payload: dict[str, Any]) -> dict[str, Any]:
+    return payload["benchmark"]["tpcdi"]
+
+
+def _drop_block(payload: dict[str, Any]) -> None:
+    del payload["benchmark"]["tpcdi"]
+
+
+def _audit_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return _block(payload)["audit"]["tests"]
+
+
+def _fail_audit(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    row = next(row for row in _audit_rows(payload) if row["test"] == "DimTrade row count")
+    row["result"] = "Not OK"
+    audit.update(tests_ok=audit["tests_total"] - 1, failed=["DimTrade row count"], status="FAILED")
+
+
+def _exclude_a_test(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["excluded"] = ["Audit table sources"]
+
+
+def _no_tests(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"].update(tests_total=0, tests_ok=0, tests=[])
+
+
+def _truncate_audit(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"] = [row for row in audit["tests"] if row["test"] == "DimTrade row count" and row["batch"] == 1]
+    audit.update(tests_total=1, tests_ok=1)
+
+
+def _add_unknown_test(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"].append(
+        {"test": "Invented test", "batch": None, "result": "OK", "description": "", "evaluable": True}
+    )
+    audit.update(tests_total=audit["tests_total"] + 1, tests_ok=audit["tests_ok"] + 1)
+
+
+def _duplicate_test(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    rows = audit["tests"]
+    duplicate = next(row for row in rows if row["test"] == "DimTrade row count" and row["batch"] == 2)
+    replaced = next(index for index, row in enumerate(rows) if row["test"] == "Audit table sources")
+    rows[replaced] = dict(duplicate)
+
+
+def _drop_message_batch_zero(payload: dict[str, Any]) -> None:
+    audit = _block(payload)["audit"]
+    audit["tests"] = [
+        row for row in audit["tests"] if (row["test"], row["batch"]) != ("DImessages validation reports", 0)
+    ]
+    audit.update(tests_total=len(audit["tests"]), tests_ok=len(audit["tests"]))
+
+
+def _hide_failed_detail(payload: dict[str, Any]) -> None:
+    _audit_rows(payload)[0]["result"] = "Not OK"
+
+
+def _foreign_audit_sql(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["sql_sha256"] = "f" * 64
+
+
+def _alter_audit_status(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["status"] = "FAILED"
+
+
+def _claim_ok_over_failures(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"].update(tests_ok=0, failed=["DimTrade row count"])
+
+
+def _missing_visibility(payload: dict[str, Any]) -> None:
+    _block(payload)["visibility"]["missing"] = ["no Visibility_2 ran before the end of the second incremental update"]
+
+
+def _late_visibility(payload: dict[str, Any]) -> None:
+    visibility = _block(payload)["visibility"]
+    gap = {"from": "a", "to": "b", "seconds": 99.0, "late": True}
+    visibility["late"] = [gap]
+    visibility["gaps"].append(gap)
+
+
+def _unflagged_late_gap(payload: dict[str, Any]) -> None:
+    _block(payload)["visibility"]["gaps"].append({"from": "a", "to": "b", "seconds": 66.0, "late": False})
+
+
+def _gap_marked_late(payload: dict[str, Any]) -> None:
+    gap = _block(payload)["visibility"]["gaps"][0]
+    gap["late"] = True
+
+
+def _failed_visibility_query(payload: dict[str, Any]) -> None:
+    _block(payload)["visibility"]["executions"][0]["error"] = "boom"
+
+
+def _no_audit_visibility(payload: dict[str, Any]) -> None:
+    executions = _block(payload)["visibility"]["executions"]
+    executions[:] = [execution for execution in executions if execution["trigger"] != "audit"]
+
+
+def _slow_first_update(payload: dict[str, Any]) -> None:
+    _block(payload)["timing"]["reported_seconds"]["ei1"] = 3601
+
+
+def _slow_second_update(payload: dict[str, Any]) -> None:
+    _block(payload)["timing"]["reported_seconds"]["ei2"] = 3600.5
+
+
+def _flagged_update(payload: dict[str, Any]) -> None:
+    _block(payload)["validity"]["incremental_updates"][0]["over_limit"] = True
+
+
+def _changed_staging(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["staging_unchanged"] = False
+
+
+def _no_generation_hash(payload: dict[str, Any]) -> None:
+    del payload["benchmark"]["data_generation_hash"]
+
+
+def _invalid_run(payload: dict[str, Any]) -> None:
+    _block(payload)["validity"].update(valid=False, reasons=["a reason"])
+
+
+def _no_metric(payload: dict[str, Any]) -> None:
+    del payload["summary"]["tpc_metrics"]["tpc_di_rps"]
+
+
+def _zero_throughput(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["th"] = 0
+
+
+def _float_rps(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["tpc_di_rps"] = 2501.5
+
+
+def _inflated_rps(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["tpc_di_rps"] += 1
+
+
+def _inflated_throughput(payload: dict[str, Any]) -> None:
+    payload["summary"]["tpc_metrics"]["ti2"] *= 2
+
+
+def _shortened_reported_time(payload: dict[str, Any]) -> None:
+    _block(payload)["timing"]["reported_seconds"]["eh"] -= 1
+
+
+def _inflated_row_count(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] *= 4
+
+
+def _missing_timed_row(payload: dict[str, Any]) -> None:
+    payload["queries"] = [row for row in payload["queries"] if row["id"] != "TDI_INCREMENTAL_2"]
+
+
+def _altered_label(payload: dict[str, Any]) -> None:
+    _block(payload)["label"] = "Derived from TPC-DI."
+
+
+def _visibility(payload: dict[str, Any]) -> dict[str, Any]:
+    return _block(payload)["visibility"]
+
+
+def _foreign_interval(payload: dict[str, Any]) -> None:
+    _visibility(payload)["interval_seconds"] = 600.0
+
+
+def _foreign_lateness(payload: dict[str, Any]) -> None:
+    _visibility(payload)["allowed_lateness_seconds"] = 500.0
+
+
+def _shortened_gap(payload: dict[str, Any]) -> None:
+    _visibility(payload)["gaps"][1]["seconds"] = 5.0
+
+
+def _deleted_boundary(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions[:] = [execution for execution in executions if execution["trigger"] != "boundary"]
+
+
+def _early_audit_query(payload: dict[str, Any]) -> None:
+    execution = _visibility(payload)["executions"][2]
+    execution["start_monotonic_seconds"] = 15.0
+    execution["end_monotonic_seconds"] = 15.1
+    execution["seconds"] = 15.1 - 15.0
+    _visibility(payload)["executions"].sort(key=lambda item: item["start_monotonic_seconds"])
+
+
+def _edited_execution_seconds(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1]["seconds"] = 5.0
+
+
+def _unordered_executions(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions[0], executions[1] = executions[1], executions[0]
+
+
+def _foreign_trigger(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1]["trigger"] = "manual"
+
+
+def _unlisted_update_query(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    extra = dict(executions[1], trigger="interval", start_monotonic_seconds=25.0, end_monotonic_seconds=25.1)
+    extra["seconds"] = 25.1 - 25.0
+    executions.insert(2, extra)
+
+
+def _second_audit_query(payload: dict[str, Any]) -> None:
+    executions = _visibility(payload)["executions"]
+    executions.append(dict(executions[-1], start_monotonic_seconds=32.0, end_monotonic_seconds=32.1, seconds=0.1))
+
+
+def _halved_historical_row(payload: dict[str, Any]) -> None:
+    next(row for row in payload["queries"] if row["id"] == "TDI_HISTORICAL")["ms"] /= 2
+
+
+def _extra_query_row(payload: dict[str, Any]) -> None:
+    payload["queries"].append(dict(payload["queries"][0], id="Q1"))
+
+
+def _duplicate_timed_row(payload: dict[str, Any]) -> None:
+    payload["queries"].append(dict(payload["queries"][0]))
+
+
+def _failed_timed_row(payload: dict[str, Any]) -> None:
+    payload["queries"][1]["status"] = "FAILED"
+
+
+def _emptied_update_records(payload: dict[str, Any]) -> None:
+    _block(payload)["validity"]["incremental_updates"] = []
+
+
+def _flipped_below_target(payload: dict[str, Any]) -> None:
+    timing = _block(payload)["timing"]
+    timing["below_1800_seconds"] = not timing["below_1800_seconds"]
+
+
+def _consistently_shortened_second_update(payload: dict[str, Any]) -> None:
+    block = _block(payload)
+    block["timing"]["monotonic_seconds"]["ei2"] = 9.0
+    block["timing"]["reported_seconds"]["ei2"] = 9.0
+    block["validity"]["incremental_updates"][1].update(elapsed_seconds=9.0, reported_seconds=9.0)
+    next(row for row in payload["queries"] if row["id"] == "TDI_INCREMENTAL_2")["ms"] = 9000.0
+    counts = block["row_counts"]
+    reported = block["timing"]["reported_seconds"]
+    tenths = [corpus_rule.tpcdi_reported_tenths(reported[key]) for key in ("eh", "ei1", "ei2")]
+    th, ti1, ti2, rps = corpus_rule.tpcdi_throughputs([counts["rh"], counts["ri1"], counts["ri2"]], tenths)
+    payload["summary"]["tpc_metrics"].update(th=float(th), ti1=float(ti1), ti2=float(ti2), tpc_di_rps=rps)
+
+
+def _relabelled_as_scale_ten(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["scale_factor"] = 10
+
+
+def _relabelled_as_scale_five(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["scale_factor"] = 5
+
+
+def _edited_historical_rows(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] += 1
+
+
+def _edited_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = "0" * 64
+
+
+def _edited_tools_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["tools_sha256"] = "0" * 64
+
+
+def _manual_provider(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["provider"] = "manual"
+
+
+def _unregistered_modification(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = ["ghost"]
+
+
+def _repeated_modification(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = ["ghost", "ghost"]
+
+
+def _modifications_not_a_list(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["approved_modifications"] = "none"
+
+
+def _old_schema(payload: dict[str, Any]) -> None:
+    payload["version"] = payload["result_schema_version"] = "2.6"
+
+
+BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "missing block": (_drop_block, corpus_rule.TPCDI_RESULT_BLOCK_MISSING),
+    "failed audit": (_fail_audit, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests."),
+    "failed test names": (_fail_audit, "The audit has failed tests: DimTrade row count."),
+    "excluded test": (_exclude_a_test, "The audit excluded tests: Audit table sources."),
+    "no tests": (_no_tests, "The audit ran no tests."),
+    "truncated audit": (
+        _truncate_audit,
+        f"The audit is missing {AUDIT_TESTS - 1} of the {AUDIT_TESTS} tests in the appendix SQL: "
+        "Audit table batches, Audit table sources, Batch joined row count: FactCashBalances (batch 1), "
+        "Batch joined row count: FactCashBalances (batch 2), Batch joined row count: FactCashBalances (batch 3) "
+        f"and {AUDIT_TESTS - 6} more.",
+    ),
+    "unknown audit test": (_add_unknown_test, "The audit has tests the appendix SQL does not define: Invented test."),
+    "duplicated audit test": (_duplicate_test, "The audit repeats tests: DimTrade row count (batch 2)."),
+    "missing message batch": (
+        _drop_message_batch_zero,
+        f"The audit is missing 1 of the {AUDIT_TESTS} tests in the appendix SQL: DImessages validation reports (batch 0).",
+    ),
+    "hidden failed detail": (_hide_failed_detail, "The audit test counts do not match the test details."),
+    "foreign audit sql": (_foreign_audit_sql, "The audit SQL is not the shipped TPC-DI audit SQL."),
+    "altered audit status": (_alter_audit_status, "The audit status 'FAILED' disagrees with the recorded test counts."),
+    "claimed ok over failures": (
+        _claim_ok_over_failures,
+        "The audit status 'OK' disagrees with the recorded test counts.",
+    ),
+    "missing visibility": (_missing_visibility, "Visibility evidence has 1 missing entries."),
+    "late visibility": (_late_visibility, "Visibility evidence has 1 late entries."),
+    "unflagged late gap": (_unflagged_late_gap, "The visibility gap from a to b is over 65 s."),
+    "gap marked late": (
+        _gap_marked_late,
+        "The visibility gap from incremental update 1 start to Visibility_1 #1 (phase_start) is marked late.",
+    ),
+    "failed visibility query": (_failed_visibility_query, "A visibility query failed."),
+    "no audit visibility": (_no_audit_visibility, "No visibility query ran in the audit phase."),
+    "slow first update": (_slow_first_update, "The first incremental update took 3601 s, over the 3600 s limit."),
+    "slow second update": (_slow_second_update, "The second incremental update took 3600.5 s, over the 3600 s limit."),
+    "flagged update": (_flagged_update, "The incremental update for BatchID 2 is over the 3600 s limit."),
+    "changed staging": (_changed_staging, "The DIGen staging files were not shown unchanged after loading."),
+    "no generation hash": (_no_generation_hash, "The data generation hash is missing."),
+    "invalid run": (_invalid_run, "The run is not valid: a reason"),
+    "no metric": (_no_metric, "The metric tpc_di_rps is missing or not a positive integer."),
+    "float metric": (_float_rps, "The metric tpc_di_rps is missing or not a positive integer."),
+    "zero throughput": (_zero_throughput, "The metric th is missing or not positive."),
+    "inflated metric": (_inflated_rps, "The metric tpc_di_rps does not follow from the row counts and reported times."),
+    "inflated throughput": (
+        _inflated_throughput,
+        "The metric ti2 does not follow from the row counts and reported times.",
+    ),
+    "shortened reported time": (
+        _shortened_reported_time,
+        "The reported time eh is not its measured time rounded up to 0.1 s.",
+    ),
+    "inflated row count": (
+        _inflated_row_count,
+        "The metric tpc_di_rps does not follow from the row counts and reported times.",
+    ),
+    "missing timed row": (_missing_timed_row, "The timed query rows are missing: TDI_INCREMENTAL_2."),
+    "altered label": (_altered_label, "The result label is not the TPC-DI derived-result label."),
+    "foreign visibility interval": (
+        _foreign_interval,
+        "The visibility interval does not match the 60 s reference.",
+    ),
+    "foreign visibility lateness": (
+        _foreign_lateness,
+        "The visibility allowed lateness does not match the 5 s reference.",
+    ),
+    "shortened visibility gap": (_shortened_gap, "The visibility gap 2 does not match the execution start times."),
+    "deleted boundary query": (_deleted_boundary, "The visibility gaps do not match the recorded executions."),
+    "early audit query": (
+        _early_audit_query,
+        "The audit-phase visibility query did not start after the updates and other queries ended.",
+    ),
+    "edited execution seconds": (
+        _edited_execution_seconds,
+        "A visibility execution's seconds do not match its start and end.",
+    ),
+    "unordered executions": (_unordered_executions, "The visibility executions are not in start order."),
+    "foreign trigger": (
+        _foreign_trigger,
+        "A visibility execution has a kind and trigger the runner does not produce: ('Visibility_2', 'manual').",
+    ),
+    "unlisted update query": (
+        _unlisted_update_query,
+        "A visibility query counted after the incremental updates started before they ended.",
+    ),
+    "second audit query": (
+        _second_audit_query,
+        "The visibility evidence does not show exactly one successful audit-phase query.",
+    ),
+    "halved historical row": (
+        _halved_historical_row,
+        "The timed row TDI_HISTORICAL does not match its measured time, status or run type.",
+    ),
+    "extra query row": (_extra_query_row, "The query rows are not exactly the three timed rows: unexpected Q1."),
+    "duplicate timed row": (
+        _duplicate_timed_row,
+        "The query rows are not exactly the three timed rows: repeated TDI_HISTORICAL.",
+    ),
+    "failed timed row": (
+        _failed_timed_row,
+        "The timed row TDI_INCREMENTAL_1 does not match its measured time, status or run type.",
+    ),
+    "emptied update records": (
+        _emptied_update_records,
+        "The validity incremental update records do not match the measured and reported times.",
+    ),
+    "flipped below target": (
+        _flipped_below_target,
+        "The below-1800-seconds flag does not match the reported update times.",
+    ),
+    "consistently shortened update": (
+        _consistently_shortened_second_update,
+        "The visibility span does not match the measured incremental update times.",
+    ),
+    "relabelled as scale ten": (
+        _relabelled_as_scale_ten,
+        "The DIGen report hash is the reference for scale factor 3.0, not this scale factor.",
+    ),
+    "relabelled as scale five": (
+        _relabelled_as_scale_five,
+        "The DIGen report hash does not match the reference for scale factor 5.0.",
+    ),
+    "edited historical rows": (
+        _edited_historical_rows,
+        "The source row counts do not match the reference for scale factor 3.0.",
+    ),
+    "edited report hash": (
+        _edited_report_hash,
+        "The DIGen report hash does not match the reference for scale factor 3.0.",
+    ),
+    "edited tools hash": (_edited_tools_hash, "The DIGen tools hash and versions do not match the reference."),
+    "manual provider": (_manual_provider, "The data source provider 'manual' is not one BenchBox accepts."),
+    "unregistered modification": (
+        _unregistered_modification,
+        "The audit names modifications that are not in the approved registry: ghost.",
+    ),
+    "repeated modification": (_repeated_modification, "The audit repeats approved modifications: ghost."),
+    "modifications not a list": (
+        _modifications_not_a_list,
+        "The audit approved modifications are missing or not a list.",
+    ),
+    "old schema": (_old_schema, "The benchmark.tpcdi block requires result schema version 2.10 or later."),
+}
+
+
+def _write(tmp_path: Path, payload: dict[str, Any], name: str = "result.json") -> Path:
+    path = tmp_path / name
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _load(tmp_path: Path, payload: dict[str, Any]) -> Any:
+    return load_result_file(_write(tmp_path, payload))[0]
+
+
+def test_a_complete_bundle_has_no_problems() -> None:
+    assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN))
+def test_every_gap_in_the_evidence_is_a_problem(name: str) -> None:
+    breakage, expected = BROKEN[name]
+    payload = complete_payload()
+    breakage(payload)
+
+    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN))
+def test_the_validator_refuses_every_broken_bundle_with_one_error_per_problem(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    breakage, expected = BROKEN[name]
+    payload = complete_payload()
+    breakage(payload)
+
+    (result,) = validate_bundles([_write(tmp_path, payload)])
+
+    assert not result.ok
+    assert expected in result.errors
+    for problem in corpus_rule.tpcdi_evidence_problems(payload):
+        assert problem in result.errors
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN))
+def test_a_broken_result_never_reads_passed_and_is_not_admitted(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    breakage, expected = BROKEN[name]
+    payload = complete_payload()
+    breakage(payload)
+    if name == "old schema":
+        payload["benchmark"]["tpcdi"] = copy.deepcopy(payload["benchmark"]["tpcdi"])
+
+    try:
+        result = _load(tmp_path, payload)
+    except Exception as error:
+        assert "requires schema version 2.10" in str(error)
+        return
+
+    assert result.validation_status == "NOT_VALIDATED"
+    decision = publish_admission(result, "community")
+    assert not decision.allowed
+    assert decision.reason is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "schedule", "ei1", "ei2"),
+    [
+        ("interval queries inside both updates", interval_schedule, 130.0, 95.0),
+        ("an interval query after the second update", interval_after_update_schedule, 20.0, 20.0),
+        ("a boundary query behind a long interval query", late_boundary_schedule, 70.0, 10.0),
+        ("a retried query", retried_schedule, 11.0, 10.0),
+    ],
+)
+def test_genuine_interval_and_retry_schedules_have_no_problems(
+    name: str, schedule: Any, ei1: float, ei2: float
+) -> None:
+    payload = scheduled_payload(schedule, ei1, ei2)
+
+    assert _block(payload)["validity"]["valid"] is True
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1, 5])
+def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
+    assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
+
+
+def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    close_tpcdi_status(monkeypatch)
+    path = _write(tmp_path, complete_payload())
+
+    (closed,) = validate_bundles([path])
+    refused = publish_admission(load_result_file(path)[0], "community")
+
+    assert closed.errors == ["TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."]
+    assert refused.allowed is False
+    assert refused.reason == corpus_rule.TPCDI_CLOSED_REFUSAL
+
+    open_tpcdi_status(monkeypatch)
+    (opened,) = validate_bundles([path])
+    result = load_result_file(path)[0]
+
+    assert opened.ok, opened.errors
+    assert result.validation_status.upper() == "PASSED"
+    assert publish_admission(result, "community").allowed
+
+
+def test_the_closed_data_keeps_tpcdi_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    close_tpcdi_status(monkeypatch)
+    assert corpus_rule.load_data()["support_status"]["tpcdi"] == "document_only"
+    assert corpus_rule.tpcdi_open() is False
+    assert corpus_rule.tpcdi_open(open_rule_data()) is True
+
+
+def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
+    facts = corpus_rule.facts_from_result(complete_payload())
+    data = open_rule_data()
+
+    outcome = corpus_rule.derive_outcome(facts, data=data)
+
+    assert (outcome.class_name, outcome.public_admission, outcome.maintainer_admission) == (
+        corpus_rule.CLASS_NONE,
+        True,
+        True,
+    )
+    assert outcome.lanes == (corpus_rule.LANE_OWN,)
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
+    assert corpus_rule.public_refusal_for_facts(facts, data) is None
+
+
+@pytest.mark.parametrize(("scale", "ranked"), [(5.0, True), (10.0, False), (100.0, False)])
+def test_only_a_standard_scale_with_a_source_reference_is_ranked(scale: float, ranked: bool) -> None:
+    facts = replace(corpus_rule.facts_from_result(complete_payload()), scale_factor=scale)
+
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert outcome.public_admission and outcome.maintainer_admission
+    assert outcome.lanes == ((corpus_rule.LANE_OWN,) if ranked else ())
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
+
+
+@pytest.mark.parametrize("scale", [4, 7])
+def test_a_nonstandard_scale_is_admitted_unranked_and_labelled_nonstandard(
+    scale: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = complete_payload(scale)
+    facts = corpus_rule.facts_from_result(payload)
+    data = open_rule_data()
+
+    outcome = corpus_rule.derive_outcome(facts, data=data)
+
+    assert outcome.public_admission and outcome.maintainer_admission
+    assert outcome.lanes == ()
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, corpus_rule.NONSTANDARD_SCALE_LABEL)
+    assert not outcome.ranked
+
+    open_tpcdi_status(monkeypatch)
+    path = _write(tmp_path, payload)
+    (validated,) = validate_bundles([path])
+    assert validated.ok, validated.errors
+    assert any("nonstandard-scale" in warning for warning in validated.warnings)
+    assert publish_admission(load_result_file(path)[0], "community").allowed
+
+
+def test_closed_data_refuses_every_outcome_even_for_a_complete_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
+    close_tpcdi_status(monkeypatch)
+    facts = corpus_rule.facts_from_result(complete_payload())
+
+    outcome = corpus_rule.derive_outcome(facts)
+
+    assert not outcome.public_admission and not outcome.maintainer_admission
+    assert outcome.lanes == ()
+    assert corpus_rule.public_refusal_for_facts(facts) == corpus_rule.TPCDI_CLOSED_REFUSAL
+
+
+def test_facts_carry_the_problems_through_the_stored_json() -> None:
+    payload = complete_payload()
+    _changed_staging(payload)
+    facts = corpus_rule.facts_from_result(payload)
+    restored = facts_from_json(facts_to_json(facts))
+    changed = "The DIGen staging files were not shown unchanged after loading."
+
+    assert facts.tpcdi_problems == (changed,)
+    assert restored is not None and restored.tpcdi_problems == facts.tpcdi_problems
+    assert corpus_rule.public_refusal_for_facts(restored) == changed
+
+
+def test_an_old_stored_row_without_the_problems_reads_as_block_missing() -> None:
+    old = json.loads(facts_to_json(corpus_rule.facts_from_result(complete_payload())))
+    del old["tpcdi_problems"]
+
+    restored = facts_from_json(json.dumps(old))
+
+    assert restored is not None
+    assert restored.tpcdi_problems == (corpus_rule.TPCDI_RESULT_BLOCK_MISSING,)
+    other = dict(old, benchmark="tpch")
+    assert facts_from_json(json.dumps(other)).tpcdi_problems is None
+
+
+def test_the_legacy_withdrawn_check_stays_ahead_of_the_evidence_rule() -> None:
+    from tests.fixtures.result_dict_fixtures import make_benchmark_results
+
+    result = make_benchmark_results(benchmark_id="tpcdi", benchmark_name="TPC-DI", validation_status="PASSED")
+    result.execution_metadata = {**(result.execution_metadata or {}), "legacy_result_note": "legacy"}
+
+    assert publish_admission(result, "community").code == "legacy_tpcdi"
+
+
+def test_the_database_stores_a_tpcdi_row_never_ranks_it_and_never_trusts_a_stale_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    path = _write(tmp_path, complete_payload())
+    result, payload = load_result_file(path)
+    database = ResultDatabase(tmp_path / "results.db")
+
+    database.store_result(result, data=payload)
+    stored = database.get_result(result.execution_id)
+
+    assert stored is not None
+    assert stored.validation_status == "PASSED"
+    assert stored.outcome.public_admission
+    for include_unofficial in (False, True):
+        assert database.calculate_rankings("tpcdi", 3.0, include_unofficial=include_unofficial) == []
+        assert database.calculate_rankings("TPC-DI", 3, include_unofficial=include_unofficial) == []
+
+    close_tpcdi_status(monkeypatch)
+    reopened = database.get_result(result.execution_id)
+
+    assert reopened is not None
+    assert reopened.validation_status == "NOT_VALIDATED"
+    assert database.count_results(benchmark="TPC-DI") == 1
+
+
+def test_a_stored_row_without_problems_reads_not_validated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    result, payload = load_result_file(_write(tmp_path, complete_payload()))
+    database = ResultDatabase(tmp_path / "results.db")
+    database.store_result(result, data=payload)
+    old = json.loads(facts_to_json(corpus_rule.facts_from_result(payload)))
+    del old["tpcdi_problems"]
+    with database._connection() as connection:
+        connection.execute("UPDATE results SET facts_json = ?", (json.dumps(old),))
+        connection.commit()
+
+    stored = database.get_result(result.execution_id)
+
+    assert stored is not None
+    assert stored.validation_status == "NOT_VALIDATED"
+
+
+@pytest.mark.parametrize("spelling", ["tpcdi", "TPC-DI", "tpc_di", " TPCDI "])
+def test_the_rankings_command_says_why_nothing_is_ranked(spelling: str, tmp_path: Path) -> None:
+    runner = CliRunner()
+
+    output = runner.invoke(
+        cli, ["report", "rankings", "-b", spelling, "-s", "3", "--db-path", str(tmp_path / "results.db")]
+    ).output
+
+    flat = " ".join(output.split())
+    assert "never ranked in the local results database" in flat
+    assert "TPC_DI_RPS" in flat
+    assert "https://benchbox.dev/results/" in flat
+
+
+@pytest.mark.parametrize("ranked", ["TPC-H", "TPC-DS"])
+def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_ranks(
+    ranked: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    result, payload = load_result_file(_write(tmp_path, complete_payload()))
+    db_path = tmp_path / "results.db"
+    ResultDatabase(db_path).store_result(result, data=payload)
+
+    output = CliRunner().invoke(cli, ["report", "rankings", "-b", ranked, "-s", "1", "--db-path", str(db_path)]).output
+
+    flat = " ".join(output.split())
+    assert "never ranked in the local results database" in flat
+    assert "https://benchbox.dev/results/" in flat

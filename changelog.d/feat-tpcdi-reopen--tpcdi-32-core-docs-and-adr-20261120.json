@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "The README has a TPC-DI section: the Java 8 you install yourself, the licence notice and where the licence texts are, the PDGF conditions, the standard scale factors 3, 5, 10 and 100, the single command to run, the `allow_third_party_extensions` setting for XML, the result label and result schema 2.10.",
+      "benchmarks": ["tpcdi"]
+    }
+  ]
+}
