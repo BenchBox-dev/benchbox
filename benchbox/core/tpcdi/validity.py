@@ -2,23 +2,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
-from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
+from benchbox.core.results.corpus_rule import TPCDI_INCREMENTAL_TARGET_SECONDS
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome
+from benchbox.core.tpcdi.metric import reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.visibility import VisibilityEvidence
 from benchbox.utils.clock import elapsed_seconds
 
 INCREMENTAL_LIMIT_SECONDS = 3600.0
-INCREMENTAL_TARGET_SECONDS = 1800.0
 FIRST_INCREMENTAL_BATCH = 2
-
-
-def reported_seconds(elapsed: float) -> float:
-    tenths = (Decimal(str(elapsed)) * 10).to_integral_value(rounding=ROUND_CEILING)
-    return float(tenths / 10)
+PASSED_STATUS = "PASSED"
 
 
 @dataclass(frozen=True)
@@ -71,7 +66,7 @@ def incremental_timings(phases: Sequence[PhaseRecord]) -> tuple[IncrementalUpdat
                 elapsed_seconds=elapsed,
                 reported_seconds=reported,
                 over_limit=reported > INCREMENTAL_LIMIT_SECONDS,
-                below_1800_seconds=reported < INCREMENTAL_TARGET_SECONDS,
+                below_1800_seconds=reported < TPCDI_INCREMENTAL_TARGET_SECONDS,
             )
         )
     return tuple(timings)
@@ -98,4 +93,4 @@ def evaluate_validity(phases: Sequence[PhaseRecord], visibility: VisibilityEvide
 def combined_status(outcome: AuditOutcome, validity: Validity) -> str:
     if outcome.failures or not validity.valid:
         return FAILED_STATUS
-    return UNAUDITED_VALIDATION_STATUS
+    return PASSED_STATUS

@@ -2295,6 +2295,22 @@
    ]
   },
   {
+   "disposition": "wiring-updated",
+   "kinds": {
+    "root": 1
+   },
+   "occurrences": 1,
+   "path": "scripts/check_corpus_rule_readers.py",
+   "rule": "ci-path-classification",
+   "target_count": 1,
+   "targets": [
+    {
+     "kind": "root",
+     "target": "docs/"
+    }
+   ]
+  },
+  {
    "disposition": "site-pipeline-cutover",
    "kinds": {
     "extra": 1,
@@ -3046,6 +3062,22 @@
     {
      "kind": "unresolved",
      "target": "docs/a.md"
+    }
+   ]
+  },
+  {
+   "disposition": "wiring-updated",
+   "kinds": {
+    "unresolved": 1
+   },
+   "occurrences": 1,
+   "path": "tests/unit/scripts/test_check_corpus_rule_readers.py",
+   "rule": "ci-path-classification",
+   "target_count": 1,
+   "targets": [
+    {
+     "kind": "unresolved",
+     "target": "docs/example.py"
     }
    ]
   },
@@ -4128,9 +4160,9 @@
    "lock-test": 4,
    "prose-link-pinned": 11,
    "site-pipeline-cutover": 4,
-   "wiring-updated": 35
+   "wiring-updated": 37
   },
-  "files": 225,
+  "files": 227,
   "kinds": {
    "built-url": 29037,
    "dir": 163,
@@ -4138,10 +4170,10 @@
    "file": 1371,
    "generated": 3,
    "pattern": 300,
-   "root": 202,
-   "unresolved": 2082
+   "root": 203,
+   "unresolved": 2083
   },
-  "references": 33200,
+  "references": 33202,
   "unclassified": 0
  }
 }

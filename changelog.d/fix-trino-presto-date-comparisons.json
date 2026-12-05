@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Presto external-table loads into VARCHAR(n) columns now cast the length-checked value to the column type, so Presto accepts the insert. A value longer than the column still fails the load instead of being truncated."
+    }
+  ]
+}

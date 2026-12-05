@@ -1,14 +1,29 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from ci_unit_result import SUPERSEDED_EXIT_CODE, evaluate, parse_expectation, split_checks
+from ci_unit_result import (
+    SUPERSEDED_EXIT_CODE,
+    cancellation_causes,
+    classify_cancelled_job,
+    evaluate,
+    main,
+    parse_expectation,
+    split_checks,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+HERMETIC_ENV = {
+    key: value
+    for key, value in os.environ.items()
+    if key not in {"GITHUB_TOKEN", "GH_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_API_URL"}
+}
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci_unit_result.py"
 
@@ -128,6 +143,7 @@ def run(needs_json: object, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env=HERMETIC_ENV,
     )
 
 
@@ -173,7 +189,229 @@ def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
     assert "FAILED" in mixed.stdout
     assert (
         subprocess.run(
-            [sys.executable, str(SCRIPT), "--unit", "core", "--needs", "{"], capture_output=True, text=True
+            [sys.executable, str(SCRIPT), "--unit", "core", "--needs", "{"],
+            capture_output=True,
+            text=True,
+            env=HERMETIC_ENV,
         ).returncode
         == 1
     )
+
+
+def _job(**fields: object) -> dict[str, object]:
+    return {"id": 1, "name": "TPC-H binary framing (macos-latest)", "conclusion": "cancelled", **fields}
+
+
+NEVER_ACQUIRED = _job(
+    runner_name="",
+    steps=[],
+    annotation_messages=["The job was not acquired by Runner of type hosted even after multiple attempts"],
+)
+HUNG_IN_STEP = _job(
+    runner_name="GitHub Actions 7",
+    steps=[
+        {"name": "Install dependencies", "status": "completed", "conclusion": "success", "started_at": "t1"},
+        {
+            "name": "Verify bundled dbgen binaries emit clean framing",
+            "status": "in_progress",
+            "conclusion": None,
+            "started_at": "t2",
+        },
+    ],
+    annotation_messages=["The job has exceeded the maximum execution time of 15m0s"],
+)
+LIMIT_LAST_STARTED = _job(
+    runner_name="r",
+    steps=[
+        {"name": "Install dependencies", "status": "completed", "conclusion": "success", "started_at": "t1"},
+        {"name": "Run tests", "status": "completed", "conclusion": "cancelled", "started_at": "t2"},
+        {"name": "Post", "status": "pending", "conclusion": None, "started_at": None},
+    ],
+    annotation_messages=["The job has exceeded the maximum execution time of 10m0s"],
+)
+SUPERSEDED_QUEUED = _job(runner_name="", steps=[], annotation_messages=[])
+SUPERSEDED_RUNNING = _job(
+    runner_name="r",
+    steps=[{"name": "Install dependencies", "status": "completed", "conclusion": "cancelled", "started_at": "t1"}],
+    annotation_messages=["Canceling since a higher priority waiting request for CI exists"],
+)
+
+
+def test_never_acquired_runner_is_labelled_with_rerun_advice() -> None:
+    kind, detail = classify_cancelled_job(NEVER_ACQUIRED)
+    assert kind == "runner-never-acquired"
+    assert "no runner was acquired" in detail
+    assert "rerun" in detail
+
+
+def test_job_that_hit_its_limit_names_the_limit_and_step() -> None:
+    kind, detail = classify_cancelled_job(HUNG_IN_STEP)
+    assert kind == "exceeded-limit"
+    assert "15-minute job limit" in detail
+    assert "Verify bundled dbgen binaries emit clean framing" in detail
+
+
+def test_limit_uses_the_jobs_own_limit_and_last_started_step() -> None:
+    kind, detail = classify_cancelled_job(LIMIT_LAST_STARTED)
+    assert kind == "exceeded-limit"
+    assert "10-minute job limit" in detail
+    assert "'Run tests'" in detail
+
+
+def test_other_cancellations_stay_superseded() -> None:
+    assert classify_cancelled_job(SUPERSEDED_QUEUED)[0] == "superseded"
+    assert classify_cancelled_job(SUPERSEDED_RUNNING)[0] == "superseded"
+    assert classify_cancelled_job(_job())[0] == "superseded"
+
+
+def test_causes_ignore_jobs_that_were_not_cancelled() -> None:
+    assert cancellation_causes([{"name": "x", "conclusion": "success"}], ["x"]) == []
+    assert cancellation_causes(None, ["x"]) == []
+
+
+def test_fetch_attaches_annotation_messages_and_tolerates_a_failed_annotation_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+
+    import ci_unit_result
+
+    def fake_get(url: str, token: str) -> object:
+        if "/actions/runs/" in url:
+            return {
+                "jobs": [
+                    {"id": 7, "name": "a", "conclusion": "cancelled"},
+                    {"id": 8, "name": "b", "conclusion": "cancelled"},
+                    {"id": 9, "name": "c", "conclusion": "success"},
+                ]
+            }
+        if url.endswith("/check-runs/7/annotations?per_page=100"):
+            return [
+                {"message": "The job has exceeded the maximum execution time of 15m0s", "annotation_level": "failure"}
+            ]
+        raise urllib.error.URLError("boom")
+
+    monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
+    jobs = ci_unit_result.fetch_run_jobs("https://api.github.com", "o/r", "1", "t")
+    assert jobs[0]["annotation_messages"] == ["The job has exceeded the maximum execution time of 15m0s"]
+    assert "annotation_messages" not in jobs[1]
+    assert "annotation_messages" not in jobs[2]
+    assert [kind for kind, _ in cancellation_causes(jobs, ["a", "b"])] == ["exceeded-limit", "superseded"]
+
+
+@pytest.mark.parametrize(
+    ("job", "expected"),
+    [(NEVER_ACQUIRED, "no runner was acquired"), (HUNG_IN_STEP, "exceeded the 15-minute job limit")],
+)
+def test_timed_out_job_fails_the_unit_and_names_the_cause(
+    job: dict[str, object], expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = main(
+        [
+            "--unit",
+            "core",
+            "--needs",
+            json.dumps(needs(framing="cancelled")),
+            "--always",
+            "framing",
+            "--job-name",
+            "framing=TPC-H binary framing",
+        ],
+        jobs_source=lambda: [job],
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "FAILED" in out
+    assert expected in out
+    assert "superseded" not in out.replace("not superseded", "")
+
+
+def test_superseded_cancellation_still_concludes_cancelled(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(
+        [
+            "--unit",
+            "core",
+            "--needs",
+            json.dumps(needs(framing="cancelled")),
+            "--always",
+            "framing",
+            "--job-name",
+            "framing=TPC-H binary framing",
+        ],
+        jobs_source=lambda: [SUPERSEDED_RUNNING],
+    )
+    assert rc == SUPERSEDED_EXIT_CODE
+    assert "CANCELLED" in capsys.readouterr().out
+
+
+def test_cancellation_without_job_data_stays_superseded() -> None:
+    rc = main(
+        [
+            "--unit",
+            "core",
+            "--needs",
+            json.dumps(needs(framing="cancelled")),
+            "--always",
+            "framing",
+            "--job-name",
+            "framing=TPC-H binary framing",
+        ],
+        jobs_source=lambda: None,
+    )
+    assert rc == SUPERSEDED_EXIT_CODE
+
+
+@pytest.mark.parametrize(
+    ("message", "minutes"),
+    [
+        ("The job has exceeded the maximum execution time of 15m0s", 15),
+        ("The job has exceeded the maximum execution time of 1h30m0s", 90),
+        ("The job has exceeded the maximum execution time of 4h0m0s", 240),
+        ("The job has exceeded the maximum execution time of 10 minutes", 10),
+    ],
+)
+def test_limit_wording_variants_yield_minutes(message: str, minutes: int) -> None:
+    kind, detail = classify_cancelled_job(_job(runner_name="r", steps=[], annotation_messages=[message]))
+    assert kind == "exceeded-limit"
+    assert f"{minutes}-minute job limit" in detail
+
+
+def test_cancelled_jobs_outside_the_units_needs_are_not_reported() -> None:
+    other = _job(name="unrelated-job", annotation_messages=["The job has exceeded the maximum execution time of 15m0s"])
+    jobs = [other, HUNG_IN_STEP, NEVER_ACQUIRED]
+    causes = cancellation_causes(jobs, ["TPC-H binary framing"])
+    assert [kind for kind, _ in causes] == ["exceeded-limit", "runner-never-acquired"]
+    assert all("unrelated-job" not in detail for _, detail in causes)
+    assert cancellation_causes([other], ["lint"]) == []
+
+
+def test_job_name_alias_scopes_a_cancelled_need_to_its_display_name(capsys: pytest.CaptureFixture[str]) -> None:
+    unrelated = _job(name="lint", annotation_messages=["The job has exceeded the maximum execution time of 15m0s"])
+    args = [
+        "--unit",
+        "core",
+        "--needs",
+        json.dumps(needs(**{"tpch-binary-framing": "cancelled"})),
+        "--always",
+        "tpch-binary-framing",
+    ]
+    rc = main(args, jobs_source=lambda: [unrelated])
+    assert rc == SUPERSEDED_EXIT_CODE
+    rc = main(
+        [*args, "--job-name", "tpch-binary-framing=TPC-H binary framing"], jobs_source=lambda: [unrelated, HUNG_IN_STEP]
+    )
+    assert rc == 1
+    assert "exceeded the 15-minute job limit" in capsys.readouterr().out
+
+
+def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
+    lane = _job(
+        name="trunk-lane-plain / medium-test (shard 1)",
+        runner_name="r",
+        steps=[{"name": "Run medium tests", "status": "in_progress", "conclusion": None, "started_at": "t1"}],
+        annotation_messages=["The job has exceeded the maximum execution time of 60m0s"],
+    )
+    causes = cancellation_causes([lane, _job(name="trunk-lane-plainly")], ["trunk-lane-plain"])
+    assert [kind for kind, _ in causes] == ["exceeded-limit"]
+    assert "60-minute job limit" in causes[0][1]
+    assert "Run medium tests" in causes[0][1]

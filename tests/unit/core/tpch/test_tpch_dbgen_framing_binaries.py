@@ -8,6 +8,7 @@ import hashlib
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -20,6 +21,8 @@ pytestmark = [
     pytest.mark.slow,
 ]
 
+_RUN_TIMEOUT_SECONDS = 30
+_REAP_TIMEOUT_SECONDS = 5
 _BINARIES_ROOT = Path(benchbox.__file__).parent / "_binaries" / "tpc-h"
 
 
@@ -49,6 +52,22 @@ def _bundled_binary_dirs() -> list[Path]:
     return sorted(p for p in _BINARIES_ROOT.iterdir() if p.is_dir() and _dbgen_in(p))
 
 
+def _run_bounded(
+    command: list[str], cwd: str, timeout: float = _RUN_TIMEOUT_SECONDS, reap_timeout: float = _REAP_TIMEOUT_SECONDS
+) -> tuple[int, bytes, bytes]:
+    proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.communicate(timeout=reap_timeout)
+        except subprocess.TimeoutExpired:
+            pass
+        pytest.fail(f"{command[0]} did not finish within {timeout}s and was killed")
+    return proc.returncode, stdout, stderr
+
+
 def _generate_rows(dbgen_exe: Path, table: str = "n") -> list[str] | None:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -56,18 +75,13 @@ def _generate_rows(dbgen_exe: Path, table: str = "n") -> list[str] | None:
         if dists.exists():
             shutil.copy2(dists, tmp_path / "dists.dss")
         try:
-            result = subprocess.run(
-                [str(dbgen_exe), "-z", "-s", "0.01", "-T", table, "-q"],
-                capture_output=True,
-                cwd=tmp,
-                timeout=30,
-            )
+            returncode, stdout, stderr = _run_bounded([str(dbgen_exe), "-z", "-s", "0.01", "-T", table, "-q"], cwd=tmp)
         except OSError:
             return None
-        if result.returncode != 0 and not result.stdout:
+        if returncode != 0 and not stdout:
             return None
-        assert result.stdout, f"dbgen produced no output: {result.stderr!r}"
-        return result.stdout.decode().splitlines()
+        assert stdout, f"dbgen produced no output: {stderr!r}"
+        return stdout.decode().splitlines()
 
 
 def _assert_no_trailing_delimiter(rows: list[str], label: str) -> None:
@@ -144,3 +158,16 @@ def test_all_runnable_bundled_binaries_generate_canonical_addresses(table: str) 
         checked.append(directory.name)
     if not checked:
         pytest.skip("no bundled TPC-H binary is executable on this host")
+
+
+def test_run_bounded_fails_clearly_when_the_binary_hangs() -> None:
+    hang = [sys.executable, "-c", "import time; time.sleep(120)"]
+    with pytest.raises(pytest.fail.Exception, match="did not finish within 0.5s and was killed"):
+        _run_bounded(hang, cwd=tempfile.gettempdir(), timeout=0.5, reap_timeout=5)
+
+
+def test_run_bounded_does_not_wait_on_stdin() -> None:
+    reads_stdin = [sys.executable, "-c", "import sys; sys.stdout.write(repr(sys.stdin.read()))"]
+    returncode, stdout, _ = _run_bounded(reads_stdin, cwd=tempfile.gettempdir(), timeout=20)
+    assert returncode == 0
+    assert stdout == b"''"

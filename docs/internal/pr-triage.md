@@ -206,40 +206,38 @@ stays refused until that authorization exists; see
 The revert flow is unchanged. The green-unmerged sweep does not report it.
 See [Merge and trunk governance](merge-queue-governance.md).
 
-## Fork PR sponsorship and GHCR image mirroring
+## Fork pull requests
 
-The `develop` ruleset requires `release-v2 probe`, and
-`.github/workflows/release-v2-probe.yml` refuses every fork pull request,
-because a fork `GITHUB_TOKEN` cannot write commit statuses or dispatch
-workflows. A fork pull request that bumps a pinned container image also cannot
-write to `ghcr.io/benchbox-dev/`. Never grant `packages: write`,
-`statuses: write`, or `pull_request_target` checkout-and-exec to a fork, and
-never use a review stand-in to get past missing tests or `release-v2 probe`.
-Land a vetted fork change through a maintainer-sponsored branch instead:
+A vetted fork pull request merges as the contributor's own pull request. The
+route below landed #4518 (`c652b2a91d`), #4509 (`2a7a8a86f3`) and #4517
+(`c5caaf1d1e`); each squash commit is authored by the contributor and closed its
+linked issue. Never use a review stand-in on a fork pull request, and never check
+out or run fork code in a `pull_request_target` job.
 
-1. **Review the fork head first.** Fix accepted defects on the fork branch
-   when `maintainerCanModify` allows it, or on the sponsored branch. Keep the
-   contributor's commits and their human `Co-authored-by` trailers.
-2. **Give the sponsored branch its own head.** Create a linked worktree from
-   the reviewed head (`make worktree-create`, `make agent-write-preflight`) and
-   merge `origin/develop` into it before review. Commit statuses attach to the
-   SHA, but the review gate accepts a `review-verdict` only when the run that
-   posted it left a review on the same pull request. A sponsored PR that keeps
-   the fork's exact head can therefore stay at "review-verdict SHIP has no
-   matching unedited review" whatever happens to the fork PR.
-3. **Open the sponsored PR.** Run `make pr-preflight`, then `make pr-open`. When
-   the conditions in [Heavy work](../agent/heavy-work.md) for a hand-off hold,
-   run `make cloud-handoff` instead; it runs both steps in the cloud session, so
-   do not run `make pr-open` again. Start the body with
-   `Continues #<n> by @<author>.`, add a `Closes #<issue>` line for each issue
-   the fork PR resolves, and include no agent or service attribution
-   (`docs/agent/attribution-surfaces.md`); `make pr-open` refuses one.
-4. **Mirror a new image digest.** On a same-repository pull request,
-   `docker-integration.yml` calls the `workflow_call`-only
-   `mirror-ci-images.yml` with `packages: write`, so the sponsored PR's
-   `Docker integration` run seeds the digest. Do not dispatch the mirror
-   workflow directly. Only when that job cannot seed it, copy the exact
-   multi-arch digest without repacking:
+1. **Get CI running on the fork head.** The repository requires approval for
+   runs from first-time contributors, so a fork's own pushes wait at
+   `action_required`. A maintainer push to the branch starts the runs without
+   approval.
+2. **Fix accepted defects on the contributor's branch.** `maintainerCanModify`
+   lets a maintainer push there. Add new commits or fast-forward the branch;
+   never force-push it. Bring in `origin/develop` with a merge commit when the
+   branch conflicts. #4518 and #4509 were fast-forwarded to reviewed fixes;
+   #4517 took one merge commit (`8c0fa0dce3`) that also narrowed the change.
+   When you narrow a pull request, say why in a comment and add a short
+   maintainer note at the top of its description, because the squash message
+   comes from it.
+3. **Let the fork release probe report.** `.github/workflows/release-v2-probe.yml`
+   runs a base-only `probe-fork` job for fork pull requests: it checks out the
+   base branch tip, not the fork, and posts `release-v2 probe` as success when
+   no release input changed and failure when one did. A `release-v2 probe`
+   status left on the same commit by an earlier same-repository run also
+   counts, so read the job's own result, not only the status.
+4. **Seed a new image digest before the pin lands.** The `Docker integration`
+   mirror job is a no-op when the digest already exists in
+   `ghcr.io/benchbox-dev/`, and it succeeds on a fork pull request in that case
+   (run 47449479331 on #4517). A fork pull request that pins a new digest
+   needs it seeded first, from a same-repository branch run or by copying the
+   exact multi-arch digest without repacking:
 
    ```bash
    skopeo copy --all --preserve-digests \
@@ -250,13 +248,21 @@ Land a vetted fork change through a maintainer-sponsored branch instead:
    ```
 
    A new package must also be linked to the repository before a workflow can
-   pull it with `packages: read`. A package listing proves only that the
-   version exists; the proof that CI can use it is the service job's pull in
-   `Docker integration` or `measurement.yml`. Keep immutable `@sha256:` pins.
-5. **Sequence dependent PRs.** When sponsored PRs touch the same workflow or
-   test files, or one consumes a pin another bumps, land the prerequisite
-   first, merge `origin/develop` into the dependent branch, align its pin, and
-   then arm it with `make pr-arm`.
-6. **Close the fork PR after the sponsored PR merges.** Squash merges do not
-   close it. Comment that the sponsored PR superseded it, crediting the
-   contributor, and close it.
+   pull it with `packages: read`. The proof that CI can use it is the service
+   job's pull in `Docker integration` or `measurement.yml`. Keep immutable
+   `@sha256:` pins.
+5. **Request the review for the exact head.** Theseus reviews a fork pull
+   request only when a maintainer comments `/review <40-hex head sha>`, and only
+   if that sha is still the head when the plan runs. Automatic fork events stop
+   at "Not reviewed · fork PR · a maintainer comments /review <head sha>". After
+   any push, comment again with the new head (runs 47498635097, 47498637786
+   and 47498641318).
+6. **Arm it.** `make pr-arm PR=<n> HEAD=<sha>` needs a local branch whose
+   upstream holds that head. For #4517 the head was pushed to a same-repository
+   branch with no pull request (`git push -u origin HEAD`), which was deleted
+   after the merge. Two open pull requests must never share a head.
+7. **Thank the contributor** on the merged pull request.
+
+Copy a fork pull request onto a BenchBox branch only when the change needs
+repository secrets or changes release inputs. Say so on the original pull
+request first, and credit the contributor when the copy merges.

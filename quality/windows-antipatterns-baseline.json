@@ -19,7 +19,7 @@
       "WA007": 2
     },
     "scripts/check_duplicate_code.py": {
-      "WA007": 3
+      "WA007": 1
     },
     "scripts/check_sqlglot_repro_retirement.py": {
       "WA007": 3

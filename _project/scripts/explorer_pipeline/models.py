@@ -143,6 +143,7 @@ class ManifestEntry(BaseModel):
     throughput_at_size: float | None = None
     qphh_at_size: float | None = None
     qphds_at_size: float | None = None
+    tpc_di_rps: float | None = None
     load_scope: list[str] | None = None
     transactional_steps: dict[str, bool] | None = None
     stream_count: int | None = None
@@ -213,6 +214,7 @@ class ManifestEntry(BaseModel):
     lane_scores: list[CorpusLaneScore] = Field(default_factory=list)
     ranking_lane: str | None = None
     power_sequence: str | None = None
+    workload_revision: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:
@@ -596,6 +598,11 @@ RANKING_METRIC_BY_FAMILY: dict[str, RankingConfig] = {
         secondary_metric="power_score",
         primary_order="asc",
     ),
+    "tpcdi": RankingConfig(
+        primary_metric="tpc_di_rps",
+        secondary_metric="display_geomean_ms",
+        primary_order="desc",
+    ),
 }
 
 THROUGHPUT_PHASE = "throughput"
@@ -625,7 +632,7 @@ RANKING_METRIC_BY_FAMILY_PHASE: dict[tuple[str, str], RankingConfig] = {
 }
 
 SCALAR_PRIMARY_METRICS: frozenset[str] = frozenset(
-    {"power_score", "throughput_at_size", "qphh_at_size", "qphds_at_size"}
+    {"power_score", "throughput_at_size", "qphh_at_size", "qphds_at_size", "tpc_di_rps"}
 )
 
 _DEFAULT_RANKING = RankingConfig(
@@ -681,6 +688,7 @@ class PlatformRow(BaseModel):
     throughput_at_size: float | None = None
     qphh_at_size: float | None = None
     qphds_at_size: float | None = None
+    tpc_di_rps: float | None = None
     load_scope: list[str] | None = None
     transactional_steps: dict[str, bool] | None = None
     display_geomean_ms: float | None

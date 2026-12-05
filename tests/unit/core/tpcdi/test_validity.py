@@ -5,13 +5,13 @@ from datetime import datetime
 import pytest
 
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult
+from benchbox.core.tpcdi.metric import reported_seconds
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.validity import (
     INCREMENTAL_LIMIT_SECONDS,
     combined_status,
     evaluate_validity,
     incremental_timings,
-    reported_seconds,
 )
 from benchbox.core.tpcdi.visibility import (
     AUDIT_TRIGGER,
@@ -94,7 +94,7 @@ def test_a_run_with_on_time_visibility_and_short_updates_is_valid():
     validity = evaluate_validity(records, visibility_for(records, v2_at=30.0))
     assert validity.valid
     assert validity.reasons == ()
-    assert combined_status(audit_outcome(OK_TEST), validity) == "NOT_VALIDATED"
+    assert combined_status(audit_outcome(OK_TEST), validity) == "PASSED"
 
 
 def test_a_missing_visibility_query_makes_the_run_failed_with_the_reason():
@@ -120,10 +120,10 @@ def test_an_audit_failure_makes_a_valid_run_failed():
     assert combined_status(audit_outcome(OK_TEST, BAD_TEST), validity) == "FAILED"
 
 
-def test_no_combination_reads_passed():
+def test_a_failed_audit_test_never_reads_passed():
     records = phases_with(20.0, 20.0)
     validity = evaluate_validity(records, visibility_for(records, v2_at=30.0))
-    assert combined_status(audit_outcome(), validity) not in {"PASSED", "VALID"}
+    assert combined_status(audit_outcome(OK_TEST, BAD_TEST), validity) == "FAILED"
 
 
 def test_the_validity_block_lists_updates_and_visibility():

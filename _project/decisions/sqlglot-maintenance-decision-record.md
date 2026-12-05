@@ -2,7 +2,8 @@
 
 This record closes `sql-transpiler-maintenance-decision`. It links the decision
 documents and reviews and records what was delivered. Except for the 2026-11-05
-supersession and the 2026-12-01 decisions below, it makes no new decision.
+supersession, the 2026-12-01 decisions and the 2026-12-04 decision below, it
+makes no new decision.
 
 ## Supersession, 2026-11-05: delivery boundary
 
@@ -187,6 +188,68 @@ BenchBox adopted benchbox-sqlglot 30.36.0.2 in BenchBox PR #4599 (merged). The
 failure of the earlier adoption attempt, PR #4573 (closed), was a timing race in
 a test, fixed in BenchBox PR #4602 (merged).
 
+## Decision, 2026-12-04: grace period for the upstream freshness gate
+
+The owner chose this in a decision dialog on 2026-12-04. It supersedes the rule
+under "Refresh and rollback ownership" that "a newer upstream tag fails until
+the fork is refreshed or an owner-reviewed, expiring waiver is added".
+
+`scripts/check_sqlglot_upstream_freshness.py` now allows a grace period:
+
+- The window is 72 hours (`GRACE_PERIOD`, next to `MAX_WAIVER_DAYS`).
+- It starts at the commit date of the oldest final upstream tag newer than the
+  runtime's base. Upstream uses lightweight tags and publishes no GitHub
+  releases, so the commit date is the only date available. A later upstream
+  tag does not restart the window; adopting any newer tag moves the base.
+- The check reads the date with a shallow `git fetch` of that one tag, not the
+  GitHub REST API, so CI needs no token and meets no rate limit. If the date
+  cannot be read, the check fails, as it does when upstream is unreachable. A
+  commit date in the future counts as the time of the check.
+- Within the window the check passes with a warning naming the base tag, the
+  oldest newer tag, its commit date and when the window ends (UTC); in GitHub
+  Actions the warning is a `::warning::` annotation. After the window the
+  failure message also says when the window ended.
+- The rule is the same everywhere the check runs, including the release in
+  `release-v2.yml`. Waivers are unchanged and are still needed beyond the
+  window; a valid waiver for the newest tag passes regardless of the window.
+- The advisory gate (`scripts/check_sqlglot_advisories.py`) has no waiver and
+  no grace period.
+
+Reason: upstream tagged v30.38.0 at 14:29 UTC on 2026-12-04 and the gate failed
+at once, before the automated refresh could start. The unattended path from an
+upstream tag to BenchBox `develop` takes 1 to 3 days:
+
+| Step | Measured |
+| --- | --- |
+| Fork tag check (cron `41 5 * * *`) | GitHub started it 9 to 19 hours late |
+| Fork CI and delivery | about 1 hour |
+| BenchBox `sqlglot-delivery.yml` (cron `37 0,6,12,18 * * *`) | GitHub skipped it for about 28 hours, 03:29Z on 2026-12-02 to 08:10Z on 2026-12-03 |
+| Adoption pull request CI | about 2 hours |
+
+A tag that conflicts with the fork's patches gets a hand refresh within 5
+working days (see "Hands-off release, redefined"); such a tag needs a waiver
+once the window ends. The window lets at least one nightly refresh cycle finish
+before the gate blocks merges.
+
+Rejected:
+
+- Counting until the fork controller has run once: it depends on another
+  repository, and the window has no fixed length when schedules start late or
+  are skipped.
+- An automatic waiver pull request per tag: review churn, and merges stay
+  blocked until it lands.
+- 48 hours: does not cover a skipped delivery schedule.
+- 5 working days or 7 days: a broken delivery pipeline would go unnoticed too
+  long.
+- Anchoring to the newest tag: frequent upstream tags would let BenchBox fall
+  behind indefinitely.
+- Keeping releases strict: a release-preparation pull request could pass the
+  check and the release itself then fail.
+
+Starting the delivery from the fork instead of on BenchBox's schedule is out of
+scope here and stays with tracker item
+`sqlglot-core-delivery-waits-on-dropped-schedules-20261203`.
+
 ## Decision documents
 
 - Distribution plan: `_project/decisions/sqlglot-soft-fork-plan.md`.
@@ -246,9 +309,10 @@ A5 are recorded in the tracker as done, with the BenchBox PRs in the git history
   explicit newer upstream tag in a disposable candidate, stop on conflicts, then
   merge upstream ancestry into a descendant integration branch.
 - Freshness and advisory gates enforce the cadence:
-  `scripts/check_sqlglot_upstream_freshness.py` (a newer upstream tag fails until
-  the fork is refreshed or an owner-reviewed, expiring waiver is added to
-  `scripts/sqlglot_refresh_waiver.json`) and
+  `scripts/check_sqlglot_upstream_freshness.py` (a newer upstream tag fails 72
+  hours after the commit date of the oldest tag newer than the base, until the
+  fork is refreshed or an owner-reviewed, expiring waiver is added to
+  `scripts/sqlglot_refresh_waiver.json`; see the 2026-12-04 decision) and
   `scripts/check_sqlglot_advisories.py` (no waiver). Both run in
   `make release-check`, the release workflow and `release-readiness`.
 - Adoption runs `make sqlglot-adopt-wheel WHEEL=<path> SHA256=<digest>`, which
