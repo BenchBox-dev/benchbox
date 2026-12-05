@@ -46499,7 +46499,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Run the local findings and dispute smoke on the Mac"
+      "title": "Run the local review findings-and-dispute smoke on the owner's Mac against BenchBox"
     },
     "oracle-local-findings-record-disputes-20261026": {
       "claim": null,
