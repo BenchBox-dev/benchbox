@@ -1671,3 +1671,21 @@ def test_the_calibration_rule_is_not_evaluated_below_the_dual_threshold(tmp_path
     assert report["probe_rule_fired"] is False
     assert report["sum_ratio"] == pytest.approx(1.5)
     assert report["verdict"] == "would-block"
+
+
+def test_the_calibration_rule_after_collection_growth_also_enforces_the_ceiling(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1000, 1.0))
+    grown = 1.3
+    extra = {f"test_added_{index}": 1.0 * grown for index in range(60)}
+    run = write_run(
+        tmp_path, "ceiling", {**cases(1000, 1.0 * grown), **extra}, best_seconds=0.5, collection_max=4.0 * grown
+    )
+    known = {nodeid for nodeid in baseline.read_run_samples(run) if "test_added" not in nodeid}
+    ceiling = ceiling_file(run, seconds=1070.0, reference=0.5)
+
+    report = verify_files(baseline_dir, run, ceiling=ceiling, base=known)
+
+    assert report["collection_growth_ratio"] == pytest.approx(grown)
+    assert report["ceiling_rule_fired"] is False
+    assert report["probe_ceiling_rule_fired"] is True
+    assert report["verdict"] == "would-block"

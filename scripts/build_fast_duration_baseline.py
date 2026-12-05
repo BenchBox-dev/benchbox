@@ -1594,13 +1594,15 @@ def verify_run(
             probe_tests,
             base_ids=base_ids,
             head_ids=head_ids,
+            ceiling_seconds=ceiling,
             touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
             head_deselected=read_head_deselected_ids(head_ids_path),
         )
         report.update(
             {
                 "probe_rule_checked": True,
-                "probe_rule_fired": bool(probe_report["ratio_rule_fired"]),
+                "probe_rule_fired": bool(probe_report["ratio_rule_fired"] or probe_report["ceiling_rule_fired"]),
+                "probe_ceiling_rule_fired": bool(probe_report["ceiling_rule_fired"]),
                 "probe_sum_ratio": probe_report["sum_ratio"],
                 "probe_delta_seconds": probe_report["delta_seconds"],
                 "probe_ratio_threshold": VERIFY_RATIO_THRESHOLD,
@@ -1857,7 +1859,12 @@ def verify_command(args: argparse.Namespace) -> int:
                     f"pytest collection grew to {float(report['collection_growth_ratio']):.3f} of its baseline "
                     f"(probe-normalized) > {1 + float(report['collection_growth_margin']):.2f}"
                 )
-            if report.get("probe_rule_fired"):
+            if report.get("probe_ceiling_rule_fired"):
+                reasons.append(
+                    f"calibration rule after collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}: fast tier plus "
+                    f"the PR's net would exceed the ceiling {float(report['ceiling_seconds']):.1f} s"
+                )
+            if report.get("probe_rule_fired") and not report.get("probe_ceiling_rule_fired"):
                 reasons.append(
                     f"calibration rule after collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}: summed ratio "
                     f"{float(report['probe_sum_ratio']):.3f} > {1 + float(report['probe_ratio_threshold']):.2f} and "
