@@ -3,6 +3,7 @@
     "#4702 is merged (or closed with a recorded reason) and its mirror PR onto published-results has merged.",
     "A ledger-seed re-cut PR from develop has merged, moving the new bundles from legacy_overlay to accepted."
   ],
+  "context": "2026-12-05: the SSB validation fix merged (PR #4714, 99b84f1bda). Per the decision gate, dispatched seed-corpus.yml on develop with no benchmark filter: run 47563977829. When it opens its corpus PR, review the bundles, close #4702 in favour of it, land it, confirm the published-results mirror PR, then run the ledger-seed re-cut.",
   "description": "## Problem\nSeed-corpus run 47506330628 (dispatched 2026-12-05 with benchmark=ssb on develop 2a7a8a86f3) opened #4702. It adds only the SSB polars-df SF 0.01 and 0.1 bundles; the DuckDB, DataFusion and Trino SSB cells were skipped as `validation_not_clean` (tracked by ssb-results-not-validated-seed-skip-20261127). #4702 is open and not armed. Its body says that after merge, `sync-results-data-to-published` opens and merges a mirror PR, and `make ledger-seed-recut` must then run on a branch from develop so the new bundles move from `legacy_overlay` to `accepted`.\n\n## Change\nReview #4702's bundles (benchmark, platform, scale, trust label), arm it with `make pr-arm`, confirm the mirror PR merges, then open the ledger-seed re-cut PR.\n\n## Decision gates\n- If the corpus review finds a bundle that should not publish, close #4702 unmerged and record why; do not edit generated bundles by hand.\n- If a later seed run supersedes #4702 before it merges, close it in favour of the newer PR.\n\n## Verification rubric\nPass: #4702 merged with green required checks and a review verdict; the sync mirror PR merged (number recorded); the ledger-seed re-cut PR merged and `make ledger-seed-gates` passed. Fail: any hand edit of results-data/bundles or publication of a bundle with validation other than passed.\n\n## Guardrails\nLinked worktree for the re-cut; never rewrite historical bundles; no test skips; no agent attribution; close out each PR with an exact-head benchbox-review SHIP and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4702",
@@ -24,6 +25,14 @@
       "generation": "0d943e644ee1459888896f4e57b447b2",
       "op": "take",
       "op_id": "524ca51a54985149fee598af1a375438",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-05T20:12:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "47b266e1caf51f4836e674350058d784",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
     }
   ]
