@@ -59867,7 +59867,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Review dependency lock changes as ordinary consumer changes without rereading upstream source"
     },
     "theseus-promotion-review-path-benchbox-20261102": {
