@@ -47211,7 +47211,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Measure whether a consumer-side dispatch check in the oracle review templates catches dropped values, and add it only if it does"
     },
     "oracle-tier-reason-lists-every-file-20261009": {
