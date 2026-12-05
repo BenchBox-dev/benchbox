@@ -4,17 +4,26 @@ import json
 from pathlib import Path
 from typing import Any
 
-import benchbox_datagen
 import pytest
 
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources import digen
+from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.native_datagen import bind_datagen_backend
 from tests.unit.core.tpcdi.test_digen_source import REPORT, fake_digen_output
 from tests.unit.core.tpcdi.test_phases_and_audit import outcome_with, record, validity_with
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+benchbox_datagen = pytest.importorskip("benchbox_datagen")
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.fast,
+    pytest.mark.skipif(
+        get_default_datagen_backend("tpcdi", scale_factor=3) != "native",
+        reason="the native backend is not the default on this platform",
+    ),
+]
 
 NATIVE_REPORT = """TPC-DI Data Generation Report
 =============================
