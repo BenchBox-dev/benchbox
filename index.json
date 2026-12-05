@@ -62894,6 +62894,13 @@
       "status": "done",
       "title": "Keep branch edits from develop merges in final batch evidence"
     },
+    "tractable-large-write-ack-reports-failure-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Tractable: a landed advance_batch_head write returns ok:false E_OUTPUT_TRUNCATED when its acknowledgement is large"
+    },
     "tractable-mcp-mutation-exceeds-client-timeout-20261112": {
       "claim": null,
       "needs": [],
