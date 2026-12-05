@@ -74,7 +74,7 @@ staged resolutions). No text of the third was found, so what it said is not
 documented here. The new definition is below.
 
 Citations are fork PRs in `BenchBox-dev/benchbox-sqlglot` unless marked BenchBox.
-Each was read from GitHub on 2026-12-02.
+Each was read from GitHub on 2026-12-02 and checked again on 2026-12-05.
 
 ### Refresh only on upstream tags
 
@@ -103,6 +103,12 @@ upstream commit made after the tag.
 Fork PR #196, merged. Whether the controller's own refresh PR merges without a
 person is not yet observed; see the open point under "Review of fork pull
 requests".
+
+The first tag under this model, v30.37.0, conflicted: one carried patch did not
+apply (fork issue #203, opened 2026-12-03T05:37Z, which states the 5-working-day
+rule). The hand refresh, fork PR #204 (merged 2026-12-04, fork commit
+`b7512f270e88e3e32390f988f6d52c25641a2ac0`), recorded 1 conflict and 10
+hands-on minutes.
 
 ### Strict patch apply
 
@@ -141,12 +147,15 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
 - Until the hosted gate was live, a SHIP from `theseus local-review` on the exact
   head, recorded in the PR body, was required. It was used for fork PRs #196 to
   #200.
-- 2026-12-02: the owner added the fork to the benchbox-review installation, and
-  the hosted gate went live. The first App-posted verdict was on fork PR #200
-  (open when this was written).
+- 2026-12-02: the owner added the fork to the benchbox-review installation (its
+  repository selection is now "all"), and the hosted gate went live. The first
+  App-posted verdict was on fork PR #200, since merged. The first scheduled runs
+  on `main` passed on 2026-12-03: review-verdict run 47005440724 and review-gate
+  run 47007890594.
 - Not yet observed: how GitHub treats a controller refresh PR merged through the
-  bypass. It is checked at the first real conflict-free refresh. Until then it is
-  an open point on the certification item.
+  bypass. It is checked at the first real conflict-free refresh; v30.37.0
+  conflicted, so it is still open. Until then it is an open point on the
+  certification item.
 - Attester actions are owner-only. Agents never post `Stand-in review: APPROVE`,
   `Review adjudication:` or `Review backoff reset:` comments and never run
   `local-review --adjudicate`.
@@ -157,7 +166,7 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
 returns wrong rows. BenchBox fails loudly instead of guessing the column type:
 BenchBox PR #4600 (merged), `SqliteTimeDroppingIntervalError`. The fork pins the
 warning text and the typed case in fork PR #198 (merged). Updating the fork's
-ENGINE-GAPS entry is fork PR #201 (open when this was written).
+ENGINE-GAPS entry is fork PR #201, merged.
 
 ### SQLite patch consolidation
 
@@ -173,9 +182,21 @@ fork-owned subclass module.
 
 2026-12-02 owner decision: adopt, with a drift report on every refresh. The
 report lists upstream hunks in overridden methods, and a non-empty report means
-the refresh is not conflict-free. The change is not yet implemented. Rejected:
-adopting without the drift report, keeping the patches, and waiting for more
-tags.
+the refresh is not conflict-free. Rejected: adopting without the drift report,
+keeping the patches, and waiting for more tags.
+
+Implemented in fork PR #202 (merged, merge commit
+`d7944e4e5357ee7470fe57b273ee2709edf74f57`, version 30.36.0.3). The subclass
+module is `sqlglot/generators/sqlite_benchbox.py`; `downstream/drift.py` writes
+the report, and the controller treats a non-empty report as outcome `drift`,
+which raises an issue like a conflict.
+
+Placement decision (owner, in that PR): the module lives in
+`sqlglot/generators/`, which the compiled build compiles wholesale. The spike
+put it in `sqlglot/benchbox/`, and the compiled build then failed at import
+because an interpreted class cannot subclass the compiled upstream generator.
+Rejected: adding `sqlglot/benchbox/` to the compiled build's module list, which
+would be a new carried patch on an upstream build file.
 
 ### No semantic test gate on refreshes
 
@@ -186,7 +207,10 @@ upstream code in a job that holds a write token.
 
 BenchBox adopted benchbox-sqlglot 30.36.0.2 in BenchBox PR #4599 (merged). The
 failure of the earlier adoption attempt, PR #4573 (closed), was a timing race in
-a test, fixed in BenchBox PR #4602 (merged).
+a test, fixed in BenchBox PR #4602 (merged). The 30.36.0.3 adoption, BenchBox PR
+#4628, was closed unmerged when 30.37.0.1 superseded it; BenchBox PR #4653
+(merged 2026-12-04, merge commit `6be0d302517c412843ce22e58b2c4934667edd78`)
+adopted 30.37.0.1, built from fork PR #204 on upstream v30.37.0.
 
 ## Decision, 2026-12-04: grace period for the upstream freshness gate
 
@@ -287,17 +311,17 @@ adoption gate.
 | Ownership plan and ADR | BenchBox PRs #3180, #3198, #3203 |
 | Fork-diff and soundness-path governance | BenchBox PR #3345 |
 | Runtime adoption of fork 30.25.0.1 | BenchBox PR #3587, merge `432934279005ea25ed000125358b5e0937aa08fd` |
-| Current runtime (fork 30.27.0.1 on upstream v30.27.0) | Fork PR #79 (`BenchBox-dev/benchbox-sqlglot`), merge `1ba4aec7bf6cbca5ec3b5a7cc4cf916aca02aa96` |
+| Current runtime (fork 30.37.0.1 on upstream v30.37.0) | Fork PR #204 (`BenchBox-dev/benchbox-sqlglot`), merge `b7512f270e88e3e32390f988f6d52c25641a2ac0`; adopted in BenchBox PR #4653 |
 | Freshness waivers for upstream v30.25.0, v30.26.0 and v30.27.0 (each removed by the adoption that supersedes it) | BenchBox PRs #3586, #3740, #3807 |
 | Advisory visibility gate | BenchBox PR #3453, merge `818268a2b7c92f6490698d845432efe2787f4c8d` |
 
 Current release identity, from `benchbox/_vendor/sqlglot.json`:
 
-- fork version `30.27.0.1` (upstream `30.27.0`, fork revision 1);
-- fork commit `1ba4aec7bf6cbca5ec3b5a7cc4cf916aca02aa96` (fork PR #79);
-- upstream commit `98782638dd6dbdedebad0e6ff6edc6e69598b81e`;
-- wheel `benchbox_sqlglot-30.27.0.1-py3-none-any.whl`, SHA256
-  `9698de8f6f1e225d885eb1da245d6360abaea8417af927ecc35fc353ed73c5f2`.
+- fork version `30.37.0.1` (upstream `30.37.0`, fork revision 1);
+- fork commit `b7512f270e88e3e32390f988f6d52c25641a2ac0` (fork PR #204);
+- upstream commit `a7124cf8e695a28cdac946837111949d55ed20d2`;
+- wheel `benchbox_sqlglot-30.37.0.1-py3-none-any.whl`, SHA256
+  `621fc76fe0c5ccc466262b1f0aad9d271053e565443a09aa40cb398e5d9097f0`.
 
 Earlier refreshes (upstream v30.24.0 and v30.25.0) and the adoption slices A1 to
 A5 are recorded in the tracker as done, with the BenchBox PRs in the git history.
@@ -313,8 +337,9 @@ A5 are recorded in the tracker as done, with the BenchBox PRs in the git history
   hours after the commit date of the oldest tag newer than the base, until the
   fork is refreshed or an owner-reviewed, expiring waiver is added to
   `scripts/sqlglot_refresh_waiver.json`; see the 2026-12-04 decision) and
-  `scripts/check_sqlglot_advisories.py` (no waiver). Both run in
-  `make release-check`, the release workflow and `release-readiness`.
+  `scripts/check_sqlglot_advisories.py` (no waiver). Both run only through
+  `make release-check`, which the `ci-paths` job of `ci.yml` runs when a pull
+  request needs the check and `release-v2.yml` runs before publishing.
 - Adoption runs `make sqlglot-adopt-wheel WHEEL=<path> SHA256=<digest>`, which
   updates the pin and the runtime baseline together and restores them on failure.
   See `docs/internal/release-guide.md`.
