@@ -20165,7 +20165,7 @@
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr": {
-        "head": "5cab02171b9b9f4c95689a69937976dd2dc1e6cc",
+        "head": "9020bc93827349e31c1294553d83118f7c4ee2aa",
         "node_id": "PR_kwDOQ7J64c8AAAABUN3otA",
         "number": 4672,
         "repository": "BenchBox-dev/benchbox"
@@ -20224,6 +20224,12 @@
           "head": "5cab02171b9b9f4c95689a69937976dd2dc1e6cc",
           "op_id": "bd4caf4246664bd58ec3ab2db3edd6f9",
           "previous_head": "f65a1d082378a709519ca26c5af6d3caaf01064e"
+        },
+        {
+          "at": "2026-12-05T08:18:56Z",
+          "head": "9020bc93827349e31c1294553d83118f7c4ee2aa",
+          "op_id": "c9e51f11c4a742ef8330d0e0ec49139c",
+          "previous_head": "5cab02171b9b9f4c95689a69937976dd2dc1e6cc"
         }
       ],
       "integrated_members": {
