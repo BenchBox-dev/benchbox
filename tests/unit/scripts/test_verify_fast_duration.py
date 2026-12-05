@@ -417,9 +417,9 @@ def test_synthetic_autouse_fixture_slowdown_blocks_in_block_mode(
     assert "::error title=verify-fast-duration::" in out
 
 
-def test_adding_50_ordinary_fast_tests_passes(tmp_path: Path) -> None:
+def test_adding_a_few_ordinary_fast_tests_passes(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(1000, 0.328))
-    extra = {f"test_new_{i:04d}": 0.4 for i in range(50)}
+    extra = {f"test_new_{i:04d}": 0.4 for i in range(8)}
     run = write_run(tmp_path, "added_fast_tests", {**cases(1000, 0.328), **extra})
     report_out = tmp_path / "report.json"
 
@@ -441,8 +441,8 @@ def test_adding_50_ordinary_fast_tests_passes(tmp_path: Path) -> None:
     assert status == 0
     report = json.loads(report_out.read_text(encoding="utf-8"))
     assert report["verdict"] == "pass"
-    assert report["added_test_count"] == 50
-    assert report["added_seconds"] == pytest.approx(20.0)
+    assert report["added_test_count"] == 8
+    assert report["added_seconds"] == pytest.approx(3.2)
     assert report["delta_seconds"] == pytest.approx(0.0)
     assert report["sum_ratio"] == pytest.approx(1.0)
 
@@ -748,13 +748,14 @@ def test_a_large_added_test_can_block_through_the_ratio_rule() -> None:
 
     assert report["verdict"] == "would-block"
     assert report["ratio_rule_fired"] is True
+    assert report["net_budget_rule_fired"] is True
     assert report["new_test_excess_seconds"] == pytest.approx(4999.5)
     assert report["sum_ratio"] == pytest.approx(5999.5 / 1000.0)
 
 
 def test_added_tests_within_the_per_test_allowance_do_not_move_the_ratio() -> None:
     base = {"tests/a.py::test_keep": 1000.0}
-    pr = {**base, **{f"tests/new.py::test_{index}": 0.5 for index in range(1000)}}
+    pr = {**base, **{f"tests/new.py::test_{index}": 0.5 for index in range(8)}}
 
     report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
 
@@ -795,9 +796,9 @@ def test_the_net_budget_subtracts_removed_baseline_time() -> None:
     assert without_removal["net_budget_would_block"] is True
 
 
-def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_bucket_finding_alone_never_fails_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(100, 0.3))
-    extra = {f"test_slow_{index}": 4.0 for index in range(5)}
+    extra = {"test_slow_0": 3.48}
     run = write_run(tmp_path, "heavy_additions", {**cases(100, 0.3), **extra})
     base = {nodeid for nodeid in baseline.read_run_samples(run) if "test_slow_" not in nodeid}
     summary = tmp_path / "summary.md"
@@ -824,10 +825,10 @@ def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsy
     report = json.loads(report_out.read_text(encoding="utf-8"))
     assert report["verdict"] == "pass"
     assert report["bucket_would_block"] is True
-    assert report["net_budget_would_block"] is True
+    assert report["net_budget_would_block"] is False
     assert report["report_only_would_block"] is True
     text = summary.read_text(encoding="utf-8")
-    assert "Added tests | 5" in text
+    assert "Added tests | 1" in text
     assert "Slowest added tests" in text
     assert "Net added fast time" in text
     assert "report only" in capsys.readouterr().out
@@ -866,7 +867,7 @@ def test_a_pull_request_that_crosses_the_ceiling_would_block() -> None:
 
 
 def test_a_pull_request_that_stays_under_the_ceiling_passes() -> None:
-    report = ceiling_case(1030.0, {"tests/new.py::test_big": 20.0})
+    report = ceiling_case(1005.0, {"tests/new.py::test_big": 4.0})
 
     assert report["ceiling_rule_fired"] is False
     assert report["verdict"] == "pass"
@@ -1470,3 +1471,114 @@ def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_u
     assert report["marker_credit_refused_unpriced"] == [unbaselined]
     assert report["marker_credit_refused_unpriced_count"] == 1
     assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
+
+
+def net_case(extra: dict[str, float], *, tier_over: bool | None, tmp_path: Path) -> dict[str, object]:
+    baseline_dir = committed_baseline(tmp_path, cases(100, 0.3))
+    if tier_over is not None:
+        manifest_path = baseline_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["ceiling_state"] = {"over": tier_over}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "net_case", {**cases(100, 0.3), **extra})
+    base = {nodeid for nodeid in baseline.read_run_samples(run) if nodeid.rsplit("::", 1)[-1] in cases(100, 0)}
+    return verify_files(baseline_dir, run, base=base)
+
+
+def spread(total: float, count: int) -> dict[str, float]:
+    return {f"test_added_{index}": total / count for index in range(count)}
+
+
+def test_a_pull_request_adding_six_seconds_net_blocks(tmp_path: Path) -> None:
+    report = net_case(spread(6.0, 12), tier_over=None, tmp_path=tmp_path)
+
+    assert report["net_added_seconds"] == pytest.approx(6.0)
+    assert report["net_budget_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_a_pull_request_adding_under_the_budget_passes(tmp_path: Path) -> None:
+    report = net_case(spread(4.9, 10), tier_over=None, tmp_path=tmp_path)
+
+    assert report["net_budget_seconds"] == 5.0
+    assert report["net_budget_rule_fired"] is False
+    assert report["verdict"] == "pass"
+
+
+def test_a_tier_over_its_ceiling_gets_a_zero_budget(tmp_path: Path) -> None:
+    report = net_case(spread(1.0, 4), tier_over=True, tmp_path=tmp_path)
+
+    assert report["net_budget_seconds"] == 0.0
+    assert report["net_budget_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+
+
+def test_a_tier_within_its_ceiling_keeps_the_five_second_budget(tmp_path: Path) -> None:
+    report = net_case(spread(1.0, 4), tier_over=False, tmp_path=tmp_path)
+
+    assert report["net_budget_seconds"] == 5.0
+    assert report["verdict"] == "pass"
+
+
+def test_a_single_3_48_second_test_with_a_net_under_budget_passes() -> None:
+    base = {"tests/a.py::test_keep": 1.0}
+    pr = {**base, "tests/new.py::test_big": 3.48}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
+
+    assert report["bucket_would_block"] is True
+    assert report["net_added_seconds"] == pytest.approx(3.48)
+    assert report["verdict"] == "pass"
+
+
+def test_the_bucket_never_blocks_however_slow_the_added_test() -> None:
+    base = ids(10, 1.0)
+    removed = {f"tests/gone.py::test_{index}": 20.0 for index in range(2)}
+    pr = {**base, "tests/new.py::test_big": 30.0}
+
+    report = baseline.verify_durations({**base, **removed}, pr, base_ids={*base, *removed}, head_ids=set(pr))
+
+    assert report["bucket_would_block"] is True
+    assert report["net_added_seconds"] < 0
+    assert report["verdict"] == "pass"
+
+
+def test_the_marker_flag_does_not_echo_a_net_budget_hit() -> None:
+    base = ids(10, 1.0)
+    pr = {**base, "tests/new.py::test_big": 9.0}
+
+    report = baseline.verify_durations(base, pr, base_ids=set(base), head_ids=set(pr))
+
+    assert report["net_budget_would_block"] is True
+    assert report["marker_escape_would_block"] is False
+
+
+def test_the_marker_flag_fires_when_refused_credit_moves_net_over_budget() -> None:
+    base = ids(10, 2.0)
+    escaped = [f"tests/test_sample.py::test_{index:04d}" for index in range(1, 4)]
+    kept = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in escaped}
+    added = {"tests/new.py::test_new": 3.0, "tests/new.py::test_new2": 3.0}
+
+    report = baseline.verify_durations(
+        base,
+        {**kept, **added},
+        base_ids=set(base),
+        head_ids=set(kept) | set(added),
+        head_deselected=set(escaped),
+    )
+
+    assert report["net_added_seconds"] == pytest.approx(0.0)
+    assert report["net_added_without_marker_credit_seconds"] == pytest.approx(6.0)
+    assert report["marker_escape_would_block"] is True
+    assert report["verdict"] == "pass"
+
+
+def test_the_summary_labels_each_rule_blocking_or_report_only() -> None:
+    base = {"tests/a.py::test_keep": 1.0}
+    report = check(base, base)
+    report.update({"speed_factor": 1.0, "collection_max_seconds": None})
+
+    text = baseline.verify_markdown(report, mode="block")
+
+    assert "Net budget (blocking)" in text
+    assert "Per-test bucket (report only)" in text
