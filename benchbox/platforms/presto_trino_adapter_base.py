@@ -5,10 +5,12 @@ import re
 import sys
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
+from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.data_loading import resolve_adapter_data_source
@@ -535,6 +537,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         dialect = None
         if data_source is not None and benchmark is not None:
             dialect = resolve_csv_dialect(data_source, table_name, valid_files[0], benchmark)
+        file_headers = table_file_headers(data_source, table_name)
 
         qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
         columns = fetch_columns(cursor, qualified_table)
@@ -555,6 +558,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
                 files=valid_files,
                 dialect=dialect,
                 logger=self.logger,
+                file_headers=file_headers,
             )
             if bulk_rows is not None:
                 return bulk_rows, len(valid_files)
@@ -568,8 +572,11 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
         rows_loaded = 0
         for file_path in valid_files:
+            file_dialect = dialect
+            if dialect is not None and file_path.name in file_headers:
+                file_dialect = replace(dialect, has_header=file_headers[file_path.name])
             rows_loaded += load_file_batches(
-                cursor, file_path, qualified_table, dialect=dialect, column_types=column_types
+                cursor, file_path, qualified_table, dialect=file_dialect, column_types=column_types
             )
 
         return rows_loaded, len(valid_files)

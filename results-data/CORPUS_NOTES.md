@@ -1,5 +1,28 @@
 # Corpus Generation Notes - 2026-04-03
 
+## ClickBench Q43 upstream pagination transition (2026-12-03)
+
+ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and
+the DataFrame implementations, matching upstream ClickBench. The synthetic
+ClickBench generator is unchanged and produces `2`, `22`, and `159` qualifying
+minute groups at SF `0.1`, `1`, and `10`, so `Q43` returns zero rows at those
+measured scales while returning the exact `1000:1010` ten-row slice on datasets
+with more than 1,000 qualifying minute groups.
+
+All 18 historical ClickBench bundles in `results-data/bundles/` stay untouched
+and valid. New ClickBench runs record
+`benchmark.query_revisions: {"Q43": "limit-10-offset-1000"}`; historical
+unmarked ClickBench bundles resolve `Q43` as `unpaginated`. Comparison tools
+(`benchbox compare`, `ResultExporter.compare_results`, `PlatformComparison`,
+`ResultDatabase`, and `analytics`) separate pre-change and post-change `Q43`
+timings into their own workload-transition section while keeping `Q1`–`Q42`
+directly comparable, and Results Explorer read model 23 partitions cohorts by
+nullable `workload_revision`.
+
+Dialect translation pins cover T-SQL, Oracle, and Teradata rendering. The
+Teradata pin (`SELECT TOP 10 ... OFFSET 1000`) is SQLGlot rendering evidence
+only and has not been live-verified on a Teradata server.
+
 ## DuckDB version-matrix medians kept (2026-11-24)
 
 The 28 median bundles under `bundles/duckdb-version-matrix/` stay in place. Each
