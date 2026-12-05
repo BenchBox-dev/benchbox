@@ -61407,7 +61407,8 @@
     "tpcdi-19-platform-datafusion-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-32-core-docs-and-adr-20261120"
+        "tpcdi-32-core-docs-and-adr-20261120",
+        "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205"
       ],
       "priority": "medium",
       "status": "open",
