@@ -4,6 +4,7 @@
     "On a machine without BENCHBOX_QUESTDB_DSN, the documented manual adoption command either completes with an explicit printed note that the QuestDB check was not run locally, or tells the user exactly how to provide QuestDB; CI still runs the check (shown on a PR).",
     "The SQLGlot delivery doc describes the manual adoption route."
   ],
+  "closing_note": "Merged in PR #4719 (head 1a9285c305, merge f07959ecaa750d123191705791f3a65227d46e28), owner option A (2026-12-05). scripts/check_sqlglot_repro_retirement.py: with SKIP_LOCAL_QUESTDB=1 only QuestDB-platform cases (today questdb-dialect) are skipped, printing 'questdb-dialect: NOT RUN locally (SKIP_LOCAL_QUESTDB=1); adoption CI runs this case'; every other case and step (12 SQLite/DuckDB retirement cases, runtime pin check) still runs. Without the opt-out and without BENCHBOX_QUESTDB_DSN the command fails naming both variables. The opt-out is refused (exit 1) when GITHUB_ACTIONS=true or CI=true, and the workflows still set the DSN and never the opt-out, so CI always runs the QuestDB case. Documented in docs/internal/release-guide.md's manual-adoption paragraph; changelog fragment added. Unit tests cover the three behaviours; they ran in hosted CI (all required checks green, verify-fast-duration included) and the cloud preflight. Not run: the new tests locally (heavy-run lock), and a full make sqlglot-adopt-wheel on a machine without the DSN. Opened through make cloud-handoff under the owner's 2026-12-05 rule; worktree removed after merge.",
   "context": "From the AdoptSqlglot3036 report (2026-12-02).\n\n2026-12-05 owner decision (choice dialog, option A): add an explicit opt-out SKIP_LOCAL_QUESTDB=1. With it, make sqlglot-adopt-wheel runs the wheel checks and the 12 SQLite/DuckDB retirement cases and prints that questdb-dialect was not run locally and that adoption CI runs it; without it, the command fails as now but the message names both the variable and BENCHBOX_QUESTDB_DSN. CI unchanged and must never set the variable. Rejected: B (local QuestDB container; needs Docker, absent on this machine), C (copy the delivery's files; no local verification).",
   "description": "## Problem\nOn 2026-12-02 `make sqlglot-adopt-wheel` failed locally at its QuestDB retirement check because `BENCHBOX_QUESTDB_DSN` was not set, so the documented manual adoption command could not run; the agent instead copied the five files from the delivery's own PR (#4595), whose CI ran that check against QuestDB. A maintainer doing a manual adoption (as #4599 had to) has no documented way to satisfy or skip the check.\n\n## Change\nRead the check and decide with the owner (choice dialog) between: document the prerequisite and a one-command way to start QuestDB locally under `make heavy-run`; make the check report 'not run locally, enforced in CI' with an explicit opt-out variable; or have the manual route reuse the delivery's verified files (as #4599 did) as a documented command. Implement the choice.\n\n## Decision gates\n- The check must still run in CI on every adoption PR; any local opt-out must be explicit and printed, never silent.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run`; never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly.\n- Land through BenchBox's normal PR flow, including its hosted review and CI; no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Report only observed results; name anything not run.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "4c9013761b9b4c05aa35f18e2e05c20c",
       "op": "take",
       "op_id": "a77fd95c5a20402eac86e9e976d4278f",
+      "session_id": "f8caf4e6dee9492a82db0859a52f26f0"
+    },
+    {
+      "actor": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35",
+      "at": "2026-12-05T18:40:52Z",
+      "client": "omp-sgw",
+      "generation": "4c9013761b9b4c05aa35f18e2e05c20c",
+      "op": "finish",
+      "op_id": "d66030ce37864a35824cb3d21f229eb6",
       "session_id": "f8caf4e6dee9492a82db0859a52f26f0"
     }
   ]
