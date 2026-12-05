@@ -17,6 +17,7 @@ from benchbox.core.manifest import (
     upgrade_v1_to_v2,
     write_manifest,
 )
+from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -262,9 +263,21 @@ class FormatConversionOrchestrator:
             if isinstance(raw_marker, str):
                 null_marker = raw_marker
 
-        if (delimiter, has_header, null_marker) == (base_opts.delimiter, base_opts.has_header, base_opts.null_marker):
+        file_headers = dict(base_opts.file_headers)
+        if base_opts.has_header is None:
+            merged = merge_entry_metadata(source_entries or [])
+            file_headers = (merged or {}).get(FILE_HEADERS_KEY) or file_headers
+
+        if (delimiter, has_header, null_marker, file_headers) == (
+            base_opts.delimiter,
+            base_opts.has_header,
+            base_opts.null_marker,
+            base_opts.file_headers,
+        ):
             return base_opts
-        return replace(base_opts, delimiter=delimiter, has_header=has_header, null_marker=null_marker)
+        return replace(
+            base_opts, delimiter=delimiter, has_header=has_header, null_marker=null_marker, file_headers=file_headers
+        )
 
     def _get_converter(self, format_name: str):
         converter = self._converters.get(format_name.lower())

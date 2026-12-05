@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
+from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
@@ -117,6 +118,13 @@ class CsvDialect:
     encoding: str = "utf-8"
 
 
+def path_header_flags(data_source: DataSource, table_name: str, paths: Sequence[Path], benchmark: Any) -> list[bool]:
+    first = resolve_csv_dialect(data_source, table_name, paths[0], benchmark).has_header
+    if not (data_source.table_metadata.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY):
+        return [first] * len(paths)
+    return [resolve_csv_dialect(data_source, table_name, path, benchmark).has_header for path in paths]
+
+
 NO_BENCHMARK: Any = object()
 
 
@@ -141,7 +149,12 @@ def resolve_csv_dialect(
     if meta is not None:
         return CsvDialect(
             delimiter=meta.get("csv_delimiter", benchmark_delimiter or format_delimiter),
-            has_header=bool(meta.get("csv_has_header", benchmark_header if benchmark_header is not None else False)),
+            has_header=bool(
+                (meta.get(FILE_HEADERS_KEY) or {}).get(
+                    file_path.name,
+                    meta.get("csv_has_header", benchmark_header if benchmark_header is not None else False),
+                )
+            ),
             null_marker=(
                 meta["csv_null_marker"]
                 if "csv_null_marker" in meta
@@ -345,15 +358,17 @@ class ManifestFileSource:
                         mapping[table_name] = [Path(data_dir) / f for f in files]
                         formats_mapping[table_name.lower()] = preferred_format.lower()
                     format_entries = table_formats_obj.formats.get(preferred_format, [])
-                    if format_entries and format_entries[0].metadata:
-                        table_metadata[table_name.lower()] = dict(format_entries[0].metadata)
+                    merged = merge_entry_metadata(format_entries)
+                    if merged is not None:
+                        table_metadata[table_name.lower()] = merged
                 else:
                     for _format_name, format_files in table_formats_obj.formats.items():
                         if format_files:
                             mapping[table_name] = [Path(data_dir) / f.path for f in format_files]
                             formats_mapping[table_name.lower()] = _format_name.lower()
-                            if format_files[0].metadata:
-                                table_metadata[table_name.lower()] = dict(format_files[0].metadata)
+                            merged = merge_entry_metadata(format_files)
+                            if merged is not None:
+                                table_metadata[table_name.lower()] = merged
                             break
 
             if mapping:
@@ -445,8 +460,9 @@ class ManifestFileSource:
                         if format_files:
                             entries = format_files
                             break
-                if entries and entries[0].metadata:
-                    result[table_name.lower()] = dict(entries[0].metadata)
+                merged = merge_entry_metadata(entries)
+                if merged is not None:
+                    result[table_name.lower()] = merged
             return result
         except Exception:
             return {}
@@ -847,23 +863,37 @@ DUCKDB_NO_NULL_CONVERSION_SENTINEL = "__NULL__"
 
 
 class DuckDBNativeHandler(FileFormatHandler):
-    def __init__(self, delimiter: str, adapter: Any, benchmark: Any, null_marker: str | None = ""):
+    def __init__(
+        self,
+        delimiter: str,
+        adapter: Any,
+        benchmark: Any,
+        null_marker: str | None = "",
+        has_header: bool | None = None,
+    ):
         self.delimiter_char = delimiter
         self.adapter = adapter
         self.benchmark = benchmark
         self.null_marker = null_marker
+        self.has_header = has_header
+
+    def _header_option(self) -> str:
+        return f"header={str(bool(self.has_header)).lower()}"
 
     def get_delimiter(self) -> str:
         return self.delimiter_char
 
     def _get_csv_config(self, table_name: str) -> str:
-        config_parts = ["header=false", "auto_detect=true", "ignore_errors=true"]
+        config_parts = [self._header_option(), "auto_detect=true", "ignore_errors=true"]
 
         if hasattr(self.benchmark, "get_csv_loading_config"):
             try:
                 benchmark_config = self.benchmark.get_csv_loading_config(table_name)
                 if benchmark_config:
                     config_parts = list(benchmark_config)
+                    if self.has_header is not None:
+                        config_parts = [p for p in config_parts if not p.strip().lower().startswith("header=")]
+                        config_parts.insert(0, self._header_option())
             except Exception:
                 pass
 
@@ -894,7 +924,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     INSERT INTO {validated_table}
                     SELECT {select_cols} FROM read_csv('{escaped_path}',
                         delim='|',
-                        header=false,
+                        {self._header_option()},
                         {self._pipe_nullstr_config()},
                         ignore_errors=true,
                         null_padding=true,
@@ -906,7 +936,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     INSERT INTO {validated_table}
                     SELECT * FROM read_csv('{escaped_path}',
                         delim='|',
-                        header=false,
+                        {self._header_option()},
                         {self._pipe_nullstr_config()},
                         ignore_errors=true,
                         auto_detect=true
@@ -960,7 +990,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     INSERT INTO {validated_table}
                     SELECT {select_cols} FROM read_csv({paths_array},
                         delim='|',
-                        header=false,
+                        {self._header_option()},
                         {self._pipe_nullstr_config()},
                         ignore_errors=true,
                         null_padding=true,
@@ -972,7 +1002,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     INSERT INTO {validated_table}
                     SELECT * FROM read_csv({paths_array},
                         delim='|',
-                        header=false,
+                        {self._header_option()},
                         {self._pipe_nullstr_config()},
                         ignore_errors=true,
                         auto_detect=true
@@ -1894,6 +1924,23 @@ def prepare_local_load_file(
                 tmp_path.unlink(missing_ok=True)
 
 
+@contextmanager
+def header_stripped_copy(file_path: Path) -> Iterator[Path]:
+    compression_handler = FileFormatRegistry.get_compression_handler(file_path)
+    plain_name = (
+        file_path.name[: -len(file_path.suffix)] if file_path.suffix in (".gz", ".bz2", ".zst") else file_path.name
+    )
+    tmp_dir = Path(tempfile.mkdtemp(dir=file_path.parent))
+    tmp_path = tmp_dir / plain_name
+    try:
+        with tmp_path.open("wb") as dst, _open_binary_stream(file_path, compression_handler) as src:
+            src.readline()
+            shutil.copyfileobj(src, dst)
+        yield tmp_path
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def _tables_map_to_no_files(tables: Any) -> bool:
     if not isinstance(tables, Mapping):
         return False
@@ -1930,11 +1977,13 @@ def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
     return None
 
 
-def _verify_loaded_row_count(table_name: str, source_paths: list[Path], loaded_rows: int, has_header: bool) -> None:
+def _verify_loaded_row_count(
+    table_name: str, source_paths: list[Path], loaded_rows: int, has_header: Sequence[bool]
+) -> None:
     total = 0
     exact = True
-    for source_path in source_paths:
-        counted = _source_row_count(source_path, has_header)
+    for source_path, path_has_header in zip(source_paths, has_header, strict=True):
+        counted = _source_row_count(source_path, path_has_header)
         if counted is None:
             return
         total += counted[0]
@@ -2088,6 +2137,12 @@ class DataLoader:
                 f"({len(shard_paths)} valid files). Use --force datagen to regenerate."
             )
 
+        total = 0
+        for group in partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower())):
+            total += self._load_shard_group(table_name, group, data_source)
+        return total
+
+    def _load_shard_group(self, table_name: str, shard_paths: list[Path], data_source: DataSource) -> int:
         handler = None
         if self.handler_factory:
             handler = self._create_custom_handler(shard_paths[0], table_name, data_source)
@@ -2155,8 +2210,12 @@ class DataLoader:
     ) -> None:
         if getattr(self.adapter, "dry_run_mode", False):
             return
-        has_header = resolve_csv_dialect(data_source, table_name, source_paths[0], self.benchmark).has_header
-        _verify_loaded_row_count(table_name, source_paths, loaded_rows, has_header)
+        _verify_loaded_row_count(
+            table_name,
+            source_paths,
+            loaded_rows,
+            path_header_flags(data_source, table_name, source_paths, self.benchmark),
+        )
 
     def _create_custom_handler(self, file_path: Path, table_name: str, data_source: DataSource) -> Any | None:
         if not self.handler_factory:
@@ -2402,6 +2461,8 @@ __all__ = [
     "CsvDialect",
     "DUCKDB_NO_NULL_CONVERSION_SENTINEL",
     "resolve_csv_dialect",
+    "path_header_flags",
+    "header_stripped_copy",
     "prepare_local_load_file",
     "DataSourceResolver",
     "SchemaHelpersMixin",

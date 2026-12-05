@@ -215,6 +215,7 @@ def _duckdb_handler_factory(file_path, adapter, benchmark_instance, table_name=N
             adapter,
             benchmark_instance,
             null_marker=dialect.null_marker,
+            has_header=dialect.has_header,
         )
     if base_ext == ".parquet":
         return DuckDBParquetHandler(adapter)
@@ -432,6 +433,7 @@ def _build_csv_scan_expression(
     table_name: str | None = None,
     benchmark: Any | None = None,
 ) -> str:
+    from benchbox.core.manifest.file_headers import partition_files_by_header
     from benchbox.platforms.base.data_loading import (
         DUCKDB_NO_NULL_CONVERSION_SENTINEL,
         NO_BENCHMARK,
@@ -445,6 +447,17 @@ def _build_csv_scan_expression(
     )
 
     dialect_source = data_source or DataSource(source_type="external_scan", tables={})
+    groups = partition_files_by_header(
+        text_paths, dialect_source.table_metadata.get((table_name or text_paths[0].stem).lower())
+    )
+    if len(groups) > 1:
+        scans = [
+            _build_csv_scan_expression(
+                group, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
+            )
+            for group in groups
+        ]
+        return "(" + " UNION ALL ".join(f"SELECT * FROM {scan}" for scan in scans) + ")"
     dialect = resolve_csv_dialect(
         dialect_source,
         table_name or text_paths[0].stem,
