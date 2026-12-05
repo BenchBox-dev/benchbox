@@ -49504,7 +49504,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Promote Theseus 0.3.0 into BenchBox's review lock"
     },
     "promote-vector-search-beta-stable-once-it-has-a-benchmarkspe": {
