@@ -61,12 +61,19 @@ def _obt_reuses(tmp_path: Path) -> bool:
                 "formats": {"parquet": [{"path": "tpcds_sales_returns_obt.parquet", "size_bytes": 4, "row_count": 1}]}
             }
         },
+        "source_identity": "source-a",
         **stamp,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest), encoding="utf-8")
+    source_dir = tmp_path / "tpcds"
+    source_dir.mkdir()
+    (source_dir / "_datagen_manifest.json").write_text(
+        json.dumps({"benchmark": "tpcds", "data_generation_identity_hash": "source-a"}), encoding="utf-8"
+    )
     benchmark = TPCDSOBTBenchmark.__new__(TPCDSOBTBenchmark)
     benchmark.output_dir = tmp_path
     benchmark.tables = {}
+    benchmark._tpcds_source_dir = source_dir
     benchmark._manifest_matches_model = lambda manifest_path: True
     return benchmark._existing_obt("parquet")
 
