@@ -5,7 +5,7 @@
     "Decision gate: if already-seen late findings stay above 25%, present the owner the recorded options in the choice dialog (max_finding_rounds 3, about +8% rounds; or no change), with the per-PR concentration; change no cap or policy without that decision.",
     "Guardrails: no live-model spend for this measurement beyond reading existing records; do not edit review records; do not count PRs reviewed under an earlier pin."
   ],
-  "context": "Rubric additions: a PR counts only if every round was run by Theseus >=0.2.28, identified by the reviewer version in each round's protocol record, not by merge date. Report late findings from full-scope rounds (step-back, forced, departure) separately from scoped rounds, because WHOLE_SCOPE_RULE can raise them there. If the owner ruled on max_finding_rounds at the theseus-v025-review-convergence-20261107 Dec 10 gate, report against that ruling and do not ask again. Related evidence: theseus-forced-dispute-round-scope-mismatch-20261202 (forced rounds) and theseus-promotion-pr-review-scope-decision-20261202 (lock-change rounds).",
+  "context": "Rubric additions: a PR counts only if every round was run by Theseus >=0.2.28, identified by the reviewer version in each round's protocol record, not by merge date. Report late findings from full-scope rounds (step-back, forced, departure) separately from scoped rounds, because WHOLE_SCOPE_RULE can raise them there. If the owner ruled on max_finding_rounds at the theseus-v025-review-convergence-20261107 Dec 10 gate, report against that ruling and do not ask again. Related evidence: theseus-forced-dispute-round-scope-mismatch-20261202 (forced rounds) and theseus-promotion-pr-review-scope-decision-20261202 (lock-change rounds).\n\n2026-12-05 check: Theseus origin/main (9588ca8, v0.2.28) contains WHOLE_SCOPE_RULE (src/theseus_reviewer/render.py:185) and lock-changes-reviewed-as-ordinary-changes (Theseus #134, 256a6a9); BenchBox develop pins 0.2.28 (#4674, 81f8785). The item text is current. Rubric reminders: count a PR only if every round ran under Theseus 0.2.28 or later, taken from the reviewer version in each round's protocol record, not the merge date; report full-scope rounds (step-back, forced, departure) separately from scoped rounds; if the owner ruled on max_finding_rounds at the theseus-v025-review-convergence-20261107 Dec 10 gate, report against that ruling and do not ask again. Related evidence: theseus-forced-dispute-round-scope-mismatch-20261202, theseus-promotion-pr-review-scope-decision-20261202.",
   "description": "BenchBox adopted Theseus 0.2.28 on 2026-12-05 (#4674, 81f8785). It reviews a lock-change PR as an ordinary change (no upstream source; lock changes previously took about 10% of all file reviews across 15 lock updates and produced findings the consumer could not fix) and tells every full-scope round that every file in scope counts (WHOLE_SCOPE_RULE). The baseline for late findings on code already reviewed is 63% (89/141) on BenchBox #4173-#4597; the agreed target is 25% or less. Replay script: /Users/joe/.cache/benchbox/late-findings-replay.py (sha256 recorded on theseus-v025-review-convergence-20261107).",
   "not_before": "2027-01-05T00:00:00Z",
   "sessions": [
@@ -24,6 +24,14 @@
       "op": "update",
       "op_id": "8998f54ad170ee2aaccf1aba63b1057c",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:59:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7336055075144c09a025436f3a70472f",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
