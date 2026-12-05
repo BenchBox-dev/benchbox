@@ -3,7 +3,7 @@
     "README and the decision record state what admission checks and what stays self-reported, without claiming attestation.",
     "Docs and provenance-record checks pass; merged PR."
   ],
-  "context": "2026-12-05 OWNER DECISION 4 \"before-publication\": land tpcdi-anonymizer-keeps-audit-evidence-20261204, tpcdi-evidence-limits-disclosure-20261204 and tpcdi-nonwhole-scale-wording-20261204 as ONE PR, next, in parallel with the Explorer; hard needs of tpcdi-first-publication-20261121, not of the platforms. The disclosure must also say that at 10 and 100 ranking rests on internal consistency only (owner decision 1 \"restore-lane\"). Starts after tpcdi-restore-standard-lanes-and-correct-record-20261205 merges (same README and decision record sections).",
+  "context": "2026-12-05 OWNER DECISION 4 \"before-publication\": land tpcdi-anonymizer-keeps-audit-evidence-20261204, tpcdi-evidence-limits-disclosure-20261204 and tpcdi-nonwhole-scale-wording-20261204 as ONE PR, next, in parallel with the Explorer; hard needs of tpcdi-first-publication-20261121, not of the platforms. The disclosure must also say that at 10 and 100 ranking rests on internal consistency only (owner decision 1 \"restore-lane\"). Starts after tpcdi-restore-standard-lanes-and-correct-record-20261205 merges (same README and decision record sections).\n\n2026-12-05 rubric correction: the statement goes in a non-verbatim section of the decision record; both pinned verbatim sections and their digests stay unchanged (a needed change there is a stop).",
   "description": "## Problem\nOwner decision 2026-12-04 \"consistent\": admission requires internal consistency and known references and must not claim attestation. The README and decision record do not yet say what the evidence rule establishes and what remains self-reported.\n\n## Change\nIn README's TPC-DI section and the provenance decision record, state: BenchBox checks that a TPC-DI bundle's evidence agrees with itself and, at scale factors with measured references, with those references; it does not attest that the run happened as recorded; source evidence at other scales and anything matching published references is self-reported. Use \"does not match\"/\"is not the reference\" wording; never \"verified\".\n\n## Decision gates\nWording that implies an audited TPC result or attestation is a stop.\n\n## Verification rubric\nPass: README and decision record carry the statement; docs checks and the provenance-record test pass (update its pinned digest only for this section); make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d0f49ba9d1074292b416675149cd51c1",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:35:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a141dd9eda624a3380f3b4d52b4a5305",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
