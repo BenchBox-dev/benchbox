@@ -32629,15 +32629,10 @@
       "title": "Generate the TPC-DS OBT directly in benchbox-datagen, content-identical to the BenchBox build"
     },
     "datagen-lib-tpcds-obt-spec": {
-      "claim": {
-        "expires_at": "2026-12-06T02:22:09Z",
-        "generation": "83cabdb1e1624d94987f4599e04f25ee",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Specify the algorithm for every TPC-DS OBT column and how benchbox-datagen will generate each row directly"
     },
     "datagen-lib-tpcds-refresh-sets": {
