@@ -56836,7 +56836,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Close out the soundness-gap batch: verify gap issues, digest closure and owner actions"
+      "title": "Report the final state of the soundness gap issues and the batch's cross-cutting results"
     },
     "soundness-gaps-decisions-20261022": {
       "claim": null,
