@@ -1482,6 +1482,8 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
+            if getattr(result, "tpcdi", None):
+                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
@@ -2173,13 +2175,13 @@ def run(
     acknowledge_billable_platform: bool = False,
     datagen_backend: str | None = None,
 ) -> None:
-    from benchbox.cli.unavailable_benchmark import exit_if_benchmark_unavailable, exit_unavailable_benchmark
+    from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
-    from benchbox.core.run_service import BenchmarkUnavailableError, begin_run
+    from benchbox.core.run_service import RunRefusedError, begin_run
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
-    exit_if_benchmark_unavailable(benchmark)
+    exit_if_run_refused(benchmark, platform=platform, phases=phases, iterations=iterations, official=official)
 
     if publish:
         enforce_maintainer_label(publish_label)
@@ -2257,8 +2259,8 @@ def run(
         except (InvalidDriverVersion, DatagenBackendError) as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
-        except BenchmarkUnavailableError as exc:
-            exit_unavailable_benchmark(exc)
+        except RunRefusedError as exc:
+            exit_run_refused(exc)
 
 
 __all__ = ["run", "BenchmarkOptionParamType", "PlatformOptionParamType", "setup_verbose_logging"]

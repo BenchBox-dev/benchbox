@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from benchbox.base import BaseBenchmark
-from benchbox.core.run_service import refuses_unavailable_benchmark
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 
 
@@ -22,19 +21,15 @@ class TPCDI(BaseBenchmark):
         verbose = kwargs.pop("verbose", False)
         self._impl = TPCDIBenchmark(scale_factor=scale_factor, output_dir=output_dir, verbose=verbose, **kwargs)
 
-    @refuses_unavailable_benchmark("tpcdi")
     def generate_data(self) -> list[Union[str, Path]]:
         return self._impl.generate_data()
 
-    @refuses_unavailable_benchmark("tpcdi")
-    def get_queries(self) -> dict[str, str]:
-        return self._impl.get_queries()
+    def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
+        return self._impl.get_queries(dialect=dialect)
 
-    @refuses_unavailable_benchmark("tpcdi")
     def get_query(self, query_id: Union[int, str], *, params: Optional[dict[str, Any]] = None) -> str:
         return self._impl.get_query(query_id, params=params)
 
-    @refuses_unavailable_benchmark("tpcdi")
     def run_benchmark(
         self,
         connection: Any,

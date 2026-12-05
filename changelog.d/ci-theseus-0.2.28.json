@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.2.28, which reviews a Theseus lock change as an ordinary change without reading Theseus source, requires the locked commit to match a pull request head that passed Theseus's review gate when it merged, and tells full-scope rounds that every file counts."}

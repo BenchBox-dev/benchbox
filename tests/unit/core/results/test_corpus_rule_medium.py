@@ -27,6 +27,7 @@ def test_single_iteration_is_a_label_only_for_every_combination() -> None:
                 and count < 3
                 and baseline.held_reason is None
                 and baseline.class_name != rule.CLASS_UNDETERMINED
+                and facts.benchmark != "tpcdi"
             )
             labels = (*baseline.labels, rule.SINGLE_ITERATION_LABEL) if expected else baseline.labels
             labelled += expected

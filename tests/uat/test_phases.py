@@ -7,8 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.utils.resource_limits import MemorySnapshot
 from tests.uat import docker_assets, managed_runtime, matrix
+from tests.uat.compatibility import compatibility_rule_for
 from tests.uat.config import ExecuteConfig, UATConfig, validate_config
 from tests.uat.conftest import docker_verb as _docker_verb, healthy_ps_stdout, platform_reachability
 from tests.uat.docker_path_helpers import compose_path_ends_with
@@ -228,9 +230,23 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
     assert "tpcdi" not in {c.benchmark for c in result.cells}
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
     assert tpcdi_rows
-    assert {c.rule_id for c in tpcdi_rows} == {"benchmark-unavailable"}
-    assert all("TPC-DI is unavailable" in c.reason for c in tpcdi_rows)
+    assert {c.rule_id for c in tpcdi_rows} == {
+        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS
+    }
+    assert all(c.reason == tpcdi_refusal(platform=c.platform) for c in tpcdi_rows)
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
+
+
+def test_tpcdi_rule_names_java_and_digen_on_duckdb_and_the_run_gate_reason_elsewhere():
+    info = matrix.load_benchmarks()["tpcdi"]
+
+    duckdb_rule = compatibility_rule_for("duckdb", "tpcdi", info)
+    assert duckdb_rule is not None
+    assert duckdb_rule.reason == "needs Java 8 and DIGen; run it through make heavy-run"
+    other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
+    assert other_rule is not None
+    assert other_rule.reason == tpcdi_refusal(platform="datafusion")
+    assert compatibility_rule_for("duckdb", "tpcdi", info, scale=3.0) == duckdb_rule
 
 
 def test_enumerate_keeps_release_gate_runtime_envelopes_for_diagnostic_sweeps():
