@@ -440,11 +440,23 @@ def _runtime_power(data: dict, scale: float) -> float:
     return TPCMetricsCalculator.calculate_power_at_size([refresh[0], *final, refresh[1]], scale)
 
 
-def test_tpch_power_includes_the_refresh_functions_like_the_runtime() -> None:
+def test_tpch_power_includes_the_refresh_functions_like_the_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     data = combined_bundle(benchmark="tpch", power=1234.5)
+    real_evidence = corpus_score.power_refresh_evidence
+    calls = 0
 
-    assert corpus_score.power_at_size(data) == pytest.approx(_runtime_power(data, 1.0))
-    assert corpus_score.power_at_size(data) == pytest.approx(1234.5)
+    def spy(power_phase):
+        nonlocal calls
+        calls += 1
+        return real_evidence(power_phase)
+
+    monkeypatch.setattr(corpus_score, "power_refresh_evidence", spy)
+
+    score = corpus_score.power_at_size(data)
+
+    assert score == pytest.approx(_runtime_power(data, 1.0))
+    assert score == pytest.approx(1234.5)
+    assert calls == 1
 
 
 def test_tpch_power_without_refresh_evidence_uses_the_queries_only() -> None:

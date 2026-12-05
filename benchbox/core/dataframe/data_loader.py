@@ -12,7 +12,7 @@ import re
 import shutil
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -28,6 +28,7 @@ from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
 )
+from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
 from benchbox.utils.file_format import (
@@ -923,6 +924,7 @@ class DataFrameDataLoader:
                 cache_path,
                 null_marker=table_dialect.null_marker,
                 has_header=table_dialect.has_header,
+                file_headers=(table_metadata_hints.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY),
             )
 
             if len(converted_list) == 1:
@@ -969,6 +971,7 @@ class DataFrameDataLoader:
         *,
         null_marker: str | None = "",
         has_header: bool = False,
+        file_headers: Mapping[str, bool] | None = None,
     ) -> tuple[list[Path], list[dict[str, Any]]]:
         converted_list: list[Path] = []
         table_entries: list[dict[str, Any]] = []
@@ -995,7 +998,7 @@ class DataFrameDataLoader:
                 write_config=table_write_config,
                 column_types=column_types,
                 null_marker=null_marker,
-                has_header=has_header and format_type == "csv",
+                has_header=(file_headers or {}).get(source_entry.name, has_header) and format_type == "csv",
             )
 
             if status == ConversionStatus.SUCCESS:

@@ -378,6 +378,14 @@ def test_block_mode_fails_a_slowdown_against_the_committed_baseline(
     assert "::error title=verify-fast-duration::" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("net", "text"),
+    [(0.014, "+0.014"), (0.05, "+0.050"), (1.234, "+1.234"), (0.0004, "+<0.001"), (-2.5, "-2.500")],
+)
+def test_net_seconds_in_refusal_text_never_render_positive_as_zero(net: float, text: str) -> None:
+    assert baseline._format_net_seconds(net) == text
+
+
 def test_synthetic_autouse_fixture_slowdown_blocks_in_block_mode(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

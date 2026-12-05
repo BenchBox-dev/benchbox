@@ -3,12 +3,13 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from logging import Logger
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, partition_files_by_header
 from benchbox.platforms.presto_trino_utils import (
     _varchar_limit,
     base_type,
@@ -224,12 +225,57 @@ def bulk_load_table(
     files: Sequence[Path],
     dialect: CsvDialect | None,
     logger: Logger,
+    file_headers: Mapping[str, bool] | None = None,
 ) -> int | None:
     reason = ineligibility_reason(columns, files, dialect, settings=settings)
     if reason is not None:
         logger.warning(f"External-table bulk load skipped for {target_table}: {reason}")
         return None
 
+    groups = partition_files_by_header(files, {FILE_HEADERS_KEY: file_headers})
+    if len(groups) == 1:
+        return _bulk_load_group(
+            cursor,
+            settings=settings,
+            target_table=target_table,
+            ext_name=ext_name,
+            columns=columns,
+            files=files,
+            dialect=dialect,
+            logger=logger,
+        )
+    total = 0
+    for group_index, group in enumerate(groups):
+        group_dialect = None
+        if get_data_extension(group[0]) != ".parquet":
+            group_dialect = replace(
+                dialect or default_dialect(group[0]),
+                has_header=(file_headers or {}).get(group[0].name, (dialect or default_dialect(group[0])).has_header),
+            )
+        total += _bulk_load_group(
+            cursor,
+            settings=settings,
+            target_table=target_table,
+            ext_name=f"{ext_name}_g{group_index}",
+            columns=columns,
+            files=group,
+            dialect=group_dialect,
+            logger=logger,
+        )
+    return total
+
+
+def _bulk_load_group(
+    cursor: Any,
+    *,
+    settings: BulkLoadSettings,
+    target_table: str,
+    ext_name: str,
+    columns: Sequence[tuple[str, str]],
+    files: Sequence[Path],
+    dialect: CsvDialect | None,
+    logger: Logger,
+) -> int:
     stage_dir = files[0].parent / STAGE_DIR_NAME / ext_name
     qualified_ext = f"{settings.source_catalog}.{STAGE_SCHEMA}.{ext_name}"
     staged = stage_files(files, stage_dir, settings.native_compression)

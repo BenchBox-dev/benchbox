@@ -31762,6 +31762,19 @@
       "removal": "Remove when the test's subprocess input becomes a static literal or the executable-payload adapter can reconstruct it."
     },
     {
+      "path": "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",
+      "symbol": "test_the_detection_step_flags_baseline_paths_git_would_quote",
+      "text": "unresolved executable source: script",
+      "payload": "sha256:74d1c993c38f0fc55f883f0aa970593e4e48088e384b2c45d48e142a6608a9df",
+      "finding_kind": "payload-error",
+      "kind": "fixture",
+      "consumer": "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",
+      "necessity": "In `test_the_detection_step_flags_baseline_paths_git_would_quote` the test runs the ci-paths fast-baseline detection step's own run block, read from .github/workflows/ci.yml at runtime, against a temporary repository, so the checker cannot read the script statically. Executing the real step is what proves quoted path names are flagged.",
+      "alternative": "Copy the step's shell into the test as a literal; that would test a copy instead of the workflow and was not taken.",
+      "owner": "BenchBox maintainers",
+      "removal": "Remove when the test no longer executes the workflow step or the executable-payload adapter can read workflow run blocks."
+    },
+    {
       "path": "tests/utilities/posix_shell.py",
       "symbol": "_works",
       "text": "unresolved executable source: _PROBE_SCRIPT",

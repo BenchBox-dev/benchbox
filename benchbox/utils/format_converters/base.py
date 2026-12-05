@@ -148,6 +148,7 @@ class ConversionOptions:
     data_page_version: Literal["1.0", "2.0"] | None = None
     delimiter: str | None = None
     has_header: bool | None = None
+    file_headers: dict[str, bool] = field(default_factory=dict)
     null_marker: str = ""
     expected_row_count: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -415,7 +416,9 @@ class BaseFormatConverter(FormatConverter):
                 ):
                     delimiter = "|"
 
-        if options and options.has_header is not None:
+        if options and file_path.name in options.file_headers:
+            has_header = options.file_headers[file_path.name]
+        elif options and options.has_header is not None:
             has_header = bool(options.has_header)
         else:
             has_header = self._line_matches_header(first_line, delimiter, column_names)

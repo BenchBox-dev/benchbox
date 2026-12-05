@@ -1780,8 +1780,8 @@ def _data_or_load_handle_result(
     type=str,
     help=(
         "Directory for generated data and databases (required for cloud platforms; supports s3://, gs://, "
-        "abfss://, dbfs:/Volumes/). Result JSON is not written here: it goes to <benchmark_runs>/results, "
-        "where benchmark_runs is $BENCHBOX_OUTPUT_DIR or the default benchmark_runs directory. "
+        "abfss://, dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
+        "else $BENCHBOX_OUTPUT_DIR/results, else the default benchmark_runs/results directory. "
         "The absolute result path is printed when the run finishes."
     ),
 )

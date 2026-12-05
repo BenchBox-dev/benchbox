@@ -14,6 +14,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
+    WORKLOAD_COHORT_COLUMNS,
 )
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
 from _project.scripts.explorer_publish import explorer_publish
@@ -76,22 +77,22 @@ def _design_results_columns() -> list[str]:
     return [line.split()[0] for line in block.splitlines() if line.strip()]
 
 
-def test_default_build_emits_read_model_22_with_translator_columns(tmp_path: Path) -> None:
+def test_default_build_emits_read_model_23_with_translator_columns(tmp_path: Path) -> None:
     db = _build(tmp_path, _corpus(tmp_path))
 
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (22,)
-    assert EXPLORER_READ_MODEL_VERSION == 22
-    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 22
+        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (23,)
+    assert EXPLORER_READ_MODEL_VERSION == 23
+    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 23
     assert EXPLORER_BUILD_CONTRACT["read_model_compatibility"]["minimum_supported"] == 17
     assert _columns(db) == _design_results_columns()
     assert set(TRANSLATOR_COLUMNS) <= set(_columns(db))
 
 
-def test_selecting_22_explicitly_matches_the_default(tmp_path: Path) -> None:
+def test_selecting_23_explicitly_matches_the_default(tmp_path: Path) -> None:
     data = _corpus(tmp_path)
     default = _columns(_build(tmp_path, data))
-    explicit = _columns(_build(tmp_path, data, read_model_version=22))
+    explicit = _columns(_build(tmp_path, data, read_model_version=23))
 
     assert explicit == default
 
@@ -101,7 +102,12 @@ def test_read_model_17_omits_the_translator_and_hardware_columns(tmp_path: Path)
 
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (17,)
-    assert _columns(db) == _design_results_columns()[: -(7 + len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS))]
+    assert (
+        _columns(db)
+        == _design_results_columns()[
+            : -(7 + len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS) + len(WORKLOAD_COHORT_COLUMNS))
+        ]
+    )
     assert not set(TRANSLATOR_COLUMNS) & set(_columns(db))
 
 
@@ -110,7 +116,12 @@ def test_read_model_18_omits_the_qph_and_hardware_columns(tmp_path: Path) -> Non
 
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (18,)
-    assert _columns(db) == _design_results_columns()[: -(4 + len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS))]
+    assert (
+        _columns(db)
+        == _design_results_columns()[
+            : -(4 + len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS) + len(WORKLOAD_COHORT_COLUMNS))
+        ]
+    )
 
 
 def test_read_model_19_omits_the_hardware_and_corpus_columns(tmp_path: Path) -> None:
@@ -118,7 +129,12 @@ def test_read_model_19_omits_the_hardware_and_corpus_columns(tmp_path: Path) -> 
 
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (19,)
-    assert _columns(db) == _design_results_columns()[: -(len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS))]
+    assert (
+        _columns(db)
+        == _design_results_columns()[
+            : -(len(HARDWARE_RESULT_COLUMNS) + len(CORPUS_RESULT_COLUMNS) + len(WORKLOAD_COHORT_COLUMNS))
+        ]
+    )
 
 
 def test_read_model_20_omits_exactly_the_corpus_columns_and_tables(tmp_path: Path) -> None:
@@ -127,7 +143,7 @@ def test_read_model_20_omits_exactly_the_corpus_columns_and_tables(tmp_path: Pat
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (20,)
         tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
-    assert _columns(db) == _design_results_columns()[: -len(CORPUS_RESULT_COLUMNS)]
+    assert _columns(db) == _design_results_columns()[: -(len(CORPUS_RESULT_COLUMNS) + len(WORKLOAD_COHORT_COLUMNS))]
     assert not tables & {"result_lane_scores", "identity_medians"}
 
 
@@ -163,8 +179,8 @@ def test_read_model_21_leaves_every_other_column_unchanged(tmp_path: Path) -> No
 
 
 def test_an_unsupported_read_model_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="unsupported read model version 23"):
-        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=23)
+    with pytest.raises(ValueError, match="unsupported read model version 24"):
+        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=24)
 
 
 def test_the_build_command_selects_the_read_model(tmp_path: Path) -> None:

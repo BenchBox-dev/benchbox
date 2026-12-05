@@ -12,7 +12,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from unittest.mock import DEFAULT
 
 from benchbox.core.benchmark_loader import COMPLIANCE_GATED_BENCHMARKS
 from benchbox.core.constants import (
@@ -32,6 +31,7 @@ from benchbox.core.dataframe.load_validation import (
 )
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.dataframe.query_resolution import (
+    benchmark_defines_dataframe_hook,
     benchmark_provides_dataframe_queries,
     build_dataframe_query_filter_from_config,
     get_dataframe_queries_for_benchmark,
@@ -92,33 +92,6 @@ logger = logging.getLogger(__name__)
 console = quiet_console
 
 
-def _benchmark_defines_hook(benchmark: Any | None, hook_name: str) -> bool:
-    if benchmark is None:
-        return False
-
-    hook = type(benchmark).__dict__.get(hook_name)
-    if callable(hook):
-        return True
-
-    instance_hook = benchmark.__dict__.get(hook_name)
-    if callable(instance_hook):
-        return True
-
-    mock_children = getattr(benchmark, "_mock_children", None)
-    if not isinstance(mock_children, dict):
-        return False
-
-    child = mock_children.get(hook_name)
-    if child is None:
-        return False
-
-    return (
-        getattr(child, "_mock_return_value", DEFAULT) is not DEFAULT
-        or getattr(child, "_mock_side_effect", None) is not None
-        or getattr(child, "_mock_wraps", None) is not None
-    )
-
-
 def _record_power_stop(builder: Any) -> None:
     deadline = current_run_deadline()
     if deadline is not None and deadline.timeout is not None:
@@ -154,14 +127,14 @@ def refuse_insufficient_generation_memory(benchmark: Any | None, benchmark_confi
 
 
 def _benchmark_manages_dataframe_loading(benchmark: Any | None) -> bool:
-    if not _benchmark_defines_hook(benchmark, "skip_dataframe_data_loading"):
+    if not benchmark_defines_dataframe_hook(benchmark, "skip_dataframe_data_loading"):
         return False
 
     return bool(benchmark.skip_dataframe_data_loading())
 
 
 def _benchmark_supports_dataframe_workload(benchmark: Any | None) -> bool:
-    return _benchmark_defines_hook(benchmark, "execute_dataframe_workload")
+    return benchmark_defines_dataframe_hook(benchmark, "execute_dataframe_workload")
 
 
 def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
