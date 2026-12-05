@@ -1176,26 +1176,9 @@ class DuckDBAdapter(PlatformAdapter):
                     self.display_query_plan_if_enabled(connection, query, query_id)
 
                 if validate_row_count and benchmark_type:
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
-
-                    if validation_result.warning_message:
-                        self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                    elif not validation_result.is_valid:
-                        self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                    else:
-                        self.log_very_verbose(
-                            f"Row count validation PASSED: {actual_row_count} rows "
-                            f"(expected: {validation_result.expected_row_count})"
-                        )
 
                 from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
 
