@@ -37871,6 +37871,15 @@
       "status": "open",
       "title": "Derive DataVaultETLTransformer.TPCH_COLUMNS from the TPC-H schema (cluster C-05)"
     },
+    "dup-c06-yaml-schema-loader-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Add a shared YAML schema spec loader and create-table renderer (cluster C-06)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
