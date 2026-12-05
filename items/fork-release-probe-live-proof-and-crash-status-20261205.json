@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A live fork pull request's `release-v2 probe for a fork pull request` job concludes success and posts the `release-v2 probe` status itself (run id recorded on this item).",
+    "`probe-fork` posts a failing `release-v2 probe` status when any of its steps fails, covered by a workflow test.",
+    "The job still checks out only the base tip with `persist-credentials: false` and never runs fork code."
+  ],
+  "description": "## Problem\nThe `probe-fork` job in `.github/workflows/release-v2-probe.yml` (added by #4675) failed on the first two fork pull requests, #4518 and #4509 (run 47448676951). It checked out the stale `github.event.pull_request.base.sha`, whose `scripts/release_probe_launch.py` lacked the `--no-dispatch` flag that the base-tip workflow passed, so it exited 2 with a usage error. #4703 (941fd6e6ef) changed the checkout to `github.sha`; that fix is proven only by unit tests.\n\nThe failure was also invisible: the job posts the `release-v2 probe` commit status itself, so when it crashed before posting, the required status kept the success an earlier same-repository run (copies #4640/#4673) had posted for the same commit. A fork head with no earlier status would sit without the required check instead of showing why.\n\n## Change\n1. After the next fork pull request opens, read the `release-v2 probe for a fork pull request` job's own conclusion and the status it posted.\n2. Add a final step to `probe-fork` that runs `if: failure()` and posts `release-v2 probe` as failure with a description naming the failed job, using the same `statuses: write` token. Keep the base-only checkout, `persist-credentials: false` and no fork code execution.\n\n## Decision gates\n- If no fork pull request opens within 30 days, ask the owner whether to prove the job with a throwaway fork pull request from a maintainer-owned fork; do not create one without that decision.\n- If the job fails again on a live fork, fix forward in this item before any other fork pull request is armed.\n\n## Verification rubric\nPass: one live fork pull request shows the `probe-fork` job concluding success and posting `release-v2 probe` (run id recorded); a workflow test asserts the failure-status step exists, runs only on failure, and posts state failure; tests/unit/workflows/test_release_v2_probe.py passes. Fail: a fork job conclusion other than success on a fork PR that does not touch release inputs, or any step that checks out or runs fork code.\n\n## Guardrails\nLinked worktree via `make worktree-create` and `make agent-write-preflight`. Never check out the fork head, add `pull-requests: write` or `contents: write`, or run fork code in a `pull_request_target` job. No test skips, demotions or loosened assertions; no `--no-verify`. No agent attribution in commits or PR text. Close out with `make pr-open`, an exact-head benchbox-review SHIP, `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47448676951",
+    "https://github.com/BenchBox-dev/benchbox/pull/4703",
+    "https://github.com/BenchBox-dev/benchbox/pull/4675"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1920db8f5e6865a8f587da6f",
+      "at": "2026-12-05T14:22:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fb687dc6afb373fdfe7d5a453fb72422",
+      "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    }
+  ]
+}

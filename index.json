@@ -40592,6 +40592,13 @@
       "status": "done",
       "title": "Sponsor accepted fork PRs through release-v2 probe, seed missing GHCR digests, and document the maintainer mirror checklist"
     },
+    "fork-release-probe-live-proof-and-crash-status-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove the fork release-probe job on a live fork PR and make a crashed run post a failing status"
+    },
     "formalize-mcp-internal-apis": {
       "claim": null,
       "needs": [],
