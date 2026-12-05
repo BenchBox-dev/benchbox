@@ -1,8 +1,9 @@
 {
   "acceptance": [
-    "Record a real BenchBox PR with more than 161 files, its Theseus version, two reviewed heads, and the persisted map and resulting changes-since scope. If no qualifying follow-up is available, keep the observation open; synthetic proof belongs to the completed parent."
+    "Record a real BenchBox PR with more than 161 changed files, the Theseus version that reviewed it, two reviewed heads, and the persisted map and resulting changes-since scope. If no qualifying follow-up is available, keep the observation open; synthetic proof belongs to the completed parent."
   ],
-  "description": "Theseus #129 (v0.2.25, adopted in BenchBox #4597) keeps the per-file patch map in the review marker for pull requests of up to about 700 files; unit tests prove it. Observe one real BenchBox PR with more than 161 files whose second reviewed head's review body shows a 'changes since' scope taken from the persisted map. Guardrail: do not open or inflate a pull request to create this evidence. Unblock: such a PR exists (search merged and open PRs with changedFiles > 161).",
+  "context": "No Theseus item is required: the engine change is Theseus #129 (merged).\n\n2026-12-05 check: BenchBox PRs with more than 161 changed files are #4521 (190) and #4534 (219), both merged 2026-11-27, before Theseus 0.2.25 was adopted in #4597 (2026-12-02); no open PR qualifies. The persisted-map code is Theseus #129 (60ea14a), unit-tested; BenchBox now locks Theseus 0.2.28 (#4674). Unblock stays: a PR with more than 161 changed files and two heads reviewed by Theseus 0.2.25 or later. Do not open or inflate a PR to create the evidence.",
+  "description": "Theseus #129 (60ea14a, released in 0.2.25, locked in BenchBox since #4597 and currently 0.2.28 via #4674) keeps the per-file patch map in the review marker for pull requests of up to about 700 files; Theseus unit tests prove it. Observe one real BenchBox PR with more than 161 changed files whose second reviewed head's review body shows a 'changes since' scope taken from the persisted map. Reviews are posted by the benchbox-review[bot] App. Guardrail: do not open or inflate a pull request to create this evidence. Unblock: such a PR exists (search merged and open PRs with changedFiles > 161) and both reviewed heads were reviewed by Theseus 0.2.25 or later. As of 2026-12-05 the only candidates, #4521 and #4534, merged before the adoption.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
@@ -27,6 +28,14 @@
       "op": "update",
       "op_id": "5fa75b244bfcf4c5642b997c96eb9a18",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:59:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b069f810a8e74972a3157378c7ae35eb",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
