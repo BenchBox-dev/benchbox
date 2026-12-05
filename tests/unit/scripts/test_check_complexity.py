@@ -806,3 +806,62 @@ def test_cli_reports_an_unparsable_changed_file_as_a_failure(
     monkeypatch.chdir(tmp_path)
     assert module.main(["--delta-vs", "base"]) == 1
     assert "cannot parse changed file" in capsys.readouterr().out
+
+
+def _commit_all(root: Path, message: str) -> None:
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "--allow-empty", "-m", message)
+
+
+def _pr_merge_ref(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write_tree(tmp_path, {"benchbox/a.py": _fn("a", 150), "benchbox/b.py": "y = 1\n"})
+    _commit_all(tmp_path, "base")
+    _git(tmp_path, "tag", "event-base")
+    _git(tmp_path, "checkout", "-q", "-b", "pr")
+    _write_tree(tmp_path, {"benchbox/b.py": "y = 2\n"})
+    _commit_all(tmp_path, "pr")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write_tree(tmp_path, {"benchbox/a.py": _fn("a", 160)})
+    _commit_all(tmp_path, "develop moved on")
+    _git(tmp_path, "checkout", "-q", "--detach", "main")
+    _git(tmp_path, "merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+
+
+def test_pull_request_merge_ref_does_not_charge_develop_drift_to_the_pr(tmp_path: Path) -> None:
+    module = _load_module()
+    _pr_merge_ref(tmp_path)
+    plain = module.evaluate_delta(tmp_path, "event-base")
+    merge_ref = module.evaluate_delta(tmp_path, "event-base", pr_merge_ref=True)
+    assert [(f.qualname, f.head, f.base) for f in plain.failures] == [("a", 160, 150)]
+    assert merge_ref.failures == ()
+
+
+def test_pull_request_merge_ref_still_fails_growth_made_by_the_pr(tmp_path: Path) -> None:
+    module = _load_module()
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write_tree(tmp_path, {"benchbox/a.py": _fn("a", 150)})
+    _commit_all(tmp_path, "base")
+    _git(tmp_path, "tag", "event-base")
+    _git(tmp_path, "checkout", "-q", "-b", "pr")
+    _write_tree(tmp_path, {"benchbox/a.py": _fn("a", 151)})
+    _commit_all(tmp_path, "pr")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write_tree(tmp_path, {"benchbox/other.py": "z = 1\n"})
+    _commit_all(tmp_path, "develop moved on")
+    _git(tmp_path, "checkout", "-q", "--detach", "main")
+    _git(tmp_path, "merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+    result = module.evaluate_delta(tmp_path, "event-base", pr_merge_ref=True)
+    assert [(f.qualname, f.head, f.base) for f in result.failures] == [("a", 151, 150)]
+
+
+def test_merge_base_is_used_unless_the_pull_request_event_flag_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _load_module()
+    _pr_merge_ref(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert module.main(["--delta-vs", "event-base"]) == 1
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert module.main(["--delta-vs", "event-base"]) == 0

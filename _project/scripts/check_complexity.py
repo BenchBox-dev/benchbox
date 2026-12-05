@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -631,13 +632,27 @@ def measure_source(path: str, source: bytes) -> list[FunctionMetrics]:
     return out
 
 
-def _resolve_merge_base(root: Path, ref: str) -> tuple[str, str]:
+def _pr_merge_ref_base(root: Path, base_sha: str) -> str | None:
+    parents = _git(root, "rev-list", "--parents", "-n", "1", "HEAD").stdout.decode("utf-8").split()
+    if len(parents) != 3:
+        return None
+    onto = parents[1]
+    if _git(root, "merge-base", "--is-ancestor", base_sha, onto).returncode != 0:
+        return None
+    return onto
+
+
+def _resolve_merge_base(root: Path, ref: str, *, pr_merge_ref: bool = False) -> tuple[str, str]:
     if not ref.strip():
         raise DeltaError("base ref is empty; pass --delta-vs REF or set BASE_REF")
     resolved = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     if resolved.returncode != 0:
         raise DeltaError(f"base ref {ref!r} is not resolvable in this checkout; fetch it or set BASE_REF")
     base_sha = resolved.stdout.decode("utf-8").strip()
+    if pr_merge_ref:
+        onto = _pr_merge_ref_base(root, base_sha)
+        if onto is not None:
+            return base_sha, onto
     merged = _git(root, "merge-base", "HEAD", base_sha)
     if merged.returncode != 0 or not merged.stdout.strip():
         raise DeltaError(f"no merge-base between HEAD and {ref!r}; fetch more history (shallow clone?)")
@@ -700,8 +715,8 @@ def _exceeds(head: int, base: int | None, cap: int) -> bool:
     return head > cap and (base is None or head > base)
 
 
-def evaluate_delta(root: Path, ref: str) -> DeltaResult:
-    base_sha, merge_base = _resolve_merge_base(root, ref)
+def evaluate_delta(root: Path, ref: str, *, pr_merge_ref: bool = False) -> DeltaResult:
+    base_sha, merge_base = _resolve_merge_base(root, ref, pr_merge_ref=pr_merge_ref)
     changes = _changed_files(root, merge_base)
 
     base_functions: dict[tuple[str, str, int], FunctionMetrics] = {}
@@ -760,7 +775,7 @@ def evaluate_delta(root: Path, ref: str) -> DeltaResult:
 
 def run_delta(root: Path, ref: str) -> int:
     try:
-        result = evaluate_delta(root, ref)
+        result = evaluate_delta(root, ref, pr_merge_ref=os.environ.get("GITHUB_EVENT_NAME") == "pull_request")
     except DeltaError as exc:
         print(f"Complexity delta FAILED: {exc}")
         return 1
