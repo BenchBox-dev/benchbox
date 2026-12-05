@@ -28994,7 +28994,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "PR core checks wait 1 to 5 hours in a 60 to 200 run queue, so every fix cycle costs half a day"
+      "title": "PR checks wait hours in a 100+ run Actions queue, so a fix cycle costs half a day"
     },
     "ci-rebalance-medium-shards": {
       "claim": null,
