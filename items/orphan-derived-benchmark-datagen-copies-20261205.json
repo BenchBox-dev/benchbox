@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The inventory of each derived folder (files still read, files unused, sizes) is recorded in the context.",
+    "The owner approved the exact deletion list before anything was deleted.",
+    "Before and after duplicate-bytes and free-space numbers are recorded, and a DuckDB SF0.01 derived-benchmark run passes validation afterwards."
+  ],
+  "context": "Follow-up from derived-benchmark-data-copies-20261122 and shared-data-lifecycle-batch-20261123. Root volume had 94 GiB free on 2026-12-05. Relates to run-data-rule-effect-measurement-20261122, which should count these folders separately from new private copies.",
+  "description": "## Problem\nSince PR #4693 (merged 2026-12-05), derived benchmarks read `tpch_<sf>`, so their own folders in ~/Developer/benchmark_runs/datagen are no longer read in whole or in part. Measured 2026-12-05: tpchavoc_sf001 9.3 MB, tpchavoc_sf01 58 MB, tpchavoc_sf1 577 MB (about 644 MB). read_primitives_sf005 also exists. write_primitives_sf001, write_primitives_sf01, write_primitives_sf1 and transaction_primitives_sf001 still hold staging and auxiliary files, but may also hold source-table copies they no longer read.\n\nThe verification rubric of derived-benchmark-data-copies-20261122 asked for the duplicate-bytes measurement to be repeated after the change. That was not done.\n\nThis is host-only work: no repository change.\n\n## Steps\n1. Inventory, read-only: for each folder above, list which files current develop still reads (tpchavoc, read_primitives and ai_primitives: none; write_primitives and transaction_primitives: staging and auxiliary files only), and their sizes.\n2. Measure duplicate bytes across the shared data folder by content hash, before deletion.\n3. Ask the owner to approve the exact deletion list.\n4. Delete only the approved paths, then repeat the duplicate-bytes measurement.\n\n## Decision gate (owner)\nNothing is deleted without the owner approving the exact list in step 3. If any file in a listed folder is still read by current code, it stays off the list.\n\n## Verification rubric\nPass when the before and after numbers (folder sizes, duplicate bytes, free disk) are recorded in the context, a derived benchmark run at SF0.01 on DuckDB passes validation afterwards (through make heavy-run), and no `tpch_*` folder changed.\n\n## Guardrails\n- Never delete or rewrite a `tpch_*` or other source folder.\n- Before deleting, check make heavy-status and that no process has files open under the path (`lsof +D`).\n- Delete only owner-approved paths; record each command.\n- Heavy work only through make heavy-run after make heavy-status; never touch the host lock.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4693",
+    "benchbox/base.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:54:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "064408c9086840409288487f4c775d70",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    }
+  ]
+}

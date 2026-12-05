@@ -47278,6 +47278,13 @@
       "status": "done",
       "title": "Use the canonical lowercase repository slug in the remote and in script defaults"
     },
+    "orphan-derived-benchmark-datagen-copies-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove derived-benchmark data copies that PR #4693 left unused in the shared data folder"
+    },
     "orphan-detector-freeze-branch-residual-20260804": {
       "claim": null,
       "needs": [],
