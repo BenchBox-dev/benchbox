@@ -47100,7 +47100,7 @@
       ],
       "priority": "low",
       "status": "open",
-      "title": "Decide whether a signed pre-submission oracle verdict from the gateway host should count towards oracle-gate"
+      "title": "Measure BenchBox review round trips 30 days after pre-submission local review is in use"
     },
     "oracle-small-trust-fixes-20261027": {
       "claim": null,

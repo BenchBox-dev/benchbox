@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "The 30-day round-trip measurement is recorded.",
-    "An owner-approved decision record exists before any implementation, or the item is dropped with the measurement as the reason.",
-    "Adds or updates the matching scenario in tests/integration/oracle (registered in ORACLE_SCENARIO_TESTS), proven to fail with this item's defect reintroduced; the scenario runs only the fake omp executable and fake servers, never a real omp or model-provider call."
+    "The window start date and the 30-day round-trip and merge-latency measurement are recorded in this item's context and copied into Theseus item oracle-signed-presubmission-verdict-20261025.",
+    "If the owner later approves a signed-verdict design, any BenchBox adoption (signing service on the gateway host, policy change) waits on a Theseus release containing Theseus item oracle-signed-presubmission-verdict-20261025 and is a separate lock-update PR.",
+    "If the measurement does not support it, the item is dropped with the measurement as the reason."
   ],
-  "context": "2026-10-26: owner decision Q4: local findings, rebuttals and dispositions carry into CI as claims only (oracle-local-findings-record-disputes-20261026); a local result never counts towards oracle-gate. This item's question (a signed pre-submission verdict that counts) remains open and unchanged.\n\nRe-homed from the deferred signed-verdict option of the 2026-10-25 proposal.",
-  "description": "Deferred from the 2026-10-25 oracle proposal (second Advisor review, option b1). A trusted service on the gateway host could review an exact patch before a PR exists and sign a verdict bound to the patch digest and file list; oracle-gate would then accept it the way it accepts a stand-in attestation for an exact head. That changes what the required gate trusts and adds an always-on, authenticated service on a home machine.\n\nDecision gate: consider only if, 30 days after oracle-local-prepr-review-20261025 lands, NO-SHIP or SHIP WITH FIXES round trips on opened PRs remain the main cause of merge latency. Record the measurement, then write a decision record and get the owner's approval before any build.\n\nGuardrails: no change to oracle-gate's trust without that decision record and owner approval; a verdict must bind to the exact patch digest and file list; an asleep host means pending, never a pass.",
+  "context": "2026-10-26: owner decision Q4: local findings, rebuttals and dispositions carry into CI as claims only (oracle-local-findings-record-disputes-20261026); a local result never counts towards oracle-gate. This item's question (a signed pre-submission verdict that counts) remains open and unchanged.\n\nRe-homed from the deferred signed-verdict option of the 2026-10-25 proposal.\n\nTheseus item oracle-signed-presubmission-verdict-20261025 now carries the gate-trust decision and the guardrails. The owner's 2026-10-26 ruling (a local result never counts towards the gate) still holds.",
+  "description": "BenchBox owns the measurement that decides whether a signed pre-submission review verdict is worth building. Record, from BenchBox pull requests, how many NO-SHIP and SHIP WITH FIXES round trips occurred on opened PRs over a 30-day window that starts once `theseus local-review` is routinely used before opening PRs, and whether those round trips remain the main cause of merge latency. The decision on trusting a signed verdict, and any build, are in Theseus item oracle-signed-presubmission-verdict-20261025.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a1b3362c09536f35d316a0a5",
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "78357e50975c48a2bf008fc2f15b846b",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:56:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b83d3fb67a99416e86e04c14c0e19302",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
