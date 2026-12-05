@@ -61929,7 +61929,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Compare the TPC's official TPC-DI appendix archive with the shipped shared copy if the TPC supplies it"
     },
     "tpcdi-sf1-slowdown-after-linear-fact-scaling": {

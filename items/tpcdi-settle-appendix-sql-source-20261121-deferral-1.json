@@ -1,4 +1,8 @@
 {
+  "acceptance": [
+    "If the TPC supplies the v1.1.0 appendix archive: its name, size and SHA-256 are recorded, the four shipped files are compared with it, and NOTICE.txt and the decision record are confirmed or updated through the pinned-notice review path."
+  ],
+  "context": "2026-12-05: blocked until the owner places an official appendix archive under ~/Developer/tpc-tools/; agents never contact the TPC. Outside TPC-DI completion. Guardrails: never edit the shipped SQL or the pinned NOTICE.txt without the soundness-review path; no download by agents.",
   "description": "Promoted from deferral 1 on tpcdi-settle-appendix-sql-source-20261121: Owner decision 2 (2026-12-05) settles shipping the shared copy now; an official archive, if it ever arrives, is compared in a new item.",
   "sessions": [
     {
@@ -7,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "1e03d0cade154e2088da5e85ff35f930",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:41:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "77f5d8d518484de09424efc8bd45351b",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
