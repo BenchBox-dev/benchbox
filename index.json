@@ -65540,10 +65540,15 @@
       "title": "\"Version Management & Consistency\""
     },
     "version-matrix-data-cleanup-residual-gaps-20261122": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T15:43:37Z",
+        "generation": "a116e4c4b1e5407996d72afc62f09315",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Close the gaps left by the version-matrix data cleanup: failed runs and follow-up reuse"
     },
     "visible-metrics-has-plans-contract-stale-20261108": {
