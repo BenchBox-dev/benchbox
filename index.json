@@ -59616,7 +59616,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: a claimed prior finding stays open after the reviewer withdraws it"
     },
     "theseus-classifier-402-skips-fallback-20261124": {
