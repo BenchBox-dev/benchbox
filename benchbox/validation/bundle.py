@@ -28,6 +28,7 @@ def _load_schema_policy_helpers():
             supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
+            supports_tpcdi_block,
             two_run_field_problem,
         )
 
@@ -39,6 +40,7 @@ def _load_schema_policy_helpers():
             supports_qualification_receipt,
             supports_run_timeout_marker,
             supports_stream_checks,
+            supports_tpcdi_block,
             two_run_field_problem,
         )
     except ImportError:
@@ -58,6 +60,7 @@ def _load_schema_policy_helpers():
         module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
+        module.supports_tpcdi_block,
         module.two_run_field_problem,
     )
 
@@ -70,6 +73,7 @@ def _load_schema_policy_helpers():
     supports_qualification_receipt,
     supports_run_timeout_marker,
     supports_stream_checks,
+    supports_tpcdi_block,
     two_run_field_problem,
 ) = _load_schema_policy_helpers()
 
@@ -470,7 +474,6 @@ PUBLIC_ADMITTED_VALIDATION_STATUSES = frozenset({PUBLIC_CLEAN_VALIDATION_STATUS,
 PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES = PUBLIC_ADMITTED_VALIDATION_STATUSES | frozenset({"partial", "not_run"})
 PUBLIC_NON_CLEAN_TRANSLATION_STATUSES = {"fallback", "failed"}
 TPCDI_BENCHMARK_ID = "tpcdi"
-TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 
 
 def _load_subscale_policy_module():
@@ -1318,6 +1321,9 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    benchmark = data.get("benchmark")
+    if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
+        vr.error("benchmark.tpcdi requires schema version 2.10 or later")
     two_run_problem = two_run_field_problem(data, version)
     if two_run_problem:
         vr.error(two_run_problem)
@@ -1387,6 +1393,22 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
         vr.error(problem)
 
 
+def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
+    benchmark = data.get("benchmark")
+    if not isinstance(benchmark, dict) or normalize_tpc_benchmark_id(benchmark.get("id")) != TPCDI_BENCHMARK_ID:
+        return
+    for problem in _corpus_rule.tpcdi_evidence_problems(data):
+        vr.error(problem)
+    if not _corpus_rule.tpcdi_open():
+        vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
+
+
+def _tpcdi_evidence_refusal(facts: Any) -> bool:
+    return normalize_tpc_benchmark_id(facts.benchmark) == TPCDI_BENCHMARK_ID and (
+        bool(facts.tpcdi_problems) or not _corpus_rule.tpcdi_open()
+    )
+
+
 def _validate_benchmark_section(benchmark: Any, vr: ValidationResult) -> None:
     if not isinstance(benchmark, dict):
         vr.error("'benchmark' must be a dict")
@@ -1394,9 +1416,6 @@ def _validate_benchmark_section(benchmark: Any, vr: ValidationResult) -> None:
     missing_bm = REQUIRED_BENCHMARK_KEYS - set(benchmark.keys())
     if missing_bm:
         vr.error(f"Missing keys in 'benchmark': {sorted(missing_bm)}")
-
-    if normalize_tpc_benchmark_id(benchmark.get("id")) == TPCDI_BENCHMARK_ID:
-        vr.error(TPCDI_BUNDLE_REFUSAL)
 
     bm_id = benchmark.get("id", "")
     if isinstance(bm_id, str) and bm_id and _corpus_rule.normalize_benchmark_id(bm_id) not in KNOWN_BENCHMARKS:
@@ -1848,7 +1867,7 @@ def _validate_compliance_section(
         and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
     ):
         vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
-    if refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
+    if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
@@ -1867,7 +1886,10 @@ def _validate_compliance_section(
         else:
             vr.error(f"result admission is refused: {refusal}")
         return
-    if outcome.class_name == _corpus_rule.CLASS_NONSTANDARD_SCALE:
+    if (
+        outcome.class_name == _corpus_rule.CLASS_NONSTANDARD_SCALE
+        or _corpus_rule.NONSTANDARD_SCALE_LABEL in outcome.labels
+    ):
         vr.warn(
             f"nonstandard-scale: scale_factor={scale_factor!r} is not a standard scale for "
             f"benchmark {benchmark_id!r}; the bundle is accepted and not ranked ({'; '.join(outcome.labels)})"
@@ -3349,9 +3371,11 @@ def _validate_execution_consistency(
         isinstance(q, dict) and isinstance(q.get("row_count_validation"), dict) for q in queries
     )
     unevidenced_exempt = (
-        recorded == _query_status.PASSED_VALIDATION_STATUS
-        and (allow_partial_validation or documented)
-        and not carries_evidence
+        not carries_evidence
+        and (
+            (recorded == _query_status.PASSED_VALIDATION_STATUS and (allow_partial_validation or documented))
+            or _bundle_benchmark_id(data) == TPCDI_BENCHMARK_ID
+        )
         and rolled in {_query_status.NO_REFERENCE_VALIDATION_STATUS, _query_status.NOT_VALIDATED_VALIDATION_STATUS}
     )
     if rolled != recorded and not unevidenced_exempt:
@@ -3415,6 +3439,7 @@ def _validate_bundle(
     _validate_version(version, vr)
     _validate_run_section(data.get("run", {}), vr)
     _validate_benchmark_section(data.get("benchmark", {}), vr)
+    _validate_tpcdi_evidence(data, vr)
     _validate_compliance_section(
         data,
         vr,
