@@ -29068,15 +29068,10 @@
       "title": "Narrow the native datagen parity job and drop its Rust toolchain"
     },
     "ci-short-checks-contract-tests-parallel": {
-      "claim": {
-        "expires_at": "2026-12-06T14:43:36Z",
-        "generation": "4bf4414a4da2437eae4890becf0e7273",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Run the short-checks contract tests in parallel"
     },
     "ci-soundness-flag-stale-base": {
