@@ -59696,7 +59696,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Tell the reviewer that forced dispute rounds count findings across the full PR"
+      "title": "Observe forced dispute rounds on the next 30 BenchBox PRs merged after Theseus 0.2.28 adoption"
     },
     "theseus-fork-review-residual-findings-20261205": {
       "claim": null,
