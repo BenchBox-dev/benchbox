@@ -13,6 +13,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.delta_base import resolve_delta_base
+
 CLI_DESCRIPTION = (
     "Audit skip/xfail markers across the tests/ tree.\n"
     "\n"
@@ -278,7 +284,7 @@ def changed_python_files(root: Path, merge_base: str, scope: str) -> list[tuple[
 
 
 def diff_sites(root: Path, base_ref: str, scope: str, problems: list[str]) -> list[Site]:
-    merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
+    _, merge_base = resolve_delta_base(root, base_ref)
     found: list[Site] = []
     for head_path, base_path in changed_python_files(root, merge_base, scope):
         head_source = _git_show(root, "HEAD", head_path)

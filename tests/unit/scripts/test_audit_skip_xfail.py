@@ -224,6 +224,45 @@ def test_diff_mode_reports_only_sites_added_by_the_branch(
     assert "numpy; reason=<none>" in text
 
 
+def _merge_ref(repo: Path, pr_body: str, develop_body: str) -> None:
+    _write(repo, "tests/test_a.py", "X = 1\n")
+    _commit(repo, "base")
+    _git(repo, "tag", "event-base")
+    _git(repo, "checkout", "-q", "-b", "pr")
+    _write(repo, "tests/test_pr.py", pr_body)
+    _commit(repo, "pr")
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "tests/test_drift.py", develop_body)
+    _commit(repo, "develop moved on")
+    _git(repo, "checkout", "-q", "--detach", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+
+
+def test_develop_drift_is_not_charged_to_the_pull_request_on_a_merge_ref(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_ref(repo, "X = 2\n", SKIPPED)
+
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert _run(monkeypatch, "--base-ref", "event-base") == 0
+    assert "file=tests/test_drift.py" in capsys.readouterr().out
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert _run(monkeypatch, "--base-ref", "event-base") == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_the_pull_requests_own_skip_is_still_reported_on_a_merge_ref(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_ref(repo, SKIPPED, "X = 2\n")
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert _run(monkeypatch, "--base-ref", "event-base") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 1
+    assert out[0].startswith("::warning file=tests/test_pr.py,")
+
+
 def test_renamed_file_keeps_its_existing_sites(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
