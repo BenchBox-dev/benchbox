@@ -59835,7 +59835,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Observe a patch-map changes-since follow-up on a BenchBox pull request with more than 161 files"
     },
     "theseus-pinned-source-path-and-duplicate-defect-regex-20261111": {

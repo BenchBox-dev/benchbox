@@ -2,7 +2,7 @@
   "acceptance": [
     "Record a real BenchBox PR with more than 161 files, its Theseus version, two reviewed heads, and the persisted map and resulting changes-since scope. If no qualifying follow-up is available, keep the observation open; synthetic proof belongs to the completed parent."
   ],
-  "description": "Promoted from deferral 1 on theseus-patch-map-dropped-from-capped-marker-20261201: Owner decision 2026-12-03: close on unit-test evidence; no such pull request has appeared since the 12-02 promotion.",
+  "description": "Theseus #129 (v0.2.25, adopted in BenchBox #4597) keeps the per-file patch map in the review marker for pull requests of up to about 700 files; unit tests prove it. Observe one real BenchBox PR with more than 161 files whose second reviewed head's review body shows a 'changes since' scope taken from the persisted map. Guardrail: do not open or inflate a pull request to create this evidence. Unblock: such a PR exists (search merged and open PRs with changedFiles > 161).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
@@ -18,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bce086c2b24f465fadcb616360375916",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:56:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5fa75b244bfcf4c5642b997c96eb9a18",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
