@@ -2,6 +2,7 @@
   "acceptance": [
     "Reproduced and isolation fixed, or closed as unreproducible with evidence"
   ],
+  "closing_note": "The suspected mechanism (the test patching cli.time.sleep, the process-global time module, so any other 0.1 s sleep pollutes the pauses assertion) was removed on 2026-10-11 by #2907 (d39fa164a8), which imported sleep into the module namespace and changed the test to patch cli.sleep; the hypothesis dates from 2026-10-12 and the PR #2822 failure predates that change. The test then moved to joeharris76/theseus with the reviewer code (seed commit 4b76a4a, 2026-11-03). On Theseus origin/main, tests/unit/reviewer/test_rounds.py:344 patches only cli.sleep (used once, at cli.py:2175), so no other time.sleep caller can append to the recorded pauses. The BenchBox copy no longer exists on origin/develop. The single PR #2822 failure never reproduced locally and is closed as unreproducible on current code. If the flake reappears in Theseus CI, file it there with the failing run id.",
   "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\n",
   "description": "test_the_post_guard_skips_a_head_that_already_has_a_decision[already-decided] failed once in PR #2822 CI (pauses [0.1] != []) and never reproduced locally. Suspect: the test patches cli.time.sleep, which IS the process-global time module, so any in-worker 0.1s sleep pollutes the assertion. Unconfirmed hypothesis from 2026-10-12 merge-queue session.",
   "sessions": [
@@ -44,6 +45,15 @@
       "generation": "8b6b9e731a894a72b2ae466f1b280490",
       "op": "take",
       "op_id": "a0cc2bcf6c6141928923bb9b0677d84e",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:51:03Z",
+      "client": "omp-coding-agent",
+      "generation": "8b6b9e731a894a72b2ae466f1b280490",
+      "op": "finish",
+      "op_id": "c5fe79e5ab7d402a8936860af36224c6",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]

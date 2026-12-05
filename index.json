@@ -59409,15 +59409,10 @@
       "title": "Fail any test module that leaves benchbox logger, quiet flag or tracer state changed"
     },
     "test-oracle-guard-global-sleep-patch": {
-      "claim": {
-        "expires_at": "2026-12-06T16:50:49Z",
-        "generation": "8b6b9e731a894a72b2ae466f1b280490",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Confirm or fix suspected global time.sleep patch flakiness in test_rounds post-guard test"
     },
     "test-organization-cleanup": {
