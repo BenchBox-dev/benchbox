@@ -47144,7 +47144,7 @@
         "oracle-review-driver-local-20261026"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Validate the oracle reviewer's verdict with OMP's strict output schema and delete the hand-built JSON reply contract"
     },
     "oracle-strike-count-distinct-patches-20261008": {
