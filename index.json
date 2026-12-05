@@ -46101,7 +46101,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove the oracle verdict parser's unreachable Claude and agy reply handling"
     },
     "oracle-diff-parser-splitlines-20261023": {
