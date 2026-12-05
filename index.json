@@ -29903,6 +29903,13 @@
       "status": "done",
       "title": "ClickHouse tuned TPC-H Q16 and Q5 are slower than notuning at SF1 with intervals above 1.0, cause unknown"
     },
+    "clickhouse-tpchavoc-13v8-wrong-result-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Find why TPC-Havoc 13_v8 returns a wrong result on ClickHouse 26.8 and chDB 26.11"
+    },
     "clickhouse-tpchavoc-q6-decimal-bug": {
       "claim": null,
       "needs": [],

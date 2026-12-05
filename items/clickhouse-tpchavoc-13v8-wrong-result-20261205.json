@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The cause of the 13_v8 divergence is recorded with a minimal reproducer.",
+    "The skip is removed only after value equivalence on ClickHouse server and chDB, or kept with an engine-bug reason."
+  ],
+  "description": "## Problem\nTPC-Havoc variant 13_v8 used to fail on ClickHouse with Code 48 (CommonSubplan). On ClickHouse 26.8.46.6 (server, SF 0.1) it now runs but returns 37 rows against the canonical Q13 36 on the same engine, and on chDB 26.11.1 it returns NULL where the canonical count is 0 (audit 2026-12-05, ~/Developer/benchmark_runs/ch268-audit-20261205/havoc/report.json and chdb.log). It stays skipped (branch fix/clickhouse-26-8-tpchavoc-skips) with that reason. Whether the cause is a ClickHouse engine bug or the ClickHouse translation of 13_v8 (for example outer-join NULL handling or join_use_nulls) is unknown.\n\n## Decision gate\nIf the translation is at fault, fix it as a named rewrite through translate_sql_query and remove the skip after value equivalence on both engines. If it is an engine bug, keep the skip and record a minimal reproducer.\n\n## Verification rubric\nPass: the cause is recorded with the rendered ClickHouse SQL and a minimal reproducer; any fix passes benchbox.core.tpchavoc.equivalence on ClickHouse server and chDB. Fail: removing the skip on row counts alone.\n\n## Guardrails\nLinked worktree; heavy runs via make heavy-run; no agent attribution.",
+  "links": [
+    "benchbox/sql_compat/rules/execution_filter/clickhouse_tpchavoc.py",
+    "benchbox/core/tpchavoc/equivalence.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-05T17:03:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "94dd58dfdae737ee6c93d8de22ab0f3e",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    }
+  ]
+}
