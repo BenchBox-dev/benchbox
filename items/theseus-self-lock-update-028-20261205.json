@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Decision gate (owner, via the choice dialog): whether Theseus needs >=0.2.28 for its own reviews now, or waits for a later need. Record the choice and reason here.",
+    "If approved: run the rollout check on every open Theseus PR (decode each review-protocol record; record PR, cycle and result); resolve any open .review-promotion/ finding on its own PR under 0.2.25 first; then open an ordinary lock PR with source, delta and wheel hashes computed by the method that reproduces the current lock, both wheel URLs verified with shasum -c, and hosted SHIP plus an independent review on the exact head.",
+    "Guardrails: no stand-in; no lock bump while any open Theseus PR has an unsettled .review-promotion/ finding; no ruleset change."
+  ],
+  "description": "Theseus reviews its own pull requests with the reviewer pinned in its .github/theseus-lock.json, still 0.2.25 (#131). Under 0.2.25, a Theseus PR that changes that lock still stages and reviews upstream source, and the gate proof (merged PR, same tree, App review-gate success at merge) and WHOLE_SCOPE_RULE do not apply to Theseus's own reviews. RELEASING.md says Theseus's own lock moves only when Theseus needs the new behaviour, after the rollout check (no open finding on a .review-promotion/ path in any open Theseus PR).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:56:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9f6299fd137385a3a35a75449e6ec378",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}

@@ -60142,6 +60142,13 @@
       "status": "done",
       "title": "Theseus: render verdict-first review bodies with severity marks, counts and collapsed detail"
     },
+    "theseus-self-lock-update-028-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide when to move Theseus's own reviewer lock from 0.2.25 to 0.2.28 or later"
+    },
     "theseus-stale-worktrees-no-reaper-20261112": {
       "claim": null,
       "needs": [],
