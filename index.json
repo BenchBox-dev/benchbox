@@ -28827,6 +28827,13 @@
       "status": "done",
       "title": "Emit per-test junit from the PR and Trunk fast-tier jobs as artifacts"
     },
+    "ci-framing-macos-unacquired-nonblocking-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Report an unacquired macOS framing runner as a warning once native datagen is the default"
+    },
     "ci-heavy-tier-runs-on-escalation-20261021": {
       "claim": null,
       "needs": [
