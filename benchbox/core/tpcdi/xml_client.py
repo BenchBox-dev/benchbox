@@ -83,8 +83,10 @@ def field_spec(sql: str) -> XmlFieldSpec:
         for call in tree.find_all(exp.Anonymous)
         if call.name.lower() == ELEMENTS_FUNCTION and len(call.expressions) == 2
     ]
-    if len(elements) != 1 or not (action := _ACTION_PATH.match(elements[0].expressions[1].name)):
+    matched = _ACTION_PATH.match(elements[0].expressions[1].name) if len(elements) == 1 else None
+    if matched is None:
         raise XmlPathError("expected one xml_extract_elements call selecting elements by local-name()")
+    action = matched
     fields = []
     for alias in tree.find_all(exp.Alias):
         bracket = alias.this

@@ -144,7 +144,8 @@ def prepare_sql(
     relation = f"{SOURCE_RELATION_PREFIX}{name}"
     if xml_parameter is not None and profile.client_xml:
         return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
-    if not profile.native_ingest and (prepared := _prepare_files(runtime, relation, sql, parameters)) is not None:
+    prepared = None if profile.native_ingest else _prepare_files(runtime, relation, sql, parameters)
+    if prepared is not None:
         return prepared
     return PreparedSql(render_sql(sql, profile))
 
@@ -157,7 +158,7 @@ def execute_with_files(
     parameters: Mapping[str, Any],
     *,
     fetch: bool = False,
-) -> list[Any] | None:
+) -> list[Any]:
     runtime = runtime or default_runtime()
     prepared = prepare_sql(runtime, name, sql, parameters)
     try:
@@ -167,7 +168,7 @@ def execute_with_files(
         for statement in prepared.statements:
             bound = statement_parameters(statement, runtime.dialect, parameters)
             cursor = runtime.hooks.execute(connection, statement, bound)
-        return cursor.fetchall() if fetch else None
+        return cursor.fetchall() if fetch else []
     finally:
         if prepared.cleanup is not None:
             prepared.cleanup(connection)
