@@ -56063,12 +56063,17 @@
       "title": "Determine provenance of untracked ~/.skill-sync/skills/skill-sync.config.yaml"
     },
     "skip-diff-advisory-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T06:00:51Z",
+        "generation": "da4134557a9149cc9facf0d8de46ce19",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [
         "fast-tier-interim-ceiling-raise-20261204"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Report newly introduced pytest skip sites without blocking PRs"
     },
     "slim-release-distributions": {
