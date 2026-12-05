@@ -1,8 +1,11 @@
 {
   "acceptance": [
-    "Both claims are verified against develop with path:line evidence and corrected if false."
+    "Verify: each statement in the 'Degraded' (exit 3) paragraph of docs/internal/review-gateway-host.md is checked against _project/scripts/review_gateway_host.sh with path:line evidence.",
+    "Verify: any statement that is false is corrected in the same PR; a note records statements found true.",
+    "Guardrail: documentation-only; do not change the script's behaviour or loosen its fail-closed probe handling."
   ],
-  "description": "The oracle docs-claims sweep (#3907) did not check docs/internal/oracle-gateway-host.md:155-156, and did not re-verify the 2026-10-29 wording about a branch editing its own exempt paths against current develop (only that policy and manifests are read from the base branch).",
+  "context": "2026-12-05: the exempt-paths claim moved to Theseus as oracle-docs-sweep-unchecked-claims-20261101. This item now covers only the gateway-host runbook claim; its acceptance does not wait on the Theseus item.",
+  "description": "The docs-claims sweep (#3907) did not verify the 'Degraded' probe wording in the gateway-host runbook. The runbook is now docs/internal/review-gateway-host.md (renamed from oracle-gateway-host.md in #4055); the paragraph that used to sit at lines 155-156 is now around lines 150-165 and describes how _project/scripts/review_gateway_host.sh reports 'degraded: <provider>: <reason>' lines, the per-provider 'omp auth-gateway check' parsing, and the monitor-snapshot comparison. Verify those statements against the script and tests/unit/scripts/test_review_gateway_host.py on current develop, and correct the doc where it is false. The sibling claim about a branch editing its own exempt paths moved to Theseus (same id).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:166ba848256931e9cd45b59e",
@@ -11,6 +14,14 @@
       "op": "create",
       "op_id": "d0d1be51153b452bb686acb1e9553150",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:55:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7d1978a1ad0c4ee6b6d10032326e527f",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
