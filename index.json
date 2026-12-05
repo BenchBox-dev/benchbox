@@ -58338,10 +58338,15 @@
       "title": "SQLite throughput runs fail: untranslated INTERVAL syntax and shared-cursor errors across streams"
     },
     "sqlite-time-guard-corpus-gaps-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T16:13:37Z",
+        "generation": "6243fcdb58464adaa2eb30250a2753b2",
+        "renewals": 0,
+        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Finish the SQLite time-guard corpus check: JoinOrder, TPC-DI and each benchmark's own translate path"
     },
     "sqlite-tpcds-fails-every-query-cursor-passed-as-connection": {
