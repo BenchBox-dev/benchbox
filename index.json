@@ -62886,10 +62886,12 @@
     },
     "trino-seed-cell-not-validated-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "ssb-results-not-validated-seed-skip-20261127"
+      ],
       "priority": "medium",
       "status": "open",
-      "title": "Trino seed cells finish NOT_VALIDATED and never stage into the corpus"
+      "title": "Stage the Trino SF 0.01 seed cells once SSB validation is fixed, and stop sending Trino 484 a removed session property"
     },
     "trino-seed-corpus-sponsor-4509-20261204": {
       "claim": null,
