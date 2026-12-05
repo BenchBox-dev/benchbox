@@ -53975,7 +53975,7 @@
     "review-omp-roster-off-antigravity-removed-models-20261120": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "high",
       "status": "open",
       "title": "Move the reviewer model roster off the google-antigravity models removed from omp 18.21+, so the pin can reach omp 19.x"
     },

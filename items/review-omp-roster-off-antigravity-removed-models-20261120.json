@@ -1,10 +1,11 @@
 {
   "acceptance": [
-    "The owner chose a replacement roster, recorded here with the evidence from omp's 19.x model catalog.",
-    "make omp-candidate-check VERSION=<19.x> passes model-catalog and the live checks on the owner's darwin-arm64 Mac.",
-    "A pin PR to omp 19.x merges with owner evidence and a hosted SHIP."
+    "The owner's roster decision is recorded in this item's context.",
+    "git grep google-antigravity -- .github/review-omp-config.yml finds nothing on develop.",
+    "make omp-candidate-check VERSION=19.4.4 (or the latest stable) passes model-catalog on darwin-arm64 with the new config.",
+    "tests/unit/scripts/test_review_provider_diversity.py passes; the PR merges with a hosted SHIP; the host gateway step reruns and the monitor no longer reports google-antigravity."
   ],
-  "description": "Every omp release after 18.20.0 fails BenchBox's candidate check: 18.21.0, 18.22.0-18.22.2, 19.0.0 and 19.0.1 (daily omp-pin-bump runs red since 2026-11-17, e.g. run 44750794955). In each, model-catalog fails because the catalog no longer lists google-antigravity/gemini-3.8-flash, google-antigravity/claude-sonnet-5-5, google-antigravity/claude-opus-5-5 and google-antigravity/gemini-4-argon, which .github/review-omp-config.yml routes to. Owner decision 2026-11-20: pin 18.20.0 now and move the roster later as a separate decision.\n\nWork: find what replaced those models in omp 19.x (provider rename, new model ids, or removal), propose a roster change with the review-depth and capacity implications (docs/internal and _project/decisions on reviewer models), get the owner's choice, then change .github/review-omp-config.yml and any fixtures, re-run the gateway so clients are allowed the new models, and let the pin-bump workflow propose 19.x. Changes to the roster are soundness-path changes under the review gate.\n\nDecision gates: (1) read omp 19.x's model catalog and release notes and present the owner a roster proposal through the choice dialog, with a recommendation, before editing. The owner decides which models review which buckets. (2) If 19.x needs a gateway or provider change the owner must make (new credentials, provider enrollment), stop and ask.\nGuardrails: no live model spend beyond `make omp-candidate-check` without approval. Do not edit .github/review-omp-config.yml until gate 1 is answered. The pin stays at 18.20.0 until a 19.x pin PR has owner evidence and a hosted SHIP. Never force a pin through by bypassing the omp-pin gate.",
+  "description": "omp paused google-antigravity in 18.20.1 (Google may restrict accounts that use it outside its own apps) and removed the provider in 19.3.0. Every omp release after 18.20.0 fails BenchBox's candidate check on model-catalog because .github/review-omp-config.yml routes fallbacks to google-antigravity/gemini-3.8-flash, gemini-4-argon, claude-sonnet-5-5 and claude-opus-5-5 (daily omp-pin-bump red 15 Nov - 5 Dec). Owner decision 2026-11-20: pin 18.20.0 and move the roster later.\nGate 1 answered 2026-12-05: remove every google-antigravity entry from the fallback chains with no replacement (Anthropic and OpenAI Codex remain; GPT-6.2 follows the pin bump in review-chains-gpt-6-2-20261205). The omp-19 tool-roster and read-range failures that surface once the catalog passes are fixed in Theseus 0.3.0, not here; the pin bump itself is omp-pin-19-20261205.\nGuardrails: work in a worktree from make worktree-create; make agent-write-preflight; close out with make pr-open, make pr-arm and monitor to merge (WRITE-CLOSEOUT-001); never bypass a check, gate, hold or the omp-pin gate; never git add -A; commit as Joe Harris; durable artifacts carry no session or work-item labels. Roster changes are soundness-path changes under the review gate; keep the provider-diversity test green; no live model spend beyond the candidate check.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1125961d008304f6050893ef",
@@ -21,6 +22,14 @@
       "op": "update",
       "op_id": "9874a1b40f64a544a270568fd522ce9e",
       "session_id": "85f847e9be7f4d2f8dd166c7531f637d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064",
+      "at": "2026-12-05T15:56:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b20ac681e7b74d499f9710e994637e19",
+      "session_id": "2f973e2574d140d787f0a8fe538460ef"
     }
   ]
 }
