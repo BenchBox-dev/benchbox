@@ -54022,7 +54022,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Review the soundness-path merge ceremony for proportionality and agent-workflow fit"
+      "title": "Review whether the soundness-path list and its review cost are proportionate for agent-assisted delivery"
     },
     "review-verdict-prepare-fails-on-transient-503-20261112": {
       "claim": null,
