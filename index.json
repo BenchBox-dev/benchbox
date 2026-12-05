@@ -55131,10 +55131,15 @@
       "title": "Warn on shared-clone Git identity drift (successor)"
     },
     "shared-data-lifecycle-batch-20261123": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T15:44:30Z",
+        "generation": "1d136a68d76b4fa1a528d9709905b321",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Umbrella: deliver the shared-data lifecycle remediation as one feature batch"
     },
     "shared-datagen-reuse-identity-and-lock-20261201": {
