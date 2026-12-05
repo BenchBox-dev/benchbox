@@ -26,9 +26,9 @@ def test_runs_trusted_base_code_on_every_text_head_and_arming_change() -> None:
     }
 
 
-def test_token_can_only_read_contents_and_write_pull_requests() -> None:
+def test_token_can_only_read_contents() -> None:
     data = _load()
-    assert data["permissions"] == {"contents": "read", "pull-requests": "write"}
+    assert data["permissions"] == {"contents": "read"}
     assert all("permissions" not in job for job in data["jobs"].values())
 
 
@@ -39,5 +39,5 @@ def test_checks_out_only_the_base_commit_without_credentials_and_runs_no_pr_code
     assert checkouts[0]["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
     assert checkouts[0]["with"]["persist-credentials"] is False
     runs = [step["run"] for step in steps if "run" in step]
-    assert runs == ['python3 scripts/check_pr_attribution.py --disarm "$GITHUB_EVENT_PATH"']
+    assert runs == ['python3 scripts/check_pr_attribution.py "$GITHUB_EVENT_PATH"']
     assert "secrets." not in WORKFLOW_PATH.read_text(encoding="utf-8")
