@@ -37889,6 +37889,15 @@
       "status": "open",
       "title": "Move the TPC-DS critical, dimension and fact table lists into tpcds/constants.py (cluster C-08)"
     },
+    "dup-c10-joinorder-query-grouping-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Share the JoinOrder query grouping by complexity and pattern (cluster C-10)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
