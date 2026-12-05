@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Let a manual SQLGlot wheel adoption skip the QuestDB retirement case locally with SKIP_LOCAL_QUESTDB=1, while CI refuses the opt-out and still runs it"}
