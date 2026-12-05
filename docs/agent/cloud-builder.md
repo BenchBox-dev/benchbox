@@ -198,8 +198,9 @@ refuses commit-status writes, while pushes work; no workflow runs on these
 branches. `make cloud-handoff ACTION=wait` polls the branch, prints the final report,
 deletes the branch, and exits 0, 1, or 3 when no final report arrives within
 `TIMEOUT` minutes (default 90); then open the linked session. On `success` it
-also reads the opened pull request's title and body and exits 1, naming the
-line, when either carries an agent or service attribution (the pattern
+also reads the reported pull request and exits 1 when its head is not the
+handed-off commit, or, naming the line, when its title or body carries an
+agent or service attribution (the pattern
 `make pr-open` already refuses); the session must not edit them after
 `make pr-open`. The `pr-attribution` workflow (not a required check) applies
 the same pattern to every pull request on open, edit, reopen and push. Do not use
