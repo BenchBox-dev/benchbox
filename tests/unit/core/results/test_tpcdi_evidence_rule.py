@@ -29,7 +29,7 @@ from tests.fixtures.tpcdi_result import (
     scheduled_payload,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_audit"]["tests"].values())
 

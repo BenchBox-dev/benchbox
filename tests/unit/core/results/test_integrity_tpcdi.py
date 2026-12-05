@@ -6,7 +6,7 @@ from benchbox.core.results import corpus_rule
 from benchbox.core.results.integrity_validator import CheckStatus, ResultIntegrityValidator
 from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 def _evidence_failures(payload: dict) -> list:
