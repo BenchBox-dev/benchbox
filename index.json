@@ -48516,7 +48516,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "#2761 merged while its head carried a hollow oracle success; review it after merge"
+      "title": "Review the nine soundness-path files changed by #2761 (merge commit 47ee38575d) with the current review engine or a recorded human review"
     },
     "pr-4381-standin-comments-correction-20261120": {
       "claim": null,
