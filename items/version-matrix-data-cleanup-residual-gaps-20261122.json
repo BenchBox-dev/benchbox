@@ -11,7 +11,7 @@
     "implementation_dependencies": [],
     "member_id": "version-matrix-data-cleanup-residual-gaps-20261122"
   },
-  "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.\n\nOwner decision 2026-11-23 (choice dialog): gap 1 'Delete on failure unless --keep-data is passed'; gap 2 (first real run check) moved to pvm-p1-run-ssb-clickbench as an acceptance line so this item can close.",
+  "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.\n\nOwner decision 2026-11-23 (choice dialog): gap 1 'Delete on failure unless --keep-data is passed'; gap 2 (first real run check) moved to pvm-p1-run-ssb-clickbench as an acceptance line so this item can close.\n\n2026-12-05 owner decision (choice dialog): a failed setup (Polars) matrix keeps its generated data and prints how to resume or delete it, because --resume (PR #4668) refuses when the data-generation manifests differ and a regenerated manifest always differs. Matrices that cannot resume (DuckDB) still delete on failure unless --keep-data is given. A completed or resumed-and-completed matrix deletes its data unless --keep-data is given. Delivered as a leader fix commit on the integration branch.",
   "description": "PR #4451 made `scripts/run_version_matrix.py` delete `<output>/datagen` and `<output>/databases` after the manifest is written. Three gaps remain.\n\n1. Failure path. A matrix that fails partway (generation, install, a cell, a pin mismatch) raises before the cleanup, so it keeps a full private copy (about 20 GB at SF10). The runner refuses a non-empty output root, so that copy can never be reused by a rerun.\n2. Not exercised live. The cleanup was verified by a unit test of the helper and the two runner test modules (50 passed). No real matrix has completed with it. In particular nobody has confirmed that nothing between the last cell and process exit still reads the data, or that removing roughly 20 GB completes in reasonable time.\n3. Follow-up reuse. Two earlier follow-up investigations reused a finished matrix's data through symlinks (`polars-2-1-spill-attribution-20261121`, `polars-version-matrix-reference-20261119/q41-*`). That is no longer possible, and there is no documented way to get byte-identical data for a follow-up. The Polars manifest pins datagen manifest hashes; the DuckDB matrix manifest has no data pins at all.\n\nExpected outcome: a failed matrix does not strand data without the operator knowing, the cleanup is proven on a real run, and a follow-up has a documented path to matching data.",
   "links": [
     "scripts/run_version_matrix.py",
@@ -120,6 +120,14 @@
       "op": "recover",
       "op_id": "2253fe117c6d4214bcd2d550ea6242ec",
       "reason": "The leader session process ended on 2026-11-24 and its tracker worker identity cannot be resumed; the same agent continues the batch in a new session.",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T03:19:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ada77d84de6d4b0aafe2457120e2e9be",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
