@@ -59839,7 +59839,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus neutralize: a heading indented 4+ spaces inside a list item still renders as a heading"
     },
     "theseus-observation-disposition-20261102": {
