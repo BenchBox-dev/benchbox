@@ -46694,7 +46694,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Give the oracle reviewer a trusted record of owner decisions"
+      "title": "Record owner decisions that bound review outcomes in the reviewer guidance read from develop"
     },
     "oracle-patch-hash-first-hunk-relocation-20261023": {
       "claim": null,
