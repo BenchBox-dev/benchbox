@@ -2,13 +2,13 @@
   "acceptance": [
     "Decision gate: the owner decides whether to run this smoke at all and authorises the real-model spend before step 1; agents do not start it.",
     "Decision gate: the owner names the head, finding id and decision for the adjudication step in an instruction before it is used.",
-    "Verify: the seeded Critical blocks the local review (exit 1); the keyed rebuttal is re-judged by the same reviewer; the adjudicated finding is recorded with the owner instruction.",
+    "Verify: the seeded Critical blocks the local review (exit 1); the keyed rebuttal is re-judged by the same reviewer, and after two dispute re-reviews leave the finding open it is escalated; the adjudication is then accepted and the adjudicated finding is recorded with the owner instruction.",
     "Verify: the throwaway PR's hosted review ingests the record as claims and requires explicit dispositions; the PR is closed unmerged and its run ids are recorded.",
-    "Negative check: an adjudication with no owner instruction, or one naming a different head, is refused; the record clears nothing in CI on its own.",
+    "Negative check: an --adjudicate before escalation, or one that does not match WITHDRAW|MAINTAIN D<n> - <reason>, is refused (record the refusal text). The owner-instruction requirement is a process rule the agent follows and the tool does not enforce; the record clears nothing in CI on its own.",
     "Guardrail: no stand-in or bypass, no commit of raw logs or captures, and the seeded defect never reaches develop."
   ],
-  "context": "Owner waived the Mac smoke on 2026-10-30 for oracle-local-findings-record-disputes-20261026 (#3913). On the owner's Mac: block a local review on a seeded Critical, dispute it with a keyed rebuttal, observe the re-judgement by the same reviewer, adjudicate only under an owner instruction naming the head, finding and decision, then open the PR and confirm CI ingests the record as claims needing explicit dispositions. Close the smoke PR and record outputs.\n\nReviewed 2026-12-05: behaviour lives in Theseus (docs/local-review.md, test_local_findings_scenarios.py). Only the real-model BenchBox run remains. Names updated from oracle-* to review-*.",
-  "description": "Local review is now Theseus's `theseus local-review`, reached from BenchBox through scripts/local_review.py (run by make pr-open). Findings, keyed rebuttals (--rebuttals FILE), owner adjudication (--adjudicate TEXT) and the local record (--record-out) are implemented in Theseus and tested against fake omp, gateway and GitHub servers (tests/integration/test_local_findings_scenarios.py, tools/smoke_wheel.py). No run has exercised the path with the real gateway, a real reviewer and a BenchBox pull request. The owner waived this smoke on 2026-10-30 for the original delivery, so it is optional follow-up evidence. On the owner's Mac: seed a Critical finding so a local review blocks, dispute it with a keyed rebuttal, observe re-judgement by the same reviewer, adjudicate only under an owner instruction naming the head, finding and decision, open a throwaway PR, and confirm CI ingests the record as claims that need explicit dispositions. Close the smoke PR and record the outputs outside the repository.",
+  "context": "Owner waived the Mac smoke on 2026-10-30 for oracle-local-findings-record-disputes-20261026 (#3913). On the owner's Mac: block a local review on a seeded Critical, dispute it with a keyed rebuttal, observe the re-judgement by the same reviewer, adjudicate only under an owner instruction naming the head, finding and decision, then open the PR and confirm CI ingests the record as claims needing explicit dispositions. Close the smoke PR and record outputs.\n\nReviewed 2026-12-05: behaviour lives in Theseus (docs/local-review.md, test_local_findings_scenarios.py). Only the real-model BenchBox run remains. Names updated from oracle-* to review-*.\n\n2026-12-05: corrected against Theseus 9588ca8: findings.parse_ruling checks only the grammar WITHDRAW|MAINTAIN D<n> - <text>, and findings.check_ruling refuses an adjudication unless the finding is escalated, which takes protocol.ESCALATION_ROUNDS = 2 dispute re-reviews that leave it open (docs/local-review.md). The tool cannot check the owner instruction or the head named in it.",
+  "description": "Local review is now Theseus's `theseus local-review`, reached from BenchBox through scripts/local_review.py (run by make pr-open). Findings, keyed rebuttals (--rebuttals FILE), owner adjudication (--adjudicate TEXT) and the local record (--record-out) are implemented in Theseus and tested against fake omp, gateway and GitHub servers (tests/integration/test_local_findings_scenarios.py, tools/smoke_wheel.py). No run has exercised the path with the real gateway, a real reviewer and a BenchBox pull request. The owner waived this smoke on 2026-10-30 for the original delivery, so it is optional follow-up evidence. On the owner's Mac: seed a Critical finding so a local review blocks, dispute it with a keyed rebuttal (--rebuttals) and see the same reviewer maintain it in two dispute re-reviews so the finding escalates, then adjudicate (--adjudicate WITHDRAW|MAINTAIN D<n> - <reason>) only under an owner instruction naming the head, finding and decision, open a throwaway PR, and confirm CI ingests the record as claims that need explicit dispositions. Close the smoke PR and record the outputs outside the repository.",
   "not_before": "2026-11-08T13:00:00Z",
   "sessions": [
     {
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3008a851b41d48a7a734d6d833714ff9",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:14:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2668dc1b4eb0431bb05e44cdb07f5620",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
