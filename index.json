@@ -37853,6 +37853,15 @@
       "status": "open",
       "title": "Share the query-plan parser preamble and indentation tree builder (cluster C-03)"
     },
+    "dup-c04-benchmark-timing-loop-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Extract the per-query timing loop from SimpleBenchmarkMixin.run_benchmark (cluster C-04)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],

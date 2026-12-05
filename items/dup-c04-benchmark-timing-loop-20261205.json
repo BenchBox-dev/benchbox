@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The named pairs are removed or each has a recorded reason to stay; duplicate-check-delta does not increase; scoped tests pass; residuals doc updated; merged with benchbox-review SHIP."
+  ],
+  "context": "2026-12-05 owner decision dup_candidates=\"file_items\": filed as a low-priority item, not started. dup_divergent_default=\"preserve_exactly\" applies.",
+  "description": "## Problem\nThe per-query timing loop in `SimpleBenchmarkMixin.run_benchmark` is repeated in h2odb and read_primitives. Classified as an extraction candidate in docs/internal/duplication-residuals.md (Classified Clusters).\n\n## Change\nExtract the loop so h2odb and read_primitives reuse it. Timing must keep using `benchbox.utils.clock.mono_time()` and `elapsed_seconds()`.\n\n## Decision gates\n- Behaviour-preserving only: preserve logger names, log text, errors and validation semantics exactly. If exact preservation needs only a parameter, add it; otherwise leave that site and record why in docs/internal/duplication-residuals.md. Ask the owner only when neither works.\n- If the shared helper would need a platform-specific or benchmark-specific branch, STOP: that is evidence the residual is intentional; record it as accepted instead.\n- Result fields, error capture and log text must be identical per benchmark; a benchmark that differs keeps its own loop.\n\n## Verification rubric\nPass: the pylint R0801 pairs named here disappear (pylint 4.1.5, `--min-similarity-lines=15`); `make duplicate-check-delta` does not increase (it may report +0 while pylint pairs disappear, because the two tools measure differently); the tests touching each migrated site pass; `make platform-manifest-check` and `make lint-imports` pass; the matching entry in docs/internal/duplication-residuals.md is updated; benchbox-review SHIP.\nFail: behaviour change, new ignore or exclusion, or shims left behind.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
+  "links": [
+    "docs/internal/duplication-residuals.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03",
+      "at": "2026-12-05T14:59:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9409fc74edf24734a5b1cbcb2dde288d",
+      "session_id": "f1bac1327ddd41e9876672aeaf20e57a"
+    }
+  ]
+}
