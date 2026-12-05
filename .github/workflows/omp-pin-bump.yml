@@ -230,11 +230,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --state open --json number --jq '.[0].number // empty')"
-          if [ "$STATE" != red ]; then
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --author "app/github-actions" --state open --json number --jq '.[0].number // empty')"
+          if [ "$STATE" = ready ] || [ "$STATE" = current ]; then
             [ -z "$number" ] || gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
               --comment "The omp pin bump candidate is no longer red (${STATE}): ${RUN_URL}"
             exit 0
+          fi
+          if [ "$STATE" != red ]; then
+            echo "unexpected state: ${STATE}" >&2
+            exit 1
           fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9._-]+)?$ ]]; then
             VERSION="(unknown version)"

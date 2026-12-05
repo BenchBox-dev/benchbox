@@ -363,6 +363,7 @@ def tracker(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
         "    return Path(opt('--body-file')).read_text()\n"
         "if args[:2] == ['issue', 'list']:\n"
         "    assert opt('--label') == 'omp-pin-bump-red' and opt('--state') == 'open'\n"
+        "    assert opt('--author') == 'app/github-actions'\n"
         "    opened = [i for i in state['issues'] if i['open']]\n"
         "    print(opened[0]['number'] if opened else '')\n"
         "elif args[:2] == ['label', 'create']:\n"
