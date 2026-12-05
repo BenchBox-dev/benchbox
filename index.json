@@ -35297,7 +35297,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Record a run showing the reworded summary-only brief after the Theseus release is promoted"
     },
     "derived-path-readiness-watcher-misses-tracker-note": {
