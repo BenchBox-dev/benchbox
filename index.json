@@ -45973,7 +45973,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove the oracle's author-family label lookup and hard-code the claude author default"
     },
     "oracle-callers-env-secrets-unreachable-20261104": {
