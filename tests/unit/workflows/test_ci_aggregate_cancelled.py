@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import sys
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ AGGREGATE_WORKFLOWS = {
 AGGREGATE_JOBS = tuple(AGGREGATE_WORKFLOWS)
 
 
+@cache
 def _load(workflow: str) -> dict[str, Any]:
     return yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
 
