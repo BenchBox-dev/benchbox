@@ -53909,6 +53909,13 @@
       "status": "open",
       "title": "Verify and complete the review and gate reliability TODO group"
     },
+    "review-gateway-disable-antigravity-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Stop the review gateway serving Google Antigravity models now"
+    },
     "review-gateway-host-behind-omp-pin-20261124": {
       "claim": null,
       "needs": [
