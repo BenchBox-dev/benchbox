@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Verification rubric: run the replay on all BenchBox PRs merged 2026-12-05..2027-01-04 reviewed under 0.2.28 or later, merge-ordered, recording the exact PR set, denominators, PRs without records and the size mix; report one-round SHIP, 5+ rounds, late findings on already-seen code (and how many were fixed), and incomplete attempts against the baseline and targets; report lock-change PRs separately (rounds, file reviews, findings).",
+    "Report misses plainly; running the measurement is not meeting the target. Trace the PRs that hold most late findings to the first head where the code existed.",
+    "Decision gate: if already-seen late findings stay above 25%, present the owner the recorded options in the choice dialog (max_finding_rounds 3, about +8% rounds; or no change), with the per-PR concentration; change no cap or policy without that decision.",
+    "Guardrails: no live-model spend for this measurement beyond reading existing records; do not edit review records; do not count PRs reviewed under an earlier pin."
+  ],
+  "description": "BenchBox adopted Theseus 0.2.28 on 2026-12-05 (#4674, 81f8785). It reviews a lock-change PR as an ordinary change (no upstream source; lock changes previously took about 10% of all file reviews across 15 lock updates and produced findings the consumer could not fix) and tells every full-scope round that every file in scope counts (WHOLE_SCOPE_RULE). The baseline for late findings on code already reviewed is 63% (89/141) on BenchBox #4173-#4597; the agreed target is 25% or less. Replay script: /Users/joe/.cache/benchbox/late-findings-replay.py (sha256 recorded on theseus-v025-review-convergence-20261107).",
+  "not_before": "2027-01-05T00:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:50:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3ebe16e4900e0d647e8d93e895828904",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}

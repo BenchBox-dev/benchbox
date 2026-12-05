@@ -59427,6 +59427,13 @@
       "status": "done",
       "title": "PlatformHookRegistry.build_database_config loads the user's real saved credentials when called from tests and probes"
     },
+    "theseus-028-review-effect-measurement-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure whether Theseus 0.2.28 cuts review cost on lock changes and late findings on already-seen code"
+    },
     "theseus-77-pin-fix-and-attest-gap-2807-20261112": {
       "claim": null,
       "needs": [],
