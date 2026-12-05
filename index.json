@@ -39468,13 +39468,18 @@
       "title": "Turn the shared-test growth rule to blocking and keep the medium growth alarm"
     },
     "fast-gate-flip-to-blocking": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T09:01:06Z",
+        "generation": "4cb680fede854d65b2eceb4e748a80ab",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [
         "fast-gate-charge-pr-own-tests",
         "fast-gate-added-test-extensions-report-only"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Turn the fast-gate net budget, 3 s bucket and slow-marker credit rules to blocking"
     },
     "fast-gate-parallel-probe-measurement-20261205": {
