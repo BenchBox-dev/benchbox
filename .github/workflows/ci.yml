@@ -999,6 +999,13 @@ jobs:
         continue-on-error: true
         run: make complexity-check
 
+      - name: Function length and arity delta vs PR base
+        id: guard-complexity-delta
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: make complexity-check
+
       - name: Run promoted regression reproducers
         id: guard-promoted-reproducers
         continue-on-error: true
