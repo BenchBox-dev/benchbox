@@ -204,5 +204,10 @@ describe the superseded decisions.
 - Row counts, iteration count and the TPC-tool derivation each get a label
   rather than an exclusion: "row counts not checked", "single iteration" and
   the derived label.
+- `scripts/check_corpus_rule_readers.py`, a required lint guard, fails when
+  code outside the rule module, its tests, the read-model contract and
+  documentation compares, looks up or branches on a stored class field or a
+  rule class or lane value. Exceptions live in
+  `quality/corpus-rule-allowlist.json`, each with a reason, at most 15.
 - Licence coverage for ranking at standard scale is an open question for the
   owner. Nothing in this record answers it.

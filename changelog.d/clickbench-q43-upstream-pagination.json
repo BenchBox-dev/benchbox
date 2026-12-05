@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "ClickBench Q43 now appends LIMIT 10 OFFSET 1000 in both SQL and DataFrame paths to match upstream ClickBench. Because BenchBox synthetic data produces 2, 22, and 159 qualifying minute groups at scale factors 0.1, 1, and 10, Q43 returns zero rows at those scales. New ClickBench bundles record benchmark.query_revisions.Q43 as limit-10-offset-1000 so comparison tools separate pre-change (unpaginated) and post-change Q43 timings while keeping Q1 through Q42 comparable with historical bundles."
+    }
+  ]
+}

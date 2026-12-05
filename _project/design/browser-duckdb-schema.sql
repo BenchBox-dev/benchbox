@@ -139,7 +139,8 @@ CREATE TABLE IF NOT EXISTS results (
     version_is_release   BOOLEAN,
     observed_engine      VARCHAR,
     row_count_evidence_label VARCHAR,
-    iteration_label      VARCHAR
+    iteration_label      VARCHAR,
+    workload_revision    VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS query_display_timings (
@@ -263,6 +264,7 @@ SELECT
     r.observed_engine,
     r.row_count_evidence_label,
     r.iteration_label,
+    r.workload_revision,
     e.os,
     e.arch,
     e.cpu_count,
@@ -291,6 +293,7 @@ CREATE TABLE IF NOT EXISTS benchmark_matrix_cells (
     timing_exclusion_reason VARCHAR,
     stream_count INTEGER,
     power_sequence VARCHAR,
+    workload_revision VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
 );
 
@@ -350,6 +353,7 @@ CREATE TABLE IF NOT EXISTS benchmark_rankings (
     lane                         VARCHAR,
     comparison_version           VARCHAR  NOT NULL,
     power_sequence               VARCHAR,
+    workload_revision            VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id)
 );
 
