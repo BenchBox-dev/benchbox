@@ -3,6 +3,7 @@
     "The refusal message names the cached pinned binary path (or the command that installs it) for the current platform",
     "Or make pr-open uses the cached pinned build automatically when it exists, covered by a test"
   ],
+  "closing_note": "Fixed before this item was triaged. BenchBox #3572 (b8a1986fd1, 2026-10-27) replaced the installed-versus-pinned omp comparison with installing the pinned build per platform and running it by path; the 'omp version mismatch: installed X, CI pins Y' refusal text is gone from BenchBox develop. Today make pr-open runs scripts/local_review.py, which launches `theseus local-review`; Theseus's harness phase calls omp_pin.install(), which returns the sha256-verified binary from the versioned cache (BenchBox sets THESEUS_OMP_CACHE to ~/.cache/benchbox/omp) and downloads and verifies it only if absent. Tests in the Theseus repository: tests/unit/reviewer/test_omp_pin.py test_install_downloads_verifies_and_places_the_binary_in_the_versioned_cache and test_install_reuses_a_verified_binary_without_downloading; tests/unit/reviewer/test_driver.py covers the install-failure message. Evidence read from BenchBox origin/develop 6f9ff6c and Theseus origin/main 9588ca8; no live run was made.",
   "context": "Evidence: _project/scripts/oracle_reviewers/local.py (pinned_omp_version, installed_omp_version, mismatch check around lines 321-347 on develop) and _project/scripts/oracle_reviewers/omp_pin.py (binary_path, install, BENCHBOX_OMP_CACHE). cli.py install-omp must run as a module, because running the file directly fails with 'attempted relative import with no known parent package'. Filed from session review 2026-10-27.\n\nMoved from the todo-db tracker on 2026-10-28; the item was filed there by mistake.",
   "description": "make pr-open refuses with 'local oracle review is unavailable: omp version mismatch: installed 18.13.1, CI pins 18.12.1; install the pinned build' and a note that a 'Local oracle override:' line does not cover it. The message gives no way to get the pinned build, although the repo's installer already caches a SHA-256-verified build at ~/.cache/benchbox/omp/<version>/<platform>/omp. The workaround is to put that directory first on PATH for the one command; it was found by looking at another session's cache.",
   "links": [
@@ -24,6 +25,15 @@
       "generation": "52c340bfd18e4e7dba726b67fabf079d",
       "op": "take",
       "op_id": "93b0740df88c42f4806060eabaa5f630",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:50:43Z",
+      "client": "omp-coding-agent",
+      "generation": "52c340bfd18e4e7dba726b67fabf079d",
+      "op": "finish",
+      "op_id": "0d72b59e9c2441e7aa63d5159ef73ebd",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
