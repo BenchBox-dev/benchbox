@@ -59609,7 +59609,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus CI: Linux pytest jobs run 24-28 min against a 30-minute limit"
     },
     "theseus-claimed-prior-survives-withdrawal-20261118": {
