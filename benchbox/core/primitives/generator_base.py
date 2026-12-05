@@ -245,7 +245,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not table_paths:
             return
 
-        source_backend, source_backend_version = read_source_generator(self.output_dir)
+        source_backend, source_backend_version = read_source_generator(self.source_dir)
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark=self._benchmark_name,
