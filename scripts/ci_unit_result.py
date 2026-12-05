@@ -178,7 +178,7 @@ def jobs_from_environment() -> list[dict] | None:
 
 
 def _job_is_named(job_name: str, display: str) -> bool:
-    return job_name == display or job_name.startswith(f"{display} (")
+    return job_name == display or job_name.startswith((f"{display} (", f"{display} / "))
 
 
 def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:

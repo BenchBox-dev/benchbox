@@ -132,3 +132,16 @@ def test_every_needed_job_with_a_different_display_name_has_a_job_name_alias(nam
     for need in _job(name)["needs"]:
         display = str(jobs[need].get("name", need)).split(" (")[0]
         assert aliases.get(need, need) == display, f"{name}: need {need!r} displays as {display!r}"
+
+
+@pytest.mark.parametrize("name", AGGREGATE_JOBS)
+def test_reusable_workflow_needs_match_their_inner_job_names(name: str) -> None:
+    jobs = _load("ci.yml")["jobs"]
+    run = _aggregate_step(_job(name))["run"]
+    aliases = dict(re.findall(r'--job-name "([\w-]+)=([^"]+)"', run))
+    for need in _job(name)["needs"]:
+        if "uses" not in jobs[need]:
+            continue
+        display = aliases.get(need, need)
+        assert ci_unit_result._job_is_named(f"{display} / medium-test (shard 1)", display), need
+        assert ci_unit_result._job_is_named(f"{display} / lane", display), need

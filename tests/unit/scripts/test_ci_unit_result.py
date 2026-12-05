@@ -402,3 +402,16 @@ def test_job_name_alias_scopes_a_cancelled_need_to_its_display_name(capsys: pyte
     )
     assert rc == 1
     assert "exceeded the 15-minute job limit" in capsys.readouterr().out
+
+
+def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
+    lane = _job(
+        name="trunk-lane-plain / medium-test (shard 1)",
+        runner_name="r",
+        steps=[{"name": "Run medium tests", "status": "in_progress", "conclusion": None, "started_at": "t1"}],
+        annotation_messages=["The job has exceeded the maximum execution time of 60m0s"],
+    )
+    causes = cancellation_causes([lane, _job(name="trunk-lane-plainly")], ["trunk-lane-plain"])
+    assert [kind for kind, _ in causes] == ["exceeded-limit"]
+    assert "60-minute job limit" in causes[0][1]
+    assert "Run medium tests" in causes[0][1]
