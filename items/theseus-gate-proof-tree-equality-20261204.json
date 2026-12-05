@@ -4,7 +4,7 @@
     "Unit tests cover equal trees, a squash onto a moved base with a different tree, and an API failure.",
     "Ships in the next Theseus release that a consumer adopts; docs/consumer-policy.md states the check."
   ],
-  "context": "2026-12-04: Theseus #138 merged (squash 9588ca8) with hosted SHIP and independent SHIP on head 8870eaa: gate_proof_from requires the locked commit's tree to equal the gated PR head's tree, judges App review-gate statuses as of merged_at (page by page, 10-page cap, unavailable on bad data). Released v0.2.28 (tag on 9588ca8; wheel 1d4f9c10…01e0; all assets pass shasum -c). BenchBox #4674 retargeted to 0.2.28 at head b5eca14 (preflight 3675 passed); owner WITHDRAW of D1 recorded; awaiting hosted review in a backed-up Actions queue.",
+  "context": "2026-12-04: Theseus #138 merged (squash 9588ca8) with hosted SHIP and independent SHIP on head 8870eaa: gate_proof_from requires the locked commit's tree to equal the gated PR head's tree, judges App review-gate statuses as of merged_at (page by page, 10-page cap, unavailable on bad data). Released v0.2.28 (tag on 9588ca8; wheel 1d4f9c10…01e0; all assets pass shasum -c). BenchBox #4674 retargeted to 0.2.28 at head b5eca14 (preflight 3675 passed); owner WITHDRAW of D1 recorded; awaiting hosted review in a backed-up Actions queue.\n\n2026-12-05: BenchBox #4674 merged (squash 81f8785): develop now pins Theseus 0.2.28 (source_commit 9588ca8) with promotion.gate_login: theseus-review; review-v2.md and batch-feature-delivery.md describe the ordinary lock-change review, forward-fix rollback and maintainer-triggered fork reviews (owner-accepted). Hosted SHIP on 7a4dcc7 after owner WITHDRAW of D1 and D10 (intermediate commits trusted to the main-review-gate ruleset). Rollout check before adoption: no open finding on .review-promotion/ in any other open PR in either repo. Remaining evidence: the first lock-change and full-scope rounds under 0.2.28.",
   "description": "Theseus 0.2.26 accepts a locked source commit when a pull request merged into main with that merge_commit_sha has an App review-gate success on its head. It does not check that the merged commit's tree equals that head's tree. Today the Theseus main branch protection requires branches to be up to date (required_status_checks.strict = true), so a squash of an up-to-date head has the same tree, but consumers do not verify that setting. Raised as D2 on BenchBox PR #4674 by the 0.2.25 reviewer and disputed with the owner's approval on 2026-12-04, on the condition that the check ships in the next Theseus release a consumer needs.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4674"
@@ -24,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e8b2370c8c575516b72187b6876a937a",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T08:20:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6e07e80513dfbcbccc3e3945f0e07ca2",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
     }
   ]
