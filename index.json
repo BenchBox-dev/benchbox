@@ -35619,9 +35619,7 @@
     },
     "dsqgen-limit-test-flakes-on-cold-exec-probe-cache-20261204": {
       "claim": null,
-      "needs": [
-        "remediation-execution-lock-20261204"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "test_dsqgen_query_outliving_the_old_limit_is_not_stopped fails when it is the first dsqgen use in its worker"
