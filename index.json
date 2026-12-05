@@ -61915,6 +61915,13 @@
       "status": "open",
       "title": "Settle the source of the TPC-DI appendix SQL (audit, validation, visibility) before any release"
     },
+    "tpcdi-settle-appendix-sql-source-20261121-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Compare the TPC's official TPC-DI appendix archive with the shipped shared copy if the TPC supplies it"
+    },
     "tpcdi-sf1-slowdown-after-linear-fact-scaling": {
       "claim": null,
       "needs": [],

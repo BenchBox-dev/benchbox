@@ -9,7 +9,9 @@
       "from_item": "tpcdi-settle-appendix-sql-source-20261121",
       "id": 1,
       "reason": "Owner decision 2 (2026-12-05) settles shipping the shared copy now; an official archive, if it ever arrives, is compared in a new item.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-05T16:34:45Z",
+      "resolved_item": "tpcdi-settle-appendix-sql-source-20261121-deferral-1",
       "summary": "If the TPC supplies the v1.1.0 appendix archive, compare its four files with the shipped shared copy and update sourcing (owner decision 2)."
     }
   ],
@@ -53,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "cfd26ae236d743d9b51557106ce14e14",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:34:46Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "1e03d0cade154e2088da5e85ff35f930",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
