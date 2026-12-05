@@ -198,24 +198,20 @@ two metrics stay separate.
   `official_benchmark.py` (see "Clusters Not Yet Classified").
 - **Status**: Resolved 2026-04-14.
 
-### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - PARTIALLY RESOLVED
+### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - RESOLVED
 
-- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeat
-  catalog loading, `_build_category_index`, `catalog_version`,
-  `get_query_entry`, `get_all_queries`, `get_queries_by_category`,
-  `get_query_categories`, and the head of `get_supported_queries`.
-- **Resolved part**: `BaseQueryCatalogMixin` in
-  `benchbox/core/query_catalog_base.py` now owns `get_query` and
-  `has_variant` (also used by `read_primitives`), typed through a
-  `CatalogEntry` protocol.
-- **Evidence (pylint, 2026-12-05)**: one remaining pair,
+- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeated
+  `_build_category_index`, `get_all_queries`, `get_queries_by_category`, and
+  `get_query_categories`.
+- **Resolution**: `BaseQueryCatalogMixin` in
+  `benchbox/core/query_catalog_base.py` owns `get_query`, `has_variant`, the
+  category index builder, and the three getters, typed through the
+  `CatalogEntry` protocol (now including `category`). The AI, metadata, and
+  read primitives managers inherit them; `get_query_cost_estimate` and the
+  catalog loaders stay in their managers.
+- **Evidence (pylint 4.1.5, `--min-similarity-lines=15`)**: the
   `ai_primitives/queries.py` 14-46 ↔ `metadata_primitives/queries.py` 14-46
-  (32 lines).
-- **Follow-up**: move the category index and the four getters into
-  `BaseQueryCatalogMixin`, parameterized by the entry type. The typing prerequisite
-  is already in place; the work is mechanical and local to three modules.
-  `get_query_cost_estimate` and the catalog loader stay in the AI manager.
-- **Status**: Open; concrete extraction candidate, not blocked.
+  pair is gone.
 
 ### R-08: transaction_primitives ↔ write_primitives benchmark + operations (3 clusters: 101, 93, 71 lines) - RESOLVED
 
