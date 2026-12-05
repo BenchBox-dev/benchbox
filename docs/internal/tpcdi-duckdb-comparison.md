@@ -50,11 +50,13 @@ Everything below lives outside the repository, here under
 `tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a DIGen
 output directory made by BenchBox.
 
-1. Generate the staging with BenchBox (Java 8 only: set `BENCHBOX_JAVA_HOME`
-   to the Zulu 8 JDK under `~/Developer/tpc-tools`), through the heavy-work lock:
+1. Generate the staging with BenchBox through the heavy-work lock. The default
+   `benchbox-datagen` backend needs no Java; DIGen runs only with the explicit
+   legacy backend (Java 8 only: set `BENCHBOX_JAVA_HOME` to the Zulu 8 JDK under
+   `~/Developer/tpc-tools`):
 
    ```
-   GEN='BENCHBOX_JAVA_HOME=<zulu8-home> uv run python gen.py <run-dir>'
+   GEN='uv run python gen.py <run-dir>'
    make heavy-run CMD="$GEN"
    ```
 
