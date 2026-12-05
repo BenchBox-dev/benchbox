@@ -1242,7 +1242,7 @@ class SnowflakeAdapter(PlatformAdapter):
         benchmark: Any,
     ) -> str | None:
         dialect = resolve_csv_dialect(data_source, table_name, first_file, benchmark)
-        if not dialect.null_marker and not dialect.has_header:
+        if not dialect.null_marker and not dialect.has_header and dialect.delimiter in ("|", ","):
             return None
         marker = (dialect.null_marker or "").replace("'", "''")
         key = f"{dialect.delimiter}\x1f{marker}\x1f{int(dialect.has_header)}\x1f{self.compression}"

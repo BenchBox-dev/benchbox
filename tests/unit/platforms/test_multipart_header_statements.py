@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 import types
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -83,6 +82,29 @@ class TestSnowflake:
             assert "BENCHBOX_TBL_FORMAT" in copies[1]
             assert puts[0].endswith("@%ITEMS/g0/ OVERWRITE = TRUE")
             assert all(p.endswith("@%ITEMS/g1/ OVERWRITE = TRUE") for p in puts[1:])
+
+    @patch("benchbox.platforms.snowflake.snowflake")
+    def test_header_free_parts_keep_a_non_default_delimiter(self, _snowflake, tmp_path):
+        from benchbox.platforms.snowflake import SnowflakeAdapter
+
+        files, source = native_table(tmp_path, 2)
+        source.table_metadata["items"]["csv_delimiter"] = ";"
+        cursor = Mock()
+        cursor.fetchall.return_value = []
+        cursor.fetchone.return_value = (TOTAL_ROWS,)
+        adapter = SnowflakeAdapter(
+            account="a", username="u", password="p", compute_resource="WH", database="DB", schema="PUBLIC"
+        )
+
+        adapter._load_table_from_stage(cursor, "items", "ITEMS", files, source, NO_BENCHMARK)
+
+        sqls = [str(call.args[0]) for call in cursor.execute.call_args_list]
+        formats = [s for s in sqls if "CREATE FILE FORMAT" in s]
+        copies = [s for s in sqls if "COPY INTO" in s]
+        assert len(formats) == 2
+        assert all("FIELD_DELIMITER = ';'" in s for s in formats)
+        assert "SKIP_HEADER = 1" in formats[0] and "SKIP_HEADER = 0" in formats[1]
+        assert all("BENCHBOX_DYN_" in s for s in copies)
 
 
 class TestBigQuery:
@@ -388,8 +410,7 @@ class TestFirebolt:
         s3_client.upload_file.side_effect = lambda path, bucket, key: uploads.append(
             Path(path).read_text(encoding="utf-8")
         )
-        fake_boto3 = types.SimpleNamespace(client=lambda *a, **k: s3_client)
-        monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
+        monkeypatch.setattr(adapter, "_create_s3_client", lambda: s3_client)
         monkeypatch.setenv("AWS_ACCESS_KEY_ID", "key")
         monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
         cursor = Mock()

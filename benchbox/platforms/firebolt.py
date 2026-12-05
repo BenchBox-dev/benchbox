@@ -1081,9 +1081,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return total_rows_loaded
 
-    def _load_data_via_s3(
-        self, benchmark, connection: Any, data_dir: Path
-    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+    def _create_s3_client(self) -> Any:
         try:
             import boto3
         except ImportError:
@@ -1093,16 +1091,21 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "Alternatively, remove --firebolt-s3-staging-url to use INSERT batching."
             ) from None
 
+        s3_client_kwargs: dict[str, Any] = {}
+        if self.s3_region:
+            s3_client_kwargs["region_name"] = self.s3_region
+        return boto3.client("s3", **s3_client_kwargs)
+
+    def _load_data_via_s3(
+        self, benchmark, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        s3_client = self._create_s3_client()
+
         start_time = mono_time()
         table_stats = {}
 
         aws_key_id = os.environ.get("AWS_ACCESS_KEY_ID", "")
         aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-
-        s3_client_kwargs: dict[str, Any] = {}
-        if self.s3_region:
-            s3_client_kwargs["region_name"] = self.s3_region
-        s3_client = boto3.client("s3", **s3_client_kwargs)
 
         s3_bucket, s3_prefix = self._parse_s3_url(self.s3_staging_url)
 
