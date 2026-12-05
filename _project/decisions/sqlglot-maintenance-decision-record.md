@@ -149,8 +149,8 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
   passed on their first scheduled runs: `review-verdict` run 47005440724 and
   `review-gate` run 47007890594 (2026-12-03, on `d7944e4e`).
 - Not yet observed: how GitHub treats a controller refresh PR merged through the
-  bypass. It is checked at the first real conflict-free refresh. Until then it is
-  an open point on the certification item.
+  bypass. It is checked at the first real conflict-free refresh. v30.37.0
+  conflicted, so it is still an open point on the certification item.
 - Attester actions are owner-only. Agents never post `Stand-in review: APPROVE`,
   `Review adjudication:` or `Review backoff reset:` comments and never run
   `local-review --adjudicate`.
@@ -335,17 +335,17 @@ adoption gate.
 | Ownership plan and ADR | BenchBox PRs #3180, #3198, #3203 |
 | Fork-diff and soundness-path governance | BenchBox PR #3345 |
 | Runtime adoption of fork 30.25.0.1 | BenchBox PR #3587, merge `432934279005ea25ed000125358b5e0937aa08fd` |
-| Current runtime (fork 30.27.0.1 on upstream v30.27.0) | Fork PR #79 (`BenchBox-dev/benchbox-sqlglot`), merge `1ba4aec7bf6cbca5ec3b5a7cc4cf916aca02aa96` |
+| Current runtime (fork 30.37.0.1 on upstream v30.37.0) | Fork PR #204 (`BenchBox-dev/benchbox-sqlglot`), merge `b7512f270e88e3e32390f988f6d52c25641a2ac0`; adopted in BenchBox PR #4653 |
 | Freshness waivers for upstream v30.25.0, v30.26.0 and v30.27.0 (each removed by the adoption that supersedes it) | BenchBox PRs #3586, #3740, #3807 |
 | Advisory visibility gate | BenchBox PR #3453, merge `818268a2b7c92f6490698d845432efe2787f4c8d` |
 
 Current release identity, from `benchbox/_vendor/sqlglot.json`:
 
-- fork version `30.27.0.1` (upstream `30.27.0`, fork revision 1);
-- fork commit `1ba4aec7bf6cbca5ec3b5a7cc4cf916aca02aa96` (fork PR #79);
-- upstream commit `98782638dd6dbdedebad0e6ff6edc6e69598b81e`;
-- wheel `benchbox_sqlglot-30.27.0.1-py3-none-any.whl`, SHA256
-  `9698de8f6f1e225d885eb1da245d6360abaea8417af927ecc35fc353ed73c5f2`.
+- fork version `30.37.0.1` (upstream `30.37.0`, fork revision 1);
+- fork commit `b7512f270e88e3e32390f988f6d52c25641a2ac0` (fork PR #204);
+- upstream commit `a7124cf8e695a28cdac946837111949d55ed20d2`;
+- wheel `benchbox_sqlglot-30.37.0.1-py3-none-any.whl`, SHA256
+  `621fc76fe0c5ccc466262b1f0aad9d271053e565443a09aa40cb398e5d9097f0`.
 
 Earlier refreshes (upstream v30.24.0 and v30.25.0) and the adoption slices A1 to
 A5 are recorded in the tracker as done, with the BenchBox PRs in the git history.
