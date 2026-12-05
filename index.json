@@ -29610,7 +29610,7 @@
         "land-fork-pr-4518-as-contributor-pr-20261204"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Run fresh-DB ClickHouse 26.8 Write Primitives CLI smoke and re-audit TPC-Havoc skips on 26.8 LTS"
     },
     "clickhouse-alias-removal-post-deprecation": {
