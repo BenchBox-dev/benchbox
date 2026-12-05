@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Local mocker bring-up (uat_bring_up and the UAT orchestrator) starts a stopped container service before launching, and reports a failed start without launching.",
+    "Unit tests cover running, stopped-then-started, failed-start and docker-CLI cases.",
+    "A live local bring-up on a host with the service stopped succeeds."
+  ],
+  "description": "## Problem\nOn macOS, tests/uat/docker_assets.resolve_container_cli() selects mocker whenever it is on PATH and checks only the binary. Neither scripts/uat-bring-up/uat_bring_up.py nor the UAT orchestrator (tests/uat/phases/execute.py) checks that the Apple container apiserver behind mocker is running, so after a reboot or container system stop every local container-based platform fails at its first mocker command with an XPC connection error reported as a generic bring-up failure. The only mention of container system start is manual setup text in scripts/linux_preflight_pytest.sh.\n\n## Change\nA shared docker_assets.ensure_container_service() runs when the resolved CLI is mocker: container system status, and when stopped, container system start --disable-kernel-install --timeout 120. Both bring-up paths call it before launching a stack (mocker run and mocker compose). A failed start stops bring-up with the start error. Docker hosts are unaffected.\n\n## Decision gate\nOwner decision 2026-12-05 (choice dialog): auto-start the service inside the run process, as its own PR, rather than fail fast or start it by hand.\n\n## Verification rubric\nPass: unit tests cover a running service (status only), a stopped service started without a kernel prompt, a failed start reported and blocking launch, and no calls under the docker CLI; a live local make uat-bring-up PLATFORM=trino on a host with the service stopped starts it and brings Trino up. Fail: any bring-up path that launches containers without the check, or a start that can prompt.\n\n## Guardrails\nLinked worktree; heavy work only via make heavy-run; never stop the service from this code; no test skips; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
+  "links": [
+    "tests/uat/docker_assets.py",
+    "scripts/uat-bring-up/uat_bring_up.py",
+    "tests/uat/phases/execute.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-05T15:57:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7bd4e0bc81d9de8702aed71f5a183ba6",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    }
+  ]
+}

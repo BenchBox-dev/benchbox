@@ -64333,6 +64333,13 @@
       "status": "done",
       "title": "UAT: make every sweep produce a traceable, abort-safe certification artifact"
     },
+    "uat-bring-up-start-container-service-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Start the Apple container service before local mocker UAT bring-up"
+    },
     "uat-cell-teardown-orphans-child-processes": {
       "claim": null,
       "needs": [],
