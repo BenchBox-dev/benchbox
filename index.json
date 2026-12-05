@@ -46848,7 +46848,7 @@
       ],
       "priority": "medium-high",
       "status": "open",
-      "title": "Measure oracle absence and retry reliability after remediation rollout"
+      "title": "Measure review absence and retry reliability on the locked Theseus build after rollout"
     },
     "oracle-retarget-return-waits-forever-20261023": {
       "claim": null,
