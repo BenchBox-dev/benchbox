@@ -47191,7 +47191,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Observe the first live sweep on a stale pending head dispatching at most once then posting the failure status"
+      "title": "Record a live BenchBox sweep on a stale-pending head that dispatches at most once then posts the failure status"
     },
     "oracle-sweep-stateless-retry-backoff-reset-20261026": {
       "claim": null,
