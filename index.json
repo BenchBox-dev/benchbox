@@ -59744,15 +59744,10 @@
       "title": "Theseus review brief does not tell the reviewer that each changed binary needs one read"
     },
     "theseus-review-cannot-withdraw-finding-on-staged-upstream-path-20261109": {
-      "claim": {
-        "expires_at": "2026-12-06T08:21:10Z",
-        "generation": "24b002c2c743482486ae00031e410d6a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Theseus: a promotion review cannot close its own finding on upstream code because the staged path is not a head-commit file"
     },
     "theseus-review-check-run-mirror-20261113": {
