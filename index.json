@@ -61280,17 +61280,12 @@
       "title": "TPC-DI step 7: replace the schema with the specification's tables, columns and types"
     },
     "tpcdi-07-specification-schema-20261120-deferral-1": {
-      "claim": {
-        "expires_at": "2026-12-06T18:01:36Z",
-        "generation": "1ce6ea40f6794122a4d8aeb5748e9af9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: update the SF1 integrity row-count spec to the specification's table set before reopening"
     },
     "tpcdi-08-generator-core-and-reference-files-20261120": {
