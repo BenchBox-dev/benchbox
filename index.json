@@ -59548,7 +59548,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Theseus: resolve the three known exceptions to ADR 0001 (consumer domain text, the member schema name, and consumer names in general docs)"
+      "title": "BenchBox: take in the domain review rules and dual schema readers needed before Theseus neutralises its templates and renames the member schema"
     },
     "theseus-adr-inventory-baseline-20261102": {
       "claim": null,

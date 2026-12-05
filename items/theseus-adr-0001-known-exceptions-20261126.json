@@ -1,10 +1,13 @@
 {
   "acceptance": [
-    "The templates contain no consumer domain text. Every removed rule is mapped to BenchBox guidance merged on develop, and the eval comparison (or the owner's acceptance of the table) is recorded.",
-    "BenchBox readers accept both schema names, with tests, before Theseus writes the new name; or the owner records a reason to keep the old name.",
-    "`docs/consumer-policy.md` names BenchBox only as a marked example, and the ADR's exceptions list is updated."
+    "Waits on: a Theseus release containing Theseus item theseus-adr-0001-known-exceptions-20261126 (for the lock promotion); the guidance move and reader change can land earlier.",
+    ".github/review-guidance.md contains every rule the Theseus templates will drop, each mapped one-to-one in the item context to its source template line.",
+    "batch_integration.py and pr_landing.py accept both schema names (tests with records of each); old-name records still pass.",
+    "Negative check: a member record with an unknown schema name is still rejected.",
+    "BenchBox promotes the Theseus lock only after both changes are on develop."
   ],
-  "description": "#### Problem\n`docs/decisions/0001-separation-of-concerns.md` (Theseus #117, `9046e07`) lists three known exceptions that put BenchBox's identity or domain into the package:\n1. The templates `standard.md`, `deep.md` and `gate.md` describe every project as \"a SQL benchmarking framework whose published results must be correct\". Their rules also name benchmark results, expected answers, `allow_network`, \"network guard\" and `become_subreaper`.\n2. `local.MEMBER_SCHEMA = \"benchbox_member_review_v1\"` (`src/theseus_reviewer/local.py:81`). Theseus writes it (`local.py:1330`), and its tests assert it: `test_local_review.py:786` and `test_state_locations.py:31`. BenchBox's readers require an exact match: `scripts/batch_integration.py:53,487,950` and `scripts/pr_landing.py:86,1391`.\n3. `docs/consumer-policy.md` names BenchBox in general guidance: the capacity paragraph (line 143) and the check-run bullet (line 250).\n\n#### Change\n1. **Templates.** Make them neutral, and move the domain rules into BenchBox's `.github/review-guidance.md` through `consumer.review_guidance`.\n2. **Schema name.** Rename it in two steps:\n   1. A BenchBox pull request makes `batch_integration.py` and `pr_landing.py` accept both the old and the new name, with tests.\n   2. Theseus writes the new name, and `docs/local-review.md` line 35 is updated.\n\n   BenchBox promotes that Theseus lock only after its reader change is on develop.\n3. **Docs.** Reword both paragraphs, keeping BenchBox only as a marked example.\n\n#### Decision gates (owner)\n- **1:** decision D3 on `theseus-v025-review-convergence-20261107` (2026-11-07) already says to \"Move the BenchBox-specific prose out of the OSS templates\". What remains for the owner is approving the moved text. The moved rules must be on BenchBox develop before BenchBox promotes a lock with neutral templates. Do not release the template change before 2026-12-10, or else record the overlap on `theseus-v025-review-convergence-20261107`.\n- **2:** the owner approves the new name and the two-step order. Records with the old name must keep passing BenchBox's readers.\n- **3:** needs no gate.\n\n#### Guardrails\n- Each template change bumps the template version.\n- Map every rule removed from a template, in this item's context, to its new line in BenchBox's `.github/review-guidance.md`.\n- Run one weekly live eval (`review-eval.yml`) before and after, and record both run ids and scores. If none can run, the owner accepts the mapping table instead.\n- Follow the release procedure. BenchBox adopts the change by lock promotion.\n\n#### Verification rubric\n- **Pass:**\n  - the ADR's known-exceptions list is empty, or each remaining entry has an owner-recorded reason;\n  - the rule mapping table is complete;\n  - the before and after eval runs are recorded, or the owner accepted the table;\n  - BenchBox batch landing accepts member records with both schema names.\n- **Fail:** a moved rule missing from BenchBox guidance at promotion, or a member review rejected by `batch_integration.py` or `pr_landing.py`.",
+  "context": "Theseus-side work moved to Theseus item theseus-adr-0001-known-exceptions-20261126 on 2026-12-05. Open owner decisions that remain: approval of the moved text and the new schema name (carried on the Theseus item).",
+  "description": "Theseus ADR 0001 exceptions (Theseus item theseus-adr-0001-known-exceptions-20261126) require two BenchBox changes ahead of the Theseus release. (a) Move the domain rules now embedded in Theseus's review templates (benchmark results and expected answers, allow_network and the network guard, become_subreaper and child reaping) into BenchBox's .github/review-guidance.md, loaded through consumer.review_guidance in .github/review.yml (origin/develop has the key but not these rules). (b) Make scripts/batch_integration.py (line 53) and scripts/pr_landing.py (line 86), which require MEMBER_REVIEW_SCHEMA 'benchbox_member_review_v1' exactly, accept both the old and the new schema name, with tests. Then promote the Theseus lock only after both changes are on develop.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4ee2124a787b6f05e0bc0950",
@@ -13,6 +16,14 @@
       "op": "create",
       "op_id": "443bb83dc8297a873adc7958357bd2ac",
       "session_id": "1d89ef118510408e88eb75fe7b796609"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:59:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fb1d9804bda347b79240cd38c8d1f127",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
