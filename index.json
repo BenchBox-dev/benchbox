@@ -34169,17 +34169,12 @@
       "title": "Fail datagen when the manifest records zero tables, and fail validation when zero rows load"
     },
     "datagen-lib-amplab-memory-growth": {
-      "claim": {
-        "expires_at": "2026-12-06T15:07:38Z",
-        "generation": "2d403b17554e4d948bcc7519c8916ed9",
-        "renewals": 2,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [
         "datagen-synthetic-ssb-wheel-budget-evidence"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Explain and bound amplab peak memory growth with scale factor in benchbox-datagen"
     },
     "datagen-lib-benchbox-integration": {
