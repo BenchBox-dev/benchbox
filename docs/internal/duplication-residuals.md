@@ -244,32 +244,30 @@ two metrics stay separate.
 - **Status**: Resolved 2026-04-14 for the base classes; the lock and registry
   check above are accepted residuals.
 
-### R-09: expression_family ↔ pandas_family DataFrame adapters - PARTIALLY RESOLVED
+### R-09: expression_family ↔ pandas_family DataFrame adapters - RESOLVED (behavior pairs)
 
 - **Pattern**: the two family bases formerly each carried `_run_query_phase`,
-  `_load_table_data`, and `_persist_results` orchestration shells.
-- **Resolved part**: neither module defines those methods now. Both adapters
-  inherit `BenchmarkExecutionMixin` from
-  `benchbox/platforms/dataframe/benchmark_mixin.py`, and the per-call result
-  dicts come from `_result_helpers.py`.
-- **Evidence (pylint, 2026-12-05)**: three pairs remain between
-  `expression_family.py` and `pandas_family.py`: 43 lines (end of
-  `execute_query` through the start of `execute_query_profiled`), 35 lines
-  (`get_context` and the `load_table` format-detection prologue), and 22 lines
-  (the profiled-query row-count and memory-metric block). A fourth pair of 99
-  lines, `core/dataframe/context.py` 198-297 ↔ `expression_family.py` 503-608,
-  is the abstract method signature list (`date_sub`, `cast_date`, `read_csv`,
-  `window_*`, and so on) that `ExpressionFamilyAdapter` redeclares with
-  `Expr`/`LazyDF` types.
-- **Rationale for the 99-line pair**: it duplicates signatures, not behavior.
-  The redeclaration gives each family its own `Expr`/`LazyDF` typing, and the
-  `DataFrameContext` protocol keeps the cross-family contract. Accepted.
-- **Follow-up for the three 22-43 line pairs**: hoist the shared
-  query-result and profiling-metric blocks into `BenchmarkExecutionMixin`
-  hooks, leaving the engine-specific `collect`/`scan` calls in each family.
-  The Protocol migration that previously gated this work is complete.
-- **Status**: Open for the three behavior pairs (concrete candidate);
-  Accepted for the signature mirror.
+  `_load_table_data`, and `_persist_results` orchestration shells, then
+  three pylint pairs (43, 35, and 22 lines) for `execute_query`, the
+  `load_table` prologue, and the profiled-query metric block.
+- **Resolved**: both adapters inherit `BenchmarkExecutionMixin` from
+  `benchbox/platforms/dataframe/benchmark_mixin.py`, which now owns
+  `_resolve_load_format`, `_detect_format`, `_build_query_success_result`,
+  `_build_query_failure_result`, and `_measure_profiled_result`. The families
+  keep the engine-specific `collect`/`compute` calls, timing branches, CSV
+  dialect handling, and plan capture. Per-call result dicts still come from
+  `_result_helpers.py`. None of the three pairs remains in pylint output.
+- **Behavior notes**: the shared failure path logs through the
+  `benchmark_mixin` logger rather than each family module's logger; message
+  text is unchanged. The `load_table` CSV delimiter defaults differ between
+  the families (`delimiter or` versus `is not None`) and stay separate.
+- **Accepted residual**: the 99-line pair between `core/dataframe/context.py`
+  and `expression_family.py` duplicates the abstract method signature list,
+  not behavior. The redeclaration gives each family its own `Expr`/`LazyDF`
+  typing, and the `DataFrameContext` protocol keeps the cross-family
+  contract.
+- **Status**: Resolved for the behavior pairs; Accepted for the signature
+  mirror.
 
 ### R-10: `get_normalized_result_metadata` across warehouse adapters - ACCEPTED
 

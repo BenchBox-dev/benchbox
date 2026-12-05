@@ -23,7 +23,6 @@ from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.dataframe._result_helpers import (
-    build_failure_result_dict,
     build_success_result_dict,
     dataframe_result_bytes,
 )
@@ -35,7 +34,6 @@ from benchbox.platforms.dataframe.shared_loading import (
 from benchbox.platforms.dataframe.tuning_mixin import TuningConfigurableMixin
 from benchbox.platforms.dataframe.unified_pandas_frame import UnifiedPandasFrame
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.file_format import detect_data_format
 
 if TYPE_CHECKING:
     pass
@@ -525,20 +523,8 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         data_source: Any | None = None,
         benchmark: Any | None = None,
     ) -> int:
-        if not file_paths:
-            raise ValueError(f"No files provided for table '{table_name}'")
-
+        format_type = self._resolve_load_format(table_name, file_paths, format_hint)
         first_file = file_paths[0]
-        if format_hint == "parquet":
-            format_type = "parquet"
-        elif format_hint in ("tbl", "csv"):
-            format_type = format_hint
-        elif format_hint:
-            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', or 'tbl'")
-        else:
-            format_type = self._detect_format(first_file)
-
-        self._log_verbose(f"Loading table {table_name} from {len(file_paths)} file(s), format: {format_type}")
 
         if format_type == "parquet":
             df = self._load_parquet_files(file_paths, declared_load_columns(benchmark, table_name))
@@ -614,29 +600,12 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 row_count = self.get_row_count(result_df)
                 first_row = self._get_first_row(result_df)
 
-            self._log_verbose(f"Query {qid} completed in {execution_time:.3f}s, returned {row_count} rows")
-
-            result = build_success_result_dict(
-                query_id=qid,
-                execution_time_seconds=execution_time,
-                row_count=row_count,
-                first_row=first_row,
-                request_count=ledger.count,
-                result_bytes=dataframe_result_bytes(result_df),
-            )
+            result = self._build_query_success_result(qid, execution_time, row_count, first_row, ledger, result_df)
             self._record_engine_observation(result, lazy_result)
             return result
 
         except Exception as e:
-            execution_time = elapsed_seconds(start_time)
-            error_msg = str(e)
-            logger.error(f"Query {qid} failed: {error_msg}")
-
-            return build_failure_result_dict(
-                query_id=qid,
-                execution_time_seconds=execution_time,
-                error_message=error_msg,
-            )
+            return self._build_query_failure_result(qid, elapsed_seconds(start_time), e)
 
     def execute_query_profiled(
         self,
@@ -677,20 +646,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             timed_profile = profile_ctx.get_profile()
             execution_time = timed_profile.execution_time_ms / 1000.0
 
-            with outside_query_timer():
-                row_count = self.get_row_count(result_df)
-                profile_ctx.set_rows(row_count)
-
-                first_row = self._get_first_row(result_df)
-
-                if memory_tracker is not None:
-                    peak_memory = memory_tracker.stop()
-                    profile_ctx.set_peak_memory(peak_memory)
-
-                    stats = memory_tracker.get_statistics()
-                    profile_ctx.add_metric("memory_baseline_mb", stats["baseline_mb"])
-                    profile_ctx.add_metric("memory_delta_mb", stats["peak_delta_mb"])
-                    profile_ctx.add_metric("memory_samples", stats["sample_count"])
+            row_count, first_row = self._measure_profiled_result(profile_ctx, memory_tracker, result_df)
 
             profile = dataclasses.replace(profile_ctx.get_profile(), execution_time_ms=timed_profile.execution_time_ms)
 
@@ -718,19 +674,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
 
             profile = profile_ctx.get_profile()
             execution_time = profile.execution_time_ms / 1000.0
-            error_msg = str(e)
-            logger.error(f"Query {qid} failed: {error_msg}")
-
-            result_dict = build_failure_result_dict(
-                query_id=qid,
-                execution_time_seconds=execution_time,
-                error_message=error_msg,
-            )
-
-            return result_dict, profile
-
-    def _detect_format(self, path: Path) -> str:
-        return detect_data_format(path)
+            return self._build_query_failure_result(qid, execution_time, e), profile
 
     def _read_parquet_file(self, path: Path, columns: list[str] | None) -> DF:
         if columns is None:
