@@ -47295,7 +47295,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Pass the read set to every withdrawal_cited caller"
     },
     "origin-remote-and-default-repo-slug-case-20261111": {

@@ -3,6 +3,7 @@
     "Every caller passes the read set or the parameter becomes required; a test fails if a withdrawal citing an unread path is accepted on any path."
   ],
   "description": "#3836 made withdrawal_cited require the cited path in the reviewer's read set, but only the runner passes it (protocol.py:608). report.py:349 and the other callers (attempts.py, protocol.contradiction) call it without a read set, so there it only checks that some citation exists. That is safe today only because mark_citations has already demoted unread withdrawals before those callers run; a reordering would silently accept an uncited withdrawal.",
+  "drop_reason": "moved to joeharris76/theseus tracker as oracle-withdrawal-cited-read-set-all-callers-20261101",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:166ba848256931e9cd45b59e",
@@ -11,6 +12,14 @@
       "op": "create",
       "op_id": "89be0eadd4944e6bbe0a08a8bac995ff",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:46:58Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "632a13a8bfcf4e628010bec12431e7b7",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
