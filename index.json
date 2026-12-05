@@ -45782,15 +45782,10 @@
       "title": "Degraded read mode: serve ready/show/list from the committed snapshot when hosted DB is unreachable"
     },
     "omp-bump-red-run-issue-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T23:45:03Z",
-        "generation": "12de2f55019d46018f798197d3c7132c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Open a tracking issue when the omp pin bump candidate goes red"
     },
     "omp-candidate-quota-fallback-walk-red-20261109": {
