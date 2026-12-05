@@ -58587,10 +58587,15 @@
       "title": "Fix SSB generator 3-digit p_category emission (MFGR#212 vs MFGR#12) causing empty Q2/Q3/Q4 results"
     },
     "ssb-results-not-validated-seed-skip-20261127": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T20:11:30Z",
+        "generation": "524fd7ef07d84f15a1864e211b7f335d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "SSB runs report validation not_validated, so seed-corpus SSB cells stop publishing"
     },
     "ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203": {
