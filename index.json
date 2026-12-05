@@ -54448,7 +54448,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Cut the workflow count toward the dev-loop v2 intent after the legacy release path is gone"
+      "title": "Cut the workflow count toward the dev-loop v2 intent now that the legacy release path is retired"
     },
     "rv2r-13-verify-next-release-under-new-model": {
       "claim": null,
