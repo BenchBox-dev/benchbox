@@ -61547,7 +61547,7 @@
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Make the TPC-DI audit test-spec parser register every appendix test"
     },
     "tpcdi-bundle-tpc-di-tools-20261121": {

@@ -5,6 +5,7 @@
     "make pr-preflight passes and the PR is merged."
   ],
   "description": "## Problem\n`audit_test_specs` (benchbox/core/tpcdi/audit.py) never registers \"Audit table batches\": the first appendix block starts with `select * from (`, so its name regex misses it. The four message-source test families end in \": \" and never match real test names. Unregistered tests fall back to \"evaluable\", so with latest_batch < 3 these tests are treated as evaluable when they should be excluded. Harmless for complete runs today; wrong for any partial run.\n\n## Change\nReuse the comment/outer-query stripping that audit_inventory now applies, so audit_test_specs sees the same blocks; match the message-source families by prefix. Keep evaluability rules otherwise unchanged.\n\n## Decision gates\nIf any currently-OK complete SF3/SF5 audit row changes evaluability, stop and report the test and batch.\n\n## Verification rubric\nPass: a test shows every name in audit_inventory() has a spec (or a family prefix); a partial run (latest_batch 1) marks \"Audit table batches\" and the batch-count tests not evaluable; complete-run fixtures unchanged; tests/unit/core/tpcdi passes; make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
+  "drop_reason": "2026-12-05 owner decision 5 (blocking dialog, follow-up triage): drop. The parser gap affects only partial runs; complete runs are unaffected.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "57f86e30ccf14afaa891899e19edfb4a",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-05T16:21:14Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b6c6d2c5406e42f4acfe09e7f0968799",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
