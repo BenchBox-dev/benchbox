@@ -4,6 +4,7 @@
   ],
   "context": "2026-12-04 owner decisions (choice dialog): this session executes all remaining items; the agy session is out of usage.\n\nBlocked on purpose so it is never ready or claimable.\n\n2026-12-04 status: Members still locked: corpus #4657, dedup #4641, oracle docs #4661, hard caps #4663, skip report #4664, GCS #4665, GitHub client #4666, MCP request #4667, duplication residuals (not started). Ceiling item closed via #4662. Close each member after its PR merges (remove the lock from needs, take, finish); drop this lock once all are closed. Follow-ups outside the lock: the six items filed 2026-12-04 with ids ending -20261204.",
   "description": "Lock item, not work. Every remaining remediation item lists it in `needs` so no other worker claims them while one session delivers them as separate PRs (docs/agent/batch-feature-delivery.md, Serial mode). Before closing a member: remove this ID from its needs, take it, finish it after its PR merges. Drop this item once no member needs it.",
+  "drop_reason": "All remediation plan members are merged and closed (#4631, #4637, #4641, #4645, #4657, #4661, #4662, #4663, #4664, #4665, #4666, #4667, #4683, #4684, #4686, #4700, #4704, #4706 and #4681). Remaining follow-ups are unlocked and held by their own not_before dates or owner decisions.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
@@ -27,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2946639a5e51427ba495c5c150a13a2e",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T13:00:22Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "0dfecdf5a095462eaf1e92193ca58fba",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]

@@ -51875,7 +51875,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Execution lock: remediation items in progress by one closing session"
     },
     "remediation-pr-body-attribution-and-claim-cleanup-20261204": {
