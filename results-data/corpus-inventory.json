@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-11-23T22:05:07.569597+00:00",
+  "generated_at": "2026-12-05T09:57:53.243830+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -3618,6 +3618,21 @@
       "bundle_sha256": "2dfdf4370c0ffaaf25506a972e232d76081f482568df24006772ed2fcf6e4db7"
     },
     {
+      "file": "ssb/polars-df/sf0.01/ssb_sf001_polars_df_20261205_095525_f96a2538.json",
+      "benchmark": "ssb",
+      "benchmark_name": "SSB",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 0.01,
+      "phase": "power",
+      "timestamp": "2026-12-05T09:55:22.855831",
+      "query_count": 39,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "794d6e22c1801533545c03754217aad6349fdf2cdc147ac465ab883722fcab94"
+    },
+    {
       "file": "ssb_sf01_polars_df_20260826_204340_362af719.json",
       "benchmark": "ssb",
       "benchmark_name": "SSB",
@@ -3661,6 +3676,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "02c3d500c53a860039fad9f52bbfe7c0ff3bc8065dd7ad3eb3d2632722f75ab3"
+    },
+    {
+      "file": "ssb/polars-df/sf0.1/ssb_sf01_polars_df_20261205_095614_b23a1452.json",
+      "benchmark": "ssb",
+      "benchmark_name": "SSB",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-05T09:56:11.721754",
+      "query_count": 39,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "d72758063368a8b8792d4e08d79b6e47e87e4c22ee2b99f0d9515efb6188fa20"
     },
     {
       "file": "ssb_sf1_polars_df_20260826_204347_d84b9d93.json",
@@ -7514,7 +7544,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 470,
+    "total_bundles": 472,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 25,
@@ -7526,7 +7556,7 @@
       "metadata_primitives": 3,
       "nyctaxi": 21,
       "read_primitives": 26,
-      "ssb": 47,
+      "ssb": 49,
       "tpcds": 37,
       "tpcds_obt": 19,
       "tpch": 79,
@@ -7548,7 +7578,7 @@
       "DuckLake": 1,
       "LakeSail": 3,
       "Pandas": 17,
-      "Polars": 31,
+      "Polars": 33,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -7556,13 +7586,13 @@
       "StarRocks": 1
     },
     "by_trust_label": {
-      "maintainer-run": 470
+      "maintainer-run": 472
     },
     "by_funding": {
-      "unspecified": 470
+      "unspecified": 472
     },
     "by_phase": {
-      "power": 467,
+      "power": 469,
       "throughput": 3
     }
   }
