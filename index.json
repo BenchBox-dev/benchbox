@@ -26669,6 +26669,13 @@
       "status": "active",
       "title": "Make the batch evidence script and the tracker agree on which develop-merge files are excluded"
     },
+    "batch-evidence-replaced-test-path-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let batch evidence handle a receipt test path that develop replaced with another test file"
+    },
     "batch-feature-branch-integration": {
       "claim": null,
       "needs": [

@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "The owner's choice among (a), (b) and (c) is recorded in the item context before any code change.",
+    "A unit fixture reproducing a develop commit that deletes a receipt test and adds another test file passes batch evidence under the chosen rule, and a member deleting its own receipt test still fails.",
+    "The evidence builder and the landing readiness check share one helper for the rule and agree on every fixture case.",
+    "docs/agent/batch-feature-delivery.md describes how a replaced receipt test is handled."
+  ],
+  "context": "Found while finishing batch shared-data-lifecycle on 2026-12-05. Its final head 5edbf9311d merged develop at a69d0987dc, whose history includes e1d15704cf. The owner chose to abort the batch and land #4693 as an ordinary PR (squash-merged as 49290455aa).",
+  "description": "## Problem\nOn 2026-12-05 `make batch-evidence` for batch shared-data-lifecycle refused: `rerun of 'low-disk-guard-local-snapshots-20261122' failed at the final head: ERROR: file or directory not found: tests/unit/mcp/test_mcp_deprecations.py`.\n\ndevelop commit e1d15704cf (PR #4534) deleted that file and in the same commit added tests/unit/mcp/test_mcp_removed_options.py (`git diff -M` reports R054). `_plainly_deleted` in scripts/pr_landing.py treats any deleting commit that also adds a `tests/` file as a replacement, so `_drop_develop_deleted_targets` in scripts/batch_integration.py keeps the path and pytest fails. A recorded receipt cannot change, so no retry can pass: the batch was aborted and PR #4693 landed as an ordinary PR.\n\nThe rule exists so that a develop merge cannot hide a member's own test behind a replacement (done item batch-receipt-names-test-deleted-by-develop-merge-20261107). Any fix must keep that protection.\n\n## Decision gate (owner, first step, no code)\nChoose one, with the trade-off stated in the question:\n- (a) Drop the path when a develop commit outside the batch deleted it, even if that commit added other tests, and list the added test files next to the dropped path in `dropped_receipt_paths` for the reviewer.\n- (b) Substitute: rerun the rename target when git rename detection pairs the deleted path with one added test file (similarity threshold chosen and justified); refuse otherwise.\n- (c) Keep refusing, but let the leader record an explicit replacement path with `make batch-advance REASON=develop-merge`, accepted by both the evidence builder and the landing readiness check.\nStop and ask the owner again if the chosen option needs a tractable server change.\n\n## Verification rubric\nPass when:\n- a fixture with e1d15704cf's shape (one develop commit deletes a receipt test and adds another test file) produces evidence that passes under the chosen rule;\n- a member that deletes its own receipt test still fails;\n- `make batch-evidence` and the landing readiness check (`_check_evidence_dropped_paths` in scripts/pr_landing.py) accept and refuse the same cases, through one shared helper;\n- the existing batch_integration and pr_landing unit tests pass.\n\n## Guardrails\n- Reproduce or measure before changing anything; record the command, log path and numbers in the item context.\n- Fix the root cause. Never skip, xfail or loosen a check, and never raise a timeout or limit only to make a run pass.\n- Work in a linked worktree from make worktree-create; one PR; run the local review before opening it and fix hosted-review findings. No stand-in approval unless the owner names the PR and head.\n- No explanatory comments or docstrings (make comment-policy-check); make duplicate-check-delta stays at +0; reuse existing helpers.\n- Heavy work only through make heavy-run after make heavy-status. Never touch the host lock or set BENCHBOX_SKIP_TEST_LOCK, BENCHBOX_HEAVY_ADMIT=force or BENCHBOX_HEAVY_WATCHDOG=off. No live cloud runs.\n- Re-read cited paths and line numbers before editing; report drift instead of guessing.\n- When a decision gate's stop condition is met, stop and report to the owner with the evidence; never substitute a different decision.\n- Never edit a recorded receipt or rewrite stored evidence.\n- batch-evidence-develop-merge-exclusion-mismatch-20261127 is active and edits `develop_exclusions` in the same files. Build on its merged result; do not add a second exclusion rule.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4693",
+    "https://github.com/BenchBox-dev/benchbox/pull/4534",
+    "scripts/pr_landing.py",
+    "scripts/batch_integration.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:53:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "141d23c751d64c1bb5356d307e5d426d",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    }
+  ]
+}
