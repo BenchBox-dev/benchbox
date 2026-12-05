@@ -5,6 +5,7 @@
   ],
   "context": "Related: theseus-v025-review-convergence-20261107 and theseus-trusted-candidate-evaluator-20261109. A replay or deterministic test is not a successful scheduled live evaluation.\n\nVerified all 20 observations in the four scheduled result artifacts: every attempt refused before model review because no classifier key was available. All four scoring jobs failed closed. Owner chose to apply the documented main-only deployment-branch restriction; applied and verified a single branch rule main (no tag rule). Environment has zero secrets. Owner must securely provision the five documented review-eval environment secrets in docs/review-evals.md, including a dedicated gateway client; never copy personal or App credentials. Verify the next scheduled result before claiming recovery.\n\n2026-12-05: still blocked. gh api repos/joeharris76/theseus/environments/review-eval/secrets reports total_count 0. Unblock condition: the owner adds REVIEW_GATEWAY_URL, REVIEW_GATEWAY_TOKEN, TS_OAUTH_CI_CLIENT_ID, TS_OAUTH_CI_SECRET and TYPESAFE_API_KEY to that environment (docs/review-evals.md#owner-setup). Then run the scheduled workflow once by workflow_dispatch on main and record whether it reaches review and scores. Guardrail: agents never handle the secret values and never move them to repository-level secrets.",
   "description": "Four consecutive scheduled review-eval runs failed. Diagnose from the runs; distinguish runner or credential failures from a valid evaluation reporting a reviewer regression. Do not change the corpus, coverage or score threshold merely to make CI green.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-weekly-review-eval-failures-20261203",
   "links": [
     "https://github.com/joeharris76/theseus/actions/workflows/review-eval.yml"
   ],
@@ -32,6 +33,14 @@
       "op": "update",
       "op_id": "502484ffc0c313884688712bb46fe1f4",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:48:13Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "eef47daa43b840828278b8c2c0944908",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

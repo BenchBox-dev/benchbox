@@ -60238,7 +60238,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Restore usable evidence from the scheduled Theseus review evaluation"
     },
     "theseus-wheel-download-asset-api-fallback": {
