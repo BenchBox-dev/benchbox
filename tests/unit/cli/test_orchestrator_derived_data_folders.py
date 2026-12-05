@@ -117,7 +117,7 @@ class TestAuxiliaryBearingBenchmarks:
         generator = benchmark.data_generator
         assert Path(str(benchmark.output_dir)) == tmp_path / "out" / f"{name}_sf001"
         assert Path(str(generator.tpch_generator.output_dir)) == tmp_path / "out" / SOURCE_FOLDER
-        assert orchestrator._resolve_output_root(_config(name), benchmark, None) == str(
+        assert Path(orchestrator._resolve_output_root(_config(name), benchmark, None)) == (
             tmp_path / "out" / f"{name}_sf001"
         )
 
