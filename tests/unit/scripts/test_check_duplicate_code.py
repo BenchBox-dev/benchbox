@@ -123,6 +123,72 @@ class TestMaterializeAndScan:
         assert groups
 
 
+def _merge_ref(repo: Path, pr_file: str, pr_body: str, develop_file: str, develop_body: str) -> None:
+    _git(repo, "tag", "event-base")
+    develop = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    _git(repo, "checkout", "-q", "-b", "pr")
+    (repo / "benchbox" / pr_file).write_text(pr_body, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "pr")
+    _git(repo, "checkout", "-q", develop)
+    (repo / "benchbox" / develop_file).write_text(develop_body, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "develop moved on")
+    _git(repo, "checkout", "-q", "--detach")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+
+
+def _clone(name: str) -> str:
+    return textwrap.dedent(
+        f"""\
+        def {name}(z):
+            a = z + 1
+            b = a * 2
+            c = b - 3
+            d = c // 4
+            e = d + 5
+            f = e * 6
+            g = f - 7
+            h = g // 8
+            return h + 9
+        """
+    )
+
+
+class TestDeltaMergeRef:
+    ARGS = ["--delta-vs", "event-base", "--source-root", "benchbox", "--min-lines", "10"]
+
+    def test_develop_drift_is_not_charged_to_the_pull_request(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+    ):
+        repo = _init_repo_with_clone(tmp_path)
+        _merge_ref(repo, "other.py", "X = 1\n", "drift.py", _clone("clone_c"))
+        monkeypatch.chdir(repo)
+        monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+        assert dup.main(self.ARGS) == 1
+        capsys.readouterr()
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+        assert dup.main(self.ARGS) == 0
+        assert "did not increase" in capsys.readouterr().out
+
+    def test_the_pull_requests_own_clone_is_still_charged(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+    ):
+        repo = _init_repo_with_clone(tmp_path)
+        _merge_ref(repo, "added.py", _clone("clone_c"), "drift.py", "X = 1\n")
+        monkeypatch.chdir(repo)
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+        assert dup.main(self.ARGS) == 1
+        assert "increased" in capsys.readouterr().out
+
+    def test_unrelated_histories_fall_back_to_the_base_tip(self, tmp_path: Path):
+        repo = _init_repo_with_clone(tmp_path)
+        tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "-q", "--orphan", "unrelated")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "unrelated")
+        assert dup.resolve_delta_base_sha(repo, tip) == tip
+
+
 class TestDeltaCli:
     def test_delta_pass_when_unchanged(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys):
         repo = _init_repo_with_clone(tmp_path)

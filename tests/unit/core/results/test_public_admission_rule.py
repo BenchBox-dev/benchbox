@@ -12,6 +12,7 @@ from benchbox.core.results.submit_classification import (
     result_refused_at_submission,
 )
 from tests.fixtures.result_dict_fixtures import make_power_only_phases
+from tests.fixtures.tpcdi_result import close_tpcdi_status
 from tests.unit.core.results.test_tpch_refresh_metrics import _result_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -130,7 +131,7 @@ def test_a_false_no_reference_claim_on_a_gateway_routed_run_is_refused_under_eve
     assert (decision.allowed, decision.code) == (False, "non_clean")
 
 
-def test_tpcdi_direct_audited_result_preserves_public_admission() -> None:
+def test_tpcdi_direct_audited_result_stays_quarantined() -> None:
     from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
     query = QueryExecution(query_id="1", execution_time_ms=10.0, status="SUCCESS", run_type="measurement")
@@ -140,14 +141,16 @@ def test_tpcdi_direct_audited_result_preserves_public_admission() -> None:
         execution_phases=make_power_only_phases(query_executions=[query]),
         query_results=[query],
         validation_status="PASSED",
-        validation_details={"tpcdi_audit": {"status": "recorded"}},
+        tpcdi={"audit": {"status": "OK"}},
     )
-    assert classify_loaded_result(result) is SubmitTerminalState.submittable
-    assert publish_admission(result, "community").allowed
+    assert classify_loaded_result(result) is SubmitTerminalState.schema_violation
+    assert not publish_admission(result, "community").allowed
 
 
-def test_tpcdi_file_paths_remain_refused(tmp_path) -> None:
+def test_tpcdi_file_paths_remain_refused(tmp_path, monkeypatch) -> None:
     import json
+
+    close_tpcdi_status(monkeypatch)
 
     from benchbox.core.results.loader import load_result_file
     from benchbox.validation.bundle import validate_bundles
@@ -158,10 +161,11 @@ def test_tpcdi_file_paths_remain_refused(tmp_path) -> None:
     path = tmp_path / "result.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     loaded, _ = load_result_file(path)
-    assert classify_loaded_result(loaded) is SubmitTerminalState.unvalidated
+    assert classify_loaded_result(loaded) is SubmitTerminalState.schema_violation
     assert not publish_admission(loaded, "community").allowed
-    assert any("TPC-DI bundles are not accepted" in error for error in validate_bundles([path])[0].errors)
-    assert admission_reason(payload, path) == "not_admitted_undetermined"
+    errors = validate_bundles([path])[0].errors
+    assert any("TPC-DI bundles are not accepted" in error for error in errors)
+    assert admission_reason(payload, path) == "not_admitted_none"
     assert not stage_seed_bundle(path, tmp_path / "staged")
 
 

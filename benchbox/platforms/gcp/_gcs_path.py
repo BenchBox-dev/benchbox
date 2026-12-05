@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
 
@@ -28,3 +30,28 @@ def parse_gcs_staging_dir(gcs_staging_dir: str | None) -> GcsStagingPath:
         prefix=prefix,
         uri=gcs_staging_dir.rstrip("/"),
     )
+
+
+def upload_gcs_text(client: Any, gcs_path: str, content: str) -> None:
+    if gcs_path.startswith("gs://"):
+        gcs_path = gcs_path[5:]
+    bucket_name, blob_name = gcs_path.split("/", 1)
+
+    bucket = client.bucket(bucket_name)
+    blob = bucket.blob(blob_name)
+    blob.upload_from_string(content)
+
+
+def read_gcs_json_lines(client: Any, bucket_name: str, prefix: str) -> list[dict[str, Any]]:
+    bucket = client.bucket(bucket_name)
+    blobs = bucket.list_blobs(prefix=prefix)
+
+    results = []
+    for blob in blobs:
+        if blob.name.endswith(".json"):
+            content = blob.download_as_string()
+            for line in content.decode().strip().split("\n"):
+                if line:
+                    results.append(json.loads(line))
+
+    return results

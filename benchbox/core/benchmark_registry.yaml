@@ -169,11 +169,11 @@ benchmark_metadata:
     supports_dataframe: true
   tpcdi:
     display_name: TPC-DI
-    description: TPC-DI data integration benchmark. Unavailable while BenchBox reworks it to run the specification's workload.
+    description: 'TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on DIGen data.'
     category: TPC
-    support_status: document_only
+    support_status: experimental
     num_queries: 0
-    query_description: Unavailable
+    query_description: Historical load, two incremental updates and the automated audit
     supports_streams: false
     default_scale: 5.0
     scale_options:

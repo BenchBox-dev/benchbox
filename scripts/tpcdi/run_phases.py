@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.results.status import CLI_FAILURE_VALIDATION_STATUSES, normalize_validation_status
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.dialect_utils import sql_translation_context, summarize_sql_translation_outcomes
@@ -48,6 +48,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "staging": str(args.staging),
         "validation_status": result.validation_status,
         "validation_details": result.validation_details,
+        "tpcdi": result.tpcdi,
+        "tpcdi_metrics": result.tpcdi_metrics,
         "query_results": result.query_results,
         "translation": summarize_sql_translation_outcomes(translation_outcomes, strict_mode=True),
     }
@@ -57,16 +59,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     summary = run(args)
     args.output.write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
-    audit = summary["validation_details"]["tpcdi_audit"]
-    failures = [t for t in audit["tests"] if t["evaluable"] and t["result"] != "OK"]
-    print(f"status {summary['validation_status']}; audit failures {failures}")
-    validity = audit.get("validity")
-    if validity is not None:
+    print(f"status {summary['validation_status']}")
+    block = summary["tpcdi"]
+    if block is not None:
+        print(f"audit failures {block['audit']['failed']}")
+        validity = block["validity"]
         print(f"valid {validity['valid']}; reasons {validity['reasons']}")
-        print(f"visibility gaps {[round(gap['seconds'], 3) for gap in validity['visibility']['gaps']]}")
+        print(f"visibility gaps {[round(gap['seconds'], 3) for gap in block['visibility']['gaps']]}")
+        if (metrics := summary["tpcdi_metrics"]) is not None:
+            print(f"TPC_DI_RPS {metrics['tpc_di_rps']}")
     for row in summary.get("query_results", []):
         print(f"timed row {row['query_id']}: {row['execution_time_seconds']:.3f} s")
-    return 1 if normalize_validation_status(summary["validation_status"]) in CLI_FAILURE_VALIDATION_STATUSES else 0
+    return 0 if normalize_validation_status(summary["validation_status"]) == "passed" else 1
 
 
 if __name__ == "__main__":

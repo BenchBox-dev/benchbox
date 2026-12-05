@@ -58,6 +58,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_run_timeout_marker,
     supports_stream_checks,
+    supports_tpcdi_block,
     two_run_field_problem,
 )
 from benchbox.core.results.subscale_policy import (
@@ -261,6 +262,9 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
         raise SchemaV2ValidationError(f"{recorded[0]} requires schema version 2.5 or later")
     if isinstance(execution, Mapping) and "timeout" in execution and not supports_run_timeout_marker(version):
         raise SchemaV2ValidationError("execution.timeout requires schema version 2.6 or later")
+    benchmark = payload.get("benchmark")
+    if isinstance(benchmark, Mapping) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
+        raise SchemaV2ValidationError("benchmark.tpcdi requires schema version 2.10 or later")
     two_run_problem = two_run_field_problem(payload, version)
     if two_run_problem:
         raise SchemaV2ValidationError(two_run_problem)
@@ -676,6 +680,9 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     source_provenance = getattr(result, "flightdata_source_provenance", None)
     if source_provenance is not None:
         section["source_provenance"] = source_provenance
+    tpcdi = getattr(result, "tpcdi", None)
+    if tpcdi is not None:
+        section["tpcdi"] = tpcdi
     section.update(_dataset_identity_fields(result))
     return section
 
@@ -1964,6 +1971,10 @@ def _build_tpc_metrics(
             metrics["qphds_terms"] = dict(result.qphds_terms)
         if getattr(result, "qphds_unavailable", None):
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
+
+    tpcdi_metrics = getattr(result, "tpcdi_metrics", None)
+    if getattr(result, "benchmark_id", None) == "tpcdi" and tpcdi_metrics is not None:
+        metrics.update(tpcdi_metrics)
 
     if getattr(result, "test_execution_type", None) == "combined":
         components = load_scope_components(getattr(result.execution_phases, "setup", None))

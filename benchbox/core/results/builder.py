@@ -71,6 +71,7 @@ def normalize_benchmark_id(name: str) -> str:
         ("tpch_skew", ("tpch_skew", "tpch-skew", "tpc-h skew")),
         ("tpch", ("tpch", "tpc-h", "tpc_h")),
         ("tpcds", ("tpcds", "tpc-ds", "tpc_ds")),
+        ("tpcdi", ("tpcdi", "tpc-di", "tpc_di")),
         ("ssb", ("ssb", "star schema")),
         ("clickbench", ("clickbench",)),
     ]
@@ -887,11 +888,12 @@ class ResultBuilder:
         if not query_results:
             return None
 
+        query_prefix = self._benchmark.benchmark_id != "tpcdi"
         query_executions = []
         for i, result in enumerate(query_results):
             query_executions.append(
                 QueryExecution(
-                    query_id=format_query_id(result.query_id),
+                    query_id=format_query_id(result.query_id, with_prefix=query_prefix),
                     stream_id=str(result.stream_id),
                     execution_order=i + 1,
                     execution_time_ms=result.execution_time_ms,
@@ -924,13 +926,14 @@ class ResultBuilder:
 
     def _format_query_results(self) -> list[dict[str, Any]]:
         results = []
+        query_prefix = self._benchmark.benchmark_id != "tpcdi"
         for result in self._query_results:
             result_dict = query_execution_to_legacy_dict(
                 result,
                 include_seconds=True,
                 include_legacy_seconds_alias=True,
             )
-            result_dict["query_id"] = format_query_id(result.query_id)
+            result_dict["query_id"] = format_query_id(result.query_id, with_prefix=query_prefix)
             if result.execution_time_ms is not None:
                 result_dict["execution_time_ms"] = int(result.execution_time_ms)
 

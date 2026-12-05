@@ -253,7 +253,7 @@ uv run -- python scripts/tpcdi/run_phases.py --scale-factor 3 \
   --allow-third-party-extensions
 ```
 
-The CLI still refuses TPC-DI. The adapter's load phase first checks the staging
+The CLI was closed during this comparison. The adapter's load phase first checks the staging
 manifest, refusing staging that changed or was generated at another scale
 factor, and loads the extension that reads CustomerMgmt.xml; neither step is
 timed. It then runs initialization: it drops and
@@ -371,7 +371,7 @@ tables are checked by the official audit run with `latest_batch=3`
 `scripts/tpcdi/run_phases.py` now runs initialization, the historical load, both
 incremental updates with the visibility queries, and the audit through the DuckDB
 adapter, and prints the status, the audit failures, the validity reasons, the
-visibility gaps and the three timed rows. The CLI still refuses TPC-DI.
+visibility gaps and the three timed rows. The CLI was closed during these runs.
 
 The timed rows are `TDI_HISTORICAL` (historical completion record minus
 initialization), `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2` (each from the previous
@@ -390,8 +390,9 @@ retry is recorded; none occurred at scales 3 and 5.
 A run is not valid when a visibility query is missing, failed or late, or when an
 update's time, rounded up to a tenth of a second, is over 3600 seconds; it reads
 FAILED and the reasons are in `validation_details.tpcdi_audit.validity`. An update
-under 1800 seconds is valid and flagged `below_1800_seconds`. A valid run with no
-failed audit test reads NOT_VALIDATED; no TPC-DI result reads PASSED.
+under 1800 seconds is valid and flagged `below_1800_seconds`. At the time of this
+comparison, even valid runs without audit failures read NOT_VALIDATED. The table
+below records that historical outcome, not a test of the reopened bundle format.
 
 The audit now counts every batch: the tests that need 3 batches or 4 completion
 records are evaluable when the latest batch is 3, and the whole-run sums have no
@@ -401,6 +402,18 @@ rows for a later batch, so no test is excluded.
 |---|---|---|---|---|---|---|---|
 | 3 | 258 of 258 | 0 | NOT_VALIDATED, valid | 4.67 s | 0.49 s | 0.47 s | 0.01 s, 0.48 s, 0.47 s |
 | 5 | 258 of 258 | 0 | NOT_VALIDATED, valid | 7.26 s | 0.65 s | 0.60 s | 0.01 s, 0.64 s, 0.60 s |
+
+To check the current implementation against retained, verified SF3 and SF5 staging,
+set `BENCHBOX_TPCDI_DIGEN_OUTPUTS` to `3=/absolute/path/to/sf3,5=/absolute/path/to/sf5`.
+Each directory must contain its staging manifest. Check `make heavy-status`, then run:
+
+```
+CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_digen_output.py'
+make heavy-run CMD="$CHECK"
+```
+
+The `-m tpcdi` selection is required: the default marker filter deselects these slow
+tests. Without the inputs the check skips, and neither a skip nor a deselection is audit evidence.
 
 The 22 `Data visibility` audit rows have visibility messages to compare for the first
 time (Visibility_1 for Batches 1 and 3, Visibility_2 for Batch 2). Negative controls

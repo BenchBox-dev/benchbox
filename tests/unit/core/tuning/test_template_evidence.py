@@ -670,3 +670,33 @@ def test_shipped_registry_reports_snowflake_campaign_state(benchmark_key, scale_
         evidence_state_for_run(source_file, "Snowflake", benchmark_key, **{**arguments, "platform_compute": None})
         == "unmeasured"
     )
+
+
+@pytest.mark.parametrize(
+    ("benchmark_key", "state"),
+    [
+        ("tpch", "measured-benefit"),
+        ("ssb", "measured-benefit"),
+        ("tpcds", "measured-neutral"),
+    ],
+)
+def test_shipped_registry_reports_clickhouse_26_8_states(benchmark_key, state):
+    load_registry(refresh=True)
+    arguments = {
+        "tunings_applied": {"table_tunings": {}},
+        "scale_factor": 1.0,
+        "execution_environment": {"container": {"memory_limit": 5637144576}},
+        "engine_version": "26.8.46.6",
+    }
+    source_file = f"examples/tunings/clickhouse/{benchmark_key}_tuned.yaml"
+    assert evidence_state_for_run(source_file, "ClickHouse", benchmark_key, **arguments) == state
+    assert evidence_warning("ClickHouse", benchmark_key, source_file=source_file, **arguments) is None
+    assert (
+        evidence_state_for_run(
+            source_file,
+            "ClickHouse",
+            benchmark_key,
+            **{**arguments, "execution_environment": {}},
+        )
+        == "unmeasured"
+    )
