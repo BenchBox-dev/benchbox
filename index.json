@@ -40953,7 +40953,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Move create-github-app-token steps from the deprecated app-id input to client-id"
+      "title": "Move BenchBox's own create-github-app-token steps to client-id and pass the review App client ID after the Theseus release"
     },
     "github-archive-benchmark": {
       "claim": null,
