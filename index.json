@@ -57427,10 +57427,15 @@
       "title": "Adopt the newest benchbox-sqlglot: 30.36.0.3 (#4628, blocked by the v30.37.0 freshness gate) or its 30.37.0.x successor"
     },
     "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T18:40:47Z",
+        "generation": "4c9013761b9b4c05aa35f18e2e05c20c",
+        "renewals": 0,
+        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "make sqlglot-adopt-wheel cannot run locally without a QuestDB DSN"
     },
     "sqlglot-adoption-blocked-by-golden-corpus-change-20261117": {
