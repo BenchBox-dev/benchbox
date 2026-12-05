@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The TestDataDownload fixture serves a small local parquet fixture through a patched download_to_file (or an injected fetcher), and the two tests still assert that files are created and table files are returned.",
+    "Verification: run tests/unit/core/nyctaxi/test_downloader.py with outbound sockets blocked (for example pytest-socket or a monkeypatched socket.socket.connect that raises) and it passes; the tests' wall time is under 5 s locally.",
+    "A repository-wide check finds any other unit or medium test that reaches download_to_file or urllib/requests without a patch, and each is fixed here or filed as its own item.",
+    "Decision gate: if real-download coverage is still wanted, it moves to an explicitly marked network/live test that does not run in the PR or trunk gates, and the owner approves that tier change first.",
+    "Guardrails: do not raise the timeout, add a retry, mark the tests flaky or skip them, or add them to preflight-known-failures.json."
+  ],
+  "description": "Trunk run 47481964996 on develop (PR #4671, 2026-12-05) failed in medium-test shard 3: tests/unit/core/nyctaxi/test_downloader.py::TestDataDownload::test_download_creates_files and test_download_returns_table_files hit the 60 s pytest timeout. The traceback shows the class-scoped fixture downloader_with_data (test_downloader.py:186) calling NYCTaxiDataDownloader.download -> _download_and_process_trips -> _process_parquet_file -> benchbox/utils/tls.py:33 download_to_file, blocked in socket readinto: a unit test performs a real HTTP download. It passed on later trunk runs, so it fails only when the remote or the runner network is slow, and it turned develop red and blocked every pr-arm until the next green trunk run. The same file already shows the right pattern at line 345 (monkeypatch download_to_file to copy a local fixture).",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47481964996"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821",
+      "at": "2026-12-05T15:50:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "640a754c88901ce3d414ef0e00f1c29f",
+      "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    }
+  ]
+}

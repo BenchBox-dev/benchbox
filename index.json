@@ -45581,6 +45581,13 @@
       "status": "done",
       "title": "Confirm nyctaxi DataFrame-SQL id mapping"
     },
+    "nyctaxi-downloader-unit-test-network-download-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop the nyctaxi downloader unit tests from downloading real data from the network"
+    },
     "obt-sql-gate-nightly-timeouts-20261108": {
       "claim": null,
       "needs": [],
