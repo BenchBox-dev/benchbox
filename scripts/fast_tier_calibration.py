@@ -126,11 +126,14 @@ def _parallel_worker(iterations: int, repeats: int) -> list[float]:
 
 
 def measure_parallel_workload(
-    processes: int | None = None, iterations: int | None = None, repeats: int = CALIBRATION_REPEATS
+    processes: int | None = None,
+    iterations: int | None = None,
+    repeats: int = CALIBRATION_REPEATS,
+    context: Any = None,
 ) -> dict[str, Any]:
     processes = (os.cpu_count() or 1) if processes is None else processes
     iterations = CALIBRATION_ITERATIONS if iterations is None else iterations
-    context = multiprocessing.get_context()
+    context = multiprocessing.get_context() if context is None else context
     barrier = context.Barrier(processes)
     with context.Pool(processes, initializer=_bind_barrier, initargs=(barrier,)) as pool:
         pending = [pool.apply_async(_parallel_worker, (iterations, repeats)) for _ in range(processes)]

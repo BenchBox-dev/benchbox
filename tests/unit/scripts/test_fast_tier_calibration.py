@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
+import multiprocessing.dummy
+import threading
+import types
 from pathlib import Path
 
 import pytest
@@ -8,6 +12,15 @@ import pytest
 from scripts import fast_tier_calibration as calibration
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+PROCESS_CONTEXT = multiprocessing.get_context()
+THREAD_CONTEXT = types.SimpleNamespace(Barrier=threading.Barrier, Pool=multiprocessing.dummy.Pool)
+
+
+@pytest.fixture(autouse=True)
+def thread_backed_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(calibration.multiprocessing, "get_context", lambda: THREAD_CONTEXT)
 
 
 def test_workload_is_deterministic_and_depends_on_iterations() -> None:
@@ -35,7 +48,10 @@ def test_record_aggregates_collection_lines_and_tolerates_a_missing_file(
     )
     output = tmp_path / "out" / "calibration.json"
 
-    assert calibration.main(["--collection-file", str(collection), "--output", str(output)]) == 0
+    assert (
+        calibration.main(["--collection-file", str(collection), "--output", str(output), "--parallel-processes", "2"])
+        == 0
+    )
     record = json.loads(output.read_text(encoding="utf-8"))
     assert record["schema"] == 1
     assert record["collection"] == {"processes": 2, "max_seconds": 2.5, "seconds": [1.5, 2.5]}
@@ -51,7 +67,18 @@ def test_calibration_records_which_attempt_measured_it(tmp_path, monkeypatch) ->
     output = tmp_path / "calibration.json"
     assert (
         calibration.main(
-            ["--collection-file", str(collection), "--output", str(output), "--run-id", "77", "--run-attempt", "3"]
+            [
+                "--collection-file",
+                str(collection),
+                "--output",
+                str(output),
+                "--run-id",
+                "77",
+                "--run-attempt",
+                "3",
+                "--parallel-processes",
+                "2",
+            ]
         )
         == 0
     )
@@ -86,7 +113,7 @@ def test_the_record_carries_the_cpu_model(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_parallel_probe_runs_one_process_per_requested_slot_and_records_best_and_median() -> None:
-    result = calibration.measure_parallel_workload(processes=3, iterations=1000, repeats=2)
+    result = calibration.measure_parallel_workload(processes=3, iterations=1000, repeats=2, context=THREAD_CONTEXT)
 
     assert result["processes"] == 3
     assert len(result["run_seconds"]) == 3
@@ -130,3 +157,11 @@ def test_a_failing_parallel_probe_keeps_the_single_probe_record(
     record = json.loads(output.read_text(encoding="utf-8"))
     assert "parallel_probe" not in record
     assert record["workload"]["best_seconds"] >= 0
+
+
+def test_parallel_probe_runs_in_real_worker_processes() -> None:
+    result = calibration.measure_parallel_workload(processes=2, iterations=1000, repeats=2, context=PROCESS_CONTEXT)
+
+    assert result["processes"] == 2
+    assert [len(runs) for runs in result["run_seconds"]] == [2, 2]
+    assert result["best_seconds"] <= result["median_seconds"]
