@@ -6,6 +6,7 @@
   ],
   "context": "2026-10-27: FREEZE LIFTED (owner 2026-10-27): the oracle-code merge freeze is removed; PRs merge on the normal rules (oracle SHIP on the exact head, threads answered and resolved, make pr-arm).\n\nWorkaround used: close and reopen. Evidence is a single occurrence.",
   "description": "PR #3109 (head a6acef0d9) was pushed after its branch had been merged with a newer develop. The GitHub API kept reporting an old base (base sha 27f7a7d1f, changed_files 481, additions 14532, 46 commits) while the real change against origin/develop was 11 files. gh pr diff failed with HTTP 406 (over 300 files) and the oracle planned tier very-high ('2247 code lines across 13 areas', soundness paths touched). After gh pr close then gh pr reopen the API reported base 0f5ed3aa7, 11 files, 4 commits and the oracle reported 'no soundness path changed'. Cause not established: it may be GitHub's lazy recomputation rather than anything BenchBox does. Related: oracle-coverage-gate-large-prs-20261017 covers oracle handling of genuinely large PRs; this item is about a wrongly large PR.",
+  "drop_reason": "moved to joeharris76/theseus tracker as pr-stale-base-inflates-oracle-tier",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/3109"
   ],
@@ -57,6 +58,14 @@
       "op": "update",
       "op_id": "f8f0ef9d8ad3497ca530a407a64bc9d3",
       "session_id": "f2ea81a526d74429861bc01fff72f167"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:03Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "f56aa168450a446f95a81cfffd824b7c",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

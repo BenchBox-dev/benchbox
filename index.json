@@ -49060,7 +49060,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "A PR compared against a stale base is reviewed at the wrong oracle tier"
     },
     "pr-workflow-cloud-env-compat": {
