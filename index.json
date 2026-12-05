@@ -61131,17 +61131,12 @@
       "title": "TPC-DI step 24: visibility queries, the full audit and the validity rule on DuckDB"
     },
     "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120": {
-      "claim": {
-        "expires_at": "2026-12-06T14:06:00Z",
-        "generation": "9c8332eec4604c269f5d56033d4d2922",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-validator-admission-and-results-database-20261121"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 27: reopen TPC-DI for DuckDB (run gate, registry, label)"
     },
     "tpcdi-19-platform-datafusion-20261120": {
