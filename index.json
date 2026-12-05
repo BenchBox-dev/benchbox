@@ -61541,17 +61541,12 @@
       "title": "Refactor TPC-DI memory validation to check growth (delta) instead of absolute RSS"
     },
     "tpcdi-metric-and-result-block-20261121": {
-      "claim": {
-        "expires_at": "2026-12-06T10:33:16Z",
-        "generation": "993c2f7ed0e44d108dafb41bafbdf85c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-17-duckdb-incremental-and-full-audit-20261120"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
