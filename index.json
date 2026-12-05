@@ -37880,6 +37880,15 @@
       "status": "open",
       "title": "Add a shared YAML schema spec loader and create-table renderer (cluster C-06)"
     },
+    "dup-c08-tpcds-table-lists-constants-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Move the TPC-DS critical, dimension and fact table lists into tpcds/constants.py (cluster C-08)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
