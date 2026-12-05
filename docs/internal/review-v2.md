@@ -1619,8 +1619,10 @@ hashed against the pin though not executed (the report stays `partial`), opens
 a `chore/omp-pin-<version>` pull request whose body
 carries the suite output, the per-platform hashes, the `--version` transcript
 and the `--help` difference from the previous build. A red candidate opens
-nothing: the old pin stands and the run fails with the suite output in its
-summary. The workflow's preparation step is `theseus omp-bump prepare`, run
+no pull request: the old pin stands, the run fails with the suite output in its
+summary, and a separate job opens one `omp pin bump candidate red` issue (label
+`omp-pin-bump-red`) naming the candidate, the run and the failing check lines.
+Later red runs refresh that issue; a `ready` or `current` run closes it. The workflow's preparation step is `theseus omp-bump prepare`, run
 through the verified Theseus install that `scripts/theseus_cli.py` resolves;
 running that step's command locally repeats the preparation.
 
