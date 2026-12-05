@@ -74,7 +74,8 @@ staged resolutions). No text of the third was found, so what it said is not
 documented here. The new definition is below.
 
 Citations are fork PRs in `BenchBox-dev/benchbox-sqlglot` unless marked BenchBox.
-Each was read from GitHub on 2026-12-02.
+Each was read from GitHub on 2026-12-02 and read again on 2026-12-05, when the
+later events below were added.
 
 ### Refresh only on upstream tags
 
@@ -141,9 +142,12 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
 - Until the hosted gate was live, a SHIP from `theseus local-review` on the exact
   head, recorded in the PR body, was required. It was used for fork PRs #196 to
   #200.
-- 2026-12-02: the owner added the fork to the benchbox-review installation, and
-  the hosted gate went live. The first App-posted verdict was on fork PR #200
-  (open when this was written).
+- 2026-12-02: the fork was added to the benchbox-review installation (its
+  repository selection is now "all") and the hosted gate went live. The first
+  App-posted review was on fork PR #200 (2026-12-02 13:43 UTC), which then took
+  the App's `review-verdict` and `review-gate` successes. The sweep schedules
+  passed on their first scheduled runs: `review-verdict` run 47005440724 and
+  `review-gate` run 47007890594 (2026-12-03, on `d7944e4e`).
 - Not yet observed: how GitHub treats a controller refresh PR merged through the
   bypass. It is checked at the first real conflict-free refresh. Until then it is
   an open point on the certification item.
@@ -157,7 +161,7 @@ The fork uses Theseus review through the shared `benchbox-review` App (App id
 returns wrong rows. BenchBox fails loudly instead of guessing the column type:
 BenchBox PR #4600 (merged), `SqliteTimeDroppingIntervalError`. The fork pins the
 warning text and the typed case in fork PR #198 (merged). Updating the fork's
-ENGINE-GAPS entry is fork PR #201 (open when this was written).
+ENGINE-GAPS entry is fork PR #201 (merged 2026-12-02).
 
 ### SQLite patch consolidation
 
@@ -173,9 +177,47 @@ fork-owned subclass module.
 
 2026-12-02 owner decision: adopt, with a drift report on every refresh. The
 report lists upstream hunks in overridden methods, and a non-empty report means
-the refresh is not conflict-free. The change is not yet implemented. Rejected:
-adopting without the drift report, keeping the patches, and waiting for more
-tags.
+the refresh is not conflict-free. Rejected: adopting without the drift report,
+keeping the patches, and waiting for more tags.
+
+Implemented in fork PR #202 (merged 2026-12-02, merge `d7944e4e`, version
+30.36.0.3):
+
+- Nine of the SQLite patches became one fork-owned file,
+  `sqlglot/generators/sqlite_benchbox.py`, with a one-line carried patch
+  (`sqlite-generator-hook`) that imports it from upstream's `sqlite.py`. Two
+  other SQLite-related entries keep only their non-SQLite files.
+- `downstream/drift.py` produces the drift report. The controller routes a
+  non-empty report as outcome `drift`, handled like a conflict: an issue, no
+  pull request, and a hand refresh within 5 working days, so nothing merges
+  through the review bypass. Replayed on v30.35.0 to v30.36.0 it lists 11 hunks
+  (the spike's heuristic had counted 8).
+- The differential run on the final head found 0 generated-SQL differences
+  against the previous `main`, in both the pure Python and the compiled build.
+
+#### Placement for the compiled build
+
+The module lives in `sqlglot/generators/`, not in `sqlglot/benchbox/` where the
+spike had put it. The compiled build (`sqlglotc`) compiles every file in
+`sqlglot/generators/`, and an interpreted class cannot subclass a compiled
+upstream one: with the module in `sqlglot/benchbox/` the compiled build fails
+at import with `interpreted classes cannot inherit from compiled`. The owner
+approved the placement in the pull request.
+
+Rejected: adding `sqlglot/benchbox/` to `sqlglotc`'s compile list, which would
+be a new carried patch on an upstream build file.
+
+### First conflicting tag under the model
+
+Upstream v30.37.0 was the first tag to stop at a conflict under the tag-only
+model. The controller's run 47043810978 stopped on the carried patch
+`doris-starrocks-named-windows` and opened fork issue #203 on 2026-12-03. Fork PR
+#204 (merged 2026-12-04, merge `b7512f27`, version 30.37.0.1) was the hand
+refresh, about 22 hours after the issue and well inside the 5 working days. It
+closes #203 and records 1 conflict and 10 hands-on minutes. The drift report was
+empty. The same PR retired the carried patch `doris-array-size`, with the
+owner's approval on 2026-12-03, because upstream v30.37.0 now sets
+`ARRAY_SIZE_NAME` on its Doris generator.
 
 ### No semantic test gate on refreshes
 
@@ -187,6 +229,12 @@ upstream code in a job that holds a write token.
 BenchBox adopted benchbox-sqlglot 30.36.0.2 in BenchBox PR #4599 (merged). The
 failure of the earlier adoption attempt, PR #4573 (closed), was a timing race in
 a test, fixed in BenchBox PR #4602 (merged).
+
+The adoption of 30.36.0.3 (BenchBox PR #4628) was closed on 2026-12-04,
+superseded by PR #4653. On 2026-12-03 the owner chose to adopt 30.37.0.x instead
+of adding a freshness waiver, and BenchBox PR #4653 adopted benchbox-sqlglot
+30.37.0.1 (merged 2026-12-04, merge `6be0d302`; fork commit `b7512f27`,
+upstream v30.37.0 commit `a7124cf8`).
 
 ## Decision, 2026-12-04: grace period for the upstream freshness gate
 
@@ -313,8 +361,9 @@ A5 are recorded in the tracker as done, with the BenchBox PRs in the git history
   hours after the commit date of the oldest tag newer than the base, until the
   fork is refreshed or an owner-reviewed, expiring waiver is added to
   `scripts/sqlglot_refresh_waiver.json`; see the 2026-12-04 decision) and
-  `scripts/check_sqlglot_advisories.py` (no waiver). Both run in
-  `make release-check`, the release workflow and `release-readiness`.
+  `scripts/check_sqlglot_advisories.py` (no waiver). Both run only through
+  `make release-check`, which the `ci-paths` job in `ci.yml` and
+  `release-v2.yml` call.
 - Adoption runs `make sqlglot-adopt-wheel WHEEL=<path> SHA256=<digest>`, which
   updates the pin and the runtime baseline together and restores them on failure.
   See `docs/internal/release-guide.md`.
