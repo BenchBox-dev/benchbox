@@ -52653,10 +52653,15 @@
       "title": "Make benchbox run and the --last result lookups honour BENCHBOX_RESULTS_DIR together"
     },
     "results-dir-env-ignored-by-cli-run-20261122": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T15:44:07Z",
+        "generation": "1b6de52a70034abdbb776ff2e5e0dd09",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Say in the benchbox run --output help that it reuses shared data for local runs"
     },
     "results-explorer-accessibility-copy-and-facet-cleanup": {
