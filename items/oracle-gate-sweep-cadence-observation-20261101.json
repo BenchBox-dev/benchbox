@@ -1,5 +1,13 @@
 {
-  "context": "Owner waived the 3-day measurement on 2026-10-30 for oracle-gate-sweep-cadence-20261025. #3829 (3d75e54246) retired the oracle-review workflow and generic bridge, kept the hourly cron, narrowed the review notifier to edited/dismissed, and path-filtered the develop push sweep to gate code and policy. Count oracle-gate runs per trigger over 3 days and compare with the 2026-10-24..26 baseline (2,817 gate runs, 43% of all Actions runs). Also confirm a review dismissal and a policy-file push each re-evaluate open PRs within one run.",
+  "acceptance": [
+    "Decision gate: after the counts are recorded, the owner decides whether to narrow the push trigger (for example by paths) or leave it; a Theseus caller or workflow change is a separate item.",
+    "Verify: run counts per trigger for 3 consecutive days, total and share of all Actions runs, recorded against the 2026-10-24..26 baseline (2,817 runs, 43%).",
+    "Verify: a review dismissal (or edit) and a push touching the review policy each caused open pull requests to be re-evaluated within one review-gate run, observed on real events (run ids recorded) or recorded as not occurring.",
+    "Verify: the number of scheduled runs against the 72 expected hourly runs is recorded.",
+    "Guardrail: read-only measurement; no review is dismissed and no policy file pushed only to produce evidence."
+  ],
+  "context": "Owner waived the 3-day measurement on 2026-10-30 for oracle-gate-sweep-cadence-20261025. #3829 (3d75e54246) retired the oracle-review workflow and generic bridge, kept the hourly cron, narrowed the review notifier to edited/dismissed, and path-filtered the develop push sweep to gate code and policy. Count oracle-gate runs per trigger over 3 days and compare with the 2026-10-24..26 baseline (2,817 gate runs, 43% of all Actions runs). Also confirm a review dismissal and a policy-file push each re-evaluate open PRs within one run.\n\n2026-12-05 snapshot (about 19 hours, latest 400 review-gate runs, 2026-12-04T21:37Z..2026-12-05T16:16Z): 143 pull_request_target (32 cancelled), 97 issue_comment (1 cancelled), 78 workflow_dispatch (12 cancelled), 44 workflow_run (0), 36 push (16 cancelled), 2 schedule. That is about 500 runs per day at the snapshot's pace against about 939 per day at the 2026-10-24..26 baseline, but it is a partial window, not the 3-day measurement. #3829 (3d75e54246) previously retired the oracle-review workflow and generic bridge and was meant to path-filter the develop push sweep; the current caller has no paths filter.\n\nThe push-trigger paths filter that #3829 described is absent on origin/develop (6f9ff6c) review-gate.yml; confirm the history if it matters (the workflow was regenerated when moving to Theseus callers, #3962/#4062).",
+  "description": "The owner waived the 3-day measurement on 2026-10-30. Re-scope it to the current BenchBox review-gate caller (.github/workflows/review-gate.yml, Theseus 0.2.28): count review-gate runs per trigger (pull_request_target, issue_comment, workflow_dispatch, workflow_run, push on develop, schedule) over 3 consecutive days and compare with the 2026-10-24..26 baseline (2,817 gate runs, 43% of all Actions runs). The push trigger currently has no paths filter, so every develop push starts a sweep; the earlier narrowing to gate code and policy paths is not in place. Also confirm that a review dismissal and a policy-file push each re-evaluate open pull requests within one run, and note how many hourly scheduled runs actually fire. Owner decides afterwards whether to narrow triggers; this item only measures.",
   "not_before": "2026-11-08T12:00:00Z",
   "sessions": [
     {
@@ -9,6 +17,14 @@
       "op": "create",
       "op_id": "63ece072f6454849bdfcc64e24291080",
       "session_id": "1273bcfa4d0e4ed89453e147e32359eb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:55:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a272c501885544e8a6dec4e7d2e17951",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

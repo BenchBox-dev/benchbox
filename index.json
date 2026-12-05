@@ -46346,7 +46346,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Measure oracle-gate run counts and sweep cadence for 3 days after the trigger narrowing"
+      "title": "Measure review-gate run counts per trigger over 3 days and confirm dismissal and policy-push re-evaluation"
     },
     "oracle-gate-sweep-waiting-is-not-error-20261025": {
       "claim": null,
