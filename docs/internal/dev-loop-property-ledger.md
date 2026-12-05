@@ -56,7 +56,7 @@ Owner decisions of 2026-10-27:
 
 - The per-test 0.5 s duration requirement (dlv2-13) is superseded by the aggregate fast-duration gate:
   `scripts/build_fast_duration_baseline.py`, `fast-duration-baseline-refresh.yml`, the `verify-fast-duration`
-  verdict, `tests/fixtures/fast_tier_baseline` and the added-test attribution from the `collect-fast-tier-base-ids` base and head IDs; the absolute ceiling in `quality/fast-duration-ceiling.json` blocks only a PR with net added fast time while the tier is over it, and applies at the baseline refresh. Evidence is PR #3625 and the "Fast-test duration policy" section
+  verdict, `tests/fixtures/fast_tier_baseline` and the added-test attribution from the `collect-fast-tier-base-ids` base and head IDs; the absolute ceiling in `quality/fast-duration-ceiling.json` blocks only a PR with net added fast time while the tier is over it, and applies at the baseline refresh, which commits an over-ceiling baseline with an issue and records `ceiling_state` in its manifest. Evidence is PR #3625 and the "Fast-test duration policy" section
   of `docs/internal/nightly-t3.md`. `tests/fixtures/test_durations.json` and the `duration_exempt` marker are removed.
 - The browser check is ported to the site repository (`dlv2-site-browser-check`) and the Explorer-token lint is
   retired. The `t3:browser` check (Explorer Firefox and WebKit smoke) is now
@@ -177,9 +177,8 @@ with maintainer and release-manager escalation as described in
 | `trunk-uat.yml` | product-safety | Nightly (02:00 UTC) and dispatched release-gate UAT matrix: the release-v2 shard jobs run against the trunk dist of the newest releasable develop commit; scheduled runs skip when no guarded path changed since the last green executed run, defer while a release-v2 run other than a probe is in progress (a real release's full-UAT fallback cancels an in-progress run), and fail when zero cells executed; 90-day shard evidence, gate summary and per-cell history bound to the source commit and dist digest |
 | `trunk-red-disarm.yml` | product-safety | Completed develop Trunk run disables auto-merge on armed PRs the arm gate would refuse |
 | `upload-answers.yml` | product-safety | Answer file publication |
-| `trunk-duration-trend.yml` | tooling | Daily comparison of Trunk job p50 durations with the prior week; opens or closes one issue assigned to the repository owner; read-only actions access plus issue writes |
 | `dev-loop-dashboard.yml` | tooling | Weekly Markdown report of the dev-loop v2 targets against the recorded baseline, the trunk UAT run history and per-cell infrastructure-failure rate; read-only actions, contents and pull-requests access, one runner, report uploaded as an artifact |
-| `fast-duration-baseline-refresh.yml` | tooling | Weekly regeneration of the committed fast-tier duration baseline from successful merged-PR fast-junit artifacts; opens one pull request with contents, issues and pull-requests write only, bounded logged API calls, and a medium-shard drift report; refuses to open the pull request and raises one issue when the refreshed total is over the ceiling in `quality/fast-duration-ceiling.json`, which it never edits |
+| `fast-duration-baseline-refresh.yml` | tooling | Weekly regeneration of the committed fast-tier duration baseline from successful merged-PR fast-junit artifacts; opens one pull request with contents, issues and pull-requests write only and bounded logged API calls; the manifest records each source run's cpu_model and the ceiling state, an over-ceiling refresh is still committed with one issue listing tests over 1.0 s and growth by merged pull request, and the summary reports per-CPU-model PR and Trunk step medians, the medium path, medium growth per merge commit, collection time and a normalized fast and medium sum trend alarm that stays silent until 4 weeks of normalized history exist; it never edits `quality/fast-duration-ceiling.json` |
 | `validate-submission.yml` | product-safety | Submission validation |
 | `validate-submission-comment.yml` | product-safety | Submission validation comment |
 | `windows-fast.yml` | product-safety | Dispatch-only Windows fast unit suite, the same command as the nightly `t3:windows` domain, preceded by the installed-wheel bundled SQLGlot runtime smoke |
@@ -387,7 +386,8 @@ with maintainer and release-manager escalation as described in
 | `release_canary_freshness.py` | product-safety | Release canary freshness: the newest canary run on an ancestor of the tag commit must be green and at most 48 hours old |
 | `pr_refresh_certification.py` | pure-process | Refresh mechanics |
 | `benchbox/utils/host_lock.py` | pure-process | Shared test-lock mechanics |
-| `trunk_duration_trend.py` | tooling | Trunk job p50 comparison, run-timestamp windows, API-call budget and the single trend issue |
+| `github_actions_client.py` | tooling | Budgeted GitHub Actions API client, run-timestamp parsing and even sampling shared by the dev-loop dashboard |
+| `duration_refresh_report.py` | tooling | Per-CPU-model fast-step medians, normalized fast and medium sum trend alarm, medium growth per merge commit and the over-ceiling issue body for the duration refresh |
 | `bundled_binary_manifest.py` | product-safety | Deterministic hashes of the shipped generator tree |
 | `verify_distribution_binaries.py` | product-safety | Distribution membership, archive safety, and source-bound generator hashes |
 | Remaining scripts (ledger-catch-all: scripts/) | product-safety | Benchmark, corpus, and validation product code; reclassify individually before any deletion |
