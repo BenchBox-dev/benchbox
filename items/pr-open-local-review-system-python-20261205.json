@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The reason for the bare python3 calls is recorded in the item context and the chosen interpreter rule respects it.",
+    "make pr-open runs the local review on a host whose first python3 is 3.9, with no PATH change.",
+    "Every Theseus entry point (make/pr-landing.mk, make/review.mk, scripts/cloud_gateway.sh) uses the same interpreter rule, and a missing Python 3.11+ gives a clear refusal."
+  ],
+  "context": "Observed in the session that opened PR #4693 (2026-12-04 and 2026-12-05). `which -a python3`: /usr/bin/python3 (3.9.6), then /opt/homebrew/bin/python3.",
+  "description": "## Problem\n`make pr-open` runs `python3 scripts/local_review.py` (make/pr-landing.mk:317). On this macOS host the first `python3` on PATH is /usr/bin/python3, Python 3.9.6. On 2026-12-04 pr-open refused: `verified Theseus install at d55ef39fdae6 was refused: theseus bootstrap: refused: theseus-reviewer requires Python >=3.11; the local review cannot run.` The workaround, used to open PRs #4475 and #4693, was `PATH=\"/opt/homebrew/bin:$PATH\" make pr-open ...`.\n\nThe same bare `python3` launches `scripts/theseus_cli.py` in make/review.mk (lines 4, 9, 16) and scripts/cloud_gateway.sh:107. The bootstrap check is in _project/scripts/theseus_bootstrap.py.\n\n## Decision gate (first step, no code)\nFind out why these targets use a bare `python3` instead of `uv run --` (git log -L on make/pr-landing.mk and make/review.mk; trusted-ref isolation is the likely reason). Then choose one interpreter rule for every Theseus entry point, for example `uv run --no-project --python 3.11 --`, or one Make variable resolved and version-checked once.\nStop and ask the owner if the only working option would run trusted-ref review code inside the PR head's virtual environment.\n\n## Verification rubric\nPass when:\n- with the first `python3` on PATH at 3.9, `make pr-open` reaches the local review without PATH changes;\n- on a host with no Python 3.11 or later, every Theseus entry point refuses with a message naming the requirement;\n- make/review.mk targets and the cloud gateway use the same rule;\n- a unit test covers the interpreter resolution.\n\n## Guardrails\n- Reproduce or measure before changing anything; record the command, log path and numbers in the item context.\n- Fix the root cause. Never skip, xfail or loosen a check, and never raise a timeout or limit only to make a run pass.\n- Work in a linked worktree from make worktree-create; one PR; run the local review before opening it and fix hosted-review findings. No stand-in approval unless the owner names the PR and head.\n- No explanatory comments or docstrings (make comment-policy-check); make duplicate-check-delta stays at +0; reuse existing helpers.\n- Heavy work only through make heavy-run after make heavy-status. Never touch the host lock or set BENCHBOX_SKIP_TEST_LOCK, BENCHBOX_HEAVY_ADMIT=force or BENCHBOX_HEAVY_WATCHDOG=off. No live cloud runs.\n- Re-read cited paths and line numbers before editing; report drift instead of guessing.\n- When a decision gate's stop condition is met, stop and report to the owner with the evidence; never substitute a different decision.\n- Keep trusted-ref isolation: review code from the trusted ref must not import from the PR head's environment.",
+  "links": [
+    "make/pr-landing.mk",
+    "make/review.mk",
+    "scripts/cloud_gateway.sh",
+    "_project/scripts/theseus_bootstrap.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:53:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4a946de03fba4daa820330546e2d99b5",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    }
+  ]
+}

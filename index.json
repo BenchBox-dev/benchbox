@@ -48780,6 +48780,13 @@
       "status": "open",
       "title": "Stop `make pr-open` titling multi-commit PRs after the branch name"
     },
+    "pr-open-local-review-system-python-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Make make pr-open run the local review with a Python the reviewer supports"
+    },
     "pr-open-multi-commit-title-20261017": {
       "claim": null,
       "needs": [],
