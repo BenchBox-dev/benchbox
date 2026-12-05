@@ -4,6 +4,7 @@
     "An edit of the dashboard comment does not start a gate or verdict run and is not taken as a command (tests, plus one live observation on a Theseus PR).",
     "Policy flag documented, default false; enabled for Theseus first, then BenchBox after one observed PR."
   ],
+  "closing_note": "Delivered and observed. Engine: Theseus #80 (merge 1a162840, independent SHIP aed95693), released in v0.2.12 (release #82, a9acebe7); BenchBox pins 0.2.28 since #4674. Code: src/theseus_reviewer/dashboard.py (marker '<!-- review-dashboard: v1 -->', render, is_dashboard, existing) and driver.update_dashboard. Tests: tests/unit/reviewer/test_dashboard.py covers one row per open finding with thread link or 'no thread', the body never starting with /review, Stand-in, Dispute: or Owner instruction, create once then edit in place, an unchanged body not rewritten, a stale run writing nothing, no comment reader picking it up, and an edited dashboard not being an edited review. Acceptance 2 live: Theseus PR #85 comment 6862596638; its issue_comment events ran only the guard jobs (review-verdict run 43490962373: guard success, review skipped; review-gate run 43490962279: gate skipped), verified 2026-12-05 with gh run view. Acceptance 3: docs/consumer-policy.md:345-355 documents dashboard_comment (default false, non-boolean refused); enabled for Theseus (.github/review.yml:4, #84) and BenchBox (.github/review.yml:18, #4215). Last remaining step, observed 2026-12-05: BenchBox #4691 comment 7431237570 shows 'SHIP WITH FIXES, 2 open' with a finding table linking the threads, and BenchBox #4694 comment 7433218468 was created 06:15:34Z and updated in place at 16:06:44Z.",
   "context": "2026-11-13: Released in Theseus v0.2.12 (#80, merged 1a162840, independent SHIP at aed95693; release #82 a9acebe7). Enabled for Theseus (#84, 98e07430) and BenchBox (#4215, 30ad7059). Live observation: Theseus #85, comment 6862596638 posted once with its marker and non-authoritative note. Its issue_comment events ran only the guard jobs (runs 43490962373 and 43490962279: verdict/review and gate/gate skipped). Remaining before finish: one BenchBox PR with findings shows the dashboard table and in-place edit.",
   "description": "Owner decision 2026-11-13: build the sticky dashboard comment (proposal section 8.4 step 3). It is one bot comment at the top of the PR conversation, edited in place after each review, with the current verdict and a table of open findings (severity mark and word, D<n>, title, a link to the thread, or 'no thread').\nKnown costs to design around:\n1. Each edit fires issue_comment, which BenchBox's gate workflow listens to. The gate must ignore edits of this comment (by marker and author) without ignoring real commands.\n2. The comment must never start with a command prefix (`/review`, `Stand-in`, `Dispute:`, `Owner instruction`).\n3. It is non-authoritative: readers, the gate and the digest never parse it, and it says so.\n4. The rule that 'a run with no verdict still posts a review' stays.\nBehind a consumer policy flag, default false.\nGuardrails: Theseus merge rule G7 (hosted SHIP + green checks + independent review of the exact final head); markers, fingerprints and the review-protocol record unchanged; verdict reviews and threads never edited after posting unless this item says otherwise; no owner-only actions; shipped through a Theseus release and the BenchBox and Theseus locks. Editing this one comment is the only allowed edit, and edit detection must not treat it as a review edit.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "628b17b425244813ab6b26fe97f898d6",
       "op": "take",
       "op_id": "b3f7bb03be874f7fbb613af6b23e5dcd",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:51:29Z",
+      "client": "omp-coding-agent",
+      "generation": "628b17b425244813ab6b26fe97f898d6",
+      "op": "finish",
+      "op_id": "559f8ba96e0e48068970f4b515adab90",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]

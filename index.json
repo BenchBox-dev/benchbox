@@ -60016,15 +60016,10 @@
       "title": "Theseus: mirror threadless findings as check-run annotations"
     },
     "theseus-review-dashboard-comment-20261113": {
-      "claim": {
-        "expires_at": "2026-12-06T16:51:23Z",
-        "generation": "628b17b425244813ab6b26fe97f898d6",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Theseus: keep one sticky dashboard comment per PR listing every open finding and the current verdict"
     },
     "theseus-review-depth-and-capacity-20261105": {
