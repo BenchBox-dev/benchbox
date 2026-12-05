@@ -70,6 +70,8 @@ class AIBenchmarkResult:
 
 
 class AIPrimitivesBenchmark(BaseBenchmark):
+    DATA_SOURCE_BENCHMARK = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 0.01,
@@ -99,9 +101,6 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         self.tables: dict[str, Any] = {}
 
         bind_default_datagen_backend(self, "ai_primitives")
-
-    def get_data_source_benchmark(self) -> str | None:
-        return "tpch"
 
     def get_schema(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
