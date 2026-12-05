@@ -91,24 +91,24 @@ def test_finish_payload_retains_branch_edits_from_a_develop_merge(world: World) 
         {"expected_head": before_fix, "head": world.head(), "reason": "fix", "changed_files": ["src/a.py"]}
     )
     before = world.head()
-    _develop_commit(world, "upstream changes", add={"docs/resolved.md": "upstream", "docs/only.md": "upstream"})
+    _develop_commit(world, "upstream changes", add={"src/resolved.py": "upstream", "src/upstream_only.py": "upstream"})
     git(integration, "fetch", "-q", "origin", "develop")
     git(integration, "merge", "--no-ff", "--no-commit", "origin/develop")
-    (integration / "docs" / "resolved.md").write_text("branch resolution")
-    git(integration, "add", "docs/resolved.md")
+    (integration / "src" / "resolved.py").write_text("branch resolution")
+    git(integration, "add", "src/resolved.py")
     git(integration, "commit", "-qm", "merge develop with a branch edit")
     world.tracker.advance(
         {
             "expected_head": before,
             "head": world.head(),
             "reason": "develop-merge",
-            "changed_files": ["docs/only.md", "docs/resolved.md"],
+            "changed_files": ["src/resolved.py", "src/upstream_only.py"],
         }
     )
     world.tracker.bind(world.head())
 
     built = bi.build_evidence(integration)
-    expected = ["config/app.yaml", "docs/resolved.md"]
+    expected = ["config/app.yaml", "src/resolved.py"]
     assert built["evidence"]["changed_files"] == expected
     assert all(
         payload["arguments"]["final_evidence"]["changed_files"] == expected for payload in built["finish_payloads"]

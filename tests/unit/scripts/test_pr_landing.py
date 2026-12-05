@@ -1983,33 +1983,33 @@ def test_batch_evidence_passes_a_develop_merge_refresh_without_counting_its_file
 
 
 def test_batch_evidence_cannot_exempt_a_path_matching_only_an_older_develop_parent(tmp_path: Path) -> None:
-    batch = _batch(tmp_path, {"a": ["a/**", "docs/**"], "b": ["b/**"]})
-    batch.develop_merge({"docs/dev.txt": "first develop version"})
+    batch = _batch(tmp_path)
+    batch.develop_merge({"a/upstream.txt": "first develop version"})
     batch.develop_merge(
-        {"docs/dev.txt": "latest develop version"}, resolutions={"docs/dev.txt": "first develop version"}
+        {"a/upstream.txt": "latest develop version"}, resolutions={"a/upstream.txt": "first develop version"}
     )
     evidence = batch.evidence()
 
     assert _verdict(batch, evidence=evidence) == []
-    evidence["changed_files"].remove("docs/dev.txt")
+    evidence["changed_files"].remove("a/upstream.txt")
     assert any("differ from the recomputed" in failure for failure in _verdict(batch, evidence=evidence))
 
 
 def test_batch_evidence_keeps_a_fix_owned_path_even_if_it_now_matches_develop(tmp_path: Path) -> None:
-    batch = _batch(tmp_path, {"a": ["a/**", "docs/**"], "b": ["b/**"]})
-    batch.develop_merge({"docs/dev.txt": "from develop"})
-    batch.fix({"docs/dev.txt": "leader change"})
-    batch.fix({"docs/dev.txt": "from develop"})
+    batch = _batch(tmp_path)
+    batch.develop_merge({"a/upstream.txt": "from develop"})
+    batch.fix({"a/upstream.txt": "leader change"})
+    batch.fix({"a/upstream.txt": "from develop"})
     evidence = batch.evidence()
 
     assert _verdict(batch, evidence=evidence) == []
-    evidence["changed_files"].remove("docs/dev.txt")
+    evidence["changed_files"].remove("a/upstream.txt")
     assert any("differ from the recomputed" in failure for failure in _verdict(batch, evidence=evidence))
 
 
 def test_batch_evidence_refuses_a_misrecorded_develop_parent(tmp_path: Path) -> None:
     batch = _batch(tmp_path)
-    merge = batch.develop_merge({"docs/dev.txt": "from develop"})
+    merge = batch.develop_merge({"a/upstream.txt": "from develop"})
     batch.log[-1]["merged_parent"] = batch.start
 
     failures = _verdict(batch)
