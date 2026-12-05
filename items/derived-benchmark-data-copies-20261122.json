@@ -6,6 +6,7 @@
     "Verification rubric for 'share': byte comparison (hash) of loaded row counts or result validation for one derived benchmark before and after, on DuckDB at SF0.01, plus the duplicate-bytes measurement repeated on a scratch root.",
     "Guardrails: never delete or rewrite an existing dataset folder to deduplicate it; a source benchmark's parquet conversion or `--force datagen` must not remove files a derived benchmark needs (the #3442 failure mode); manifests stay valid under benchbox/utils/datagen_version.py; no hardlink or symlink deduplication."
   ],
+  "closing_note": "Delivered by PR #4693 (https://github.com/BenchBox-dev/benchbox/pull/4693), squash-merged 2026-12-05 as 49290455aa. Batch shared-data-lifecycle was aborted before merge (owner decision) because make batch-evidence could not re-run a receipt naming a test file develop had replaced; the PR landed as an ordinary PR after hosted CI and review passed.",
   "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes.\n\nOwner decision 2026-11-23 (choice dialog): 'Make derived benchmarks read the source folder'. Prior art to extend: DATA_SOURCE_BENCHMARK in benchbox/base.py and tests/unit/cli/test_orchestrator_data_sharing.py.",
   "description": "Problem: benchmarks that reuse another benchmark's data are stored twice in the shared data folder. Measured 2026-11-22 in `~/Developer/benchmark_runs/datagen`: 0.85 GB of byte-identical files across dataset folders, of which `tpch_sf1`/`tpchavoc_sf1` is 0.57 GB and `tpch_sf01`/`write_primitives_sf01`/`tpchavoc_sf01` is 0.25 GB. The cost grows with scale factor (an SF10 pair would be about 6 GB).\n\nSecond, unverified, observation from reading `benchbox/cli/orchestrator.py` (`_get_benchmark_instance`): the redirect of a derived benchmark to its source's shared folder is skipped when `--output` is given, so `--output <shared>/datagen` may send `write_primitives` to `write_primitives_sf<N>` and not `tpch_sf<N>`. A 2026-11-22 run of `write_primitives` SF0.01 with `--output` reused an existing folder and did not show which path it took.\n\nExpected outcome: a recorded decision. Either the copies are accepted (they are small at the scales in use) or derived benchmarks read the source folder in both the default and the `--output` path.",
   "links": [
@@ -92,6 +93,15 @@
       "generation": "72a5c3fc8d9e4db9961b6c2c841dd32e",
       "op": "take",
       "op_id": "bfe71af8666a441babad72ab3d541087",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:44:27Z",
+      "client": "omp-coding-agent",
+      "generation": "72a5c3fc8d9e4db9961b6c2c841dd32e",
+      "op": "finish",
+      "op_id": "dc9c63bc48c34938ad18f9c4ab73e56d",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
