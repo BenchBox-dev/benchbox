@@ -26678,7 +26678,9 @@
     },
     "batch-evidence-replaced-test-path-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "batch-evidence-develop-merge-exclusion-mismatch-20261127"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Let batch evidence handle a receipt test path that develop replaced with another test file"
