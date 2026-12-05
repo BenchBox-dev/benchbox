@@ -21,6 +21,7 @@ from benchbox.core.tpcdi.compliance import (
     validate_digen_scale,
 )
 from benchbox.core.tpcdi.sources import digen
+from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.run_deadline import RunTimeoutError, own_run_deadline
@@ -673,6 +674,10 @@ def test_a_directory_that_is_not_ours_is_never_cleared(
     assert child.calls == []
 
 
+@pytest.mark.skipif(
+    get_default_datagen_backend("tpcdi", scale_factor=5) != "native",
+    reason="the native backend is not the default on this platform",
+)
 def test_the_benchmark_generate_phase_runs_digen_into_its_source_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
