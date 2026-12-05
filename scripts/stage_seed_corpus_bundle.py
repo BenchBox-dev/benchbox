@@ -57,6 +57,15 @@ def _write_status(reason: str | None) -> None:
         path.write_text(f"{cell}\t{reason or 'eligible'}\n", encoding="utf-8")
 
 
+def _warn_ineligible(reason: str, result_file: Path) -> None:
+    cell = os.environ.get("SEED_CELL", "unknown cell")
+    print(f"::warning title=Seed cell not staged::{cell} was skipped as ineligible ({reason}): {result_file.name}")
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file:
+        with Path(summary_file).open("a", encoding="utf-8") as summary:
+            summary.write(f"- Seed cell `{cell}` was not staged: `{reason}`\n")
+
+
 def _anonymization_manager() -> AnonymizationManager:
     try:
         salt = require_public_pseudonym_salt()
@@ -109,7 +118,7 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
     if reason is not None:
         _write_status(reason)
         _write_output(False)
-        print(f"Skipping ineligible bundle ({reason}): {result_file}")
+        _warn_ineligible(reason, result_file)
         return False
 
     manager = _anonymization_manager()
