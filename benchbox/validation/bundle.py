@@ -599,9 +599,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v1",
             "5_v10",
             "5_v4",
-            "7_v1",
-            "8_v1",
-            "9_v1",
         ]
     ),
     "postgres": frozenset(
