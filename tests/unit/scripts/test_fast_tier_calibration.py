@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,12 @@ import pytest
 from scripts import fast_tier_calibration as calibration
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+@pytest.fixture(autouse=True)
+def fork_start_method(monkeypatch: pytest.MonkeyPatch) -> None:
+    fork = multiprocessing.get_context("fork")
+    monkeypatch.setattr(calibration.multiprocessing, "get_context", lambda: fork)
 
 
 def test_workload_is_deterministic_and_depends_on_iterations() -> None:
@@ -35,7 +42,10 @@ def test_record_aggregates_collection_lines_and_tolerates_a_missing_file(
     )
     output = tmp_path / "out" / "calibration.json"
 
-    assert calibration.main(["--collection-file", str(collection), "--output", str(output)]) == 0
+    assert (
+        calibration.main(["--collection-file", str(collection), "--output", str(output), "--parallel-processes", "2"])
+        == 0
+    )
     record = json.loads(output.read_text(encoding="utf-8"))
     assert record["schema"] == 1
     assert record["collection"] == {"processes": 2, "max_seconds": 2.5, "seconds": [1.5, 2.5]}
@@ -51,7 +61,18 @@ def test_calibration_records_which_attempt_measured_it(tmp_path, monkeypatch) ->
     output = tmp_path / "calibration.json"
     assert (
         calibration.main(
-            ["--collection-file", str(collection), "--output", str(output), "--run-id", "77", "--run-attempt", "3"]
+            [
+                "--collection-file",
+                str(collection),
+                "--output",
+                str(output),
+                "--run-id",
+                "77",
+                "--run-attempt",
+                "3",
+                "--parallel-processes",
+                "2",
+            ]
         )
         == 0
     )
