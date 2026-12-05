@@ -60196,7 +60196,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Give Theseus a trusted way to score a candidate reviewer before activating the eval rule"
     },
     "theseus-v021-stdin-rendered-mode-20261105": {

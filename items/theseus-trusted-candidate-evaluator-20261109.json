@@ -6,6 +6,7 @@
   ],
   "context": "Origin: BenchBox-session handoff for #4062 (findings D5-D7) and owner decision 2 recorded on theseus-v025-review-convergence-20261107.\n\nScheduled live-evaluation failures are tracked separately in theseus-weekly-review-eval-failures-20261203. A working scheduled baseline or a historical recall replay is not evidence that candidate code can be scored safely or that the candidate gate is active.",
   "description": "Theseus #54 makes the weekly eval score rule authenticate only scheduled main artifacts, so it cannot score a PR that changes engine or config: candidates must never receive gateway or classifier secrets, and candidate_env.py and isolation.py provide no credential broker or kernel sandbox. Owner decision 2026-11-09: keep the score rule explicitly inactive until an authenticated baseline exists, and design the trusted evaluator here.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-trusted-candidate-evaluator-20261109",
   "links": [
     "https://github.com/joeharris76/theseus/pull/54",
     "theseus-v025-review-convergence-20261107"
@@ -26,6 +27,14 @@
       "op": "update",
       "op_id": "b5a1a3929b4646e1a6757beb78bc01d6",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:45:11Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "fdfddb2216404f61afa5cf1620dcfdad",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
