@@ -6,8 +6,8 @@
     "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
-  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus main still uses app-id (review.yml:239, :546, :558) as of 2026-12-03; latest release v0.2.25.\n\n2026-12-03 correction: Theseus main d13af04 uses app-id in .github/workflows/review.yml (including a fourth use near :568) and gate.yml (:259, :420); line numbers drift, so find them with `grep -n 'app-id' .github/workflows/review.yml .github/workflows/gate.yml`.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.",
-  "description": "BenchBox-owned part of the app-id deprecation: .github/workflows/site-inputs.yml:131 (SITE_BRIDGE_APP_ID) and .github/workflows/sqlglot-delivery.yml:239 and :298 (SQLGLOT_DELIVERY_APP_ID) still use the deprecated app-id input. Store each App's client ID (secret or variable) first. The review callers (review-gate.yml, review-verdict.yml, review-request.yml) change only by promoting a Theseus release that contains github-app-token-client-id-migration-20261120: the promotion adds the client-ID secret to the callers' secrets blocks and to the infra section of .github/review.yml (which delivers REVIEW_APP_ID, line 233).",
+  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.",
+  "description": "BenchBox-owned part of the app-id deprecation: .github/workflows/site-inputs.yml:131 (SITE_BRIDGE_APP_ID) and .github/workflows/sqlglot-delivery.yml:239 and :298 (SQLGLOT_DELIVERY_APP_ID) still use the deprecated app-id input. Store each App's client ID (secret or variable) first. The review callers (review-gate.yml, review-verdict.yml) change only by promoting a Theseus release that contains github-app-token-client-id-migration-20261120: the promotion adds the client-ID secret to the callers' secrets blocks and to the infra section of .github/review.yml (which delivers REVIEW_APP_ID, line 233).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b5abc8a4010555c0d8f96bb",
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ac0d46d23cb04e29bbab17202587cfaf",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:13:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8d46858b62fd4785bb0824cd8d3ce13d",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
