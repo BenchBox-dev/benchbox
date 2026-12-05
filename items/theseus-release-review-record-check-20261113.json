@@ -5,6 +5,7 @@
     "Merged to Theseus main under G7."
   ],
   "description": "While releasing v0.2.11 (PR #76), the independent release reviewer found no recorded independent review for #64, #65 and #66 on their PRs. The reviews existed: TheseusPR64Review gave SHIP at 8f2d08ad, TheseusPR65Review at bda3202c and TheseusPR66Review at 01067466. But #64's and #66's were recorded only in tracker item notes, and #65's only in an agent transcript. The coordinator reconstructed them by hand and recorded them on theseus-review-format-release-b-20261110.\nGap: the merge rule (G7) says the independent review is 'recorded on the item', but nothing checks it at merge or at release, and #65's was never recorded.\nWork: pick one durable place for the record (recommended: a PR comment naming the reviewer session, the exact head and the verdict, posted before merge, because it is readable by the release reviewer and needs no tracker access). Add it to CONTRIBUTING.md and RELEASING.md, and add a release-checklist step that lists every first-parent merge since the last tag with its hosted SHIP run and its independent review record.\nGuardrails: the record never counts as an owner attestation or stand-in; no agent attribution in commits; docs and checklist only unless the owner asks for tooling.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-release-review-record-check-20261113",
   "links": [
     "https://github.com/joeharris76/theseus/pull/76"
   ],
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "11cc445591b8488490b803ab5d0efb2e",
       "session_id": "88f192edfe954a75a195b192ece667bc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:47:54Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b2bedbbbc1b14c968235e29a27bbbc05",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
