@@ -28621,10 +28621,15 @@
       "title": "Measure complete PR lifecycles and repair missing-head CI accounting"
     },
     "ci-binary-framing-job-cancelled-at-time-limit-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T12:04:49Z",
+        "generation": "096b24a0c49e49df93fd09acaddaccd9",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Find why the TPC-H binary framing CI job is cancelled at its 15-minute limit (runner queueing on macOS, a hanging step on Windows)"
     },
     "ci-cancelled-run-summary-jobs-hold-slots-20261025": {
