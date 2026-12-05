@@ -6,6 +6,7 @@
   ],
   "context": "Owner decision 2026-11-08: tracker item only; not fixed in the release-remediation run.",
   "description": "On 2026-11-08 GitHub's release download links (github.com/joeharris76/theseus/releases/download/v0.2.4/...) returned HTTP 504 for about an hour, so every hosted review and CI Theseus install failed before review started. The release-asset API (GET /repos/joeharris76/theseus/releases/assets/<id> with Accept: application/octet-stream) returned the exact locked bytes (sha256 c0c4c201...ce49e8c) throughout. Add that route as a fallback in the Theseus bootstrap installer, keeping the SHA-256 check and the allowed-host policy; ship via a Theseus release and a normal pin promotion.",
+  "drop_reason": "moved to joeharris76/theseus tracker as theseus-wheel-download-asset-api-fallback",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d6346e27f41a942170bcc4ec",
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "f17cb065ad0e47b097c468c8b6fe2094",
       "session_id": "b7a346e5fd054aa88d3c05a944442610"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:48:17Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "6fc5ad465a43402d8a3d44c5dc66f0f2",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
