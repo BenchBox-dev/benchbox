@@ -7,15 +7,17 @@
     "Guardrail: no gate, threshold or required check is changed as part of the review; each approved change is filed as its own item.",
     "Negative check: no recommendation relies on removing review from a path that guards comparator or expected-result correctness without a replacement control named."
   ],
-  "context": "Created as a follow-up while clearing a PR backlog. Related items already done: dlv2-32-codeowners-soundness-hold, auto-merge-review-gate-admin-enforcement, soundness-surface-widening. Open and adjacent: soundness-classifier-prefix-vs-exact-file (prefix matching gates sibling files; likely inflates the surface this item reviews). Rescoped on 2026-10-09 after the oracle cut-over (#2758) replaced the PR-body attestation with the required oracle-review check; the question about binding the review to a head SHA was answered by that change, and a question about the landing helper's refusal was added. See docs/operations/oracle-review-v2.md and _project/decisions/oracle-review-protocol-2026-10-08.md.\n\n2026-10-09 tracker review: removed the pr_landing question and its criterion; it moved to pr-landing-soundness-refusal-unreachable-20261009 (there, \"auto-enqueue\" means auto-merge arming). Fixed stale context: soundness-classifier-prefix-vs-exact-file is done, and \"queue and drain reporting\" is now \"drain reporting\" because the merge queue was retired on 2026-10-03. Set not_before to 2026-10-23T00:00:00Z so cost data covers two weeks. Manual stale-run reruns (see oracle-review-stale-check-runs-block-merge-20261008), refusals and stand-ins now count in the cost.\n\n2026-12-05 refresh: the review engine is Theseus (BenchBox locks 0.2.28 since #4674); text rewritten to drop the retired oracle-review check. pr-landing-soundness-refusal-unreachable-20261009 and the classifier prefix item are done. Not_before 2026-10-23 has passed, so cost data is available.",
+  "context": "Created as a follow-up while clearing a PR backlog. Related items already done: dlv2-32-codeowners-soundness-hold, auto-merge-review-gate-admin-enforcement, soundness-surface-widening. Open and adjacent: soundness-classifier-prefix-vs-exact-file (prefix matching gates sibling files; likely inflates the surface this item reviews). Rescoped on 2026-10-09 after the oracle cut-over (#2758) replaced the PR-body attestation with the required oracle-review check; the question about binding the review to a head SHA was answered by that change, and a question about the landing helper's refusal was added. See docs/operations/oracle-review-v2.md and _project/decisions/oracle-review-protocol-2026-10-08.md.\n\n2026-10-09 tracker review: removed the pr_landing question and its criterion; it moved to pr-landing-soundness-refusal-unreachable-20261009 (there, \"auto-enqueue\" means auto-merge arming). Fixed stale context: soundness-classifier-prefix-vs-exact-file is done, and \"queue and drain reporting\" is now \"drain reporting\" because the merge queue was retired on 2026-10-03. Set not_before to 2026-10-23T00:00:00Z so cost data covers two weeks. Manual stale-run reruns (see oracle-review-stale-check-runs-block-merge-20261008), refusals and stand-ins now count in the cost.\n\n2026-12-05 refresh: the review engine is Theseus (BenchBox locks 0.2.28 since #4674); text rewritten to drop the retired oracle-review check. pr-landing-soundness-refusal-unreachable-20261009 and the classifier prefix item are done. Not_before 2026-10-23 has passed, so cost data is available.\n\ndocs/operations/oracle-review-v2.md and _project/scripts/oracle_review_check.py no longer exist; the retirement record is _project/decisions/oracle-review-check-retired-2026-10-24.md. The 2026-10-09 note above that points to docs/operations/oracle-review-v2.md is historical; use docs/internal/review-v2.md.",
   "description": "Evaluate whether the pull-request ceremony for BenchBox soundness paths is proportionate to the risk it controls, and whether it works for agent-assisted delivery.\n\nCurrent ceremony: a pull request that touches a path in .github/soundness-paths.txt (243 lines at origin/develop) is held to a protected-path review. The Theseus reviewer posts as the benchbox-review App; the required status context is review-verdict (.github/review.yml); an owner stand-in is an attester decision (docs/internal/review-v2.md). make pr-arm (scripts/pr_arm.py) arms such a pull request and relies on that status. The old oracle-review check, the benchbox-oracle App and the Soundness review: body section no longer exist. Reviews are bound to the head SHA and the App identity.\n\nOriginal observation (2026-10-01): in a backlog of 14 open non-draft develop pull requests, 12 touched soundness paths. The surface reaches beyond equivalence and expected-results code: .github/workflows/ci.yml, publication/ledger-seed.json, scripts/publication/verify_lane_isolation.py, the explorer pipeline under _project/scripts/explorer_pipeline/, scripts/generate_corpus_inventory.py, and comment-only edits to an equivalence builder.\n\nQuestions:\n- Is the path list too broad? Which entries guard comparator or expected-result correctness and which only reflect that the file is sensitive (CI wiring, data seeds, publication tooling)? Should generated-data, comment-only or docs-only changes be classified differently?\n- Is review cost per soundness pull request proportionate for low-risk entries? Count reviewer runs, finding rounds, manual reruns, refusals and owner stand-ins per pull request, using runs since 2026-10-09 and separately since Theseus replaced the oracle (2026-11).\n- Is drain reporting (docs/internal/soundness-drain.md, _project/scripts/soundness_merge_digest.py, the green-unmerged sweep) enough to keep reviewed pull requests from stalling?\n\nOutput: a short written recommendation per question, then follow-up items for approved changes or a recorded decision to keep the ceremony, with the reason. Any change to how the Theseus reviewer classifies, prices or schedules review is a Theseus item, not part of this review.",
   "links": [
-    "docs/operations/merge-queue-governance.md",
-    "docs/operations/repo-admin-settings.md",
-    "docs/operations/oracle-review-v2.md",
-    "docs/operations/pr-triage.md",
+    "docs/internal/merge-queue-governance.md",
+    "docs/internal/repo-admin-settings.md",
+    "docs/internal/review-v2.md",
+    "docs/internal/pr-triage.md",
+    "docs/internal/soundness-drain.md",
     ".github/soundness-paths.txt",
-    "_project/scripts/oracle_review_check.py",
+    ".github/review.yml",
+    "_project/scripts/soundness_merge_digest.py",
     "scripts/pr_arm.py"
   ],
   "not_before": "2026-10-23T00:00:00Z",
@@ -58,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e405d6f0592f4967b4e46028960b5956",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:14:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac925c9377fc46f99c990690defa2540",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
