@@ -50622,15 +50622,10 @@
       "title": "`benchbox report rankings` is always empty because imported rows store lowercase `passed` and the filter matches `'PASSED'`"
     },
     "results-dir-env-honoured-by-run-and-last-lookups-20261123": {
-      "claim": {
-        "expires_at": "2026-12-06T02:13:29Z",
-        "generation": "2ca609c3ed2344c7bc9a332bdefc7620",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Make benchbox run and the --last result lookups honour BENCHBOX_RESULTS_DIR together"
     },
     "results-dir-env-ignored-by-cli-run-20261122": {

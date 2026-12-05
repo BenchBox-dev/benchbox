@@ -8,6 +8,7 @@
     "AGENTS.md [RUN-DATA-001] is updated to prefer BENCHBOX_RESULTS_DIR over a private root, within the byte budget (make agent-instructions-check passes).",
     "Guardrails: datagen and databases locations unchanged; the default results location is unchanged when no variable is set; the last-line result path contract parsed by scripts/run_version_matrix.py and the UAT runner keeps working; help text and tips that print `benchmark_runs/results/` as an example stay accurate; changelog.d fragment added."
   ],
+  "closing_note": "Merged as PR #4475 (squash a69d0987dc) on 2026-12-05. benchbox run and the latest-result lookups in export, submit, publish, visualize, compare and the plotter resolve one results directory: BENCHBOX_RESULTS_DIR, then BENCHBOX_OUTPUT_DIR/results, then benchmark_runs/results. Hosted review cleared D1 (checkout default: documented and tested), D2 and D3 (help texts). Live check on 2026-11-23: a DuckDB TPC-H SF 0.01 run with the variable set wrote its result there and left the default results directory unchanged; export --last was covered by unit tests only.",
   "context": "Split out of results-dir-env-ignored-by-cli-run-20261122 on 2026-11-23. State 2026-11-23: PR https://github.com/BenchBox-dev/benchbox/pull/4475 open at pushed head 5ca3c39dd7; branch fix/results-dir-run-and-last-lookups, worktree /Users/joe/Developer/BenchBox.wt-fix-results-dir-run-and-last-lookups. Live check done (DuckDB TPC-H SF0.01 with BENCHBOX_RESULTS_DIR set: result written there, default results directory unchanged); `export --last` not exercised live. Hosted review raised one Medium finding (lookup default changes inside a Git checkout). Fix is committed locally as b7e522628e (a test with a .git ancestor, changelog and PR body state the behaviour change) but NOT pushed: make pr-preflight was refused three times with Error 76, memory pressure level 2. The review thread was replied to and resolved before the push; the reply is accurate only once b7e522628e is pushed. Next: when make heavy-status admits, run make pr-preflight, make pr-open PR_BODY_FILE=<body with the Behaviour change section>, make pr-arm; finish after merge.",
   "description": "Problem: `benchbox run` ignores `BENCHBOX_RESULTS_DIR` (it resolves the variable, creates the directory, then writes to `<benchmark_runs>/results`). The one-line fix is to resolve `DirectoryManager.results_dir` through `benchbox.core.runtime_paths.resolve_results_dir`. A review of that fix on 2026-11-23 found it is not safe alone: `export --last`, `submit --last`, `publish run --last`, `visualize` and `compare` look for results in the literal relative path `benchmark_runs/results` (benchbox/cli/commands/export.py, submit.py, publish.py, visualize.py, compare.py, benchbox/core/visualization/result_plotter.py). After the redirect a follow-up command could pick an older run from that path or find nothing. Those lookups are also wrong today for the default root, which is `<checkout-parent>/benchmark_runs`, and for `BENCHBOX_OUTPUT_DIR`.\n\nExpected outcome: the run command and every 'latest result' lookup use one resolver, so a result written by `benchbox run` is the one `--last` finds, with or without the variables set.\n\nA tested implementation of the run-side change exists on branch `feat/shared-data-lifecycle--results-dir-env-ignored-by-cli-run-20261122` at commit c725f39add (benchbox/cli/config.py, tests/unit/cli/test_run_results_dir.py, AGENTS.md wording).",
   "links": [
@@ -70,6 +71,15 @@
       "generation": "2ca609c3ed2344c7bc9a332bdefc7620",
       "op": "take",
       "op_id": "c50da925f67b41cb940a5e6ed23ff2ac",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T02:13:32Z",
+      "client": "omp-coding-agent",
+      "generation": "2ca609c3ed2344c7bc9a332bdefc7620",
+      "op": "finish",
+      "op_id": "881d0ee3d6814d60b6c39143c3a006fe",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
