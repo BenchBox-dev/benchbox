@@ -180,6 +180,9 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
         return None
     if spec is None or spec.sf1_row_counts is None or scale_factor != 1.0:
         return None
+    recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
+    if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
+        return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "dbgen_version"}
     return spec.sf1_row_counts
 
 
@@ -595,11 +598,6 @@ class ResultIntegrityValidator:
                     table_rows[str(name).lower()] = info
 
         tolerance = 0.01
-
-        expected_counts = dict(spec.sf1_row_counts)
-        recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
-        if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
-            expected_counts.pop("dbgen_version", None)
 
         mismatches = {}
         missing_tables = []

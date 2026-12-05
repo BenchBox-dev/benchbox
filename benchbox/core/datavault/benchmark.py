@@ -49,8 +49,6 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         record_source: str = "TPCH",
         seed: Optional[int] = None,
         compress_data: bool = False,
-        compression_type: str = "none",
-        compression_level: Optional[int] = None,
         **kwargs: Any,
     ) -> None:
         if hash_algorithm not in self.SUPPORTED_HASH_ALGORITHMS:
@@ -59,6 +57,8 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 f"Supported algorithms: {self.SUPPORTED_HASH_ALGORITHMS}."
             )
 
+        compression_type: str = kwargs.pop("compression_type", "none")
+        compression_level: Optional[int] = kwargs.pop("compression_level", None)
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._name = "Data Vault Benchmark"
