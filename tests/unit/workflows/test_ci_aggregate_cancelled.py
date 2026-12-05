@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -121,3 +122,13 @@ def test_every_job_running_the_aggregator_can_read_run_jobs_and_check_annotation
         permissions = job.get("permissions", {})
         assert permissions.get("checks") in {"read", "write"}, f"{name} cannot read check-run annotations"
         assert permissions.get("actions") in {"read", "write"}, f"{name} cannot list the run's jobs"
+
+
+@pytest.mark.parametrize("name", AGGREGATE_JOBS)
+def test_every_needed_job_with_a_different_display_name_has_a_job_name_alias(name: str) -> None:
+    jobs = _load("ci.yml")["jobs"]
+    run = _aggregate_step(_job(name))["run"]
+    aliases = dict(re.findall(r'--job-name "([\w-]+)=([^"]+)"', run))
+    for need in _job(name)["needs"]:
+        display = str(jobs[need].get("name", need)).split(" (")[0]
+        assert aliases.get(need, need) == display, f"{name}: need {need!r} displays as {display!r}"

@@ -2156,6 +2156,10 @@ jobs:
           python scripts/ci_unit_result.py \
             --unit core \
             --needs "$NEEDS_JSON" \
+            --job-name "code-lint=lint" \
+            --job-name "code-test=test" \
+            --job-name "collect-fast-tier-base-ids=Collect the base tree markers at the first parent" \
+            --job-name "tpch-binary-framing=TPC-H binary framing" \
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
@@ -2597,6 +2601,8 @@ jobs:
           python scripts/ci_unit_result.py \
             --unit tooling \
             --needs "$NEEDS_JSON" \
+            --job-name "collect-fast-tier-ids=Collect the fast tier for the baseline reproduction" \
+            --job-name "reproduce-fast-baseline=Reproduce the fast-tier duration baseline" \
             --always ci-paths \
             --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
             --always reproduce-fast-baseline \

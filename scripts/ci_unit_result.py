@@ -48,7 +48,9 @@ CLI_DESCRIPTION = (
     'execution time" and "not acquired by Runner" messages mean the job was not\n'
     "superseded: the unit fails and names the cause (the limit and the step it\n"
     "stopped in, or rerun advice). Everything else, or a failed lookup, stays a\n"
-    "supersede cancellation.\n"
+    "supersede cancellation. Only jobs named by a cancelled entry of ``needs`` are\n"
+    "considered; ``--job-name NEED=DISPLAY`` gives the display name of a job whose\n"
+    "``name:`` differs from its id (matrix suffixes in parentheses are ignored).\n"
     ""
 )
 
@@ -83,8 +85,15 @@ def split_checks(needs: dict[str, dict], names: list[str]) -> dict[str, dict]:
     return resolved
 
 
-EXCEEDED_LIMIT_PATTERN = re.compile(r"The job has exceeded the maximum execution time of (\d+)m0s")
+EXCEEDED_LIMIT_PATTERN = re.compile(r"exceeded the maximum execution time of (?:(?:(\d+)h)?(\d+)m0s|(\d+) minutes)")
 RUNNER_NOT_ACQUIRED_MARKER = "The job was not acquired by Runner of type hosted even after multiple attempts"
+
+
+def _limit_minutes(match: re.Match[str]) -> int:
+    hours, minutes, legacy_minutes = match.groups()
+    if legacy_minutes is not None:
+        return int(legacy_minutes)
+    return int(hours or 0) * 60 + int(minutes)
 
 
 def _stopped_step(job: dict) -> str | None:
@@ -117,7 +126,7 @@ def classify_cancelled_job(job: dict) -> tuple[str, str]:
             where = f"step {step!r}" if step else "an unrecorded step"
             return (
                 "exceeded-limit",
-                f"{name}: exceeded the {match.group(1)}-minute job limit and was cancelled in {where}",
+                f"{name}: exceeded the {_limit_minutes(match)}-minute job limit and was cancelled in {where}",
             )
     return "superseded", f"{name}: cancelled (superseded)"
 
@@ -168,10 +177,26 @@ def jobs_from_environment() -> list[dict] | None:
         return None
 
 
-def cancellation_causes(jobs: list[dict] | None) -> list[tuple[str, str]]:
+def _job_is_named(job_name: str, display: str) -> bool:
+    return job_name == display or job_name.startswith(f"{display} (")
+
+
+def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
     if not jobs:
         return []
-    return [classify_cancelled_job(job) for job in jobs if job.get("conclusion") == "cancelled"]
+    return [
+        classify_cancelled_job(job)
+        for job in jobs
+        if job.get("conclusion") == "cancelled"
+        and any(_job_is_named(str(job.get("name", "")), display) for display in displays)
+    ]
+
+
+def parse_job_name(text: str) -> tuple[str, str]:
+    need, _, display = text.partition("=")
+    if not need or not display:
+        raise argparse.ArgumentTypeError(f"expected NEED=DISPLAY, got {text!r}")
+    return need.strip(), display.strip()
 
 
 def evaluate(needs: dict[str, dict], expectations: dict[str, bool], always: list[str]) -> tuple[list[str], list[str]]:
@@ -227,6 +252,7 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
     parser.add_argument("--needs", required=True, help="toJson(needs) of the result job")
     parser.add_argument("--expect", action="append", default=[], type=parse_expectation, metavar="NAME=BOOL")
     parser.add_argument("--always", action="append", default=[], metavar="NAME")
+    parser.add_argument("--job-name", action="append", default=[], type=parse_job_name, metavar="NEED=DISPLAY")
     args = parser.parse_args(argv)
 
     try:
@@ -238,11 +264,14 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
         print(f"{args.unit}: needs must be a JSON object", file=sys.stderr)
         return 1
 
+    cancelled_needs = [name for name, info in needs.items() if str(info.get("result", "")) == "cancelled"]
+    aliases = dict(args.job_name)
+    displays = [aliases.get(name, name) for name in cancelled_needs]
     names = [name for name, _ in args.expect] + list(args.always)
     needs = split_checks(needs, names)
     problems, cancelled = evaluate(needs, dict(args.expect), list(args.always))
     if cancelled and not problems:
-        causes = cancellation_causes(jobs_source())
+        causes = cancellation_causes(jobs_source(), displays)
         problems.extend(detail for kind, detail in causes if kind != "superseded")
     if problems:
         print(f"{args.unit}: FAILED")
