@@ -1,11 +1,14 @@
 {
   "acceptance": [
-    "The governance doc names who responds to a gap issue and by when",
-    "An overdue gap issue produces a visible signal without manual checking",
-    "The release path either blocks on or reports open gap issues, as the owner decides"
+    "Decision gate: the owner decides whether open gap issues may block a release, and the window length, before any release-path or digest change is implemented.",
+    "Verify: docs/internal/merge-queue-governance.md names who responds to a gap issue and by when.",
+    "Verify: an overdue gap issue produces a visible signal (comment, report line or warning) without anyone checking manually; show it on a test fixture.",
+    "Verify: the release path either blocks on or reports open gap issues, as the owner decides.",
+    "Negative check: a gap issue that is not overdue produces no signal, and no code path closes an issue without an attester's clean review or the existing missing-signal re-evaluation.",
+    "Guardrail: closure rules stay unchanged; agents never close, label or edit a gap issue."
   ],
-  "context": "Found while answering which processes ensure soundness gap issues get addressed, then reviewing the seven open ones on 2026-11-12.",
-  "description": "## Problem\nThe soundness merge digest (_project/scripts/soundness_merge_digest.py, daily) opens a soundness-review-gap issue for each merged soundness-path commit without an accountable review, and closes it only on an attester's clean external review or a fix. Nothing assigns the issue, sets a deadline, or escalates it, and the label blocks nothing: scripts/release_blocker_check.py reads only release-blocking. On 2026-11-12, seven gap issues were open, the oldest from 2026-10-09, all with zero comments. Reviewing them found one live Medium defect (#2807) that had been carried into the current review gate in the meantime.\n\n## Change\nDecide and implement a response policy for gap issues, in proportion to the risk. Options to weigh: an owner and a response window stated in docs/internal/merge-queue-governance.md; a reminder or escalation when a gap issue passes that window; listing open gap issues in the release readiness check, as a warning or a block; running the external review automatically when the digest opens the issue.\n\n## Guardrails\n- Keep closure rules unchanged: only an attester's clean review or the missing-signal re-evaluation closes an issue.\n- Owner decision on whether open gap issues may block a release.",
+  "context": "Found while answering which processes ensure soundness gap issues get addressed, then reviewing the seven open ones on 2026-11-12.\n\n2026-12-05: state refreshed. One gap issue (#2807, 2 comments, label soundness-review-gap) is open; the other six were closed on 2026-11-12 after attested clean reviews. The owner decision on release blocking and the response window remains open.",
+  "description": "The soundness merge digest (_project/scripts/soundness_merge_digest.py, run daily by .github/workflows/soundness-merge-digest.yml) opens a soundness-review-gap issue for each merged soundness-path commit without an accountable review and closes it only on an attester's clean external review or a fix (docs/internal/merge-queue-governance.md:453-467). Nothing assigns the issue, sets a deadline or escalates it, and the label blocks nothing: scripts/release_blocker_check.py reads only release-blocking. On 2026-11-12 seven gap issues were open, the oldest from 2026-10-09, all without comments; reviewing them found one live Medium defect (#2807) that had been carried into the current review gate. Six were then closed with attested clean reviews; #2807 is still open (tracked in joeharris76/theseus#77). Decide and implement a response policy in proportion to the risk. Options: an owner and a response window in the governance doc; a reminder or escalation from the digest when a gap issue passes the window; listing open gap issues in the release readiness check as a warning or a block; running the external review automatically when the digest opens the issue.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e5d016c94a8f4c507bfd7f06",
@@ -14,6 +17,14 @@
       "op": "create",
       "op_id": "e171d99b24554107b30314672cda44cb",
       "session_id": "3eed397749064ec1bd2dfc32be3ed6a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:58:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "70b4cd65508b4cda9e3ce66a81eb2e1d",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }

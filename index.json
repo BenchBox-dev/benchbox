@@ -56825,7 +56825,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Soundness gap issues have no owner, deadline or escalation, so review debt sits for weeks"
+      "title": "Give soundness gap issues an owner, a response window and a visible overdue signal"
     },
     "soundness-gaps-closeout-20261022": {
       "claim": null,
