@@ -230,28 +230,28 @@ cancelled it reports on the default-branch commit, so nothing ever replaced them
 
 ### Rollback
 
-Rollback is a revert of the pin commit. Trigger it when a post-merge check fails or when
-reviews and gates stop posting on `develop`.
+Rollback is a forward fix, not a revert of the pin commit. A lock whose `source_commit`
+does not descend from the base lock's holds at plan and gate with "is not a descendant of
+the locked …", and there is no override, so a revert of the pin commit holds. Trigger it
+when a post-merge check fails or when reviews and gates stop posting on `develop`.
 
-1. Find the pin commit: `git log --format='%h %s' -- .github/theseus-lock.json`.
+1. Revert the bad change in Theseus and release a new version.
 2. In a linked worktree:
 
    ```bash
-   make worktree-create BRANCH=revert/theseus-pin-<version>
+   make worktree-create BRANCH=fix/theseus-pin-<version>
    cd <the WORKTREE_PATH it prints>
    make agent-write-preflight
-   git revert --no-commit <pin commit>
    ```
 
-3. A revert restores the lock, both callers, the matcher and the policy together. If a later
-   commit edited one of those files, resolve the conflict so that all three pin locations
-   return to the previous `workflow_sha` and nothing else is lost.
+3. Update the lock, both callers, the matcher and the policy together to the new release,
+   as in the bump procedure, so all three pin locations carry the new `workflow_sha`.
 4. Run the test command from the bump procedure. Commit with a subject that names the
-   restored Theseus version, then `make pr-open`.
-5. The revert is itself a lock change, so the gate holds it for the reviewer SHIP receipt for
-   its head. After the merge, repeat the checks above.
+   new Theseus version, then `make pr-open`.
+5. The update is a lock change: it is verified mechanically and reviewed with the rest of
+   the change. After the merge, repeat the checks above.
 
-If the bad pin stops the gate from posting on every pull request, the revert cannot pass
+If the bad pin stops the gate from posting on every pull request, the forward fix cannot pass
 the gate either, because the gate runs from `develop`'s callers. That is a base-pinned gate
 failure: follow `docs/agent/emergency-merge.md`. Relaxing the ruleset or the `review`
 environment is an owner action, and an agent never takes it.
@@ -416,8 +416,15 @@ sweep and health jobs. Steps:
    `TYPESAFE_API_KEY` and the optional `OPENAI_API_KEY`)
    resolves the PR and head through the API, refuses closed, draft and
    non-`develop` PRs, applies the rerun rules and writes a 0600 brief. A fork's
-   change outside the inert paths gets a pending `fork: owner review` status and
-   never reaches a reviewer; an inert-only change gets `success`. Every later
+   change outside the inert paths gets a pending status, "Not reviewed · fork PR · a
+   maintainer comments /review <head sha>", and no automatic event reaches a reviewer. An
+   inert-only change gets `success`. A fork PR is reviewed when an OWNER, MEMBER or
+   COLLABORATOR comments `/review <40-hex head sha>` or dispatches with `inputs.head`
+   set to the head; a model SHIP on that review clears `review-gate` like any other
+   review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
+   when a maintainer-requested review covers its current head. The owner accepted this
+   behaviour. Theseus 0.2.28 also adds `evidence.validated_additions`, which BenchBox
+   does not configure. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,
@@ -1978,7 +1985,8 @@ checks, and every downloaded artifact's SHA-256 is verified. The locked
 `source_commit` must be the merge of a Theseus `main` pull request whose merged
 tree equals its head's tree and whose head had a `review-gate` success from the
 App named in `promotion.gate_login`. Commits between two locks are trusted to
-Theseus's `main-review-gate` ruleset without verification. The hosted gate requires an unedited review SHIP receipt bound to the
+Theseus's `main-review-gate` ruleset without verification; this is a deliberate owner
+decision, adjudicated on #4674. The hosted gate requires an unedited review SHIP receipt bound to the
 exact consumer head and canonical lock digest; a stand-in approval cannot
 authorize a promotion.
 
