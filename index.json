@@ -57624,15 +57624,10 @@
       "title": "Run the SQL that PR #4537 now translates on the engines it targets; it was only executed on DuckDB and SQLite"
     },
     "sqlglot-decision-record-update-20261203": {
-      "claim": {
-        "expires_at": "2026-12-06T20:48:37Z",
-        "generation": "8fed2e1d628843a598c75f4563af3c08",
-        "renewals": 0,
-        "worker": "mcp:omp-sgw:joe@joe-mac-mini.local:ad33b604e41ffee996197c35"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Bring the 2026-12-01 sqlglot decision-record section up to the merged state"
     },
     "sqlglot-delivery-arm-waits-for-daily-run-20261107": {
