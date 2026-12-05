@@ -4,6 +4,7 @@
     "The `benchbox run --output` help text says in its first sentence that it works for local paths and is how a run with its own BENCHBOX_OUTPUT_DIR reuses shared data, and stays accurate for current behaviour (results go to <benchmark_runs>/results).",
     "Guardrails: no behaviour change; benchbox/cli/commands/run.py stays within the module size limit; existing run command tests pass unchanged."
   ],
+  "closing_note": "Delivered by PR #4693 (https://github.com/BenchBox-dev/benchbox/pull/4693), squash-merged 2026-12-05 as 49290455aa. Batch shared-data-lifecycle was aborted before merge (owner decision) because make batch-evidence could not re-run a receipt naming a test file develop had replaced; the PR landed as an ordinary PR after hosted CI and review passed.",
   "context": "Origin: disk cleanup and root-cause review on 2026-11-22. The root volume fell to 46 GiB free, below the 50 GiB heavy-work floor. Cause found: generated benchmark data has no lifecycle (any session creates it under any run root, nothing removes it), and Time Machine local snapshots kept deleted data allocated. PR #4451 (https://github.com/BenchBox-dev/benchbox/pull/4451) added AGENTS.md [RUN-DATA-001] and made scripts/run_version_matrix.py delete its datagen/ and databases/ when a matrix completes. Noticed in the same runs and not in scope unless the owner adds it: with `--output` set, `DirectoryManager` still creates an empty `<BENCHBOX_OUTPUT_DIR>/datagen` directory (benchbox/cli/config.py `_ensure_directories`).\n\nOwner decision 2026-11-23 (choice dialog): 'CLI honours it'. The MCP-only option is not implemented.\n\n2026-11-23: batch landing review refused the BENCHBOX_RESULTS_DIR redirect alone (High: export/submit/publish --last, visualize and compare still read the literal benchmark_runs/results). Item narrowed to the help text; the behaviour change continues in results-dir-env-honoured-by-run-and-last-lookups-20261123.",
   "description": "Problem: `benchbox run` does not write its result JSON to `BENCHBOX_RESULTS_DIR`. `benchbox/cli/commands/run.py` builds `ResultExporter(anonymize=False)`, which resolves and creates the directory from `BENCHBOX_RESULTS_DIR`, then replaces it with `orchestrator.directory_manager.results_dir` (`<benchmark_runs>/results`). The MCP server and `ResultExporter` on its own honour the variable, so the two entry points disagree.\n\nObserved 2026-11-22 on develop at 1def232547: `BENCHBOX_RESULTS_DIR=<dir>/results benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load,power --non-interactive --quiet` created `<dir>/results` empty and wrote the result to `~/Developer/benchmark_runs/results/`.\n\nWhy it matters: a results-only override is the cheapest way to keep one investigation's results together without a private run root, which is what makes sessions regenerate data. Today the only working recipe is a private root plus `--output <shared>/datagen` (AGENTS.md [RUN-DATA-001]).\n\nExpected outcome: one documented behaviour for `benchbox run`. Either the result file and its companion files go to `BENCHBOX_RESULTS_DIR` when it is set, or the variable is documented as MCP-only and the CLI stops creating the empty directory.",
   "links": [
@@ -99,6 +100,15 @@
       "generation": "1b6de52a70034abdbb776ff2e5e0dd09",
       "op": "take",
       "op_id": "794022398b3642f7a0f16a3f749efb4c",
+      "session_id": "f670489665fc41f79002b9a92c02f2ec"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a99343066eb4b9f363a455",
+      "at": "2026-12-05T15:44:10Z",
+      "client": "omp-coding-agent",
+      "generation": "1b6de52a70034abdbb776ff2e5e0dd09",
+      "op": "finish",
+      "op_id": "be8c1b56fe894297ab4f925e13cd06f3",
       "session_id": "f670489665fc41f79002b9a92c02f2ec"
     }
   ]
