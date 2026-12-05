@@ -83,12 +83,32 @@ limit). Measured runtimes were not recorded in the legacy files.
 Fast-tier duration is gated in aggregate. In PR CI, the `core` aggregate runs
 `verify-fast-duration` when the fast suite runs. It normalizes JUnit test
 durations and compares the summed time of the tests it shares with the
-committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
-**both** the summed ratio over shared tests exceeds **1.30** and the increase
-exceeds **360 seconds**. The metric is summed normalized test time, not job
-wall time or queue delay. PR samples are normalized with the runner
-calibration factor; the pytest collection time is reported but does not scale
-the samples.
+committed baseline in `tests/fixtures/fast_tier_baseline/`. The metric is summed
+normalized test time, not job wall time or queue delay. The rule depends on what the
+committed baseline manifest records.
+
+A baseline without `reference_collection_seconds`, `sample_to_p50_ratio` and
+`reference_collection_calibrated_seconds` is judged by the calibration rule: PR samples are
+normalized with the runner calibration factor, the pytest collection time is reported but
+does not scale the samples, and the gate blocks only when **both** the summed ratio over
+shared tests exceeds **1.30** and the increase exceeds **360 seconds**.
+
+A baseline that records those fields is judged by the collection rule. PR samples are
+normalized by the pytest collection time measured in the same session, against the
+baseline's reference collection time, and divided by the baseline's sample-to-p50 ratio so
+an unchanged pull request reads about 1.00. The gate blocks only when **both** the summed
+ratio exceeds **1.15** and the increase exceeds **200 seconds**. The runner calibration probe
+does not scale the samples; it feeds the collection-growth guard, which compares the run's
+collection time scaled by the probe with the baseline's own probe-scaled collection time and
+blocks, on its own report line, when it grows beyond **1.40**. When that collection growth exceeds **0.15**, the
+calibration rule (1.30 and 360 s, on probe-normalized samples) is also evaluated and the gate blocks if either rule
+blocks; the report names the rule that blocked, because collection growth would otherwise cancel a slowdown
+of the code that the collection imports. The ceiling is read from
+`collection_ceiling_seconds` and `collection_reference_calibration_best_seconds` in the ceiling file,
+and rescaled by the baseline's calibration reference like the other ceiling, so a change in the
+suite's collection time does not move it.
+The baseline builder always writes the collection fields, so the next refresh switches the
+gate to the collection rule.
 
 Which tests a PR added is decided by base versus head, not by the committed
 baseline. The `collect-fast-tier-base-ids` job collects the base tree once, unfiltered, with
@@ -151,8 +171,8 @@ never blocks a PR whose net, including moved-test growth, is zero or negative;
 the ratio rule still applies to every PR. The report and step summary show the tier total, the tier total plus the
 net, the effective ceiling, the over flag and the net.
 The refresh also uses the ceiling. Baseline seconds are
-normalized to a reference runner speed, and each refresh picks that reference as
-the median calibration of its source runs. The ceiling file records the reference
+normalized to a reference runner speed, and each refresh picks the calibration reference
+as the median calibration of its source runs. The ceiling file records the reference
 its seconds were set against, and `ceiling-check` rescales the ceiling to the
 committed baseline's reference before comparing, so a refresh that happens to
 pick a faster or slower reference neither loosens nor tightens it.

@@ -27,6 +27,7 @@ def write_run(
     best_seconds: object = 0.5,
     cases: tuple[tuple[str, float], ...] = (("test_alpha", 1.0), ("test_beta", 3.0)),
     calibration: bool = True,
+    collection_seconds: object = "match",
 ) -> Path:
     run_dir = tmp_path / name
     run_dir.mkdir()
@@ -39,17 +40,16 @@ def write_run(
     lines.append("</testsuite>")
     (run_dir / "junit.xml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if calibration:
-        (run_dir / "calibration.json").write_text(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "workload": {"best_seconds": best_seconds},
-                    "python": "3.12.0",
-                    "cpu_count": 4,
-                }
-            ),
-            encoding="utf-8",
-        )
+        payload: dict[str, object] = {
+            "schema": 1,
+            "workload": {"best_seconds": best_seconds},
+            "python": "3.12.0",
+            "cpu_count": 4,
+        }
+        collection = best_seconds if collection_seconds == "match" else collection_seconds
+        if collection is not None:
+            payload["collection"] = {"max_seconds": collection}
+        (run_dir / "calibration.json").write_text(json.dumps(payload), encoding="utf-8")
     return run_dir
 
 
@@ -85,6 +85,7 @@ def test_build_normalizes_by_runner_speed_factor(tmp_path: Path) -> None:
     assert rejected == []
     assert built["schema"] == 1
     assert built["generated_at"] == GENERATED_AT
+    assert built["reference_collection_seconds"] == pytest.approx(0.75)
     assert built["reference_calibration_best_seconds"] == pytest.approx(0.75)
     factors = {run["run_id"]: run["speed_factor"] for run in built["runs"]}
     assert factors[100] == pytest.approx(1.5)
@@ -93,6 +94,53 @@ def test_build_normalizes_by_runner_speed_factor(tmp_path: Path) -> None:
     assert [record["id"] for record in built["tests"]] == sorted(tests)
     assert tests["tests/test_sample.py::TestSample::test_alpha"] == pytest.approx(1.5)
     assert tests["tests/test_sample.py::TestSample::test_beta"] == pytest.approx(4.5)
+
+
+def test_build_normalizes_by_collection_time_not_by_the_probe(tmp_path: Path) -> None:
+    runs = [
+        write_run(tmp_path, "fast", best_seconds=9.0, collection_seconds=2.0, cases=(("test_alpha", 1.0),)),
+        write_run(tmp_path, "mid", best_seconds=1.0, collection_seconds=3.0, cases=(("test_alpha", 3.0),)),
+        write_run(tmp_path, "slow", best_seconds=1.0, collection_seconds=4.0, cases=(("test_alpha", 4.0),)),
+    ]
+
+    built, _ = baseline.build_baseline(baseline.load_manifest(write_manifest(tmp_path, runs)), GENERATED_AT)
+
+    assert built["reference_collection_seconds"] == pytest.approx(3.0)
+    assert [run["speed_factor"] for run in built["runs"]] == pytest.approx([1.5, 1.0, 0.75])
+    assert [run["collection_max_seconds"] for run in built["runs"]] == [2.0, 3.0, 4.0]
+    assert built["tests"][0]["p50_seconds"] == pytest.approx(3.0)
+
+
+def test_build_records_the_collection_reference_in_probe_units(tmp_path: Path) -> None:
+    runs = [
+        write_run(tmp_path, "a", best_seconds=1.0, collection_seconds=10.0),
+        write_run(tmp_path, "b", best_seconds=2.0, collection_seconds=30.0),
+        write_run(tmp_path, "c", best_seconds=4.0, collection_seconds=60.0),
+    ]
+
+    built, _ = baseline.build_baseline(baseline.load_manifest(write_manifest(tmp_path, runs)), GENERATED_AT)
+
+    assert built["reference_calibration_best_seconds"] == pytest.approx(2.0)
+    assert built["reference_collection_calibrated_seconds"] == pytest.approx(30.0)
+
+
+def test_the_sample_to_p50_ratio_makes_an_unchanged_run_read_one(tmp_path: Path) -> None:
+    draws = [
+        (("test_a", 1.0), ("test_b", 1.0), ("test_c", 3.0)),
+        (("test_a", 1.0), ("test_b", 3.0), ("test_c", 1.0)),
+        (("test_a", 3.0), ("test_b", 1.0), ("test_c", 1.0)),
+    ]
+    runs = [write_run(tmp_path, f"run-{index}", cases=cases) for index, cases in enumerate(draws)]
+
+    built, _ = baseline.build_baseline(baseline.load_manifest(write_manifest(tmp_path, runs)), GENERATED_AT)
+
+    assert [record["p50_seconds"] for record in built["tests"]] == [1.0, 1.0, 1.0]
+    assert built["sample_to_p50_ratio"] == pytest.approx(5.0 / 3.0)
+    baseline.write_sharded_baseline(tmp_path / "baseline", built)
+    tests, _factor, _collection = baseline.collection_normalized_pr_samples(
+        runs[0], baseline.read_sharded_baseline(tmp_path / "baseline")
+    )
+    assert sum(tests.values()) == pytest.approx(3.0)
 
 
 def test_build_is_deterministic_for_the_same_inputs(tmp_path: Path) -> None:
@@ -471,8 +519,6 @@ def test_check_command_fails_when_a_gate_fails(tmp_path: Path) -> None:
 
 def test_verify_threshold_and_mode_defaults() -> None:
     assert baseline.VERIFY_MODE == "block"
-    assert baseline.VERIFY_RATIO_THRESHOLD == 0.30
-    assert baseline.VERIFY_DELTA_SECONDS == 360.0
     assert baseline.VERIFY_TEST_BLOCK_SECONDS == 3.0
     assert baseline.VERIFY_TEST_WARN_SECONDS == 1.0
     assert baseline.VERIFY_NET_BUDGET_SECONDS == 5.0
@@ -611,6 +657,8 @@ def write_ceiling(
         "schema": 1,
         "ceiling_seconds": seconds,
         "reference_calibration_best_seconds": reference,
+        "collection_ceiling_seconds": seconds,
+        "collection_reference_calibration_best_seconds": reference,
         "reason": reason,
     }
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -685,6 +733,8 @@ def write_open_ceiling(tmp_path: Path) -> Path:
                 "schema": 1,
                 "ceiling_seconds": 1.0e9,
                 "reference_calibration_best_seconds": 0.5,
+                "collection_ceiling_seconds": 1.0e9,
+                "collection_reference_calibration_best_seconds": 0.5,
                 "reason": "test ceiling",
             }
         ),
@@ -824,7 +874,14 @@ def test_ceiling_growth_counts_absent_files_from_zero_and_keeps_fifteen() -> Non
 
 
 SHA = [f"{index:040x}" for index in range(1, 11)]
-CEILING_PAYLOAD = {"schema": 1, "ceiling_seconds": 1000, "reference_calibration_best_seconds": 0.75, "reason": "x"}
+CEILING_PAYLOAD = {
+    "schema": 1,
+    "ceiling_seconds": 1000,
+    "reference_calibration_best_seconds": 0.75,
+    "collection_ceiling_seconds": 1000,
+    "collection_reference_calibration_best_seconds": 0.75,
+    "reason": "x",
+}
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
 NOT_AFTER = datetime(2026, 11, 1, tzinfo=timezone.utc)
 RUN_PATH = "repos/o/r/actions/runs/100"
@@ -1177,7 +1234,7 @@ def test_extract_artifact_enforces_the_size_limit(tmp_path: Path, monkeypatch: p
 
 
 def test_reproduce_enforces_the_ceiling_against_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
-    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "collection_ceiling_seconds": 1}), encoding="utf-8")
     assert reproduce.problems() == ["ceiling check: the baseline is over the fast-duration ceiling"]
 
 
@@ -1223,11 +1280,11 @@ def test_reproduce_command_reports_problems_and_exit_codes(
 def summary_pair() -> tuple[dict[str, object], dict[str, object]]:
     hostile = "tests/a.py::t[x|y `z` \nw]"
     previous = {
-        "reference_calibration_best_seconds": 1.0,
+        "reference_collection_seconds": 1.0,
         "tests": [{"id": hostile, "p50_seconds": 1.0}, {"id": "tests/b.py::gone", "p50_seconds": 2.0}],
     }
     current = {
-        "reference_calibration_best_seconds": 1.0,
+        "reference_collection_seconds": 1.0,
         "tests": [{"id": hostile, "p50_seconds": 2.0}, {"id": "tests/c.py::new", "p50_seconds": 0.5}],
         "runs": [{"run_id": 1, "pr": 2, "sha": SHA[0], "speed_factor": 1.0, "test_count": 2}],
         "rejected_runs": [
@@ -1281,11 +1338,52 @@ def test_rejected_source_runs_carry_fixed_codes(tmp_path: Path) -> None:
     bad_time = write_run(tmp_path, "bad-c", cases=(("test_alpha", "oops"),))
     no_junit = write_run(tmp_path, "bad-d")
     (no_junit / "junit.xml").unlink()
-    manifest = write_manifest(tmp_path, [good, no_calibration, bad_value, bad_time, no_junit])
+    no_collection = write_run(tmp_path, "bad-e", collection_seconds=None)
+    bad_collection = write_run(tmp_path, "bad-f", collection_seconds=0)
+    manifest = write_manifest(
+        tmp_path, [good, no_calibration, bad_value, bad_time, no_junit, no_collection, bad_collection]
+    )
     _built, rejected = baseline.build_baseline(baseline.load_manifest(manifest), GENERATED_AT)
     assert [item["reason"] for item in rejected] == [
         "calibration-unreadable",
         "calibration-invalid",
         "junit-time-invalid",
         "junit-unreadable",
+        "collection-unreadable",
+        "collection-invalid",
     ]
+
+
+def test_read_ceiling_in_collection_units_reads_the_collection_fields(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": 12,
+                "reference_calibration_best_seconds": 0.4,
+                "collection_ceiling_seconds": 15,
+                "collection_reference_calibration_best_seconds": 70.0,
+                "reason": "x",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert baseline.read_ceiling(path) == (12.0, 0.4)
+    assert baseline.read_ceiling(path, collection=True) == (15.0, 70.0)
+
+
+def test_a_collection_ceiling_is_required_only_for_a_baseline_with_the_collection_fields(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    path.write_text(
+        json.dumps({"schema": 1, "ceiling_seconds": 12, "reference_calibration_best_seconds": 0.4, "reason": "x"}),
+        encoding="utf-8",
+    )
+    legacy = {"reference_calibration_best_seconds": 0.8}
+    current = {**legacy, "reference_collection_seconds": 70.0, "sample_to_p50_ratio": 1.0}
+    current["reference_collection_calibrated_seconds"] = 70.0
+
+    assert baseline.ceiling_in_baseline_scale(path, legacy) == pytest.approx(24.0)
+    with pytest.raises(baseline.BaselineError, match="collection_ceiling_seconds"):
+        baseline.ceiling_in_baseline_scale(path, current)

@@ -40,12 +40,29 @@ def write_run(
     return run_dir
 
 
-def committed_baseline(root: Path, cases: dict[str, float], *, best_seconds: float = 0.5) -> Path:
-    source = write_run(root, "source", cases, best_seconds=best_seconds)
+def strip_collection_fields(directory: Path) -> None:
+    manifest_path = directory / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for key in baseline.COLLECTION_MODE_FIELDS:
+        manifest.pop(key)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def committed_baseline(
+    root: Path,
+    cases: dict[str, float],
+    *,
+    best_seconds: float = 0.5,
+    collection_max: float = 4.0,
+    collection_mode: bool = False,
+) -> Path:
+    source = write_run(root, "source", cases, best_seconds=best_seconds, collection_max=collection_max)
     entries = [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}]
     built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
     output = root / "baseline"
     baseline.write_sharded_baseline(output, built)
+    if not collection_mode:
+        strip_collection_fields(output)
     return output
 
 
@@ -75,6 +92,8 @@ def ceiling_file(run: Path, seconds: float = 1.0e9, reference: float = 0.5) -> P
                 "schema": 1,
                 "ceiling_seconds": seconds,
                 "reference_calibration_best_seconds": reference,
+                "collection_ceiling_seconds": seconds,
+                "collection_reference_calibration_best_seconds": 0.5,
                 "reason": "test ceiling",
             }
         ),
@@ -827,10 +846,6 @@ def test_bucket_and_budget_findings_never_fail_the_command(tmp_path: Path, capsy
 
 def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    manifest_path = baseline_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["reference_collection_seconds"] = 8.0
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     run = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=4.0)
 
     report = verify_files(baseline_dir, run)
@@ -1274,6 +1289,7 @@ def test_runner_slowdown_without_code_change_is_charged_about_zero(tmp_path: Pat
         [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}], GENERATED_AT
     )
     baseline.write_sharded_baseline(baseline_dir, built)
+    strip_collection_fields(baseline_dir)
     slow = write_run(tmp_path, "slow", {}, best_seconds=0.65)
     (slow / "junit.xml").write_text(
         '<testsuite name="fast">\n'
@@ -1462,3 +1478,214 @@ def test_marker_escape_for_a_removed_id_missing_from_the_baseline_is_listed_as_u
     assert report["marker_credit_refused_unpriced"] == [unbaselined]
     assert report["marker_credit_refused_unpriced_count"] == 1
     assert report["marker_credit_refused_seconds"] == pytest.approx(2.0)
+
+
+def collection_baseline(root: Path, cases: dict[str, float]) -> Path:
+    return committed_baseline(root, cases, best_seconds=0.5, collection_max=4.0, collection_mode=True)
+
+
+def test_a_baseline_without_the_collection_fields_keeps_the_probe_rule(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5, collection_max=4.0)
+    run = write_run(tmp_path, "probe-slow", cases(50, 2.0), best_seconds=0.85, collection_max=9.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["speed_factor"] == pytest.approx(0.5 / 0.85)
+    assert report["ratio_threshold"] == baseline.VERIFY_RATIO_THRESHOLD == 0.30
+    assert report["delta_threshold_seconds"] == baseline.VERIFY_DELTA_SECONDS == 360.0
+    assert "collection_growth_ratio" not in report
+
+
+def test_a_baseline_with_the_collection_fields_uses_the_collection_rule(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(50, 2.0))
+    slow = write_run(tmp_path, "slow", cases(50, 3.4), best_seconds=0.85, collection_max=6.8)
+
+    report = verify_files(baseline_dir, slow)
+
+    assert report["verdict"] == "pass"
+    assert report["speed_factor"] == pytest.approx(4.0 / 6.8)
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["collection_growth_ratio"] == pytest.approx(1.0)
+    assert report["ratio_threshold"] == baseline.COLLECTION_VERIFY_RATIO_THRESHOLD == 0.15
+    assert report["delta_threshold_seconds"] == baseline.COLLECTION_VERIFY_DELTA_SECONDS == 200.0
+    assert report["collection_growth_margin"] == baseline.VERIFY_COLLECTION_GROWTH_MARGIN == 0.40
+
+
+def test_the_probe_does_not_normalize_the_tests_in_collection_mode(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(50, 2.0))
+    run = write_run(tmp_path, "probe-slow", cases(50, 2.0), best_seconds=0.85, collection_max=4.0)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["speed_factor"] == pytest.approx(1.0)
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["collection_growth_ratio"] == pytest.approx(0.5 / 0.85)
+
+
+def test_collection_only_growth_blocks_on_its_own_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(50, 2.0))
+    grown = 1 + baseline.VERIFY_COLLECTION_GROWTH_MARGIN + 0.1
+    run = write_run(tmp_path, "grown", cases(50, 2.0 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["ratio_rule_fired"] is False
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["collection_growth_ratio"] == pytest.approx(grown)
+    assert report["collection_rule_fired"] is True
+    assert report["verdict"] == "would-block"
+    assert "on collection growth alone" in baseline.verify_markdown(report, mode="block")
+    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run), *id_args(run), "--mode", "block"]
+    assert baseline.main(arguments) == 1
+    assert "pytest collection grew" in capsys.readouterr().out
+
+
+def test_collection_growth_within_the_margin_does_not_block(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(50, 2.0))
+    grown = 1 + baseline.VERIFY_COLLECTION_GROWTH_MARGIN - 0.05
+    run = write_run(tmp_path, "within", cases(50, 2.0 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["collection_rule_fired"] is False
+    assert report["verdict"] == "pass"
+    assert "within the margin" in baseline.verify_markdown(report, mode="block")
+
+
+@pytest.mark.parametrize("runner_factor", [0.8, 1.0, 1.5])
+@pytest.mark.parametrize(
+    ("slowdown", "verdict"),
+    [(1.0, "pass"), (1 + baseline.COLLECTION_VERIFY_RATIO_THRESHOLD - 0.05, "pass"), (1.18, "would-block")],
+)
+def test_uniform_test_slowdown_is_judged_the_same_on_every_runner_speed(
+    tmp_path: Path, runner_factor: float, slowdown: float, verdict: str
+) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    run = write_run(
+        tmp_path,
+        "seeded",
+        cases(1500, slowdown * runner_factor),
+        best_seconds=0.5 * runner_factor,
+        collection_max=4.0 * runner_factor,
+    )
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["sum_ratio"] == pytest.approx(slowdown)
+    assert report["verdict"] == verdict
+
+
+def test_run_without_collection_time_is_rejected_in_collection_mode(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(5, 2.0))
+    run = write_run(tmp_path, "nocollection", cases(5, 2.0), collection_max=None)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["verdict"] == "rejected"
+    assert "collection" in str(report["reason"])
+
+
+def test_the_ceiling_is_read_in_the_unit_of_the_baseline_mode(tmp_path: Path) -> None:
+    run = write_run(tmp_path, "ceiling-run", cases(5, 2.0))
+    ceiling = run.parent / "two-unit-ceiling.json"
+    ceiling.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": 1000,
+                "reference_calibration_best_seconds": 0.5,
+                "collection_ceiling_seconds": 1100,
+                "collection_reference_calibration_best_seconds": 1.0,
+                "reason": "test ceiling",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    legacy = committed_baseline(tmp_path / "a", cases(5, 2.0))
+    current = collection_baseline(tmp_path / "b", cases(5, 2.0))
+
+    assert baseline.ceiling_in_baseline_scale(ceiling, baseline.read_sharded_baseline(legacy)) == pytest.approx(1000.0)
+    assert baseline.ceiling_in_baseline_scale(ceiling, baseline.read_sharded_baseline(current)) == pytest.approx(550.0)
+
+
+@pytest.mark.parametrize("dropped", baseline.COLLECTION_MODE_FIELDS)
+def test_a_baseline_with_only_some_collection_fields_is_rejected_not_downgraded(tmp_path: Path, dropped: str) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(5, 2.0))
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop(dropped)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "run", cases(5, 2.0))
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["verdict"] == "rejected"
+    assert dropped in str(report["reason"])
+
+
+def test_a_uniform_slowdown_that_also_slows_collection_blocks_on_the_calibration_rule(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    run = write_run(tmp_path, "both", cases(1500, 1.35), best_seconds=0.5, collection_max=4.0 * 1.35)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["sum_ratio"] == pytest.approx(1.0)
+    assert report["ratio_rule_fired"] is False
+    assert report["collection_rule_fired"] is False
+    assert report["probe_rule_checked"] is True
+    assert report["probe_rule_fired"] is True
+    assert report["probe_sum_ratio"] == pytest.approx(1.35)
+    assert report["verdict"] == "would-block"
+    assert "on the calibration rule" in baseline.verify_markdown(report, mode="block")
+    arguments = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(run), *id_args(run), "--mode", "block"]
+    assert baseline.main(arguments) == 1
+    assert "calibration rule after collection grew" in capsys.readouterr().out
+
+
+def test_collection_growth_over_the_dual_threshold_with_unchanged_tests_does_not_block(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    grown = 1 + baseline.DUAL_RULE_COLLECTION_GROWTH + 0.1
+    run = write_run(tmp_path, "grown", cases(1500, 1.0 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["probe_rule_checked"] is True
+    assert report["probe_rule_fired"] is False
+    assert report["probe_sum_ratio"] == pytest.approx(grown)
+    assert report["verdict"] == "pass"
+    assert "does not block" in baseline.verify_markdown(report, mode="block")
+
+
+def test_the_calibration_rule_is_not_evaluated_below_the_dual_threshold(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1500, 1.0))
+    grown = 1 + baseline.DUAL_RULE_COLLECTION_GROWTH - 0.05
+    run = write_run(tmp_path, "below", cases(1500, 1.5 * grown), best_seconds=0.5, collection_max=4.0 * grown)
+
+    report = verify_files(baseline_dir, run)
+
+    assert report["probe_rule_checked"] is False
+    assert report["probe_rule_fired"] is False
+    assert report["sum_ratio"] == pytest.approx(1.5)
+    assert report["verdict"] == "would-block"
+
+
+def test_the_calibration_rule_after_collection_growth_also_enforces_the_ceiling(tmp_path: Path) -> None:
+    baseline_dir = collection_baseline(tmp_path, cases(1000, 1.0))
+    grown = 1.3
+    extra = {f"test_added_{index}": 1.0 * grown for index in range(60)}
+    run = write_run(
+        tmp_path, "ceiling", {**cases(1000, 1.0 * grown), **extra}, best_seconds=0.5, collection_max=4.0 * grown
+    )
+    known = {nodeid for nodeid in baseline.read_run_samples(run) if "test_added" not in nodeid}
+    ceiling = ceiling_file(run, seconds=1070.0, reference=0.5)
+
+    report = verify_files(baseline_dir, run, ceiling=ceiling, base=known)
+
+    assert report["collection_growth_ratio"] == pytest.approx(grown)
+    assert report["ceiling_rule_fired"] is False
+    assert report["probe_ceiling_rule_fired"] is True
+    assert report["verdict"] == "would-block"

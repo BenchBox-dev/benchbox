@@ -40,6 +40,8 @@ REFRESH_RUN_DIR = "fast-refresh/runs/run-{run_id}"
 REJECTION_CODES = (
     "calibration-unreadable",
     "calibration-invalid",
+    "collection-unreadable",
+    "collection-invalid",
     "junit-unreadable",
     "junit-time-invalid",
     "junit-no-samples",
@@ -88,6 +90,22 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
             if payload.get(key) is not None:
                 metadata[key] = payload[key]
     return float(best), metadata
+
+
+def read_collection_seconds(run_dir: Path) -> float:
+    try:
+        payload = json.loads((run_dir / "calibration.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SourceRunError("collection-unreadable", f"missing or unreadable calibration.json: {exc}") from exc
+    collection = payload.get("collection") if isinstance(payload, dict) else None
+    seconds = collection.get("max_seconds") if isinstance(collection, dict) else None
+    if seconds is None:
+        raise SourceRunError("collection-unreadable", "calibration.json carries no collection.max_seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        raise SourceRunError("collection-invalid", "calibration collection.max_seconds is not numeric")
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise SourceRunError("collection-invalid", "calibration collection.max_seconds is not finite and positive")
+    return float(seconds)
 
 
 def read_run_samples(run_dir: Path) -> dict[str, list[float]]:
@@ -139,6 +157,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
         run_dir = Path(str(entry["dir"]))
         try:
             best, metadata = read_calibration_best(run_dir)
+            collection = read_collection_seconds(run_dir)
             samples = read_run_samples(run_dir)
         except SourceRunError as exc:
             rejected.append(
@@ -158,29 +177,40 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
                 "sha": entry["sha"],
                 "artifact_id": entry["artifact_id"],
                 "best_seconds": best,
+                "collection_seconds": collection,
                 "metadata": metadata,
                 "samples": samples,
             }
         )
     if not usable:
         raise BaselineError("no usable source runs: every run is missing a calibration value or junit samples")
-    reference = float(statistics.median([run["best_seconds"] for run in usable]))
+    reference_probe = float(statistics.median([run["best_seconds"] for run in usable]))
+    reference_collection = float(statistics.median([run["collection_seconds"] for run in usable]))
+    reference_collection_calibrated = float(
+        statistics.median([run["collection_seconds"] * reference_probe / run["best_seconds"] for run in usable])
+    )
     normalized: dict[str, list[float]] = {}
     run_records: list[dict[str, Any]] = []
+    run_p50s: list[dict[str, float]] = []
     for run in usable:
         best = float(run["best_seconds"])
-        factor = reference / best
+        collection = float(run["collection_seconds"])
+        factor = reference_collection / collection
         record: dict[str, Any] = {
             "run_id": run["run_id"],
             "pr": run["pr"],
             "sha": run["sha"],
             "artifact_id": run["artifact_id"],
             "calibration_best_seconds": best,
+            "collection_max_seconds": collection,
             "speed_factor": factor,
             "test_count": sum(len(values) for values in run["samples"].values()),
         }
         record.update(run["metadata"])
         run_records.append(record)
+        run_p50s.append(
+            {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in run["samples"].items()}
+        )
         for nodeid in sorted(run["samples"]):
             for raw in run["samples"][nodeid]:
                 normalized.setdefault(nodeid, []).append(raw * factor)
@@ -188,6 +218,10 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
         {"id": nodeid, "p50_seconds": round(_percentile(values, 50), 6)}
         for nodeid, values in sorted(normalized.items())
     ]
+    p50_by_id = {record["id"]: record["p50_seconds"] for record in tests}
+    sample_to_p50_ratio = float(
+        statistics.median([sum(p50s.values()) / sum(p50_by_id[nodeid] for nodeid in p50s) for p50s in run_p50s])
+    )
     baseline = {
         "schema": SCHEMA,
         "generated_at": generated_at,
@@ -197,7 +231,10 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "xdist": XDIST_MODE,
             "marker_expression": MARKER_EXPRESSION,
         },
-        "reference_calibration_best_seconds": reference,
+        "reference_collection_seconds": reference_collection,
+        "reference_calibration_best_seconds": reference_probe,
+        "reference_collection_calibrated_seconds": reference_collection_calibrated,
+        "sample_to_p50_ratio": sample_to_p50_ratio,
         "run_count": len(run_records),
         "rejected_count": len(rejected),
         "runs": run_records,
@@ -311,9 +348,11 @@ def _change(old: float, new: float) -> str:
 
 
 def _reference_seconds(baseline: dict[str, Any]) -> str:
-    value = baseline.get("reference_calibration_best_seconds")
+    value = baseline.get("reference_collection_seconds")
+    if value is None:
+        return "not recorded"
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise BaselineError("baseline manifest must carry a finite reference_calibration_best_seconds")
+        raise BaselineError("baseline manifest must carry a finite reference_collection_seconds")
     return f"{value:.6f}"
 
 
@@ -343,7 +382,7 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
         f"| sum of p50 seconds | {_seconds(old_sum)} | {_seconds(new_sum)} | {_change(old_sum, new_sum)} |",
         f"| sum over tests in both | {_seconds(kept_old)} | {_seconds(kept_new)} | {_change(kept_old, kept_new)} |",
         f"| tests | {len(old)} | {len(new)} | +{len(added)} / -{len(removed)} |",
-        f"| reference calibration seconds | {_reference_seconds(previous)} | {_reference_seconds(current)} | |",
+        f"| reference collection seconds | {_reference_seconds(previous)} | {_reference_seconds(current)} | |",
         "",
         "## Change by area (tests in both)",
         "",
@@ -689,7 +728,7 @@ def reproduce_problems(
         problems.append("gate check: the baseline sum is outside tolerance of the source runs")
     if not report["coverage_within_minimum"]:
         problems.append("gate check: coverage of the collected fast tier is below the minimum")
-    if ceiling_report(rebuilt, collected_ids, ceiling_path, read_sharded_baseline(previous_dir))["over"]:
+    if ceiling_report(rebuilt, collected_ids, ceiling_path)["over"]:
         problems.append("ceiling check: the baseline is over the fast-duration ceiling")
     return problems
 
@@ -1004,6 +1043,13 @@ def _format_ratio(value: float | None) -> str:
 
 VERIFY_RATIO_THRESHOLD = 0.30
 VERIFY_DELTA_SECONDS = 360.0
+COLLECTION_VERIFY_RATIO_THRESHOLD = 0.15
+COLLECTION_VERIFY_DELTA_SECONDS = 200.0
+COLLECTION_MODE_FIELDS = (
+    "reference_collection_seconds",
+    "sample_to_p50_ratio",
+    "reference_collection_calibrated_seconds",
+)
 VERIFY_TEST_BLOCK_SECONDS = 3.0
 VERIFY_TEST_WARN_SECONDS = 1.0
 FAST_REQUIRED_MARKER = "fast"
@@ -1013,6 +1059,15 @@ VERIFY_NEW_TEST_ALLOWANCE_SECONDS = 0.5
 VERIFY_SLOWEST_ADDED_LIMIT = 10
 VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
+VERIFY_COLLECTION_GROWTH_MARGIN = 0.40
+DUAL_RULE_COLLECTION_GROWTH = 0.15
+
+
+def uses_collection_normalizer(baseline: dict[str, object]) -> bool:
+    missing = [key for key in COLLECTION_MODE_FIELDS if baseline.get(key) is None]
+    if missing and len(missing) < len(COLLECTION_MODE_FIELDS):
+        raise BaselineError(f"baseline records some collection fields but not {', '.join(missing)}")
+    return not missing
 
 
 def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
@@ -1021,6 +1076,17 @@ def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[d
     samples = read_run_samples(run_dir)
     tests = {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in samples.items()}
     return tests, factor, best
+
+
+def collection_normalized_pr_samples(
+    run_dir: Path, baseline: dict[str, object]
+) -> tuple[dict[str, float], float, float]:
+    collection = read_collection_seconds(run_dir)
+    factor = baseline_number(baseline, "reference_collection_seconds") / collection
+    offset = baseline_number(baseline, "sample_to_p50_ratio")
+    samples = read_run_samples(run_dir)
+    tests = {nodeid: _percentile([raw * factor / offset for raw in values], 50) for nodeid, values in samples.items()}
+    return tests, factor, collection
 
 
 def read_collection_max(run_dir: Path) -> float | None:
@@ -1032,6 +1098,22 @@ def read_collection_max(run_dir: Path) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
+
+
+def collection_growth_report(
+    baseline: dict[str, object], collection_seconds: float, calibration_best_seconds: float
+) -> dict[str, object]:
+    reference_probe = baseline_number(baseline, "reference_calibration_best_seconds")
+    calibrated = collection_seconds * reference_probe / calibration_best_seconds
+    reference = baseline_number(baseline, "reference_collection_calibrated_seconds")
+    ratio = calibrated / reference
+    return {
+        "collection_calibrated_seconds": calibrated,
+        "collection_reference_calibrated_seconds": reference,
+        "collection_growth_ratio": ratio,
+        "collection_growth_margin": VERIFY_COLLECTION_GROWTH_MARGIN,
+        "collection_rule_fired": ratio > 1 + VERIFY_COLLECTION_GROWTH_MARGIN,
+    }
 
 
 def _pair_key(nodeid: str) -> tuple[str, str] | None:
@@ -1411,29 +1493,41 @@ def _positive_number(payload: dict[str, object], key: str, path: Path) -> float:
     return number
 
 
-def read_ceiling(path: Path) -> tuple[float, float]:
+def read_ceiling(path: Path, *, collection: bool = False) -> tuple[float, float]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise BaselineError(f"missing or unreadable ceiling file {path}: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema") != 1 or isinstance(payload.get("schema"), bool):
         raise BaselineError(f"ceiling file {path} must be an object with schema 1")
-    ceiling = _positive_number(payload, "ceiling_seconds", path)
-    reference = _positive_number(payload, "reference_calibration_best_seconds", path)
+    ceiling_key, reference_key = (
+        ("collection_ceiling_seconds", "collection_reference_calibration_best_seconds")
+        if collection
+        else ("ceiling_seconds", "reference_calibration_best_seconds")
+    )
+    ceiling = _positive_number(payload, ceiling_key, path)
+    reference = _positive_number(payload, reference_key, path)
     reason = payload.get("reason")
     if not isinstance(reason, str) or not reason.strip():
         raise BaselineError(f"ceiling file {path} must contain a non-empty reason")
     return ceiling, reference
 
 
+def baseline_number(baseline: dict[str, object], key: str) -> float:
+    value = baseline.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise BaselineError(f"baseline has no usable {key}")
+    return float(value)
+
+
 def baseline_reference(baseline: dict[str, object]) -> float:
-    reference = baseline.get("reference_calibration_best_seconds")
-    if isinstance(reference, bool) or not isinstance(reference, (int, float)) or reference <= 0:
-        raise BaselineError("baseline has no usable reference_calibration_best_seconds")
-    return float(reference)
+    return baseline_number(baseline, "reference_calibration_best_seconds")
 
 
 def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
+    if uses_collection_normalizer(baseline):
+        ceiling, ceiling_reference = read_ceiling(path, collection=True)
+        return ceiling * baseline_reference(baseline) / ceiling_reference
     ceiling, ceiling_reference = read_ceiling(path)
     return ceiling * baseline_reference(baseline) / ceiling_reference
 
@@ -1462,10 +1556,23 @@ def verify_run(
         return {"verdict": "rejected", "reason": f"no usable base and head fast-tier ids: {exc}"}
     if not base_ids or not head_ids:
         return {"verdict": "rejected", "reason": "the base or head fast-tier id list is empty"}
+    collection_mode = uses_collection_normalizer(baseline)
     try:
-        pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
+        if collection_mode:
+            pr_tests, factor, collection = collection_normalized_pr_samples(run_dir, baseline)
+            best, _metadata = read_calibration_best(run_dir)
+            growth = collection_growth_report(baseline, collection, best)
+        else:
+            pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
+            collection = read_collection_max(run_dir)
+            growth = {}
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
+    thresholds = (
+        {"ratio_threshold": COLLECTION_VERIFY_RATIO_THRESHOLD, "delta_seconds": COLLECTION_VERIFY_DELTA_SECONDS}
+        if collection_mode
+        else {}
+    )
     report = verify_durations(
         baseline_tests,
         pr_tests,
@@ -1474,10 +1581,40 @@ def verify_run(
         ceiling_seconds=ceiling,
         touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
         head_deselected=read_head_deselected_ids(head_ids_path),
+        **thresholds,
     )
     report["speed_factor"] = factor
     report["calibration_best_seconds"] = best
-    report["collection_max_seconds"] = read_collection_max(run_dir)
+    report["collection_max_seconds"] = collection
+    report.update(growth)
+    if growth and float(growth["collection_growth_ratio"]) > 1 + DUAL_RULE_COLLECTION_GROWTH:
+        probe_tests, _probe_factor, _probe_best = normalized_pr_samples(run_dir, baseline)
+        probe_report = verify_durations(
+            baseline_tests,
+            probe_tests,
+            base_ids=base_ids,
+            head_ids=head_ids,
+            ceiling_seconds=ceiling,
+            touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
+            head_deselected=read_head_deselected_ids(head_ids_path),
+        )
+        report.update(
+            {
+                "probe_rule_checked": True,
+                "probe_rule_fired": bool(probe_report["ratio_rule_fired"] or probe_report["ceiling_rule_fired"]),
+                "probe_ceiling_rule_fired": bool(probe_report["ceiling_rule_fired"]),
+                "probe_sum_ratio": probe_report["sum_ratio"],
+                "probe_delta_seconds": probe_report["delta_seconds"],
+                "probe_ratio_threshold": VERIFY_RATIO_THRESHOLD,
+                "probe_delta_threshold_seconds": VERIFY_DELTA_SECONDS,
+            }
+        )
+    elif growth:
+        report["probe_rule_checked"] = False
+        report["probe_rule_fired"] = False
+    if growth.get("collection_rule_fired") or report.get("probe_rule_fired"):
+        report["verdict"] = "would-block"
+        report.pop("reason", None)
     return report
 
 
@@ -1521,12 +1658,37 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Pytest collection time (max) | {fmt(report['collection_max_seconds'], '.1f')} s |",
         "",
     ]
+    if "collection_growth_ratio" in report:
+        lines[-1:-1] = [
+            f"| Collection time, probe-normalized (baseline "
+            f"{fmt(report['collection_reference_calibrated_seconds'], '.1f')} s) | "
+            f"{fmt(report['collection_calibrated_seconds'], '.1f')} s |"
+        ]
     verb = "Blocks" if effective_mode == "block" else "Would block"
     lines.append(
         f"{verb} when the ratio over shared tests exceeds {1 + float(report['ratio_threshold']):.2f} and the delta "
         f"exceeds {float(report['delta_threshold_seconds']):.0f} s (provisional thresholds; job wall time is not a "
         "metric)."
     )
+    if "collection_growth_ratio" in report:
+        collection_outcome = (
+            f"{verb.lower()} on collection growth alone" if report["collection_rule_fired"] else "within the margin"
+        )
+        lines.append(
+            f"Collection growth: pytest collection time, probe-normalized, is "
+            f"{float(report['collection_growth_ratio']):.3f} of its baseline against a limit of "
+            f"{1 + float(report['collection_growth_margin']):.2f}: {collection_outcome}."
+        )
+        if report["probe_rule_checked"]:
+            probe_outcome = (
+                f"{verb.lower()} on the calibration rule" if report["probe_rule_fired"] else "does not block"
+            )
+            lines.append(
+                f"Calibration rule (collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}): summed ratio "
+                f"{_format_ratio(report['probe_sum_ratio'])} and delta {float(report['probe_delta_seconds']):+.1f} s "
+                f"against {1 + float(report['probe_ratio_threshold']):.2f} and "
+                f"{float(report['probe_delta_threshold_seconds']):.0f} s: {probe_outcome}."
+            )
     lines.append(
         f"A pull request {verb.lower()} when it adds net fast time (net added "
         f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
@@ -1691,6 +1853,23 @@ def verify_command(args: argparse.Namespace) -> int:
                 reasons.append(
                     f"summed ratio {float(report['sum_ratio']):.3f} > {1 + float(report['ratio_threshold']):.2f} and "
                     f"delta {float(report['delta_seconds']):+.1f} s > {float(report['delta_threshold_seconds']):.0f} s"
+                )
+            if report.get("collection_rule_fired"):
+                reasons.append(
+                    f"pytest collection grew to {float(report['collection_growth_ratio']):.3f} of its baseline "
+                    f"(probe-normalized) > {1 + float(report['collection_growth_margin']):.2f}"
+                )
+            if report.get("probe_ceiling_rule_fired"):
+                reasons.append(
+                    f"calibration rule after collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}: fast tier plus "
+                    f"the PR's net would exceed the ceiling {float(report['ceiling_seconds']):.1f} s"
+                )
+            if report.get("probe_rule_fired") and not report.get("probe_ceiling_rule_fired"):
+                reasons.append(
+                    f"calibration rule after collection grew over {1 + DUAL_RULE_COLLECTION_GROWTH:.2f}: summed ratio "
+                    f"{float(report['probe_sum_ratio']):.3f} > {1 + float(report['probe_ratio_threshold']):.2f} and "
+                    f"delta {float(report['probe_delta_seconds']):+.1f} s > "
+                    f"{float(report['probe_delta_threshold_seconds']):.0f} s"
                 )
             rerun_hint = (
                 " The timings came from an earlier attempt and were re-read, not re-measured: re-run the whole "
