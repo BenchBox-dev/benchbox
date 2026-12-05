@@ -1079,14 +1079,28 @@ problem it finds. It verifies that:
 - no capped dependency reached its bound
   (`scripts/check_dependency_bounds.py --fail-on=cap-reached`);
 - the bundled SQLGlot runtime is based on the newest upstream release
-  (`scripts/check_sqlglot_upstream_freshness.py`). A newer upstream tag fails
-  the check until the fork is refreshed and the new wheel adopted (see
-  `downstream/MAINTAINING.md` in `BenchBox-dev/benchbox-sqlglot`). If a refresh
-  must be deferred, add a waiver for exactly that tag to
+  (`scripts/check_sqlglot_upstream_freshness.py`), allowing a 72-hour grace
+  period. The grace period starts at the commit date of the oldest upstream
+  tag newer than the runtime's base (upstream uses lightweight tags, so the
+  commit date is the only date available). A later upstream tag does not
+  restart it; adopting any newer tag moves the base and so starts a new one.
+  During the grace period the check passes with a warning that names the
+  base tag, the oldest newer tag, its commit date and when the grace period
+  ends (UTC); in GitHub Actions the warning is a `::warning::` annotation on
+  the run. From the end of the grace period the check fails, saying when it
+  ended, until the fork is refreshed and the new wheel adopted (see
+  `downstream/MAINTAINING.md` in `BenchBox-dev/benchbox-sqlglot`). The check
+  reads the commit date with a shallow `git fetch` of the tag, so it needs no
+  GitHub token; if the date cannot be read, the check fails. A commit date in
+  the future counts as the time of the check. Releases follow the same rule:
+  `release-v2.yml` can ship a runtime whose base is up to 72 hours behind
+  upstream. If a refresh must be deferred beyond the grace period, add a
+  waiver for exactly the newest tag to
   `scripts/sqlglot_refresh_waiver.json` with `tag`, `reason`, `approved` and
   `expires` (at most 31 days after approval); the owner reviews it like any
-  release-enforcement change. The check needs network access to the upstream
-  repository and fails when it is unreachable. The pull request check runs it
+  release-enforcement change. A valid waiver for the newest tag passes the
+  check with or without the grace period. The check needs network access to
+  the upstream repository and fails when it is unreachable. The pull request check runs it
   only when the pull request changes the release identity (version markers or
   the `[X.Y.Z]` changelog section) or edits the check itself
   (`scripts/check_sqlglot_upstream_freshness.py`,
@@ -1107,7 +1121,7 @@ problem it finds. It verifies that:
   revision>`) and queries the OSV database for it. A matching advisory, or an
   unreachable database, fails the check. The release owner acts on a failure:
   refresh the fork onto an upstream release that fixes the advisory and adopt
-  the new wheel; there is no waiver. It runs wherever the freshness check
+  the new wheel; there is no waiver and no grace period. It runs wherever the freshness check
   runs. `SKIP_UPSTREAM_FRESHNESS=1` skips both checks in `make release-check`
   because both need network access. A pull request that edits
   `benchbox/_vendor/sqlglot.json` or the advisory check re-runs it.

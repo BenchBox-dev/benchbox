@@ -27,9 +27,7 @@ WAIT_PROGRESS_SECONDS = 5.0
 HANDOFF_HINT_SECONDS = 600.0
 HANDOFF_HINT_WAITERS = 3
 HANDOFF_GATES = frozenset({"pr-preflight", "linux-preflight"})
-HANDOFF_HINT = (
-    "a committed branch can run pr-preflight and pr-open in a Claude cloud session instead: make cloud-handoff"
-)
+HANDOFF_HINT = "committed branch waiting here? hand it off: make cloud-handoff (not a lock bypass; no approval needed)"
 LOCK_OFFSET = 1 << 30
 EXIT_REFUSED = 75
 EXIT_OWNERSHIP = 78
