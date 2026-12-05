@@ -47030,7 +47030,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Restore oracle deep-reviewer capacity or record stand-in as the normal path"
+      "title": "Inventory current reviewer capacity and close the provider-quota stranding gap"
     },
     "oracle-reviewer-checkout-has-no-base-commit-20261009": {
       "claim": null,
