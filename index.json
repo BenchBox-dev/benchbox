@@ -61738,17 +61738,12 @@
       "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled native SF 3 data, with the TPC-H/TPC-DS subscale designation"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
-      "claim": {
-        "expires_at": "2026-12-06T14:05:46Z",
-        "generation": "975f213344444425b6a34ee946687425",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-metric-and-result-block-20261121"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
