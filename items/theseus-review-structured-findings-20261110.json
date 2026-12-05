@@ -6,6 +6,7 @@
     "Thread and body fixtures show the labelled layout and the fallback.",
     "Merged with hosted SHIP and independent review (brief and template change), then released and locked."
   ],
+  "closing_note": "Shipped in Theseus v0.2.12 (PR #81, merge ca193277; independent SHIP at 788f7397). Prompt-only design per the owner decision of 2026-11-13: with brief.structured_findings: true the brief asks for Problem:/Impact:/Fix: paragraphs and titles of at most 80 characters, gate reviews open with a one-sentence lead and keep the bypass analysis, and the renderer bolds the labels with a plain-detail fallback (docs/consumer-policy.md:383). Tests: tests/unit/reviewer/test_thread_content.py::test_structured_labels_are_bold_only_with_the_flag_and_fall_back_to_plain_detail, test_labels_inside_a_fence_or_mid_line_stay_plain, test_a_structured_brief_asks_for_labels_and_short_titles_and_keeps_the_bypass_analysis. One-off manual comparison recorded in docs/eval-runs/2026-11-13-structured-findings.md: structured 0.800 vs baseline 0.793, identical expected-finding hits, all 6 structured findings labelled. Enabled for Theseus (#84) and BenchBox (#4215). Live evidence on current head: BenchBox #4674 review comment 4807938031 and Theseus #134 comment 4794517501 both render the Problem/Impact/Fix layout. Marker, fingerprint and schema unchanged.",
   "context": "Follow-up from theseus-review-output-format-20261110; ranked 7 of 10 in the proposal.\n\nOwner decisions 2026-11-13 (choice dialog): approach = prompt only. Evaluation = one-off manual comparison, not through the trusted evaluator (theseus-trusted-candidate-evaluator-20261109 stays a separate item, so its need was removed). Eval spend for the two corpus runs is approved; report the cost after each run. Guardrails: no live run beyond the two approved ones without asking; Guardrails: Theseus merge rule G7 (hosted SHIP + green checks + independent review of the exact final head); markers, fingerprints and the review-protocol record unchanged; verdict reviews and threads never edited after posting unless this item says otherwise; no owner-only actions; shipped through a Theseus release and the BenchBox and Theseus locks.\n\n2026-11-13: Released in Theseus v0.2.12 (#81, merged ca193277, independent SHIP at 788f7397). Eval: structured 0.800 against baseline 0.793, with identical expected-finding hits, in docs/eval-runs/ (2 approved runs). Enabled for Theseus (#84) and BenchBox (#4215). Remaining: one live review with findings shows the Problem/Impact/Fix layout.",
   "description": "Rendering alone cannot turn a 750-character finding paragraph into problem, impact and fix. Proposal section 8.7: start with the brief-only option (ask the reviewer to write `detail` as short `Problem:`, `Impact:`, `Fix:` paragraphs and titles ≤80 chars; the renderer bolds the labels when present and falls back otherwise; gate reviews get a one-sentence lead before the mandatory bypass analysis, which stays). A schema change (optional impact/fix/evidence keys) is the alternative.\nDecision gates: (1) owner chooses brief-only or schema; (2) because this changes reviewer behaviour, it ships only through the review-eval gate, which needs live model runs: owner approval of the eval spend is required before any run, and the eval score rule is currently inactive (no authenticated baseline; see theseus-trusted-candidate-evaluator-20261109).\nNot part of the format delivery batch; deferred until both gates are decided.",
   "links": [
@@ -59,6 +60,15 @@
       "generation": "b09e122b6b4447fdb8eb4d6707f47e29",
       "op": "take",
       "op_id": "0a341768fcdf45e29cd40b394efbc9f5",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:51:52Z",
+      "client": "omp-coding-agent",
+      "generation": "b09e122b6b4447fdb8eb4d6707f47e29",
+      "op": "finish",
+      "op_id": "89c3a835ba05435e8c9321d9038b9411",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
