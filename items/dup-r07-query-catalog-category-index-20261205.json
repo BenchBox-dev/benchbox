@@ -2,6 +2,7 @@
   "acceptance": [
     "The named pairs are removed or each has a recorded reason to stay; duplicate-check-delta does not increase; scoped tests pass; residuals doc updated; merged with benchbox-review SHIP."
   ],
+  "context": "2026-12-05 owner decisions (choice dialog): dup_divergent_default=\"preserve_exactly\": preserve behaviour exactly (logger names, log text, errors); if exact preservation needs only a parameter, add it; otherwise leave the site and record why in the residuals doc; ask only when neither works. dup_candidates=\"file_items\": file the nine extraction candidates from #4709 as low-priority items, not started. r09_logger=\"keep_family_logger\" (R-09: shared hook takes the caller's logger).",
   "description": "## Problem\nR-07 (develop 89c92a7953): BaseQueryCatalogMixin already owns get_query and has_variant, but a 32-line pylint pair remains between the AI and metadata benchmark catalogs for the category index and its getters.\n\n## Change\nMove the category index and getters into the mixin and delete the copies.\n\n## Decision gates\n- Behaviour-preserving only: if any site differs in validation semantics, log text or error handling, keep it separate and record why; do not unify behaviour.\n- If the shared helper would need a platform-specific branch, STOP: that is evidence the residual is intentional.\n\n## Verification rubric\nPass: the pylint R0801 pairs named here disappear (pylint 4.1.5, `--min-similarity-lines=15`); `make duplicate-check-delta` does not increase; platform and adapter tests touching each migrated site pass; `make platform-manifest-check` and `make lint-imports` pass; docs/internal/duplication-residuals.md entry updated; benchbox-review SHIP.\nFail: behaviour change, new ignore or exclusion, or shims left behind.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "docs/internal/duplication-residuals.md"
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "41e61403b72a427281207d6b0e91c4c9",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T14:49:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c8a7579759d245f3a1f8d52a5ad68ff1",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
