@@ -61661,7 +61661,7 @@
     "tpcdi-evidence-limits-disclosure-20261204": {
       "claim": null,
       "needs": [
-        "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
+        "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "medium",
       "status": "open",
