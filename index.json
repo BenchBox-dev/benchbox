@@ -32190,7 +32190,8 @@
     "corpus-always-empty-queries-triage-20261204": {
       "claim": null,
       "needs": [
-        "tpcdi-controls-empty-query-and-all-zero-validator-20261121"
+        "tpcdi-controls-empty-query-and-all-zero-validator-20261121",
+        "tpcdi-27-platform-lakesail-20261120"
       ],
       "priority": "low",
       "status": "open",
