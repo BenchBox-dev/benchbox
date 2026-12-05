@@ -28310,6 +28310,13 @@
       "status": "done",
       "title": "Restore atomicity for multi-statement Snowflake operations"
     },
+    "cloud-handoff-leaves-branch-tracking-develop-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "make cloud-handoff leaves the local branch tracking origin/develop, so pr-arm refuses the opened PR as unpublished work"
+    },
     "cloud-integration-test-gaps": {
       "claim": null,
       "needs": [],

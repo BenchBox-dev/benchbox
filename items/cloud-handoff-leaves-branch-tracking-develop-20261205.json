@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "After make cloud-handoff, `git rev-parse --abbrev-ref @{u}` in the worktree is origin/<branch>.",
+    "A unit test covers it and fails without the fix.",
+    "One observed handoff followed by make pr-arm shows no 'unpublished work' refusal; PR and output recorded.",
+    "pr-arm's unpublished-work check is unchanged."
+  ],
+  "context": "Found 2026-12-05 while arming PR #4687.",
+  "description": "## Problem\n`make worktree-create` starts a branch tracking origin/develop. `make pr-open` repoints tracking to origin/<branch> after its push, but `make cloud-handoff` (scripts/cloud_handoff.py, `git push --quiet origin HEAD:refs/heads/<branch>`) does not. After a handoff opened PR #4687 at a6e9a600b7, `make pr-arm PR=4687` in the local worktree refused with 'unpublished work: 1 local commit(s) not pushed to upstream' and 'upstream is 5 commit(s) ahead of local HEAD', although origin/fix/sqlglot-freshness-grace equalled HEAD. `git branch --set-upstream-to=origin/<branch>` cleared it.\n\n## Change\nAfter cloud_handoff.py verifies the pushed SHA, set the local branch's upstream to origin/<branch>, the same way pr-open does. Add a test in the cloud_handoff tests that the start path leaves the branch tracking origin/<branch>.\n\n## Decision gates\n- Do not relax pr-arm's unpublished-work check; the defect is the missing tracking, not the check.\n- If cloud_handoff.py cannot set tracking (for example it pushes from the dispatch clone, not the worktree), stop and report which repository holds the branch rather than adding a pr-arm exception.\n\n## Verification rubric\nPass: the new test fails on the current code and passes after the change; one real `make cloud-handoff` followed by `make pr-arm` shows no unpublished-work refusal (record PR and output). Fail: any change to pr-arm's refusal logic.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through `make heavy-run` (pr-preflight takes the lock itself); never bypass or signal the lock; stop only PIDs you started.\n- Commit as the configured human identity (Joe Harris <joeharris76@gmail.com>, checked with its config origin first); stage paths explicitly; never `git add -A`.\n- Land through the normal PR flow (pr-preflight, pr-open, hosted review, CI, pr-arm); no bypasses. Owner-only review comments (`Stand-in review: APPROVE`, `Review adjudication:`, `Review backoff reset:`) and `local-review --adjudicate` are never used by agents.\n- Never skip, xfail or weaken a test or check to make it pass.\n- Report only observed results; name anything not run.",
+  "links": [
+    "sqlglot-freshness-grace-period-20261204"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-05T03:11:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "71fd8b60bca0420bb2c901e77871ad2c",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    }
+  ]
+}
