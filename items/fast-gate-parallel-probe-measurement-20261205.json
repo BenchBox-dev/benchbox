@@ -3,12 +3,14 @@
     "CI records parallel-probe timings in the verdict artifact with no verdict change (tests prove the verdict is identical with and without the field).",
     "Analysis over 15+ runs and 3+ CPU classes reported on this item with CVs and a recommendation; owner decision recorded."
   ],
+  "context": "PR #4692 merged (af8ff74db3 2026-12-05T07:30:54Z): CI now records parallel_probe best/median in calibration.json and the verdict report, with no verdict change. Analysis step pending: wait for 15+ PR runs across 3+ CPU classes, then compute CVs and report to the owner.",
   "description": "## Problem\nThe single-thread probe misjudges runner speed (test/probe CV 0.110 across 20 runs); collection time tracks well (CV 0.025) but a PR can change it. A guard or normalizer needs a yardstick the PR cannot move that still tracks test speed. Candidate: the same probe loop run in `cpu_count` processes concurrently, under the test step's conditions.\n\n## Change\nAdd measurement only: run the probe in parallel (one process per vCPU) inside or immediately around the fast test step, record its best/median seconds in the verdict artifact, and change no verdict, threshold or baseline.\n\n## Decision gates\n- After at least 15 PR runs spanning at least three CPU classes (EPYC 7763, 9V45/9V74, Xeon 8573C), compute CV of test time / parallel probe and compare with collection (0.025) and the single probe (0.110). Report to the owner with a recommendation; the owner chooses how #4691 uses it.\n- If the probe adds more than 10 s to the fast job, STOP and report.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
     "scripts/fast_tier_calibration.py",
     "scripts/build_fast_duration_baseline.py",
     ".github/workflows/ci.yml"
   ],
+  "not_before": "2026-12-08T00:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
@@ -16,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ce16f6e1fcbd4063bc9aa41747c0d71e",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T07:34:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f0ca12f01204f9fb13b2a42e259e8bd",
       "session_id": "d3dc82071a5748be91806f5c6075e05c"
     }
   ]
