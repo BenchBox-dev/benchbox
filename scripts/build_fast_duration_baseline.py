@@ -1075,10 +1075,35 @@ def split_added_removed(
     )
 
 
+def unmeasured_collection_skip_ids(
+    pr_tests: dict[str, float], candidates: set[str], touched_paths: list[str] | None
+) -> set[str]:
+    if touched_paths is None or any(GLOBAL_TEST_CHANGE_PATTERN.match(path) for path in touched_paths):
+        return set()
+    touched = set(touched_paths)
+    return {nodeid for nodeid in candidates if "::" not in nodeid and nodeid not in touched and pr_tests[nodeid] <= 0.0}
+
+
 def uncollected_measured_ids(
-    baseline_tests: dict[str, float], pr_tests: dict[str, float], base_ids: set[str], head_ids: set[str]
+    baseline_tests: dict[str, float],
+    pr_tests: dict[str, float],
+    base_ids: set[str],
+    head_ids: set[str],
+    touched_paths: list[str] | None = None,
 ) -> list[str]:
-    return sorted(set(pr_tests) - set(baseline_tests) - base_ids - head_ids)
+    candidates = set(pr_tests) - set(baseline_tests) - base_ids - head_ids
+    return sorted(candidates - unmeasured_collection_skip_ids(pr_tests, candidates, touched_paths))
+
+
+def dropped_collection_skip_ids(
+    baseline_tests: dict[str, float],
+    pr_tests: dict[str, float],
+    base_ids: set[str],
+    head_ids: set[str],
+    touched_paths: list[str] | None = None,
+) -> list[str]:
+    candidates = set(pr_tests) - set(baseline_tests) - base_ids - head_ids
+    return sorted(unmeasured_collection_skip_ids(pr_tests, candidates, touched_paths))
 
 
 def added_test_report(
@@ -1090,8 +1115,10 @@ def added_test_report(
     block_seconds: float,
     warn_seconds: float,
     net_budget_seconds: float,
+    touched_paths: list[str] | None = None,
 ) -> dict[str, object]:
-    uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids)
+    uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
+    dropped = dropped_collection_skip_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
     head_ids = head_ids | set(uncollected)
     added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests), set(pr_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
@@ -1121,6 +1148,9 @@ def added_test_report(
         "uncollected_measured_count": len(uncollected),
         "uncollected_measured": uncollected[:VERIFY_LISTED_ID_LIMIT],
         "uncollected_measured_seconds": float(sum(pr_tests[nodeid] for nodeid in uncollected)),
+        "collection_skipped_dropped_count": len(dropped),
+        "collection_skipped_dropped": dropped[:VERIFY_LISTED_ID_LIMIT],
+        "collection_skipped_dropped_seconds": float(sum(pr_tests[nodeid] for nodeid in dropped)),
         "removed_test_count": len(removed),
         "moved_test_count": len(pairs),
         "added_seconds": added_total,
@@ -1257,7 +1287,9 @@ def verify_durations(
     touched_paths: list[str] | None = None,
     head_deselected: set[str] | None = None,
 ) -> dict[str, object]:
-    charged_head_ids = head_ids | set(uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids))
+    charged_head_ids = head_ids | set(
+        uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
+    )
     added, removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests), set(pr_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
@@ -1300,6 +1332,7 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
+        touched_paths=touched_paths,
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
@@ -1653,6 +1686,14 @@ def added_markdown(report: dict[str, object]) -> list[str]:
             "",
         ]
         lines += [f"- `{nodeid}`" for nodeid in report["uncollected_measured"]]
+    if report.get("collection_skipped_dropped_count"):
+        lines += [
+            "",
+            f"{report['collection_skipped_dropped_count']} untouched module(s) skipped at collection are not charged "
+            f"({seconds(report['collection_skipped_dropped_seconds'])} measured):",
+            "",
+        ]
+        lines += [f"- `{nodeid}`" for nodeid in report["collection_skipped_dropped"]]
     if report["added_without_junit_count"]:
         lines += [
             "",
