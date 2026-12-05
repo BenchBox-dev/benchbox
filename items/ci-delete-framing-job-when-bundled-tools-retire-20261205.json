@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Job, outputs, aggregate wiring, test file and pins removed together after the binaries retire; tests pass; merged."
+  ],
+  "description": "## Problem\nThe framing job exists only to check the bundled C dbgen binaries in benchbox/_binaries/tpc-h. ADR decision 7 (PR #4624) retires the bundled generators; afterwards the job checks nothing users run.\n\n## Change\nWhen the bundled generators are removed, delete the job, its ci-paths output, its aggregate --expect/--job-name lines, the test file, and its workflow pin tests in the same PR.\n\n## Decision gates\n- Start only after the retirement PR removes the bundled dbgen binaries from the package.\n- If any shipped path still calls the bundled dbgen, STOP.\n\n## Verification rubric\nPass: no reference to the job or test remains (grep); core aggregate and workflow tests pass; lint parity passes; benchbox-review SHIP.\nFail: the job is removed while a bundled binary still ships.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
+  "links": [
+    ".github/workflows/ci.yml",
+    "tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a",
+      "at": "2026-12-05T14:49:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "237e67d22dc14bd3a9947383d6119afb",
+      "session_id": "d3dc82071a5748be91806f5c6075e05c"
+    }
+  ]
+}

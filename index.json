@@ -28675,6 +28675,13 @@
       "status": "open",
       "title": "Require public-site visual acceptance before merging into develop"
     },
+    "ci-delete-framing-job-when-bundled-tools-retire-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Delete the TPC-H binary framing job when the bundled TPC tools retire"
+    },
     "ci-delta-guards-charge-develop-drift-to-pr-20261205": {
       "claim": null,
       "needs": [
