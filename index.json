@@ -59667,7 +59667,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Theseus: the summary-only brief claims nothing in the pull request can change what the attesting check verifies"
     },
     "theseus-derived-paths-reproduce-review-20261125": {
