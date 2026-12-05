@@ -30,7 +30,16 @@ import psutil
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_tree import tree_footprint_bytes
 from benchbox.utils.resource_limits import heavy_memory_budget_gib
-from scripts.version_matrix_specs import GIB, SPECS, Cell, MatrixSpec, round_order, scale_argument, scale_token
+from scripts.version_matrix_specs import (
+    GIB,
+    SPECS,
+    Cell,
+    MatrixSpec,
+    query_revisions,
+    round_order,
+    scale_argument,
+    scale_token,
+)
 
 RUNTIME_DISTRIBUTIONS = ("polars-runtime-32", "polars-runtime-64", "polars-runtime-compat")
 OOM_EXIT_CODES = (-9, 137)
@@ -629,6 +638,7 @@ def extract_result(payload: dict[str, Any], spec: MatrixSpec, cell: Cell) -> dic
     }
     return {
         "validation": summary.get("validation"),
+        "query_revisions": query_revisions(payload),
         "measured_iterations": len(iterations),
         "query_total": counts.get("total"),
         "query_failed": counts.get("failed"),
