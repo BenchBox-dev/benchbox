@@ -30054,15 +30054,10 @@
       "title": "After a cloud-handoff session ends in error, handing the same head off again fails because its report branch still exists"
     },
     "cloud-handoff-leaves-branch-tracking-develop-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T03:45:55Z",
-        "generation": "eca747f8e16a4cdf9c08372cce975ff6",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "make cloud-handoff leaves the local branch tracking origin/develop, so pr-arm refuses the opened PR as unpublished work"
     },
     "cloud-handoff-pr-body-attribution-footer-20261205": {
