@@ -26630,7 +26630,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Make batch-advance print the auto-merge withdraw step only when the final PR is armed"
+      "title": "Fix batch-advance's next steps: the auto-merge withdraw it prints can never pass after a fix commit"
     },
     "batch-arrow-dataframe-roundtrips-20261104": {
       "claim": null,
