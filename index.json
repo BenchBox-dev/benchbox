@@ -31837,7 +31837,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Consider: skip runner jobs for review-gate/verdict events that are ignored"
+      "title": "Consider: skip runner jobs for ignored review-gate/review-verdict events at the caller"
     },
     "consider-ci-pr-fanout-trim-20261119": {
       "claim": null,

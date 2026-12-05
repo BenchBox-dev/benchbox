@@ -1,9 +1,12 @@
 {
   "acceptance": [
-    "If pursued: review-gate (required App status, integration 5201041) is still posted for every pull_request_target and workflow_dispatch event; measured job starts per PR before and after."
+    "Decision gate: the owner decides whether to pursue the caller-level filters before any workflow edit (workflows are a soundness path).",
+    "Verify: review-gate (the required App status, integration 5201041) is still posted for every pull_request_target and workflow_dispatch event, and stand-in, adjudication and candidate-check comments still re-run the gate; job starts per PR are measured before and after.",
+    "Negative check: a bot comment, an unrelated comment and an edited non-base event start no gate job, while a Stand-in review or Review adjudication comment still does.",
+    "Guardrail: no change weakens the required gate; the lock bump to a Theseus release containing the guard fold waits on 'a Theseus release containing consider-ci-gate-verdict-event-filtering-20261119' and goes through the normal review flow."
   ],
-  "context": "Owner decisions 2026-11-19: stay on the Free plan (20-job cap); no self-hosted runners; leave the 15 ghost runs from 2026-11-11. Source: CI throughput investigation report (agent CiThroughput).",
-  "description": "For consideration, not a required change (owner, 2026-11-19).\n\nObserved (read-only CI throughput study, 72 h to 2026-11-19): gate/verdict/hold/refresh workflows are 25.9% of job starts but 3.7% of runner time. Every run starts the theseus guard job and an always() posting-check, even for ignored events; 244 of 306 issue_comment runs came from benchbox-review[bot]'s own comments. Three jobs run one after another, so with ~20 min queueing per job a gate status takes ~45 min.\n\nIdea: caller-level if: on gate/posting-check (review-gate.yml ~34-53) and verdict/posting-check (review-verdict.yml ~35-61) for non-matching comment bodies, bot comments and non-base edited events; drop issue_comment edited/deleted if unneeded (review-gate.yml ~10-11); fold guard into gate in joeharris76/theseus gate.yml (needs a new pin and .github/theseus-lock.json bump).",
+  "context": "Owner decisions 2026-11-19: stay on the Free plan (20-job cap); no self-hosted runners; leave the 15 ghost runs from 2026-11-11. Source: CI throughput investigation report (agent CiThroughput).\n\n2026-12-05: the guard-fold half moved to the Theseus tracker (same id). Acceptance for the lock bump waits on a Theseus release containing consider-ci-gate-verdict-event-filtering-20261119.",
+  "description": "For consideration, not required (owner, 2026-11-19). BenchBox's caller workflows start the gate and an always() posting-check job even for events the gate ignores (non-matching comment bodies, the review bot's own comments, non-base edited events). Candidate edits: caller-level `if:` on the gate and posting-check jobs in .github/workflows/review-gate.yml (events at lines 6-14; posting-check from line 56) and on the verdict and its posting-check in .github/workflows/review-verdict.yml; drop issue_comment edited/deleted if unneeded. The concurrency group of review-gate.yml already routes ignored comments to a separate group. Folding the guard job into the gate is a Theseus change tracked under the same id in the Theseus tracker; adopting it needs a BenchBox pin and .github/theseus-lock.json bump.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5df21d35942e57dc5553d5c9",
@@ -12,6 +15,14 @@
       "op": "create",
       "op_id": "a9a47b9370e94b079a40738ddcb6b597",
       "session_id": "79d870b64fc24eaca388b10bdd93eca5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T16:54:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6addd9479e654936b3223da9d3e1f9a6",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
 }
