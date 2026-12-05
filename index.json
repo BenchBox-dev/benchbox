@@ -14140,7 +14140,7 @@
         }
       },
       "integration_branch": "feat/shared-data-lifecycle",
-      "integration_head": "f402ab0cf7a62191ee4417a25f7e2cc79406aef3",
+      "integration_head": "d072b7f6ed53b6aa66defe10a2dc45388df9f4ff",
       "integration_log": [
         {
           "at": "2026-11-23T14:25:08Z",
@@ -15680,6 +15680,21 @@
           "op_id": "7023076ae09c4e6e8a76fa9558f2f3b5",
           "previous_head": "34098ca904099ed137b998767876e3978ff8e7ad",
           "seq": 5
+        },
+        {
+          "at": "2026-12-05T03:19:41Z",
+          "changed_files": [
+            "scripts/run_version_matrix.py",
+            "tests/unit/scripts/test_duckdb_version_matrix.py"
+          ],
+          "head": "d072b7f6ed53b6aa66defe10a2dc45388df9f4ff",
+          "kind": "fix",
+          "op_id": "4077b130dda7483d92da8a781c6b0981",
+          "previous_head": "f402ab0cf7a62191ee4417a25f7e2cc79406aef3",
+          "requires_acceptance": [
+            "version-matrix-data-cleanup-residual-gaps-20261122"
+          ],
+          "seq": 6
         }
       ],
       "integration_worktree": "/Users/joe/Developer/BenchBox.wt-shared-data-lifecycle",
