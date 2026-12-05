@@ -46411,7 +46411,7 @@
         "cloud-builder-review-gateway-access-20261119"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Observe cloud-builder gateway access in a Claude cloud session (review-cloud client)"
     },
     "oracle-gateway-long-silence-timeout-20261022": {
