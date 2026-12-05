@@ -18,6 +18,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from benchbox.core.results.query_workload_policy import (
+    CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    canonical_query_revision_key,
+    normalize_query_revisions,
+)
 from scripts.version_matrix_specs import SPECS, MatrixSpec, query_revisions
 
 CLI_DESCRIPTION = "Compute median engine version-matrix metrics from a run manifest."
@@ -265,12 +270,14 @@ def _recorded_revisions(root: Path, record: dict[str, Any]) -> dict[str, str]:
     return query_revisions(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _query_revision(revisions: dict[str, str], key: str) -> str | None:
-    query_id = key.split(":", 1)[1]
-    return revisions.get(f"Q{query_id}", revisions.get(query_id))
+def _query_revision(revisions: dict[str, str], benchmark: str, key: str) -> str | None:
+    normalized = normalize_query_revisions(revisions, benchmark_id=benchmark) or {}
+    return normalized.get(canonical_query_revision_key(benchmark, key.split(":", 1)[1]))
 
 
 def revised_reference(rows: int | None, revision: str) -> int | None:
+    if revision == CLICKBENCH_Q43_REVISION_UNPAGINATED:
+        return rows
     match = PAGINATION_REVISION.fullmatch(revision)
     if match is None or rows is None:
         return None
@@ -357,7 +364,7 @@ def assess_record(spec: MatrixSpec, qualification: dict[str, Any], record: dict[
     underived = []
     for key, query in queries.items():
         accepted = divergences[key]["observed"] if key in divergences else reference.get(key)
-        revision = _query_revision(revisions, key)
+        revision = _query_revision(revisions, benchmark, key)
         if revision is not None:
             accepted = revised_reference(accepted, revision)
             if accepted is None:

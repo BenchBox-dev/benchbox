@@ -611,6 +611,7 @@ def test_analyzer_rejects_row_counts_that_disagree_with_the_reference(tmp_path: 
         (2000, "limit-10-offset-1000", 10),
         (159, "rewritten-join-order", None),
         (None, "limit-10-offset-1000", None),
+        (159, "unpaginated", 159),
     ],
 )
 def test_a_pagination_revision_derives_the_reference_row_count(
@@ -621,7 +622,7 @@ def test_a_pagination_revision_derives_the_reference_row_count(
 
 def _revised(records: list[dict[str, Any]], revision: str, rows: int) -> list[dict[str, Any]]:
     for record in records:
-        record["query_revisions"] = {"Q2": revision}
+        record["query_revisions"] = {"2": revision}
         record["queries"]["0:2"]["rows"] = rows
     return records
 
@@ -648,7 +649,7 @@ def test_the_analyzer_reads_query_revisions_from_the_result_file_when_the_record
         record["result_path"] = f"results/{index}.json"
         path = tmp_path / record["result_path"]
         path.parent.mkdir(exist_ok=True)
-        path.write_text(json.dumps({"benchmark": {"query_revisions": {"Q2": "limit-2-offset-4"}}}), encoding="utf-8")
+        path.write_text(json.dumps({"benchmark": {"query_revisions": {"2": "limit-2-offset-4"}}}), encoding="utf-8")
 
     result = _analyze(tmp_path, records)
 
