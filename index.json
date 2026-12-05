@@ -61364,8 +61364,7 @@
     "tpcdi-19-platform-datafusion-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-32-core-docs-and-adr-20261120",
-        "tpcdi-34-explorer-display-20261120"
+        "tpcdi-32-core-docs-and-adr-20261120"
       ],
       "priority": "medium",
       "status": "open",
