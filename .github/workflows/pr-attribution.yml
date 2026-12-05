@@ -1,0 +1,28 @@
+name: pr-attribution
+
+run-name: pr-attribution (${{ github.event.action }} pr=${{ github.event.pull_request.number }})
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-attribution-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  attribution:
+    name: attribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Refuse agent or service attribution in the pull request title and body
+        run: python3 scripts/check_pr_attribution.py "$GITHUB_EVENT_PATH"
