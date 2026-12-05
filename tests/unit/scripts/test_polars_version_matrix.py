@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -302,6 +304,170 @@ def test_outcome_classes_follow_the_resource_policy(kwargs: dict[str, Any], expe
     assert runner.classify_outcome(POLARS, **arguments) == expected
 
 
+def test_cell_memory_limit_leaves_headroom_below_the_heavy_work_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BENCHBOX_HEAVY_MEMORY_BUDGET_GIB", "12")
+
+    assert run_version_matrix.cell_memory_limit_bytes() == 11 * run_version_matrix.GIB
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process semantics")
+def test_a_configuration_over_the_memory_limit_is_stopped_and_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(run_version_matrix, "tree_footprint_bytes", lambda pid: 3 * run_version_matrix.GIB)
+    monkeypatch.setattr(run_version_matrix, "pressure_level", lambda: 1)
+    monkeypatch.setattr(run_version_matrix, "swap_out_bytes", lambda: 0)
+    process = subprocess.Popen(["sleep", "30"], start_new_session=True, text=True)
+
+    observed = run_version_matrix.monitor(POLARS, process, tmp_path, 0, 1, memory_limit_bytes=run_version_matrix.GIB)
+
+    assert process.returncode is not None
+    assert observed["memory_limit_abort"] is True
+    assert observed["peak_footprint_bytes"] == 3 * run_version_matrix.GIB
+
+
+def _resumable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[PolarsMatrixSpec, Path, list[str]]:
+    qualification = _qualification(tmp_path)
+    spec = _small_spec(hashlib.sha256(qualification.read_bytes()).hexdigest())
+    ran: list[str] = []
+
+    def fake_run_cell(spec: PolarsMatrixSpec, cell: Any, *, round_index: int, **_: Any) -> dict[str, Any]:
+        ran.append(f"{round_index}:{cell.cell_id}")
+        return {"round": round_index, "benchmark": cell.benchmark, "version": cell.version, "setup": cell.setup}
+
+    monkeypatch.setattr(run_version_matrix, "_git", lambda repo_root, *arguments: "")
+    monkeypatch.setattr(run_version_matrix, "_run_logged", lambda *args, **kwargs: (0, "", 0.0))
+    monkeypatch.setattr(run_version_matrix, "prepare_cell_environment", lambda *args, **kwargs: {})
+    monkeypatch.setattr(run_version_matrix, "current_pins", lambda *args: dict(PINS))
+    monkeypatch.setattr(run_version_matrix, "host_description", dict)
+    monkeypatch.setattr(run_version_matrix, "run_cell", fake_run_cell)
+    return spec, qualification, ran
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process semantics")
+def test_a_configuration_stopped_at_the_memory_limit_is_recorded_as_exceeding_the_resource_policy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def stopped(spec: PolarsMatrixSpec, process: subprocess.Popen[str], *args: Any) -> dict[str, Any]:
+        process.wait()
+        return {
+            "peak_rss_bytes": 0,
+            "peak_footprint_bytes": 2 * run_version_matrix.GIB,
+            "peak_spill_bytes": 0,
+            "max_pressure": 1,
+            "timed_out": False,
+            "safety_abort": False,
+            "memory_limit_abort": True,
+        }
+
+    state = {"load_1m": 1.0, "pressure_level": 1, "free_disk_gib": 100.0, "swap_out_bytes": 0}
+    monkeypatch.setattr(run_version_matrix, "prepare_cell_environment", lambda *args, **kwargs: {})
+    monkeypatch.setattr(run_version_matrix, "cell_command", lambda spec, cell: ["true"])
+    monkeypatch.setattr(run_version_matrix, "host_state", lambda path: dict(state))
+    monkeypatch.setattr(run_version_matrix, "monitor", stopped)
+
+    record = run_version_matrix.run_cell(
+        POLARS,
+        run_version_matrix.Cell("tpch", "2.0.0", "A"),
+        round_index=1,
+        position=1,
+        output_dir=tmp_path,
+        repo_root=tmp_path,
+        env={},
+        log_path=tmp_path / "matrix.log",
+        memory_limit_bytes=run_version_matrix.GIB,
+    )
+
+    assert record["outcome"] == "resource-policy-exceeded"
+    assert record["memory_limit_abort"] is True
+    assert record["host_safety_abort"] is False
+    assert record["memory_limit_gib"] == 1.0
+
+
+def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+    order = [cell.cell_id for cell in round_order(spec, 7, 1)]
+    done = [{"round": 1, **dict(zip(("benchmark", "version", "setup"), cell_id.split("/")))} for cell_id in order[:2]]
+    output_dir.mkdir()
+    (output_dir / run_version_matrix.MANIFEST_NAME).write_text(
+        json.dumps(
+            {
+                "spec": spec.snapshot(),
+                "shuffle_seed": 7,
+                "first_round": 1,
+                "rounds": 1,
+                "pins": PINS,
+                "host": {},
+                "round_order": {},
+                "records": done,
+                "complete": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    manifest = run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=output_dir,
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=1,
+        qualification=qualification,
+        resume=True,
+    )
+
+    assert ran == [f"1:{cell_id}" for cell_id in order[2:]]
+    assert [f"{r['benchmark']}/{r['version']}/{r['setup']}" for r in manifest["records"]] == order
+    assert manifest["complete"] is True
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"shuffle_seed": 8}, "shuffle_seed"),
+        ({"complete": True}, "already complete"),
+        ({"pins": {**PINS, "benchbox_commit": "other"}}, "benchbox_commit"),
+        ({"host": {"machine": "x86_64"}}, "host"),
+    ],
+)
+def test_resume_refuses_a_matrix_recorded_with_other_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    recorded = {
+        "spec": spec.snapshot(),
+        "shuffle_seed": 7,
+        "first_round": 1,
+        "rounds": 1,
+        "pins": PINS,
+        "host": {},
+        "round_order": {},
+        "records": [],
+        "complete": False,
+        **change,
+    }
+    (output_dir / run_version_matrix.MANIFEST_NAME).write_text(json.dumps(recorded), encoding="utf-8")
+
+    with pytest.raises((ValueError, RuntimeError), match=message):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            resume=True,
+        )
+    assert ran == []
+
+
 def test_result_extraction_keeps_the_final_measured_iteration_and_requires_every_iteration() -> None:
     cell = next(
         item for item in POLARS.cells() if item.benchmark == "tpch" and item.setup == "C" and item.version == "2.0.0"
@@ -429,6 +595,46 @@ def test_analyzer_rejects_row_counts_that_disagree_with_the_reference(tmp_path: 
     assert cell["qualified"] is False
     assert any("row counts differ from the DuckDB reference: 0:2" in reason for reason in cell["reasons"])
     assert _cell(result, "2.0.0", "A")["qualified"] is True
+
+
+def test_analyzer_accepts_no_reference_status_only_with_clean_evidence(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS, validation="no_reference")
+    clean, unclean = tmp_path / "clean", tmp_path / "unclean"
+    clean.mkdir()
+    unclean.mkdir()
+
+    assert all(cell["qualified"] for cell in _analyze(clean, records)["cells"])
+    rejected = _cell(_analyze(unclean, records, clean=False), "2.0.0", "A")
+    assert any("validation no_reference without clean qualification evidence" in r for r in rejected["reasons"])
+
+
+def _restream(records: list[dict[str, Any]], stream: str) -> list[dict[str, Any]]:
+    for record in records:
+        record["queries"] = {f"{stream}:{key.split(':', 1)[1]}": query for key, query in record["queries"].items()}
+    return records
+
+
+def test_the_final_measured_iteration_is_compared_on_the_reference_stream(tmp_path: Path) -> None:
+    records = _restream(_full_records(TIMINGS), "3")
+    for record in records:
+        if record["version"] == "2.0.0" and record["setup"] == "B" and record["round"] == 2:
+            record["queries"]["3:2"]["rows"] = 6
+
+    result = _analyze(tmp_path, records)
+
+    assert _cell(result, "2.0.0", "A")["qualified"] is True
+    rejected = _cell(result, "2.0.0", "B")
+    assert any("row counts differ from the DuckDB reference: 0:2" in r for r in rejected["reasons"])
+
+
+def test_several_measured_streams_are_not_folded_onto_one_reference_stream(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    for record in records:
+        record["queries"]["3:1"] = record["queries"].pop("0:1")
+
+    result = _analyze(tmp_path, records)
+
+    assert not any(cell["qualified"] for cell in result["cells"])
 
 
 def test_analyzer_rejects_cells_with_rechunk_effective_true_or_wrong_status(tmp_path: Path) -> None:

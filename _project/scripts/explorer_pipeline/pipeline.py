@@ -259,7 +259,7 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
 _SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
@@ -304,6 +304,7 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         canonical_phase(entry.test_type if in_lane else detail.test_type),
         entry.stream_count if in_lane else detail.stream_count,
         entry.power_sequence,
+        entry.workload_revision,
     )
 
 
@@ -312,8 +313,10 @@ def _build_benchmark_summaries(
     full_to_short: dict[str, str],
 ) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
     summaries = []
-    for key, pairs in sorted(accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "")):
-        benchmark, scale_factor, phase, stream_count, _power_sequence = key
+    for key, pairs in sorted(
+        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "")
+    ):
+        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -423,22 +426,37 @@ def _humanize_benchmark(benchmark: str) -> str:
     return _BENCHMARK_LABELS.get(benchmark, benchmark.upper())
 
 
-def _cohort_label(benchmark: str, sf: str, phase: str, stream_count: int | None, power_sequence: str | None) -> str:
+def _cohort_label(
+    benchmark: str,
+    sf: str,
+    phase: str,
+    stream_count: int | None,
+    power_sequence: str | None,
+    workload_revision: str | None = None,
+) -> str:
     label = f"{_humanize_benchmark(benchmark)} SF{sf}"
     if phase != "power":
         label = f"{label} {phase.capitalize()}"
         if stream_count is not None:
             noun = "stream" if stream_count == 1 else "streams"
             label = f"{label} ({stream_count} {noun})"
-    return label if power_sequence is None else f"{label} ({power_sequence.replace('-', ' ')})"
+    if power_sequence is not None:
+        label = f"{label} ({power_sequence.replace('-', ' ')})"
+    return label if workload_revision is None else f"{label} ({workload_revision})"
 
 
 def _cohort_href(
-    benchmark: str, scale_factor: float, phase: str, stream_count: int | None, power_sequence: str | None
+    benchmark: str,
+    scale_factor: float,
+    phase: str,
+    stream_count: int | None,
+    power_sequence: str | None,
+    workload_revision: str | None = None,
 ) -> str:
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
-    return href if power_sequence is None else f"{href}&sequence={power_sequence}"
+    href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
+    return href if workload_revision is None else f"{href}&workload={workload_revision}"
 
 
 def _rank_platforms_in_cohort(
@@ -533,12 +551,13 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
         sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}"
-        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence)
+        workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
+        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}"
+        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision)
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
@@ -566,7 +585,7 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
-                "href": _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence),
+                "href": _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": primary_metric,
                 "primary_order": "desc" if higher_is_better else "asc",

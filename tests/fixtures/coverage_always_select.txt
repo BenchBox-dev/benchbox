@@ -149,6 +149,7 @@ tests/unit/scripts/test_report_dead_comment_exceptions.py
 tests/unit/scripts/test_required_case_evidence.py
 tests/unit/scripts/test_review_gateway_host.py
 tests/unit/scripts/test_selection_pr_replays.py
+tests/unit/scripts/test_soundness_drain_report.py
 tests/unit/scripts/test_soundness_merge_digest.py
 tests/unit/scripts/test_soundness_merge_digest_dispatch.py
 tests/unit/scripts/test_soundness_merge_digest_release_lines.py
@@ -156,6 +157,7 @@ tests/unit/scripts/test_sqlglot_generator.py
 tests/unit/scripts/test_timing_policy_check.py
 tests/unit/scripts/test_tpcds_platform_identity.py
 tests/unit/scripts/test_validate_submission.py
+tests/unit/scripts/test_verify_seed_intake.py
 tests/unit/scripts/test_worktree_audit.py
 tests/unit/scripts/test_worktree_create_base.py
 tests/unit/scripts/test_worktree_create_linked.py

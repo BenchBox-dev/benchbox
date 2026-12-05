@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "A stored result that is the median of several runs whose individual runs are not published now carries the label \"Median of N runs; individual runs not published\" in its corpus rule labels, as shown in the compliance snapshot, CLI result summaries and exports. The label is read from the result file's recorded aggregation and does not change the result's class, lane, admission or rank."
+    }
+  ]
+}

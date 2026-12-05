@@ -1,0 +1,425 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from benchbox.cli.commands.compare import (
+    _check_regression,
+    _format_html_comparison,
+    _format_markdown_comparison,
+    _format_text_comparison,
+)
+from benchbox.core.analysis.comparison import PlatformComparison
+from benchbox.core.results.analytics import detect_regressions
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.query_workload_policy import (
+    CLICKBENCH_Q43_QUERY_ID,
+    CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
+    CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    current_query_revisions,
+    effective_query_revisions,
+)
+from benchbox.core.results.schema import build_result_payload
+from benchbox.core.runner.runner import _attach_query_revisions
+from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+GEN = {"data_generation_version": 1, "data_generation_hash": "a" * 64}
+
+
+def _clickbench_bundle(
+    *,
+    query_revisions: dict[str, str] | None = None,
+    q1_ms: float = 10.0,
+    q43_ms: float = 20.0,
+    q43_id: str = "43",
+    timestamp: str = "2026-12-03T12:00:00",
+    platform: str = "DuckDB",
+) -> dict:
+    bundle = make_v2_result_dict(
+        benchmark_id="clickbench",
+        benchmark_name="ClickBench",
+        platform=platform,
+        scale_factor=1.0,
+        timestamp=timestamp,
+        queries=[
+            {"id": "1", "ms": q1_ms, "rows": 1, "status": "SUCCESS", "run_type": "measurement", "iter": 1, "stream": 0},
+            {
+                "id": q43_id,
+                "ms": q43_ms,
+                "rows": 0 if query_revisions else 22,
+                "status": "SUCCESS",
+                "run_type": "measurement",
+                "iter": 1,
+                "stream": 0,
+            },
+        ],
+    )
+    bundle["benchmark"].update(GEN)
+    if query_revisions is not None:
+        bundle["benchmark"]["query_revisions"] = dict(query_revisions)
+    return bundle
+
+
+def test_clickbench_results_carry_query_revisions_through_payload_and_loader():
+    result = _attach_query_revisions(make_benchmark_results(benchmark_id="clickbench", benchmark_name="ClickBench"))
+    expected = {CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}
+    assert result.query_revisions == expected
+    payload = build_result_payload(result)
+    assert payload["benchmark"]["query_revisions"] == expected
+    assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+
+def test_non_clickbench_results_do_not_stamp_query_revisions():
+    result = _attach_query_revisions(make_benchmark_results(benchmark_id="tpch", benchmark_name="TPC-H"))
+    assert result.query_revisions is None
+    assert "query_revisions" not in build_result_payload(result)["benchmark"]
+    assert current_query_revisions("ssb") is None
+
+
+def test_unmarked_historical_clickbench_bundle_infers_unpaginated_q43():
+    historical = _clickbench_bundle(query_revisions=None)
+    revisions, inferred = effective_query_revisions(historical)
+    assert revisions == {CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_UNPAGINATED}
+    assert inferred is True
+
+
+def test_real_corpus_clickbench_bundle_stays_readable_and_inferred_pre_transition():
+    corpus_bundle = (
+        Path(__file__).resolve().parents[4]
+        / "results-data"
+        / "bundles"
+        / "clickbench_sf1_duckdb_sql_20260829_214129_1d33783f.json"
+    )
+    if not corpus_bundle.exists():
+        pytest.skip("historical corpus bundle not present")
+    payload = json.loads(corpus_bundle.read_text(encoding="utf-8"))
+    revisions, inferred = effective_query_revisions(payload)
+    assert revisions == {CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_UNPAGINATED}
+    assert inferred is True
+
+
+@pytest.mark.parametrize("q43_id", ["43", "Q43"])
+def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_comparable(tmp_path: Path, q43_id: str):
+    baseline_path = tmp_path / "historical.json"
+    current_path = tmp_path / "post_transition.json"
+    baseline_path.write_text(
+        json.dumps(_clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=100.0, q43_id=q43_id)),
+        encoding="utf-8",
+    )
+    current_path.write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=10.0,
+                q43_ms=2.0,
+                q43_id=q43_id,
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    comparison = exporter.compare_results(baseline_path, current_path)
+
+    assert [q["query_id"] for q in comparison["query_comparisons"]] == ["1"]
+    assert len(comparison["incomparable_queries"]) == 1
+    separated = comparison["incomparable_queries"][0]
+    assert separated["query_id"] == q43_id
+    assert separated["baseline_revision"] == CLICKBENCH_Q43_REVISION_UNPAGINATED
+    assert separated["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
+    assert separated["baseline_time_ms"] == 100.0
+    assert separated["current_time_ms"] == 2.0
+
+    compat = comparison["generation_compatibility"]
+    assert compat["status"] == "partial"
+    assert compat["compatible"] is True
+    assert "Q43" in compat["warning"]
+    assert compat["query_workload"]["separated_queries"] == ["Q43"]
+
+    assert comparison["performance_changes"]["total_execution_time"]["change_percent"] == 0.0
+    assert comparison["summary"]["total_queries_compared"] == 1
+    assert comparison["summary"]["separated_queries"] == 1
+    assert _check_regression(comparison, 0.10) is False
+
+    meta = SimpleNamespace(benchmark_name="ClickBench", platform="DuckDB", scale_factor=1.0)
+    text_report = _format_text_comparison(comparison, meta, meta, show_all=True)
+    md_report = _format_markdown_comparison(comparison, meta, meta, show_all=True)
+    html_report = _format_html_comparison(comparison, meta, meta)
+    exported_html = Path(exporter.export_comparison_report(comparison, tmp_path / "report.html")).read_text(
+        encoding="utf-8"
+    )
+    for rendered in (text_report, md_report, html_report, exported_html):
+        assert CLICKBENCH_Q43_REVISION_UNPAGINATED in rendered
+        assert CLICKBENCH_Q43_REVISION_LIMIT_OFFSET in rendered
+        assert "Separated Queries" in rendered or "SEPARATED QUERIES" in rendered
+
+
+def test_compare_results_keeps_q43_when_both_runs_share_revision(tmp_path: Path):
+    revision = {CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}
+    baseline_path = tmp_path / "post_a.json"
+    current_path = tmp_path / "post_b.json"
+    baseline_path.write_text(json.dumps(_clickbench_bundle(query_revisions=revision, q43_ms=4.0)), encoding="utf-8")
+    current_path.write_text(json.dumps(_clickbench_bundle(query_revisions=revision, q43_ms=5.0)), encoding="utf-8")
+
+    comparison = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(baseline_path, current_path)
+
+    assert [q["query_id"] for q in comparison["query_comparisons"]] == ["1", "43"]
+    assert "incomparable_queries" not in comparison
+    assert comparison["generation_compatibility"]["status"] == "compatible"
+    assert comparison["generation_compatibility"]["warning"] is None
+
+
+def test_platform_comparison_separates_q43_across_transition_without_invalidating_other_queries(tmp_path: Path):
+    old_path = tmp_path / "old.json"
+    new_path = tmp_path / "new.json"
+    old_path.write_text(
+        json.dumps(_clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=50.0, platform="DuckDB")),
+        encoding="utf-8",
+    )
+    new_path.write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=12.0,
+                q43_ms=2.0,
+                platform="DataFusion",
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    comparison = PlatformComparison.from_files([old_path, new_path])
+    validation = comparison.validate()
+    assert validation.is_valid is True
+    assert validation.common_queries == ["1"]
+
+    report = comparison.compare()
+    assert list(report.query_comparisons) == ["1"]
+    assert report.metadata["workload_transitions"]
+    assert "Q43" in report.metadata["workload_transitions"]
+    rankings_by_platform = {ranking.platform: ranking for ranking in report.rankings}
+    assert rankings_by_platform["DuckDB"].geometric_mean_time == pytest.approx(10.0)
+    assert rankings_by_platform["DuckDB"].total_time == pytest.approx(10.0)
+    assert rankings_by_platform["DataFusion"].geometric_mean_time == pytest.approx(12.0)
+    assert rankings_by_platform["DataFusion"].total_time == pytest.approx(12.0)
+    assert report.winner == "DuckDB"
+
+
+def test_result_database_separates_q43_revisions_in_rankings_and_trends(tmp_path: Path):
+    from datetime import datetime, timedelta, timezone
+
+    from benchbox.core.results.database import RankingConfig, ResultDatabase
+
+    db = ResultDatabase(tmp_path / "results.db")
+    now = datetime.now(timezone.utc)
+    older_ts = (now - timedelta(days=2)).isoformat()
+    newer_ts = (now - timedelta(days=1)).isoformat()
+
+    old_bundle = _clickbench_bundle(
+        query_revisions=None, q1_ms=10.0, q43_ms=50.0, platform="DuckDB", timestamp=older_ts
+    )
+    old_bundle["phases"] = {"power_test": {"status": "COMPLETED", "duration_ms": 60}}
+    old_duck = reconstruct_benchmark_results(old_bundle)
+    old_duck.execution_id = "cb-old-duck"
+    old_duck.timestamp = now - timedelta(days=2)
+    old_duck.validation_status = "PASSED"
+    old_duck.geometric_mean_execution_time = 0.02236
+
+    new_bundle = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        q1_ms=10.0,
+        q43_ms=2.0,
+        platform="DuckDB",
+        timestamp=newer_ts,
+    )
+    new_bundle["phases"] = {"power_test": {"status": "COMPLETED", "duration_ms": 12}}
+    new_duck = reconstruct_benchmark_results(new_bundle)
+    new_duck.execution_id = "cb-new-duck"
+    new_duck.timestamp = now - timedelta(days=1)
+    new_duck.validation_status = "PASSED"
+    new_duck.geometric_mean_execution_time = 0.00447
+
+    db.store_result(old_duck)
+    db.store_result(new_duck)
+
+    rankings = db.calculate_rankings("ClickBench", 1.0, RankingConfig(lookback_days=30), include_unofficial=True)
+    lanes = {ranking.lane: ranking for ranking in rankings}
+    assert len(lanes) == 2
+    assert any(lane.endswith("/q43-limit-10-offset-1000") for lane in lanes)
+    assert any("/q43-limit-10-offset-1000" not in lane for lane in lanes)
+    for ranking in rankings:
+        assert ranking.rank == 1
+        assert ranking.sample_count == 1
+
+    trends = db.get_performance_trends("DuckDB", "ClickBench", 1.0, periods=2, period_days=30)
+    assert len(trends) == 1
+    assert trends[0].sample_count == 1
+    assert trends[0].avg_geometric_mean_ms == pytest.approx(4.47)
+
+
+def test_compare_results_handles_missing_and_differently_spelled_q43_on_mixed_revisions(tmp_path: Path):
+    base_with_43 = tmp_path / "base_43.json"
+    curr_with_q43 = tmp_path / "curr_q43.json"
+    curr_without_q43 = tmp_path / "curr_no_q43.json"
+
+    base_payload = _clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=200.0, q43_id="43")
+    curr_q43_payload = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        q1_ms=10.0,
+        q43_ms=2.0,
+        q43_id="Q43",
+    )
+    curr_no_q43_payload = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        q1_ms=10.0,
+        q43_ms=2.0,
+        q43_id="43",
+    )
+    curr_no_q43_payload["queries"] = [q for q in curr_no_q43_payload["queries"] if q["id"] != "43"]
+
+    base_with_43.write_text(json.dumps(base_payload), encoding="utf-8")
+    curr_with_q43.write_text(json.dumps(curr_q43_payload), encoding="utf-8")
+    curr_without_q43.write_text(json.dumps(curr_no_q43_payload), encoding="utf-8")
+
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+
+    spelled_diff = exporter.compare_results(base_with_43, curr_with_q43)
+    assert [q["query_id"] for q in spelled_diff["query_comparisons"]] == ["1"]
+    assert len(spelled_diff["incomparable_queries"]) == 1
+    assert spelled_diff["incomparable_queries"][0]["baseline_time_ms"] == 200.0
+    assert spelled_diff["incomparable_queries"][0]["current_time_ms"] == 2.0
+    assert spelled_diff["performance_changes"]["total_execution_time"]["change_percent"] == 0.0
+
+    missing_one_side = exporter.compare_results(base_with_43, curr_without_q43)
+    assert [q["query_id"] for q in missing_one_side["query_comparisons"]] == ["1"]
+    assert len(missing_one_side["incomparable_queries"]) == 1
+    assert missing_one_side["incomparable_queries"][0]["baseline_time_ms"] == 200.0
+    assert missing_one_side["incomparable_queries"][0]["current_time_ms"] is None
+    assert missing_one_side["performance_changes"]["total_execution_time"]["change_percent"] == 0.0
+
+    meta = SimpleNamespace(benchmark_name="ClickBench", platform="DuckDB", scale_factor=1.0)
+    assert "n/a" in _format_text_comparison(missing_one_side, meta, meta, show_all=True)
+    assert "n/a" in _format_markdown_comparison(missing_one_side, meta, meta, show_all=True)
+    assert "n/a" in _format_html_comparison(missing_one_side, meta, meta)
+    assert "n/a" in Path(exporter.export_comparison_report(missing_one_side, tmp_path / "missing.html")).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_platform_comparison_suppresses_whole_run_cost_analysis_across_transition(tmp_path: Path):
+    old_bundle = _clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=50.0, platform="Snowflake")
+    old_bundle["cost"] = {"total_usd": 1.25, "model": "actual"}
+    new_bundle = _clickbench_bundle(
+        query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        q1_ms=12.0,
+        q43_ms=2.0,
+        platform="BigQuery",
+    )
+    new_bundle["cost"] = {"total_usd": 0.90, "model": "actual"}
+    old_path = tmp_path / "old_cost.json"
+    new_path = tmp_path / "new_cost.json"
+    old_path.write_text(json.dumps(old_bundle), encoding="utf-8")
+    new_path.write_text(json.dumps(new_bundle), encoding="utf-8")
+
+    comparison = PlatformComparison.from_files([old_path, new_path])
+    validation = comparison.validate()
+    assert validation.is_valid is True
+    report = comparison.compare()
+    assert report.cost_analysis is None
+
+
+def test_file_backed_performance_trends_separates_clickbench_q43_eras(tmp_path: Path):
+    from benchbox.core.results.analytics import get_performance_trends
+
+    (tmp_path / "cb_old.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions=None,
+                q1_ms=10.0,
+                q43_ms=100.0,
+                timestamp="2026-12-01T10:00:00",
+            )
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "cb_new.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=10.0,
+                q43_ms=2.0,
+                timestamp="2026-12-03T10:00:00",
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    trends = get_performance_trends(tmp_path, platform="DuckDB", benchmark="clickbench", metric="total_time")
+    assert trends["status"] == "success"
+    assert trends["summary"]["run_count"] == 1
+    assert trends["data_points"][0]["file"] == "cb_new.json"
+    assert trends["workload_revision"] == f"{CLICKBENCH_Q43_QUERY_ID}={CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}"
+    assert trends["excluded_other_workload_runs"] == 1
+
+
+def test_file_backed_aggregates_keep_clickbench_q43_eras_in_separate_groups(tmp_path: Path):
+    from benchbox.core.results.analytics import aggregate_results
+
+    (tmp_path / "cb_old.json").write_text(
+        json.dumps(_clickbench_bundle(query_revisions=None, q1_ms=10.0, q43_ms=100.0)), encoding="utf-8"
+    )
+    (tmp_path / "cb_new.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=10.0,
+                q43_ms=2.0,
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    aggregates = aggregate_results(tmp_path, benchmark="clickbench", group_by="platform")["aggregates"]
+
+    assert set(aggregates) == {"DuckDB", "DuckDB/q43-limit-10-offset-1000"}
+    assert aggregates["DuckDB"]["run_count"] == 1
+    assert aggregates["DuckDB/q43-limit-10-offset-1000"]["run_count"] == 1
+
+
+def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
+    (tmp_path / "run_old.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions=None,
+                q1_ms=10.0,
+                q43_ms=5.0,
+                timestamp="2026-12-01T10:00:00",
+            )
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "run_new.json").write_text(
+        json.dumps(
+            _clickbench_bundle(
+                query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+                q1_ms=10.0,
+                q43_ms=50.0,
+                timestamp="2026-12-03T10:00:00",
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    result = detect_regressions(tmp_path, platform="DuckDB", benchmark="clickbench", threshold_percent=10.0)
+    assert result["status"] == "completed"
+    assert result["regressions"] == []
+    assert result["summary"]["total_queries"] == 1
+    assert len(result["separated_queries"]) == 1
+    assert result["separated_queries"][0]["baseline_revision"] == CLICKBENCH_Q43_REVISION_UNPAGINATED
+    assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET

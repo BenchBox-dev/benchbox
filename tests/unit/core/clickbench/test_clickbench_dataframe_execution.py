@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -164,3 +164,45 @@ class TestClickBenchQueryExecution:
         query = get_clickbench_query("Q5")
         assert _to_pandas_result(query.expression_impl(expr_ctx))["uniq_users"].tolist() == [6]
         assert _to_pandas_result(query.pandas_impl(pandas_ctx))["uniq_users"].tolist() == [6]
+
+    def test_q43_returns_exact_1000_to_1010_slice_across_sql_and_dataframes(self):
+        import duckdb
+
+        from benchbox.core.clickbench.benchmark import ClickBenchBenchmark
+        from benchbox.core.clickbench.dataframe_queries import get_clickbench_query
+
+        start = datetime(2013, 7, 14)
+        minutes = [start + timedelta(minutes=i) for i in range(1020)]
+        rows = list(minutes) + [minutes[1005], minutes[1005], minutes[1009]]
+        hits = pd.DataFrame(
+            {
+                "CounterID": 62,
+                "EventTime": rows,
+                "EventDate": [minute.date() for minute in rows],
+                "IsRefresh": 0,
+                "DontCountHits": 0,
+            }
+        )
+        expected_minutes = minutes[1000:1010]
+        expected_counts = [
+            3 if minute == minutes[1005] else (2 if minute == minutes[1009] else 1) for minute in expected_minutes
+        ]
+
+        expr_ctx = PolarsDataFrameAdapter().create_context()
+        expr_ctx.register_table("hits", pl.from_pandas(hits).lazy())
+
+        query = get_clickbench_query("Q43")
+        expr_result = _to_pandas_result(query.expression_impl(expr_ctx))
+        pandas_result = _to_pandas_result(query.pandas_impl(_PandasContext({"hits": hits})))
+
+        sql = ClickBenchBenchmark(scale_factor=0.01).get_queries(dialect="duckdb")["Q43"]
+        with duckdb.connect() as conn:
+            conn.register("hits", hits)
+            sql_result = conn.execute(sql).fetchdf()
+
+        assert expr_result["M"].tolist() == expected_minutes
+        assert expr_result["PageViews"].tolist() == expected_counts
+        assert pandas_result["M"].tolist() == expected_minutes
+        assert pandas_result["PageViews"].tolist() == expected_counts
+        assert sql_result["M"].tolist() == expected_minutes
+        assert sql_result["PageViews"].tolist() == expected_counts

@@ -766,7 +766,7 @@ class TestBenchmarkDdlAndAdapterBehavior:
 
 
 class TestShippedTemplatesValidateClean:
-    @pytest.mark.parametrize("platform", ["clickhouse", "databricks", "duckdb", "snowflake"])
+    @pytest.mark.parametrize("platform", ["clickhouse", "databricks", "duckdb", "snowflake", "starrocks"])
     def test_packaged_templates_validate_clean(self, platform: str) -> None:
         from benchbox.core.tuning.packaged_templates import list_packaged_templates
 

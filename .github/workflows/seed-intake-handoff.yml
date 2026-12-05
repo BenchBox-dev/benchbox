@@ -1,0 +1,55 @@
+name: Seed intake handoff
+
+on:
+  workflow_run:
+    workflows: [Verify seed intake]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  handoff:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request_target' &&
+      github.event.workflow_run.path == '.github/workflows/verify-seed-intake.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      startsWith(github.event.workflow_run.head_branch, 'chore/seed-corpus-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Request review for the verified head
+        shell: bash
+        run: |
+          set -euo pipefail
+          subject=$(jq -r '
+            .repository.id as $repo | .workflow_run |
+            .head_sha as $head | .head_branch as $branch | .id as $run |
+            select(.pull_requests | length == 1) | .pull_requests[0] |
+            select(.base.repo.id == $repo and .head.repo.id == $repo and .base.ref == "develop" and
+              .head.ref == $branch and .head.sha == $head) |
+            [$run, .number, $head, .base.sha] | @tsv' "$GITHUB_EVENT_PATH")
+          if [[ -z "$subject" ]]; then echo 'No matching pull request attached to the run.'; exit 0; fi
+          IFS=$'\t' read -r run pr head base <<< "$subject"
+          artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts")
+          if ! jq -e --arg name "verified-seed-$head" '[.[].artifacts[] | select(.name == $name and .expired == false)] | length == 1' <<< "$artifacts" >/dev/null; then
+            echo 'No unique receipt for the verified head.'; exit 0
+          fi
+          dir=$(mktemp -d)
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "verified-seed-$head" --dir "$dir"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" --arg head "$head" --arg base "$base" \
+            '(.repository | ascii_downcase) == ($repo | ascii_downcase) and .pr_number == $pr and
+             .head == $head and .base == $base and .validator_sha == $base' "$dir/seed-receipt.json" >/dev/null; then
+            echo 'The verifier receipt does not match the attached pull request.'; exit 0
+          fi
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr")
+          if ! jq -e --arg head "$head" --arg base "$base" '.state == "open" and .head.sha == $head and .base.sha == $base and .base.ref == "develop" and .head.repo.id == .base.repo.id' <<< "$current" >/dev/null; then
+            echo 'The verified pull request is no longer current.'; exit 0
+          fi
+          gh workflow run review-verdict.yml --repo "$GITHUB_REPOSITORY" --ref develop \
+            -f pr="$pr" -f head="$head" -f reason='seed intake verification completed'

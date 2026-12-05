@@ -164,6 +164,8 @@ with maintainer and release-manager escalation as described in
 | `release-v2.yml` `probe report` job | product-safety | Last job of every probe run: sets the `release-v2 probe` commit status once all three recorded variant runs have finished their substantive jobs, success only if no substantive job failed, was cancelled or timed out, otherwise failure naming each failing variant and job; leaves the status alone while any substantive job is unfinished and when it is already `success` or `failure` |
 | `release-canary.yml` | product-safety | Release canary protection |
 | `seed-corpus.yml` | product-safety | Corpus seeding |
+| `seed-intake-handoff.yml` | product-safety | Request review only for a completed seed verification with a current receipt |
+| `verify-seed-intake.yml` | product-safety | Verify scheduled seed additions against producer artifacts and regenerate corpus metadata |
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |
 | `sqlglot-delivery.yml` | product-safety | Daily SQLGlot delivery consumer: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion; gated by the kill switch and dry-run default |

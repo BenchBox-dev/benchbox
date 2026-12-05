@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
+from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -2182,43 +2183,50 @@ class DatabricksAdapter(PlatformAdapter):
         copy_dialect = self._resolve_copy_dialect(
             data_source, table_name or null_dialect_path.stem, null_dialect_path, benchmark
         )
-        header_opt = "true" if copy_dialect.has_header else "false"
-        format_options = f"'delimiter'='{delimiter}', 'header'='{header_opt}'"
+        null_options = ""
         if null_marker:
             sentinel = null_marker.replace("'", "''")
-            format_options += f", 'nullValue'='{sentinel}'"
+            null_options = f", 'nullValue'='{sentinel}'"
+        file_headers = table_file_headers(data_source, table_name)
+
+        def source_has_header(source_uri: str) -> bool:
+            return file_headers.get(self._path_name(source_uri.split("?")[0]), copy_dialect.has_header)
+
+        def format_options_for(has_header: bool) -> str:
+            return f"'delimiter'='{delimiter}', 'header'='{'true' if has_header else 'false'}'{null_options}"
 
         copy_sources = self._expand_copy_sources(file_path, stage_root, file_uri)
         if len(copy_sources) > 1:
             self.log_verbose(f"Loading {table_name_upper} from {len(copy_sources)} shard files")
 
         is_parquet = copy_sources[0].lower().split("?")[0].endswith(".parquet") if copy_sources else False
-        use_cast_select = is_parquet or copy_dialect.has_header
+        header_flags = [source_has_header(source_uri) for source_uri in copy_sources]
+        use_cast_select = is_parquet or any(header_flags)
         cast_select = ""
         column_list = ""
         if use_cast_select:
             self.log_very_verbose(f"Using cast SELECT load for {table_name_upper}")
             cast_select = self._target_cast_select(cursor, table_name_upper)
-        else:
+        if not is_parquet and not all(header_flags):
             column_list = self._get_column_list_for_table(benchmark, table_name, cursor)
 
         copy_options = " COPY_OPTIONS('force' = 'true')"
         copy_time = 0.0
-        for source_uri in copy_sources:
+        for source_uri, source_header in zip(copy_sources, header_flags, strict=True):
             if is_parquet:
                 copy_sql = (
                     f"COPY INTO {table_name_upper} FROM (SELECT {cast_select} FROM '{source_uri}') FILEFORMAT = PARQUET"
                     f"{copy_options}"
                 )
-            elif copy_dialect.has_header:
+            elif source_header:
                 copy_sql = (
                     f"COPY INTO {table_name_upper} FROM (SELECT {cast_select} FROM '{source_uri}') "
-                    f"FILEFORMAT = CSV FORMAT_OPTIONS({format_options}){copy_options}"
+                    f"FILEFORMAT = CSV FORMAT_OPTIONS({format_options_for(True)}){copy_options}"
                 )
             else:
                 copy_sql = (
                     f"COPY INTO {table_name_upper}{column_list} FROM '{source_uri}' "
-                    f"FILEFORMAT = CSV FORMAT_OPTIONS({format_options}){copy_options}"
+                    f"FILEFORMAT = CSV FORMAT_OPTIONS({format_options_for(False)}){copy_options}"
                 )
             copy_start = mono_time()
             cursor.execute(copy_sql)

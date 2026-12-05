@@ -29,6 +29,7 @@ from _project.scripts.explorer_pipeline.contract import (
     SELECTABLE_READ_MODEL_VERSIONS as _SELECTABLE_READ_MODEL_VERSIONS,
     SEQUENCE_COHORT_COLUMNS as _SEQUENCE_COHORT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS as _TRANSLATOR_RESULT_COLUMNS,
+    WORKLOAD_COHORT_COLUMNS as _WORKLOAD_COHORT_COLUMNS,
 )
 
 SUPPORTED_SCHEMA_VERSIONS: tuple[int, ...] = _SELECTABLE_READ_MODEL_VERSIONS
@@ -463,6 +464,22 @@ TABLE_COLUMNS_V22: dict[str, dict[str, str]] = {
     },
 }
 
+TABLE_COLUMNS_V23: dict[str, dict[str, str]] = {
+    **TABLE_COLUMNS_V22,
+    "results": {
+        **TABLE_COLUMNS_V22["results"],
+        **dict(_WORKLOAD_COHORT_COLUMNS),
+    },
+    "benchmark_matrix_cells": {
+        **TABLE_COLUMNS_V22["benchmark_matrix_cells"],
+        **dict(_WORKLOAD_COHORT_COLUMNS),
+    },
+    "benchmark_rankings": {
+        **TABLE_COLUMNS_V22["benchmark_rankings"],
+        **dict(_WORKLOAD_COHORT_COLUMNS),
+    },
+}
+
 
 SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     9: TABLE_COLUMNS_V9,
@@ -479,6 +496,7 @@ SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     20: TABLE_COLUMNS_V20,
     21: TABLE_COLUMNS_V21,
     22: TABLE_COLUMNS_V22,
+    23: TABLE_COLUMNS_V23,
 }
 
 REQUIRED_INDEXES_V9: list[tuple[str, str, list[str]]] = [
@@ -567,7 +585,15 @@ REQUIRED_VIEW_COLUMNS_V21: dict[str, list[str]] = {
     ],
 }
 
+REQUIRED_VIEW_COLUMNS_V23: dict[str, list[str]] = {
+    "result_detail_metrics": [
+        *REQUIRED_VIEW_COLUMNS_V21["result_detail_metrics"],
+        *(name for name, _ in _WORKLOAD_COHORT_COLUMNS),
+    ],
+}
+
 _VIEW_COLUMN_REQUIREMENTS_BY_MIN_VERSION: tuple[tuple[int, dict[str, list[str]]], ...] = (
+    (23, REQUIRED_VIEW_COLUMNS_V23),
     (21, REQUIRED_VIEW_COLUMNS_V21),
     (20, REQUIRED_VIEW_COLUMNS_V20),
     (17, REQUIRED_VIEW_COLUMNS_V17),
@@ -867,6 +893,21 @@ SEQUENCE_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ),
 ]
 
+WORKLOAD_EXPLORER_QUERIES: list[tuple[str, str]] = [
+    (
+        "Workload revision results",
+        "SELECT result_id, benchmark, workload_revision FROM results LIMIT 50",
+    ),
+    (
+        "Workload revision cohort rankings",
+        "SELECT benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, result_id, rank FROM benchmark_rankings LIMIT 50",
+    ),
+    (
+        "Workload revision cohort matrix cells",
+        "SELECT benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, result_id, query_id FROM benchmark_matrix_cells LIMIT 50",
+    ),
+]
+
 QPH_EXPLORER_QUERIES: list[tuple[str, str]] = [
     (
         "Combined cohort results query",
@@ -887,6 +928,7 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
         + (QPH_EXPLORER_QUERIES if version >= 19 else [])
         + (CORPUS_EXPLORER_QUERIES if version >= 21 else [])
         + (SEQUENCE_EXPLORER_QUERIES if version >= 22 else [])
+        + (WORKLOAD_EXPLORER_QUERIES if version >= 23 else [])
     )
     for label, sql in queries:
         try:

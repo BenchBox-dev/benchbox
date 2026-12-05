@@ -187,9 +187,11 @@ def check_no_pending_fragments(root: Path) -> list[str]:
     return [f"changelog.d: {len(pending)} fragment(s) still pending ({names}); run `make release-prep` to compile them"]
 
 
-def _delegated(label: str, argv: Sequence[str], root: Path, runner: Runner) -> list[str]:
+def _delegated(label: str, argv: Sequence[str], root: Path, runner: Runner, *, forward: bool = False) -> list[str]:
     returncode, output = runner(argv, root)
     if returncode == 0:
+        if forward and output:
+            print(output, file=sys.stderr)
         return []
     tail = "\n".join(output.splitlines()[-15:])
     return [f"{label}: `{' '.join(argv)}` exited {returncode}" + (f"\n{tail}" if tail else "")]
@@ -215,7 +217,7 @@ def check_dependency_bounds(root: Path, runner: Runner) -> list[str]:
 def check_sqlglot_upstream_freshness(root: Path, runner: Runner, line: str | None = None) -> list[str]:
     script = root / "scripts" / "check_sqlglot_upstream_freshness.py"
     command = [sys.executable, str(script), "--root", str(root), *(["--line", line] if line else [])]
-    return _delegated("sqlglot upstream freshness", command, root, runner)
+    return _delegated("sqlglot upstream freshness", command, root, runner, forward=True)
 
 
 def check_sqlglot_advisories(root: Path, runner: Runner) -> list[str]:

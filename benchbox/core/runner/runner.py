@@ -671,6 +671,15 @@ def _attach_power_stream_policy(result: BenchmarkResults, *, official: bool) -> 
     return result
 
 
+def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
+    from benchbox.core.results.query_workload_policy import current_query_revisions
+
+    revisions = current_query_revisions(result.benchmark_id)
+    if revisions:
+        result.query_revisions = revisions
+    return result
+
+
 def _attach_variant_comparability_metadata(result: BenchmarkResults, benchmark: Any) -> BenchmarkResults:
     try:
         info_getter = getattr(benchmark, "get_benchmark_info", None)
@@ -1809,7 +1818,7 @@ def run_benchmark_lifecycle(
             platform_name=target_platform_name,
             platform_config=platform_config,
         )
-    dataset_identity_established = bool(phases.load) and (freshly_generated or manifest_reused)
+    dataset_identity_established = freshly_generated or manifest_reused
 
     if test_type == "data_only":
         return _build_data_only_result(
@@ -1854,9 +1863,7 @@ def run_benchmark_lifecycle(
     load_started_at = datetime.now().astimezone()
 
     def identity_established() -> bool:
-        return (
-            dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused))
-        ) and not _adapter_reused_database(adapter)
+        return dataset_identity_established and not _adapter_reused_database(adapter)
 
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
@@ -1905,6 +1912,7 @@ def run_benchmark_lifecycle(
         result_obj = _attach_translation_metadata(result_obj, translation_outcomes, strict_mode=strict_translation)
         result_obj = _attach_variant_comparability_metadata(result_obj, benchmark)
         result_obj = _attach_power_stream_policy(result_obj, official=benchmark_config.official)
+        result_obj = _attach_query_revisions(result_obj)
         return _attach_datagen_version(
             result_obj,
             benchmark,
@@ -1955,7 +1963,7 @@ def run_benchmark_lifecycle(
 
     data_stamp = _pre_run_data_stamp(
         benchmark,
-        dataset_identity_established or (is_dataframe_adapter and (freshly_generated or manifest_reused)),
+        dataset_identity_established,
         table_format,
     )
 
@@ -2013,6 +2021,7 @@ def run_benchmark_lifecycle(
     finalized = _attach_translation_metadata(finalized, translation_outcomes, strict_mode=strict_translation)
     finalized = _attach_variant_comparability_metadata(finalized, benchmark)
     finalized = _attach_power_stream_policy(finalized, official=benchmark_config.official)
+    finalized = _attach_query_revisions(finalized)
     return _attach_datagen_version(
         finalized,
         benchmark,

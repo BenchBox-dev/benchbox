@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data loaders and format conversion now read a header-bearing delimited table written as several parts by the native generator, where only the first part carries the header, without loading the header as data or dropping a row from the other parts. The Redshift, Azure Synapse, Microsoft Fabric Warehouse and Firebolt loaders now also honour the header setting, which they previously ignored for every table layout.",
+      "platforms": ["duckdb", "sqlite", "clickhouse", "starrocks", "doris", "datafusion", "snowflake", "bigquery", "databricks", "redshift", "azure-synapse", "fabric-warehouse", "firebolt", "gizmosql", "trino", "presto", "polars-df", "pandas-df"]
+    }
+  ]
+}
