@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import logging
 import uuid
 from pathlib import Path
@@ -33,7 +32,7 @@ from benchbox.platforms.base.cloud_spark import (
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
-from benchbox.platforms.gcp._gcs_path import parse_gcs_staging_dir
+from benchbox.platforms.gcp._gcs_path import parse_gcs_staging_dir, read_gcs_json_lines, upload_gcs_text
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -259,32 +258,12 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
             return batch_id, DataprocBatchState.PENDING
 
     def _upload_to_gcs(self, gcs_path: str, content: str) -> None:
-        client = self._get_storage_client()
-
-        if gcs_path.startswith("gs://"):
-            gcs_path = gcs_path[5:]
-        bucket_name, blob_name = gcs_path.split("/", 1)
-
-        bucket = client.bucket(bucket_name)
-        blob = bucket.blob(blob_name)
-        blob.upload_from_string(content)
+        upload_gcs_text(self._get_storage_client(), gcs_path, content)
 
     def _retrieve_results(self, batch_id: str) -> list[dict[str, Any]]:
-        client = self._get_storage_client()
-        results_prefix = f"{self.gcs_prefix}/results/{batch_id}/"
-
-        bucket = client.bucket(self.gcs_bucket)
-        blobs = bucket.list_blobs(prefix=results_prefix)
-
-        results = []
-        for blob in blobs:
-            if blob.name.endswith(".json"):
-                content = blob.download_as_string()
-                for line in content.decode().strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line))
-
-        return results
+        return read_gcs_json_lines(
+            self._get_storage_client(), self.gcs_bucket, f"{self.gcs_prefix}/results/{batch_id}/"
+        )
 
     def load_data(
         self,
