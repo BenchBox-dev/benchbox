@@ -59473,15 +59473,10 @@
       "title": "Freeze the synchronized Theseus source and prove installed-artifact parity before release"
     },
     "theseus-gate-proof-tree-equality-20261204": {
-      "claim": {
-        "expires_at": "2026-12-06T08:21:02Z",
-        "generation": "0cecdcffcb1640d2a89fdb38ec1b9a67",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:59e0bf4cdafcd9df59757821"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Theseus gate proof: require the locked commit's tree to equal the gated PR head's tree"
     },
     "theseus-gate-transient-github-timeout-20261113": {
