@@ -5,6 +5,7 @@
     "A changelog.d fragment describes the fix."
   ],
   "closing_note": "Merged as PR #4713, merge commit 7e1ee6ffeda245f1f23586bcb610f1e6e4fd2b24 on develop (2026-12-05), CI run 47534477361. The Trino adapter now sends SET SESSION optimizer_hash_generation_enabled only to servers whose recorded engine_version is older than the Trino release that removed the property (cited in the PR); Trino 484 tuned runs no longer log INVALID_SESSION_PROPERTY. Unknown versions keep the property out.",
+  "context": "Correction to the closing note: PR #4713 reads the server release with SELECT version() and sends Trino property optimize_hash_generation (BenchBox had been sending the undefined name optimizer_hash_generation_enabled) only to releases below 470, the release that removed it (Trino 470 release notes). When the release cannot be read it keeps sending the property, as before.",
   "description": "## Problem\nEvery tuned Trino run on the pinned Trino 484 server logs `Failed to apply setting SET SESSION optimizer_hash_generation_enabled = true: TrinoUserError(type=USER_ERROR, name=INVALID_SESSION_PROPERTY ...)` (seed-corpus run 47506330628, job 145631333031). The run continues, but users see an error on the default Trino image that v0.6.0 ships (#4642 pinned 484).\n\n## Change\nSend the property only to Trino servers older than the release that removed it, using the server version recorded as engine_version (#4643 records it for every adapter). Find the removing Trino release from the Trino release notes and cite it in the PR.\n\n## Decision gates\n- Owner decision 2026-12-05 (choice dialog): version-gate the property; do not remove it for older servers.\n- If engine_version is not available when session settings are applied, read the server version once per connection (SELECT version()) rather than guessing; if that is impossible, stop and report.\n\n## Verification rubric\nPass: unit tests show the property is emitted for a server version below the cutoff and omitted at and above it, and omitted when the version is unknown only if the test proves the unknown case cannot reach a pre-cutoff server (otherwise emitted, matching today's behaviour); a live Trino 484 run (`make heavy-run` against docker/trino, or Docker integration) shows no INVALID_SESSION_PROPERTY line. Fail: any change to other Trino session properties, or SQL text changes outside translate_sql_query.\n\n## Guardrails\nLinked worktree via make worktree-create and make agent-write-preflight; heavy runs only through make heavy-run (check make heavy-status first; hand off with make cloud-handoff MODEL=sonnet EFFORT=medium when the host refuses); no test skips or loosened assertions; changelog.d fragment (user-visible); no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47506330628"
@@ -34,6 +35,14 @@
       "generation": "5db4999ec3844903ac91cb938faa712e",
       "op": "finish",
       "op_id": "391150cf7729f50d1e33e67e319b0f1e",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-05T21:13:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6df185e389e9495d2db75de3665d5806",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
     }
   ]
