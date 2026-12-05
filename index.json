@@ -37835,6 +37835,15 @@
       "status": "done",
       "title": "DuckLake-specific benchmarks (time travel, schema evolution, snapshot/maintenance workloads)"
     },
+    "dup-c02-c13-small-extractions-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Reuse VARIANT_REGISTRY in TPC-Havoc and share the Databricks key tuple (clusters C-02, C-13)"
+    },
     "dup-c03-query-plan-parser-helpers-20261205": {
       "claim": null,
       "needs": [
