@@ -37862,6 +37862,15 @@
       "status": "open",
       "title": "Extract the per-query timing loop from SimpleBenchmarkMixin.run_benchmark (cluster C-04)"
     },
+    "dup-c05-tpch-columns-from-schema-20261205": {
+      "claim": null,
+      "needs": [
+        "dup-classify-unreviewed-r0801-pairs-20261205"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Derive DataVaultETLTransformer.TPCH_COLUMNS from the TPC-H schema (cluster C-05)"
+    },
     "dup-classify-unreviewed-r0801-pairs-20261205": {
       "claim": null,
       "needs": [],
