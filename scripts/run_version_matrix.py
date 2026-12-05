@@ -821,6 +821,20 @@ def _resumed_manifest(
     return manifest
 
 
+def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
+    cell = Cell(in_flight["benchmark"], in_flight["version"], in_flight["setup"])
+    return {
+        **in_flight,
+        "engine": cell.engine,
+        "scale": spec.scales[cell.benchmark],
+        "exit_code": None,
+        "outcome": "resource-policy-exceeded",
+        "stopped_outside_runner": True,
+        "peak_rss_gib": None,
+        "swap_out_growth_gib": None,
+    }
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -883,6 +897,10 @@ def run_polars_matrix(
         "records": [],
         "complete": False,
     }
+    stopped = manifest.pop("in_flight", None)
+    if stopped is not None:
+        manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        _write_json(output_dir / MANIFEST_NAME, manifest)
     previous: list[dict[str, Any]] = [] if resumed is None else resumed["records"]
     recorded = {(record["round"], Cell(record["benchmark"], record["version"], record["setup"])) for record in previous}
     for round_index in range(first_round, first_round + rounds):
@@ -891,17 +909,32 @@ def run_polars_matrix(
         for position, cell in enumerate(order, start=1):
             if (round_index, cell) in recorded:
                 continue
-            record = run_cell(
-                spec,
-                cell,
-                round_index=round_index,
-                position=position,
-                output_dir=output_dir,
-                repo_root=repo_root,
-                env=env,
-                log_path=log_path,
-                memory_limit_bytes=memory_limit_bytes,
-            )
+            manifest["in_flight"] = {
+                "round": round_index,
+                "position": position,
+                "benchmark": cell.benchmark,
+                "version": cell.version,
+                "setup": cell.setup,
+                "started_at": datetime.now(tz=timezone.utc).isoformat(),
+            }
+            _write_json(output_dir / MANIFEST_NAME, manifest)
+            try:
+                record = run_cell(
+                    spec,
+                    cell,
+                    round_index=round_index,
+                    position=position,
+                    output_dir=output_dir,
+                    repo_root=repo_root,
+                    env=env,
+                    log_path=log_path,
+                    memory_limit_bytes=memory_limit_bytes,
+                )
+            except BaseException:
+                del manifest["in_flight"]
+                _write_json(output_dir / MANIFEST_NAME, manifest)
+                raise
+            del manifest["in_flight"]
             manifest["records"].append(record)
             _write_json(output_dir / MANIFEST_NAME, manifest)
             check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
