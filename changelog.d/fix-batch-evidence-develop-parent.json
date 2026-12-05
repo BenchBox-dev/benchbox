@@ -1,0 +1,1 @@
+{"schema":1,"internal":"Batch evidence and Tractable finish now count the same files. Edits carried by develop merges stay in scope unless they match the last recorded develop parent and no member or leader fix owns them."}
