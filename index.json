@@ -60185,10 +60185,15 @@
       "title": "About thirty Theseus worktrees have accumulated and the Theseus repository has no reaper"
     },
     "theseus-test-isolation-gaps-20261106": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T16:52:48Z",
+        "generation": "1f232b7b4d30486a8bebd6ad2e745890",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Theseus: close the test and fd-handling gaps left after the v0.2.1 test-seam fix"
     },
     "theseus-trusted-candidate-evaluator-20261109": {
