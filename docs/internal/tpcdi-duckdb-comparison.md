@@ -405,8 +405,13 @@ rows for a later batch, so no test is excluded.
 
 To check the current implementation against retained, verified SF3 and SF5 staging,
 set `BENCHBOX_TPCDI_DIGEN_OUTPUTS` to `3=/absolute/path/to/sf3,5=/absolute/path/to/sf5`.
-Each directory must contain its staging manifest. Check `make heavy-status`, then run
-`make heavy-run CMD='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_digen_output.py'`.
+Each directory must contain its staging manifest. Check `make heavy-status`, then run:
+
+```
+CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_digen_output.py'
+make heavy-run CMD="$CHECK"
+```
+
 The `-m tpcdi` selection is required: the default marker filter deselects these slow
 tests. Without the inputs the check skips, and neither a skip nor a deselection is audit evidence.
 
