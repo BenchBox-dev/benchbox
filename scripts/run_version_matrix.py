@@ -51,12 +51,13 @@ CLI_DESCRIPTION = (
     "Each power cell is a separate BenchBox invocation, repeated per the spec.\n"
     "Results stay outside the checkout and are recorded in ``matrix-manifest.json``;\n"
     "analyze them with ``scripts/analyze_version_matrix.py``. Generated data and\n"
-    "databases are removed when the matrix ends, whether it completed or failed,\n"
-    "unless ``--keep-data`` is given; the log, records, qualification and manifest\n"
-    "always stay. A follow-up that needs matching data regenerates it at the\n"
-    "manifest's pinned ``benchbox_commit`` into the shared data folder and compares\n"
-    "the SHA-256 of each ``_datagen_manifest.json`` with the manifest's\n"
-    "``pins.datagen_manifests`` entry before using it.\n"
+    "databases are removed when the matrix ends unless ``--keep-data`` is given;\n"
+    "a setup matrix that fails keeps them so that ``--resume`` can continue it.\n"
+    "The log, records, qualification and manifest always stay.\n"
+    "``pins.datagen_manifests`` records the SHA-256 of each\n"
+    "``_datagen_manifest.json``. A manifest carries its creation time, so data\n"
+    "generated again never matches these pins: pass ``--keep-data`` when a\n"
+    "follow-up needs the same files.\n"
     "\n"
     "Run from the BenchBox checkout with ``uv run --no-sync`` because the runner\n"
     "changes the installed engine package between subprocesses while the project\n"
@@ -916,10 +917,14 @@ def run_polars_matrix(
     return manifest
 
 
-def _settle_data(output_dir: Path, *, keep_data: bool, failed: bool) -> bool:
+def _settle_data(output_dir: Path, *, keep_data: bool, failed: bool, resumable: bool = False) -> bool:
     stream = sys.stderr if failed else sys.stdout
+    kept = f"Generated data kept at {output_dir / 'datagen'} and {output_dir / 'databases'}"
     if keep_data:
-        print(f"Generated data kept at {output_dir / 'datagen'} and {output_dir / 'databases'}", file=stream)
+        print(kept, file=stream)
+        return True
+    if failed and resumable:
+        print(f"{kept}; rerun with --resume to continue the matrix, or delete them", file=stream)
         return True
     try:
         remove_regenerable_data(output_dir)
@@ -937,15 +942,21 @@ def _run_and_settle(
     keep_data: bool,
     errors: tuple[type[BaseException], ...],
     settle: bool = True,
+    resumable: bool = False,
+    resuming: bool = False,
 ) -> dict[str, Any] | None:
-    settle = settle and not (output_dir.exists() and any(output_dir.iterdir()))
+    settle = settle and (resuming or not (output_dir.exists() and any(output_dir.iterdir())))
     manifest: dict[str, Any] | None = None
     try:
         manifest = run()
     except errors as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
     finally:
-        removed = _settle_data(output_dir, keep_data=keep_data, failed=manifest is None) if settle else True
+        removed = (
+            _settle_data(output_dir, keep_data=keep_data, failed=manifest is None, resumable=resumable)
+            if settle
+            else True
+        )
     return manifest if removed else None
 
 
@@ -1010,6 +1021,8 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
             output_dir,
             keep_data=args.keep_data,
             errors=(OSError, RuntimeError, ValueError, subprocess.CalledProcessError),
+            resumable=True,
+            resuming=args.resume,
         )
         if manifest is None:
             return 1

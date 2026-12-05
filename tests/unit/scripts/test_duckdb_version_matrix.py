@@ -265,6 +265,53 @@ def test_successful_matrix_with_keep_data_keeps_data(tmp_path: Path, monkeypatch
     assert (output_dir / "datagen").is_dir() and (output_dir / "databases").is_dir()
 
 
+def _setup_matrix_args(tmp_path: Path, output_dir: Path) -> list[str]:
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("{}", encoding="utf-8")
+    return [
+        "--engine",
+        "polars",
+        "--output-dir",
+        str(output_dir),
+        "--shuffle-seed",
+        "1",
+        "--qualification",
+        str(qualification),
+    ]
+
+
+def test_failed_setup_matrix_keeps_data_so_it_can_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output_dir = tmp_path / "out"
+
+    def fail(*args: object, **kwargs: object) -> dict[str, object]:
+        _seed_run(output_dir)
+        raise RuntimeError("configuration stopped; see matrix.log")
+
+    monkeypatch.setattr(matrix, "run_polars_matrix", fail)
+
+    assert matrix.main(_setup_matrix_args(tmp_path, output_dir)) == 1
+
+    assert (output_dir / "datagen").is_dir() and (output_dir / "databases").is_dir()
+    err = capsys.readouterr().err
+    assert f"Generated data kept at {output_dir / 'datagen'}" in err and "--resume" in err
+
+
+def test_resumed_setup_matrix_removes_data_when_it_completes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    output_dir = tmp_path / "out"
+    _seed_run(output_dir)
+    monkeypatch.setattr(matrix, "run_polars_matrix", lambda *args, **kwargs: {"records": []})
+
+    assert matrix.main([*_setup_matrix_args(tmp_path, output_dir), "--resume"]) == 0
+
+    assert sorted(entry.name for entry in output_dir.iterdir()) == [
+        "matrix-manifest.json",
+        "matrix-records.jsonl",
+        "matrix.log",
+    ]
+
+
 def test_removal_error_keeps_the_original_failure_message_and_exits_non_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
