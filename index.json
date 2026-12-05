@@ -31526,12 +31526,17 @@
       "title": "Reduce complexity in query plan and TPC-DS functions (complexity batch 10)"
     },
     "complexity-report-advisory-length-and-arity-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-06T06:52:48Z",
+        "generation": "7c64fd474f5d4b1fa6cab177c79aa462",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f715e462a9bbe98b7b20789a"
+      },
       "needs": [
         "fast-tier-interim-ceiling-raise-20261204"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Enforce hard delta caps on Python function body length and arity"
     },
     "complexity-stress-testing-wide-tables-large-catalogs-in-data": {
