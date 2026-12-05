@@ -45634,6 +45634,13 @@
       "status": "dropped",
       "title": "Degraded read mode: serve ready/show/list from the committed snapshot when hosted DB is unreachable"
     },
+    "omp-bump-red-run-issue-20261205": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Open a tracking issue when the omp pin bump candidate goes red"
+    },
     "omp-candidate-quota-fallback-walk-red-20261109": {
       "claim": null,
       "needs": [],
