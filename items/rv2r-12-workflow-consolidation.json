@@ -7,8 +7,8 @@
     "Verify: CI, trunk, nightly, trunk-uat and the release-v2 probe pass after the change.",
     "Guardrail: delete only workflows proven unused or duplicated; revert the consolidation commit to roll back."
   ],
-  "context": "Serial item after the batch. Legacy retirement is committed locally at 3867548a59 on branch chore/retire-legacy-release-path (worktree ../BenchBox.wt-retire-legacy-release) for dlv2-53. GUARDRAILS: deletions only for workflows proven unused or duplicated; G1-G3 ledger rules apply to any removed check. DECISION GATE: required-check and ruleset changes go to the owner.\n\n2026-12-05: dlv2-53 and rv2r-05 are done, so this item is unblocked. The earlier acceptance line asking to update dlv2-84's retained-workflow list is dropped: dlv2-84 is done and named the retired oracle-review workflow. The review workflows are now the Theseus consumer set listed in the description.",
-  "description": "The dev-loop v2 decision (docs/internal/adr/adr-dev-loop-v2.md) started from 46 workflows; origin/develop now has 47 in .github/workflows/ (a different set). The legacy release path is retired (dlv2-53 done) yet release-canary.yml is still present, and workflows were added since (trunk and nightly runs, the release-v2 probe, the dashboard, seed-intake-handoff.yml and the Theseus consumer workflows review-gate.yml, review-request.yml and review-verdict.yml). Inventory what exists now, merge or delete duplicates, and leave GitHub and docs cleanup to their own items. The three review-* workflows and any workflow named in .github/review.yml belong to the Theseus consumer contract: do not merge, rename or retrigger them without checking Theseus's consumer documentation and its dispatch check. Also in scope for the inventory: the omp-pin-bump.yml and omp-pin-watch.yml pair, which must be checked against the omp-pin gate before any merge or deletion.",
+  "context": "Serial item after the batch. dlv2-53 (legacy release retirement) is done; release-canary.yml is still on origin/develop 6f9ff6c and is in scope. GUARDRAILS: deletions only for workflows proven unused or duplicated; G1-G3 ledger rules apply to any removed check. DECISION GATE: required-check and ruleset changes go to the owner.\n\n2026-12-05: dlv2-53 and rv2r-05 are done, so this item is unblocked. The earlier acceptance line asking to update dlv2-84's retained-workflow list is dropped: dlv2-84 is done and named the retired oracle-review workflow. The review workflows are now the Theseus consumer set listed in the description.",
+  "description": "The dev-loop v2 decision (docs/internal/adr/adr-dev-loop-v2.md) started from 46 workflows; origin/develop now has 47 in .github/workflows/ (a different set). The legacy release path is retired (dlv2-53 done) yet release-canary.yml is still present, and workflows were added since (trunk and nightly runs, the release-v2 probe, the dashboard, seed-intake-handoff.yml and the Theseus consumer workflows review-gate.yml, review-request.yml and review-verdict.yml). Inventory what exists now, merge or delete duplicates, and leave GitHub cleanup to dlv2-80 and docs cleanup to dlv2-83 (both done; file a new item rather than widening this one), and count any workflow added by rv2r-02, rv2r-09 or rv2r-11 in the inventory. The three review-* workflows and any workflow named in .github/review.yml belong to the Theseus consumer contract: do not merge, rename or retrigger them without checking Theseus's consumer documentation and its dispatch check. Also in scope for the inventory: the omp-pin-bump.yml and omp-pin-watch.yml pair, which must be checked against the omp-pin gate before any merge or deletion.",
   "links": [
     ".github/workflows/",
     "docs/internal/adr/adr-dev-loop-v2.md"
@@ -36,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "46a43b9369f14c628fe04401483fb8df",
+      "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a9bb924165861075c55fea4",
+      "at": "2026-12-05T17:15:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d37c7ef9248a4c19b8b7e5a0a21a450a",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
     }
   ]
