@@ -101,6 +101,17 @@ def test_the_ceiling_matches_the_baseline_it_names() -> None:
     assert source_problems(ceiling, manifest) == []
 
 
+def paired_ceiling_and_manifest() -> tuple[dict[str, Any], dict[str, Any]]:
+    manifest = load(MANIFEST_PATH)
+    ceiling = {
+        **load(CEILING_PATH),
+        "source_run_ids": manifest_run_ids(manifest),
+        "baseline_sum_seconds": manifest["ceiling_state"]["total_seconds"],
+    }
+    assert reconcile_problems(ceiling, manifest) == []
+    return ceiling, manifest
+
+
 @pytest.mark.parametrize(
     ("edit", "expected"),
     [
@@ -110,7 +121,7 @@ def test_the_ceiling_matches_the_baseline_it_names() -> None:
     ],
 )
 def test_the_working_tree_reconcile_rejects_a_baseline_edited_alone(edit: str, expected: str) -> None:
-    manifest = load(MANIFEST_PATH)
+    ceiling, manifest = paired_ceiling_and_manifest()
     if edit == "sum":
         manifest["ceiling_state"]["total_seconds"] += 1.0
     elif edit == "anchor":
@@ -118,12 +129,12 @@ def test_the_working_tree_reconcile_rejects_a_baseline_edited_alone(edit: str, e
     else:
         manifest["ceiling_state"]["units"] = "anchor model other cpu"
 
-    assert any(expected in problem for problem in reconcile_problems(load(CEILING_PATH), manifest))
+    assert any(expected in problem for problem in reconcile_problems(ceiling, manifest))
 
 
 @pytest.mark.parametrize("edit", ["sum", "anchor", "units"])
 def test_the_working_tree_reconcile_rejects_a_ceiling_edited_alone(edit: str) -> None:
-    ceiling = load(CEILING_PATH)
+    ceiling, manifest = paired_ceiling_and_manifest()
     if edit == "sum":
         ceiling["baseline_sum_seconds"] += 1.0
     elif edit == "anchor":
@@ -131,7 +142,7 @@ def test_the_working_tree_reconcile_rejects_a_ceiling_edited_alone(edit: str) ->
     else:
         ceiling["units"] = "anchor model other cpu"
 
-    assert reconcile_problems(ceiling, load(MANIFEST_PATH))
+    assert reconcile_problems(ceiling, manifest)
 
 
 def test_a_ceiling_whose_sum_is_edited_alone_also_fails_the_formula(tmp_path: Path) -> None:
