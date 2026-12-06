@@ -14,6 +14,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
@@ -139,6 +140,12 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     manifest_path = tmp_path / "_datagen_manifest.json"
     legacy = json.loads(manifest_path.read_text(encoding="utf-8"))
     del legacy["generator_backend"], legacy["generator_backend_version"]
+    legacy.update(current_datagen_stamp("tpch"))
+    assert "generator_binary_sha256" in legacy
+    assert describe_datagen_staleness(legacy, "tpch") is None
+    assert "generated with backend 'legacy'" in describe_datagen_staleness(
+        legacy, "tpch", expected_backend="native", expected_backend_version="0.1.0"
+    )
     manifest_path.write_text(json.dumps(legacy), encoding="utf-8")
     calls.clear()
     generator.force_regenerate = False
