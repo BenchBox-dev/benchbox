@@ -1,5 +1,40 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Polars version matrix, quiet-host runs (2026-12-06)
+
+`bundles/polars-version-matrix/` holds the Polars DataFrame power runs at
+scale factor 10 that the Polars version matrix recorded as completed, from
+three matrix runs on one host (Apple M4, 10 cores, 16 GiB) with other heavy
+work paused: SSB, ClickBench and TPC-H at BenchBox `864f95afb3`, and TPC-DS at
+`25b23fd120`. Each run is one version (1.31.0 to 2.1.0) and one execution
+engine setting (`default`, `in-memory` or `streaming`), so the three settings
+of one version are separate series.
+
+Every completed run is published, including completed runs from
+configurations where another run passed a resource limit; the corpus rule
+takes its own medians, so those configurations show a run count of 2. Runs
+that passed a resource limit, failed, or were stopped twice from outside the
+runner left no result:
+
+| Benchmark | Runs | Completed | Not completed |
+|---|---|---|---|
+| SSB | 39 | 37 | 2 over the swap limit |
+| ClickBench | 39 | 39 | none |
+| TPC-H | 39 | 26 | 13 over the memory or swap limit |
+| TPC-DS | 39 | 4 | 27 over a resource limit, 4 failed, 4 stopped from outside |
+
+Per-configuration outcomes, the resource limits and the analysis are in
+`_project/analysis/polars-version-matrix/`.
+
+The ClickBench runs use the paginated query 43 (`LIMIT 10 OFFSET 1000`) and
+rank in the `q43-limit-10-offset-1000` cohort. They carry the "Row counts not
+checked" label because BenchBox has no ClickBench row-count reference; the
+matrix analysis checked every query against a DuckDB SQL reference instead.
+
+TPC-H and TPC-DS rank in the power-only lane. Every other TPC-H SF10 bundle is
+held for the known data-generator defect, so the TPC-H SF10 power cohort holds
+only these Polars versions and engine settings.
+
 ## ClickBench Q43 upstream pagination transition (2026-12-03)
 
 ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and
