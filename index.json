@@ -61707,7 +61707,8 @@
     "tpcdi-appendix-sql-excluded-from-distributions-20261124-deferral-1": {
       "claim": null,
       "needs": [
-        "tpcdi-settle-appendix-sql-source-20261121"
+        "tpcdi-settle-appendix-sql-source-20261121",
+        "tpcdi-notice-sourcing-sentence-20261205"
       ],
       "priority": "high",
       "status": "open",
