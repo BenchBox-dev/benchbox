@@ -720,6 +720,9 @@ class ClickHouseWorkloadMixin:
 
         apply_materialized_result_validation(result_dict, query_id, rows)
 
+    def prepare_sql_for_execution(self, sql: str) -> str:
+        return rewrite_query_for_clickhouse(sql)
+
     def execute_query(
         self,
         connection: Any,
