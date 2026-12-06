@@ -141,10 +141,16 @@ def test_prune_server_database_drops_the_benchmark_memory_catalog_schemas(platfo
     ]
 
 
-def test_prune_server_database_leaves_a_shared_source_schema_to_its_source_benchmark():
-    with patch("benchbox.platforms.get_platform_adapter") as factory:
-        assert cleanup.prune_server_database(platform="presto", benchmark="tpcds_obt", scale=0.01) is False
-    factory.assert_not_called()
+def test_prune_server_database_drops_only_a_consumer_benchmarks_own_schemas():
+    schemas = ["tpcds_sf001_notuning_noconstraints", "tpcdsobt_sf001_notuning_noconstraints"]
+    with (
+        patch("benchbox.platforms.presto.PrestoAdapter.list_schemas", return_value=schemas),
+        patch("benchbox.platforms.presto.PrestoAdapter.drop_database") as drop_database,
+    ):
+        assert cleanup.prune_server_database(platform="presto", benchmark="tpcds_obt", scale=0.01) is True
+    assert [call.kwargs for call in drop_database.call_args_list] == [
+        {"schema": "tpcdsobt_sf001_notuning_noconstraints", "catalog": "memory"}
+    ]
 
 
 def test_execute_platform_chunking_walks_one_platform_at_a_time(tmp_path: Path):

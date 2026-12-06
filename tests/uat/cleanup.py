@@ -138,8 +138,6 @@ def prune_server_database(
 
 
 def _prune_memory_catalog_schemas(*, platform: str, benchmark: str, scale: float, dry_run: bool) -> bool:
-    if BENCHMARK_METADATA.get(benchmark, {}).get("data_source") in BENCHMARK_METADATA:
-        return False
     if dry_run:
         return True
     try:
