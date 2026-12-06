@@ -153,6 +153,16 @@ def _row_count_validation_requested(run_config: dict) -> bool:
     return parse_validation_mode(run_config.get("validation_mode")) is not ValidationMode.SKIP
 
 
+def _power_row_count_validation_requested(run_config: dict) -> bool:
+    from benchbox.core.expected_results import has_row_count_provider
+    from benchbox.core.validation.stream_checks import reference_registry_key
+
+    benchmark_name = run_config.get("benchmark_name") or ""
+    return _row_count_validation_requested(run_config) and has_row_count_provider(
+        reference_registry_key(benchmark_name)
+    )
+
+
 def _format_throughput_metric(result: Any) -> str:
     if result.throughput_at_size is None:
         return "Throughput@Size not reported (query_subset runs are not TPC-compliant)"
@@ -1382,7 +1392,7 @@ class TestDriversMixin:
             )
         )
         benchmark_name = run_config.get("benchmark_name", "")
-        validate_row_count = _row_count_validation_requested(run_config)
+        validate_row_count = _power_row_count_validation_requested(run_config)
         queries = self._filter_queries(queries, benchmark, benchmark_name, run_config)
 
         results = []
