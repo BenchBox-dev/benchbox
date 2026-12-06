@@ -34429,7 +34429,8 @@
       "claim": null,
       "needs": [
         "datagen-lib-tpcds-obt-generator",
-        "datagen-lib-release-030"
+        "datagen-lib-release-030",
+        "datagen-lib-pypi-publisher-environment-constraint"
       ],
       "priority": "medium",
       "status": "open",
