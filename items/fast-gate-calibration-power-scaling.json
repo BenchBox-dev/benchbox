@@ -1,4 +1,5 @@
 {
+  "closing_note": "Merged #4736 as b783067f38: runs are normalized by per-CPU-model speed factors measured from test times, anchored to amd epyc 7763, with a fitted calibration exponent plus intercept as the fallback for unseen models; reproduce refits all of it and rejects manifests without it; trend history and previous-baseline rescaling use the same conversion. Residual on the 20 source runs 0.961-1.041 (linear 0.88-1.15). First refresh under it (#4745): factors 9v74 0.749 (0.740 before), 6975p-c 0.573 (0.567), stable across run sets.",
   "context": "2026-12-05 implementation (branch ci/fast-gate-calibration-exponent, f32732980a): per-CPU-model speed factors measured from test times, anchored to amd epyc 7763, with a fitted calibration exponent (k=1.4523) plus intercept as fallback for unknown models. Residual on the 20 source runs: linear 0.88-1.15, exponent only 0.97-1.13, per-model 0.961-1.041 (meets acceptance). Leave-one-model-out fallback 0.915-1.155, so last resort only. Ceiling preview in anchor units over 42,998 collected IDs: S*=2014.33 s; the 1,511 s ceiling converts to 2150.73 s through the fallback (uncertain); rule ceil(S*x1.10)=2216, above the converted cap, so the reset will need an owner decision on calibrated numbers from the first refresh that writes speed_model.",
   "description": "## Problem\nThe fast-duration gate divides each run's test times by (calibration best / reference) linearly. Measured across 20 source runs, test time scales about as calibration^1.6: slow runners look 10-18% slower than they are and fast runners 5-9% faster. That inflates refreshed baselines when slow runners dominate and makes the blocking ratio rule fire on slow runners (#4647, #4669, #4678 false blocks, median ratios 1.22-1.32).\n\n## Change\nFit the exponent at refresh time from the source runs (log of per-run median test ratio against log of calibration ratio), record it in the manifest, use it wherever runs are normalized (build, reproduce, verify, ceiling report), and have the reproduce job recompute and check it. Keep a linear fallback only for manifests without the field.\n\n## Acceptance\nOn the 20 source runs of the 2026-12-05 refresh, the per-run residual (median test ratio / scaled calibration ratio) has a spread within about 0.95-1.05; the reproduce check accepts the refreshed manifest; unit tests cover fit, recording and use.",
   "sessions": [
@@ -25,6 +26,15 @@
       "generation": "9796356a4f624b97b980529d55443c1d",
       "op": "take",
       "op_id": "d1c5456ee77e425d898ce17051079d76",
+      "session_id": "e9c1ef428a56444ba9ec16aa81f6819a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14",
+      "at": "2026-12-06T02:57:15Z",
+      "client": "omp-coding-agent",
+      "generation": "9796356a4f624b97b980529d55443c1d",
+      "op": "finish",
+      "op_id": "a38b2264d7d141ab985fa182d6b50168",
       "session_id": "e9c1ef428a56444ba9ec16aa81f6819a"
     }
   ]
