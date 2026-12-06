@@ -23,10 +23,11 @@ refuses to start it while the host is already under pressure.
   leaf steps already take the lock themselves, and a wrapper (`sh -c 'make pr-preflight'`, `make -C ... pr-preflight`,
   any goal list naming it) is refused with exit 2 before the lock is requested. `make pr-preflight` also exits 2 when
   started inside a process that already holds the host lock.
-- Hand off with `make cloud-handoff` when all of these hold: the change is committed on a feature branch that is
-  not a batch member, `make heavy-status` shows another holder with more than about 10 minutes of expected wait, and
-  the `claude` CLI is logged in. The cloud session then runs `make pr-preflight` and `make pr-open`, about 6 to
-  14 minutes in all (`docs/agent/cloud-builder.md`, Hand-off of a committed branch). Otherwise wait.
+- When `pr-preflight` waits on the lock, hand off with `make cloud-handoff` if the change is committed on a feature
+  branch that is not a batch member, `make heavy-status` shows more than about 10 minutes of wait, and the `claude`
+  CLI is logged in. Stop your own waiting `pr-preflight` first. This is the default, not an owner decision: it does
+  not bypass the lock, the cloud preflight counts as yours, and soundness-path branches qualify. The cloud session
+  runs `make pr-preflight` and `make pr-open` in about 6 to 14 minutes (`docs/agent/cloud-builder.md`).
 - Run `make heavy-status` before starting heavy work and before assuming a
   lock refusal is stale.
 - Never move, delete, or recreate the lock file; `make test-unlock` clears
@@ -72,7 +73,8 @@ refuses to start it while the host is already under pressure.
 Shell variables in `CMD` reach the shell unchanged: a `CMD` of `echo $HOME > $HOME/y.log` writes to your home directory instead of having make expand `$H` first.
 
 `make heavy-status` reports the lock holder and its age, live waiters, the
-admission readings (pressure level, available memory, disk), VM inventory,
+admission readings (pressure level, available memory, disk), a macOS local-snapshot line
+(count and names, `none` or `unmeasured`; omitted without `tmutil`), VM inventory,
 the top 10 processes by physical footprint, the top 5 by CPU use, and orphans:
 server processes (JVMs, ClickHouse, PostgreSQL and similar) and shells with
 parent pid 1 whose working directory is inside a BenchBox worktree. It never signals or modifies a

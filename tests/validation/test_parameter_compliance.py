@@ -27,7 +27,7 @@ class TestTPCHParameterCompliance:
     def test_seed_parameter_compliance(self):
         tpch = TPCH()
 
-        valid_seeds = [1, 100, 10000, 2**31 - 1]
+        valid_seeds = [1, 100, 10000, 2**31 - 2]
 
         for seed in valid_seeds:
             sql = tpch.get_query(1, seed=seed)
@@ -83,8 +83,11 @@ class TestTPCHParameterCompliance:
         sql_seed_min = tpch.get_query(1, seed=1)
         assert "select" in sql_seed_min.lower() or "with" in sql_seed_min.lower()
 
-        sql_seed_max = tpch.get_query(1, seed=2**31 - 1)
+        sql_seed_max = tpch.get_query(1, seed=2**31 - 2)
         assert "select" in sql_seed_max.lower() or "with" in sql_seed_max.lower()
+
+        with pytest.raises(ValueError, match="outside the supported range"):
+            tpch.get_query(1, seed=2**31 - 1)
 
     def test_parameter_combination_compliance(self):
         tpch = TPCH()
@@ -179,7 +182,7 @@ class TestTPCHParameterCompliance:
             [1, 100],
             [1000, 10000],
             [100000, 1000000],
-            [2**30, 2**31 - 1],
+            [2**30, 2**31 - 2],
         ]
 
         for start, end in seed_ranges:

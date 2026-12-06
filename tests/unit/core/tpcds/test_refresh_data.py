@@ -301,3 +301,35 @@ def test_create_staging_tables_replaces_existing_staging_tables_only() -> None:
 
     assert connection.execute("SELECT COUNT(*) FROM s_delete").fetchone()[0] == 0
     assert _warehouse_rows(connection) == [(1,), (2,), (3,)]
+
+
+def test_native_backend_writes_refresh_sets_through_the_library_without_dsdgen(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.utils.datagen_backend import BoundDatagenBackend
+
+    calls: list[tuple] = []
+
+    def write_refresh(benchmark: str, scale_factor: float, output_dir: Path, sets: int = 1, rng_seed=None) -> None:
+        calls.append((benchmark, scale_factor, Path(output_dir), sets, rng_seed))
+        for set_id in range(1, sets + 1):
+            for table in SOURCE_TABLES:
+                (Path(output_dir) / refresh_file_name(table, set_id)).write_text("a|b\n", encoding="utf-8")
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("dsdgen must not run when the native backend is bound")
+
+    monkeypatch.setattr("benchbox.core.tpcds.generator.TPCDSDataGenerator", forbidden)
+    monkeypatch.setattr(
+        "benchbox.utils.native_datagen.load_benchbox_datagen", lambda: SimpleNamespace(write_refresh=write_refresh)
+    )
+
+    refresh_sets = generate_refresh_sets(
+        0.01, 2, 2, tmp_path / "out", 9, backend=BoundDatagenBackend("native", "0.1.0")
+    )
+
+    assert calls == [("tpcds", 0.01, tmp_path / "out", 3, 9)]
+    assert sorted(refresh_sets) == [2, 3]
+    assert all(count == 1 for count in refresh_sets[2].row_counts.values())

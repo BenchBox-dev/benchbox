@@ -10,8 +10,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+
+from . import corpus_rule
 from .benchmark_specs import get_spec
 from .schema import SchemaV2ValidationError, SchemaV2Validator
+from .tpcdi_audit import is_tpcdi_id
 
 
 class CheckStatus(str, Enum):
@@ -167,25 +171,39 @@ def _check_timing_range(
     _pass(checks, _BELIEVABILITY, name, pass_message)
 
 
+def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: float) -> dict[str, int] | None:
+    if is_tpcdi_id(raw.get("benchmark", {}).get("id")):
+        from benchbox.core.tpcdi.reference_counts import REFERENCE_ROW_COUNTS
+
+        if float(scale_factor).is_integer():
+            return REFERENCE_ROW_COUNTS.get(int(scale_factor))
+        return None
+    if spec is None or spec.sf1_row_counts is None or scale_factor != 1.0:
+        return None
+    recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
+    if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
+        return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "dbgen_version"}
+    return spec.sf1_row_counts
+
+
 class ResultIntegrityValidator:
     def __init__(self) -> None:
         self._schema_validator = SchemaV2Validator()
 
-    def _check_benchmark_available(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
-        from benchbox.core.run_service import unavailable_benchmark_message
-
+    def _check_tpcdi_evidence(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
         benchmark = raw.get("benchmark", {})
-        for candidate in (benchmark.get("id"), benchmark.get("name")):
-            message = unavailable_benchmark_message(candidate)
-            if message is not None:
-                _fail(
-                    checks,
-                    _COMPLETENESS,
-                    "benchmark_available",
-                    f"Benchmark is unavailable, so this result cannot be validated: {message}",
-                    {"benchmark": candidate},
-                )
-                return
+        if not any(is_tpcdi_id(benchmark.get(key)) for key in ("id", "name")):
+            return
+        for problem in corpus_rule.tpcdi_evidence_problems(raw):
+            _fail(checks, _COMPLETENESS, "tpcdi_evidence", problem, {"benchmark": benchmark.get("id")})
+        if not corpus_rule.tpcdi_open():
+            _fail(
+                checks,
+                _COMPLETENESS,
+                "tpcdi_evidence",
+                corpus_rule.TPCDI_BUNDLE_REFUSAL,
+                {"benchmark": benchmark.get("id")},
+            )
 
     def validate(self, raw: dict[str, Any], filepath: str = "") -> IntegrityReport:
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
@@ -194,7 +212,7 @@ class ResultIntegrityValidator:
 
         checks: list[CheckResult] = []
 
-        self._check_benchmark_available(raw, checks)
+        self._check_tpcdi_evidence(raw, checks)
         schema_ok = self._check_schema(raw, checks)
         if schema_ok:
             self._check_required_keys(raw, checks)
@@ -553,7 +571,8 @@ class ResultIntegrityValidator:
         scale_factor: float,
         checks: list[CheckResult],
     ) -> None:
-        if spec is None or spec.sf1_row_counts is None or scale_factor != 1.0:
+        expected_counts = _expected_row_counts(raw, spec, scale_factor)
+        if expected_counts is None:
             _pass(
                 checks,
                 _BELIEVABILITY,
@@ -582,7 +601,7 @@ class ResultIntegrityValidator:
 
         mismatches = {}
         missing_tables = []
-        for table_name, expected_rows in spec.sf1_row_counts.items():
+        for table_name, expected_rows in expected_counts.items():
             actual = table_rows.get(table_name.lower())
             if actual is None:
                 missing_tables.append(table_name)
@@ -602,17 +621,17 @@ class ResultIntegrityValidator:
                 {"mismatches": mismatches, "missing": missing_tables},
             )
         elif missing_tables:
-            checked = len(spec.sf1_row_counts) - len(missing_tables)
+            checked = len(expected_counts) - len(missing_tables)
             _fail(
                 checks,
                 _BELIEVABILITY,
                 "sf1_row_counts",
                 f"{len(missing_tables)} expected tables missing from tables metadata "
-                f"({checked}/{len(spec.sf1_row_counts)} checked)",
+                f"({checked}/{len(expected_counts)} checked)",
                 {"missing": missing_tables},
             )
         else:
-            matched = len(spec.sf1_row_counts)
+            matched = len(expected_counts)
             _pass(checks, _BELIEVABILITY, "sf1_row_counts", f"{matched} tables within ±1% of SF1 expected")
 
     def _check_timing_outliers(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
@@ -662,6 +681,9 @@ class ResultIntegrityValidator:
         canonical = LEGACY_ALIASES.get(benchmark_id, benchmark_id)
         if canonical in _NO_LOAD_BENCHMARKS:
             _pass(checks, _BELIEVABILITY, "load_time_nonzero", "No data loading expected for this benchmark")
+            return
+        if is_tpcdi_id(canonical):
+            _pass(checks, _BELIEVABILITY, "load_time_nonzero", "TPC-DI loads its data in the timed historical load")
             return
 
         phases = raw.get("phases", {})

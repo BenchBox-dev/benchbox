@@ -30,16 +30,16 @@ advisor, or guarantees independent review on its own.
 <!-- routing:begin -->
 | Role | Primary | Fallbacks, in order | Use for |
 | :--- | :--- | :--- | :--- |
-| `default` | `anthropic/claude-sonnet-5-5:high` | `anthropic-api/claude-sonnet-5-5:high` → `openai-codex/gpt-6.1-sol:medium` → `google-antigravity/gemini-3.8-flash:high` | Common implementation and management. |
-| `smol` | `openai-codex/gpt-6-luna:xhigh` | `anthropic/claude-sonnet-5-5:medium` → `anthropic-api/claude-sonnet-5-5:medium` → `google-antigravity/gemini-3.8-flash:medium` | Simple, mechanical, and scouting work. |
-| `slow` | `anthropic/claude-fable-5-2:medium` | `anthropic-api/claude-fable-5-2:medium` → `openai-codex/gpt-6-astra:high` → `google-antigravity/gemini-4-argon:xhigh` | Maximum complexity and special cases. |
-| `plan` | `anthropic/claude-opus-5-5:xhigh` | `anthropic-api/claude-opus-5-5:xhigh` → `openai-codex/gpt-6.1-sol:max` → `google-antigravity/gemini-4-argon:xhigh` | Planning and high-capability analysis. |
-| `review` | `anthropic/claude-opus-5-5:medium` | `anthropic-api/claude-opus-5-5:medium` → `openai-codex/gpt-6.1-sol:high` → `google-antigravity/gemini-4-argon:medium` | Independent review; filter the author family. |
-| `research` | `anthropic/claude-opus-5-5:high` | `anthropic-api/claude-opus-5-5:high` → `openai-codex/gpt-6.1-sol:xhigh` → `google-antigravity/gemini-4-argon:high` | High-capability research and synthesis. |
-| `task` | `anthropic/claude-sonnet-5-5:medium` | `anthropic-api/claude-sonnet-5-5:medium` → `openai-codex/gpt-6.1-sol:medium` → `google-antigravity/gemini-3.8-flash:high` | Common delegated implementation. |
-| `commit` | `openai-codex/gpt-6-luna:high` | `anthropic/claude-sonnet-5-5:medium` → `anthropic-api/claude-sonnet-5-5:medium` → `google-antigravity/gemini-3.8-flash:medium` | Commit-message and changelog generation. |
-| `vision` | `google-antigravity/gemini-3.8-flash:high` | `openai-codex/gpt-6.1-sol:medium` → `google-antigravity/gemini-3.8-flash:high` | Image-question helpers; not image generation. |
-| `advisor` | `anthropic/claude-fable-5-2:high` | `anthropic-api/claude-fable-5-2:high` → `openai-codex/gpt-6-astra:high` → `google-antigravity/gemini-4-argon:xhigh` | Advisory second opinions when enabled. |
+| `default` | `anthropic/claude-sonnet-5-5:high` | `anthropic-api/claude-sonnet-5-5:high` → `openai-codex/gpt-6.1-sol:medium` | Common implementation and management. |
+| `smol` | `openai-codex/gpt-6-luna:xhigh` | `anthropic/claude-sonnet-5-5:medium` → `anthropic-api/claude-sonnet-5-5:medium` | Simple, mechanical, and scouting work. |
+| `slow` | `anthropic/claude-fable-5-2:medium` | `anthropic-api/claude-fable-5-2:medium` → `openai-codex/gpt-6-astra:high` | Maximum complexity and special cases. |
+| `plan` | `anthropic/claude-opus-5-5:xhigh` | `anthropic-api/claude-opus-5-5:xhigh` → `openai-codex/gpt-6.1-sol:max` | Planning and high-capability analysis. |
+| `review` | `anthropic/claude-opus-5-5:medium` | `anthropic-api/claude-opus-5-5:medium` → `openai-codex/gpt-6.1-sol:high` | Independent review; filter the author family. |
+| `research` | `anthropic/claude-opus-5-5:high` | `anthropic-api/claude-opus-5-5:high` → `openai-codex/gpt-6.1-sol:xhigh` | High-capability research and synthesis. |
+| `task` | `anthropic/claude-sonnet-5-5:medium` | `anthropic-api/claude-sonnet-5-5:medium` → `openai-codex/gpt-6.1-sol:medium` | Common delegated implementation. |
+| `commit` | `openai-codex/gpt-6-luna:high` | `anthropic/claude-sonnet-5-5:medium` → `anthropic-api/claude-sonnet-5-5:medium` | Commit-message and changelog generation. |
+| `vision` | `openai-codex/gpt-6.1-sol:medium` | `anthropic/claude-sonnet-5-5:medium` | Image-question helpers; not image generation. |
+| `advisor` | `anthropic/claude-fable-5-2:high` | `anthropic-api/claude-fable-5-2:high` → `openai-codex/gpt-6-astra:high` | Advisory second opinions when enabled. |
 <!-- routing:end -->
 
 Never copy an OMP effort

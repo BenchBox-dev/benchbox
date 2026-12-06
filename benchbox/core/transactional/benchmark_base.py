@@ -77,6 +77,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         pass
 
     DATA_SOURCE_BENCHMARK = "tpch"
+    AUXILIARY_DATA_FOLDER = True
 
     def generate_data(self, tables: Optional[list[str]] = None) -> list[Union[str, Path]]:
         self.log_verbose(f"Generating {self._benchmark_label} data at scale factor {self.scale_factor}...")

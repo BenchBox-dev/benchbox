@@ -286,7 +286,10 @@ recorded (`batch-advance`) before the next `prepare`, or the tracker refuses
 2. `make pr-open` from the integration worktree, then `bind_batch_pr` with the
    PR's repository, number, node id, and head.
 3. `make batch-evidence` (it refuses unless the PR is bound at the integration
-   head) writes the evidence the readiness check reads.
+   head) writes the evidence the readiness check reads. Final scope starts
+   with the Git diff from the batch start to the final head. A path listed
+   by a develop merge is exempt only when it matches the last recorded
+   develop parent and no prepared member or leader fix owns the path.
 4. `make pr-arm`, `make pr-ready` and the remote arming targets discover batch
    membership from the tracker before every arm, reading the registry at a
    pinned state-branch commit and matching the PR's repository, head branch,
@@ -326,9 +329,12 @@ member is `done`.
 
 After the final PR is green on the bound head, the leader runs the acceptance
 reruns (`make batch-evidence`), then `take` and `finish` each member with the
-printed payload (`finish` carries the cumulative current-tree evidence). Finish
-follows the PR's merge decision; an open or green PR is not proof of merge. The
-leader ends at the merged final PR.
+printed payload (`finish` carries the cumulative current-tree evidence). Before
+using it, check that the running MCP server's `tractable_batch.tool_version`
+matches `tracker.capability.tool_version` in the evidence. If it differs,
+restart the server on the pinned version and regenerate the evidence. Do not
+edit `changed_files` to make an older server accept it. Finish follows the
+PR's merge decision; an open or green PR is not proof of merge.
 
 After every member is `done`, the batch is completed, and the final PR has
 merged, run `make batch-finish` from the integration worktree. It is a dry run
@@ -357,9 +363,9 @@ model catalog cannot be read). `batch-land`, `batch-advance` (both `fix` and
 `develop-merge`), `batch-status` and `batch-evidence` run it through the verified
 Theseus install. Landing, advancing and evidence refuse on exit 3 or 2 and print
 Theseus's reasons verbatim; status prints the answer and refuses nothing.
-Refusals include a landing that carries a Theseus lock change (land that on its
-own pull request) and a change too large for any reviewer's capacity (split the
-batch). Advisories from a reviewable answer print as warnings. Before
+Refusals include a change too large for any reviewer's capacity (split the
+batch). A Theseus lock change is not refused: it is verified mechanically and
+reviewed with the rest of the change. Advisories from a reviewable answer print as warnings. Before
 registration only an existing branch can be measured; after members land,
 `make batch-status` reports the answer for the integration head, which covers
 landed members only.

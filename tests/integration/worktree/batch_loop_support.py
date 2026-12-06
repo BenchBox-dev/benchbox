@@ -19,6 +19,7 @@ TRACKED_COPY = (
     "scripts/pr_open_rest.py",
     "scripts/pr_base.py",
     "scripts/theseus_cli.py",
+    "_project/scripts/batch_scope_paths.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/check_suites.py",
     "scripts/worktree_lifecycle.sh",

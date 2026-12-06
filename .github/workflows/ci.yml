@@ -193,7 +193,7 @@ jobs:
         env:
           UV_PYTHON: "3.12"
         run: |
-          uv run -- python -m pytest -p no:cacheprovider -o addopts='' -q \
+          uv run -- python -m pytest -p no:cacheprovider -p _benchbox_pytest_xdist_safety -o addopts='' -q -n auto \
             tests/unit/scripts/test_generate_corpus_inventory.py \
             tests/unit/scripts/test_corpus_score_guard.py \
             tests/unit/scripts/test_corpus_rule_parity.py \
@@ -455,7 +455,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_(backend_plugin|parity_scales)\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
@@ -599,7 +599,8 @@ jobs:
         run: uv sync --group dev
 
       - name: Verify bundled dbgen binaries emit clean framing
-        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v
+        timeout-minutes: 5
+        run: uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -m 'unit or slow' -v --timeout=120 -n 0
 
   content-guard:
     name: content-guard
@@ -980,16 +981,30 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
-      - name: Check added tests for assertion-free and tautological bodies
+      - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: uv run -- python scripts/check_added_test_usefulness.py
 
+      - name: Report pytest skip sites added against the PR base
+        id: guard-skip-diff
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run -- python scripts/audit_skip_xfail.py --base-ref
+
       - name: Complexity policy and report
         id: guard-complexity-policy
         continue-on-error: true
+        run: make complexity-check
+
+      - name: Function length and arity delta vs PR base
+        id: guard-complexity-delta
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make complexity-check
 
       - name: Run promoted regression reproducers
@@ -1167,7 +1182,7 @@ jobs:
           ) &
           sampler=$!
           status=0
-          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl --head-ids fast-junit/head-ids.json -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
+          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" -n auto --tb=short --timeout=120 --durations=25 -o junit_duration_report=total --junitxml=fast-junit/junit.xml -p scripts.fast_tier_calibration --collection-timing fast-junit/collection.jsonl --head-ids fast-junit/head-ids.json --phases fast-junit/phases.jsonl -p pytest_cov --cov=benchbox --cov-report=xml --cov-report=term-missing --cov-fail-under=70 || status=$?
           kill "$sampler" 2>/dev/null || true
           total_mib=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
           if [ -s "$RUNNER_TEMP/mem-available-min-kb" ]; then
@@ -1776,11 +1791,12 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify native datagen parity against the bundled dbgen and dsdgen
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.05,0.1,0.25,0.5,1'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
 
       - name: Verify native SSB golden hashes, specification row counts and recorded query row counts
@@ -1793,11 +1809,11 @@ jobs:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
 
-      - name: Run the derived TPC consumer smoke suites on the native backend
+      - name: Run the derived TPC consumer smoke suites on the shipped default
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: >
-          uv run --no-sync -- python -m pytest -p tests.native_backend_plugin -n 0 -v
+          uv run --no-sync -- python -m pytest -n 0 -v
           -m "not stress and not live_integration and not resource_heavy"
           tests/integration/test_native_derived_consumers.py
           tests/integration/test_tpchavoc_duckdb.py
@@ -1837,7 +1853,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra native-datagen
+        run: uv sync --group dev --extra duckdb
 
       - name: Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests
         env:
@@ -2076,6 +2092,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2153,11 +2170,16 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit core \
             --needs "$NEEDS_JSON" \
+            --job-name "code-lint=lint" \
+            --job-name "code-test=test" \
+            --job-name "collect-fast-tier-base-ids=Collect the base tree markers at the first parent" \
+            --job-name "tpch-binary-framing=TPC-H binary framing" \
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
@@ -2259,6 +2281,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2273,6 +2296,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2304,6 +2328,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2318,6 +2343,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2349,6 +2375,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2363,6 +2390,7 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
@@ -2572,6 +2600,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - name: Checkout the result helper
@@ -2586,11 +2615,14 @@ jobs:
         id: aggregate
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python scripts/ci_unit_result.py \
             --unit tooling \
             --needs "$NEEDS_JSON" \
+            --job-name "collect-fast-tier-ids=Collect the fast tier for the baseline reproduction" \
+            --job-name "reproduce-fast-baseline=Reproduce the fast-tier duration baseline" \
             --always ci-paths \
             --expect collect-fast-tier-ids=${{ needs.ci-paths.outputs.fast-baseline-changed == 'true' }} \
             --always reproduce-fast-baseline \

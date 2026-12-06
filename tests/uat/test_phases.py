@@ -7,8 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.utils.resource_limits import MemorySnapshot
 from tests.uat import docker_assets, managed_runtime, matrix
+from tests.uat.compatibility import compatibility_rule_for
 from tests.uat.config import ExecuteConfig, UATConfig, validate_config
 from tests.uat.conftest import docker_verb as _docker_verb, healthy_ps_stdout, platform_reachability
 from tests.uat.docker_path_helpers import compose_path_ends_with
@@ -228,9 +230,23 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
     assert "tpcdi" not in {c.benchmark for c in result.cells}
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
     assert tpcdi_rows
-    assert {c.rule_id for c in tpcdi_rows} == {"benchmark-unavailable"}
-    assert all("TPC-DI is unavailable" in c.reason for c in tpcdi_rows)
+    assert {c.rule_id for c in tpcdi_rows} == {
+        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS
+    }
+    assert all(c.reason == tpcdi_refusal(platform=c.platform) for c in tpcdi_rows)
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
+
+
+def test_tpcdi_rule_names_java_and_digen_on_duckdb_and_the_run_gate_reason_elsewhere():
+    info = matrix.load_benchmarks()["tpcdi"]
+
+    duckdb_rule = compatibility_rule_for("duckdb", "tpcdi", info)
+    assert duckdb_rule is not None
+    assert duckdb_rule.reason == "needs Java 8 and DIGen; run it through make heavy-run"
+    other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
+    assert other_rule is not None
+    assert other_rule.reason == tpcdi_refusal(platform="datafusion")
+    assert compatibility_rule_for("duckdb", "tpcdi", info, scale=3.0) == duckdb_rule
 
 
 def test_enumerate_keeps_release_gate_runtime_envelopes_for_diagnostic_sweeps():
@@ -941,6 +957,55 @@ def test_execute_docker_startup_failure_records_and_advances_to_next_platform(tm
         event.platform == "clickhouse-server" and event.action == "up" and event.status == "failed"
         for event in outcome.docker_events
     )
+
+
+def test_execute_records_a_startup_failure_when_the_mocker_container_service_cannot_start(tmp_path, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
+    monkeypatch.setattr(docker_assets, "_which_container_cli", lambda name: f"/usr/bin/{name}")
+    docker_assets.resolve_container_cli.cache_clear()
+    cfg = validate_config(
+        {
+            "name": "container service down",
+            "platforms": {"include": ["postgresql"]},
+            "benchmarks": {"include": ["tpch"]},
+            "scales": {"rungs": [0.01]},
+            "cleanup": {"docker_manage_platforms": True, "docker_platform_switch": "volumes"},
+        }
+    )
+    commands: list[list[str]] = []
+
+    def fake_docker(argv, **kwargs):
+        commands.append(list(argv))
+        if argv[:2] == ["container", "system"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 1, "", "XPC connection error")
+        if _docker_verb(argv) == "ps":
+            return _healthy_ps_result(argv)
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
+
+    def recording_runner(platform, benchmark, scale, **kwargs):
+        raise AssertionError("no cell may run when the container service is down")
+
+    try:
+        with platform_reachability(True):
+            outcome = exec_phase.run_execute(
+                cfg,
+                log_dir=tmp_path,
+                databases_root=tmp_path / "databases",
+                runner=recording_runner,
+                docker_runner=fake_docker,
+                free_space_checks_enabled=True,
+                free_space_reader=lambda _path: 100.0,
+                sleep_fn=lambda _s: None,
+            )
+    finally:
+        docker_assets.resolve_container_cli.cache_clear()
+
+    assert commands[0] == ["container", "system", "status"]
+    assert commands[1][:3] == ["container", "system", "start"]
+    assert not any(_docker_verb(argv) == "up" for argv in commands if argv[0] != "container")
+    assert [cell.platform for cell in outcome.startup_failed] == ["postgresql"]
+    up_event = next(event for event in outcome.docker_events if event.action == "up")
+    assert up_event.status == "failed" and "container system start" in up_event.message
 
 
 def test_execute_readiness_settle_reprobes_compose_ps_after_up_wait_reports_success(tmp_path):

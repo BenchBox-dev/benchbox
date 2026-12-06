@@ -10,6 +10,7 @@ from benchbox.core.flightdata.downloader import FlightDataDownloader
 from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -32,6 +33,7 @@ def _vault(tmp_path: Path) -> DataVaultBenchmark:
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(benchmark, "legacy", None)
     return benchmark
 
 
@@ -59,12 +61,19 @@ def _obt_reuses(tmp_path: Path) -> bool:
                 "formats": {"parquet": [{"path": "tpcds_sales_returns_obt.parquet", "size_bytes": 4, "row_count": 1}]}
             }
         },
+        "source_identity": "source-a",
         **stamp,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest), encoding="utf-8")
+    source_dir = tmp_path / "tpcds"
+    source_dir.mkdir()
+    (source_dir / "_datagen_manifest.json").write_text(
+        json.dumps({"benchmark": "tpcds", "data_generation_identity_hash": "source-a"}), encoding="utf-8"
+    )
     benchmark = TPCDSOBTBenchmark.__new__(TPCDSOBTBenchmark)
     benchmark.output_dir = tmp_path
     benchmark.tables = {}
+    benchmark._tpcds_source_dir = source_dir
     benchmark._manifest_matches_model = lambda manifest_path: True
     return benchmark._existing_obt("parquet")
 

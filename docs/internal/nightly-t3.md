@@ -126,14 +126,20 @@ base ID absent from head counts as removed, and its baseline time is credited,
 only when it is also absent from the PR JUnit; one still measured is treated as
 shared, or as merged since the refresh when it is not in the baseline.
 
-Two report-only rules cover added tests and never change the job outcome: the
-per-test bucket (an added fast test over 3.0 normalized seconds would block;
-over 1.0 s warns) and the net budget (added normalized seconds minus the
-baseline time of removed tests, plus the growth of paired moved tests over
-their old baseline time, over 5.0 s would block). The step summary shows
-the added, removed and moved counts, the slowest added tests and the net. A
-single-run time carries runner noise, so these findings are advisory until a
-later change makes them blocking.
+The net budget blocks: added normalized seconds minus the baseline time of
+removed tests, plus the growth of paired moved tests over their old baseline
+time, over 5.0 s fails the job. When the committed baseline manifest carries
+`ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
+`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
+write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
+The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
+warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
+are report-only and never change the job outcome. The marker-credit flag fires
+only when refusing credit for removed tests that stay collected under deselected
+markers is what pushes the net over the budget. The step summary labels the net budget
+blocking and the other rules report only.
+The step summary shows the added, removed and moved counts, the slowest added
+tests and the net.
 
 `verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
 file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
@@ -186,11 +192,37 @@ flag is true and the collection did not succeed or when `ci-paths` did not
 succeed. The reproduction reads the ceiling from the base commit.
 
 The refresh also sums the refreshed baseline over the currently collected fast
-tests and compares it with the ceiling. When the sum is over, the refresh opens
-no baseline PR, opens or updates one issue titled "Fast-tier duration is over
-its ceiling" with the test files that grew most against the previous baseline,
-and fails the job. The workflow never edits the ceiling: it changes only by
-hand, as a soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+tests and compares it with the ceiling, then records `ceiling_state` (`over`,
+`total_seconds`, `ceiling_seconds`, `issue`) in the baseline `manifest.json`;
+`reproduce-fast-baseline` rejects a malformed state and recomputes it from the
+rebuilt baseline, the PR's collected ids and the base checkout's ceiling file,
+failing when `over` or `ceiling_seconds` differ or `total_seconds` is outside the
+gate tolerance (an over-ceiling baseline still reproduces). The manifest also
+records each source run's `cpu_model` from `calibration.json`. When the sum is
+over, the refresh still commits the baseline and opens or updates one issue
+titled "Fast-tier duration is over its ceiling" that lists the collected tests
+over 1.0 s p50 by seconds and attributes growth, including slowdowns of
+existing tests, to the pull requests merged since the previous baseline. The
+workflow never edits the ceiling: it changes only by hand, as a
+soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+
+Each refresh summary (job summary and pull-request body, produced by
+`scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
+per CPU model for source pull-request runs and recent Trunk runs, the collection
+time trend from `calibration.json`, and the normalized fast and medium sum trend
+(fast: sum of per-test p50 seconds over the reference runner calibration; medium:
+median over Trunk runs of the four shards' summed test seconds, each divided by
+its own speed factor, the median of its tests' seconds over their committed p95
+for tests above 0.05 s, recorded as `normalized_trend` in
+`medium_shard_durations.json`; a run with a shard under 50 comparable tests is
+skipped and counted). The medium job adds the medium path median (the
+`medium-collect` job plus the slowest `medium-test` shard) and the medium growth
+per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
+removed tests priced by their Trunk shard p50. The fast refresh opens, updates or
+closes one issue titled "Normalized fast and medium duration sums are rising"
+when the latest normalized sum is more than 15% above the median of the earlier
+points; it stays silent until 4 weeks of normalized history (manifests that carry
+`ceiling_state`) exist. This replaces the raw-median `trunk-duration-trend.yml`.
 
 The earlier 0.5-second per-test budget and `duration_exempt` marker are retired.
 Collection enforces the quarantine marker contract (owner, issue and unexpired

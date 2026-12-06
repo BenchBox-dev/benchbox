@@ -14,6 +14,7 @@ from benchbox.core.benchmark_mixins import (
     QueryCategoryFacadeMixin,
     QueryFacadeMixin,
 )
+from benchbox.platforms.base.result_capture import ResultCaptureMixin
 
 pytestmark = [
     pytest.mark.unit,
@@ -27,6 +28,8 @@ class _FakeParent:
 
     def log_very_verbose(self, msg: str) -> None:
         pass
+
+    _validate_row_count_and_log = ResultCaptureMixin._validate_row_count_and_log
 
     def _build_query_result_with_validation(self, **kwargs: Any) -> dict[str, Any]:
         return {"status": "SUCCESS", **kwargs}

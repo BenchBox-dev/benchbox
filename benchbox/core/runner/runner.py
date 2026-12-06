@@ -244,6 +244,8 @@ def _row_count_reference_exists(result: BenchmarkResults) -> bool:
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
+    if getattr(result, "tpcdi", None):
+        return result
     status, reason = row_evidence_roll_up(
         result.query_results,
         reference_exists=_row_count_reference_exists(result),
@@ -290,6 +292,7 @@ def _run_qualification_phase(
     table_mode: str,
 ) -> dict[str, Any]:
     from benchbox.core.runner import qualification
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
     benchmark_id = qualification.qualification_benchmark_id(benchmark_config.name)
     qualification_config = qualification.qualification_benchmark_config(benchmark_config)
@@ -300,6 +303,7 @@ def _run_qualification_phase(
         qualification_benchmark = get_benchmark_instance(
             qualification_config, system_profile, output_dir=data_directory
         )
+        bind_datagen_backend(qualification_benchmark, *qualification.run_generator(benchmark))
         _ensure_data_generated(qualification_benchmark, qualification_config)
     if is_dataframe_adapter:
         return qualification.qualify_dataframe(
@@ -622,6 +626,9 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
+        generator_version = manifest.get("generator_backend_version")
+        result.data_generator_backend_version = str(generator_version) if generator_version is not None else None
         if str(manifest.get("benchmark", "")).lower() == "tpcdi":
             seed = manifest.get("seed")
             if isinstance(seed, int) and not isinstance(seed, bool):
@@ -1753,6 +1760,13 @@ def _enforce_gateway_lifecycle(
     )
 
 
+def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: Any, platform_adapter: Any) -> None:
+    from benchbox.core.run_service import refuse_unsupported_run
+
+    platform = getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None)
+    refuse_unsupported_run(benchmark_config.name, platform=platform)
+
+
 def run_benchmark_lifecycle(
     benchmark_config: BenchmarkConfig,
     database_config: DatabaseConfig | None,
@@ -1769,9 +1783,7 @@ def run_benchmark_lifecycle(
     enable_resource_monitoring: bool = True,
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
-    from benchbox.core.run_service import refuse_unavailable_benchmark
-
-    refuse_unavailable_benchmark(benchmark_config.name)
+    _refuse_unsupported_run(benchmark_config, database_config, platform_adapter)
     phases = phases or LifecyclePhases()
     validation_opts = validation_opts or ValidationOptions()
     _enforce_gateway_lifecycle(benchmark_config, database_config, platform_adapter, phases)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -283,3 +284,67 @@ def test_main_without_base_sha_exits_zero(monkeypatch: pytest.MonkeyPatch, capsy
     monkeypatch.delenv("EVENT_BASE_SHA", raising=False)
     assert check.main([]) == 0
     assert "no base commit" in capsys.readouterr().out
+
+
+DIRECTORY_EXPORTER = (
+    "import argparse, json, pathlib\n"
+    "parser = argparse.ArgumentParser()\n"
+    "parser.add_argument('--output')\n"
+    "args = parser.parse_args()\n"
+    "tools = {p.stem: json.loads(p.read_text()) for p in pathlib.Path('tools').glob('*.json')}\n"
+    "open(args.output, 'w', encoding='utf-8').write(json.dumps({'mcp': {'tools': tools}}))\n"
+)
+PARAM = {"type": "string", "required": True, "default": None}
+
+
+def _merge_ref(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", *args],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def tool(name: str, params: dict[str, Any]) -> None:
+        (root / "tools" / f"{name}.json").write_text(json.dumps({"params": params}), encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", f"{name} {sorted(params)}")
+
+    git("init", "-q", "-b", "main")
+    (root / "scripts").mkdir()
+    (root / "tools").mkdir()
+    (root / "scripts" / "doc_contracts.py").write_text(DIRECTORY_EXPORTER, encoding="utf-8")
+    tool("drifted", {"seed": PARAM})
+    tool("changed", {"seed": PARAM})
+    git("tag", "event-base")
+    git("checkout", "-q", "-b", "pr")
+    tool("changed", {"seed": PARAM, "own": PARAM})
+    git("checkout", "-q", "main")
+    tool("drifted", {"seed": PARAM, "other": PARAM})
+    git("checkout", "-q", "--detach", "main")
+    git("merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+    monkeypatch.setattr(check, "REPO_ROOT", root)
+
+
+def test_merge_ref_comparison_excludes_develop_drift_and_keeps_the_pull_requests_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _merge_ref(tmp_path, monkeypatch)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert {change.identity for change in check.compare("event-base")} == {
+        "contract.mcp.tools.changed.params.own",
+        "contract.mcp.tools.drifted.params.other",
+    }
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert {change.identity for change in check.compare("event-base")} == {"contract.mcp.tools.changed.params.own"}
+
+
+def test_merge_ref_relevance_paths_exclude_develop_drift(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _merge_ref(tmp_path, monkeypatch)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert check.changed_paths("event-base") == ["tools/changed.json", "tools/drifted.json"]
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert check.changed_paths("event-base") == ["tools/changed.json"]

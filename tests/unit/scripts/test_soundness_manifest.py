@@ -132,6 +132,10 @@ pytestmark = [
         ".github/workflows/new-example.yml",
         "scripts/pr_arm.py",
         "scripts/pr_landing.py",
+        "_project/scripts/batch_scope_paths.py",
+        "_project/scripts/pyproject.toml",
+        "_project/scripts/uv.lock",
+        "_project/scripts/vendor/tractable-2.0.0-py3-none-any.whl",
         "scripts/remote_closeout.py",
     ],
 )
@@ -158,6 +162,7 @@ def test_soundness_predicate_matches_review_required_paths(path: str) -> None:
         "AGENTS.md",
         ".github/workflowsx/new-example.yml",
         "scripts/pr_arm.py.bak",
+        "_project/scripts/vendor/unrelated-2.0.0-py3-none-any.whl",
         "_sources/tpc-h/dbgen/answersx/q1.out",
         "_sources/tpc-ds/answer_sets_backup/1.ans",
         "",

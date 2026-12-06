@@ -21,6 +21,7 @@ from benchbox.core.tpch_skew.distributions import (
     ZipfianDistribution,
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
@@ -112,6 +113,7 @@ class TPCHSkewDataGenerator(VerbosityMixin):
                 force_regenerate=True,
                 **self._base_kwargs,
             )
+            base_generator.datagen_binding = BoundDatagenBackend("legacy")
             base_tables = base_generator.generate()
             self.log_verbose(f"Base data generated: {len(base_tables)} tables")
 

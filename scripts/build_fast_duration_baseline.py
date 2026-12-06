@@ -46,12 +46,25 @@ REJECTION_CODES = (
 )
 MAX_SOURCE_RUNS = 20
 MIN_SOURCE_RUNS = 10
+DEFAULT_CALIBRATION_EXPONENT = 1.0
+MIN_CALIBRATION_EXPONENT = 1.0
+MAX_CALIBRATION_EXPONENT = 2.5
+CALIBRATION_EXPONENT_DECIMALS = 4
+CALIBRATION_EXPONENT_TOLERANCE = 1e-3
+FIT_MIN_TEST_SECONDS = 0.005
+FIT_MIN_LOG_SPREAD = 0.02
+MIN_MODEL_RUNS = 2
+ANCHOR_MODEL = "amd epyc 7763 64-core processor"
+SPEED_MODEL_DECIMALS = 6
+SPEED_MODEL_TOLERANCE = 1e-3
 CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
 BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
 GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
-ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json"})
+CEILING_STATE_KEYS = frozenset({"over", "total_seconds", "ceiling_seconds", "issue"})
+CEILING_STATE_UNITS_KEY = "units"
+ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json", "phases.jsonl"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -84,10 +97,147 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
         raise SourceRunError("calibration-invalid", "calibration workload.best_seconds is not finite and positive")
     metadata: dict[str, Any] = {}
     if isinstance(payload, dict):
-        for key in ("python", "cpu_count"):
+        for key in ("python", "cpu_count", "cpu_model"):
             if payload.get(key) is not None:
                 metadata[key] = payload[key]
     return float(best), metadata
+
+
+def calibration_factor(reference: float, best: float, exponent: float) -> float:
+    return (reference / best) ** exponent
+
+
+def baseline_exponent(baseline: dict[str, Any]) -> float:
+    value = baseline.get("calibration_exponent", DEFAULT_CALIBRATION_EXPONENT)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise BaselineError("baseline manifest calibration_exponent must be a finite positive number")
+    return float(value)
+
+
+def _run_speed_log(samples: dict[str, list[float]], typical: dict[str, float]) -> float | None:
+    ratios = [
+        statistics.fmean(values) / typical[nodeid]
+        for nodeid, values in samples.items()
+        if nodeid in typical and typical[nodeid] > 0
+    ]
+    positive = [ratio for ratio in ratios if ratio > 0]
+    return math.log(statistics.median(positive)) if positive else None
+
+
+def run_log_speeds(runs: list[dict[str, list[float]]]) -> list[float | None]:
+    per_test: dict[str, list[float]] = {}
+    for samples in runs:
+        for nodeid, values in samples.items():
+            per_test.setdefault(nodeid, []).append(statistics.fmean(values))
+    typical = {
+        nodeid: float(statistics.median(values))
+        for nodeid, values in per_test.items()
+        if len(values) * 2 >= len(runs) and statistics.median(values) >= FIT_MIN_TEST_SECONDS
+    }
+    return [_run_speed_log(samples, typical) for samples in runs]
+
+
+def fit_calibration(bests: list[float], speeds: list[float | None]) -> tuple[float, float]:
+    reference = float(statistics.median(bests)) if bests else 1.0
+    points = [(math.log(best / reference), speed) for best, speed in zip(bests, speeds) if speed is not None]
+    if not points:
+        return DEFAULT_CALIBRATION_EXPONENT, 0.0
+    mean_x = statistics.fmean(x for x, _y in points)
+    mean_y = statistics.fmean(y for _x, y in points)
+    sxx = sum((x - mean_x) ** 2 for x, _y in points)
+    exponent = DEFAULT_CALIBRATION_EXPONENT
+    if len(points) >= MIN_SOURCE_RUNS and math.sqrt(sxx / len(points)) >= FIT_MIN_LOG_SPREAD:
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / sxx
+        exponent = round(
+            min(MAX_CALIBRATION_EXPONENT, max(MIN_CALIBRATION_EXPONENT, slope)), CALIBRATION_EXPONENT_DECIMALS
+        )
+    return exponent, mean_y - exponent * mean_x
+
+
+def build_speed_model(cpu_models: list[str | None], speeds: list[float | None], intercept: float) -> dict[str, Any]:
+    by_model: dict[str, list[float]] = {}
+    for model, speed in zip(cpu_models, speeds):
+        if model is not None and speed is not None:
+            by_model.setdefault(model, []).append(math.exp(speed))
+    table = {
+        model: (float(statistics.median(values)), len(values))
+        for model, values in by_model.items()
+        if len(values) >= MIN_MODEL_RUNS
+    }
+    if ANCHOR_MODEL in table:
+        anchor, kind, level = ANCHOR_MODEL, "model", table[ANCHOR_MODEL][0]
+    else:
+        everyone = [math.exp(speed) for speed in speeds if speed is not None]
+        anchor, kind, level = "median", "median", float(statistics.median(everyone)) if everyone else 1.0
+    return {
+        "anchor": anchor,
+        "anchor_kind": kind,
+        "calibration_intercept": round(intercept - math.log(level), SPEED_MODEL_DECIMALS),
+        "factors": {
+            model: {"factor": round(factor / level, SPEED_MODEL_DECIMALS), "runs": runs}
+            for model, (factor, runs) in sorted(table.items())
+        },
+    }
+
+
+def baseline_speed_model(baseline: dict[str, Any]) -> dict[str, Any] | None:
+    model = baseline.get("speed_model")
+    if model is None:
+        return None
+    problem = BaselineError("baseline manifest speed_model is malformed")
+    if not isinstance(model, dict) or not isinstance(model.get("factors"), dict):
+        raise problem
+    if model.get("anchor_kind") not in ("model", "median") or not isinstance(model.get("anchor"), str):
+        raise problem
+    intercept = model.get("calibration_intercept")
+    if isinstance(intercept, bool) or not isinstance(intercept, (int, float)) or not math.isfinite(intercept):
+        raise problem
+    for entry in model["factors"].values():
+        factor = entry.get("factor") if isinstance(entry, dict) else None
+        if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor <= 0:
+            raise problem
+    return model
+
+
+def run_speed_factor(baseline: dict[str, Any], best: float, cpu_model: str | None) -> tuple[float, str]:
+    reference = baseline_reference(baseline)
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return calibration_factor(reference, best, baseline_exponent(baseline)), "calibration"
+    entry = model["factors"].get(cpu_model) if cpu_model else None
+    if entry is not None:
+        return 1.0 / float(entry["factor"]), "model"
+    mapped = calibration_factor(reference, best, baseline_exponent(baseline))
+    return mapped / math.exp(float(model["calibration_intercept"])), "calibration"
+
+
+def previous_units_scale(current: dict[str, Any], previous: dict[str, Any]) -> float:
+    current_model, previous_model = baseline_speed_model(current), baseline_speed_model(previous)
+    if (
+        current_model is not None
+        and previous_model is not None
+        and current_model["anchor_kind"] == previous_model["anchor_kind"] == "model"
+        and current_model["anchor"] == previous_model["anchor"]
+    ):
+        return 1.0
+    return calibration_factor(
+        anchor_calibration_seconds(current), anchor_calibration_seconds(previous), baseline_exponent(current)
+    )
+
+
+def speed_units(baseline: dict[str, Any]) -> str | None:
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return None
+    return f"anchor model {model['anchor']}" if model["anchor_kind"] == "model" else "anchor cross-run median"
+
+
+def anchor_calibration_seconds(baseline: dict[str, Any]) -> float:
+    reference = baseline_reference(baseline)
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return reference
+    return reference * math.exp(-float(model["calibration_intercept"]) / baseline_exponent(baseline))
 
 
 def read_run_samples(run_dir: Path) -> dict[str, list[float]]:
@@ -165,11 +315,18 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
     if not usable:
         raise BaselineError("no usable source runs: every run is missing a calibration value or junit samples")
     reference = float(statistics.median([run["best_seconds"] for run in usable]))
+    speeds = run_log_speeds([run["samples"] for run in usable])
+    exponent, intercept = fit_calibration([float(run["best_seconds"]) for run in usable], speeds)
+    scale_source: dict[str, Any] = {
+        "reference_calibration_best_seconds": reference,
+        "calibration_exponent": exponent,
+        "speed_model": build_speed_model([run["metadata"].get("cpu_model") for run in usable], speeds, intercept),
+    }
     normalized: dict[str, list[float]] = {}
     run_records: list[dict[str, Any]] = []
     for run in usable:
         best = float(run["best_seconds"])
-        factor = reference / best
+        factor, source = run_speed_factor(scale_source, best, run["metadata"].get("cpu_model"))
         record: dict[str, Any] = {
             "run_id": run["run_id"],
             "pr": run["pr"],
@@ -177,6 +334,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "artifact_id": run["artifact_id"],
             "calibration_best_seconds": best,
             "speed_factor": factor,
+            "speed_source": source,
             "test_count": sum(len(values) for values in run["samples"].values()),
         }
         record.update(run["metadata"])
@@ -198,6 +356,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "marker_expression": MARKER_EXPRESSION,
         },
         "reference_calibration_best_seconds": reference,
+        **{key: value for key, value in scale_source.items() if key != "reference_calibration_best_seconds"},
         "run_count": len(run_records),
         "rejected_count": len(rejected),
         "runs": run_records,
@@ -214,7 +373,9 @@ def test_shard_index(nodeid: str) -> int:
 
 def write_sharded_baseline(output_dir: Path, baseline: dict[str, Any]) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {key: baseline[key] for key in baseline if key != "tests"}
+    manifest = {key: baseline[key] for key in baseline if key not in {"tests", "test_shard_count", "ceiling_state"}}
+    if "ceiling_state" in baseline:
+        manifest["ceiling_state"] = baseline["ceiling_state"]
     manifest["test_shard_count"] = TEST_SHARD_COUNT
     manifest_path = output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -317,6 +478,34 @@ def _reference_seconds(baseline: dict[str, Any]) -> str:
     return f"{value:.6f}"
 
 
+def _exponent_rows(previous: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    if "calibration_exponent" not in current:
+        return []
+    rows = [f"| calibration exponent | {baseline_exponent(previous):.4f} | {baseline_exponent(current):.4f} | |"]
+    if baseline_speed_model(current) is not None:
+        rows.append(f"| speed units | {speed_units(previous) or 'calibration reference'} | {speed_units(current)} | |")
+    return rows
+
+
+def _speed_model_section(current: dict[str, Any]) -> list[str]:
+    model = baseline_speed_model(current)
+    if model is None:
+        return []
+    lines = [
+        "## Runner speed model",
+        "",
+        f"Factors are relative to the {speed_units(current)}; a run on a model not listed falls back to the "
+        f"calibration power law (exponent {baseline_exponent(current):.4f}, intercept "
+        f"{float(model['calibration_intercept']):.4f}).",
+        "",
+        "| cpu model | runs | factor |",
+        "| --- | ---: | ---: |",
+    ]
+    for name, entry in model["factors"].items():
+        lines.append(f"| {_cell(name)} | {entry['runs']} | {float(entry['factor']):.4f} |")
+    return [*lines, ""]
+
+
 def _rejection_code(reason: object) -> str:
     return reason if isinstance(reason, str) and reason in REJECTION_CODES else "unrecognized"
 
@@ -344,7 +533,9 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
         f"| sum over tests in both | {_seconds(kept_old)} | {_seconds(kept_new)} | {_change(kept_old, kept_new)} |",
         f"| tests | {len(old)} | {len(new)} | +{len(added)} / -{len(removed)} |",
         f"| reference calibration seconds | {_reference_seconds(previous)} | {_reference_seconds(current)} | |",
+        *_exponent_rows(previous, current),
         "",
+        *_speed_model_section(current),
         "## Change by area (tests in both)",
         "",
         "| area | tests | previous | refreshed | change |",
@@ -394,6 +585,10 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
             f"| {_count(run['run_id'])} | {_count(run['pr'])} | {_cell(run['sha'])} | "
             f"{float(run['speed_factor']):.3f} | {_count(run['test_count'])} |"
         )
+    models = Counter(run["cpu_model"] for run in current.get("runs", []) if run.get("cpu_model"))
+    if models:
+        lines += ["", "## Runner CPU models", "", "| cpu model | runs |", "| --- | ---: |"]
+        lines += [f"| {_cell(model)} | {count} |" for model, count in sorted(models.items())]
     rejected = current.get("rejected_runs", [])
     lines += ["", f"Rejected source runs: {len(rejected)}."]
     if rejected:
@@ -627,6 +822,16 @@ def tree_differences(baseline_dir: Path, tree: dict[str, tuple[str, str]], gener
     return problems
 
 
+def manifest_header_problems(manifest: dict[str, Any], not_after: datetime) -> list[str]:
+    generated_at = _utc(manifest.get("generated_at"))
+    if generated_at is None:
+        return ["manifest: generated_at is not a UTC timestamp"]
+    if generated_at > not_after:
+        return ["manifest: generated_at is after the pull request event"]
+    missing = [key for key in ("calibration_exponent", "speed_model") if key not in manifest]
+    return [f"manifest: {' and '.join(missing)} required"] if missing else []
+
+
 def reproduce_problems(
     baseline_dir: Path,
     previous_dir: Path,
@@ -649,11 +854,10 @@ def reproduce_problems(
         raise BaselineError("the committed baseline manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise BaselineError("the committed baseline manifest must be an object")
-    generated_at = _utc(manifest.get("generated_at"))
-    if generated_at is None:
-        return ["manifest: generated_at is not a UTC timestamp"]
-    if generated_at > not_after:
-        return ["manifest: generated_at is after the pull request event"]
+    header = manifest_header_problems(manifest, not_after)
+    if header:
+        return header
+    generated_at = _utc(manifest["generated_at"])
     resolved = workdir.resolve()
     if resolved == Path.cwd().resolve() or Path.cwd().resolve() in resolved.parents:
         raise BaselineError("the working directory must lie outside the current directory")
@@ -674,6 +878,14 @@ def reproduce_problems(
         return problems
     scratch_dir = workdir / "reproduced"
     rebuilt, _rejected = build_baseline(entries, manifest["generated_at"])
+    exponent_problems = calibration_exponent_problems(manifest, rebuilt)
+    if exponent_problems:
+        return exponent_problems
+    state_problems = ceiling_state_problems(manifest.get("ceiling_state"), baseline_tests_map(rebuilt))
+    if state_problems:
+        return state_problems
+    recomputed = ceiling_state(ceiling_report(rebuilt, collected_ids, ceiling_path), manifest["ceiling_state"]["issue"])
+    rebuilt["ceiling_state"] = manifest["ceiling_state"]
     write_sharded_baseline(scratch_dir, rebuilt)
     write_summary(previous_dir, scratch_dir)
     generated = {
@@ -689,9 +901,44 @@ def reproduce_problems(
         problems.append("gate check: the baseline sum is outside tolerance of the source runs")
     if not report["coverage_within_minimum"]:
         problems.append("gate check: coverage of the collected fast tier is below the minimum")
-    if ceiling_report(rebuilt, collected_ids, ceiling_path, read_sharded_baseline(previous_dir))["over"]:
-        problems.append("ceiling check: the baseline is over the fast-duration ceiling")
+    problems += ceiling_state_differences(
+        manifest["ceiling_state"], recomputed, check_total=bool(report["coverage_within_minimum"])
+    )
     return problems
+
+
+def _speed_model_difference(recorded: dict[str, Any], refit: dict[str, Any]) -> str | None:
+    if recorded["anchor"] != refit["anchor"] or recorded["anchor_kind"] != refit["anchor_kind"]:
+        return f"anchor {recorded['anchor']!r} differs from {refit['anchor']!r}"
+    intercept, expected = recorded["calibration_intercept"], refit["calibration_intercept"]
+    if abs(intercept - expected) > SPEED_MODEL_TOLERANCE:
+        return f"calibration_intercept {intercept} differs from {expected}"
+    if set(recorded["factors"]) != set(refit["factors"]):
+        return "model set differs"
+    for name, entry in refit["factors"].items():
+        found = recorded["factors"][name]
+        if abs(float(found["factor"]) - entry["factor"]) > SPEED_MODEL_TOLERANCE or found.get("runs") != entry["runs"]:
+            return f"factor for {name!r} differs from {entry['factor']} over {entry['runs']} runs"
+    return None
+
+
+def calibration_exponent_problems(manifest: dict[str, Any], rebuilt: dict[str, Any]) -> list[str]:
+    try:
+        recorded = baseline_exponent(manifest)
+        recorded_model = baseline_speed_model(manifest)
+    except BaselineError as exc:
+        return [f"manifest: {exc}"]
+    refit = baseline_exponent(rebuilt)
+    if abs(recorded - refit) > CALIBRATION_EXPONENT_TOLERANCE:
+        return [f"manifest: calibration_exponent {recorded} differs from {refit} refit from the source runs"]
+    refit_model = baseline_speed_model(rebuilt)
+    if (recorded_model is None) != (refit_model is None):
+        return ["manifest: speed_model presence differs from the source runs"]
+    if recorded_model is not None and refit_model is not None:
+        difference = _speed_model_difference(recorded_model, refit_model)
+        if difference is not None:
+            return [f"manifest: speed_model {difference} refit from the source runs"]
+    return []
 
 
 def check_baseline(baseline: dict[str, Any], entries: list[dict[str, Any]], collected_ids: set[str]) -> dict[str, Any]:
@@ -1021,12 +1268,12 @@ VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
 
 
-def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
-    best, _metadata = read_calibration_best(run_dir)
-    factor = baseline_reference(baseline) / best
+def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float, str]:
+    best, metadata = read_calibration_best(run_dir)
+    factor, source = run_speed_factor(baseline, best, metadata.get("cpu_model"))
     samples = read_run_samples(run_dir)
     tests = {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in samples.items()}
-    return tests, factor, best
+    return tests, factor, best, source
 
 
 def read_collection_max(run_dir: Path) -> float | None:
@@ -1038,6 +1285,18 @@ def read_collection_max(run_dir: Path) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
+
+
+def read_parallel_probe(run_dir: Path) -> dict[str, float | None]:
+    empty: dict[str, float | None] = {"best_seconds": None, "median_seconds": None}
+    try:
+        probe = json.loads((run_dir / "calibration.json").read_text(encoding="utf-8"))["parallel_probe"]
+        values = {key: probe[key] for key in empty}
+    except (OSError, ValueError, KeyError, TypeError):
+        return empty
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values.values()):
+        return empty
+    return {key: float(value) for key, value in values.items()}
 
 
 def _pair_key(nodeid: str) -> tuple[str, str] | None:
@@ -1075,10 +1334,126 @@ def split_added_removed(
     )
 
 
+def unmeasured_collection_skip_ids(
+    pr_tests: dict[str, float], candidates: set[str], touched_paths: list[str] | None
+) -> set[str]:
+    if touched_paths is None or any(GLOBAL_TEST_CHANGE_PATTERN.match(path) for path in touched_paths):
+        return set()
+    touched = set(touched_paths)
+    return {nodeid for nodeid in candidates if "::" not in nodeid and nodeid not in touched and pr_tests[nodeid] <= 0.0}
+
+
 def uncollected_measured_ids(
-    baseline_tests: dict[str, float], pr_tests: dict[str, float], base_ids: set[str], head_ids: set[str]
+    baseline_tests: dict[str, float],
+    pr_tests: dict[str, float],
+    base_ids: set[str],
+    head_ids: set[str],
+    touched_paths: list[str] | None = None,
 ) -> list[str]:
-    return sorted(set(pr_tests) - set(baseline_tests) - base_ids - head_ids)
+    candidates = set(pr_tests) - set(baseline_tests) - base_ids - head_ids
+    return sorted(candidates - unmeasured_collection_skip_ids(pr_tests, candidates, touched_paths))
+
+
+def dropped_collection_skip_ids(
+    baseline_tests: dict[str, float],
+    pr_tests: dict[str, float],
+    base_ids: set[str],
+    head_ids: set[str],
+    touched_paths: list[str] | None = None,
+) -> list[str]:
+    candidates = set(pr_tests) - set(baseline_tests) - base_ids - head_ids
+    return sorted(unmeasured_collection_skip_ids(pr_tests, candidates, touched_paths))
+
+
+def read_phases(run_dir: Path) -> dict[str, Any] | None:
+    path = run_dir / "phases.jsonl"
+    if not path.is_file():
+        return None
+    fixtures: list[dict[str, Any]] = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise BaselineError(f"unreadable phases.jsonl: {exc}") from exc
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError as exc:
+            raise BaselineError(f"phases.jsonl line {number} is not JSON") from exc
+        if not isinstance(record, dict) or record.get("kind") != "fixture":
+            continue
+        seconds = record.get("seconds")
+        name, location, test = record.get("name"), record.get("location"), record.get("test")
+        valid = (
+            isinstance(name, str)
+            and isinstance(location, str)
+            and isinstance(test, str)
+            and isinstance(seconds, (int, float))
+            and not isinstance(seconds, bool)
+            and math.isfinite(seconds)
+            and seconds >= 0
+        )
+        if not valid:
+            raise BaselineError(f"phases.jsonl line {number} is not a valid fixture record")
+        fixtures.append({"name": name, "location": location, "test": test, "seconds": float(seconds)})
+    return {"fixtures": fixtures}
+
+
+def scale_phases(phases: dict[str, Any], factor: float) -> dict[str, Any]:
+    return {"fixtures": [{**item, "seconds": item["seconds"] * factor} for item in phases["fixtures"]]}
+
+
+def fixture_path(item: dict[str, Any]) -> str:
+    return str(item["location"]).rpartition(":")[0]
+
+
+def new_fixture_report(
+    phases: dict[str, Any] | None,
+    touched_paths: list[str] | None,
+    *,
+    block_seconds: float,
+    warn_seconds: float,
+) -> dict[str, object]:
+    new: dict[tuple[str, str], dict[str, Any]] = {}
+    by_test: dict[str, float] = {}
+    if phases is not None and touched_paths is not None:
+        touched = set(touched_paths)
+        for item in phases["fixtures"]:
+            path = fixture_path(item)
+            if path not in touched:
+                continue
+            entry = new.setdefault(
+                (path, item["name"]),
+                {"name": item["name"], "location": item["location"], "seconds": 0.0, "max_seconds": 0.0, "runs": 0},
+            )
+            entry["seconds"] += item["seconds"]
+            entry["max_seconds"] = max(entry["max_seconds"], item["seconds"])
+            entry["runs"] += 1
+            if item["test"]:
+                by_test[item["test"]] = by_test.get(item["test"], 0.0) + item["seconds"]
+    entries = sorted(new.values(), key=lambda entry: (-entry["max_seconds"], entry["location"], entry["name"]))
+    total = float(sum(entry["seconds"] for entry in entries))
+    blocking = [entry for entry in entries if entry["max_seconds"] > block_seconds]
+    warning = [entry for entry in entries if warn_seconds < entry["max_seconds"] <= block_seconds]
+    return {
+        "fixture_phases_available": phases is not None,
+        "fixture_identity_available": phases is not None and touched_paths is not None,
+        "new_fixture_count": len(entries),
+        "new_fixture_seconds": total,
+        "new_fixture_would_block_count": len(blocking),
+        "new_fixture_warn_count": len(warning),
+        "new_fixtures": entries[:VERIFY_SLOWEST_ADDED_LIMIT],
+        "new_fixture_seconds_by_test": by_test,
+        "new_fixture_would_block": bool(blocking),
+    }
+
+
+def attach_fixture_report(report: dict[str, object], fixture_report: dict[str, object]) -> None:
+    by_test = fixture_report.pop("new_fixture_seconds_by_test")
+    report.update(fixture_report)
+    for item in report["slowest_added"]:
+        item["new_fixture_seconds"] = by_test.get(item["id"], 0.0)
 
 
 def added_test_report(
@@ -1090,8 +1465,10 @@ def added_test_report(
     block_seconds: float,
     warn_seconds: float,
     net_budget_seconds: float,
+    touched_paths: list[str] | None = None,
 ) -> dict[str, object]:
-    uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids)
+    uncollected = uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
+    dropped = dropped_collection_skip_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
     head_ids = head_ids | set(uncollected)
     added, removed, pairs = split_added_removed(base_ids, head_ids, set(baseline_tests), set(pr_tests))
     without_junit = [nodeid for nodeid in [*added, *(new for new, _old in pairs)] if nodeid not in pr_tests]
@@ -1121,6 +1498,9 @@ def added_test_report(
         "uncollected_measured_count": len(uncollected),
         "uncollected_measured": uncollected[:VERIFY_LISTED_ID_LIMIT],
         "uncollected_measured_seconds": float(sum(pr_tests[nodeid] for nodeid in uncollected)),
+        "collection_skipped_dropped_count": len(dropped),
+        "collection_skipped_dropped": dropped[:VERIFY_LISTED_ID_LIMIT],
+        "collection_skipped_dropped_seconds": float(sum(pr_tests[nodeid] for nodeid in dropped)),
         "removed_test_count": len(removed),
         "moved_test_count": len(pairs),
         "added_seconds": added_total,
@@ -1137,7 +1517,8 @@ def added_test_report(
         "bucket_would_block": bucket_would_block,
         "net_budget_seconds": net_budget_seconds,
         "net_budget_would_block": budget_would_block,
-        "report_only_would_block": bucket_would_block or budget_would_block,
+        "net_budget_rule_fired": budget_would_block,
+        "report_only_would_block": bucket_would_block,
     }
 
 
@@ -1234,7 +1615,9 @@ def marker_escape_report(
         "marker_credit_refused_unpriced": unpriced[:VERIFY_LISTED_ID_LIMIT],
         "marker_credit_refused": refused[:VERIFY_LISTED_ID_LIMIT],
         "net_added_without_marker_credit_seconds": strict_net,
-        "marker_escape_would_block": strict_net > net_budget_seconds,
+        "marker_escape_would_block": bool(refused)
+        and strict_net > net_budget_seconds
+        and net_added <= net_budget_seconds,
     }
 
 
@@ -1254,7 +1637,9 @@ def verify_durations(
     touched_paths: list[str] | None = None,
     head_deselected: set[str] | None = None,
 ) -> dict[str, object]:
-    charged_head_ids = head_ids | set(uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids))
+    charged_head_ids = head_ids | set(
+        uncollected_measured_ids(baseline_tests, pr_tests, base_ids, head_ids, touched_paths)
+    )
     added, removed, pairs = split_added_removed(base_ids, charged_head_ids, set(baseline_tests), set(pr_tests))
     attributed = set(added) | {new for new, _old in pairs}
     shared = sorted((set(baseline_tests) & set(pr_tests)) - attributed)
@@ -1297,6 +1682,7 @@ def verify_durations(
         block_seconds=bucket_block_seconds,
         warn_seconds=bucket_warn_seconds,
         net_budget_seconds=net_budget_seconds,
+        touched_paths=touched_paths,
     )
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
@@ -1313,7 +1699,9 @@ def verify_durations(
     junit_not_in_head = sorted(set(pr_tests) - head_ids)
     head_not_in_junit = sorted(head_ids - set(pr_tests))
     return {
-        "verdict": "would-block" if slower or ceiling_blocks else ("pass" if ratio is not None else "neutral"),
+        "verdict": "would-block"
+        if slower or ceiling_blocks or added_report["net_budget_rule_fired"]
+        else ("pass" if ratio is not None else "neutral"),
         **(
             {}
             if ratio is not None
@@ -1441,7 +1829,7 @@ def baseline_reference(baseline: dict[str, object]) -> float:
 
 def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
     ceiling, ceiling_reference = read_ceiling(path)
-    return ceiling * baseline_reference(baseline) / ceiling_reference
+    return ceiling * run_speed_factor(baseline, ceiling_reference, None)[0]
 
 
 def verify_run(
@@ -1469,26 +1857,52 @@ def verify_run(
     if not base_ids or not head_ids:
         return {"verdict": "rejected", "reason": "the base or head fast-tier id list is empty"}
     try:
-        pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
+        pr_tests, factor, best, speed_source = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
+    phases_problem = None
+    try:
+        phases = read_phases(run_dir)
+    except BaselineError as exc:
+        phases, phases_problem = None, str(exc)
+    ceiling_state = baseline.get("ceiling_state")
+    tier_over = isinstance(ceiling_state, dict) and ceiling_state.get("over") is True
     report = verify_durations(
         baseline_tests,
         pr_tests,
         base_ids=base_ids,
         head_ids=head_ids,
+        net_budget_seconds=0.0 if tier_over else VERIFY_NET_BUDGET_SECONDS,
         ceiling_seconds=ceiling,
         touched_paths=None if path_decision_path is None else read_changed_paths(path_decision_path),
         head_deselected=read_head_deselected_ids(head_ids_path),
     )
+    report["fixture_phases_problem"] = phases_problem
+    fixture_report = new_fixture_report(
+        None if phases is None else scale_phases(phases, factor),
+        None if path_decision_path is None else read_changed_paths(path_decision_path),
+        block_seconds=VERIFY_TEST_BLOCK_SECONDS,
+        warn_seconds=VERIFY_TEST_WARN_SECONDS,
+    )
+    attach_fixture_report(report, fixture_report)
+    report["net_budget_tier_over"] = tier_over
     report["speed_factor"] = factor
+    report["speed_source"] = speed_source
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
+    parallel = read_parallel_probe(run_dir)
+    report["parallel_probe_best_seconds"] = parallel["best_seconds"]
+    report["parallel_probe_median_seconds"] = parallel["median_seconds"]
     return report
 
 
 def attach_measurement(report: dict[str, object], run_dir: Path, run_id: str | None, run_attempt: str | None) -> None:
     report.update(describe_measurement(read_measurement_source(run_dir), run_id, run_attempt))
+
+
+def _speed_source_suffix(report: dict[str, object]) -> str:
+    source = report.get("speed_source")
+    return f" ({source})" if source else ""
 
 
 def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> str:
@@ -1523,8 +1937,11 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",
-        f"| Runner speed factor | {fmt(report['speed_factor'], '.3f')} |",
+        f"| Runner speed factor | {fmt(report['speed_factor'], '.3f')}{_speed_source_suffix(report)} |",
         f"| Pytest collection time (max) | {fmt(report['collection_max_seconds'], '.1f')} s |",
+        f"| Parallel probe best / median (informational, not used by the verdict) | "
+        f"{fmt(report.get('parallel_probe_best_seconds'), '.3f')} s / "
+        f"{fmt(report.get('parallel_probe_median_seconds'), '.3f')} s |",
         "",
     ]
     verb = "Blocks" if effective_mode == "block" else "Would block"
@@ -1538,6 +1955,16 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"{float(report['net_added_seconds']):+.2f} s) and the tier total plus that net "
         f"({fmt(report['tier_after_seconds'], '.1f')} s) exceeds the ceiling of {fmt(report['ceiling_seconds'], '.1f')} s; "
         "the ceiling never blocks a pull request whose net, including moved-test growth, is zero or negative."
+    )
+    lines.append(
+        f"The net budget (blocking) {verb.lower()} when net added fast time exceeds "
+        f"{float(report['net_budget_seconds']):.1f} s"
+        + (
+            " (the fast tier is over its ceiling, so the budget is zero)."
+            if report.get("net_budget_tier_over")
+            else "; the budget drops to 0 s once the duration refresh records ceiling_state.over in the baseline "
+            "manifest and the tier is over its ceiling."
+        )
     )
     if report["coverage_warning"]:
         lines.append(f"Warning: coverage is under {GATE_COVERAGE_MINIMUM:.0%} of baseline ids.")
@@ -1591,9 +2018,44 @@ def extensions_markdown(report: dict[str, object]) -> list[str]:
     if modules:
         lines += ["", "Largest shared-test growth by module:", ""]
         lines += [f"- `{item['module']}` {float(item['seconds']):+.2f} s" for item in modules]
+    lines += fixtures_markdown(report)
     if report["marker_credit_refused"]:
         lines += ["", "Removed tests refused credit (still collected under deselected markers):", ""]
         lines += [f"- `{nodeid}`" for nodeid in report["marker_credit_refused"]]
+    return lines
+
+
+def fixtures_markdown(report: dict[str, object]) -> list[str]:
+    def seconds(value: object) -> str:
+        return f"{float(value):.2f} s"
+
+    problem = report.get("fixture_phases_problem")
+    if problem:
+        return ["", f"Non-function fixture setup not computed: {problem}"]
+    if not report.get("fixture_phases_available"):
+        return ["", "Non-function fixture setup not computed: the run has no phases.jsonl"]
+    if not report["fixture_identity_available"]:
+        return ["", "Non-function fixture setup not computed: the changed-path decision was unavailable"]
+    lines = [
+        "",
+        "#### New non-function fixtures (report only)",
+        "",
+        "Fixtures defined in files this pull request changed are treated as new. Their setup is already inside the "
+        "net and the per-test bucket time of the test that triggered it; the figures here are informational.",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| New non-function fixtures | {report['new_fixture_count']} ({seconds(report['new_fixture_seconds'])} setup) |",
+        f"| Fixture setup bucket | {report['new_fixture_would_block_count']} over {seconds(report['bucket_block_seconds'])}"
+        f" (would block), {report['new_fixture_warn_count']} over {seconds(report['bucket_warn_seconds'])} (warn) |",
+    ]
+    if report["new_fixtures"]:
+        lines += ["", "Slowest new fixtures:", ""]
+        lines += [
+            f"- `{item['name']}` (`{item['location']}`) {seconds(item['max_seconds'])} longest, "
+            f"{seconds(item['seconds'])} over {item['runs']} run(s)"
+            for item in report["new_fixtures"]
+        ]
     return lines
 
 
@@ -1603,7 +2065,7 @@ def added_markdown(report: dict[str, object]) -> list[str]:
 
     lines = [
         "",
-        "#### Tests added to and removed from the fast tier (report only)",
+        "#### Tests added to and removed from the fast tier",
         "",
         "Added is the fast ids collected at the merge commit minus those at its first parent; moved ids are paired "
         "by file and test name when the old id is in the baseline, and counted as neither. Tests merged by other pull "
@@ -1616,15 +2078,24 @@ def added_markdown(report: dict[str, object]) -> list[str]:
         f"| Moved tests (paired) | {report['moved_test_count']} |",
         f"| Moved-test growth | {seconds(report['moved_growth_seconds'])} |",
         f"| Net added fast time | {float(report['net_added_seconds']):+.2f} s |",
-        f"| Per-test bucket | {report['bucket_would_block_count']} over {seconds(report['bucket_block_seconds'])}"
-        f" (would block), {report['bucket_warn_count']} over {seconds(report['bucket_warn_seconds'])} (warn) |",
-        f"| Net budget | {seconds(report['net_budget_seconds'])}: "
-        f"{'would block' if report['net_budget_would_block'] else 'within budget'} |",
+        f"| Per-test bucket (report only) | {report['bucket_would_block_count']} over "
+        f"{seconds(report['bucket_block_seconds'])}, {report['bucket_warn_count']} over "
+        f"{seconds(report['bucket_warn_seconds'])} (warn) |",
+        f"| Net budget (blocking) | {seconds(report['net_budget_seconds'])}: "
+        f"{'over budget' if report['net_budget_would_block'] else 'within budget'} |",
     ]
     slowest = report["slowest_added"]
     if slowest:
         lines += ["", "Slowest added tests:", ""]
-        lines += [f"- `{item['id']}` {seconds(item['seconds'])}" for item in slowest]
+        lines += [
+            f"- `{item['id']}` {seconds(item['seconds'])}"
+            + (
+                f" (of which new-fixture setup {seconds(item['new_fixture_seconds'])})"
+                if item.get("new_fixture_seconds")
+                else ""
+            )
+            for item in slowest
+        ]
     if report.get("uncollected_measured_count"):
         lines += [
             "",
@@ -1633,6 +2104,14 @@ def added_markdown(report: dict[str, object]) -> list[str]:
             "",
         ]
         lines += [f"- `{nodeid}`" for nodeid in report["uncollected_measured"]]
+    if report.get("collection_skipped_dropped_count"):
+        lines += [
+            "",
+            f"{report['collection_skipped_dropped_count']} untouched module(s) skipped at collection are not charged "
+            f"({seconds(report['collection_skipped_dropped_seconds'])} measured):",
+            "",
+        ]
+        lines += [f"- `{nodeid}`" for nodeid in report["collection_skipped_dropped"]]
     if report["added_without_junit_count"]:
         lines += [
             "",
@@ -1667,8 +2146,8 @@ def verify_command(args: argparse.Namespace) -> int:
     print(text)
     if report.get("report_only_would_block"):
         print(
-            "::warning title=verify-fast-duration::added fast tests would be blocked by the per-test bucket or net "
-            "budget rule (report only)"
+            "::warning title=verify-fast-duration::added fast tests exceed the per-test bucket (report only, "
+            "not enforced)"
         )
     extension_flags = [
         label
@@ -1676,6 +2155,7 @@ def verify_command(args: argparse.Namespace) -> int:
             ("shared_growth_would_block", "shared-test growth"),
             ("tight_ratio_would_block", "the 1.10 ratio rule"),
             ("marker_escape_would_block", "the marker-escape rule"),
+            ("new_fixture_would_block", "the new-fixture setup bucket"),
         )
         if report.get(key)
     ]
@@ -1692,6 +2172,11 @@ def verify_command(args: argparse.Namespace) -> int:
                 reasons.append(
                     f"fast tier {float(report['tier_total_seconds']):.1f} s plus the PR's net would exceed the ceiling "
                     f"{float(report['ceiling_seconds']):.1f} s and the PR adds {_format_net_seconds(float(report['net_added_seconds']))} s"
+                )
+            if report.get("net_budget_rule_fired"):
+                reasons.append(
+                    f"net added fast time {float(report['net_added_seconds']):+.2f} s exceeds the "
+                    f"{float(report['net_budget_seconds']):.1f} s budget"
                 )
             if report.get("ratio_rule_fired"):
                 reasons.append(
@@ -1762,6 +2247,13 @@ def ceiling_markdown(report: dict[str, object]) -> str:
         f"tests, {state} the ceiling of {float(report['ceiling']):.1f} s.",
         "",
     ]
+    units = report.get(CEILING_STATE_UNITS_KEY)
+    if units is not None:
+        lines += [
+            f"Baseline seconds are in {units} units; the ceiling file's calibration-reference seconds are converted "
+            "through the calibration fallback.",
+            "",
+        ]
     growth = report.get("top_growth_files")
     if isinstance(growth, list):
         lines += [
@@ -1788,11 +2280,86 @@ def ceiling_report(
     ceiling = ceiling_in_baseline_scale(ceiling_path, current_baseline)
     total = float(sum(current[nodeid] for nodeid in collected if nodeid in current))
     report: dict[str, object] = {"total": total, "ceiling": ceiling, "over": total > ceiling}
+    units = speed_units(current_baseline)
+    if units is not None:
+        report[CEILING_STATE_UNITS_KEY] = units
     if previous_baseline is not None:
-        scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+        scale = previous_units_scale(current_baseline, previous_baseline)
         previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
         report["top_growth_files"] = ceiling_growth(current, previous, collected)
     return report
+
+
+def ceiling_state(report: dict[str, object], issue: int | None) -> dict[str, object]:
+    return {
+        "over": bool(report["over"]),
+        "total_seconds": round(float(report["total"]), 6),
+        "ceiling_seconds": round(float(report["ceiling"]), 6),
+        "issue": issue,
+        **({CEILING_STATE_UNITS_KEY: report[CEILING_STATE_UNITS_KEY]} if CEILING_STATE_UNITS_KEY in report else {}),
+    }
+
+
+def ceiling_state_problems(state: object, tests: dict[str, float]) -> list[str]:
+    if not isinstance(state, dict):
+        return ["manifest: ceiling_state is missing"]
+    if set(state) - {CEILING_STATE_UNITS_KEY} != CEILING_STATE_KEYS:
+        return ["manifest: ceiling_state must hold exactly over, total_seconds, ceiling_seconds and issue"]
+    units = state.get(CEILING_STATE_UNITS_KEY)
+    if CEILING_STATE_UNITS_KEY in state and not (isinstance(units, str) and units):
+        return ["manifest: ceiling_state.units must be a non-empty string"]
+    problems: list[str] = []
+    for key in ("total_seconds", "ceiling_seconds"):
+        value = state[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            problems.append(f"manifest: ceiling_state.{key} must be a finite positive number")
+    over, issue = state["over"], state["issue"]
+    if not isinstance(over, bool):
+        problems.append("manifest: ceiling_state.over must be a boolean")
+    if issue is not None and (isinstance(issue, bool) or not isinstance(issue, int) or issue <= 0):
+        problems.append("manifest: ceiling_state.issue must be null or a positive issue number")
+    if problems:
+        return problems
+    if over != (state["total_seconds"] > state["ceiling_seconds"]):
+        problems.append("manifest: ceiling_state.over disagrees with total_seconds and ceiling_seconds")
+    if over and issue is None:
+        problems.append("manifest: an over-ceiling refresh must record its issue")
+    if not over and issue is not None:
+        problems.append("manifest: ceiling_state.issue must be null when the baseline is within the ceiling")
+    if state["total_seconds"] > sum(tests.values()) + 1e-6:
+        problems.append("manifest: ceiling_state.total_seconds exceeds the sum of the baseline p50 values")
+    return problems
+
+
+def ceiling_state_differences(
+    recorded: dict[str, Any], recomputed: dict[str, object], *, check_total: bool = True
+) -> list[str]:
+    problems: list[str] = []
+    if abs(float(recorded["ceiling_seconds"]) - float(recomputed["ceiling_seconds"])) > 1e-5:
+        problems.append("ceiling state: ceiling_seconds differs from the ceiling file rescaled to the rebuilt baseline")
+    if recorded.get(CEILING_STATE_UNITS_KEY) != recomputed.get(CEILING_STATE_UNITS_KEY):
+        problems.append("ceiling state: units differ from the rebuilt baseline")
+    if recorded["over"] != recomputed["over"]:
+        problems.append("ceiling state: over differs from the rebuilt baseline against the ceiling")
+    expected = float(recomputed["total_seconds"])
+    if check_total and abs(float(recorded["total_seconds"]) - expected) > expected * GATE_SUM_TOLERANCE:
+        problems.append(
+            "ceiling state: total_seconds is outside tolerance of the rebuilt baseline over the collected tier"
+        )
+    return problems
+
+
+def ceiling_state_command(args: argparse.Namespace) -> int:
+    directory = Path(args.baseline)
+    current = read_sharded_baseline(directory)
+    report = ceiling_report(current, read_collected_ids(Path(args.collected_ids)), Path(args.ceiling))
+    current["ceiling_state"] = ceiling_state(report, args.issue)
+    problems = ceiling_state_problems(current["ceiling_state"], baseline_tests_map(current))
+    if problems:
+        raise BaselineError("; ".join(problems))
+    write_sharded_baseline(directory, current)
+    print(json.dumps(current["ceiling_state"], indent=2))
+    return 0
 
 
 def ceiling_check_command(args: argparse.Namespace) -> int:
@@ -1955,6 +2522,14 @@ def main(argv: list[str] | None = None) -> int:
     ceiling_parser.add_argument("--report-out", default=None)
     ceiling_parser.add_argument("--markdown-out", default=None)
     ceiling_parser.set_defaults(handler=ceiling_check_command)
+    state_parser = subparsers.add_parser(
+        "ceiling-state", help="Record the ceiling state of a baseline in its manifest."
+    )
+    state_parser.add_argument("--baseline", required=True)
+    state_parser.add_argument("--collected-ids", required=True)
+    state_parser.add_argument("--ceiling", required=True)
+    state_parser.add_argument("--issue", type=int, default=None)
+    state_parser.set_defaults(handler=ceiling_state_command)
     args = parser.parse_args(argv)
     try:
         return int(args.handler(args))

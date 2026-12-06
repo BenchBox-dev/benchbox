@@ -677,6 +677,18 @@ ADAPTERS: dict[int, Adapter] = {
 }
 
 
+def dsqgen_for_backend(backend: str | None) -> Any:
+    from benchbox.utils.datagen_backend import resolve_effective_backend
+
+    if resolve_effective_backend(backend, "tpcds") == "native":
+        from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
+
+        return NativeDSQGen()
+    from benchbox.core.tpcds.c_tools import DSQGenBinary
+
+    return DSQGenBinary()
+
+
 def adapter_query_ids() -> tuple[int, ...]:
     return tuple(sorted(ADAPTERS))
 
@@ -697,9 +709,7 @@ def bind_parameters(
     if query_id not in ADAPTERS:
         raise KeyError(f"Q{query_id} has no parameter adapter; adapters exist for {list(adapter_query_ids())}")
     if dsqgen is None:
-        from benchbox.core.tpcds.c_tools import DSQGenBinary
-
-        dsqgen = DSQGenBinary()
+        dsqgen = dsqgen_for_backend(None)
     parameter_log = dsqgen.generate_parameter_log(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id)
     logged = dict(parameter_log.substitutions)
     try:

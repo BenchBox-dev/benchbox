@@ -21,6 +21,8 @@ from benchbox.core.ai_primitives.cost import (
 )
 from benchbox.core.ai_primitives.queries import AIQueryManager
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.native_datagen import bind_datagen_backend, bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,8 @@ class AIBenchmarkResult:
 
 
 class AIPrimitivesBenchmark(BaseBenchmark):
+    DATA_SOURCE_BENCHMARK = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 0.01,
@@ -96,8 +100,7 @@ class AIPrimitivesBenchmark(BaseBenchmark):
 
         self.tables: dict[str, Any] = {}
 
-    def get_data_source_benchmark(self) -> str | None:
-        return "tpch"
+        bind_default_datagen_backend(self, "ai_primitives")
 
     def get_schema(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
@@ -116,6 +119,8 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         from benchbox.core.tpch.benchmark import TPCHBenchmark
 
         tpch = TPCHBenchmark(scale_factor=self.scale_factor, output_dir=self.output_dir)
+        bound_backend = resolve_bound_backend(self)
+        bind_datagen_backend(tpch, bound_backend.name or "legacy", bound_backend.version)
         tpch.generate_data()
 
         self.tables = dict(tpch.tables)

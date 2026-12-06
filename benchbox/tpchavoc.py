@@ -29,6 +29,7 @@ class TPCHavoc(BaseBenchmark):
 
         verbose = kwargs.pop("verbose", False)
         self._impl = TPCHavocBenchmark(scale_factor=scale_factor, output_dir=output_dir, verbose=verbose, **kwargs)
+        self._adopt_implementation_binding()
 
     def generate_data(self) -> list[Union[str, Path]]:
         return self._impl.generate_data()

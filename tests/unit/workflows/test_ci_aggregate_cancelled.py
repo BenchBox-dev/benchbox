@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 import sys
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ AGGREGATE_WORKFLOWS = {
 AGGREGATE_JOBS = tuple(AGGREGATE_WORKFLOWS)
 
 
+@cache
 def _load(workflow: str) -> dict[str, Any]:
     return yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
 
@@ -106,4 +109,41 @@ def test_cancel_step_cancels_its_own_run_and_waits(name: str) -> None:
 
 @pytest.mark.parametrize("name", AGGREGATE_JOBS)
 def test_aggregate_permissions_stay_minimal(name: str) -> None:
-    assert _job(name)["permissions"] == {"actions": "write", "contents": "read"}
+    assert _job(name)["permissions"] == {"actions": "write", "checks": "read", "contents": "read"}
+
+
+def test_every_job_running_the_aggregator_can_read_run_jobs_and_check_annotations() -> None:
+    jobs = _load("ci.yml")["jobs"]
+    users = {
+        name: job
+        for name, job in jobs.items()
+        if any("scripts/ci_unit_result.py" in str(step.get("run", "")) for step in job.get("steps", []))
+    }
+    assert set(AGGREGATE_JOBS) <= set(users)
+    for name, job in users.items():
+        permissions = job.get("permissions", {})
+        assert permissions.get("checks") in {"read", "write"}, f"{name} cannot read check-run annotations"
+        assert permissions.get("actions") in {"read", "write"}, f"{name} cannot list the run's jobs"
+
+
+@pytest.mark.parametrize("name", AGGREGATE_JOBS)
+def test_every_needed_job_with_a_different_display_name_has_a_job_name_alias(name: str) -> None:
+    jobs = _load("ci.yml")["jobs"]
+    run = _aggregate_step(_job(name))["run"]
+    aliases = dict(re.findall(r'--job-name "([\w-]+)=([^"]+)"', run))
+    for need in _job(name)["needs"]:
+        display = str(jobs[need].get("name", need)).split(" (")[0]
+        assert aliases.get(need, need) == display, f"{name}: need {need!r} displays as {display!r}"
+
+
+@pytest.mark.parametrize("name", AGGREGATE_JOBS)
+def test_reusable_workflow_needs_match_their_inner_job_names(name: str) -> None:
+    jobs = _load("ci.yml")["jobs"]
+    run = _aggregate_step(_job(name))["run"]
+    aliases = dict(re.findall(r'--job-name "([\w-]+)=([^"]+)"', run))
+    for need in _job(name)["needs"]:
+        if "uses" not in jobs[need]:
+            continue
+        display = aliases.get(need, need)
+        assert ci_unit_result._job_is_named(f"{display} / medium-test (shard 1)", display), need
+        assert ci_unit_result._job_is_named(f"{display} / lane", display), need

@@ -295,12 +295,15 @@ def _load_bring_up_module():
     return module
 
 
-def _bring_up(monkeypatch, probe_stdout: str):
+def _bring_up(monkeypatch, probe_stdout: str, respond=None):
     module = _load_bring_up_module()
     calls: list[list[str]] = []
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
+        scripted = respond(list(argv)) if respond is not None else None
+        if scripted is not None:
+            return scripted
         stdout = probe_stdout if argv[:2] == ["mocker", "exec"] and "sh" in argv and len(argv) > 4 else ""
         return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
 
@@ -369,3 +372,69 @@ def test_launch_reuses_an_existing_named_volume(mocker_cli):
     run = _runner(script)
     assert mocker_launch.launch_stack(spec, "p", env={}, runner=run, sleep=lambda s: None).succeeded
     assert any(call[:3] == ["mocker", "run", "-d"] for call in run.calls)
+
+
+def _service(running: bool, start_succeeds: bool = True):
+    def respond(argv):
+        if argv[:3] == ["container", "system", "status"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 0 if running else 1, "", "apiserver is not running")
+        if argv[:3] == ["container", "system", "start"]:
+            return docker_assets.DockerCommandResult(
+                tuple(argv), 0 if start_succeeds else 1, "", "XPC connection error"
+            )
+        return None
+
+    return respond
+
+
+def test_a_running_container_service_is_left_alone(mocker_cli):
+    run = _runner(_service(running=True))
+
+    assert docker_assets.ensure_container_service(run) is None
+    assert run.calls == [["container", "system", "status"]]
+
+
+def test_a_stopped_container_service_is_started_without_a_kernel_prompt(mocker_cli):
+    run = _runner(_service(running=False))
+
+    assert docker_assets.ensure_container_service(run) is None
+    assert run.calls[0] == ["container", "system", "status"]
+    assert run.calls[1][:3] == ["container", "system", "start"]
+    assert "--disable-kernel-install" in run.calls[1]
+
+
+def test_a_failed_container_service_start_is_reported(mocker_cli):
+    failure = docker_assets.ensure_container_service(_runner(_service(running=False, start_succeeds=False)))
+
+    assert failure is not None and not failure.succeeded
+    assert "container system start" in failure.stderr and "XPC connection error" in failure.stderr
+
+
+def test_the_docker_cli_needs_no_container_service(monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "docker")
+    monkeypatch.setattr(docker_assets, "_which_container_cli", lambda name: f"/usr/bin/{name}")
+    docker_assets.resolve_container_cli.cache_clear()
+    run = _runner()
+    try:
+        assert docker_assets.ensure_container_service(run) is None
+    finally:
+        docker_assets.resolve_container_cli.cache_clear()
+    assert run.calls == []
+
+
+def test_bring_up_starts_a_stopped_container_service_before_launching(mocker_cli, monkeypatch, capsys):
+    module, calls = _bring_up(monkeypatch, HEALTHY_PROBE, respond=_service(running=False))
+
+    assert module.main(["--platform", "doris"]) == 0
+    start = next(index for index, call in enumerate(calls) if call[:3] == ["container", "system", "start"])
+    run = next(index for index, call in enumerate(calls) if call[:3] == ["mocker", "run", "-d"])
+    assert start < run
+
+
+def test_bring_up_stops_before_launching_when_the_container_service_cannot_start(mocker_cli, monkeypatch, capsys):
+    module, calls = _bring_up(monkeypatch, HEALTHY_PROBE, respond=_service(running=False, start_succeeds=False))
+
+    assert module.main(["--platform", "doris"]) != 0
+    assert not any(call[0] == "mocker" for call in calls)
+    err = capsys.readouterr().err
+    assert "UAT bring-up failed for doris" in err and "container system start" in err

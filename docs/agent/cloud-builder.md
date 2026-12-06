@@ -159,7 +159,7 @@ landed are not dispatched to a cloud session.
 
 ## Hand-off of a committed branch
 
-A local session whose `make pr-preflight` cannot get the host lock may hand its
+A local session whose `make pr-preflight` cannot get the host lock should hand its
 committed branch to a Claude cloud session, which runs `make pr-preflight` and
 `make pr-open` there. The receipt and the local review then live in the cloud
 session, which is where `make pr-open` reads them.

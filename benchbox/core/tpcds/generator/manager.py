@@ -147,7 +147,13 @@ class TPCDSDataGenerator(
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
         target_dir = self._prepare_output_dir(output_dir)
 
-        should_regenerate, validation_result = self.validator.should_regenerate_data(target_dir, self.force_regenerate)
+        bound_backend = resolve_bound_backend(self)
+        should_regenerate, validation_result = self.validator.should_regenerate_data(
+            target_dir,
+            self.force_regenerate,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
+        )
 
         if not should_regenerate:
             if self.verbose:

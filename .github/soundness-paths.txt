@@ -21,6 +21,10 @@ file	scripts/pr_arm.py
 file	scripts/pr_landing.py
 file	scripts/pr_open_rest.py
 file	scripts/check_pr_attribution.py
+file	_project/scripts/batch_scope_paths.py
+file	_project/scripts/pyproject.toml
+file	_project/scripts/uv.lock
+glob	_project/scripts/vendor/tractable-*.whl
 file	scripts/gh_transient.py
 file	scripts/local_review.py
 file	scripts/remote_closeout.py
@@ -30,6 +34,10 @@ file	tests/duration_policy.py
 file	tests/usefulness_policy.py
 file	tests/unit/test_usefulness_rule.py
 file	scripts/check_added_test_usefulness.py
+file	scripts/delta_base.py
+file	tests/unit/scripts/test_delta_base.py
+file	_project/scripts/check_complexity.py
+file	tests/unit/scripts/test_check_complexity.py
 file	tests/__init__.py
 prefix	tests/fixtures/fast_tier_baseline/
 file	quality/fast-duration-ceiling.json

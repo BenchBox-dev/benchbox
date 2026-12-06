@@ -118,11 +118,12 @@ def extract_tpcds_parameters(
     scale_factor: float = 1.0,
     stream_id: Optional[int] = None,
     query_ids: list[int] | None = None,
+    backend: str | None = None,
 ) -> dict[int, dict[str, Any]]:
-    from benchbox.core.tpcds.c_tools import DSQGenBinary
+    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
     from benchbox.core.tpcds.dataframe_queries.parameters import TPCDS_DEFAULT_PARAMS
 
-    dsqgen = DSQGenBinary()
+    dsqgen = dsqgen_for_backend(backend)
     params: dict[int, dict[str, Any]] = {}
 
     if query_ids is None:
@@ -299,21 +300,25 @@ def get_parameter_key_coverage() -> list[dict[str, Any]]:
     return sorted(coverage, key=lambda item: (-item["queries"], item["key"]))
 
 
-_cache: dict[tuple[int, float, Optional[int]], dict[int, dict[str, Any]]] = {}
+_cache: dict[tuple[int, float, Optional[int], str], dict[int, dict[str, Any]]] = {}
 
 
 def get_tpcds_extracted_parameters(
     seed: int,
     scale_factor: float = 1.0,
     stream_id: Optional[int] = None,
+    backend: str | None = None,
     *,
     use_cache: bool = True,
 ) -> dict[int, dict[str, Any]]:
-    cache_key = (seed, scale_factor, stream_id)
+    from benchbox.utils.datagen_backend import resolve_effective_backend
+
+    resolved = resolve_effective_backend(backend, "tpcds")
+    cache_key = (seed, scale_factor, stream_id, resolved)
     if use_cache and cache_key in _cache:
         return _cache[cache_key]
 
-    params = extract_tpcds_parameters(seed, scale_factor, stream_id)
+    params = extract_tpcds_parameters(seed, scale_factor, stream_id, backend=resolved)
     if use_cache:
         _cache[cache_key] = params
     return params

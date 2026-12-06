@@ -20,6 +20,25 @@ def test_piped_measurement_steps_fail_when_the_harness_fails() -> None:
         assert step.get("shell", default_shell) == "bash", step["name"]
 
 
+def test_measurement_workflow_exposes_all_clickhouse_sf1_cells() -> None:
+    workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    triggers = workflow.get("on", workflow.get(True))
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    options = set(inputs["cell"]["options"])
+    assert {"clickhouse-tpch-sf1", "clickhouse-ssb-sf1", "clickhouse-tpcds-sf1", "clickhouse-tpch-q21"} <= options
+    assert inputs["seed"]["default"] == "42"
+    assert inputs["rounds"]["default"] == "9"
+
+    sf1_step = next(
+        step
+        for step in workflow["jobs"]["measure"]["steps"]
+        if step.get("name") == "Run the ClickHouse SF1 tuned-versus-notuning cell"
+    )
+    assert sf1_step["if"] == "${{ startsWith(inputs.cell, 'clickhouse-') && endsWith(inputs.cell, '-sf1') }}"
+    assert '--benchmark "$benchmark"' in sf1_step["run"]
+    assert '--rounds "$ROUNDS" --seed "$SEED"' in sf1_step["run"]
+
+
 def test_starrocks_measurement_cells_match_compose_pin() -> None:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     triggers = workflow.get("on", workflow.get(True))

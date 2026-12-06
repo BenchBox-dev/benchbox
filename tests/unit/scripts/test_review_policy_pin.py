@@ -42,13 +42,14 @@ def test_the_gated_base_and_attesters_are_pinned() -> None:
     assert consumer["inert_manifest"] == ".github/inert-paths.txt"
 
 
-def test_the_promotion_block_names_only_the_locked_package_repository_and_dependencies() -> None:
+def test_the_promotion_block_names_only_the_locked_package_repository_gate_and_dependencies() -> None:
     promotion = POLICY["promotion"]
 
     assert promotion["package"] == LOCK["package"] == "theseus-reviewer"
     assert promotion["repository"] == LOCK["repository"] == "joeharris76/theseus"
+    assert promotion["gate_login"] == "theseus-review"
     assert promotion["dependencies"] == {}
-    assert set(promotion) == {"package", "repository", "dependencies"}
+    assert set(promotion) == {"package", "repository", "gate_login", "dependencies"}
 
 
 def test_the_policy_carries_no_theseus_owned_review_size_or_bootstrap_keys() -> None:

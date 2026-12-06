@@ -43,6 +43,7 @@ help:
 	@echo "  make spellcheck      Run codespell on codebase"
 	@echo "  make complexity-check    Check cyclomatic complexity (fails on violations)"
 	@echo "  make complexity-report   Report cyclomatic complexity (no failure)"
+	@echo "  make complexity-check BASE_REF=REF  Also fail new or grown functions over 100 body lines or 10 params vs merge-base"
 	@echo ""
 	@echo "Live Integration Testing (requires credentials or a local service):"
 	@echo "  make test-live       Run all live integration tests"

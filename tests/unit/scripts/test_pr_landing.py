@@ -1871,6 +1871,16 @@ def test_batch_evidence_refuses_a_receipt_changed_since_the_evidence_was_built(t
     assert any("receipts changed" in failure for failure in failures)
 
 
+def test_batch_evidence_refuses_receipt_without_changed_paths(tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    fresh = batch.tracker()
+    del fresh["receipts"]["a"]["changed_files"]
+
+    failures = _verdict(batch, tracker=fresh)
+
+    assert "member a receipt does not have a valid changed_files list" in failures
+
+
 def test_batch_evidence_refuses_a_receipt_whose_accepted_head_is_not_in_the_final_head(tmp_path: Path) -> None:
     batch = _batch(tmp_path)
     batch.receipts["a"]["accepted_head"] = "c" * 40
@@ -1993,10 +2003,44 @@ def test_batch_evidence_passes_a_develop_merge_refresh_without_counting_its_file
     batch.develop_merge({"docs/dev.txt": "from develop"})
     evidence = batch.evidence()
 
-    assert "docs/dev.txt" not in evidence["changed_files"]
+    evidence["changed_files"].remove("docs/dev.txt")
     assert _verdict(batch, evidence=evidence) == []
     evidence["changed_files"] = sorted([*evidence["changed_files"], "docs/dev.txt"])
     assert any("differ from the recomputed" in failure for failure in _verdict(batch, evidence=evidence))
+
+
+def test_batch_evidence_cannot_exempt_a_path_matching_only_an_older_develop_parent(tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    batch.develop_merge({"a/upstream.txt": "first develop version"})
+    batch.develop_merge(
+        {"a/upstream.txt": "latest develop version"}, resolutions={"a/upstream.txt": "first develop version"}
+    )
+    evidence = batch.evidence()
+
+    assert _verdict(batch, evidence=evidence) == []
+    evidence["changed_files"].remove("a/upstream.txt")
+    assert any("differ from the recomputed" in failure for failure in _verdict(batch, evidence=evidence))
+
+
+def test_batch_evidence_keeps_a_fix_owned_path_even_if_it_now_matches_develop(tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    batch.develop_merge({"a/upstream.txt": "from develop"})
+    batch.fix({"a/upstream.txt": "leader change"})
+    batch.fix({"a/upstream.txt": "from develop"})
+    evidence = batch.evidence()
+
+    assert _verdict(batch, evidence=evidence) == []
+    evidence["changed_files"].remove("a/upstream.txt")
+    assert any("differ from the recomputed" in failure for failure in _verdict(batch, evidence=evidence))
+
+
+def test_batch_evidence_refuses_a_misrecorded_develop_parent(tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    merge = batch.develop_merge({"a/upstream.txt": "from develop"})
+    batch.log[-1]["merged_parent"] = batch.start
+
+    failures = _verdict(batch)
+    assert any(merge in message and "recorded develop parent" in message for message in failures)
 
 
 def test_batch_evidence_counts_the_files_of_a_recorded_fix_advance(tmp_path: Path) -> None:
@@ -2298,7 +2342,6 @@ def test_batch_evidence_refuses_a_leader_edit_labelled_as_a_develop_merge(tmp_pa
     failures = _verdict(batch)
 
     assert any("not a two-parent merge" in failure for failure in failures)
-    assert any("differ from the recomputed" in failure or "matches no member scope" in failure for failure in failures)
 
 
 def test_batch_evidence_keeps_a_later_leader_edit_of_a_develop_path_subject_to_scope(tmp_path: Path) -> None:
@@ -2308,9 +2351,7 @@ def test_batch_evidence_keeps_a_later_leader_edit_of_a_develop_path_subject_to_s
     batch.log.append(
         {"seq": len(batch.log), "kind": "fix", "head": fx.head_of(batch.repo), "changed_files": [], "previous_head": ""}
     )
-    batch.tracker()
-
-    failures = _verdict(batch, evidence={**batch.evidence(), "changed_files": batch.changed_files()})
+    failures = _verdict(batch)
 
     assert any("docs/dev.txt matches no member scope" in failure for failure in failures)
 

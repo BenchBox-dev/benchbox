@@ -530,6 +530,11 @@ def _raw_tpc_metrics(bundle_data: Mapping[str, Any]) -> Mapping[str, Any]:
     return metrics if isinstance(metrics, Mapping) else {}
 
 
+def _tpc_di_rps(bundle_data: Mapping[str, Any]) -> float | None:
+    value = _raw_tpc_metrics(bundle_data).get("tpc_di_rps")
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
 def _combined_defects(bundle_data: Mapping[str, Any], test_type: str | None) -> list[str]:
     if canonical_phase(test_type) != COMBINED_PHASE:
         return []
@@ -1850,10 +1855,8 @@ class BundleTransformer:
         logical_query_count = _logical_query_count(bundle, display_timings)
         timing_contract = timing_eligibility(display_timings, logical_query_count)
         normalized_cost = _normalized_cost(bundle)
-        environment_facets = _environment_facets(
-            bundle,
-            normalized_cost=normalized_cost if _raw_normalized_cost_block(bundle) is not None else None,
-        )
+        facet_cost = normalized_cost if _raw_normalized_cost_block(bundle) is not None else None
+        environment_facets = _environment_facets(bundle, normalized_cost=facet_cost)
         override = _override_display(bundle_path)
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)
@@ -1876,6 +1879,7 @@ class BundleTransformer:
             run_date=run_date,
             power_score=power_score,
             throughput_at_size=_throughput_at_size(bundle, bundle_data),
+            tpc_di_rps=_tpc_di_rps(bundle_data),
             **_qph_columns(bundle_data, test_type, str(benchmark)),
             load_scope=_load_scope(bundle_data),
             transactional_steps=_transactional_steps(bundle_data),

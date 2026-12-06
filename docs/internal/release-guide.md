@@ -595,7 +595,7 @@ distributions, so it does not execute the `dist-artifact` job of `trunk.yml`;
 a drift test keeps the build and verification commands aligned.
 A fork pull request's token cannot create commit statuses or dispatch workflows, so the
 dispatch job runs only for branches of this repository. For a fork, a separate
-`pull_request_target` job checks out only the base revision, reads the pull request's
+`pull_request_target` job checks out only the base branch tip its workflow came from, reads the pull request's
 changed files through the API and reports without dispatching: success when no release
 input changed, failure when one did, because release inputs must be probed from a branch
 of this repository. It never checks out or runs the fork's code.
@@ -1289,7 +1289,12 @@ It publishes nothing; review any changed baseline outcome, then open the pull
 request. Give it a `chore(deps)` title with a `changed` changelog fragment, as
 the delivery workflow does.
 The retirement check executes a QuestDB case, so `BENCHBOX_QUESTDB_DSN` must
-point at a running QuestDB.
+point at a running QuestDB. On a machine without one, add `SKIP_LOCAL_QUESTDB=1`
+to the command: the QuestDB case (`questdb-dialect`) is skipped with a printed
+note that it was not run locally, every other case and check still runs, and the
+adoption pull request's CI runs the QuestDB case against a real QuestDB. Without
+the DSN or the opt-out the command fails and names both variables. The opt-out is
+refused when `GITHUB_ACTIONS` or `CI` is `true`, so CI cannot skip the case.
 
 Both targets need the full development tree, because the lock-revision check
 lives under `_project/`.

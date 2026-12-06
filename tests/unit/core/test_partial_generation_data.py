@@ -21,6 +21,7 @@ from benchbox.utils.generation_marker import (
     generation_in_progress,
     track_generation,
 )
+from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.run_deadline import RunDeadline, active_run_deadline
 from tests.unit.core.generator_stubs import make_stub
 
@@ -291,6 +292,7 @@ def test_the_tpcds_benchmark_regenerates_data_beside_a_stale_marker(tmp_path, mo
 
     def build() -> TPCDS:
         benchmark = TPCDS(scale_factor=0.01, output_dir=data, compress_data=False)
+        bind_datagen_backend(benchmark, "legacy", None)
         benchmark._impl.data_generator.dsdgen_exe = stub.path
         benchmark._impl.data_generator.dsdgen_available = True
         return benchmark

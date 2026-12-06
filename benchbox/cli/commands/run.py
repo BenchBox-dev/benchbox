@@ -96,8 +96,9 @@ from benchbox.core.constants import (
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
+from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
-from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec, require_official_datagen_backend
+from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
@@ -924,6 +925,9 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
             s.compression_type = "none"
             s.compression_level = None
 
+    if s.compress_data and not s.compression_cli_set and s.resolved_datagen_backend.backend == "native":
+        s.compress_data = False
+
     if not s.compress_data:
         s.compression_type = "none"
         s.compression_level = None
@@ -938,14 +942,7 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         return
     plan: ResolvedRunPlan = s.resolved_run_plan
     benchmark = normalize_benchmark_name(plan.benchmark) if plan.benchmark else None
-    resolved_backend = getattr(s, "resolved_datagen_backend", None)
-    datagen_backend = resolved_backend.backend if resolved_backend is not None else getattr(s, "datagen_backend", None)
     if not {"warmup", "power", "standard", "throughput", "maintenance"} & set(plan.phases):
-        try:
-            require_official_datagen_backend(benchmark, datagen_backend)
-        except ValueError as exc:
-            fatal(f"❌ {exc}")
-            s.ctx.exit(1)
         return
     if not (plan.platform_key and plan.benchmark):
         return
@@ -958,7 +955,6 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
             streams=plan.concurrency,
             query_subset=plan.queries,
             refresh_functions=refresh_functions_enabled({"benchmark_options": s.parsed_benchmark_options or {}}),
-            datagen_backend=datagen_backend,
         )
     except ValueError as exc:
         fatal(f"❌ {exc}")
@@ -989,15 +985,23 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.scale,
+        data_organization=s.data_organization_payload is not None,
+        compression=bool(s.compression_cli_set and s.comp_config.enabled),
+    )
+    validate_seed_for_backend(
+        s.seed,
+        s.benchmark,
+        s.resolved_datagen_backend.backend,
+        streams=getattr(s, "concurrency", None),
+        scale_factor=s.scale,
+    )
     _resolve_compression_settings(s)
     _validate_output_dir(s)
     s.resolved_run_plan = _capture_resolved_run_plan(s)
-    s.resolved_datagen_backend = resolve_datagen_backend(
-        s.resolved_run_plan.benchmark,
-        requested=getattr(s, "datagen_backend", None),
-        scale_factor=s.resolved_run_plan.scale,
-        official=s.official,
-    )
     _enforce_full_spec(s)
 
 
@@ -1482,6 +1486,8 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
+            if getattr(result, "tpcdi", None):
+                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
@@ -1775,8 +1781,9 @@ def _data_or_load_handle_result(
     "--output",
     type=str,
     help=(
-        "Directory for generated data and databases (required for cloud platforms; supports s3://, gs://, "
-        "abfss://, dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
+        "Directory for generated data and databases; works for local paths and is how a run with its own "
+        "BENCHBOX_OUTPUT_DIR reuses shared generated data. Required for cloud platforms (s3://, gs://, abfss://, "
+        "dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
         "else $BENCHBOX_OUTPUT_DIR/results, else the default benchmark_runs/results directory. "
         "The absolute result path is printed when the run finishes."
     ),
@@ -2173,13 +2180,13 @@ def run(
     acknowledge_billable_platform: bool = False,
     datagen_backend: str | None = None,
 ) -> None:
-    from benchbox.cli.unavailable_benchmark import exit_if_benchmark_unavailable, exit_unavailable_benchmark
+    from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
-    from benchbox.core.run_service import BenchmarkUnavailableError, begin_run
+    from benchbox.core.run_service import RunRefusedError, begin_run
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
-    exit_if_benchmark_unavailable(benchmark)
+    exit_if_run_refused(benchmark, platform=platform, phases=phases, iterations=iterations, official=official)
 
     if publish:
         enforce_maintainer_label(publish_label)
@@ -2257,8 +2264,8 @@ def run(
         except (InvalidDriverVersion, DatagenBackendError) as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
-        except BenchmarkUnavailableError as exc:
-            exit_unavailable_benchmark(exc)
+        except RunRefusedError as exc:
+            exit_run_refused(exc)
 
 
 __all__ = ["run", "BenchmarkOptionParamType", "PlatformOptionParamType", "setup_verbose_logging"]

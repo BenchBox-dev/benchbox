@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version, resolve_bound_backend
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_generator
 
-def expected_table_names(benchmark: Any) -> list[str] | None:
+
+def _declared_table_names(benchmark: Any) -> list[str] | None:
     try:
         if hasattr(benchmark, "get_schema") and callable(benchmark.get_schema):
             schema = benchmark.get_schema()
@@ -28,3 +32,17 @@ def expected_table_names(benchmark: Any) -> list[str] | None:
         except (TypeError, AttributeError):
             pass
     return None
+
+
+def _data_generator_backend(benchmark: Any) -> str | None:
+    output_dir = getattr(benchmark, "output_dir", None)
+    if output_dir is not None and (Path(str(output_dir)) / MANIFEST_FILENAME).is_file():
+        return read_source_generator(output_dir)[0] or "legacy"
+    return resolve_bound_backend(benchmark).name
+
+
+def expected_table_names(benchmark: Any) -> list[str] | None:
+    names = _declared_table_names(benchmark)
+    if names is not None and backend_omits_dbgen_version(_data_generator_backend(benchmark)):
+        return [name for name in names if name != "dbgen_version"]
+    return names

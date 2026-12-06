@@ -14,6 +14,7 @@ from scripts.check_sqlglot_repro_retirement import (
     _execute_questdb,
     check,
     load_baseline,
+    main,
     observe_case,
 )
 from scripts.sync_sqlglot_runtime import check_runtime
@@ -186,6 +187,52 @@ def test_questdb_without_endpoint_fails_closed(guarded_repository: Path, monkeyp
     monkeypatch.setitem(EXECUTORS, "questdb", _execute_questdb)
     with pytest.raises(RuntimeError, match="BENCHBOX_QUESTDB_DSN"):
         check(guarded_repository, "HEAD")
+
+
+def test_local_opt_out_skips_only_questdb_cases_and_says_so(
+    guarded_repository: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[str] = []
+
+    def recording(sql: str) -> list[list[object]]:
+        seen.append(sql)
+        raise AssertionError("QuestDB must not be executed")
+
+    monkeypatch.setitem(EXECUTORS, "questdb", recording)
+    check(guarded_repository, "HEAD", skip_platforms=frozenset({"questdb"}))
+    output = capsys.readouterr().out
+    assert not seen
+    assert "questdb-dialect: NOT RUN locally" in output
+    assert "adoption CI runs this case" in output
+    assert output.count("NOT RUN") == 1
+    assert "sqlite-month-interval: pass" in output
+    assert "duckdb-group-by-all: pass" in output
+
+
+def test_main_without_opt_out_or_dsn_names_both_variables(
+    guarded_repository: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("BENCHBOX_QUESTDB_DSN", raising=False)
+    monkeypatch.delenv("SKIP_LOCAL_QUESTDB", raising=False)
+    monkeypatch.setitem(EXECUTORS, "questdb", _execute_questdb)
+    monkeypatch.setattr(
+        "scripts.check_sqlglot_repro_retirement.check", lambda **kwargs: check(guarded_repository, **kwargs)
+    )
+    assert main(["--check", "--base-ref", "HEAD"]) == 1
+    error = capsys.readouterr().err
+    assert "BENCHBOX_QUESTDB_DSN" in error
+    assert "SKIP_LOCAL_QUESTDB" in error
+
+
+@pytest.mark.parametrize("ci_variable", ["GITHUB_ACTIONS", "CI"])
+def test_opt_out_is_refused_in_ci(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], ci_variable: str
+) -> None:
+    monkeypatch.setenv("SKIP_LOCAL_QUESTDB", "1")
+    monkeypatch.setenv(ci_variable, "true")
+    monkeypatch.setattr("scripts.check_sqlglot_repro_retirement.check", lambda **_: pytest.fail("ran the check"))
+    assert main(["--check"]) == 1
+    assert "refused in CI" in capsys.readouterr().err
 
 
 def test_fork_covered_without_executor_is_rejected(guarded_repository: Path) -> None:

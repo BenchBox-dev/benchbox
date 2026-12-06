@@ -27,9 +27,7 @@ WAIT_PROGRESS_SECONDS = 5.0
 HANDOFF_HINT_SECONDS = 600.0
 HANDOFF_HINT_WAITERS = 3
 HANDOFF_GATES = frozenset({"pr-preflight", "linux-preflight"})
-HANDOFF_HINT = (
-    "a committed branch can run pr-preflight and pr-open in a Claude cloud session instead: make cloud-handoff"
-)
+HANDOFF_HINT = "committed branch waiting here? hand it off: make cloud-handoff (not a lock bypass; no approval needed)"
 LOCK_OFFSET = 1 << 30
 EXIT_REFUSED = 75
 EXIT_OWNERSHIP = 78
@@ -894,7 +892,7 @@ def check_admission(
     echo: bool = True,
     spin_lines: Callable[[Mapping[str, str]], Sequence[str]] | None = None,
 ) -> str:
-    from benchbox.utils import heavy_status, resource_limits
+    from benchbox.utils import heavy_status, local_snapshots as snapshots, resource_limits
 
     env = os.environ if environ is None else environ
     if echo:
@@ -909,6 +907,10 @@ def check_admission(
         if echo:
             _log(report)
     if not result.admitted:
+        if any(refusal.startswith("free disk on") for refusal in result.refusals):
+            snapshot_line = snapshots.describe_local_snapshots()
+            if snapshot_line:
+                report = f"{report}\n  {snapshot_line}"
         raise AdmissionRefused(report)
     return report
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 import stat
 import subprocess
@@ -27,6 +28,7 @@ def write_run(
     best_seconds: object = 0.5,
     cases: tuple[tuple[str, float], ...] = (("test_alpha", 1.0), ("test_beta", 3.0)),
     calibration: bool = True,
+    cpu_model: str | None = None,
 ) -> Path:
     run_dir = tmp_path / name
     run_dir.mkdir()
@@ -46,6 +48,7 @@ def write_run(
                     "workload": {"best_seconds": best_seconds},
                     "python": "3.12.0",
                     "cpu_count": 4,
+                    **({"cpu_model": cpu_model} if cpu_model else {}),
                 }
             ),
             encoding="utf-8",
@@ -824,6 +827,7 @@ def test_ceiling_growth_counts_absent_files_from_zero_and_keeps_fifteen() -> Non
 
 
 SHA = [f"{index:040x}" for index in range(1, 11)]
+CEILING_STATE = {"over": False, "total_seconds": 1.0, "ceiling_seconds": 1000.0, "issue": None}
 CEILING_PAYLOAD = {"schema": 1, "ceiling_seconds": 1000, "reference_calibration_best_seconds": 0.75, "reason": "x"}
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
 NOT_AFTER = datetime(2026, 11, 1, tzinfo=timezone.utc)
@@ -865,6 +869,7 @@ class ReproduceFixture:
                 f"source/run-{100 + index}",
                 best_seconds=0.5 * (index % 3 + 1),
                 cases=(("test_alpha", 1.0 * (index % 3 + 1)), ("test_beta", 3.0 * (index % 3 + 1))),
+                cpu_model=f"Model {index % 2}",
             )
             for index in range(10)
         ]
@@ -891,11 +896,13 @@ class ReproduceFixture:
         self.repo = tmp_path / "repo"
         self.directory = self.repo / "tests" / "fixtures" / "fast_tier_baseline"
         built, _ = baseline.build_baseline(self.entries, GENERATED_AT)
-        baseline.write_sharded_baseline(self.directory, built)
-        baseline.write_summary(self.previous, self.directory)
         self.ids = {record["id"] for record in built["tests"]}
         self.ceiling = tmp_path / "ceiling.json"
         self.ceiling.write_text(json.dumps(CEILING_PAYLOAD), encoding="utf-8")
+        self.state = baseline.ceiling_state(baseline.ceiling_report(built, self.ids, self.ceiling), None)
+        built["ceiling_state"] = dict(self.state)
+        baseline.write_sharded_baseline(self.directory, built)
+        baseline.write_summary(self.previous, self.directory)
         git(self.repo, "init", "-q")
         self.commit()
         self.attempts = 0
@@ -1085,6 +1092,7 @@ def test_reproduce_counts_only_usable_runs_toward_the_minimum(reproduce: Reprodu
     entries = [{**reproduce.entries[0], "dir": str(unusable)}, *reproduce.entries[1:]]
     built, rejected = baseline.build_baseline(entries, GENERATED_AT)
     assert len(rejected) == 1
+    built["ceiling_state"] = dict(reproduce.state)
     baseline.write_sharded_baseline(reproduce.directory, built)
     baseline.write_summary(reproduce.previous, reproduce.directory)
     reproduce.commit()
@@ -1176,9 +1184,125 @@ def test_extract_artifact_enforces_the_size_limit(tmp_path: Path, monkeypatch: p
         baseline.extract_artifact(zip_bytes({"junit.xml": b"1234"}), tmp_path / "big")
 
 
-def test_reproduce_enforces_the_ceiling_against_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
+def commit_state(reproduce: ReproduceFixture, state: object) -> None:
+    path = reproduce.directory / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["ceiling_state"] = state
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    reproduce.commit()
+
+
+def test_reproduce_accepts_an_over_ceiling_state_that_names_its_issue(reproduce: ReproduceFixture) -> None:
     reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
-    assert reproduce.problems() == ["ceiling check: the baseline is over the fast-duration ceiling"]
+    built = baseline.read_sharded_baseline(reproduce.directory)
+    state = baseline.ceiling_state(baseline.ceiling_report(built, reproduce.ids, reproduce.ceiling), 4700)
+    assert state["over"] is True
+    commit_state(reproduce, state)
+    assert reproduce.problems() == []
+
+
+def test_reproduce_rejects_a_state_that_hides_an_over_ceiling_baseline(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
+    assert "ceiling state: over differs from the rebuilt baseline against the ceiling" in reproduce.problems()
+
+
+def test_reproduce_rejects_a_state_recorded_against_another_ceiling(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 2000}), encoding="utf-8")
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "ceiling_seconds differs" in problems[0]
+
+
+def test_reproduce_rejects_a_total_outside_tolerance_of_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.5})
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "total_seconds is outside tolerance" in problems[0]
+
+
+def test_reproduce_verifies_the_state_even_without_a_malformed_shape(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.95})
+    assert reproduce.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "manifest: ceiling_state is missing"),
+        ({"over": False}, "ceiling_state must hold exactly"),
+        ({**CEILING_STATE, "over": True, "issue": 5}, "disagrees"),
+        ({**CEILING_STATE, "over": True, "ceiling_seconds": 0.5}, "must record its issue"),
+        ({**CEILING_STATE, "issue": 12}, "must be null when the baseline is within"),
+        ({**CEILING_STATE, "total_seconds": 1.0e9, "ceiling_seconds": 2.0e9}, "exceeds the sum"),
+        ({**CEILING_STATE, "issue": 0}, "positive issue number"),
+        ({**CEILING_STATE, "total_seconds": "x"}, "finite positive number"),
+    ],
+)
+def test_reproduce_rejects_a_malformed_ceiling_state(reproduce: ReproduceFixture, state: object, message: str) -> None:
+    commit_state(reproduce, state)
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert message in problems[0]
+
+
+def test_reproduce_carries_the_committed_ceiling_state_byte_for_byte(reproduce: ReproduceFixture) -> None:
+    commit_state(reproduce, {**reproduce.state, "total_seconds": float(reproduce.state["total_seconds"]) * 0.98})
+    assert reproduce.problems() == []
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+
+
+def test_manifest_records_cpu_model_per_source_run_and_the_summary_counts_them(
+    reproduce: ReproduceFixture,
+) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert [run["cpu_model"] for run in manifest["runs"]] == [f"Model {index % 2}" for index in range(10)]
+    summary = (reproduce.directory / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "## Runner CPU models" in summary
+    assert "| `Model 0` | 5 |" in summary
+
+
+def test_runs_without_a_cpu_model_leave_the_manifest_and_summary_unchanged(tmp_path: Path) -> None:
+    runs = [write_run(tmp_path, f"plain-{index}", cases=(("test_alpha", 1.0),)) for index in range(2)]
+    built, _ = baseline.build_baseline(
+        [
+            {"run_id": 10 + i, "pr": 20 + i, "sha": f"{i:040x}", "artifact_id": 30 + i, "dir": str(run)}
+            for i, run in enumerate(runs)
+        ],
+        GENERATED_AT,
+    )
+    assert all("cpu_model" not in run for run in built["runs"])
+    assert "Runner CPU models" not in baseline.summary_markdown(built, built)
+
+
+def ceiling_state_args(tmp_path: Path, ceiling_seconds: float, *extra: str) -> list[str]:
+    args = ceiling_check_args(tmp_path, ceiling_seconds)
+    return ["ceiling-state", *args[1:7], *extra]
+
+
+def test_ceiling_state_command_records_the_state_in_the_manifest(tmp_path: Path) -> None:
+    args = ceiling_state_args(tmp_path, 10.0, "--issue", "4711")
+    assert baseline.main(args) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    state = manifest["ceiling_state"]
+    assert state["over"] is True
+    assert state["issue"] == 4711
+    assert state["total_seconds"] > state["ceiling_seconds"]
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+    assert baseline.read_sharded_baseline(tmp_path / "baseline")["ceiling_state"] == manifest["ceiling_state"]
+
+
+def test_ceiling_state_command_records_a_within_ceiling_state_without_an_issue(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6)) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["ceiling_state"]["over"] is False
+    assert manifest["ceiling_state"]["issue"] is None
+
+
+def test_ceiling_state_command_refuses_an_issue_for_a_within_ceiling_baseline(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6, "--issue", "9")) == 1
 
 
 def test_reproduce_gate_check_needs_the_collected_fast_tier_covered(reproduce: ReproduceFixture) -> None:
@@ -1289,3 +1413,330 @@ def test_rejected_source_runs_carry_fixed_codes(tmp_path: Path) -> None:
         "junit-time-invalid",
         "junit-unreadable",
     ]
+
+
+def synthetic_runs(exponent: float, *, count: int = 12, low: float = 0.5, high: float = 1.5, base: float = 0.2):
+    bests = [low + (high - low) * index / (count - 1) for index in range(count)]
+    return [
+        (best, {f"tests/test_s.py::test_{case}": [base * (case + 1) * best**exponent] for case in range(6)})
+        for best in bests
+    ]
+
+
+def fitted_exponent(runs: list[tuple[float, dict[str, list[float]]]]) -> float:
+    speeds = baseline.run_log_speeds([samples for _best, samples in runs])
+    return baseline.fit_calibration([best for best, _samples in runs], speeds)[0]
+
+
+@pytest.mark.parametrize("exponent", [1.3, 1.6, 2.2])
+def test_fit_recovers_a_known_exponent_from_synthetic_runs(exponent: float) -> None:
+    assert fitted_exponent(synthetic_runs(exponent)) == pytest.approx(exponent, abs=1e-3)
+
+
+def test_fit_ignores_a_constant_test_speed_offset() -> None:
+    runs = [
+        (best, {nodeid: [3.0 * values[0]] for nodeid, values in samples.items()})
+        for best, samples in synthetic_runs(1.5)
+    ]
+    assert fitted_exponent(runs) == pytest.approx(1.5, abs=1e-3)
+
+
+def test_fit_clamps_to_the_supported_range() -> None:
+    assert fitted_exponent(synthetic_runs(4.0)) == baseline.MAX_CALIBRATION_EXPONENT
+    assert fitted_exponent(synthetic_runs(0.3)) == baseline.MIN_CALIBRATION_EXPONENT
+
+
+def test_fit_falls_back_to_linear_on_degenerate_input() -> None:
+    too_few = synthetic_runs(1.6, count=baseline.MIN_SOURCE_RUNS - 1)
+    flat = [(1.0 + 0.001 * index, samples) for index, (_best, samples) in enumerate(synthetic_runs(1.6))]
+    under_floor = synthetic_runs(1.6, base=0.0001)
+    assert fitted_exponent(too_few) == 1.0
+    assert fitted_exponent(flat) == 1.0
+    assert fitted_exponent(under_floor) == 1.0
+    assert fitted_exponent([]) == 1.0
+
+
+def power_law_entries(tmp_path: Path, exponent: float) -> list[dict[str, Any]]:
+    entries = []
+    for index, (best, samples) in enumerate(synthetic_runs(exponent, count=baseline.MIN_SOURCE_RUNS)):
+        run_dir = write_run(
+            tmp_path,
+            f"power-{index}",
+            best_seconds=best,
+            cases=tuple((nodeid.rsplit("::", 1)[1], values[0]) for nodeid, values in samples.items()),
+        )
+        entries.append({"run_id": index, "pr": index, "sha": SHA[index], "artifact_id": index, "dir": str(run_dir)})
+    return entries
+
+
+def test_build_scales_each_run_by_the_fitted_power_of_its_calibration(tmp_path: Path) -> None:
+    entries = power_law_entries(tmp_path, 1.5)
+
+    built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
+
+    exponent = built["calibration_exponent"]
+    assert exponent == pytest.approx(1.5, abs=1e-3)
+    reference = built["reference_calibration_best_seconds"]
+    intercept = built["speed_model"]["calibration_intercept"]
+    for run in built["runs"]:
+        expected = (reference / run["calibration_best_seconds"]) ** exponent / math.exp(intercept)
+        assert run["speed_factor"] == pytest.approx(expected)
+    spread = [record["p50_seconds"] for record in built["tests"]]
+    assert spread[0] == pytest.approx(0.2 * reference**exponent / math.exp(intercept), rel=1e-3)
+
+
+@pytest.mark.parametrize("value", [0, -1.0, True, "1.5", float("nan")])
+def test_baseline_exponent_rejects_unusable_values(value: object) -> None:
+    with pytest.raises(baseline.BaselineError, match="calibration_exponent"):
+        baseline.baseline_exponent({"calibration_exponent": value})
+
+
+def test_ceiling_is_rescaled_between_references_with_the_baseline_exponent(tmp_path: Path) -> None:
+    ceiling = tmp_path / "ceiling.json"
+    ceiling.write_text(
+        json.dumps({"schema": 1, "ceiling_seconds": 100.0, "reference_calibration_best_seconds": 1.0, "reason": "x"}),
+        encoding="utf-8",
+    )
+    squared = {"reference_calibration_best_seconds": 2.0, "calibration_exponent": 2.0}
+    linear = {"reference_calibration_best_seconds": 2.0}
+
+    assert baseline.ceiling_in_baseline_scale(ceiling, squared) == pytest.approx(400.0)
+    assert baseline.ceiling_in_baseline_scale(ceiling, linear) == pytest.approx(200.0)
+
+
+def edit_manifest(reproduce: ReproduceFixture, **changes: object) -> None:
+    path = reproduce.directory / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for key, value in changes.items():
+        if value is None:
+            manifest.pop(key, None)
+        else:
+            manifest[key] = value
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    reproduce.commit()
+
+
+def test_reproduce_records_the_refit_exponent_in_the_manifest(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["calibration_exponent"] == pytest.approx(1.0, abs=1e-3)
+
+
+def test_reproduce_rejects_a_hand_edited_exponent(reproduce: ReproduceFixture) -> None:
+    edit_manifest(reproduce, calibration_exponent=1.6)
+
+    problems = reproduce.problems()
+
+    assert len(problems) == 1
+    assert "calibration_exponent 1.6 differs" in problems[0]
+
+
+def test_reproduce_rejects_an_unusable_exponent(reproduce: ReproduceFixture) -> None:
+    edit_manifest(reproduce, calibration_exponent="fast")
+
+    assert reproduce.problems() == ["manifest: baseline manifest calibration_exponent must be a finite positive number"]
+
+
+@pytest.mark.parametrize(
+    "missing", [("calibration_exponent",), ("speed_model",), ("calibration_exponent", "speed_model")]
+)
+def test_reproduce_rejects_a_manifest_without_the_fitted_speed_fields(
+    reproduce: ReproduceFixture, missing: tuple[str, ...]
+) -> None:
+    edit_manifest(reproduce, **dict.fromkeys(missing))
+
+    problems = reproduce.problems()
+
+    assert problems == [f"manifest: {' and '.join(missing)} required"]
+    assert reproduce.attempts == 1
+    assert not any(reproduce.tmp_path.joinpath("work-1").glob("*"))
+
+
+def test_previous_baseline_units_convert_through_each_anchor_calibration() -> None:
+    def manifest(reference: float, exponent: float, anchor: str, kind: str, intercept: float) -> dict[str, Any]:
+        return {
+            "reference_calibration_best_seconds": reference,
+            "calibration_exponent": exponent,
+            "speed_model": {"anchor": anchor, "anchor_kind": kind, "calibration_intercept": intercept, "factors": {}},
+        }
+
+    same = manifest(2.0, 1.5, ANCHOR, "model", 0.3)
+    assert baseline.previous_units_scale(same, manifest(9.0, 1.2, ANCHOR, "model", 0.1)) == 1.0
+
+    other = manifest(3.0, 1.5, "other cpu", "model", 0.3)
+    expected = (baseline.anchor_calibration_seconds(other) / baseline.anchor_calibration_seconds(same)) ** 1.5
+    assert baseline.previous_units_scale(other, same) == pytest.approx(expected)
+    assert expected != 1.0
+
+    median = manifest(2.0, 1.5, "median", "median", 0.0)
+    assert baseline.previous_units_scale(median, median) == pytest.approx(1.0)
+    assert baseline.previous_units_scale(median, same) != 1.0
+
+    legacy = {"reference_calibration_best_seconds": 4.0}
+    assert baseline.previous_units_scale(same, legacy) == pytest.approx(
+        (baseline.anchor_calibration_seconds(same) / 4.0) ** 1.5
+    )
+    assert baseline.previous_units_scale(legacy, {"reference_calibration_best_seconds": 2.0}) == pytest.approx(2.0)
+
+
+ANCHOR = baseline.ANCHOR_MODEL
+
+
+def model_entries(tmp_path: Path, spec: list[tuple[str, float, float]]) -> list[dict[str, Any]]:
+    entries = []
+    for index, (model, speed, best) in enumerate(spec):
+        run_dir = write_run(
+            tmp_path,
+            f"model-{index}",
+            best_seconds=best,
+            cases=(("test_alpha", 1.0 * speed), ("test_beta", 3.0 * speed), ("test_gamma", 0.5 * speed)),
+            cpu_model=model,
+        )
+        entries.append(
+            {"run_id": index, "pr": index, "sha": SHA[index % 10], "artifact_id": index, "dir": str(run_dir)}
+        )
+    return entries
+
+
+MIXED_SPEC = [
+    (ANCHOR, 1.0, 1.0),
+    (ANCHOR, 1.0, 1.1),
+    (ANCHOR, 1.0, 0.9),
+    ("fast cpu", 0.5, 0.7),
+    ("fast cpu", 0.5, 0.8),
+    ("lone cpu", 2.0, 1.2),
+    (ANCHOR, 1.0, 1.0),
+    ("fast cpu", 0.5, 0.75),
+    (ANCHOR, 1.0, 1.05),
+    ("fast cpu", 0.5, 0.72),
+]
+
+
+def test_speed_model_records_per_model_factors_relative_to_the_anchor(tmp_path: Path) -> None:
+    built, _rejected = baseline.build_baseline(model_entries(tmp_path, MIXED_SPEC), GENERATED_AT)
+
+    model = built["speed_model"]
+    assert model["anchor"] == ANCHOR
+    assert model["anchor_kind"] == "model"
+    assert model["factors"][ANCHOR] == {"factor": 1.0, "runs": 5}
+    assert model["factors"]["fast cpu"]["factor"] == pytest.approx(0.5, abs=1e-6)
+    assert model["factors"]["fast cpu"]["runs"] == 4
+    assert "lone cpu" not in model["factors"]
+    tests = {record["id"].rsplit("::", 1)[1]: record["p50_seconds"] for record in built["tests"]}
+    assert tests["test_alpha"] == pytest.approx(1.0)
+    assert tests["test_beta"] == pytest.approx(3.0)
+    sources = {run["cpu_model"]: run["speed_source"] for run in built["runs"]}
+    assert sources == {ANCHOR: "model", "fast cpu": "model", "lone cpu": "calibration"}
+
+
+def test_speed_model_anchors_on_the_cross_run_median_when_the_anchor_model_is_missing(tmp_path: Path) -> None:
+    spec = [("fast cpu" if model == ANCHOR else model, speed, best) for model, speed, best in MIXED_SPEC]
+
+    built, _rejected = baseline.build_baseline(model_entries(tmp_path, spec), GENERATED_AT)
+
+    assert built["speed_model"]["anchor"] == "median"
+    assert built["speed_model"]["anchor_kind"] == "median"
+    assert set(built["speed_model"]["factors"]) == {"fast cpu"}
+    assert baseline.speed_units(built) == "anchor cross-run median"
+
+
+def test_models_below_the_minimum_run_count_stay_out_of_the_table() -> None:
+    speeds = [0.0, 0.0, math.log(2.0)]
+    model = baseline.build_speed_model([ANCHOR, ANCHOR, "lone"], speeds, 0.0)
+
+    assert set(model["factors"]) == {ANCHOR}
+
+
+def model_baseline(**overrides: Any) -> dict[str, Any]:
+    speed_model = {
+        "anchor": ANCHOR,
+        "anchor_kind": "model",
+        "calibration_intercept": 0.25,
+        "factors": {"fast cpu": {"factor": 0.5, "runs": 3}},
+    }
+    return {
+        "reference_calibration_best_seconds": 1.0,
+        "calibration_exponent": 1.5,
+        "speed_model": speed_model,
+        **overrides,
+    }
+
+
+def test_a_known_model_divides_by_its_factor_and_an_unknown_one_falls_back_to_the_calibration_law() -> None:
+    manifest = model_baseline()
+
+    assert baseline.run_speed_factor(manifest, 4.0, "fast cpu") == (2.0, "model")
+    factor, source = baseline.run_speed_factor(manifest, 4.0, "new cpu")
+    assert source == "calibration"
+    assert factor == pytest.approx((1.0 / 4.0) ** 1.5 / math.exp(0.25))
+    assert baseline.run_speed_factor(manifest, 4.0, None)[1] == "calibration"
+
+
+def test_a_manifest_without_a_speed_model_normalizes_exactly_as_before() -> None:
+    manifest = {"reference_calibration_best_seconds": 2.0, "calibration_exponent": 1.5}
+
+    assert baseline.run_speed_factor(manifest, 4.0, "fast cpu") == ((2.0 / 4.0) ** 1.5, "calibration")
+    assert baseline.run_speed_factor({"reference_calibration_best_seconds": 2.0}, 4.0, "x") == (0.5, "calibration")
+    assert baseline.speed_units(manifest) is None
+    assert baseline.anchor_calibration_seconds(manifest) == 2.0
+
+
+def test_ceiling_enters_anchor_units_through_the_calibration_fallback(tmp_path: Path) -> None:
+    ceiling = tmp_path / "ceiling.json"
+    ceiling.write_text(
+        json.dumps({"schema": 1, "ceiling_seconds": 100.0, "reference_calibration_best_seconds": 2.0, "reason": "x"}),
+        encoding="utf-8",
+    )
+
+    converted = baseline.ceiling_in_baseline_scale(ceiling, model_baseline())
+
+    assert converted == pytest.approx(100.0 * (1.0 / 2.0) ** 1.5 / math.exp(0.25))
+
+
+def test_ceiling_state_records_its_units_only_for_a_speed_model_baseline() -> None:
+    with_model = {"total": 10.0, "ceiling": 20.0, "over": False, "units": "anchor model x"}
+    without = {"total": 10.0, "ceiling": 20.0, "over": False}
+
+    assert baseline.ceiling_state(with_model, None)["units"] == "anchor model x"
+    assert "units" not in baseline.ceiling_state(without, None)
+    assert baseline.ceiling_state_problems(baseline.ceiling_state(with_model, None), {"a": 10.0}) == []
+    assert baseline.ceiling_state_differences(
+        baseline.ceiling_state(with_model, None), baseline.ceiling_state(without, None)
+    ) == ["ceiling state: units differ from the rebuilt baseline"]
+
+
+@pytest.mark.parametrize(
+    "speed_model",
+    [
+        "x",
+        {"anchor": ANCHOR, "anchor_kind": "model", "calibration_intercept": 0.0, "factors": {"m": {"factor": 0}}},
+        {"anchor": ANCHOR, "anchor_kind": "other", "calibration_intercept": 0.0, "factors": {}},
+        {"anchor": ANCHOR, "anchor_kind": "model", "calibration_intercept": "a", "factors": {}},
+    ],
+)
+def test_a_malformed_speed_model_is_rejected(speed_model: object) -> None:
+    with pytest.raises(baseline.BaselineError, match="speed_model"):
+        baseline.baseline_speed_model(model_baseline(speed_model=speed_model))
+
+
+def test_reproduce_rejects_an_edited_model_factor(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    factors = manifest["speed_model"]["factors"]
+    assert set(factors) == {"Model 0", "Model 1"}
+    edited = {**manifest["speed_model"], "factors": {**factors, "Model 0": {**factors["Model 0"], "factor": 3.0}}}
+    edit_manifest(reproduce, speed_model=edited)
+
+    problems = reproduce.problems()
+
+    assert len(problems) == 1
+    assert problems[0].startswith("manifest: speed_model factor for 'Model 0' differs")
+
+
+def test_reproduce_rejects_an_edited_intercept_and_a_dropped_model_table(reproduce: ReproduceFixture) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    model = manifest["speed_model"]
+    edit_manifest(reproduce, speed_model={**model, "calibration_intercept": model["calibration_intercept"] + 0.5})
+    assert "calibration_intercept" in reproduce.problems()[0]
+    edit_manifest(reproduce, speed_model={**model, "factors": {}})
+    assert reproduce.problems() == ["manifest: speed_model model set differs refit from the source runs"]
+    edit_manifest(reproduce, speed_model=None)
+    assert reproduce.problems() == ["manifest: speed_model required"]
