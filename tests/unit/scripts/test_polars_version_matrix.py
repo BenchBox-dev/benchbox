@@ -714,23 +714,46 @@ def test_analyzer_accepts_no_reference_status_only_with_clean_evidence(tmp_path:
     assert any("validation no_reference without clean qualification evidence" in r for r in rejected["reasons"])
 
 
-def _restream(records: list[dict[str, Any]], stream: str) -> list[dict[str, Any]]:
-    for record in records:
-        record["queries"] = {f"{stream}:{key.split(':', 1)[1]}": query for key, query in record["queries"].items()}
-    return records
+def _restream(tmp_path: Path, records: list[dict[str, Any]], stream: str, measured_streams: tuple[int, ...]) -> None:
+    for index, record in enumerate(records):
+        payload = {
+            "queries": [
+                {"id": key.split(":", 1)[1], "stream": measured, "run_type": "measurement", "rows": query["rows"]}
+                for measured in measured_streams
+                for key, query in record["queries"].items()
+            ]
+        }
+        record["result_path"] = f"results/{index}.json"
+        path = tmp_path / record["result_path"]
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        record["queries"] = {
+            f"{stream}:{key.split(':', 1)[1]}": {**query, "rows": 99} for key, query in record["queries"].items()
+        }
 
 
-def test_the_final_measured_iteration_is_compared_on_the_reference_stream(tmp_path: Path) -> None:
-    records = _restream(_full_records(TIMINGS), "3")
+def test_row_counts_come_from_the_iteration_on_the_reference_stream(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
     for record in records:
         if record["version"] == "2.0.0" and record["setup"] == "B" and record["round"] == 2:
-            record["queries"]["3:2"]["rows"] = 6
+            record["queries"]["0:2"]["rows"] = 6
+    _restream(tmp_path, records, "3", (0, 3))
 
     result = _analyze(tmp_path, records)
 
     assert _cell(result, "2.0.0", "A")["qualified"] is True
     rejected = _cell(result, "2.0.0", "B")
     assert any("row counts differ from the DuckDB reference: 0:2" in r for r in rejected["reasons"])
+
+
+def test_without_an_iteration_on_the_reference_stream_the_final_iteration_is_compared(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    _restream(tmp_path, records, "3", (3,))
+
+    result = _analyze(tmp_path, records)
+
+    assert not any(cell["qualified"] for cell in result["cells"])
+    assert "row counts differ from the DuckDB reference: 0:1, 0:2" in _cell(result, "2.0.0", "A")["reasons"][0]
 
 
 def test_several_measured_streams_are_not_folded_onto_one_reference_stream(tmp_path: Path) -> None:
@@ -786,6 +809,14 @@ def test_analyzer_keeps_known_divergences_out_of_the_common_subset(tmp_path: Pat
     assert cell["common_query_exclusions"] == ["0:2"]
     assert cell["headline"]["full_ms"]["median"] == 101.0
     assert cell["headline"]["common_ms"]["median"] == 50.5
+
+
+def test_a_query_with_a_known_divergence_also_accepts_the_reference_count(tmp_path: Path) -> None:
+    divergences = {"tpch": {"0:2": {"reference": 5, "observed": 9}}}
+
+    result = _analyze(tmp_path, _full_records(TIMINGS), divergences=divergences)
+
+    assert all(cell["qualified"] for cell in result["cells"])
 
 
 def test_analyzer_excluded_outcomes_are_reported_but_not_compared(tmp_path: Path) -> None:
