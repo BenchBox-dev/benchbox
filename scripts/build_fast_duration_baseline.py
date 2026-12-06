@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from scripts.release_canary_sharding import load_durations, partition_node_ids
 from tests.duration_policy import _junit_nodeid, _percentile
@@ -64,6 +64,22 @@ GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
 CEILING_STATE_KEYS = frozenset({"over", "total_seconds", "ceiling_seconds", "issue"})
 CEILING_STATE_UNITS_KEY = "units"
+CEILING_SCHEMA = 2
+CEILING_KEYS = frozenset(
+    {
+        "schema",
+        "rule",
+        "units",
+        "anchor",
+        "reallocation_merge_sha",
+        "baseline_commit",
+        "source_run_ids",
+        "baseline_sum_seconds",
+        "headroom",
+        "ceiling_seconds",
+        "reason",
+    }
+)
 ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json", "phases.jsonl"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
@@ -72,6 +88,11 @@ CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 BACKTICK_RUNS = re.compile(r"`+")
 Api = Callable[[str], Any]
 Fetch = Callable[[str], bytes]
+
+
+class Ceiling(NamedTuple):
+    seconds: float
+    anchor: str
 
 
 class BaselineError(RuntimeError):
@@ -1805,19 +1826,48 @@ def _positive_number(payload: dict[str, object], key: str, path: Path) -> float:
     return number
 
 
-def read_ceiling(path: Path) -> tuple[float, float]:
+def _text(payload: dict[str, object], key: str, path: Path) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise BaselineError(f"ceiling file {path} must contain a non-empty {key}")
+    return value
+
+
+def read_ceiling(path: Path) -> Ceiling:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise BaselineError(f"missing or unreadable ceiling file {path}: {exc}") from exc
-    if not isinstance(payload, dict) or payload.get("schema") != 1 or isinstance(payload.get("schema"), bool):
-        raise BaselineError(f"ceiling file {path} must be an object with schema 1")
-    ceiling = _positive_number(payload, "ceiling_seconds", path)
-    reference = _positive_number(payload, "reference_calibration_best_seconds", path)
-    reason = payload.get("reason")
-    if not isinstance(reason, str) or not reason.strip():
-        raise BaselineError(f"ceiling file {path} must contain a non-empty reason")
-    return ceiling, reference
+    schema = payload.get("schema") if isinstance(payload, dict) else None
+    if not isinstance(payload, dict) or schema != CEILING_SCHEMA or isinstance(schema, bool):
+        raise BaselineError(f"ceiling file {path} must be an object with schema {CEILING_SCHEMA}")
+    if set(payload) != CEILING_KEYS:
+        raise BaselineError(f"ceiling file {path} must hold exactly {', '.join(sorted(CEILING_KEYS))}")
+    seconds = _positive_number(payload, "ceiling_seconds", path)
+    baseline_sum = _positive_number(payload, "baseline_sum_seconds", path)
+    headroom = _positive_number(payload, "headroom", path)
+    for key in ("rule", "reason"):
+        _text(payload, key, path)
+    anchor = _text(payload, "anchor", path)
+    if _text(payload, "units", path) != f"anchor model {anchor}":
+        raise BaselineError(f"ceiling file {path} units must read 'anchor model {anchor}'")
+    for key in ("reallocation_merge_sha", "baseline_commit"):
+        if not SHA_PATTERN.fullmatch(_text(payload, key, path)):
+            raise BaselineError(f"ceiling file {path} {key} must be a full commit sha")
+    run_ids = payload["source_run_ids"]
+    if (
+        not isinstance(run_ids, list)
+        or any(isinstance(run_id, bool) or not isinstance(run_id, int) or run_id <= 0 for run_id in run_ids)
+        or run_ids != sorted(set(run_ids))
+    ):
+        raise BaselineError(f"ceiling file {path} source_run_ids must be a sorted list of unique run ids")
+    if len(run_ids) < MIN_SOURCE_RUNS:
+        raise BaselineError(f"ceiling file {path} needs at least {MIN_SOURCE_RUNS} source runs")
+    if seconds != math.ceil(round(baseline_sum * (1 + headroom), 6)):
+        raise BaselineError(
+            f"ceiling file {path} ceiling_seconds is not baseline_sum_seconds plus headroom, rounded up"
+        )
+    return Ceiling(seconds, anchor)
 
 
 def baseline_reference(baseline: dict[str, object]) -> float:
@@ -1827,9 +1877,17 @@ def baseline_reference(baseline: dict[str, object]) -> float:
     return float(reference)
 
 
-def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
-    ceiling, ceiling_reference = read_ceiling(path)
-    return ceiling * run_speed_factor(baseline, ceiling_reference, None)[0]
+def baseline_ceiling_seconds(path: Path, baseline: dict[str, object]) -> float:
+    ceiling = read_ceiling(path)
+    model = baseline_speed_model(baseline)
+    if model is None:
+        raise BaselineError("the baseline has no speed_model, so it is not in the ceiling's anchor-model units")
+    if model["anchor_kind"] != "model" or model["anchor"] != ceiling.anchor:
+        raise BaselineError(
+            f"the baseline is anchored on {model['anchor_kind']} {model['anchor']!r} but the ceiling is in "
+            f"anchor model {ceiling.anchor!r} units"
+        )
+    return ceiling.seconds
 
 
 def verify_run(
@@ -1846,7 +1904,7 @@ def verify_run(
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": f"no usable committed baseline: {exc}"}
     try:
-        ceiling = ceiling_in_baseline_scale(ceiling_path, baseline)
+        ceiling = baseline_ceiling_seconds(ceiling_path, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": f"no usable fast-duration ceiling: {exc}"}
     try:
@@ -2250,8 +2308,7 @@ def ceiling_markdown(report: dict[str, object]) -> str:
     units = report.get(CEILING_STATE_UNITS_KEY)
     if units is not None:
         lines += [
-            f"Baseline seconds are in {units} units; the ceiling file's calibration-reference seconds are converted "
-            "through the calibration fallback.",
+            f"Baseline and ceiling seconds are both in {units} units.",
             "",
         ]
     growth = report.get("top_growth_files")
@@ -2277,7 +2334,7 @@ def ceiling_report(
     previous_baseline: dict[str, Any] | None = None,
 ) -> dict[str, object]:
     current = baseline_tests_map(current_baseline)
-    ceiling = ceiling_in_baseline_scale(ceiling_path, current_baseline)
+    ceiling = baseline_ceiling_seconds(ceiling_path, current_baseline)
     total = float(sum(current[nodeid] for nodeid in collected if nodeid in current))
     report: dict[str, object] = {"total": total, "ceiling": ceiling, "over": total > ceiling}
     units = speed_units(current_baseline)

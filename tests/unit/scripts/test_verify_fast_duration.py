@@ -41,12 +41,17 @@ def write_run(
     return run_dir
 
 
+def anchored(built: dict[str, object]) -> dict[str, object]:
+    built["speed_model"] = {**built["speed_model"], "anchor": baseline.ANCHOR_MODEL, "anchor_kind": "model"}
+    return built
+
+
 def committed_baseline(root: Path, cases: dict[str, float], *, best_seconds: float = 0.5) -> Path:
     source = write_run(root, "source", cases, best_seconds=best_seconds)
     entries = [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}]
     built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
     output = root / "baseline"
-    baseline.write_sharded_baseline(output, built)
+    baseline.write_sharded_baseline(output, anchored(built))
     return output
 
 
@@ -68,19 +73,23 @@ def id_paths(run: Path, *, base: set[str] | None = None, head: set[str] | None =
     return base_path, head_path
 
 
-def ceiling_file(run: Path, seconds: float = 1.0e9, reference: float = 0.5) -> Path:
+def ceiling_file(run: Path, seconds: float = 1.0e9, **overrides: object) -> Path:
     path = run.parent / f"{run.name}-ceiling.json"
-    path.write_text(
-        json.dumps(
-            {
-                "schema": 1,
-                "ceiling_seconds": seconds,
-                "reference_calibration_best_seconds": reference,
-                "reason": "test ceiling",
-            }
-        ),
-        encoding="utf-8",
-    )
+    payload = {
+        "schema": 2,
+        "rule": "ceiling_seconds = ceil(baseline_sum_seconds x (1 + headroom))",
+        "units": f"anchor model {baseline.ANCHOR_MODEL}",
+        "anchor": baseline.ANCHOR_MODEL,
+        "reallocation_merge_sha": "a" * 40,
+        "baseline_commit": "b" * 40,
+        "source_run_ids": list(range(1, 11)),
+        "baseline_sum_seconds": seconds / 2,
+        "headroom": 1.0,
+        "ceiling_seconds": seconds,
+        "reason": "test ceiling",
+        **overrides,
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
     return path
 
 
@@ -952,13 +961,13 @@ def test_the_ceiling_total_counts_only_base_ids_present_in_the_baseline() -> Non
     assert report["tier_total_seconds"] == pytest.approx(10.0)
 
 
-def test_the_ceiling_is_rescaled_to_the_baseline_reference_and_the_block_is_reported(
+def test_the_ceiling_applies_in_baseline_units_and_the_block_is_reported(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(1000, 1.0), best_seconds=0.5)
     run = write_run(tmp_path, "grew", {**cases(1000, 1.0), "test_new": 0.3}, best_seconds=0.5)
     base = {nodeid for nodeid in baseline.read_run_samples(run) if not nodeid.endswith("test_new")}
-    ceiling = ceiling_file(run, seconds=500.0, reference=1.0)
+    ceiling = ceiling_file(run, seconds=250.0)
 
     report = verify_files(baseline_dir, run, ceiling=ceiling, base=base)
 
@@ -967,6 +976,34 @@ def test_the_ceiling_is_rescaled_to_the_baseline_reference_and_the_block_is_repo
     text = baseline.verify_markdown(report, mode="block")
     assert "Absolute ceiling" in text
     assert "Fast tier total" in text
+
+
+def test_a_ceiling_in_other_units_than_the_baseline_is_rejected(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
+    run = write_run(tmp_path, "run", cases(5, 2.0))
+    base_path, head_path = id_paths(run)
+    other = ceiling_file(run, anchor="other cpu", units="anchor model other cpu")
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, other)
+
+    assert report["verdict"] == "rejected"
+    assert "no usable fast-duration ceiling" in str(report["reason"])
+    assert "other cpu" in str(report["reason"])
+
+
+def test_a_legacy_baseline_is_rejected_against_the_anchor_model_ceiling(tmp_path: Path) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(5, 2.0))
+    manifest_path = baseline_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del manifest["speed_model"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    run = write_run(tmp_path, "run", cases(5, 2.0))
+    base_path, head_path = id_paths(run)
+
+    report = baseline.verify_run(baseline_dir, run, base_path, head_path, ceiling_file(run))
+
+    assert report["verdict"] == "rejected"
+    assert "speed_model" in str(report["reason"])
 
 
 def test_a_missing_or_invalid_ceiling_is_rejected(tmp_path: Path) -> None:
@@ -1386,7 +1423,7 @@ def test_runner_slowdown_without_code_change_is_charged_about_zero(tmp_path: Pat
     built, _rejected = baseline.build_baseline(
         [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}], GENERATED_AT
     )
-    baseline.write_sharded_baseline(baseline_dir, built)
+    baseline.write_sharded_baseline(baseline_dir, anchored(built))
     slow = write_run(tmp_path, "slow", {}, best_seconds=0.65)
     (slow / "junit.xml").write_text(
         '<testsuite name="fast">\n'
@@ -1919,12 +1956,12 @@ def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_
     assert report["speed_factor"] == pytest.approx(math.exp(-0.2))
 
 
-def test_verify_ceiling_is_converted_through_the_calibration_fallback_into_model_units(tmp_path: Path) -> None:
+def test_verify_applies_the_anchor_model_ceiling_without_conversion(tmp_path: Path) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
     set_speed_model(baseline_dir, {}, intercept=0.2, exponent=1.5)
     run = write_run(tmp_path, "other", cases(50, 2.0), best_seconds=0.5)
-    ceiling = ceiling_file(run, seconds=1000.0, reference=0.25)
+    ceiling = ceiling_file(run, seconds=1000.0)
 
     report = verify_files(baseline_dir, run, ceiling=ceiling)
 
-    assert report["ceiling_seconds"] == pytest.approx(1000.0 * 2.0**1.5 / math.exp(0.2))
+    assert report["ceiling_seconds"] == 1000.0
