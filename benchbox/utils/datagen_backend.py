@@ -134,6 +134,7 @@ def get_default_datagen_backend(
     compression: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
+    platform_libc: tuple[str, str] | None = None,
 ) -> DatagenBackend:
     if not benchmark:
         return "legacy"
@@ -145,7 +146,11 @@ def get_default_datagen_backend(
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
-    if platform_system is None and _glibc_older_than_wheel_baseline():
+    if platform_libc is None and platform_system is None:
+        platform_libc = platform.libc_ver()
+    if platform_libc is not None and _glibc_older_than_wheel_baseline(
+        platform_system or platform.system(), platform_libc
+    ):
         return "legacy"
     if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
         return "legacy"
@@ -163,11 +168,9 @@ def resolve_effective_backend(
 MANYLINUX_WHEEL_GLIBC: tuple[int, int] = (2, 28)
 
 
-def _glibc_older_than_wheel_baseline() -> bool:
-    if platform.system().lower() != "linux":
-        return False
-    libc, version = platform.libc_ver()
-    if libc != "glibc":
+def _glibc_older_than_wheel_baseline(system: str, libc: tuple[str, str]) -> bool:
+    name, version = libc
+    if system.lower() != "linux" or name != "glibc":
         return False
     try:
         major, minor = (int(part) for part in version.split(".")[:2])

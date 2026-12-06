@@ -126,6 +126,33 @@ def test_tpch_generator_without_binding_never_uses_the_library(monkeypatch: pyte
     assert calls == []
 
 
+def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reuses_its_own(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    generator = TPCHDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True)
+    rows = {name: expectation.expected_rows for name, expectation in generator.validator.table_expectations.items()}
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, rows, calls)
+    binder = SimpleNamespace(__dict__={"data_generator": generator}, data_generator=generator)
+    bind_datagen_backend(binder, "native", "0.1.0")
+    generator.generate()
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    legacy = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del legacy["generator_backend"], legacy["generator_backend_version"]
+    manifest_path.write_text(json.dumps(legacy), encoding="utf-8")
+    calls.clear()
+    generator.force_regenerate = False
+
+    generator.generate()
+
+    assert len(calls) == 1
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["generator_backend"] == "benchbox-datagen"
+
+    generator.generate()
+
+    assert len(calls) == 1
+
+
 def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
     compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
     compressed.datagen_binding = BoundDatagenBackend("native", None)
@@ -476,7 +503,7 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("benchbox.utils.datagen_backend.native_wheel_available", lambda *args, **kwargs: True)
-    monkeypatch.setattr("benchbox.utils.datagen_backend._glibc_older_than_wheel_baseline", lambda: False)
+    monkeypatch.setattr("benchbox.utils.datagen_backend._glibc_older_than_wheel_baseline", lambda *args: False)
     monkeypatch.delenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", raising=False)
 
 

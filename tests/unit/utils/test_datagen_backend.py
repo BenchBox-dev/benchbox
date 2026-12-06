@@ -525,12 +525,13 @@ def test_cli_run_rejects_unsupported_native_backend() -> None:
     ],
 )
 def test_default_backend_stays_legacy_on_glibc_older_than_the_wheel_baseline(
-    monkeypatch: pytest.MonkeyPatch, system: str, libc: tuple[str, str], expected: str
+    system: str, libc: tuple[str, str], expected: str
 ) -> None:
-    monkeypatch.setattr(datagen_backend_module.platform, "system", lambda: system)
-    monkeypatch.setattr(datagen_backend_module.platform, "machine", lambda: "x86_64" if system == "Linux" else "arm64")
-    monkeypatch.setattr(datagen_backend_module.platform, "libc_ver", lambda: libc)
-    assert get_default_datagen_backend("tpch") == expected
+    machine = "x86_64" if system == "Linux" else "arm64"
+    assert (
+        get_default_datagen_backend("tpch", platform_system=system, platform_machine=machine, platform_libc=libc)
+        == expected
+    )
 
 
 DERIVED_TPC_BENCHMARKS = (*TPCH_DERIVED_BENCHMARKS, *TPCDS_DERIVED_BENCHMARKS)
