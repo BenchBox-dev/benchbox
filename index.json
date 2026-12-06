@@ -38105,10 +38105,15 @@
       "title": "Move the query-catalog category index and getters into BaseQueryCatalogMixin (residual R-07)"
     },
     "dup-r09-execution-mixin-hooks-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T02:23:40Z",
+        "generation": "33fd8cbd7cfe4fe28708ec5e9de463a9",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Hoist shared execute_query, load_table and profiling blocks into BenchmarkExecutionMixin hooks (residual R-09)"
     },
     "duplicate-code-followup-triage-centralization": {
