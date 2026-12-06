@@ -1090,6 +1090,13 @@ def test_presto_compose_mounts_jvm_config_with_bounded_heap():
     assert heap_bytes < docker_assets.parse_memory_bytes(service["mem_limit"])
 
 
+@pytest.mark.parametrize("platform", ["presto", "trino"])
+def test_presto_trino_compose_sets_the_hostname_their_node_config_reads(platform):
+    spec = docker_assets.docker_platform_spec(platform)
+    compose = yaml.safe_load(spec.compose_files[0].read_text(encoding="utf-8"))
+    assert compose["services"][platform]["environment"]["HOSTNAME"] == platform
+
+
 @pytest.mark.parametrize(("platform", "header"), [("presto", "X-Presto-User"), ("trino", "X-Trino-User")])
 def test_presto_trino_compose_healthcheck_waits_for_a_query_answer(platform, header):
     spec = docker_assets.docker_platform_spec(platform)

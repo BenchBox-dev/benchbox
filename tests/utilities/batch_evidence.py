@@ -133,17 +133,28 @@ class BatchFixture:
             self.required.setdefault(owner, []).append({"kind": "fix", "seq": self.log[-1]["seq"], "paths": touched})
         return merged
 
-    def develop_merge(self, files: dict[str, str | None]) -> str:
+    def develop_merge(self, files: dict[str, str | None], *, resolutions: dict[str, str] | None = None) -> str:
+        before = head_of(self.repo)
         self._counter += 1
         branch = f"develop-{self._counter}"
         git(self.repo, "checkout", "-q", "-b", branch, "refs/remotes/origin/develop")
         develop_tip = write_commit(self.repo, files, "develop change")
         git(self.repo, "update-ref", "refs/remotes/origin/develop", develop_tip)
         git(self.repo, "checkout", "-q", "main")
-        git(self.repo, "merge", "--no-ff", "-q", "-m", "refresh from develop", branch)
-        merged = head_of(self.repo)
+        if resolutions:
+            git(self.repo, "merge", "--no-ff", "--no-commit", "-q", branch)
+            merged = write_commit(self.repo, resolutions, "refresh from develop")
+        else:
+            git(self.repo, "merge", "--no-ff", "-q", "-m", "refresh from develop", branch)
+            merged = head_of(self.repo)
         self._append(
-            {"kind": "develop-merge", "head": merged, "changed_files": sorted(files), "requires_acceptance": []}
+            {
+                "kind": "develop-merge",
+                "head": merged,
+                "merged_parent": develop_tip,
+                "changed_files": git(self.repo, "diff", "--no-renames", "--name-only", before, merged).splitlines(),
+                "requires_acceptance": [],
+            }
         )
         return merged
 
@@ -154,15 +165,7 @@ class BatchFixture:
             check=True,
             capture_output=True,
         ).stdout
-        paths = {p.decode() for p in out.split(b"\0") if p}
-        owned = {p for r in self.receipts.values() for p in r["changed_files"]}
-        develop: set[str] = set()
-        for entry in self.log:
-            if entry["kind"] == "fix":
-                owned |= set(entry["changed_files"])
-            elif entry["kind"] == "develop-merge":
-                develop |= set(entry["changed_files"])
-        return sorted(paths - (develop - owned))
+        return sorted(p.decode() for p in out.split(b"\0") if p)
 
     def tracker(self) -> dict:
         head = head_of(self.repo)

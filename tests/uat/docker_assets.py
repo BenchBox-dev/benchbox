@@ -980,3 +980,45 @@ def run_docker_command(
             stderr=str(exc),
             error="docker command failed before completion",
         )
+
+
+CONTAINER_SERVICE_CLI = "container"
+CONTAINER_SERVICE_START_TIMEOUT_S = 120
+
+
+def ensure_container_service(
+    runner: DockerRunner = run_docker_command,
+    *,
+    dry_run: bool = False,
+    cwd: Path | str | None = None,
+    env: dict[str, str] | None = None,
+) -> DockerCommandResult | None:
+    if resolve_container_cli() != "mocker":
+        return None
+    status = runner([CONTAINER_SERVICE_CLI, "system", "status"], dry_run=dry_run, timeout_s=30, cwd=cwd, env=env)
+    if status.succeeded:
+        return None
+    started = runner(
+        [
+            CONTAINER_SERVICE_CLI,
+            "system",
+            "start",
+            "--disable-kernel-install",
+            "--timeout",
+            str(CONTAINER_SERVICE_START_TIMEOUT_S),
+        ],
+        dry_run=dry_run,
+        timeout_s=CONTAINER_SERVICE_START_TIMEOUT_S + 30,
+        cwd=cwd,
+        env=env,
+    )
+    if started.succeeded:
+        return None
+    detail = started.error or started.stderr.strip() or started.stdout.strip() or f"exit {started.returncode}"
+    return DockerCommandResult(
+        argv=started.argv,
+        returncode=started.returncode or 1,
+        stdout=started.stdout,
+        stderr=f"the container service that mocker needs is stopped and `container system start` failed: {detail}",
+        timed_out=started.timed_out,
+    )

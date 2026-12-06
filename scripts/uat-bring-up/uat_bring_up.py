@@ -100,6 +100,41 @@ def _bring_down(
     return 0
 
 
+def _start_stack(
+    spec: docker_assets.DockerPlatformSpec,
+    project_name: str,
+    compose_env: dict[str, str],
+    *,
+    timeout_s: int,
+    dry_run: bool,
+) -> docker_assets.DockerCommandResult:
+    service_failure = docker_assets.ensure_container_service(
+        docker_assets.run_docker_command, dry_run=dry_run, cwd=docker_assets.REPO_ROOT, env=compose_env
+    )
+    if service_failure is not None:
+        return service_failure
+    if mocker_launch.applies(spec):
+        result = mocker_launch.launch_stack(
+            spec,
+            project_name,
+            env=compose_env,
+            runner=docker_assets.run_docker_command,
+            timeout_s=timeout_s,
+            dry_run=dry_run,
+        )
+        print(result.stdout if result.succeeded else result.command)
+        return result
+    result = docker_assets.run_docker_command(
+        docker_assets.compose_up_command(spec, project_name, start_timeout_s=timeout_s),
+        dry_run=dry_run,
+        timeout_s=timeout_s,
+        cwd=docker_assets.REPO_ROOT,
+        env=compose_env,
+    )
+    print(result.command)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="uat-bring-up")
     parser.add_argument("--platform", required=True, help="Local UAT platform to start")
@@ -209,30 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         if admission:
             return admission
 
-    if mocker_launch.applies(spec):
-        try:
-            result = mocker_launch.launch_stack(
-                spec,
-                project_name,
-                env=compose_env,
-                runner=docker_assets.run_docker_command,
-                timeout_s=args.timeout_s,
-                dry_run=args.dry_run,
-            )
-        except docker_assets.DockerAssetError as exc:
-            print(f"UAT bring-up failed for {platform}: {exc}", file=sys.stderr)
-            return 2
-        print(result.stdout if result.succeeded else result.command)
-    else:
-        argv_up = docker_assets.compose_up_command(spec, project_name, start_timeout_s=args.timeout_s)
-        result = docker_assets.run_docker_command(
-            argv_up,
-            dry_run=args.dry_run,
-            timeout_s=args.timeout_s,
-            cwd=docker_assets.REPO_ROOT,
-            env=compose_env,
-        )
-        print(result.command)
+    try:
+        result = _start_stack(spec, project_name, compose_env, timeout_s=args.timeout_s, dry_run=args.dry_run)
+    except docker_assets.DockerAssetError as exc:
+        print(f"UAT bring-up failed for {platform}: {exc}", file=sys.stderr)
+        return 2
     if not result.succeeded:
         details = result.error or result.stderr or result.stdout or f"exit {result.returncode}"
         print(f"UAT bring-up failed for {platform}: {details}", file=sys.stderr)

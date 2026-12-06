@@ -105,34 +105,28 @@ two metrics stay separate.
   more than duplication."*
 - **Status**: Deferred; no action recommended.
 
-### R-02: Query row-count validation and logging wrapper - OPEN, extraction target
+### R-02: Query row-count validation and logging wrapper - RESOLVED
 
 - **Pattern**: the `QueryValidator().validate_query_result(...)` call followed
-  by the `warning_message` / `FAILED` / `PASSED` verbose-log ladder, then
-  `_build_query_result_with_validation(...)`. 16 adapter files construct
-  `QueryValidator()` inline under `benchbox/platforms/`; `core/benchmark_mixins.py`
-  carries a variant of the same block.
-- **Evidence (pylint, 2026-12-05 tree)**: 12 pairs of 22-34 lines:
-  `databricks/adapter.py` ↔ `presto_trino_adapter_base.py` (34),
-  `databend/adapter.py` ↔ `firebolt.py` (30), `core/benchmark_mixins.py` ↔
-  `firebolt.py` (30) and `databend/adapter.py` (29), `base/spark_execution_mixin.py` ↔
-  `firebolt.py` (27), `databend/adapter.py` (26) and `presto_trino_adapter_base.py` (23),
-  `firebolt.py` ↔ `presto_trino_adapter_base.py` (26), `databend/adapter.py` ↔
-  `databricks/adapter.py` (26), `sqlite.py` (24) and `duckdb.py` (22), and
-  `firebolt.py` ↔ `sqlite.py` (22). `redshift.py` no longer pairs with the
-  others because its block now sits between timing and query-stats code, but it
-  still repeats the same 20-line validate-and-log ladder.
-- **Why it is not resolved**: `benchbox/platforms/base/` was split into cohesive
-  modules, and `base/sql_execution.py` now owns one validate-and-build path, but
-  no `_validate_row_count_and_log()` helper exists on the base adapter. The
-  adapters that keep their own execution loop (timing ledger, gateway, request
-  accounting) still inline the ladder.
-- **Follow-up**: add one helper next to `_build_query_result_with_validation`
-  that takes `(benchmark_type, query_id, actual_row_count, scale_factor,
-  stream_id)` and returns the `ValidationResult` after logging, then migrate
-  the 16 call sites. The ladder is identical across sites; the timer
-  placement (`outside_query_timer`) must stay with the caller.
-- **Status**: Open; concrete extraction candidate, not blocked.
+  by the `warning_message` / `FAILED` / `PASSED` verbose-log ladder.
+- **Resolution**: `ResultCaptureMixin._validate_row_count_and_log(benchmark_type,
+  query_id, actual_row_count, scale_factor, stream_id)` in
+  `benchbox/platforms/base/result_capture.py` runs the validator, logs the
+  ladder and returns the `ValidationResult`. It is excluded from the query
+  timer, so callers no longer wrap the ladder in `outside_query_timer()`.
+  Migrated: databricks, presto_trino_adapter_base, databend, firebolt, sqlite,
+  duckdb, datafusion, bigquery, snowflake, redshift, `spark_execution_mixin`,
+  `core/benchmark_mixins.py` and the ClickHouse workload mixin (which already
+  had a private copy of the same helper). All 12 measured pylint pairs are gone.
+- **Left separate**: `athena.py`, `azure_synapse.py` and
+  `base/sql_execution.py` validate without logging, and
+  `databricks/dataframe_adapter.py` logs the warning and `FAILED` rungs but
+  not `PASSED`; routing them through the helper would add log output.
+- **Remaining pair**: pylint now reports `core/benchmark_mixins.py` ↔
+  `presto_trino_adapter_base.py` (23 lines) because the rest of their
+  `execute_query` bodies were hidden by the old ladder difference. Presto
+  keeps its own timing-ledger loop.
+- **Status**: Resolved.
 
 ### R-03: LakeSail ↔ PySpark DataFrame family (thin subclass residual)
 
@@ -198,24 +192,20 @@ two metrics stay separate.
   `official_benchmark.py` (see "Classified Clusters", C-07).
 - **Status**: Resolved 2026-04-14.
 
-### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - PARTIALLY RESOLVED
+### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - RESOLVED
 
-- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeat
-  catalog loading, `_build_category_index`, `catalog_version`,
-  `get_query_entry`, `get_all_queries`, `get_queries_by_category`,
-  `get_query_categories`, and the head of `get_supported_queries`.
-- **Resolved part**: `BaseQueryCatalogMixin` in
-  `benchbox/core/query_catalog_base.py` now owns `get_query` and
-  `has_variant` (also used by `read_primitives`), typed through a
-  `CatalogEntry` protocol.
-- **Evidence (pylint, 2026-12-05)**: one remaining pair,
+- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeated
+  `_build_category_index`, `get_all_queries`, `get_queries_by_category`, and
+  `get_query_categories`.
+- **Resolution**: `BaseQueryCatalogMixin` in
+  `benchbox/core/query_catalog_base.py` owns `get_query`, `has_variant`, the
+  category index builder, and the three getters, typed through the
+  `CatalogEntry` protocol (now including `category`). The AI, metadata, and
+  read primitives managers inherit them; `get_query_cost_estimate` and the
+  catalog loaders stay in their managers.
+- **Evidence (pylint 4.1.5, `--min-similarity-lines=15`)**: the
   `ai_primitives/queries.py` 14-46 ↔ `metadata_primitives/queries.py` 14-46
-  (32 lines).
-- **Follow-up**: move the category index and the four getters into
-  `BaseQueryCatalogMixin`, parameterized by the entry type. The typing prerequisite
-  is already in place; the work is mechanical and local to three modules.
-  `get_query_cost_estimate` and the catalog loader stay in the AI manager.
-- **Status**: Open; concrete extraction candidate, not blocked.
+  pair is gone.
 
 ### R-08: transaction_primitives ↔ write_primitives benchmark + operations (3 clusters: 101, 93, 71 lines) - RESOLVED
 

@@ -111,6 +111,7 @@ def _stage_bundle(
     output_file = tmp_path / "github-output"
     environment = {key: value for key, value in os.environ.items() if key != "BENCHBOX_MACHINE_ID_SALT"} | {
         "GITHUB_OUTPUT": str(output_file),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "step-summary.md"),
         "SEED_CELL": "ssb / duckdb / sf0.01",
         "SEED_STATUS_FILE": str(tmp_path / "seed-status.txt"),
     }
@@ -150,6 +151,28 @@ def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
     upload = next(step for step in steps if step.get("name") == "Upload bundle artifact")
     assert "scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert upload["if"] == "env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'"
+
+
+def test_an_ineligible_seed_cell_warns_in_an_annotation_and_the_job_summary(tmp_path: Path) -> None:
+    process, destination = _stage_bundle(tmp_path, {"summary": {"validation": "not_validated"}})
+
+    assert process.returncode == 0, process.stderr
+    assert not destination.exists()
+    annotations = [line for line in process.stdout.splitlines() if line.startswith("::warning ")]
+    assert len(annotations) == 1
+    assert "ssb / duckdb / sf0.01" in annotations[0]
+    assert "validation_not_clean" in annotations[0]
+    assert (tmp_path / "step-summary.md").read_text(encoding="utf-8").splitlines() == [
+        "- Seed cell `ssb / duckdb / sf0.01` was not staged: `validation_not_clean`"
+    ]
+
+
+def test_a_staged_seed_cell_writes_no_warning(tmp_path: Path) -> None:
+    process, _ = _stage_bundle(tmp_path, _clean_payload())
+
+    assert process.returncode == 0, process.stderr
+    assert "::warning" not in process.stdout
+    assert not (tmp_path / "step-summary.md").exists()
 
 
 def _clean_payload() -> dict[str, Any]:
