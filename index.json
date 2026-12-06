@@ -61968,12 +61968,17 @@
       "title": "Make the TPC-DI scale wording match what admission accepts"
     },
     "tpcdi-notice-sourcing-sentence-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T14:11:21Z",
+        "generation": "8a133a11d3ba4f46a3eb91f2f7381b00",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
+      },
       "needs": [
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Replace the TPC-DI NOTICE sentence about the appendix source with the settled wording"
     },
     "tpcdi-old-generator-bundle-defect-label-20261120": {
