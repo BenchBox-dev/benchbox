@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "tpcds clickhouse-local, cedardb and duckdb SF1 cells stage in a seed run",
+    "A run that ends FAILED without a failed query names the failing check in its output"
+  ],
+  "description": "## Problem\nSeed run 47618991866 (develop 845f26cc56, 2026-12-06) skipped three TPC-DS SF1 cells: `tpcds / clickhouse-local / sf1` and `tpcds / cedardb / sf1` ended `Benchmark failed: FAILED` with no reason printed (job_failed), and `tpcds / duckdb / sf1` was skipped as `insufficient_query_coverage`. In run 47563977829 cedardb failed a throughput stream check (query 81 returned 0 rows). All three staged in run 47506330628 (2026-12-05 morning). The TPC-H SF1 clickhouse-local failure with the same symptom was the TPC qualification test (fixed by #4750); TPC-DS official runs also run qualification, so the same class of cause is likely [inference].\n\n## Scope\nReproduce each cell with the seed workflow command (official, refresh/maintenance as configured), read `validation_details.qualification` and the per-query statuses of the failing result, fix the BenchBox cause, and add a regression test. Make the CLI print the failing check when a run ends FAILED with no query failure.\n\n## Decision gates\nIf a TPC-DS qualification mismatch traces to an engine result difference rather than a BenchBox translation, record the measured statement and stop for an owner decision.\n\n## Verification rubric\nPass: the three cells stage in a seed run; the failure reason is visible in the run log. Fail: relaxing qualification, coverage or stream checks.\n\n## Guardrails\nLinked worktree; no test skips; no agent attribution.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47618991866",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47563977829"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-06T07:16:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "67c33a2217d906c616ec1daa7a184e68",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    }
+  ]
+}
