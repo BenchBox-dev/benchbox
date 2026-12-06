@@ -64,7 +64,7 @@ def test_the_committed_ceiling_is_valid() -> None:
     assert ceiling.anchor == baseline.ANCHOR_MODEL
 
 
-def test_the_committed_ceiling_reconciles_with_the_committed_baseline() -> None:
+def test_the_working_tree_reconcile_passes_for_the_committed_files() -> None:
     assert reconcile_problems(load(CEILING_PATH), load(MANIFEST_PATH)) == []
 
 
@@ -74,24 +74,27 @@ def test_the_committed_ceiling_applies_to_the_committed_baseline_without_convers
     assert baseline.baseline_ceiling_seconds(CEILING_PATH, committed) == load(CEILING_PATH)["ceiling_seconds"]
 
 
+def git_output(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(ROOT), *args], capture_output=True, text=True, encoding="utf-8", check=False
+    )
+
+
 def test_the_ceiling_matches_the_baseline_it_names() -> None:
     ceiling = load(CEILING_PATH)
     commit = ceiling["baseline_commit"]
-    probe = subprocess.run(
-        ["git", "-C", str(ROOT), "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True, check=False
-    )
-    if probe.returncode != 0:
-        pytest.skip("the baseline commit named by the ceiling is not in this checkout's history")
-    shown = subprocess.run(
-        ["git", "-C", str(ROOT), "show", f"{commit}:{MANIFEST_AT_COMMIT}"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+    resolved = git_output("cat-file", "-e", f"{commit}^{{commit}}")
+    if resolved.returncode != 0 and git_output("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        pytest.fail(f"this checkout is shallow and lacks {commit}; run `git fetch --unshallow`")
+    assert resolved.returncode == 0, f"baseline_commit {commit} does not resolve in this repository"
+    ancestry = git_output("merge-base", "--is-ancestor", commit, "HEAD")
+    assert ancestry.returncode == 0, f"baseline_commit {commit} is not an ancestor of HEAD"
+    shown = git_output("show", f"{commit}:{MANIFEST_AT_COMMIT}")
+    assert shown.returncode == 0, f"the baseline manifest is unreadable at {commit}: {shown.stderr.strip()}"
+    manifest = json.loads(shown.stdout)
 
-    assert anchor_problems(ceiling, json.loads(shown)) == []
-    assert source_problems(ceiling, json.loads(shown)) == []
+    assert anchor_problems(ceiling, manifest) == []
+    assert source_problems(ceiling, manifest) == []
 
 
 @pytest.mark.parametrize(
@@ -102,7 +105,7 @@ def test_the_ceiling_matches_the_baseline_it_names() -> None:
         ("units", "units differ"),
     ],
 )
-def test_a_baseline_edited_without_the_ceiling_fails_to_reconcile(edit: str, expected: str) -> None:
+def test_the_working_tree_reconcile_rejects_a_baseline_edited_alone(edit: str, expected: str) -> None:
     manifest = load(MANIFEST_PATH)
     if edit == "sum":
         manifest["ceiling_state"]["total_seconds"] += 1.0
@@ -115,7 +118,7 @@ def test_a_baseline_edited_without_the_ceiling_fails_to_reconcile(edit: str, exp
 
 
 @pytest.mark.parametrize("edit", ["sum", "anchor", "units"])
-def test_a_ceiling_edited_without_the_baseline_fails_to_reconcile(edit: str) -> None:
+def test_the_working_tree_reconcile_rejects_a_ceiling_edited_alone(edit: str) -> None:
     ceiling = load(CEILING_PATH)
     if edit == "sum":
         ceiling["baseline_sum_seconds"] += 1.0
@@ -134,7 +137,7 @@ def test_a_ceiling_whose_sum_is_edited_alone_also_fails_the_formula(tmp_path: Pa
         baseline.read_ceiling(path)
 
 
-def test_a_refresh_onto_other_source_runs_leaves_the_ceiling_in_force() -> None:
+def test_the_working_tree_reconcile_accepts_a_refresh_onto_other_source_runs() -> None:
     manifest = load(MANIFEST_PATH)
     manifest["runs"] = [{**run, "run_id": run["run_id"] + 1_000_000} for run in manifest["runs"]]
     manifest["ceiling_state"]["total_seconds"] += 250.0
@@ -142,7 +145,7 @@ def test_a_refresh_onto_other_source_runs_leaves_the_ceiling_in_force() -> None:
     assert reconcile_problems(load(CEILING_PATH), manifest) == []
 
 
-def test_a_refresh_that_changes_the_anchor_is_not_reconciled() -> None:
+def test_the_working_tree_reconcile_rejects_a_refresh_that_changes_the_anchor() -> None:
     manifest = load(MANIFEST_PATH)
     manifest["runs"] = [{**run, "run_id": run["run_id"] + 1_000_000} for run in manifest["runs"]]
     manifest["speed_model"] = {**manifest["speed_model"], "anchor": "median", "anchor_kind": "median"}

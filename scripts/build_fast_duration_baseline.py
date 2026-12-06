@@ -65,6 +65,7 @@ GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
 CEILING_STATE_KEYS = frozenset({"over", "total_seconds", "ceiling_seconds", "issue"})
 CEILING_STATE_UNITS_KEY = "units"
 CEILING_SCHEMA = 2
+CEILING_HEADROOM = 0.10
 CEILING_KEYS = frozenset(
     {
         "schema",
@@ -1846,6 +1847,8 @@ def read_ceiling(path: Path) -> Ceiling:
     seconds = _positive_number(payload, "ceiling_seconds", path)
     baseline_sum = _positive_number(payload, "baseline_sum_seconds", path)
     headroom = _positive_number(payload, "headroom", path)
+    if headroom != CEILING_HEADROOM:
+        raise BaselineError(f"ceiling file {path} headroom must be {CEILING_HEADROOM}")
     for key in ("rule", "reason"):
         _text(payload, key, path)
     anchor = _text(payload, "anchor", path)
@@ -1863,7 +1866,7 @@ def read_ceiling(path: Path) -> Ceiling:
         raise BaselineError(f"ceiling file {path} source_run_ids must be a sorted list of unique run ids")
     if len(run_ids) < MIN_SOURCE_RUNS:
         raise BaselineError(f"ceiling file {path} needs at least {MIN_SOURCE_RUNS} source runs")
-    if seconds != math.ceil(round(baseline_sum * (1 + headroom), 6)):
+    if seconds != math.ceil(round(baseline_sum * (1 + CEILING_HEADROOM), 6)):
         raise BaselineError(
             f"ceiling file {path} ceiling_seconds is not baseline_sum_seconds plus headroom, rounded up"
         )
