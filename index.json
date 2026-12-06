@@ -34260,14 +34260,19 @@
       "title": "Generate TPC-DS OBT with benchbox-datagen in BenchBox and delete the join-based build"
     },
     "datagen-bb-tpcds-refresh-wiring": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T04:10:46Z",
+        "generation": "12afdf547c3c4d7f91715879f410d5fc",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
+      },
       "needs": [
         "datagen-lib-tpcds-refresh-sets",
         "datagen-bb-tpc-refresh-and-subscale-wiring",
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Use benchbox-datagen refresh sets in the BenchBox TPC-DS maintenance test and QphDS"
     },
     "datagen-converter-linux-budget-gate": {
