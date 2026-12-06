@@ -144,7 +144,7 @@ with maintainer and release-manager escalation as described in
 | `ci.yml` | product-safety | Pull-request path selection, fast and medium tests, correctness and required-case evidence, lint and required five-unit aggregation |
 | `comment-policy-nightly.yml` | tooling | Nightly and on-demand whole-tree comment-policy scan of develop; the backstop for files a pull request leaves unchanged |
 | `corpus-drift-check.yml` | product-safety | Corpus drift detection |
-| `datagen-wheel-budgets.yml` | tooling | Measures the released `benchbox-datagen` wheel (installed by hash) with the library's tagged budget harness, the legacy generators for the same benchmarks, and the legacy TPC-H Parquet converter, on `ubuntu-latest` x86_64 at SF 1 and SF 10 with three runs per cell; runs on manual dispatch and on pull requests that change the workflow; uploads raw results; read-only token, no secrets; evidence for the ADR performance gate, not a required check |
+| `datagen-wheel-budgets.yml` | tooling | Measures the released `benchbox-datagen` wheel (installed by hash) with the library's tagged budget harness, the legacy generators for the same benchmarks, the legacy TPC-H Parquet converter and, for the `nyctaxi`, `flightdata`, `tpch_skew` preset, `vector_search` dimension and `tsbs_devops` option groups, the wheel through `measure_datagen_wheel_options.py` against the owner-approved rows, on `ubuntu-latest` x86_64 at SF 1 and SF 10 with three runs per cell; runs on manual dispatch and on pull requests that change the workflow; uploads raw results; read-only token, no secrets; evidence for the ADR performance gate, not a required check |
 | `cross-surface-baseline-autodetect.yml` | tooling | Baseline maintenance support |
 | `docker-integration.yml` | product-safety | Container integration coverage |
 | `extension-smoke.yml` | product-safety | Extension smoke coverage |
@@ -170,7 +170,7 @@ with maintainer and release-manager escalation as described in
 | `verify-seed-intake.yml` | product-safety | Verify scheduled seed additions against producer artifacts and regenerate corpus metadata |
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |
-| `sqlglot-delivery.yml` | product-safety | Daily SQLGlot delivery consumer: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion; gated by the kill switch and dry-run default |
+| `sqlglot-delivery.yml` | product-safety | SQLGlot delivery consumer, run after each `Trunk` push run on `develop`, on its 6-hour schedule and on dispatch: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion on adoption branches; gated by the kill switch and dry-run default |
 | `submission-validator-drift-check.yml` | product-safety | Submission validator sync |
 | `sync-results-data-to-published.yml` | product-safety | Corpus trust boundary sync |
 | `todo-state-validate.yml` | tooling | Tracker state validation |
