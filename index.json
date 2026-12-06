@@ -39720,10 +39720,15 @@
       "title": "Report shared-test slowdowns and slow-marker escapes per pull request, and guard selection shadow mode"
     },
     "fast-gate-calibration-power-scaling": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T02:57:10Z",
+        "generation": "9796356a4f624b97b980529d55443c1d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Scale fast-tier test times by a fitted calibration exponent instead of linearly"
     },
     "fast-gate-charge-pr-own-tests": {
