@@ -34350,10 +34350,15 @@
       "title": "Wire benchbox-datagen into BenchBox as the native datagen backend behind the native-datagen extra"
     },
     "datagen-lib-legacy-only-options": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T16:46:56Z",
+        "generation": "ebdd11588a68436a940d201db644ea93",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Implement tpch_skew presets, vector_search dimensions and TSBS options in benchbox-datagen (library)"
     },
     "datagen-lib-nyctaxi-flightdata-synthetic": {
