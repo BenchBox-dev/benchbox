@@ -55218,6 +55218,13 @@
       "status": "done",
       "title": "Seed Corpus workflow records a failed run on every push to develop (startup failure, 0 jobs)"
     },
+    "seed-intake-review-skips-verified-bundles-20261206": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Seed intake: let a verified seed batch reach a review it can read"
+    },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
       "needs": [],
