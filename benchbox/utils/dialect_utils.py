@@ -552,7 +552,6 @@ def translate_sql_query(
                 from benchbox.utils.questdb_subqueries import rewrite_subqueries
 
                 expression = rewrite_subqueries(expression.copy())
-
             if tgt in QUALIFY_ELIMINATING_DIALECTS:
                 expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
             if tgt == "doris":
