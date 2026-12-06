@@ -5,6 +5,7 @@
     "The first omp-pin-watch run after the merge reports no revert.",
     "After the host restart, omp usage accounts on the new broker lists the anthropic and openai-codex accounts and theseus gateway-providers reports healthy."
   ],
+  "closing_note": "Done 2026-12-06. omp-pin-bump.yml dispatched on develop (run 47624387499) ended ready for omp 19.4.5 and opened #4755. make omp-candidate-check VERSION=19.4.5 on this Mac (darwin-arm64) passed every check, result=releasable at head 41859226; the evidence line was posted from the owner's account with the owner's approval in the choice dialog. Hosted review SHIP. The PR was closed and reopened once so CI ran (GitHub does not start pull_request workflows for token-opened PRs); make pr-arm armed it and it merged as ece3f1f. Host moved: monitor-host.sh broker and gateway installed the 19.4.5 pin; broker and gateway now run ~/.cache/benchbox/omp/19.4.5/darwin-arm64/omp; /v1/models 6/6 for review-cloud, review-local, review-theseus locally and over the tailnet; usage probes ok; check state healthy. omp-pin-watch run after the merge succeeded. 18.20.0 stays cached for a revert.",
   "context": "Owner decisions 2026-12-05 (choice dialog): remove every google-antigravity model from the review chains, no replacement; stop Antigravity traffic now via the host deny-list and log out of the broker's google-antigravity account; remove it from the shared agent-execution skill tables too, leave antigravity-cli alone; omp 19 tool roster: pass --no-tools only when the pinned omp is 19.2.0 or later; read-range phantom line: fix in Theseus and file an upstream omp issue; release Theseus as 0.3.0 (owner chose the version), agent authorized to cut, publish and promote it; GPT-6.2 like for like (gpt-6.1-sol->gpt-6.2-sol, gpt-6-astra->gpt-6.2-astra, same efforts, keep gpt-6-luna), Terra stays out of the review chains until a review-eval baseline exists (OpenAI positions it away from complex coding; same Codex allowance so no fallback value; higher restriction-circumvention rate in its system card); a red bump run opens or updates one tracking issue and the catalog check names a removed provider; Theseus gets its own daily omp-pin-bump workflow; owner whole-diff review waived for these Theseus PRs: #140, the omp-19 fixes, the 0.3.0 release, the GPT-6.2 config, the tracker config, the catalog message, the bump workflow and the own pin bump. Bot SHIP, green required checks and (for workflow/policy/lock changes) an independent fresh-context agent review still apply.\n\n2026-12-05: Theseus's own omp pin bump is tracked in joeharris76/theseus as own-omp-pin-19-20261205; this item is BenchBox's pin and gateway host only. It still waits on a Theseus 0.3.0 release (release-0-3-0-20261205) being promoted into BenchBox (promote-theseus-0-3-0-20261205), because the omp 19 tool-roster and read-range fixes ship there (omp19-reviewer-tool-roster-20261205, omp19-read-range-phantom-line-20261205).",
   "description": "With the roster off google-antigravity and Theseus 0.3.0 promoted, dispatch omp-pin-bump.yml on develop; it must reach state ready and open the pin PR; merge it through the normal gates; then move the gateway host onto the newly pinned omp (review_gateway_host.sh broker and gateway, or monitor-host.sh) and let omp-pin-watch observe the first reviews.\nGuardrails: work in a worktree from make worktree-create; make agent-write-preflight; close out with make pr-open, make pr-arm and monitor to merge (WRITE-CLOSEOUT-001); never bypass a check, gate, hold or the omp-pin gate; never git add -A; commit as Joe Harris; durable artifacts carry no session or work-item labels. Never hand-edit the pin to force a red candidate through; if the candidate is red, stop and report the failing checks.\nRollback: omp-pin-watch opens the revert PR on regressions; on the host, rerun the broker and gateway steps from the reverted develop so they return to the cached 18.20.0 binary. Before restarting the host, confirm the new broker lists the existing anthropic and openai-codex accounts (omp usage accounts --json).",
   "sessions": [
@@ -39,6 +40,15 @@
       "generation": "77f411ea8f394cf680e8010b8894d933",
       "op": "take",
       "op_id": "e4a576baf31749a78ea736f1f3d30d98",
+      "session_id": "2f973e2574d140d787f0a8fe538460ef"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064",
+      "at": "2026-12-06T14:28:09Z",
+      "client": "omp-coding-agent",
+      "generation": "77f411ea8f394cf680e8010b8894d933",
+      "op": "finish",
+      "op_id": "c5b12794ad394edf98f6cc698c59ba29",
       "session_id": "2f973e2574d140d787f0a8fe538460ef"
     }
   ]

@@ -45815,18 +45815,13 @@
       "title": "OMP candidate check is red on live-quota-fallback-walk; no OMP version can be validated or bumped"
     },
     "omp-pin-19-20261205": {
-      "claim": {
-        "expires_at": "2026-12-07T14:28:05Z",
-        "generation": "77f411ea8f394cf680e8010b8894d933",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
-      },
+      "claim": null,
       "needs": [
         "review-omp-roster-off-antigravity-removed-models-20261120",
         "promote-theseus-0-3-0-20261205"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Bump BenchBox's review omp pin to the latest stable 19.x through the bump workflow"
     },
     "omp-production-pin-18-16-0-validation-decision-20261109": {
