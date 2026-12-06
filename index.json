@@ -34894,10 +34894,10 @@
     },
     "datagen-p3-tpc-default-cutover": {
       "claim": {
-        "expires_at": "2026-12-04T21:28:12Z",
-        "generation": "09781024e00b41c59b3d371a1461a90f",
+        "expires_at": "2026-12-07T04:10:27Z",
+        "generation": "509e340790fd4ab1911428246ec67f48",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d8b4b395bcf8ffa8e69aff06"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
       },
       "needs": [
         "datagen-lib-tpcds-fractional-and-refresh",
