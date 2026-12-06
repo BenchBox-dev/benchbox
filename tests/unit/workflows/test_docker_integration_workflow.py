@@ -7,6 +7,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
+
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -113,6 +115,14 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
         assert measurement["env"][image_variable] == expected
 
 
+def _clickhouse_plan_capture_step(workflow: dict[str, Any]) -> dict[str, Any]:
+    return next(
+        step
+        for step in workflow["jobs"]["clickhouse"]["steps"]
+        if "TestLiveClickHouseQueryPlanCapture" in str(step.get("run", ""))
+    )
+
+
 def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
     workflow = _load_workflow()
     triggers = _triggers(workflow)
@@ -120,16 +130,43 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
         "benchbox/core/query_plans/parsers/clickhouse.py",
         "tests/integration/test_plan_capture_synthetic_parsers_live.py",
     } <= set(triggers["pull_request"]["paths"])
-    plan_step = next(
-        step
-        for step in workflow["jobs"]["clickhouse"]["steps"]
-        if "TestLiveClickHouseQueryPlanCapture" in str(step.get("run", ""))
-    )
+    plan_step = _clickhouse_plan_capture_step(workflow)
     assert plan_step["env"]["CLICKHOUSE_HOST"] == "localhost"
     assert plan_step["env"]["CLICKHOUSE_PORT"] == "9000"
     assert plan_step["env"]["CLICKHOUSE_PASSWORD"] == "benchbox"
-    assert "-n 0" in plan_step["run"]
-    assert "no passing tests" in plan_step["run"]
+
+
+@pytest.mark.parametrize(
+    ("pytest_summary", "pytest_exit", "step_exit"),
+    [
+        ("8 passed in 3.10s", 0, 0),
+        ("8 skipped in 0.20s", 0, 1),
+        ("1 failed, 7 passed in 3.10s", 1, 1),
+    ],
+)
+def test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes(
+    tmp_path: Path, pytest_summary: str, pytest_exit: int, step_exit: int
+) -> None:
+    skip_without_posix_shell()
+    shim = tmp_path / "bin" / "uv"
+    shim.parent.mkdir()
+    shim.write_text(f"#!/bin/sh\necho '{pytest_summary}'\nexit {pytest_exit}\n", encoding="utf-8")
+    shim.chmod(0o755)
+    step_script = _clickhouse_plan_capture_step(_load_workflow())["run"].replace(
+        "/tmp/ch_plan_capture_output.txt", str(tmp_path / "output.txt")
+    )
+    script = f"set -e\n{step_script}"
+
+    result = run_posix_shell(
+        script,
+        env={"PATH": f"{shim.parent}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    assert result.returncode == step_exit, result.stdout + result.stderr
 
 
 def test_postgres_job_pulls_the_ghcr_mirror_at_the_compose_digest() -> None:
