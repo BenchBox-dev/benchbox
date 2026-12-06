@@ -39905,19 +39905,14 @@
       "title": "Add an absolute fast-tier duration ceiling the weekly refresh cannot raise"
     },
     "fast-tier-ceiling-reset-schema2": {
-      "claim": {
-        "expires_at": "2026-12-07T05:27:59Z",
-        "generation": "e250553536c541a08ded8f675cbdbaec",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
-      },
+      "claim": null,
       "needs": [
         "fast-gate-flip-to-blocking",
         "fast-tier-reallocate-phase1-slow-to-medium",
         "fast-gate-calibration-power-scaling"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reset the fast-tier ceiling by the agreed rule after reallocation, with auditable sources"
     },
     "fast-tier-interim-ceiling-raise-20261204": {
