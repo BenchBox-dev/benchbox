@@ -21,9 +21,6 @@ UNCHANGED_BY_ROUTING_DIALECTS = (
     "databricks",
     "spark",
     "redshift",
-    "trino",
-    "presto",
-    "athena",
     "mysql",
     "starrocks",
     "doris",
@@ -72,6 +69,18 @@ def differing_query_ids(benchmark: ClickBenchBenchmark, queries: dict[str, str],
 @pytest.mark.parametrize("dialect", UNCHANGED_BY_ROUTING_DIALECTS)
 def test_routing_leaves_sqlglot_dialect_output_unchanged(clickbench, clickbench_queries, dialect):
     assert differing_query_ids(clickbench, clickbench_queries, dialect) == set()
+
+
+@pytest.mark.parametrize("dialect", ["trino", "presto", "athena"])
+def test_presto_family_output_types_date_literals_and_expands_aliases(clickbench, clickbench_queries, dialect):
+    q37 = clickbench.translate_query_text(clickbench_queries["Q37"], dialect)
+    q19 = clickbench.translate_query_text(clickbench_queries["Q19"], dialect)
+    q29 = clickbench.translate_query_text(clickbench_queries["Q29"], dialect)
+
+    assert "EventDate >= CAST('2013-07-01' AS DATE)" in q37
+    assert "GROUP BY UserID, EXTRACT(MINUTE FROM EventTime), SearchPhrase" in q19
+    assert "'$1') AS k" in q29
+    assert "GROUP BY REGEXP_REPLACE(" in q29
 
 
 def test_sqlite_output_uses_strftime_for_date_truncation(clickbench, clickbench_queries):

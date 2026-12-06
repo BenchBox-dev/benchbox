@@ -23,7 +23,7 @@ import yaml
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -673,7 +673,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
-        should_regenerate, validation_result = self.validator.should_regenerate_data(target_dir, self.force_regenerate)
+        bound_backend = resolve_bound_backend(self)
+        should_regenerate, validation_result = self.validator.should_regenerate_data(
+            target_dir,
+            self.force_regenerate,
+            expected_backend=bound_backend.name,
+            expected_backend_version=bound_backend.version,
+        )
 
         if not should_regenerate:
             if self.verbose_enabled:

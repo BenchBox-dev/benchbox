@@ -35,18 +35,26 @@ jobs:
           BASE_SHA="$BASE_SHA_INPUT"
           echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          if git fetch origin "pull/${PR_NUMBER}/merge" --depth=1 2>/dev/null; then
+          if git fetch origin "pull/${PR_NUMBER}/merge" 2>/dev/null; then
             MERGE_SHA=$(git rev-parse FETCH_HEAD)
-            git fetch origin "pull/${PR_NUMBER}/head" --depth=1
+            git fetch origin "pull/${PR_NUMBER}/head"
             git cat-file -e "$HEAD_SHA" || {
               echo "::error::HEAD_SHA $HEAD_SHA not found after fetching origin pull/${PR_NUMBER}/head"
               exit 1
             }
+            if [ "$(git rev-parse --verify --quiet "${MERGE_SHA}^2")" != "$HEAD_SHA" ]; then
+              echo "::warning::pull/${PR_NUMBER}/merge does not merge head $HEAD_SHA yet; checking the head commit instead"
+              MERGE_SHA="$HEAD_SHA"
+            fi
           else
             echo "::warning::Could not fetch origin pull/${PR_NUMBER}/merge (likely conflicts), falling back to head SHA"
             MERGE_SHA="$HEAD_SHA"
-            git fetch origin "$HEAD_SHA" --depth=1 2>/dev/null || true
+            git fetch origin "$HEAD_SHA"
           fi
+          git merge-base "$BASE_SHA" "$MERGE_SHA" >/dev/null || {
+            echo "::error::No merge base between BASE_SHA $BASE_SHA and MERGE_SHA $MERGE_SHA; the changed-path checks cannot see this PR's changes"
+            exit 1
+          }
           echo "MERGE_SHA=$MERGE_SHA" >> "$GITHUB_ENV"
           echo "merge_sha=$MERGE_SHA" >> "$GITHUB_OUTPUT"
           echo "CORPUS_CHANGED_PATHS_FILE=/tmp/corpus_changed_paths.txt" >> "$GITHUB_ENV"

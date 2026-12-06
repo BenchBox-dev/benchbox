@@ -69,31 +69,32 @@ def _table_paths(value: Any) -> list[Path]:
     return [Path(path) for path in (value if isinstance(value, list) else [value])]
 
 
-def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
-    from benchbox.core.equivalence.builders.base import _load_duckdb_cell
-    from benchbox.core.equivalence.dataframe_surface import materialize_rows
-    from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
-    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, ParameterBinding
-    from benchbox.core.tpcds.dataframe_queries.production_binding import bind_queries
+def _verify_prepared_generator(generator: dict[str, Any], data_dir: Path) -> None:
+    from benchbox.utils.datagen_manifest import read_source_generator
+
+    generated_backend, generated_version = read_source_generator(data_dir)
+    if (generated_backend or "legacy") != generator["backend"] or (
+        generator["version"] is not None and generated_version != generator["version"]
+    ):
+        raise ValueError(
+            f"Qualification data came from {generated_backend} {generated_version}, "
+            f"not the prepared {generator['backend']} {generator['version']}"
+        )
+
+
+def _loaded_table_names(backend: str) -> list[str]:
     from benchbox.core.tpcds.schema.registry import TABLES
     from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
-    from benchbox.tpcds import TPCDS
+    from benchbox.utils.datagen_backend import backend_omits_dbgen_version
 
-    prepared = json.loads(job.read_text(encoding="utf-8"))
-    for binary in prepared["binaries"].values():
-        if sha256(Path(binary["path"])) != binary["sha256"]:
-            raise ValueError("Input binary changed after qualification preflight")
-    benchmark = TPCDS(scale_factor=1.0, output_dir=data_dir, compress_data=False)
-    generated = benchmark.generate_data()
-    data_hashes = {}
-    paths = [path for group in generated for path in _table_paths(group)]
-    for path in sorted(paths, key=str):
-        key = path.resolve().relative_to(data_dir.resolve()).as_posix()
-        if key in data_hashes:
-            raise ValueError(f"Duplicate qualification data path: {key}")
-        data_hashes[key] = sha256(path)
-    if not data_hashes:
-        raise ValueError("Qualification data inventory is empty")
+    omit_dbgen_version = backend_omits_dbgen_version(backend)
+    return [table.name for table in TABLES if not (omit_dbgen_version and table.name == DBGEN_VERSION.name)]
+
+
+def _table_data_hashes(benchmark: Any, data_dir: Path, data_hashes: dict[str, str]) -> dict[str, dict[str, str]]:
+    from benchbox.core.tpcds.schema.registry import TABLES
+    from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
+
     table_data_hashes = {}
     for table in (table for table in TABLES if table.name != DBGEN_VERSION.name):
         if table.name not in benchmark.tables:
@@ -103,9 +104,40 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
             raise ValueError(f"Empty qualification schema table: {table.name}")
         keys = [path.resolve().relative_to(data_dir.resolve()).as_posix() for path in table_paths]
         table_data_hashes[table.name] = {key: data_hashes[key] for key in keys}
+    return table_data_hashes
+
+
+def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
+    from benchbox.core.equivalence.builders.base import _load_duckdb_cell
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
+    from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, ParameterBinding
+    from benchbox.core.tpcds.dataframe_queries.production_binding import bind_queries
+    from benchbox.tpcds import TPCDS
+
+    prepared = json.loads(job.read_text(encoding="utf-8"))
+    generator = prepared["generator"]
+    for binary in generator["binaries"].values():
+        if sha256(Path(binary["path"])) != binary["sha256"]:
+            raise ValueError("Input binary changed after qualification preflight")
+    benchmark = TPCDS(scale_factor=1.0, output_dir=data_dir, compress_data=False)
+    generated = benchmark.generate_data()
+    _verify_prepared_generator(generator, data_dir)
+    data_hashes = {}
+    paths = [path for group in generated for path in _table_paths(group)]
+    for path in sorted(paths, key=str):
+        key = path.resolve().relative_to(data_dir.resolve()).as_posix()
+        if key in data_hashes:
+            raise ValueError(f"Duplicate qualification data path: {key}")
+        data_hashes[key] = sha256(path)
+    if not data_hashes:
+        raise ValueError("Qualification data inventory is empty")
+    table_data_hashes = _table_data_hashes(benchmark, data_dir, data_hashes)
     table_keys = {key for files in table_data_hashes.values() for key in files}
     metadata_hashes = {key: value for key, value in data_hashes.items() if key not in table_keys}
-    connection = _load_duckdb_cell(benchmark, data_dir, [table.name for table in TABLES], label="TPC-DS qualification")
+    connection = _load_duckdb_cell(
+        benchmark, data_dir, _loaded_table_names(generator["backend"]), label="TPC-DS qualification"
+    )
     connection.execute("SET threads = 2")
     connection.execute("SET memory_limit = '2GB'")
     execute = cursor_executor(connection)
@@ -132,7 +164,7 @@ def worker(job: Path, engine: str, events: Path, data_dir: Path) -> int:
                 number = statement_number(query)
                 values = prepared["parameters"]["values"][str(number)]
                 binding = ParameterBinding(
-                    number, 1.0, None, 0, prepared["binaries"]["dsqgen"]["sha256"], values, ADAPTERS[number](values)
+                    number, 1.0, None, 0, generator["binaries"]["dsqgen"]["sha256"], values, ADAPTERS[number](values)
                 )
                 registry_id = f"Q{number}" + ("b" if query.endswith("b") else "")
                 definition = bind_queries([TPCDS_DATAFRAME_QUERIES.get_or_raise(registry_id)], {number: binding})[0]

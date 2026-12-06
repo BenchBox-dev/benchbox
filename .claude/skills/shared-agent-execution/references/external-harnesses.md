@@ -31,8 +31,6 @@ explicitly requests adaptive effort.
 | `openai-codex/gpt-6-astra` | `codex` | `gpt-6-astra` |
 | `openai-codex/gpt-6.1-sol` | `codex` | `gpt-6.1-sol` |
 | `openai-codex/gpt-6-luna` | `codex` | `gpt-6-luna` |
-| `google-antigravity/gemini-3.8-flash` | `agy` | `gemini-3.8-flash-low`, `gemini-3.8-flash-medium`, `gemini-3.8-flash-high` |
-| `google-antigravity/gemini-4-argon` | `agy` | `gemini-4-argon-low`, `gemini-4-argon-medium`, `gemini-4-argon-high` (recognized; completion unverified) |
 
 Other harnesses have separate catalogs; do not infer that stripping a provider
 prefix makes a valid ID.
@@ -312,7 +310,7 @@ just the primary: an external `omp` reviewer inherits the global
 when the primary is safe, so the reviewer overlay MUST set
 `retry.modelFallback: false` and a failed reviewer is reported absent rather
 than retried into an excluded family. For a Claude author the `review` chain
-reduces to `codex` `gpt-6.1-sol` then `agy` `gemini-4-argon-medium`; apply the
+reduces to `codex` `gpt-6.1-sol`; apply the
 same filter for Codex or Gemini authors. Fail closed: if the filter leaves no
 eligible model, report the panel as blocked instead of reviewing with an
 excluded family member.

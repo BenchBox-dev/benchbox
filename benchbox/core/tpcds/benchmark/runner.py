@@ -28,6 +28,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import UnknownSqlDialectError, apply_rewrites, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.printing import emit
 from benchbox.utils.run_deadline import stop_requested_before_query
 
@@ -125,6 +126,8 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         )
         self.c_tools = TPCDSCTools()
         self.tables: dict[str, Path] = {}
+        if type(self) is TPCDSBenchmark:
+            bind_default_datagen_backend(self, "tpcds")
 
         self._data_validation_engine = DataValidationEngine()
         self._db_validation_engine = DatabaseValidationEngine()
@@ -292,7 +295,8 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         )
 
     def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
-        from benchbox.utils.dialect_utils import resolve_sql_dialect, translate_sql_query
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+        from benchbox.utils.dialect_utils import PRESTO_FAMILY_DIALECTS, resolve_sql_dialect, translate_sql_query
 
         src = (source_dialect or "netezza").lower()
         tgt = (target_dialect or src).lower()
@@ -300,7 +304,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         rewrites: list[tuple[str, dict]] = []
         if all(cte in query.lower() for cte in _Q58_CTES):
             rewrites.append(("qualify_order_by_columns", {"qualifiers": _Q58_ORDER_QUALIFIERS}))
-        if resolve_sql_dialect(tgt) in {"postgres", "questdb"}:
+        if resolve_sql_dialect(tgt) in {"postgres", "questdb", *PRESTO_FAMILY_DIALECTS}:
             rewrites.append(("date_integer_arithmetic_to_interval", {"date_columns": _DATE_COLUMNS}))
 
         return translate_sql_query(
@@ -310,6 +314,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             identify=True,
             rewrites=rewrites,
             date_columns=_DATE_COLUMNS if tgt == "sqlite" else None,
+            schema_columns=schema_columns_for_target(tgt, lambda: self.get_schema()),
         )
 
     def generate_table_data(self, table_name: str) -> Iterator[str]:

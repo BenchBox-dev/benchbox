@@ -668,6 +668,10 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generation_hash"] = result.data_generation_hash
     if getattr(result, "data_generation_seed", None) is not None:
         section["data_generation_seed"] = result.data_generation_seed
+    if getattr(result, "data_generator_backend", None) is not None:
+        section["data_generator_backend"] = result.data_generator_backend
+    if getattr(result, "data_generator_backend_version", None) is not None:
+        section["data_generator_backend_version"] = result.data_generator_backend_version
     if getattr(result, "power_stream_policy", None) is not None:
         section["power_stream_policy"] = result.power_stream_policy
     query_revisions = getattr(result, "query_revisions", None)
@@ -1892,7 +1896,7 @@ def recorded_compliance_class(
     requested_class: str | None,
     validation_status: str | None,
 ) -> str | None:
-    if facts.gateway_routed or facts.native_query_generator:
+    if facts.gateway_routed or facts.unverified_native_query_generator:
         return NONSTANDARD_COMPLIANCE_CLASS
     recorded = RECORDED_COMPLIANCE_CLASS_BY_RULE_CLASS.get(outcome.class_name)
     if recorded == OFFICIAL_COMPLIANCE_CLASS and not (

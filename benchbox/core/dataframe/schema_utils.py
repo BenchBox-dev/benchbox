@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from typing import Any
+
+from benchbox.utils.dialect_utils import PRESTO_FAMILY_DIALECTS, SchemaColumns, resolve_sql_dialect
 
 
 def iter_schema_columns(table_schema: Any) -> list[Any]:
@@ -234,3 +238,33 @@ def get_benchmark_schema_columns(benchmark: Any) -> dict[str, list[dict[str, str
         return extract_schema_columns(benchmark.get_schema())
     except Exception:
         return {}
+
+
+_TIMESTAMP_TYPES = frozenset(
+    {"TIMESTAMP", "TIMESTAMPTZ", "TIMESTAMP_TZ", "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "DATETIME", "DATETIME64"}
+)
+
+
+def _temporal_kind(sql_type: str) -> str:
+    base = re.split(r"[\s(]", sql_type.strip().upper(), maxsplit=1)[0]
+    if base == "DATE":
+        return "date"
+    return "timestamp" if base in _TIMESTAMP_TYPES else "other"
+
+
+def translation_schema_columns(schema: Any) -> SchemaColumns:
+    kinds: dict[str, set[str]] = {}
+    for columns in extract_schema_columns(schema).values():
+        for column in columns:
+            kinds.setdefault(column["name"], set()).add(_temporal_kind(column["type"]))
+    return SchemaColumns(
+        dates=frozenset(name for name, kind in kinds.items() if kind == {"date"}),
+        timestamps=frozenset(name for name, kind in kinds.items() if kind == {"timestamp"}),
+        names=frozenset(kinds),
+    )
+
+
+def schema_columns_for_target(target_dialect: str, get_schema: Callable[[], Any]) -> SchemaColumns | None:
+    if resolve_sql_dialect(target_dialect) not in PRESTO_FAMILY_DIALECTS:
+        return None
+    return translation_schema_columns(get_schema())

@@ -105,7 +105,7 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str], scale_factor: flo
 def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
-    benchmark_config.scale_factor = 10.0
+    benchmark_config.scale_factor = 100.0
     benchmark_config.options = {}
     generator = SimpleNamespace(force_regenerate=False)
 
@@ -117,7 +117,7 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
 
         def generate_data(self):
             manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
-            manifest["scale_factor"] = 10.0
+            manifest["scale_factor"] = 100.0
             manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
             (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -129,8 +129,8 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
 def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
-    _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=10.0)
-    benchmark_config.scale_factor = 10.0
+    _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=100.0)
+    benchmark_config.scale_factor = 100.0
     benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
     generator = SimpleNamespace(force_regenerate=False)
 
@@ -142,7 +142,7 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
 
         def generate_data(self):
             if self.data_generator.force_regenerate:
-                manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=10.0)
+                manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=100.0)
                 manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
                 (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -156,8 +156,8 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
 def test_native_generation_rejects_a_still_stale_manifest(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
-    _write_manifest(tmp_path, table_names=["customer"], scale_factor=10.0)
-    benchmark_config.scale_factor = 10.0
+    _write_manifest(tmp_path, table_names=["customer"], scale_factor=100.0)
+    benchmark_config.scale_factor = 100.0
     benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
     benchmark = SimpleNamespace(
         output_dir=tmp_path,

@@ -4,9 +4,10 @@ import re
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
-from benchbox.core.tpcds.c_tools import DSQGenBinary
+from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
 from benchbox.core.tpcds_obt.catalog.loader import PLACEHOLDER_PATTERN, OBTQuery, load_catalog, load_exclusions
 from benchbox.utils.dialect_utils import expand_multi_statement_queries, split_sql_statements
+from benchbox.utils.query_generation import QueryGeneratorHost
 
 _VARIANT_ID = re.compile(r"(\d+)([a-z])")
 
@@ -17,10 +18,20 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-class TPCDSOBTQueryManager:
-    def __init__(self, dsqgen: DSQGenBinary | None = None) -> None:
-        self._dsqgen = dsqgen
-        self._drawn: dict[tuple[int, int | None, float, int], dict[str, str]] = {}
+class TPCDSOBTQueryManager(QueryGeneratorHost):
+    def __init__(self, dsqgen: Any | None = None) -> None:
+        if dsqgen is not None:
+            self.__dict__["_query_generator_cache"] = (False, dsqgen)
+        self._explicit = dsqgen is not None
+        self._drawn: dict[tuple[bool, int, int | None, float, int], dict[str, str]] = {}
+
+    def _build_query_generator(self, native: bool) -> Any:
+        return dsqgen_for_backend("native" if native else "legacy")
+
+    def _query_generator(self) -> tuple[bool, Any]:
+        if self._explicit:
+            return False, self.__dict__["_query_generator_cache"][1]
+        return self.uses_native_datagen, self.selected_query_generator()
 
     def get_query(
         self,
@@ -66,13 +77,10 @@ class TPCDSOBTQueryManager:
     def drawn_parameters(
         self, query_id: int, *, seed: int | None = None, scale_factor: float = 1.0, stream_id: int = 0
     ) -> dict[str, str]:
-        key = (query_id, seed, float(scale_factor), stream_id)
+        native, dsqgen = self._query_generator()
+        key = (native, query_id, seed, float(scale_factor), stream_id)
         if key not in self._drawn:
-            if self._dsqgen is None:
-                self._dsqgen = DSQGenBinary()
-            logged = self._dsqgen.generate_parameter_log(
-                query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id
-            )
+            logged = dsqgen.generate_parameter_log(query_id, seed=seed, scale_factor=scale_factor, stream_id=stream_id)
             self._drawn[key] = dict(logged.substitutions)
         return self._drawn[key]
 

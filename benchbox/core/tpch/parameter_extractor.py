@@ -12,6 +12,8 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any
 
+Q11_DEFAULT_FRACTION = 0.0001
+
 
 class ParameterExtractionError(ValueError):
     pass
@@ -21,18 +23,18 @@ def _native_qgen() -> Any:
     global _native_generator
     with _query_qgen_lock:
         if _native_generator is None:
-            from benchbox.core.tpch.native_qgen import NativeQGen
+            from benchbox.core.tpch.queries import qgen_for_backend
 
-            _native_generator = NativeQGen()
+            _native_generator = qgen_for_backend("native")
         return _native_generator
 
 
 def _uses_native(backend: str | None, qgen: Any | None = None) -> bool:
     if callable(getattr(qgen, "generate_with_parameters", None)):
         return True
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+    from benchbox.utils.datagen_backend import resolve_effective_backend
 
-    return manifest_backend_name(backend) == NATIVE_BACKEND_NAME
+    return resolve_effective_backend(backend, "tpch") == "native"
 
 
 def _record_native_draw(qgen: Any) -> None:
@@ -52,7 +54,10 @@ def _query_parameters(
     if _uses_native(backend, qgen):
         generator = _native_qgen() if qgen is None else qgen
         values = generator.generate_with_parameters(query_id, seed=seed, scale_factor=scale_factor).parameters
-        return _from_values(query_id, values)
+        parameters = _from_values(query_id, values)
+        if query_id == 11 and seed is None:
+            parameters["fraction"] = float(f"{Q11_DEFAULT_FRACTION / scale_factor:.10f}")
+        return parameters
     sql = _shared_qgen().generate(query_id, seed=seed, scale_factor=scale_factor)
     return _extract_query_params(query_id, sql)
 
@@ -77,9 +82,9 @@ def _shared_qgen() -> Any:
     global _query_qgen
     with _query_qgen_lock:
         if _query_qgen is None:
-            from benchbox.core.tpch.queries import QGenBinary
+            from benchbox.core.tpch.queries import qgen_for_backend
 
-            _query_qgen = QGenBinary()
+            _query_qgen = qgen_for_backend("legacy")
         return _query_qgen
 
 

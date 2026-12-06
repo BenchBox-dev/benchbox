@@ -1,6 +1,34 @@
 {
-  "schema": 1,
-  "ceiling_seconds": 1511,
-  "reference_calibration_best_seconds": 1.2084116550001909,
-  "reason": "The ceiling is the fast-tier total plus 10%, rounded up. The total is the median projected fast-tier time of the eleven most recent pull-request runs, 1403.5 s at the committed baseline's reference, or 1373.5 s at this file's reference; those runs span 1401.6 to 1407.4 s because tests merged since the last baseline refresh are charged from their own measurements. The previous ceiling of 1374 s was that total with no room, so ordinary additions of under 10 s failed the gate. This ceiling leaves about 137 s of room and still blocks a regression of a tenth of the tier. It changes only by hand."
+  "schema": 2,
+  "rule": "ceiling_seconds = ceil(baseline_sum_seconds x (1 + headroom))",
+  "units": "anchor model amd epyc 7763 64-core processor",
+  "anchor": "amd epyc 7763 64-core processor",
+  "reallocation_merge_sha": "ac1fa8ded7aaccbc559e17c60dd7bda3caa3b318",
+  "baseline_commit": "8921b0746204a58c0590630973dd9b82e9a83aa7",
+  "source_run_ids": [
+    47496480437,
+    47513921010,
+    47515193067,
+    47529462647,
+    47529715742,
+    47531618118,
+    47537037606,
+    47538364395,
+    47539186169,
+    47550510858,
+    47553363487,
+    47562773339,
+    47563158409,
+    47570895766,
+    47571535400,
+    47574543993,
+    47581678045,
+    47590330021,
+    47590366201,
+    47593697900
+  ],
+  "baseline_sum_seconds": 2018.933155,
+  "headroom": 0.1,
+  "ceiling_seconds": 2221,
+  "reason": "The ceiling is the fast-tier total plus 10%, rounded up, in anchor-model seconds: the seconds a test takes on the reference CPU model recorded in the baseline manifest. The total is the baseline sum over the fast tests collected when the baseline was built, taken from twenty pull-request runs that all started after the fast tier was last reallocated, so the sum includes the tests that reallocation added. It replaces a ceiling set in calibration-reference seconds, whose conversion to the baseline's units was only accurate to about 15%; the baseline and the ceiling now share units and no conversion is applied. The headroom blocks a regression of a tenth of the tier while leaving room for ordinary additions. It changes only by hand, and a baseline refresh leaves it untouched."
 }

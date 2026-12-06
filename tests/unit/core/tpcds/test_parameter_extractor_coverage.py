@@ -148,7 +148,9 @@ def test_extract_tpcds_parameters_filters_and_collects(monkeypatch: pytest.Monke
         raising=False,
     )
 
-    out = pe.extract_tpcds_parameters(seed=7, scale_factor=0.01, stream_id=3, query_ids=[1, 2, 3, 4, 5])
+    out = pe.extract_tpcds_parameters(
+        seed=7, scale_factor=0.01, stream_id=3, query_ids=[1, 2, 3, 4, 5], backend="legacy"
+    )
     assert out == {1: {"year": 2000, "month": 2}}
 
 
@@ -169,7 +171,7 @@ def test_extract_tpcds_parameters_without_query_ids_uses_default_range(monkeypat
         raising=False,
     )
 
-    out = pe.extract_tpcds_parameters(seed=1, scale_factor=1.0, stream_id=None, query_ids=None)
+    out = pe.extract_tpcds_parameters(seed=1, scale_factor=1.0, stream_id=None, query_ids=None, backend="legacy")
     assert out == {1: {"year": 1999}}
     assert fake.calls == 1
 
@@ -177,19 +179,19 @@ def test_extract_tpcds_parameters_without_query_ids_uses_default_range(monkeypat
 def test_get_tpcds_extracted_parameters_cache_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
 
-    def fake_extract(seed: int, scale_factor: float, stream_id: int | None):
-        calls.append((seed, scale_factor, stream_id))
+    def fake_extract(seed: int, scale_factor: float, stream_id: int | None, backend: str | None = None):
+        calls.append((seed, scale_factor, stream_id, backend))
         return {1: {"seed": seed, "stream": stream_id}}
 
     monkeypatch.setattr(pe, "extract_tpcds_parameters", fake_extract)
     pe.clear_cache()
 
-    first = pe.get_tpcds_extracted_parameters(11, 0.1, 2, use_cache=True)
-    second = pe.get_tpcds_extracted_parameters(11, 0.1, 2, use_cache=True)
-    third = pe.get_tpcds_extracted_parameters(11, 0.1, 2, use_cache=False)
+    first = pe.get_tpcds_extracted_parameters(11, 0.1, 2, "legacy", use_cache=True)
+    second = pe.get_tpcds_extracted_parameters(11, 0.1, 2, "legacy", use_cache=True)
+    third = pe.get_tpcds_extracted_parameters(11, 0.1, 2, "legacy", use_cache=False)
 
     assert first == second == third == {1: {"seed": 11, "stream": 2}}
-    assert calls == [(11, 0.1, 2), (11, 0.1, 2)]
+    assert calls == [(11, 0.1, 2, "legacy"), (11, 0.1, 2, "legacy")]
 
 
 def test_clear_cache_empties_store() -> None:

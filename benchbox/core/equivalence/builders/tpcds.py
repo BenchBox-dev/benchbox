@@ -61,6 +61,16 @@ def validate_tpcds_gate_data(data: CrossSurfaceData) -> None:
                 raise ValueError(f"TPC-DS {query_id} {family} is missing its captured binding")
 
 
+def required_tpcds_tables(output_dir: Path, table_names: list[str]) -> list[str]:
+    from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+    from benchbox.utils.datagen_manifest import read_source_generator
+
+    backend, _ = read_source_generator(output_dir)
+    if backend_omits_dbgen_version(backend):
+        return [name for name in table_names if name != "dbgen_version"]
+    return table_names
+
+
 def build_tpcds_duckdb(
     scale_factor: float, output_dir: Path, *, seed: int | None = None, stream_id: int = 0
 ) -> CrossSurfaceData:
@@ -143,5 +153,12 @@ def build_tpcds_duckdb(
     )
     validate_tpcds_gate_data(data)
     benchmark.generate_data()
-    connection = _load_duckdb_cell(benchmark, Path(output_dir), [table.name for table in TABLES], label="TPC-DS")
-    return dataclasses.replace(data, connection=connection)
+    return dataclasses.replace(
+        data,
+        connection=_load_duckdb_cell(
+            benchmark,
+            Path(output_dir),
+            required_tpcds_tables(Path(output_dir), [table.name for table in TABLES]),
+            label="TPC-DS",
+        ),
+    )

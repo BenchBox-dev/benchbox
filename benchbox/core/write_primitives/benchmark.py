@@ -62,6 +62,7 @@ from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
     rewrite_datasketches_install_sql,
 )
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 _POSTGRES_OPERATION_SKIP_DIALECTS = frozenset({"postgres", "postgresql"})
@@ -237,6 +238,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         self.operations_manager = WriteOperationsManager()
         self.data_generator = WritePrimitivesDataGenerator(scale_factor, self.output_dir, **config)
+        bind_default_datagen_backend(self, "write_primitives")
 
         self.tables: dict[str, Path] = {}
 
