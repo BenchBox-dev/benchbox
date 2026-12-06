@@ -155,12 +155,11 @@ def _row_count_validation_requested(run_config: dict) -> bool:
 
 def _power_row_count_validation_requested(run_config: dict) -> bool:
     from benchbox.core.expected_results import has_row_count_provider
-    from benchbox.core.validation.stream_checks import reference_registry_key
+    from benchbox.core.validation.stream_checks import canonical_benchmark, reference_registry_key
 
     benchmark_name = run_config.get("benchmark_name") or ""
-    return _row_count_validation_requested(run_config) and has_row_count_provider(
-        reference_registry_key(benchmark_name)
-    )
+    provider_key = canonical_benchmark(benchmark_name) or reference_registry_key(benchmark_name)
+    return _row_count_validation_requested(run_config) and has_row_count_provider(provider_key)
 
 
 def _format_throughput_metric(result: Any) -> str:
