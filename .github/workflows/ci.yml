@@ -454,6 +454,9 @@ jobs:
           generator_volume=false
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
+          native_datagen_parity=false
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
             datagen_pin() { git show "$1:$2" 2>/dev/null | grep -E -A2 '^name = "benchbox-datagen"|"benchbox-datagen[=<>~ !]' || true; }
@@ -461,9 +464,6 @@ jobs:
               if [ "$(datagen_pin "$EVENT_BASE_SHA" "$pin_file")" != "$(datagen_pin HEAD "$pin_file")" ]; then native_datagen_pin=true; fi
             done
           fi
-          native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/(generator[^/]*|schema[^/]*|row_counts\.py|c_tools\.py|constants\.py|native_(qgen|dsqgen)\.py|queries\.py|query_templates\.py|parameter_(extractor|log)\.py|refresh(_data)?\.py|streams\.py|benchmark(\.py|/)|dataframe_queries/production_binding\.py|validation[^/]*|specs\.yaml|model\.yaml|etl/|catalog/)|benchbox/core/primitives/(generator_base\.py|catalog/)|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/(conversion|runner)\.py|benchbox/core/results/result_digest\.py|benchbox/core/expected_results/(row_count_references|ssb_results)\.py|benchbox/cli/(app|orchestrator)\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
-          echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
