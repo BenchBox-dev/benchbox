@@ -71,6 +71,8 @@ pytestmark = [
         "benchbox/sql_compat/rules/_registration.py",
         "_project/scripts/theseus_bootstrap.py",
         "scripts/theseus_cli.py",
+        "scripts/pr_open_rest.py",
+        "scripts/check_pr_attribution.py",
         ".github/theseus-lock.json",
         ".github/workflows/review-gate.yml",
         "tests/unit/scripts/test_theseus_lock.py",
