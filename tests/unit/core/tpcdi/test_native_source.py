@@ -10,9 +10,10 @@ from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources import digen
 from benchbox.utils.datagen_backend import get_default_datagen_backend
+from benchbox.utils.datagen_manifest import load_manifest
 from benchbox.utils.native_datagen import bind_datagen_backend
 from tests.unit.core.tpcdi.test_digen_source import REPORT, fake_digen_output
-from tests.unit.core.tpcdi.test_phases_and_audit import outcome_with, record, validity_with
+from tests.unit.core.tpcdi.test_phases_and_audit import measured_records, outcome_with, record, validity_with
 
 benchbox_datagen = pytest.importorskip("benchbox_datagen")
 
@@ -200,11 +201,13 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
 ) -> None:
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     generated = benchmark.generate_digen_source_data()
+    benchmark._staging_manifest = load_manifest(generated.manifest_path)
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
-        (record(phases.HISTORICAL_PHASE, 1, 9),),
+        measured_records(),
         outcome_with(()),
         validity_with(),
+        staging_unchanged=True,
     )
 
     result = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="PASSED")
@@ -212,12 +215,16 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
     assert result.data_generator_backend == "benchbox-datagen"
     assert result.data_generator_backend_version == benchbox_datagen.__version__
     assert result.manifest_hash == generated.manifest_hash
-    assert result.validation_details["tpcdi_audit"]["source"] == {
+    assert result.data_generation_hash == generated.manifest_hash
+    assert result.data_generation_version == digen.DATA_GENERATION_VERSION
+    source = result.tpcdi["source"]
+    assert source == {
         "provider": "benchbox-datagen",
-        "manifest_hash": generated.manifest_hash,
-        "data_generation_version": digen.DATA_GENERATION_VERSION,
         "library_version": benchbox_datagen.__version__,
+        "report_sha256": source["report_sha256"],
+        "staging_unchanged": True,
     }
+    assert len(source["report_sha256"]) == 64
 
 
 def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenance(
@@ -236,11 +243,13 @@ def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenanc
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     bind_datagen_backend(benchmark, "legacy", None)
     generated = benchmark.generate_digen_source_data()
+    benchmark._staging_manifest = load_manifest(generated.manifest_path)
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
-        (record(phases.HISTORICAL_PHASE, 1, 9),),
+        measured_records(),
         outcome_with(()),
         validity_with(),
+        staging_unchanged=True,
     )
 
     result = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="PASSED")
@@ -248,7 +257,7 @@ def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenanc
     assert generated.provider == "digen"
     assert result.data_generator_backend == "legacy"
     assert result.data_generator_backend_version is None
-    source = result.validation_details["tpcdi_audit"]["source"]
+    source = result.tpcdi["source"]
     assert source["provider"] == "digen"
     assert source["java_major"] == 8
     assert source["pdgf_version"] == "PDGF v2.5_#1343_b4177"

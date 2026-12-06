@@ -52,51 +52,81 @@
               "pattern": "\\S"
             },
             "source": {
-              "type": "object",
-              "required": [
-                "provider",
-                "digen_version",
-                "pdgf_version",
-                "tools_sha256",
-                "report_sha256",
-                "java_major",
-                "licence_notice_shown",
-                "staging_unchanged"
-              ],
-              "properties": {
-                "provider": {
-                  "const": "digen"
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "provider",
+                    "digen_version",
+                    "pdgf_version",
+                    "tools_sha256",
+                    "report_sha256",
+                    "java_major",
+                    "licence_notice_shown",
+                    "staging_unchanged"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "const": "digen"
+                    },
+                    "digen_version": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "pdgf_version": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "tools_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "report_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "java_major": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "licence_notice_shown": {
+                      "type": "boolean"
+                    },
+                    "staging_unchanged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
                 },
-                "digen_version": {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                "pdgf_version": {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                "tools_sha256": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
-                },
-                "report_sha256": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
-                },
-                "java_major": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "licence_notice_shown": {
-                  "type": "boolean"
-                },
-                "staging_unchanged": {
-                  "type": "boolean"
+                {
+                  "type": "object",
+                  "required": [
+                    "provider",
+                    "library_version",
+                    "report_sha256",
+                    "staging_unchanged"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "const": "benchbox-datagen"
+                    },
+                    "library_version": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "report_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "staging_unchanged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
                 }
-              },
-              "additionalProperties": false
+              ]
             },
             "row_counts": {
               "type": "object",

@@ -658,18 +658,30 @@ def _tpcdi_schema() -> dict[str, Any]:
     return record(
         {
             "label": text,
-            "source": record(
-                {
-                    "provider": {"const": "digen"},
-                    "digen_version": text,
-                    "pdgf_version": text,
-                    "tools_sha256": digest,
-                    "report_sha256": digest,
-                    "java_major": _NULLABLE_INT,
-                    "licence_notice_shown": flag,
-                    "staging_unchanged": flag,
-                }
-            ),
+            "source": {
+                "anyOf": [
+                    record(
+                        {
+                            "provider": {"const": "digen"},
+                            "digen_version": text,
+                            "pdgf_version": text,
+                            "tools_sha256": digest,
+                            "report_sha256": digest,
+                            "java_major": _NULLABLE_INT,
+                            "licence_notice_shown": flag,
+                            "staging_unchanged": flag,
+                        }
+                    ),
+                    record(
+                        {
+                            "provider": {"const": "benchbox-datagen"},
+                            "library_version": text,
+                            "report_sha256": digest,
+                            "staging_unchanged": flag,
+                        }
+                    ),
+                ]
+            },
             "row_counts": record(dict.fromkeys(("rh", "ri1", "ri2"), _NON_NEGATIVE_INT)),
             "timing": record(
                 {

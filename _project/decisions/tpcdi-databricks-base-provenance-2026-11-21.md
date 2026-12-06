@@ -199,13 +199,13 @@ DIGen writes audit files that hold the answer key. Its key is known to be wrong 
 
 ## The shipped tools and their licence conditions
 
-BenchBox ships the TPC's `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`) byte for byte in `benchbox/_binaries/tpc-di/tools/`, inside the wheel. Beside it are the TPC End User License Agreement, the bankmark PDGF licence, the PDGF third-party licence list and `SOURCING.md`. The user downloads nothing from the TPC. BenchBox unpacks the archive into its cache directory and runs DIGen from a per-run copy, with the user's own Java 8; Java 8 is a documented prerequisite (decision 3 of 2026-12-01). The package licence metadata stays MIT.
+BenchBox ships the TPC's `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`) byte for byte in `benchbox/_binaries/tpc-di/tools/`, inside the wheel. Beside it are the TPC End User License Agreement, the bankmark PDGF licence, the PDGF third-party licence list and `SOURCING.md`. The user downloads nothing from the TPC. BenchBox generates TPC-DI source data with `benchbox-datagen`, which needs no Java and equals DIGen's staging file for file at scale factors 3 and 5. Only the explicit legacy backend unpacks the archive into the cache directory and runs DIGen from a per-run copy, with the user's own Java 8. The package licence metadata stays MIT.
 
 The conditions are these:
 
 - The TPC End User License Agreement allows redistribution with a complete copy of the agreement and the legend "THE TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC." (clause 9, quoted above). BenchBox carries both and charges no fee.
 - The PDGF licence limits use to generating TPC-DI data, "for internal, academic, and research purposes only". It forbids extending, modifying, decompiling or disassembling PDGF, and redistributing it on its own (clauses 1.6 and 1.8, quoted above). The owner decided to ship PDGF with the TPC-DI tools and ruled that publishing BenchBox results is research use (decisions 1 and 5 above).
-- BenchBox prints the licence locations and conditions on every generation and then continues; it asks for no flag (decision 3 above).
+- On the legacy backend, which runs the shipped DIGen and PDGF, BenchBox prints the licence locations and conditions on every generation and then continues; it asks for no flag (decision 3 above). Native generation runs neither tool and prints no notice.
 - The four appendix SQL files are an unofficial shared copy, shipped under the TPC End User License Agreement with its legend. The sources notes beside the files record where they came from.
 - The ETL SQL is based on shannon-barrow/databricks-tpc-di at commit `8e0f944`, treated as MIT on the owner's instruction (see above). BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT).
 
