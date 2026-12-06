@@ -4,6 +4,7 @@
     "Default-option output hashes are unchanged, or the generator version is bumped with the changed hashes listed and owner approval recorded.",
     "Library PR #39 merged through the hosted review gate."
   ],
+  "closing_note": "Library PR #39 merged and shipped in benchbox-datagen 0.3.0 (release PR #48, tag v0.3.0, merge 9299dc3387): tpch_skew presets, vector_search dimensions and TSBS options. tpch_skew values compared with legacy by a domain check plus a chi-square test with Holm correction, a legacy self-check and a power check; the l_quantity text difference with preset none (17.00 vs 17) is disclosed and guarded by a test. Released-wheel budgets continue under datagen-lib-release-030 and the BenchBox switch under datagen-bb-legacy-only-options-native, as recorded on 2026-12-04.",
   "context": "2026-12-04: library PR #39 in hosted review. Fixed: D1/D2 TSBS Disk/Net counter replay was quadratic in series length once duration_days/interval_seconds set it (now linear with unchanged output); D3 the legacy acceptance comparison now runs every tpch_skew preset and custom non-Zipfian configurations; D4 the acceptance workflow path filter widened. Parquet goldens refrozen for #41's created_by change (tsbs 10, vector_search 6). Disclosed: with preset none, lineitem values equal TPC-H but l_quantity text is 17.00 vs 17 (guarded by a test). Remaining: green CI and review on the final head, merge, release (datagen-lib-release-030), released-wheel budgets.\n\n2026-12-04: release and released-wheel budgets moved to datagen-lib-release-030; this item closes on the merged library PR.",
   "description": "## Problem\ntpch_skew presets none/light/heavy/extreme/realistic and custom settings (`tpch_skew/skew_config.py`), vector_search `dimensions` (library hard-codes 128) and TSBS `num_hosts`, `duration_days`, `interval_seconds` exist only on the legacy Python generators and would be lost at retirement.\n\n## Outcome\nThe library supports every option deterministically; datagen-bb-legacy-only-options-native then accepts them on native.\n\n## Decision gates\n- If supporting an option requires changing a default-option golden, stop and ask the owner.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
   "sessions": [
@@ -46,6 +47,15 @@
       "generation": "ebdd11588a68436a940d201db644ea93",
       "op": "take",
       "op_id": "acc06badb082b568016a2303142c27ee",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-06T16:47:01Z",
+      "client": "omp-coding-agent",
+      "generation": "ebdd11588a68436a940d201db644ea93",
+      "op": "finish",
+      "op_id": "8a06703183cb42fd6d6dc722df4a673e",
       "session_id": "43153d9e1b524223befc48a780a19ace"
     }
   ]
