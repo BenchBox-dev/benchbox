@@ -2,7 +2,7 @@
   "acceptance": [
     "The appendix SQL source is settled by an official archive or a recorded owner decision, and the shipped sourcing file says which."
   ],
-  "context": "2026-11-24: for 0.6.0 the release gate is met by exclusion (owner decision 2026-11-24, delivered by tpcdi-appendix-sql-excluded-from-distributions-20261124 in batch release-gates): the four appendix SQL files are kept out of the wheel and sdist and stay in the repository. This item stays open and must be settled before the release that reopens TPC-DI.\n\n2026-12-04: the reopen branch ships the four appendix SQL files in the wheel and sdist (owner R2, 2026-11-28; MANIFEST.in recursive-include benchbox/_binaries/tpc-di). Merging into develop is not a release; this item still gates the release that contains the reopen. The stale \"excluded from wheels\" error text in appendix.py is corrected on the reopen branch.\n\n2026-12-05 OWNER DECISION 2 \"r2-settles\" (blocking dialog): \"R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral.\" The owner may still ask the TPC; an official archive later is compared in a new item. NOTICE.txt already names the source, commit and hashes and says it is not the TPC archive, so it stays unchanged. Delivered by tpcdi-restore-standard-lanes-and-correct-record-20261205 (README and decision record wording); finish this item after that PR merges.",
+  "context": "2026-11-24: for 0.6.0 the release gate is met by exclusion (owner decision 2026-11-24, delivered by tpcdi-appendix-sql-excluded-from-distributions-20261124 in batch release-gates): the four appendix SQL files are kept out of the wheel and sdist and stay in the repository. This item stays open and must be settled before the release that reopens TPC-DI.\n\n2026-12-04: the reopen branch ships the four appendix SQL files in the wheel and sdist (owner R2, 2026-11-28; MANIFEST.in recursive-include benchbox/_binaries/tpc-di). Merging into develop is not a release; this item still gates the release that contains the reopen. The stale \"excluded from wheels\" error text in appendix.py is corrected on the reopen branch.\n\n2026-12-05 OWNER DECISION 2 \"r2-settles\" (blocking dialog): \"R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral.\" The owner may still ask the TPC; an official archive later is compared in a new item. NOTICE.txt already names the source, commit and hashes and says it is not the TPC archive, so it stays unchanged. Delivered by tpcdi-restore-standard-lanes-and-correct-record-20261205 (README and decision record wording); finish this item after that PR merges.\n\n2026-12-06: closes after tpcdi-notice-sourcing-sentence-20261205 (sourcing text moved there from #4738).",
   "deferrals": [
     {
       "created_at": "2026-12-05T16:34:20Z",
@@ -63,6 +63,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "1e03d0cade154e2088da5e85ff35f930",
+      "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "at": "2026-12-06T05:10:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "facfcffa8b964c489edc4bc3d15bd3f7",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
     }
   ]
