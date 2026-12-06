@@ -5,6 +5,7 @@
     "One observed handoff followed by make pr-arm shows no 'unpublished work' refusal; PR and output recorded.",
     "pr-arm's unpublished-work check is unchanged."
   ],
+  "closing_note": "Merged in BenchBox #4749 at 845f26cc5690cd1371528d99abaac37f9af2e800. The first real handoff changed tracking from origin/develop to origin/fix/cloud-handoff-tracking-and-attribution; the local regression test also proves a handed-off branch keeps its own origin upstream. Final exact head 13b9a98224 passed cloud preflight, hosted review, standard arming and batch-loop E2E 47612089494. The separate GraphQL limitation for updating reviewed PRs is tracked in cloud-handoff-leaves-branch-tracking-develop-20261205-deferral-1.",
   "context": "Found 2026-12-05 while arming PR #4687.\n\n2026-12-04 further evidence (another session): the same refusal hit #4644 and #4646, both opened by make cloud-handoff from worktrees made by make worktree-create; `git branch --set-upstream-to=origin/<branch>` cleared it each time.",
   "deferrals": [
     {
@@ -80,6 +81,15 @@
       "generation": "56855a7255c54309abc72aabc0946a4e",
       "op": "take",
       "op_id": "a14362328903daadad10e837cc036cca",
+      "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b",
+      "at": "2026-12-06T06:39:40Z",
+      "client": "omp-coding-agent",
+      "generation": "56855a7255c54309abc72aabc0946a4e",
+      "op": "finish",
+      "op_id": "4c65fbf9b6f61beed415dc31ee102b87",
       "session_id": "e39ef9338a894e6eb36b13400f014e5b"
     }
   ]
