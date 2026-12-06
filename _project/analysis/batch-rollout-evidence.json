@@ -24,7 +24,7 @@
     "repository": "https://github.com/joeharris76/skill-sync-skills",
     "canonical_branch": "main",
     "merge_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
-    "parent_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+    "parent_revision": "86abe4367c8fbd45caa1b82de5a4806c9d172b0e",
     "canonical_path": "skills/todo",
     "pr": {
       "number": 182,
