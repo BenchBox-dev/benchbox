@@ -13,6 +13,11 @@ def wp(tmp_path):
     return WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
 
+@pytest.fixture(scope="module")
+def shared_wp(tmp_path_factory):
+    return WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path_factory.mktemp("write_primitives"))
+
+
 @pytest.mark.parametrize(
     "operation_id",
     [
@@ -26,8 +31,8 @@ def wp(tmp_path):
         "ddl_drop_index",
     ],
 )
-def test_unsupported_operations_are_skipped_with_the_engine_error(wp, operation_id):
-    sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
+def test_unsupported_operations_are_skipped_with_the_engine_error(shared_wp, operation_id):
+    sql, reason = shared_wp._get_effective_write_sql(shared_wp.get_operation(operation_id), platform_key="clickhouse")
     assert sql is None
     assert reason.startswith(f"Operation '{operation_id}' is skipped on ClickHouse: ClickHouse 26.8.46.6")
     assert "Code" in reason
@@ -45,19 +50,19 @@ def test_unsupported_operations_are_skipped_with_the_engine_error(wp, operation_
         "merge_scd_type2_no_change",
     ],
 )
-def test_correlated_mutations_are_skipped_on_clickhouse_and_still_run_elsewhere(wp, operation_id):
-    operation = wp.get_operation(operation_id)
+def test_correlated_mutations_are_skipped_on_clickhouse_and_still_run_elsewhere(shared_wp, operation_id):
+    operation = shared_wp.get_operation(operation_id)
 
-    clickhouse_sql, clickhouse_reason = wp._get_effective_write_sql(operation, platform_key="clickhouse")
-    duckdb_sql, duckdb_reason = wp._get_effective_write_sql(operation, platform_key="duckdb")
+    clickhouse_sql, clickhouse_reason = shared_wp._get_effective_write_sql(operation, platform_key="clickhouse")
+    duckdb_sql, duckdb_reason = shared_wp._get_effective_write_sql(operation, platform_key="duckdb")
 
     assert (clickhouse_sql, bool(clickhouse_reason)) == (None, True)
     assert (bool(duckdb_sql), duckdb_reason) == (True, None)
 
 
 @pytest.mark.parametrize("operation_id", ["update_conditional_multi_column", "delete_with_aggregation"])
-def test_mutations_supported_since_clickhouse_26_8_run_on_clickhouse(wp, operation_id):
-    sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
+def test_mutations_supported_since_clickhouse_26_8_run_on_clickhouse(shared_wp, operation_id):
+    sql, reason = shared_wp._get_effective_write_sql(shared_wp.get_operation(operation_id), platform_key="clickhouse")
 
     assert (bool(sql), reason) == (True, None)
 
