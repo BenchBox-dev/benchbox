@@ -2180,6 +2180,7 @@ jobs:
             --job-name "code-test=test" \
             --job-name "collect-fast-tier-base-ids=Collect the base tree markers at the first parent" \
             --job-name "tpch-binary-framing=TPC-H binary framing" \
+            --warn-unacquired "TPC-H binary framing (macos-latest)" \
             --always ci-paths \
             --expect code-lint=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \
             --expect code-test=${{ needs.ci-paths.outputs.code-tests-needed == 'true' }} \

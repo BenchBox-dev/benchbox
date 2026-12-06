@@ -51,6 +51,11 @@ CLI_DESCRIPTION = (
     "supersede cancellation. Only jobs named by a cancelled entry of ``needs`` are\n"
     "considered; ``--job-name NEED=DISPLAY`` gives the display name of a job whose\n"
     "``name:`` differs from its id (matrix suffixes in parentheses are ignored).\n"
+    "\n"
+    "``--warn-unacquired JOB`` names one exact job (matrix suffix included) whose\n"
+    '"not acquired by Runner" cancellation is a warning instead of a failure. A\n'
+    "need whose only cancelled jobs are such warnings counts as passed. Any other\n"
+    "cause on that job, and that cause on any other job, still fails the unit.\n"
     ""
 )
 
@@ -181,15 +186,21 @@ def _job_is_named(job_name: str, display: str) -> bool:
     return job_name == display or job_name.startswith((f"{display} (", f"{display} / "))
 
 
-def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
-    if not jobs:
-        return []
+def _cancelled_named_jobs(jobs: list[dict] | None, displays: list[str]) -> list[dict]:
     return [
-        classify_cancelled_job(job)
-        for job in jobs
+        job
+        for job in jobs or []
         if job.get("conclusion") == "cancelled"
         and any(_job_is_named(str(job.get("name", "")), display) for display in displays)
     ]
+
+
+def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
+    return [classify_cancelled_job(job) for job in _cancelled_named_jobs(jobs, displays)]
+
+
+def is_warned_unacquired(job: dict, warn_unacquired: list[str]) -> bool:
+    return str(job.get("name", "")) in warn_unacquired and classify_cancelled_job(job)[0] == "runner-never-acquired"
 
 
 def parse_job_name(text: str) -> tuple[str, str]:
@@ -253,6 +264,7 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
     parser.add_argument("--expect", action="append", default=[], type=parse_expectation, metavar="NAME=BOOL")
     parser.add_argument("--always", action="append", default=[], metavar="NAME")
     parser.add_argument("--job-name", action="append", default=[], type=parse_job_name, metavar="NEED=DISPLAY")
+    parser.add_argument("--warn-unacquired", action="append", default=[], metavar="JOB")
     args = parser.parse_args(argv)
 
     try:
@@ -271,8 +283,19 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
     needs = split_checks(needs, names)
     problems, cancelled = evaluate(needs, dict(args.expect), list(args.always))
     if cancelled and not problems:
-        causes = cancellation_causes(jobs_source(), displays)
-        problems.extend(detail for kind, detail in causes if kind != "superseded")
+        jobs = jobs_source()
+        named = _cancelled_named_jobs(jobs, displays)
+        warned = [job for job in named if is_warned_unacquired(job, args.warn_unacquired)]
+        blocking = [job for job in named if job not in warned]
+        problems.extend(detail for kind, detail in map(classify_cancelled_job, blocking) if kind != "superseded")
+        for job in warned:
+            print(f"::warning::{classify_cancelled_job(job)[1]}; non-blocking for this job")
+        cleared = {
+            need
+            for need in cancelled_needs
+            if (own := _cancelled_named_jobs(jobs, [aliases.get(need, need)])) and all(job in warned for job in own)
+        }
+        cancelled = [entry for entry in cancelled if entry.partition("=")[0] not in cleared]
     if problems:
         print(f"{args.unit}: FAILED")
         for problem in problems:

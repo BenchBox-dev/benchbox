@@ -404,6 +404,76 @@ def test_job_name_alias_scopes_a_cancelled_need_to_its_display_name(capsys: pyte
     assert "exceeded the 15-minute job limit" in capsys.readouterr().out
 
 
+WARN_MACOS_FRAMING = [
+    "--unit",
+    "core",
+    "--needs",
+    json.dumps(needs(**{"tpch-binary-framing": "cancelled", "lint": "success"})),
+    "--always",
+    "tpch-binary-framing",
+    "--job-name",
+    "tpch-binary-framing=TPC-H binary framing",
+    "--warn-unacquired",
+    "TPC-H binary framing (macos-latest)",
+]
+WINDOWS_FRAMING_PASSED = _job(name="TPC-H binary framing (windows-latest)", conclusion="success")
+
+
+def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, WINDOWS_FRAMING_PASSED])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
+    assert "core: ok" in out
+
+
+@pytest.mark.parametrize(
+    ("jobs", "expected"),
+    [
+        ([HUNG_IN_STEP, WINDOWS_FRAMING_PASSED], "exceeded the 15-minute job limit"),
+        (
+            [
+                _job(
+                    name="TPC-H binary framing (windows-latest)",
+                    annotation_messages=NEVER_ACQUIRED["annotation_messages"],
+                )
+            ],
+            "no runner was acquired",
+        ),
+    ],
+    ids=["warned-job-other-cause", "other-matrix-leg-never-acquired"],
+)
+def test_warning_covers_only_the_named_job_and_cause(
+    jobs: list[dict[str, object]], expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: jobs)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "FAILED" in out
+    assert expected in out
+
+
+def test_other_need_never_acquired_still_fails_beside_a_warned_job(capsys: pytest.CaptureFixture[str]) -> None:
+    lint_unacquired = _job(name="lint", annotation_messages=NEVER_ACQUIRED["annotation_messages"])
+    rc = main(
+        [
+            *WARN_MACOS_FRAMING[:4],
+            json.dumps(needs(**{"tpch-binary-framing": "cancelled", "lint": "cancelled"})),
+            *WARN_MACOS_FRAMING[5:],
+        ],
+        jobs_source=lambda: [NEVER_ACQUIRED, lint_unacquired],
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "lint: no runner was acquired" in out
+
+
+def test_warned_job_beside_a_superseded_leg_stays_superseded() -> None:
+    windows_superseded = _job(name="TPC-H binary framing (windows-latest)", annotation_messages=[])
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, windows_superseded])
+    assert rc == SUPERSEDED_EXIT_CODE
+
+
 def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
     lane = _job(
         name="trunk-lane-plain / medium-test (shard 1)",
