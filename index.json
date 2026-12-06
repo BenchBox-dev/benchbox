@@ -58446,15 +58446,10 @@
       "title": "Audit sqlglot >=30.23.0 BigQuery FILTER transpilation change against cloud_compat and pin or adapt"
     },
     "sqlglot-v30-38-0-adoption-by-grace-deadline-20261205": {
-      "claim": {
-        "expires_at": "2026-12-06T16:16:54Z",
-        "generation": "f82737c50803440fbf68df2e9ebb3f4a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Adopt a benchbox-sqlglot wheel based on upstream v30.38.0 before its freshness grace period ends at 2026-12-07T14:29:07Z"
     },
     "sqlite-below-346-real-engine-coverage-and-docs-20261126": {
