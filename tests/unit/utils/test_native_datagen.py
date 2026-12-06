@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import re
 import sys
@@ -544,6 +545,9 @@ def test_native_parity_filter_covers_every_native_default_benchmark(name: str) -
         "benchbox/core/validation/data.py",
         "benchbox/utils/native_datagen.py",
         "benchbox/utils/data_validation.py",
+        "benchbox/cli/orchestrator.py",
+        "pyproject.toml",
+        "uv.lock",
         "tests/fixtures/tpc_query_corpus/replay.json",
     ],
 )
@@ -557,15 +561,43 @@ def test_native_parity_filter_triggers_on_generator_query_and_validation_files(p
         "benchbox/core/tpch/power_test.py",
         "benchbox/core/tpcds/dataframe_queries/queries.py",
         "benchbox/core/tpchavoc/dataframe_queries/q01.py",
-        "benchbox/core/read_primitives/benchmark.py",
         "benchbox/platforms/duckdb/adapter.py",
-        "benchbox/cli/orchestrator.py",
-        "uv.lock",
-        "pyproject.toml",
     ],
 )
-def test_native_parity_filter_skips_execution_and_dependency_files(path: str) -> None:
+def test_native_parity_filter_skips_execution_files(path: str) -> None:
     assert not _native_parity_path_filter().search(path)
+
+
+def _imported_benchbox_files(source: Path, root: Path) -> set[str]:
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            modules.add(node.module)
+            modules.update(f"{node.module}.{alias.name}" for alias in node.names)
+    files: set[str] = set()
+    for module in modules:
+        if module.split(".")[0] != "benchbox":
+            continue
+        candidate = root.joinpath(*module.split("."))
+        if candidate.with_suffix(".py") in set(candidate.parent.glob("*.py")):
+            files.add(candidate.with_suffix(".py").relative_to(root).as_posix())
+    return files
+
+
+def test_native_parity_filter_covers_every_module_the_parity_job_imports() -> None:
+    root = Path(__file__).resolve().parents[3]
+    pattern = _native_parity_path_filter()
+    sources = sorted((root / "tests" / "integration").glob("test_native_*.py"))
+    uncovered = {
+        f"{source.name}: {path}"
+        for source in sources
+        for path in _imported_benchbox_files(source, root)
+        if not pattern.search(path)
+    }
+    assert not uncovered
 
 
 def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
