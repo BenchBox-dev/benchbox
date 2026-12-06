@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Official runs on `clickhouse-local` no longer end `Benchmark failed: FAILED` after every query passes. The TPC qualification test read column descriptions that the chDB client does not provide, so every statement errored, and it ran SQL without ClickHouse's execution rewrites, so TPC-H Q6 compared its discount against Float64 bounds (`0.06 - 0.01`) and missed rows at 0.07. Qualification now infers column types when a result has no description and runs each statement through the adapter's statement preparation, as benchmark queries are."
+    }
+  ]
+}

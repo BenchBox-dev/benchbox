@@ -174,7 +174,7 @@ def qualify_sql(
         connection = adapter.open_loaded_database(benchmark, **connection_config)
         return _qualify(
             benchmark_id,
-            cursor_executor(connection),
+            cursor_executor(connection, getattr(adapter, "prepare_sql_for_execution", None)),
             adapter.get_target_dialect(),
             database,
             {"execution": "sql"},
