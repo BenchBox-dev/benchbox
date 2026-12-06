@@ -14,8 +14,20 @@ NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2}
 
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
-        ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0}),
-        ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0}),
+        ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
+        ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
+    }
+)
+
+BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
+    {
+        "tpchavoc": "tpch",
+        "read_primitives": "tpch",
+        "write_primitives": "tpch",
+        "transaction_primitives": "tpch",
+        "ai_primitives": "tpch",
+        "datavault": "tpch",
+        "tpcds_obt": "tpcds",
     }
 )
 
@@ -33,6 +45,13 @@ _BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
         "benchbox-pyarrow-partitioned",
     }
 )
+
+DUCKDB_COPY_PARQUET_WRITER = "duckdb-copy"
+SOURCE_DERIVED_PARQUET_WRITERS = frozenset({DUCKDB_COPY_PARQUET_WRITER})
+
+
+def is_source_derived_parquet_writer(parquet_writer: str | None) -> bool:
+    return parquet_writer is not None and str(parquet_writer).strip().lower() in SOURCE_DERIVED_PARQUET_WRITERS
 
 
 _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
@@ -127,7 +146,8 @@ def is_byte_identical_source_data(
 ) -> bool:
     if not benchmark or not backend_version or scale_factor is None:
         return False
-    verified_scales = VERIFIED_BYTE_IDENTICAL_BACKENDS.get((str(benchmark).lower(), str(backend_version).strip()))
+    source = BYTE_IDENTICAL_SOURCE_BENCHMARKS.get(str(benchmark).lower(), str(benchmark).lower())
+    verified_scales = VERIFIED_BYTE_IDENTICAL_BACKENDS.get((source, str(backend_version).strip()))
     if not verified_scales:
         return False
     return float(scale_factor) in verified_scales
@@ -147,7 +167,7 @@ def is_byte_identical_backend_output(
     parquet_writer: str | None = None,
     scale_factor: float | None = None,
 ) -> bool:
-    if not is_benchbox_parquet_writer(parquet_writer):
+    if not is_benchbox_parquet_writer(parquet_writer) and not is_source_derived_parquet_writer(parquet_writer):
         return False
     return is_byte_identical_source_data(
         benchmark,
@@ -242,12 +262,10 @@ def _backend_staleness(
     expected_backend_version: str | None,
     expected_table_format: str | None = None,
 ) -> str | None:
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, get_default_datagen_backend, manifest_backend_name
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 
     recorded_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
-    wanted_backend = manifest_backend_name(
-        expected_backend if expected_backend is not None else get_default_datagen_backend(benchmark)
-    )
+    wanted_backend = manifest_backend_name(expected_backend if expected_backend is not None else "legacy")
     scale_factor_raw = manifest.get("scale_factor")
     scale_factor = (
         float(scale_factor_raw)
@@ -263,6 +281,7 @@ def _backend_staleness(
         and NATIVE_BACKEND_NAME in {recorded_backend, wanted_backend}
         and expected_table_format is not None
         and str(expected_table_format).strip().lower() == "parquet"
+        and not is_source_derived_parquet_writer(parquet_writer)
     ):
         return (
             f"cached dataset was generated with backend '{recorded_backend}'; "
@@ -343,6 +362,24 @@ def manifest_datagen_is_current(
             expected_backend=expected_backend,
             expected_backend_version=expected_backend_version,
             expected_table_format=expected_table_format,
+        )
+        is None
+    )
+
+
+def manifest_backend_is_current(
+    manifest: Mapping[str, Any] | None,
+    benchmark: str | None = None,
+    *,
+    expected_backend: str | None = None,
+    expected_backend_version: str | None = None,
+) -> bool:
+    return (
+        _backend_staleness(
+            manifest or {},
+            benchmark,
+            expected_backend=expected_backend,
+            expected_backend_version=expected_backend_version,
         )
         is None
     )

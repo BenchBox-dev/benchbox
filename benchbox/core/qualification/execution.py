@@ -44,15 +44,15 @@ def column_types(description: Sequence[Sequence[Any]] | None, rows: Rows) -> Col
     ]
 
 
-def cursor_executor(connection: Any) -> Executor:
+def cursor_executor(connection: Any, prepare: Callable[[str], str] | None = None) -> Executor:
     def execute(sql: str) -> tuple[Columns, Rows]:
         owned = callable(getattr(connection, "cursor", None))
         cursor = connection.cursor() if owned else connection
         try:
-            executed = cursor.execute(sql)
+            executed = cursor.execute(sql if prepare is None else prepare(sql))
             source = executed if callable(getattr(executed, "fetchall", None)) else cursor
             rows = [tuple(row) for row in source.fetchall()]
-            return column_types(source.description, rows), rows
+            return column_types(getattr(source, "description", None), rows), rows
         finally:
             if owned and callable(getattr(cursor, "close", None)):
                 cursor.close()

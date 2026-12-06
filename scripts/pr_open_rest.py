@@ -38,8 +38,18 @@ PROHIBITED_ATTRIBUTION = re.compile(
 )
 
 
+def prohibited_attribution_line(*texts: str | None) -> str | None:
+    for text in texts:
+        match = PROHIBITED_ATTRIBUTION.search(text or "")
+        if text and match is not None:
+            start = text.rfind("\n", 0, match.start()) + 1
+            end = text.find("\n", match.start())
+            return text[start : None if end == -1 else end].strip()
+    return None
+
+
 def _reject_prohibited_attribution(*texts: str | None) -> None:
-    if any(text and PROHIBITED_ATTRIBUTION.search(text) for text in texts):
+    if prohibited_attribution_line(*texts) is not None:
         raise PrOpenError(
             "PR title or body contains a prohibited agent or service attribution "
             "(see AGENTS.md [COMMIT-IDENTITY-001]); remove it before opening"

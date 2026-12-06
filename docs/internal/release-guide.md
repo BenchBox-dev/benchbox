@@ -1297,7 +1297,12 @@ It publishes nothing; review any changed baseline outcome, then open the pull
 request. Give it a `chore(deps)` title with a `changed` changelog fragment, as
 the delivery workflow does.
 The retirement check executes a QuestDB case, so `BENCHBOX_QUESTDB_DSN` must
-point at a running QuestDB.
+point at a running QuestDB. On a machine without one, add `SKIP_LOCAL_QUESTDB=1`
+to the command: the QuestDB case (`questdb-dialect`) is skipped with a printed
+note that it was not run locally, every other case and check still runs, and the
+adoption pull request's CI runs the QuestDB case against a real QuestDB. Without
+the DSN or the opt-out the command fails and names both variables. The opt-out is
+refused when `GITHUB_ACTIONS` or `CI` is `true`, so CI cannot skip the case.
 
 Both targets need the full development tree, because the lock-revision check
 lives under `_project/`.

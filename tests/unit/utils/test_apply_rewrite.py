@@ -109,6 +109,25 @@ DIALECT_REWRITES = (
     "hoist_qualify_outer_clauses",
 )
 SERIES_REWRITES = ("lower_series_selects",)
+PRESTO_FAMILY_REWRITES = ("expand_group_by_aliases", "backslash_group_references_to_dollar")
+TPCDI_REWRITES = (
+    "replace_cte",
+    "aggregate_correlated_scalar_subqueries",
+    "update_to_rebuild",
+    "retarget_tables",
+    "replace_table_function",
+    "wide_date_types",
+    "range_windows_to_self_join",
+    "ignore_nulls_to_array_agg",
+    "decorrelate_aggregate_scalar_subqueries",
+    "type_placeholders",
+    "try_cast_to_input_check",
+    "arg_extremes_to_array_agg",
+    "cast_compared_columns",
+    "create_or_replace_table_to_drop_create",
+    "expand_star_exclude",
+    "regexp_extract_to_regexp_match",
+)
 
 
 @pytest.mark.parametrize(
@@ -160,6 +179,8 @@ def test_registry_exposes_no_unlisted_rewrites():
         *SHAPE_REWRITES,
         *DIALECT_REWRITES,
         *SERIES_REWRITES,
+        *PRESTO_FAMILY_REWRITES,
+        *TPCDI_REWRITES,
     }
     assert exposed == listed
 

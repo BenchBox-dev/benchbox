@@ -333,7 +333,11 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
         generated.append(path)
     job = tmp_path / "inputs.json"
     prepared = {
-        "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
+        "generator": {
+            "backend": "legacy",
+            "version": None,
+            "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
+        },
         "parameters": {"values": {"1": values}},
         "sql": {"1": sql},
         "answers": {
@@ -418,6 +422,75 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     )
     with pytest.raises(ValueError, match="Missing qualification schema table: customer"):
         runner.worker(job, "polars", tmp_path / "missing-table.jsonl", data_dir)
+
+
+def _native_worker_fixture(tmp_path, monkeypatch, manifest_backend):
+    from benchbox.core.equivalence.builders import base
+    from benchbox.core.tpcds.schema.registry import TABLES
+    from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    files = {}
+    for table in TABLES:
+        if table.name == DBGEN_VERSION.name:
+            continue
+        path = data_dir / f"{table.name}.dat"
+        path.write_text("rows", encoding="utf-8")
+        files[table.name] = [path]
+    (data_dir / MANIFEST_FILENAME).write_text(
+        json.dumps({"generator_backend": manifest_backend, "generator_backend_version": "9.9.9"}), encoding="utf-8"
+    )
+    binary = tmp_path / "native-module"
+    binary.write_text("module", encoding="utf-8")
+    job = tmp_path / "inputs.json"
+    job.write_text(
+        json.dumps(
+            {
+                "generator": {
+                    "backend": "benchbox-datagen",
+                    "version": "9.9.9",
+                    "binaries": {"dsqgen": {"path": str(binary), "sha256": library.sha256(binary)}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    class FixtureBenchmark:
+        def __init__(self, **kwargs):
+            self.tables = files
+
+        def generate_data(self):
+            return [path for paths in files.values() for path in paths]
+
+    loaded_tables = []
+
+    class Stop(Exception):
+        pass
+
+    def capture(benchmark, directory, table_names, *, label):
+        loaded_tables.extend(table_names)
+        raise Stop
+
+    monkeypatch.setattr("benchbox.tpcds.TPCDS", FixtureBenchmark)
+    monkeypatch.setattr(base, "_load_duckdb_cell", capture)
+    return job, data_dir, loaded_tables, Stop
+
+
+def test_native_worker_does_not_require_dbgen_version_rows(tmp_path, monkeypatch):
+    job, data_dir, loaded_tables, stop = _native_worker_fixture(tmp_path, monkeypatch, "benchbox-datagen")
+    with pytest.raises(stop):
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
+    assert len(loaded_tables) == 24
+    assert "dbgen_version" not in loaded_tables
+
+
+def test_worker_refuses_data_from_a_different_generator_than_prepared(tmp_path, monkeypatch):
+    job, data_dir, _, _ = _native_worker_fixture(tmp_path, monkeypatch, "legacy")
+    with pytest.raises(ValueError, match="Qualification data came from legacy"):
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
 
 
 @pytest.mark.parametrize("table_changed", [False, True])

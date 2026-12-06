@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-H generation stages the distributions file with a fresh modification time, so operating-system temp-directory age cleanup no longer removes it from cached data folders."
+    }
+  ]
+}

@@ -1865,9 +1865,17 @@ def test_verify_accepts_every_commit_inside_a_recorded_multi_commit_fix_and_refu
 def test_verify_refuses_commits_inside_a_recorded_interval_that_is_not_a_fix(world: World) -> None:
     integration = _landed_pair(world)
     hidden = world.commit(integration, {"src/a.py": "hidden\n"}, "hidden")
-    head = world.commit(integration, {"src/a.py": "fix\n"}, "fix")
+    world.commit(world.seed, {"other/dev.txt": "upstream\n"}, "develop change")
+    git(world.seed, "push", "-q", "origin", "develop")
+    git(integration, "fetch", "-q", "origin", "develop")
+    git(integration, "merge", "--no-ff", "-qm", "refresh from develop", "origin/develop")
     world.tracker.advance(
-        {"expected_head": world.tracker.head, "head": head, "reason": "develop-merge", "changed_files": ["src/a.py"]}
+        {
+            "expected_head": world.tracker.head,
+            "head": world.head(),
+            "reason": "develop-merge",
+            "changed_files": ["other/dev.txt", "src/a.py"],
+        }
     )
     report = bi.verify_integration(integration)
     assert report["ok"] is False and report["unrecorded_first_parent_commits"] == [hidden]

@@ -16,6 +16,7 @@ name = "benchbox"
 version = "0.5.1"
 source = { editable = "../../" }
 dependencies = [
+    { name = "benchbox-datagen", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'" },
     { name = "certifi" },
     { name = "click" },
     { name = "keyring" },
@@ -44,7 +45,7 @@ requires-dist = [
     { name = "azure-storage-file-datalake", marker = "extra == 'cloud-spark'", specifier = ">=12.14.0" },
     { name = "azure-storage-file-datalake", marker = "extra == 'cloud-spark-azure'", specifier = ">=12.14.0" },
     { name = "azure-storage-file-datalake", marker = "extra == 'fabric'", specifier = ">=12.14.0" },
-    { name = "benchbox-datagen", marker = "extra == 'native-datagen'", specifier = "==0.1.0" },
+    { name = "benchbox-datagen", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'", specifier = "==0.1.0" },
     { name = "boto3", marker = "extra == 'all'", specifier = ">=1.20.0" },
     { name = "boto3", marker = "extra == 'athena'", specifier = ">=1.20.0" },
     { name = "boto3", marker = "extra == 'cloud'", specifier = ">=1.20.0" },
@@ -214,7 +215,7 @@ requires-dist = [
     { name = "vortex-data", marker = "extra == 'table-formats'", specifier = ">=0.29.0" },
     { name = "zstandard", specifier = ">=0.20.0" },
 ]
-provides-extras = ["dev", "viz", "explorer", "all", "cloud", "cloudstorage", "duckdb", "ducklake", "clickhouse", "clickhouse-server", "clickhouse-cloud", "databricks", "bigquery", "redshift", "snowflake", "trino", "presto", "postgresql", "questdb", "synapse", "fabric", "athena", "datafusion", "firebolt", "databend", "doris", "influxdb", "starrocks", "singlestore", "gizmosql", "clickhouse-local", "table-formats", "ai-primitives", "pandas", "dataframe-pandas", "dask", "dataframe-dask", "cudf", "dataframe-cudf", "polars", "dataframe-polars", "pyspark", "lakesail", "velox", "dataframe-pyspark", "dataframe-datafusion", "dataframe-pandas-family", "dataframe-expression-family", "dataframe-all", "quick-start", "cloud-spark-aws", "cloud-spark-gcp", "cloud-spark-azure", "cloud-spark-snowflake", "cloud-spark-databricks", "cloud-spark", "mcp", "spark", "native-datagen"]
+provides-extras = ["dev", "viz", "explorer", "all", "cloud", "cloudstorage", "duckdb", "ducklake", "clickhouse", "clickhouse-server", "clickhouse-cloud", "databricks", "bigquery", "redshift", "snowflake", "trino", "presto", "postgresql", "questdb", "synapse", "fabric", "athena", "datafusion", "firebolt", "databend", "doris", "influxdb", "starrocks", "singlestore", "gizmosql", "clickhouse-local", "table-formats", "ai-primitives", "pandas", "dataframe-pandas", "dask", "dataframe-dask", "cudf", "dataframe-cudf", "polars", "dataframe-polars", "pyspark", "lakesail", "velox", "dataframe-pyspark", "dataframe-datafusion", "dataframe-pandas-family", "dataframe-expression-family", "dataframe-all", "quick-start", "cloud-spark-aws", "cloud-spark-gcp", "cloud-spark-azure", "cloud-spark-snowflake", "cloud-spark-databricks", "cloud-spark", "mcp", "spark"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -259,6 +260,22 @@ dev = [
     { name = "ruff", specifier = "==0.16.7" },
     { name = "trino", specifier = ">=0.336.0" },
     { name = "ty", specifier = ">=0.0.1a14" },
+]
+
+[[package]]
+name = "benchbox-datagen"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/14/e6/f2b1960d440f71de8adc2bf35212c0f7eea98b23c8fe8238541f9b2b7ff4/benchbox_datagen-0.1.0.tar.gz", hash = "sha256:444469c3fd6c2edd45955b061a75a661d10b60dfca75ee69602d95235ed6d2da", size = 272704, upload-time = "2026-11-30T16:50:30.369Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/37/8c/6685fd2d3e6ce50750e6cd0deb735a16ca26eb6d08c92e4de5a007431df7/benchbox_datagen-0.1.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:7155527ff33894fc9e2f8fb20f451bad2a8bc152fab2f4532086ea0461046218", size = 5152115, upload-time = "2026-11-30T16:50:16.323Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/8b/dee809154c5e300ecbdec51162dd63e7a53dcb414eb59de325d53bfaa20f/benchbox_datagen-0.1.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:1e957df05bc877e2b02300ce5a19de9093e316d9e242119f61b0caf77cf7903a", size = 4813307, upload-time = "2026-11-30T16:50:18.034Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/ed/b5059c037bceff602e4d5e35b2e16070cfbcf9d20f59650fe2bb228676eb/benchbox_datagen-0.1.0-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:752543386b8f736ca0b08868e7dea570f67d849eb0554b184b6a55fc2dff9712", size = 5262050, upload-time = "2026-11-30T16:50:19.589Z" },
+    { url = "https://files.pythonhosted.org/packages/af/9e/2fd31007da9e4a2f7c9b1d136c279bf1e94bd0ca64486902aa614f65e0c9/benchbox_datagen-0.1.0-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8", size = 5466898, upload-time = "2026-11-30T16:50:21.431Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/1c/c976f85c50d4d31f65609a95bda85efb0656bf4c1b2ceeb183226ac1e6ad/benchbox_datagen-0.1.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:f372def2353a397385479c20db8ebb28a168addd36e56467b059f84b52317af9", size = 5434575, upload-time = "2026-11-30T16:50:23.578Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/4a/d2551f23ddb52e4143316dd8b861a23a6863400b897c5e97f303a617c473/benchbox_datagen-0.1.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:7d49c4a1d68d568f481b46cd304fd0aba608dceeadc71bd3fd0ea658dc257d1c", size = 5708531, upload-time = "2026-11-30T16:50:25.369Z" },
+    { url = "https://files.pythonhosted.org/packages/94/93/aaac3b228019d6a4125a785c6a5195c3b3b098860148f63c2984c194ab19/benchbox_datagen-0.1.0-cp311-abi3-win_amd64.whl", hash = "sha256:d746b76069a96f06edf6a74e18cae6139b817fc22a3e717a157da449402314c2", size = 5508073, upload-time = "2026-11-30T16:50:27.273Z" },
+    { url = "https://files.pythonhosted.org/packages/11/80/a18b56c7fd1e3a1f1348af05ea4ef9ea28d5fa45b9204b27992dac5b1117/benchbox_datagen-0.1.0-cp311-abi3-win_arm64.whl", hash = "sha256:8eee4d81ae273b848769b091b67717ea7fd6e4a6ce75f775f911bda3159a730b", size = 4928878, upload-time = "2026-11-30T16:50:28.96Z" },
 ]
 
 [[package]]

@@ -63,3 +63,21 @@ def test_column_kinds_cover_every_answer_file():
         answer = parse_tpch_answer_values(directory / f"q{statement}.out")
         assert len(answer.columns) == len(COLUMN_KINDS[int(statement)]), statement
         assert answer.rows
+
+
+def _failing_execute(sql):
+    raise RuntimeError("no engine")
+
+
+@pytest.mark.parametrize("backend", ["native", "legacy"])
+def test_receipt_follows_the_backend_of_the_qualified_run(backend):
+    from benchbox.core.tpch.qualification import qualify_tpch
+
+    receipt = qualify_tpch(_failing_execute, "duckdb", {"name": "q"}, {}, backend=backend).to_dict()
+    if backend == "native":
+        assert receipt["generator"]["backend"] == "benchbox-datagen"
+        assert "version" in receipt["generator"]
+    else:
+        assert receipt["generator"]["backend"] == "legacy"
+        assert len(receipt["generator"]["qgen"]) == 64
+        assert receipt["parameters"]["source"] == "qgen -d"

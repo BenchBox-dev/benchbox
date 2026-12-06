@@ -41,14 +41,15 @@ jobs:
       - name: Fetch recent merged-PR fast-junit artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_RUNS_SCAN: "60"
+          MAX_PRS_SCAN: "40"
           GITHUB_REPOSITORY: ${{ github.repository }}
-          API_CALL_BUDGET: "160"
+          TRUNK_RUNS: "10"
+          API_CALL_BUDGET: "142"
         shell: bash
         run: |
           set -euo pipefail
-          read -r MAX_SOURCE_RUNS MIN_SOURCE_RUNS BASELINE_BRANCH < <(python3 -c "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS; print(MAX_SOURCE_RUNS, MIN_SOURCE_RUNS, BASELINE_BRANCH)")
-          mkdir -p fast-refresh/runs
+          read -r MAX_SOURCE_RUNS MIN_SOURCE_RUNS BASELINE_BRANCH CI_WORKFLOW_PATH < <(python3 -c "from scripts.build_fast_duration_baseline import BASELINE_BRANCH, CI_WORKFLOW_PATH, MAX_SOURCE_RUNS, MIN_SOURCE_RUNS; print(MAX_SOURCE_RUNS, MIN_SOURCE_RUNS, BASELINE_BRANCH, CI_WORKFLOW_PATH)")
+          mkdir -p fast-refresh/runs fast-refresh/jobs fast-refresh/trunk
           : > fast-refresh/api-calls.log
           calls=0
           api_call() {
@@ -59,62 +60,42 @@ jobs:
               exit 1
             fi
           }
-          api_call "run list --workflow ci.yml --limit $MAX_RUNS_SCAN"
-          gh run list --workflow ci.yml --event pull_request --limit "$MAX_RUNS_SCAN" \
-            --json databaseId,status,conclusion,headSha,createdAt > fast-refresh/ci-runs.json
-          python3 - <<'PY' > fast-refresh/run-ids.txt
-          import json
-          runs = json.load(open("fast-refresh/ci-runs.json"))
-          for run in runs:
-              if run["status"] == "completed" and run.get("conclusion") == "success":
-                  print(run["databaseId"], run["headSha"], run["createdAt"])
-          PY
-          : > fast-refresh/manifest.json
+          api_call "pr list --state merged --base $BASELINE_BRANCH --limit $MAX_PRS_SCAN"
+          gh pr list --state merged --base "$BASELINE_BRANCH" --limit "$MAX_PRS_SCAN" \
+            --json number,headRefOid,mergedAt,isCrossRepository \
+            -q 'map(select(.isCrossRepository == false)) | sort_by([.mergedAt, .number]) | reverse | .[] | "\(.number) \(.headRefOid) \(.mergedAt)"' \
+            > fast-refresh/merged-prs.txt
           echo "[" > fast-refresh/manifest.json
           first=1
           kept=0
-          declare -A seen_pr=()
-          while read -r run_id run_sha run_created; do
+          while read -r pr_number pr_head merged_at; do
             [ "$kept" -ge "$MAX_SOURCE_RUNS" ] && break
+            api_call "pr $pr_number runs for head $pr_head"
+            run_id=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$pr_head&event=pull_request&per_page=100" \
+              | jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$pr_head" --arg merged "$merged_at" --arg path "$CI_WORKFLOW_PATH" \
+                '[.workflow_runs[]
+                  | select((.path | split("@")[0]) == $path)
+                  | select(.event == "pull_request" and .status == "completed" and .conclusion == "success")
+                  | select(.head_sha == $sha)
+                  | select((.head_repository.full_name // "" | ascii_downcase) == ($repo | ascii_downcase))
+                  | select(.created_at <= $merged)]
+                 | sort_by([.created_at, .id]) | last | .id // empty' 2>/dev/null || true)
+            echo "pr $pr_number head $pr_head merged $merged_at run ${run_id:-none}" >> fast-refresh/api-calls.log
+            [ -n "$run_id" ] || continue
+            name="fast-junit-$pr_number-$pr_head"
             api_call "run $run_id artifacts"
-            names=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id/artifacts?per_page=100" \
-              -q '.artifacts[] | select(.name | startswith("fast-junit-")) | "\(.id) \(.name) \(.expired)"')
-            [ -z "$names" ] && continue
-            while read -r artifact_id name expired; do
-              [ "$kept" -ge "$MAX_SOURCE_RUNS" ] && break
-              [ "$expired" = "true" ] && continue
-              case "$name" in fast-junit-trunk-*) continue;; esac
-              case "$name" in fast-junit-[0-9]*-*) ;;
-                *) continue;;
-              esac
-              pr_number="${name#fast-junit-}"
-              pr_number="${pr_number%%-*}"
-              case "$pr_number" in ''|*[!0-9]*) continue;; esac
-              [ -n "${seen_pr[$pr_number]:-}" ] && continue
-              api_call "pr $pr_number state"
-              pr_facts=$(gh pr view "$pr_number" --json state,headRefOid,isCrossRepository,baseRefName,mergedAt \
-                -q '[.state, .headRefOid, (.isCrossRepository | tostring), .baseRefName, .mergedAt] | join(" ")' 2>/dev/null || echo "UNKNOWN none true none none")
-              read -r state pr_head cross base_ref merged_at <<< "$pr_facts"
-              echo "run $run_id artifact $artifact_id pr $pr_number state $state cross-repository $cross base $base_ref" >> fast-refresh/api-calls.log
-              [ "$state" = "MERGED" ] || continue
-              [ "$cross" = "false" ] || continue
-              [ "$base_ref" = "$BASELINE_BRANCH" ] || continue
-              sha="${name##*-}"
-              [ "$sha" = "$pr_head" ] || continue
-              [ "$sha" = "$run_sha" ] || continue
-              [[ "$run_created" > "$merged_at" ]] && continue
-              api_call "run $run_id head repository"
-              run_repo=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id" -q .head_repository.full_name 2>/dev/null || echo none)
-              [ "${run_repo,,}" = "${GITHUB_REPOSITORY,,}" ] || continue
-              if [ "$first" -eq 1 ]; then first=0; else echo "," >> fast-refresh/manifest.json; fi
-              printf '  {"run_id": %s, "pr": %s, "sha": "%s", "artifact_id": %s, "dir": "fast-refresh/runs/run-%s"}' \
-                "$run_id" "$pr_number" "$sha" "$artifact_id" "$run_id" >> fast-refresh/manifest.json
-              api_call "run $run_id download $name"
-              gh run download "$run_id" -n "$name" -D "fast-refresh/runs/run-$run_id" >> fast-refresh/api-calls.log 2>&1
-              seen_pr[$pr_number]=1
-              kept=$((kept + 1))
-            done <<< "$names"
-          done < fast-refresh/run-ids.txt
+            artifact_id=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id/artifacts?name=$name&per_page=100" \
+              -q "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | sort_by(.id) | last | .id // empty" 2>/dev/null || true)
+            [ -n "$artifact_id" ] || continue
+            if [ "$first" -eq 1 ]; then first=0; else echo "," >> fast-refresh/manifest.json; fi
+            printf '  {"run_id": %s, "pr": %s, "sha": "%s", "artifact_id": %s, "dir": "fast-refresh/runs/run-%s"}' \
+              "$run_id" "$pr_number" "$pr_head" "$artifact_id" "$run_id" >> fast-refresh/manifest.json
+            api_call "run $run_id download $name"
+            gh run download "$run_id" -n "$name" -D "fast-refresh/runs/run-$run_id" >> fast-refresh/api-calls.log 2>&1
+            api_call "run $run_id jobs"
+            gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100" > "fast-refresh/jobs/pr-$run_id.json"
+            kept=$((kept + 1))
+          done < fast-refresh/merged-prs.txt
           echo "" >> fast-refresh/manifest.json
           echo "]" >> fast-refresh/manifest.json
           echo "kept=$kept" >> "$GITHUB_OUTPUT"
@@ -122,6 +103,20 @@ jobs:
             echo "::error::Only $kept source runs qualified and a reproducible baseline needs at least $MIN_SOURCE_RUNS, so no baseline PR was opened."
             exit 1
           fi
+          api_call "run list --workflow trunk.yml --limit $TRUNK_RUNS"
+          trunk_runs=$(gh run list --workflow trunk.yml --branch develop --event push --status success \
+            --limit "$TRUNK_RUNS" --json databaseId,headSha -q '.[] | "\(.databaseId):\(.headSha)"')
+          for trunk_run in $trunk_runs; do
+            trunk_id="${trunk_run%%:*}"
+            trunk_sha="${trunk_run##*:}"
+            api_call "run $trunk_id download fast-junit-trunk-$trunk_sha"
+            if ! gh run download "$trunk_id" -n "fast-junit-trunk-$trunk_sha" -D "fast-refresh/trunk/run-$trunk_id" >> fast-refresh/api-calls.log 2>&1; then
+              rm -rf "fast-refresh/trunk/run-$trunk_id"
+              continue
+            fi
+            api_call "run $trunk_id jobs"
+            gh api "repos/${{ github.repository }}/actions/runs/$trunk_id/jobs?per_page=100" > "fast-refresh/trunk/jobs-$trunk_id.json"
+          done
           {
             echo "## Source runs"
             echo ""
@@ -176,7 +171,8 @@ jobs:
             echo "over=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Report the over-ceiling baseline and stop
+      - name: Open or update the over-ceiling issue
+        id: issue
         if: steps.ceiling.outputs.over == 'true'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}
@@ -186,20 +182,38 @@ jobs:
         run: |
           set -euo pipefail
           BODY_FILE="$(mktemp)"
-          {
-            cat fast-refresh/ceiling.md
-            echo ""
-            echo "Workflow run: $RUN_URL"
-          } > "$BODY_FILE"
+          uv run -- python -m scripts.duration_refresh_report over-ceiling-issue \
+            --baseline tests/fixtures/fast_tier_baseline \
+            --previous fast-refresh/previous-baseline \
+            --collected-ids fast-refresh/collected-ids.txt \
+            --ceiling-report fast-refresh/ceiling-report.json \
+            --run-url "$RUN_URL" \
+            --out "$BODY_FILE" > /dev/null
           EXISTING=$(gh issue list --state open --search 'in:title "Fast-tier duration is over its ceiling"' \
             --json number,title -q '[.[] | select(.title == "Fast-tier duration is over its ceiling")] | .[0].number // empty')
           if [ -n "$EXISTING" ]; then
             gh issue edit "$EXISTING" --body-file "$BODY_FILE"
+            NUMBER="$EXISTING"
           else
-            gh issue create --title "$ISSUE_TITLE" --body-file "$BODY_FILE"
+            URL=$(gh issue create --title "$ISSUE_TITLE" --body-file "$BODY_FILE")
+            NUMBER="${URL##*/}"
           fi
-          echo "::error::The refreshed fast-tier baseline is over the ceiling in quality/fast-duration-ceiling.json, so no baseline PR was opened. The over-ceiling issue holds the per-file growth; the ceiling changes only by hand."
-          exit 1
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "::warning::The refreshed fast-tier baseline is over the fast-duration ceiling; the baseline is still committed and issue #$NUMBER lists the tests over 1.0 s and the growth by pull request. The ceiling changes only by hand."
+
+      - name: Record the ceiling state in the baseline manifest
+        env:
+          ISSUE_NUMBER: ${{ steps.issue.outputs.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          issue_args=()
+          if [ -n "$ISSUE_NUMBER" ]; then issue_args=(--issue "$ISSUE_NUMBER"); fi
+          uv run -- python -m scripts.build_fast_duration_baseline ceiling-state \
+            --baseline tests/fixtures/fast_tier_baseline \
+            --collected-ids fast-refresh/collected-ids.txt \
+            --ceiling quality/fast-duration-ceiling.json \
+            "${issue_args[@]}"
 
       - name: Check for baseline changes
         id: check
@@ -219,6 +233,53 @@ jobs:
           uv run -- python -m scripts.build_fast_duration_baseline summary \
             --previous fast-refresh/previous-baseline \
             --baseline tests/fixtures/fast_tier_baseline
+
+      - name: Report CPU-model medians, tier trends and the trend alarm
+        id: report
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run -- python -m scripts.duration_refresh_report fast-report \
+            --manifest fast-refresh/manifest.json \
+            --jobs-dir fast-refresh/jobs \
+            --trunk-dir fast-refresh/trunk \
+            --out fast-refresh/report.md \
+            --alarm-out fast-refresh/alarm.json > /dev/null
+          {
+            echo "# Fast duration baseline refresh"
+            echo ""
+            cat fast-refresh/report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "alarm=$(jq -r .alarm fast-refresh/alarm.json)" >> "$GITHUB_OUTPUT"
+          echo "armed=$(jq -r .armed fast-refresh/alarm.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the normalized trend issue
+        env:
+          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}
+          ALARM: ${{ steps.report.outputs.alarm }}
+          ARMED: ${{ steps.report.outputs.armed }}
+          ALARM_TITLE: Normalized fast and medium duration sums are rising
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXISTING=$(gh issue list --state open --search 'in:title "Normalized fast and medium duration sums are rising"' \
+            --json number,title -q '[.[] | select(.title == "Normalized fast and medium duration sums are rising")] | .[0].number // empty')
+          if [ "$ALARM" = "true" ]; then
+            BODY_FILE="$(mktemp)"
+            {
+              cat fast-refresh/report.md
+              echo ""
+              echo "Workflow run: $RUN_URL"
+            } > "$BODY_FILE"
+            if [ -n "$EXISTING" ]; then
+              gh issue edit "$EXISTING" --body-file "$BODY_FILE"
+            else
+              gh issue create --title "$ALARM_TITLE" --body-file "$BODY_FILE"
+            fi
+          elif [ "$ARMED" = "true" ] && [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "The normalized fast and medium sums are no longer above the alarm threshold in $RUN_URL."
+          fi
 
       - name: Regenerate the docs reference inventory
         if: steps.check.outputs.changed == 'true'
@@ -247,9 +308,10 @@ jobs:
           echo "open=$OPEN" >> "$GITHUB_OUTPUT"
 
       - name: Create refresh PR
-        if: steps.check.outputs.changed == 'true' && steps.ceiling.outputs.over != 'true'
+        if: steps.check.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}
+          ISSUE_NUMBER: ${{ steps.issue.outputs.number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -266,6 +328,12 @@ jobs:
             echo ""
             echo "Automated refresh from workflow run ${{ github.run_number }}."
             cat fast-refresh/source-runs.md
+            echo ""
+            if [ -n "$ISSUE_NUMBER" ]; then
+              echo "The refreshed baseline is over the fast-duration ceiling; see issue #$ISSUE_NUMBER."
+              echo ""
+            fi
+            cat fast-refresh/report.md
             echo ""
             echo "### Gate check"
             echo ""
@@ -322,15 +390,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MAX_RUNS_SCAN: "30"
           SOURCE_RUNS: "5"
+          API_CALL_BUDGET: "61"
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p fast-refresh/medium
           : > fast-refresh/medium/run-ids.txt
+          : > fast-refresh/medium/api-calls.log
+          calls=0
+          api_call() {
+            calls=$((calls + 1))
+            echo "call $calls: $*" >> fast-refresh/medium/api-calls.log
+            if [ "$calls" -gt "$API_CALL_BUDGET" ]; then
+              echo "API call budget $API_CALL_BUDGET exceeded" >&2
+              exit 1
+            fi
+          }
           kept=0
+          api_call "run list --workflow trunk.yml --limit $MAX_RUNS_SCAN"
           for run_id in $(gh run list --workflow trunk.yml --branch develop --event push --status success \
             --limit "$MAX_RUNS_SCAN" --json databaseId -q '.[].databaseId'); do
             [ "$kept" -ge "$SOURCE_RUNS" ] && break
+            api_call "run $run_id artifacts"
             names=$(gh api "repos/${{ github.repository }}/actions/runs/$run_id/artifacts?per_page=100" \
               -q '.artifacts[] | select(.expired | not) | .name')
             complete=1
@@ -340,12 +421,17 @@ jobs:
             [ "$complete" -eq 1 ] || continue
             for shard in 0 1 2 3; do
               name=$(printf '%s\n' "$names" | grep "^t2-medium-shard-$shard-" | sed -n 1p)
+              api_call "run $run_id download $name"
               gh run download "$run_id" -n "$name" -D "fast-refresh/medium/run-$run_id/shard-$shard"
             done
+            name=$(printf '%s\n' "$names" | grep "^t2-medium-nodeids-" | sed -n 1p)
+            api_call "run $run_id download $name"
+            gh run download "$run_id" -n "$name" -D "fast-refresh/medium/run-$run_id/nodeids"
+            echo "${name#t2-medium-nodeids-}" > "fast-refresh/medium/run-$run_id/sha.txt"
+            api_call "run $run_id jobs"
+            gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100" > "fast-refresh/medium/run-$run_id/jobs.json"
             if [ "$kept" -eq 0 ]; then
-              name=$(printf '%s\n' "$names" | grep "^t2-medium-nodeids-" | sed -n 1p)
-              gh run download "$run_id" -n "$name" -D fast-refresh/medium/nodeids
-              cp fast-refresh/medium/nodeids/medium-nodeids.txt fast-refresh/medium/collected.txt
+              cp "fast-refresh/medium/run-$run_id/nodeids/medium-nodeids.txt" fast-refresh/medium/collected.txt
             fi
             echo "$run_id" >> fast-refresh/medium/run-ids.txt
             kept=$((kept + 1))
@@ -354,12 +440,13 @@ jobs:
             echo "::error::no successful Trunk push run on develop in the newest $MAX_RUNS_SCAN has all four unexpired medium shard artifacts"
             exit 1
           fi
-          echo "Kept $kept Trunk runs: $(paste -sd, fast-refresh/medium/run-ids.txt)"
+          echo "Kept $kept Trunk runs: $(paste -sd, fast-refresh/medium/run-ids.txt) (budget $API_CALL_BUDGET calls, used $calls)"
 
       - name: Report medium-shard drift
         shell: bash
         run: |
           set -euo pipefail
+          cp tests/fixtures/medium_shard_durations.json fast-refresh/medium/previous-durations.json
           newest=$(head -1 fast-refresh/medium/run-ids.txt)
           args=()
           for shard in 0 1 2 3; do
@@ -402,6 +489,21 @@ jobs:
             --collected fast-refresh/medium/collected.txt \
             --projected-durations tests/fixtures/medium_shard_durations.json \
             --report-out fast-refresh/drift-after.json > /dev/null
+
+      - name: Report the medium path, growth per merge commit and tier trend
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run -- python -m scripts.duration_refresh_report medium-report \
+            --medium-dir fast-refresh/medium \
+            --recorded fast-refresh/medium/previous-durations.json \
+            --run-ids fast-refresh/medium/run-ids.txt \
+            --out fast-refresh/medium-report.md > /dev/null
+          {
+            echo "# Medium-shard durations refresh"
+            echo ""
+            cat fast-refresh/medium-report.md
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check for medium durations changes
         id: check
@@ -464,6 +566,8 @@ jobs:
             echo "Busiest-to-average medium shard junit time: before $BEFORE, projected after $AFTER."
             echo ""
             cat fast-refresh/drift.md
+            echo ""
+            cat fast-refresh/medium-report.md
           } > "$BODY_FILE"
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
             NEW_URL=$(gh pr create --title "chore(ci): refresh the medium-shard durations" \

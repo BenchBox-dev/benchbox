@@ -132,6 +132,20 @@ def _cell(result: dict[str, Any], version: str, setup: str) -> dict[str, Any]:
     return next(cell for cell in result["cells"] if cell["version"] == version and cell["setup"] == setup)
 
 
+def test_a_cell_with_a_round_stopped_outside_the_runner_reports_the_measured_peaks(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    stopped = next(
+        record for record in records if (record["version"], record["setup"], record["round"]) == ("2.0.0", "A", 2)
+    )
+    stopped.update(outcome="stopped-outside-runner", peak_rss_gib=None, swap_out_growth_gib=None)
+
+    cell = _cell(_analyze(tmp_path, records), "2.0.0", "A")
+
+    assert cell["qualified"] is False
+    assert cell["reasons"] == ["round 2: outcome stopped-outside-runner"]
+    assert cell["peak_rss_gib"] == 4.0
+
+
 def test_spec_records_versions_scales_setups_and_qualification_hash() -> None:
     assert POLARS.versions == ("1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0")
     assert POLARS.setups == {
@@ -390,13 +404,16 @@ def test_a_configuration_stopped_at_the_memory_limit_is_recorded_as_exceeding_th
     assert record["memory_limit_gib"] == 1.0
 
 
-def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(("attempts", "recorded_stop"), [(1, False), (2, True)])
+def test_a_resumed_matrix_retries_a_stopped_configuration_once_then_records_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, attempts: int, recorded_stop: bool
 ) -> None:
     spec, qualification, ran = _resumable(monkeypatch, tmp_path)
     output_dir = tmp_path / "out"
     order = [cell.cell_id for cell in round_order(spec, 7, 1)]
-    done = [{"round": 1, **dict(zip(("benchmark", "version", "setup"), cell_id.split("/")))} for cell_id in order[:2]]
+    cells = [dict(zip(("benchmark", "version", "setup"), cell_id.split("/"))) for cell_id in order]
+    done = [{"round": 1, **cell} for cell in cells[:2]]
+    in_flight = {"round": 1, "position": 3, **cells[2], "started_at": "2026-12-05T00:00:00+00:00", "attempts": attempts}
     output_dir.mkdir()
     (output_dir / run_version_matrix.MANIFEST_NAME).write_text(
         json.dumps(
@@ -409,6 +426,7 @@ def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
                 "host": {},
                 "round_order": {},
                 "records": done,
+                "in_flight": in_flight,
                 "complete": False,
             }
         ),
@@ -426,9 +444,38 @@ def test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded(
         resume=True,
     )
 
-    assert ran == [f"1:{cell_id}" for cell_id in order[2:]]
+    assert ran == [f"1:{cell_id}" for cell_id in order[3 if recorded_stop else 2 :]]
     assert [f"{r['benchmark']}/{r['version']}/{r['setup']}" for r in manifest["records"]] == order
+    assert (manifest["records"][2].get("outcome") == "stopped-outside-runner") is recorded_stop
+    assert "in_flight" not in manifest
     assert manifest["complete"] is True
+
+
+def test_a_configuration_that_fails_inside_the_runner_is_not_left_in_flight(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, _ = _resumable(monkeypatch, tmp_path)
+
+    def failing_run_cell(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("could not install polars")
+
+    monkeypatch.setattr(run_version_matrix, "run_cell", failing_run_cell)
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(RuntimeError, match="could not install polars"):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+        )
+
+    manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert "in_flight" not in manifest
+    assert manifest["records"] == []
 
 
 @pytest.mark.parametrize(

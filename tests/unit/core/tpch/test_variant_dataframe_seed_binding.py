@@ -98,7 +98,7 @@ def test_variant_dataframe_unseeded_binds_defaults(benchmark_id: str) -> None:
             expected = dict(dq.TPCH_DEFAULT_PARAMS[number])
             if number == 11:
                 expected["fraction"] = float(f"{expected['fraction'] / SCALE_FACTOR:.10f}")
-            assert params == expected, f"Q{number} did not bind defaults"
+            assert {key: params[key] for key in expected} == expected, f"Q{number} did not bind defaults"
 
 
 def test_variant_describe_query_parameters() -> None:

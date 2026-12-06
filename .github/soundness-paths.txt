@@ -19,6 +19,12 @@ file	scripts/path_filter_decision.py
 file	.github/path-filters.yml
 file	scripts/pr_arm.py
 file	scripts/pr_landing.py
+file	scripts/pr_open_rest.py
+file	scripts/check_pr_attribution.py
+file	_project/scripts/batch_scope_paths.py
+file	_project/scripts/pyproject.toml
+file	_project/scripts/uv.lock
+glob	_project/scripts/vendor/tractable-*.whl
 file	scripts/gh_transient.py
 file	scripts/local_review.py
 file	scripts/remote_closeout.py

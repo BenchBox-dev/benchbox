@@ -2384,15 +2384,6 @@ def _pr_landing_module():
     return pr_landing
 
 
-def _excluded_paths(repo: Path, final_head: str, tracker: dict) -> set[str]:
-    pr_landing = _pr_landing_module()
-
-    excluded, problems = pr_landing.develop_exclusions(repo, final_head, tracker, _receipts(tracker))
-    if problems:
-        raise BatchError("develop merges cannot be verified from Git: " + "; ".join(problems))
-    return excluded
-
-
 def _drop_develop_deleted_targets(
     repo: Path, head: str, command: list[str], excluded: set[str], tracker: dict
 ) -> tuple[list[str], list[str]]:
@@ -2429,6 +2420,37 @@ def _develop_deleted_rerun(
     return kept, removed, exhausted
 
 
+def _final_member_acceptance(
+    repo: Path, head: str, ledger: dict, tracker: dict, receipts: dict[str, dict]
+) -> tuple[dict[str, dict], dict[str, list[str]]]:
+    current: dict[str, dict] = {}
+    dropped: dict[str, list[str]] = {}
+    for member in ledger["members"]:
+        verification = receipts[member]["verification"]
+        command = _validate_verification_command(verification.get("command"))
+        rerun_entry = _rerun(
+            repo, ledger, member, command, str(verification.get("suite", "")), "final-evidence", tracker
+        )
+        if rerun_entry["dropped_paths"]:
+            dropped[member] = rerun_entry["dropped_paths"]
+        save_ledger(repo, ledger)
+        if rerun_entry["status"] != "passed":
+            raise BatchError(f"rerun of {member!r} failed at the final head: {rerun_entry.get('output', '')}")
+        if not _is_clean(repo) or _rev(repo, "HEAD") != head:
+            raise BatchError(f"rerun of {member!r} left the integration worktree dirty or moved HEAD")
+        current[member] = {
+            "status": "passed",
+            "revision": head,
+            "clean": True,
+            "suite": verification["suite"],
+            "command": verification["command"],
+            "ran_command": rerun_entry["ran_command"],
+            "dropped_paths": rerun_entry["dropped_paths"],
+            "worktree": str(repo.resolve()),
+        }
+    return current, dropped
+
+
 def build_evidence(repo: Path) -> dict:
     batch_id = require_role(repo, ROLE_INTEGRATION)
     ledger = _require_ledger(repo, batch_id)
@@ -2457,32 +2479,11 @@ def build_evidence(repo: Path) -> dict:
         if not _is_ancestor(repo, str(receipt.get("accepted_head")), final_head):
             raise BatchError(f"member {member!r} accepted head is not an ancestor of the final head")
 
-    excluded = _excluded_paths(repo, final_head, tracker)
-    current: dict[str, dict] = {}
-    dropped: dict[str, list[str]] = {}
-    for member in members:
-        verification = receipts[member]["verification"]
-        command = _validate_verification_command(verification.get("command"))
-        rerun_entry = _rerun(
-            repo, ledger, member, command, str(verification.get("suite", "")), "final-evidence", tracker
-        )
-        if rerun_entry["dropped_paths"]:
-            dropped[member] = rerun_entry["dropped_paths"]
-        save_ledger(repo, ledger)
-        if rerun_entry["status"] != "passed":
-            raise BatchError(f"rerun of {member!r} failed at the final head: {rerun_entry.get('output', '')}")
-        if not _is_clean(repo) or _rev(repo, "HEAD") != final_head:
-            raise BatchError(f"rerun of {member!r} left the integration worktree dirty or moved HEAD")
-        current[member] = {
-            "status": "passed",
-            "revision": final_head,
-            "clean": True,
-            "suite": receipts[member]["verification"]["suite"],
-            "command": receipts[member]["verification"]["command"],
-            "ran_command": rerun_entry["ran_command"],
-            "dropped_paths": rerun_entry["dropped_paths"],
-            "worktree": str(repo.resolve()),
-        }
+    paths, problems = _pr_landing_module().batch_changed_files(repo, final_head, tracker, receipts)
+    if problems:
+        raise BatchError("cannot calculate final batch changed files: " + "; ".join(problems))
+    changed = sorted(paths)
+    current, dropped = _final_member_acceptance(repo, final_head, ledger, tracker, receipts)
 
     reviews: dict[str, dict] = {}
     for member in members:
@@ -2492,7 +2493,6 @@ def build_evidence(repo: Path) -> dict:
         if not isinstance(review, dict) or review.get("outcome") not in ACCEPTED_REVIEW_OUTCOMES:
             raise BatchError(f"member {member!r} receipt has no accepted review record")
         reviews[member] = review
-    changed = [p for p in _changed_files(repo, ledger["start_head"], final_head) if p not in excluded]
     tracker_view = {key: value for key, value in tracker.items() if key != "_rev"}
     origin = _git(repo, "remote", "get-url", "origin")
     evidence = {

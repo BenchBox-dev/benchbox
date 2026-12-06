@@ -27,6 +27,7 @@ class TransactionPrimitives(
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._impl = TransactionPrimitivesBenchmark(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
+        self._adopt_implementation_binding()
 
         self.output_dir = self._impl.output_dir
 

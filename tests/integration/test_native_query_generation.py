@@ -574,7 +574,8 @@ def test_native_datagen_command_runs_without_any_query_generator(
         "benchbox.core.tpcds.c_tools.DSQGenBinary",
         "benchbox.core.tpcds.queries.DSQGenBinary",
         "benchbox.core.tpcds.DSQGenBinary",
-        "benchbox.core.tpcds_obt.queries.DSQGenBinary",
+        "benchbox.core.tpcds_obt.queries.dsqgen_for_backend",
+        "benchbox.core.tpcds.dataframe_queries.parameter_adapters.dsqgen_for_backend",
         "benchbox.core.tpch.native_qgen.NativeQGen",
         "benchbox.core.tpcds.native_dsqgen.NativeDSQGen",
     ):
