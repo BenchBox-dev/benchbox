@@ -116,6 +116,17 @@ TPCDI_REWRITES = (
     "update_to_rebuild",
     "retarget_tables",
     "replace_table_function",
+    "wide_date_types",
+    "range_windows_to_self_join",
+    "ignore_nulls_to_array_agg",
+    "decorrelate_aggregate_scalar_subqueries",
+    "type_placeholders",
+    "try_cast_to_input_check",
+    "arg_extremes_to_array_agg",
+    "cast_compared_columns",
+    "create_or_replace_table_to_drop_create",
+    "expand_star_exclude",
+    "regexp_extract_to_regexp_match",
 )
 
 

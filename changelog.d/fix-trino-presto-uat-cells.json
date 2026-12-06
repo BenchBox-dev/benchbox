@@ -14,7 +14,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The SF 0.01 release gate runs all ten Trino cells and eight more Presto cells (ClickBench, AMPLab, CoffeeShop, TSBS DevOps, NYC Taxi, Flight Data, Data Vault and Vector Search). Presto TPC-DS stays excluded because query 14a needs 102 stages against Presto's maximum of 100, and Presto TPC-DS OBT because its one table exceeds the memory connector's 128 MiB per-node storage. The bundled SQLGlot fork moves to 30.38.0.2 on upstream v30.38.0."
+      "text": "The SF 0.01 release gate runs all ten Trino cells and eight more Presto cells (ClickBench, AMPLab, CoffeeShop, TSBS DevOps, NYC Taxi, Flight Data, Data Vault and Vector Search). Presto TPC-DS stays excluded because query 14a needs 102 stages against Presto's maximum of 100, and Presto TPC-DS OBT because its one table exceeds the memory connector's 128 MiB per-node storage. The bundled SQLGlot fork moves to 30.38.0.3 on upstream v30.38.0."
     }
   ]
 }
