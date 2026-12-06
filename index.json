@@ -56468,15 +56468,10 @@
       "title": "Skill catalog: drop the stale release-freeze line and name the bundled TPC specs"
     },
     "skill-catalog-todo-batch-retired-oracle-gate-wording-20261204": {
-      "claim": {
-        "expires_at": "2026-12-07T02:14:36Z",
-        "generation": "9ab343a0ca6241e0821d6328544f4f66",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Retire \"oracle\" gate wording in the todo skill batch reference at its source catalog"
     },
     "skill-integrity-ci-lane-live-validation": {
