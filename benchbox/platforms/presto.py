@@ -107,8 +107,7 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
             if requests_kwargs:
                 params["requests_kwargs"] = requests_kwargs
 
-        if self.session_properties:
-            params["session_properties"] = self.session_properties
+        params["session_properties"] = {"offset_clause_enabled": "true", **self.session_properties}
 
         if self.query_timeout and self.query_timeout > 0:
             params["request_timeout"] = self.query_timeout

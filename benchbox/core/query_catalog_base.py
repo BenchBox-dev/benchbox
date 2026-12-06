@@ -100,11 +100,14 @@ class TranslatableQueryMixin:
 
         if self._native_source_passthrough and is_native_dialect(self._source_dialect, target_dialect):
             return query_text
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+
         return translate_sql_query(
             query=query_text,
             target_dialect=target_dialect,
             source_dialect=self._source_dialect,
             date_columns=self._date_columns or None,
+            schema_columns=schema_columns_for_target(target_dialect, lambda: self.get_schema()),
         )
 
 

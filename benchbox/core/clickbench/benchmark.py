@@ -53,6 +53,7 @@ class ClickBenchBenchmark(GeneratorOutputDirMixin, SimpleBenchmarkMixin, DataGen
 
     def translate_query_text(self, query: str, dialect: str) -> str:
 
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
         from benchbox.utils.dialect_utils import translate_sql_query
 
         translated = translate_sql_query(
@@ -61,6 +62,7 @@ class ClickBenchBenchmark(GeneratorOutputDirMixin, SimpleBenchmarkMixin, DataGen
             source_dialect="clickhouse",
             identify=False,
             strict=True,
+            schema_columns=schema_columns_for_target(dialect, lambda: self.get_schema()),
         )
         if "singlestore" in dialect.lower():
             translated = translated.replace("(?:www\\\\.)?([^/]+)", "(www\\\\.)?([^/]+)").replace("'\\\\1'", "'\\\\2'")

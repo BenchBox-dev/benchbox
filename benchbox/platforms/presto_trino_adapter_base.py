@@ -344,6 +344,19 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             self.logger.debug(f"Error checking schema existence: {e}")
             return False
 
+    def list_schemas(self, catalog: str) -> list[str]:
+        params = self._bootstrap_connection_params()
+        params["catalog"] = catalog
+        params["schema"] = "information_schema"
+        conn = self._connect_with_params(params)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT schema_name FROM information_schema.schemata")
+            return [row[0] for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+            conn.close()
+
     def _validate_identifier(self, identifier: str) -> bool:
         if not identifier:
             return False

@@ -114,6 +114,39 @@ def test_prune_server_database_drops_target_database():
     mock_adapter.drop_database.assert_called_once_with(database="benchbox_tpch_sf001")
 
 
+@pytest.mark.parametrize(
+    ("platform", "adapter_path"),
+    [
+        ("presto", "benchbox.platforms.presto.PrestoAdapter"),
+        ("trino", "benchbox.platforms.trino.TrinoAdapter"),
+    ],
+)
+def test_prune_server_database_drops_the_benchmark_memory_catalog_schemas(platform, adapter_path):
+    schemas = [
+        "tsbsdevops_sf001_notuning_noconstraints",
+        "tsbsdevops_sf001_tuned_constraints",
+        "tsbsdevops_sf01_notuning_noconstraints",
+        "tpch_sf001_notuning_noconstraints",
+        "information_schema",
+    ]
+    with (
+        patch(f"{adapter_path}.list_schemas", return_value=schemas) as list_schemas,
+        patch(f"{adapter_path}.drop_database") as drop_database,
+    ):
+        assert cleanup.prune_server_database(platform=platform, benchmark="tsbs_devops", scale=0.01) is True
+    list_schemas.assert_called_once_with("memory")
+    assert [call.kwargs for call in drop_database.call_args_list] == [
+        {"schema": "tsbsdevops_sf001_notuning_noconstraints", "catalog": "memory"},
+        {"schema": "tsbsdevops_sf001_tuned_constraints", "catalog": "memory"},
+    ]
+
+
+def test_prune_server_database_leaves_a_shared_source_schema_to_its_source_benchmark():
+    with patch("benchbox.platforms.get_platform_adapter") as factory:
+        assert cleanup.prune_server_database(platform="presto", benchmark="tpcds_obt", scale=0.01) is False
+    factory.assert_not_called()
+
+
 def test_execute_platform_chunking_walks_one_platform_at_a_time(tmp_path: Path):
     cfg = validate_config(
         {

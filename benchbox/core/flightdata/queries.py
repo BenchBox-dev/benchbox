@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from benchbox.core.flightdata.schema import FLIGHT_SCHEMA
 from benchbox.core.query_catalog_base import is_native_dialect
 from benchbox.core.static_query_catalog import load_static_query_catalog
 from benchbox.sql_compat.local_exemptions import compat_local
@@ -61,13 +62,17 @@ class FlightDataQueryManager:
         if not dialect or is_native_dialect("duckdb", dialect):
             return rendered
 
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+
         rewrites = [("round_inputs_to_decimal", {})] if dialect in {"postgres", "postgresql"} else None
+        target = "postgres" if rewrites else dialect
         return translate_sql_query(
             rendered,
-            "postgres" if rewrites else dialect,
+            target,
             source_dialect="duckdb",
             rewrites=rewrites,
             strict=True,
+            schema_columns=schema_columns_for_target(target, lambda: FLIGHT_SCHEMA),
         )
 
     def get_queries(self, dialect: str | None = None) -> dict[str, str]:
