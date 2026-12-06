@@ -19,6 +19,8 @@ file	scripts/path_filter_decision.py
 file	.github/path-filters.yml
 file	scripts/pr_arm.py
 file	scripts/pr_landing.py
+file	scripts/pr_open_rest.py
+file	scripts/check_pr_attribution.py
 file	scripts/gh_transient.py
 file	scripts/local_review.py
 file	scripts/remote_closeout.py
