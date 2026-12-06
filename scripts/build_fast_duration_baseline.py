@@ -46,12 +46,24 @@ REJECTION_CODES = (
 )
 MAX_SOURCE_RUNS = 20
 MIN_SOURCE_RUNS = 10
+DEFAULT_CALIBRATION_EXPONENT = 1.0
+MIN_CALIBRATION_EXPONENT = 1.0
+MAX_CALIBRATION_EXPONENT = 2.5
+CALIBRATION_EXPONENT_DECIMALS = 4
+CALIBRATION_EXPONENT_TOLERANCE = 1e-3
+FIT_MIN_TEST_SECONDS = 0.005
+FIT_MIN_LOG_SPREAD = 0.02
+MIN_MODEL_RUNS = 2
+ANCHOR_MODEL = "amd epyc 7763 64-core processor"
+SPEED_MODEL_DECIMALS = 6
+SPEED_MODEL_TOLERANCE = 1e-3
 CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
 BASELINE_BRANCH = "develop"
 COMMITTED_FILE_MODE = "100644"
 GITHUB_API_TIMEOUT_SECONDS = 60
 GITHUB_ARTIFACT_TIMEOUT_SECONDS = 300
 CEILING_STATE_KEYS = frozenset({"over", "total_seconds", "ceiling_seconds", "issue"})
+CEILING_STATE_UNITS_KEY = "units"
 ARTIFACT_MEMBERS = frozenset({"junit.xml", "calibration.json", "collection.jsonl", "head-ids.json", "phases.jsonl"})
 ARTIFACT_MAX_BYTES = 256 * 1024 * 1024
 GENERATED_AT_WINDOW = timedelta(days=30)
@@ -89,6 +101,143 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
             if payload.get(key) is not None:
                 metadata[key] = payload[key]
     return float(best), metadata
+
+
+def calibration_factor(reference: float, best: float, exponent: float) -> float:
+    return (reference / best) ** exponent
+
+
+def baseline_exponent(baseline: dict[str, Any]) -> float:
+    value = baseline.get("calibration_exponent", DEFAULT_CALIBRATION_EXPONENT)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise BaselineError("baseline manifest calibration_exponent must be a finite positive number")
+    return float(value)
+
+
+def _run_speed_log(samples: dict[str, list[float]], typical: dict[str, float]) -> float | None:
+    ratios = [
+        statistics.fmean(values) / typical[nodeid]
+        for nodeid, values in samples.items()
+        if nodeid in typical and typical[nodeid] > 0
+    ]
+    positive = [ratio for ratio in ratios if ratio > 0]
+    return math.log(statistics.median(positive)) if positive else None
+
+
+def run_log_speeds(runs: list[dict[str, list[float]]]) -> list[float | None]:
+    per_test: dict[str, list[float]] = {}
+    for samples in runs:
+        for nodeid, values in samples.items():
+            per_test.setdefault(nodeid, []).append(statistics.fmean(values))
+    typical = {
+        nodeid: float(statistics.median(values))
+        for nodeid, values in per_test.items()
+        if len(values) * 2 >= len(runs) and statistics.median(values) >= FIT_MIN_TEST_SECONDS
+    }
+    return [_run_speed_log(samples, typical) for samples in runs]
+
+
+def fit_calibration(bests: list[float], speeds: list[float | None]) -> tuple[float, float]:
+    reference = float(statistics.median(bests)) if bests else 1.0
+    points = [(math.log(best / reference), speed) for best, speed in zip(bests, speeds) if speed is not None]
+    if not points:
+        return DEFAULT_CALIBRATION_EXPONENT, 0.0
+    mean_x = statistics.fmean(x for x, _y in points)
+    mean_y = statistics.fmean(y for _x, y in points)
+    sxx = sum((x - mean_x) ** 2 for x, _y in points)
+    exponent = DEFAULT_CALIBRATION_EXPONENT
+    if len(points) >= MIN_SOURCE_RUNS and math.sqrt(sxx / len(points)) >= FIT_MIN_LOG_SPREAD:
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / sxx
+        exponent = round(
+            min(MAX_CALIBRATION_EXPONENT, max(MIN_CALIBRATION_EXPONENT, slope)), CALIBRATION_EXPONENT_DECIMALS
+        )
+    return exponent, mean_y - exponent * mean_x
+
+
+def build_speed_model(cpu_models: list[str | None], speeds: list[float | None], intercept: float) -> dict[str, Any]:
+    by_model: dict[str, list[float]] = {}
+    for model, speed in zip(cpu_models, speeds):
+        if model is not None and speed is not None:
+            by_model.setdefault(model, []).append(math.exp(speed))
+    table = {
+        model: (float(statistics.median(values)), len(values))
+        for model, values in by_model.items()
+        if len(values) >= MIN_MODEL_RUNS
+    }
+    if ANCHOR_MODEL in table:
+        anchor, kind, level = ANCHOR_MODEL, "model", table[ANCHOR_MODEL][0]
+    else:
+        everyone = [math.exp(speed) for speed in speeds if speed is not None]
+        anchor, kind, level = "median", "median", float(statistics.median(everyone)) if everyone else 1.0
+    return {
+        "anchor": anchor,
+        "anchor_kind": kind,
+        "calibration_intercept": round(intercept - math.log(level), SPEED_MODEL_DECIMALS),
+        "factors": {
+            model: {"factor": round(factor / level, SPEED_MODEL_DECIMALS), "runs": runs}
+            for model, (factor, runs) in sorted(table.items())
+        },
+    }
+
+
+def baseline_speed_model(baseline: dict[str, Any]) -> dict[str, Any] | None:
+    model = baseline.get("speed_model")
+    if model is None:
+        return None
+    problem = BaselineError("baseline manifest speed_model is malformed")
+    if not isinstance(model, dict) or not isinstance(model.get("factors"), dict):
+        raise problem
+    if model.get("anchor_kind") not in ("model", "median") or not isinstance(model.get("anchor"), str):
+        raise problem
+    intercept = model.get("calibration_intercept")
+    if isinstance(intercept, bool) or not isinstance(intercept, (int, float)) or not math.isfinite(intercept):
+        raise problem
+    for entry in model["factors"].values():
+        factor = entry.get("factor") if isinstance(entry, dict) else None
+        if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor <= 0:
+            raise problem
+    return model
+
+
+def run_speed_factor(baseline: dict[str, Any], best: float, cpu_model: str | None) -> tuple[float, str]:
+    reference = baseline_reference(baseline)
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return calibration_factor(reference, best, baseline_exponent(baseline)), "calibration"
+    entry = model["factors"].get(cpu_model) if cpu_model else None
+    if entry is not None:
+        return 1.0 / float(entry["factor"]), "model"
+    mapped = calibration_factor(reference, best, baseline_exponent(baseline))
+    return mapped / math.exp(float(model["calibration_intercept"])), "calibration"
+
+
+def previous_units_scale(current: dict[str, Any], previous: dict[str, Any]) -> float:
+    current_model, previous_model = baseline_speed_model(current), baseline_speed_model(previous)
+    if (
+        current_model is not None
+        and previous_model is not None
+        and current_model["anchor_kind"] == previous_model["anchor_kind"] == "model"
+        and current_model["anchor"] == previous_model["anchor"]
+    ):
+        return 1.0
+    return calibration_factor(
+        anchor_calibration_seconds(current), anchor_calibration_seconds(previous), baseline_exponent(current)
+    )
+
+
+def speed_units(baseline: dict[str, Any]) -> str | None:
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return None
+    return f"anchor model {model['anchor']}" if model["anchor_kind"] == "model" else "anchor cross-run median"
+
+
+def anchor_calibration_seconds(baseline: dict[str, Any]) -> float:
+    reference = baseline_reference(baseline)
+    model = baseline_speed_model(baseline)
+    if model is None:
+        return reference
+    return reference * math.exp(-float(model["calibration_intercept"]) / baseline_exponent(baseline))
 
 
 def read_run_samples(run_dir: Path) -> dict[str, list[float]]:
@@ -166,11 +315,18 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
     if not usable:
         raise BaselineError("no usable source runs: every run is missing a calibration value or junit samples")
     reference = float(statistics.median([run["best_seconds"] for run in usable]))
+    speeds = run_log_speeds([run["samples"] for run in usable])
+    exponent, intercept = fit_calibration([float(run["best_seconds"]) for run in usable], speeds)
+    scale_source: dict[str, Any] = {
+        "reference_calibration_best_seconds": reference,
+        "calibration_exponent": exponent,
+        "speed_model": build_speed_model([run["metadata"].get("cpu_model") for run in usable], speeds, intercept),
+    }
     normalized: dict[str, list[float]] = {}
     run_records: list[dict[str, Any]] = []
     for run in usable:
         best = float(run["best_seconds"])
-        factor = reference / best
+        factor, source = run_speed_factor(scale_source, best, run["metadata"].get("cpu_model"))
         record: dict[str, Any] = {
             "run_id": run["run_id"],
             "pr": run["pr"],
@@ -178,6 +334,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "artifact_id": run["artifact_id"],
             "calibration_best_seconds": best,
             "speed_factor": factor,
+            "speed_source": source,
             "test_count": sum(len(values) for values in run["samples"].values()),
         }
         record.update(run["metadata"])
@@ -199,6 +356,7 @@ def build_baseline(entries: list[dict[str, Any]], generated_at: str) -> tuple[di
             "marker_expression": MARKER_EXPRESSION,
         },
         "reference_calibration_best_seconds": reference,
+        **{key: value for key, value in scale_source.items() if key != "reference_calibration_best_seconds"},
         "run_count": len(run_records),
         "rejected_count": len(rejected),
         "runs": run_records,
@@ -320,6 +478,34 @@ def _reference_seconds(baseline: dict[str, Any]) -> str:
     return f"{value:.6f}"
 
 
+def _exponent_rows(previous: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    if "calibration_exponent" not in current:
+        return []
+    rows = [f"| calibration exponent | {baseline_exponent(previous):.4f} | {baseline_exponent(current):.4f} | |"]
+    if baseline_speed_model(current) is not None:
+        rows.append(f"| speed units | {speed_units(previous) or 'calibration reference'} | {speed_units(current)} | |")
+    return rows
+
+
+def _speed_model_section(current: dict[str, Any]) -> list[str]:
+    model = baseline_speed_model(current)
+    if model is None:
+        return []
+    lines = [
+        "## Runner speed model",
+        "",
+        f"Factors are relative to the {speed_units(current)}; a run on a model not listed falls back to the "
+        f"calibration power law (exponent {baseline_exponent(current):.4f}, intercept "
+        f"{float(model['calibration_intercept']):.4f}).",
+        "",
+        "| cpu model | runs | factor |",
+        "| --- | ---: | ---: |",
+    ]
+    for name, entry in model["factors"].items():
+        lines.append(f"| {_cell(name)} | {entry['runs']} | {float(entry['factor']):.4f} |")
+    return [*lines, ""]
+
+
 def _rejection_code(reason: object) -> str:
     return reason if isinstance(reason, str) and reason in REJECTION_CODES else "unrecognized"
 
@@ -347,7 +533,9 @@ def summary_markdown(previous: dict[str, Any], current: dict[str, Any]) -> str:
         f"| sum over tests in both | {_seconds(kept_old)} | {_seconds(kept_new)} | {_change(kept_old, kept_new)} |",
         f"| tests | {len(old)} | {len(new)} | +{len(added)} / -{len(removed)} |",
         f"| reference calibration seconds | {_reference_seconds(previous)} | {_reference_seconds(current)} | |",
+        *_exponent_rows(previous, current),
         "",
+        *_speed_model_section(current),
         "## Change by area (tests in both)",
         "",
         "| area | tests | previous | refreshed | change |",
@@ -634,6 +822,16 @@ def tree_differences(baseline_dir: Path, tree: dict[str, tuple[str, str]], gener
     return problems
 
 
+def manifest_header_problems(manifest: dict[str, Any], not_after: datetime) -> list[str]:
+    generated_at = _utc(manifest.get("generated_at"))
+    if generated_at is None:
+        return ["manifest: generated_at is not a UTC timestamp"]
+    if generated_at > not_after:
+        return ["manifest: generated_at is after the pull request event"]
+    missing = [key for key in ("calibration_exponent", "speed_model") if key not in manifest]
+    return [f"manifest: {' and '.join(missing)} required"] if missing else []
+
+
 def reproduce_problems(
     baseline_dir: Path,
     previous_dir: Path,
@@ -656,11 +854,10 @@ def reproduce_problems(
         raise BaselineError("the committed baseline manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise BaselineError("the committed baseline manifest must be an object")
-    generated_at = _utc(manifest.get("generated_at"))
-    if generated_at is None:
-        return ["manifest: generated_at is not a UTC timestamp"]
-    if generated_at > not_after:
-        return ["manifest: generated_at is after the pull request event"]
+    header = manifest_header_problems(manifest, not_after)
+    if header:
+        return header
+    generated_at = _utc(manifest["generated_at"])
     resolved = workdir.resolve()
     if resolved == Path.cwd().resolve() or Path.cwd().resolve() in resolved.parents:
         raise BaselineError("the working directory must lie outside the current directory")
@@ -681,6 +878,9 @@ def reproduce_problems(
         return problems
     scratch_dir = workdir / "reproduced"
     rebuilt, _rejected = build_baseline(entries, manifest["generated_at"])
+    exponent_problems = calibration_exponent_problems(manifest, rebuilt)
+    if exponent_problems:
+        return exponent_problems
     state_problems = ceiling_state_problems(manifest.get("ceiling_state"), baseline_tests_map(rebuilt))
     if state_problems:
         return state_problems
@@ -705,6 +905,40 @@ def reproduce_problems(
         manifest["ceiling_state"], recomputed, check_total=bool(report["coverage_within_minimum"])
     )
     return problems
+
+
+def _speed_model_difference(recorded: dict[str, Any], refit: dict[str, Any]) -> str | None:
+    if recorded["anchor"] != refit["anchor"] or recorded["anchor_kind"] != refit["anchor_kind"]:
+        return f"anchor {recorded['anchor']!r} differs from {refit['anchor']!r}"
+    intercept, expected = recorded["calibration_intercept"], refit["calibration_intercept"]
+    if abs(intercept - expected) > SPEED_MODEL_TOLERANCE:
+        return f"calibration_intercept {intercept} differs from {expected}"
+    if set(recorded["factors"]) != set(refit["factors"]):
+        return "model set differs"
+    for name, entry in refit["factors"].items():
+        found = recorded["factors"][name]
+        if abs(float(found["factor"]) - entry["factor"]) > SPEED_MODEL_TOLERANCE or found.get("runs") != entry["runs"]:
+            return f"factor for {name!r} differs from {entry['factor']} over {entry['runs']} runs"
+    return None
+
+
+def calibration_exponent_problems(manifest: dict[str, Any], rebuilt: dict[str, Any]) -> list[str]:
+    try:
+        recorded = baseline_exponent(manifest)
+        recorded_model = baseline_speed_model(manifest)
+    except BaselineError as exc:
+        return [f"manifest: {exc}"]
+    refit = baseline_exponent(rebuilt)
+    if abs(recorded - refit) > CALIBRATION_EXPONENT_TOLERANCE:
+        return [f"manifest: calibration_exponent {recorded} differs from {refit} refit from the source runs"]
+    refit_model = baseline_speed_model(rebuilt)
+    if (recorded_model is None) != (refit_model is None):
+        return ["manifest: speed_model presence differs from the source runs"]
+    if recorded_model is not None and refit_model is not None:
+        difference = _speed_model_difference(recorded_model, refit_model)
+        if difference is not None:
+            return [f"manifest: speed_model {difference} refit from the source runs"]
+    return []
 
 
 def check_baseline(baseline: dict[str, Any], entries: list[dict[str, Any]], collected_ids: set[str]) -> dict[str, Any]:
@@ -1034,12 +1268,12 @@ VERIFY_LISTED_ID_LIMIT = 20
 VERIFY_MODE = "block"
 
 
-def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float]:
-    best, _metadata = read_calibration_best(run_dir)
-    factor = baseline_reference(baseline) / best
+def normalized_pr_samples(run_dir: Path, baseline: dict[str, object]) -> tuple[dict[str, float], float, float, str]:
+    best, metadata = read_calibration_best(run_dir)
+    factor, source = run_speed_factor(baseline, best, metadata.get("cpu_model"))
     samples = read_run_samples(run_dir)
     tests = {nodeid: _percentile([raw * factor for raw in values], 50) for nodeid, values in samples.items()}
-    return tests, factor, best
+    return tests, factor, best, source
 
 
 def read_collection_max(run_dir: Path) -> float | None:
@@ -1595,7 +1829,7 @@ def baseline_reference(baseline: dict[str, object]) -> float:
 
 def ceiling_in_baseline_scale(path: Path, baseline: dict[str, object]) -> float:
     ceiling, ceiling_reference = read_ceiling(path)
-    return ceiling * baseline_reference(baseline) / ceiling_reference
+    return ceiling * run_speed_factor(baseline, ceiling_reference, None)[0]
 
 
 def verify_run(
@@ -1623,7 +1857,7 @@ def verify_run(
     if not base_ids or not head_ids:
         return {"verdict": "rejected", "reason": "the base or head fast-tier id list is empty"}
     try:
-        pr_tests, factor, best = normalized_pr_samples(run_dir, baseline)
+        pr_tests, factor, best, speed_source = normalized_pr_samples(run_dir, baseline)
     except BaselineError as exc:
         return {"verdict": "rejected", "reason": str(exc)}
     phases_problem = None
@@ -1653,6 +1887,7 @@ def verify_run(
     attach_fixture_report(report, fixture_report)
     report["net_budget_tier_over"] = tier_over
     report["speed_factor"] = factor
+    report["speed_source"] = speed_source
     report["calibration_best_seconds"] = best
     report["collection_max_seconds"] = read_collection_max(run_dir)
     parallel = read_parallel_probe(run_dir)
@@ -1663,6 +1898,11 @@ def verify_run(
 
 def attach_measurement(report: dict[str, object], run_dir: Path, run_id: str | None, run_attempt: str | None) -> None:
     report.update(describe_measurement(read_measurement_source(run_dir), run_id, run_attempt))
+
+
+def _speed_source_suffix(report: dict[str, object]) -> str:
+    source = report.get("speed_source")
+    return f" ({source})" if source else ""
 
 
 def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> str:
@@ -1697,7 +1937,7 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
         f"| Coverage of baseline ids | {fmt(report['coverage'], '.1%')} |",
-        f"| Runner speed factor | {fmt(report['speed_factor'], '.3f')} |",
+        f"| Runner speed factor | {fmt(report['speed_factor'], '.3f')}{_speed_source_suffix(report)} |",
         f"| Pytest collection time (max) | {fmt(report['collection_max_seconds'], '.1f')} s |",
         f"| Parallel probe best / median (informational, not used by the verdict) | "
         f"{fmt(report.get('parallel_probe_best_seconds'), '.3f')} s / "
@@ -2007,6 +2247,13 @@ def ceiling_markdown(report: dict[str, object]) -> str:
         f"tests, {state} the ceiling of {float(report['ceiling']):.1f} s.",
         "",
     ]
+    units = report.get(CEILING_STATE_UNITS_KEY)
+    if units is not None:
+        lines += [
+            f"Baseline seconds are in {units} units; the ceiling file's calibration-reference seconds are converted "
+            "through the calibration fallback.",
+            "",
+        ]
     growth = report.get("top_growth_files")
     if isinstance(growth, list):
         lines += [
@@ -2033,8 +2280,11 @@ def ceiling_report(
     ceiling = ceiling_in_baseline_scale(ceiling_path, current_baseline)
     total = float(sum(current[nodeid] for nodeid in collected if nodeid in current))
     report: dict[str, object] = {"total": total, "ceiling": ceiling, "over": total > ceiling}
+    units = speed_units(current_baseline)
+    if units is not None:
+        report[CEILING_STATE_UNITS_KEY] = units
     if previous_baseline is not None:
-        scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+        scale = previous_units_scale(current_baseline, previous_baseline)
         previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
         report["top_growth_files"] = ceiling_growth(current, previous, collected)
     return report
@@ -2046,14 +2296,18 @@ def ceiling_state(report: dict[str, object], issue: int | None) -> dict[str, obj
         "total_seconds": round(float(report["total"]), 6),
         "ceiling_seconds": round(float(report["ceiling"]), 6),
         "issue": issue,
+        **({CEILING_STATE_UNITS_KEY: report[CEILING_STATE_UNITS_KEY]} if CEILING_STATE_UNITS_KEY in report else {}),
     }
 
 
 def ceiling_state_problems(state: object, tests: dict[str, float]) -> list[str]:
     if not isinstance(state, dict):
         return ["manifest: ceiling_state is missing"]
-    if set(state) != CEILING_STATE_KEYS:
+    if set(state) - {CEILING_STATE_UNITS_KEY} != CEILING_STATE_KEYS:
         return ["manifest: ceiling_state must hold exactly over, total_seconds, ceiling_seconds and issue"]
+    units = state.get(CEILING_STATE_UNITS_KEY)
+    if CEILING_STATE_UNITS_KEY in state and not (isinstance(units, str) and units):
+        return ["manifest: ceiling_state.units must be a non-empty string"]
     problems: list[str] = []
     for key in ("total_seconds", "ceiling_seconds"):
         value = state[key]
@@ -2083,6 +2337,8 @@ def ceiling_state_differences(
     problems: list[str] = []
     if abs(float(recorded["ceiling_seconds"]) - float(recomputed["ceiling_seconds"])) > 1e-5:
         problems.append("ceiling state: ceiling_seconds differs from the ceiling file rescaled to the rebuilt baseline")
+    if recorded.get(CEILING_STATE_UNITS_KEY) != recomputed.get(CEILING_STATE_UNITS_KEY):
+        problems.append("ceiling state: units differ from the rebuilt baseline")
     if recorded["over"] != recomputed["over"]:
         problems.append("ceiling state: over differs from the rebuilt baseline against the ceiling")
     expected = float(recomputed["total_seconds"])
