@@ -1,4 +1,5 @@
 {
+  "context": "Owner decision 2026-12-06: fix in Theseus by classifying \"review history cannot be verified because GitHub GraphQL is unavailable\" as an availability cause in the local review, so a cloud update to an already-reviewed PR follows the existing local-review-unavailable path (PR marked, hosted review decides, pr-arm waits for review-gate). Edit detection is not weakened; the hosted gate is unchanged. Rejected: a BenchBox wrapper override (hides other exit-2 causes) and fail-closed only (does not meet the goal). Root cause: theseus_reviewer/cli.py _review_history -> github.review_edit_states (GraphQL lastEditedAt/includesCreatedEdit); cli.py prepare exits 2; local.py reports \"the review plan could not be built\" with no availability cause. Deterministic: fails iff the PR has at least one benchbox-review[bot] review (#4694 had one at 950a2ff; #4723 got its first at 20:05, after the d4b089afba hand-off). REST pull reviews carry no edit fields, so no REST equivalent exists. soundness_merge_digest.py is not on the pr-open path.",
   "description": "Promoted from deferral 1 on cloud-handoff-leaves-branch-tracking-develop-20261205: Out of scope for the tracking fix. Observed 2026-12-05 on PR #4694 at 950a2ff: soundness_merge_digest._graphql_review_edits needs GraphQL (REST has no review edit history); the cloud session refused it and pr-open stopped. Workaround: run make pr-preflight and make pr-open locally.",
   "sessions": [
     {
@@ -8,6 +9,14 @@
       "op": "promote",
       "op_id": "fed9afb6e7468524b2751421190db829",
       "session_id": "e39ef9338a894e6eb36b13400f014e5b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:23c9c124bc7d66cbb5ab7532",
+      "at": "2026-12-06T14:32:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f86a0fb1cb3844b8ae240186a32384b4",
+      "session_id": "e7adacc319d64e61b04b5bf2c2334c37"
     }
   ]
 }
