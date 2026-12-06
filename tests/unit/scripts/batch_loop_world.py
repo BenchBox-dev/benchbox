@@ -132,16 +132,18 @@ class FakeTracker:
         touched = []
         if arguments["reason"] == "fix":
             touched = [m for m, r in self.receipts.items() if set(r["changed_files"]) & set(arguments["changed_files"])]
-        self.log.append(
-            {
-                "seq": len(self.log),
-                "head": arguments["head"],
-                "previous_head": arguments["expected_head"],
-                "kind": arguments["reason"],
-                "changed_files": sorted(arguments["changed_files"]),
-                "requires_acceptance": touched,
-            }
-        )
+        entry = {
+            "seq": len(self.log),
+            "head": arguments["head"],
+            "previous_head": arguments["expected_head"],
+            "kind": arguments["reason"],
+            "changed_files": sorted(arguments["changed_files"]),
+            "requires_acceptance": touched,
+        }
+        if arguments["reason"] == "develop-merge":
+            assert self.repo is not None
+            entry["merged_parent"] = git(self.repo, "rev-parse", f"{entry['head']}^2")
+        self.log.append(entry)
         self.rev += 1
 
     def bind(self, head: str) -> None:

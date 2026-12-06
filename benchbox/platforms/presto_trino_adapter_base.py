@@ -660,12 +660,15 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             f"{self.persistent_catalog_hint} instead of the memory catalog."
         )
 
+    def _olap_session_statements(self, cursor: Any) -> tuple[str, ...]:
+        return self.olap_session_settings
+
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         cursor = connection.cursor()
         try:
             if benchmark_type.lower() not in {"olap", "analytics", "tpch", "tpcds"}:
                 return
-            for setting in self.olap_session_settings:
+            for setting in self._olap_session_statements(cursor):
                 try:
                     cursor.execute(setting)
                     self.logger.debug(f"Applied setting: {setting}")

@@ -51,6 +51,7 @@ CRITICAL_SAMPLES = 3
 REGENERABLE_SUBDIRS = ("datagen", "databases")
 WATCHDOG_HEADROOM_GIB = 1.0
 MANIFEST_NAME = "matrix-manifest.json"
+OUTSIDE_STOP_ATTEMPTS = 2
 
 CLI_DESCRIPTION = (
     "Run a reproducible engine version matrix.\n"
@@ -839,6 +840,38 @@ def _resumed_manifest(
     return manifest
 
 
+def _resume_progress(
+    spec: MatrixSpec, manifest: dict[str, Any], output_dir: Path
+) -> tuple[set[tuple[int, Cell]], dict[tuple[int, Cell], int]]:
+    retried: dict[tuple[int, Cell], int] = {}
+    stopped = manifest.pop("in_flight", None)
+    if stopped is not None:
+        attempts = stopped.get("attempts", 1)
+        if attempts >= OUTSIDE_STOP_ATTEMPTS:
+            manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        else:
+            retried[(stopped["round"], Cell(stopped["benchmark"], stopped["version"], stopped["setup"]))] = attempts + 1
+        _write_json(output_dir / MANIFEST_NAME, manifest)
+    recorded = {
+        (record["round"], Cell(record["benchmark"], record["version"], record["setup"]))
+        for record in manifest["records"]
+    }
+    return recorded, retried
+
+
+def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
+    cell = Cell(in_flight["benchmark"], in_flight["version"], in_flight["setup"])
+    return {
+        **in_flight,
+        "engine": cell.engine,
+        "scale": spec.scales[cell.benchmark],
+        "exit_code": None,
+        "outcome": "stopped-outside-runner",
+        "peak_rss_gib": None,
+        "swap_out_growth_gib": None,
+    }
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -901,25 +934,40 @@ def run_polars_matrix(
         "records": [],
         "complete": False,
     }
-    previous: list[dict[str, Any]] = [] if resumed is None else resumed["records"]
-    recorded = {(record["round"], Cell(record["benchmark"], record["version"], record["setup"])) for record in previous}
+    recorded, retried = _resume_progress(spec, manifest, output_dir)
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
         manifest["round_order"][str(round_index)] = [cell.cell_id for cell in order]
         for position, cell in enumerate(order, start=1):
             if (round_index, cell) in recorded:
                 continue
-            record = run_cell(
-                spec,
-                cell,
-                round_index=round_index,
-                position=position,
-                output_dir=output_dir,
-                repo_root=repo_root,
-                env=env,
-                log_path=log_path,
-                memory_limit_bytes=memory_limit_bytes,
-            )
+            manifest["in_flight"] = {
+                "round": round_index,
+                "position": position,
+                "benchmark": cell.benchmark,
+                "version": cell.version,
+                "setup": cell.setup,
+                "started_at": datetime.now(tz=timezone.utc).isoformat(),
+                "attempts": retried.get((round_index, cell), 1),
+            }
+            _write_json(output_dir / MANIFEST_NAME, manifest)
+            try:
+                record = run_cell(
+                    spec,
+                    cell,
+                    round_index=round_index,
+                    position=position,
+                    output_dir=output_dir,
+                    repo_root=repo_root,
+                    env=env,
+                    log_path=log_path,
+                    memory_limit_bytes=memory_limit_bytes,
+                )
+            except BaseException:
+                del manifest["in_flight"]
+                _write_json(output_dir / MANIFEST_NAME, manifest)
+                raise
+            del manifest["in_flight"]
             manifest["records"].append(record)
             _write_json(output_dir / MANIFEST_NAME, manifest)
             check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))

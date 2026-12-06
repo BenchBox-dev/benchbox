@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Open one tracking issue when the daily omp pin bump candidate is red and close it when the candidate is ready or current again, so a failing bump no longer goes unnoticed"}

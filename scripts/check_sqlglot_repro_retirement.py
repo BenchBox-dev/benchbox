@@ -20,6 +20,8 @@ from scripts.sync_sqlglot_runtime import check_runtime
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUESTDB_DSN_ENV = "BENCHBOX_QUESTDB_DSN"
 QUESTDB_READY_SECONDS = 120
+SKIP_LOCAL_QUESTDB_ENV = "SKIP_LOCAL_QUESTDB"
+CI_ENVIRONMENT = {"GITHUB_ACTIONS": "true", "CI": "true"}
 BASELINE = Path("scripts/sqlglot_runtime_baseline.json")
 REQUIRED_CASES = {
     "postgres-extract-fractional-division",
@@ -78,7 +80,10 @@ def _execute_questdb(sql: str) -> list[list[Any]]:
 
     dsn = os.environ.get(QUESTDB_DSN_ENV)
     if not dsn:
-        raise RuntimeError(f"Executing a QuestDB case requires a running QuestDB container; set {QUESTDB_DSN_ENV}")
+        raise RuntimeError(
+            f"Executing a QuestDB case requires a running QuestDB; set the DSN in {QUESTDB_DSN_ENV}, "
+            f"or set {SKIP_LOCAL_QUESTDB_ENV}=1 to skip the QuestDB case locally (adoption CI still runs it)"
+        )
     deadline = time.monotonic() + QUESTDB_READY_SECONDS
     while True:
         try:
@@ -209,6 +214,7 @@ def check(
     root: Path = REPO_ROOT,
     base_ref: str = "origin/develop",
     executors: dict[str, Callable[[str], list[list[Any]]]] | None = None,
+    skip_platforms: frozenset[str] = frozenset(),
 ) -> None:
     identity = check_runtime(root / "benchbox/_vendor")
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
@@ -228,6 +234,12 @@ def check(
         f"SQLGlot runtime identity {'changed' if previous != identity else 'unchanged'}; checking acknowledged outcomes"
     )
     for case in cases:
+        if case_platform(case) in skip_platforms:
+            print(
+                f"  {case['id']}: NOT RUN locally ({SKIP_LOCAL_QUESTDB_ENV}=1); adoption CI runs this case",
+                flush=True,
+            )
+            continue
         actual = observe_case(case, executors)
         if actual != case["expected"]:
             raise ValueError(
@@ -242,9 +254,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-ref", default="origin/develop")
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args(argv)
+    skip_questdb = os.environ.get(SKIP_LOCAL_QUESTDB_ENV) == "1"
+    if skip_questdb and any(os.environ.get(name) == value for name, value in CI_ENVIRONMENT.items()):
+        print(
+            f"SQLGlot retirement check: {SKIP_LOCAL_QUESTDB_ENV} is a local opt-out and is refused in CI",
+            file=sys.stderr,
+        )
+        return 1
     try:
-        check(base_ref=arguments.base_ref)
-    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
+        check(base_ref=arguments.base_ref, skip_platforms=frozenset({"questdb"}) if skip_questdb else frozenset())
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"SQLGlot retirement check: {error}", file=sys.stderr)
         return 1
     return 0
