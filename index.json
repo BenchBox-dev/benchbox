@@ -50194,9 +50194,9 @@
     },
     "pvm-p3-run-and-publish-tpch": {
       "claim": {
-        "expires_at": "2026-12-05T23:55:57Z",
+        "expires_at": "2026-12-07T19:43:52Z",
         "generation": "4bf93b5b0dce4453a09cc62ac4d409a3",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e"
       },
       "needs": [
