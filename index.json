@@ -54055,17 +54055,12 @@
       "title": "Let reviews fall back to Anthropic API credits when the Claude subscription hits its limit"
     },
     "review-chains-gpt-6-2-20261205": {
-      "claim": {
-        "expires_at": "2026-12-07T15:13:27Z",
-        "generation": "8696d1149c02455099669ef646bfc5f1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
-      },
+      "claim": null,
       "needs": [
         "omp-pin-19-20261205"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Switch BenchBox's review fallback chains to GPT-6.2"
     },
     "review-classifier-degraded-remediation-20261124": {
