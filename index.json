@@ -38079,15 +38079,10 @@
       "title": "Classify the 37 unreviewed pylint R0801 pairs in the duplication residuals record"
     },
     "dup-r02-adapter-row-count-validation-helper-20261205": {
-      "claim": {
-        "expires_at": "2026-12-07T00:52:54Z",
-        "generation": "3baf7d436b8941c2ad2f6c91d1d65cb5",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Share the adapter row-count validate-and-log block (duplication residual R-02)"
     },
     "dup-r07-query-catalog-category-index-20261205": {
