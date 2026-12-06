@@ -3,6 +3,7 @@
     "Official clickhouse-local TPC-H and TPC-DS runs pass qualification and finish successfully",
     "Regression test covers an executor result without a description"
   ],
+  "context": "2026-12-06: with only the description fix, a local official clickhouse-local TPC-H SF1 run still fails: qualification matches every statement except Q6 (75207768.1855 vs the answer 123141078.23). Qualification runs SQL straight on the connection, skipping ClickHouse execute_query rewrites; without fold_between_literal_arithmetic ClickHouse evaluates BETWEEN 0.06 - 0.01 AND 0.06 + 0.01 in Float64 (0.049999999999999996) and drops discount 0.07 rows. Benchmark runs are unaffected because execute_query applies the rewrite. Fix: cursor_executor takes an optional prepare step, qualify_sql passes the adapter prepare_sql_for_execution when present, and the ClickHouse workload mixin implements it with rewrite_query_for_clickhouse.",
   "description": "## Problem\nEvery official TPC-H and TPC-DS run on clickhouse-local ends `Benchmark failed: FAILED` although every power and throughput query passes. The TPC qualification test (required for official runs since #4606) records `status: error` for every statement with `'_ResultProxy' object has no attribute 'description'`: `benchbox/core/qualification/execution.py` `cursor_executor` reads `source.description`, and the chDB client returns `benchbox/platforms/clickhouse/client.py` `_ResultProxy`, which has rows but no DB-API description. Seed run 47563977829 (develop 99b84f1bda) failed tpch/clickhouse-local/sf1.0 and tpcds/clickhouse-local/sf1 this way, which dropped the tpch SF1 combined cohort below three identities and stopped the corpus PR. Reproduced locally on develop 1b9c53c93e with `benchbox run --platform clickhouse-local --benchmark tpch --scale 1 --phases generate,load,power,throughput --official --streams 2 --benchmark-option tpch_refresh_functions=true`.\n\n## Scope\nLet the qualification executor work with result objects that expose rows without a description (infer column types from the rows, as the DataFrame executor already does), or give the chDB proxy a description; add a regression test that fails on current develop.\n\n## Decision gates\nNone; the outcome is defined. If the inferred types change a qualification verdict on another platform, stop and record it.\n\n## Verification rubric\nPass: unit test reproduces the AttributeError on develop and passes after the fix; a local official clickhouse-local TPC-H SF1 run reports qualification pass and the run succeeds; the next seed-corpus run stages tpch and tpcds clickhouse-local SF1. Fail: any change to qualification answer checking or to official-run eligibility.\n\n## Guardrails\nLinked worktree; no relaxing qualification or official-run requirements; no test skips; no agent attribution.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47563977829"
@@ -23,6 +24,14 @@
       "generation": "7e5bc8c776f34cce98bb57745755b664",
       "op": "take",
       "op_id": "0fb14339d7c90c5fe3644d17a8d86a76",
+      "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93",
+      "at": "2026-12-06T04:27:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0d3f8c6f775230006d61c64efe0e17dc",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
     }
   ]
