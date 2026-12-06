@@ -17,6 +17,10 @@ def has_row_count_reference(benchmark_name: str, scale_factor: float | None = No
     return get_registry().has_row_count_reference(benchmark_name, scale_factor)
 
 
+def has_row_count_provider(benchmark_name: str) -> bool:
+    return benchmark_name.strip().lower() in register_all_providers()
+
+
 def register_all_providers():
     global _providers_registered
 
