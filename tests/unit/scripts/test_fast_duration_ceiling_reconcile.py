@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,9 @@ def git_output(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the Windows leg checks out one commit; Linux CI runs this with full history"
+)
 def test_the_ceiling_matches_the_baseline_it_names() -> None:
     ceiling = load(CEILING_PATH)
     commit = ceiling["baseline_commit"]
