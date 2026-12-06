@@ -715,35 +715,6 @@ class ClickHouseWorkloadMixin:
             return "FAILED", validation_details
 
     @excluded_from_query_timer
-    def _validate_row_count(
-        self,
-        benchmark_type: str,
-        query_id: str,
-        actual_row_count: int,
-        scale_factor: float | None,
-        stream_id: int | None,
-    ) -> Any:
-        from benchbox.core.validation.query_validation import QueryValidator
-
-        validation_result = QueryValidator().validate_query_result(
-            benchmark_type=benchmark_type,
-            query_id=query_id,
-            actual_row_count=actual_row_count,
-            scale_factor=scale_factor,
-            stream_id=stream_id,
-        )
-        if validation_result.warning_message:
-            self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-        elif not validation_result.is_valid:
-            self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-        else:
-            self.log_very_verbose(
-                f"Row count validation PASSED: {actual_row_count} rows "
-                f"(expected: {validation_result.expected_row_count})"
-            )
-        return validation_result
-
-    @excluded_from_query_timer
     def _apply_result_validation(self, result_dict: dict[str, Any], query_id: str, rows: Any) -> None:
         from benchbox.platforms.base.result_capture import apply_materialized_result_validation
 
@@ -801,7 +772,7 @@ class ClickHouseWorkloadMixin:
 
             validation_result = None
             if validate_row_count and benchmark_type:
-                validation_result = self._validate_row_count(
+                validation_result = self._validate_row_count_and_log(
                     benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                 )
 

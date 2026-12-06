@@ -14,7 +14,7 @@ from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.expected_results.models import row_count_validation_record
@@ -49,6 +49,9 @@ from benchbox.platforms.base.utils import is_non_interactive
 from benchbox.utils.clock import elapsed_seconds
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, limit_to_remaining
+
+if TYPE_CHECKING:
+    from benchbox.core.expected_results.models import ValidationResult as RowCountValidationResult
 
 MaterializedRows = Sequence[Sequence[object]]
 MaterializedRowsSource = MaterializedRows | Callable[[], MaterializedRows]
@@ -1062,6 +1065,35 @@ class ResultCaptureMixin:
             if pattern in class_name:
                 return benchmark_id
         return None
+
+    @excluded_from_query_timer
+    def _validate_row_count_and_log(
+        self,
+        benchmark_type: str,
+        query_id: str,
+        actual_row_count: int,
+        scale_factor: float | None,
+        stream_id: int | None,
+    ) -> RowCountValidationResult:
+        from benchbox.core.validation.query_validation import QueryValidator
+
+        validation_result = QueryValidator().validate_query_result(
+            benchmark_type=benchmark_type,
+            query_id=query_id,
+            actual_row_count=actual_row_count,
+            scale_factor=scale_factor,
+            stream_id=stream_id,
+        )
+        if validation_result.warning_message:
+            self.log_verbose(f"Row count validation: {validation_result.warning_message}")
+        elif not validation_result.is_valid:
+            self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
+        else:
+            self.log_very_verbose(
+                f"Row count validation PASSED: {actual_row_count} rows "
+                f"(expected: {validation_result.expected_row_count})"
+            )
+        return validation_result
 
     @excluded_from_query_timer
     def _build_query_result_with_validation(
