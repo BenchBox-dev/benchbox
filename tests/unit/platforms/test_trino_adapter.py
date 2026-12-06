@@ -1292,18 +1292,47 @@ class TestTrinoConfigureForBenchmark:
         except ImportError:
             pytest.skip("Trino drivers not installed")
 
-    def test_olap_type_executes_session_settings(self):
-        adapter = self._adapter()
+    @staticmethod
+    def _session_statements(adapter, server_version):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        if isinstance(server_version, Exception):
+
+            def execute(sql):
+                if sql == "SELECT version()":
+                    raise server_version
+
+            mock_cursor.execute.side_effect = execute
+        else:
+            mock_cursor.fetchone.return_value = None if server_version is None else (server_version,)
 
         adapter.configure_for_benchmark(mock_conn, "olap")
 
-        executed_sql = " ".join(str(c) for c in mock_cursor.execute.call_args_list)
-        assert "optimizer_hash_generation_enabled" in executed_sql
-        assert "join_reordering_strategy" in executed_sql
         mock_cursor.close.assert_called_once()
+        return [call.args[0] for call in mock_cursor.execute.call_args_list if call.args[0].startswith("SET SESSION")]
+
+    @pytest.mark.parametrize("server_version", ["351", "469", "469-e.12"])
+    def test_servers_before_470_receive_hash_generation(self, server_version):
+        assert self._session_statements(self._adapter(), server_version) == [
+            "SET SESSION optimize_hash_generation = true",
+            "SET SESSION join_reordering_strategy = 'AUTOMATIC'",
+            "SET SESSION join_distribution_type = 'AUTOMATIC'",
+        ]
+
+    @pytest.mark.parametrize("server_version", ["470", "484", "484-e.1"])
+    def test_servers_from_470_do_not_receive_the_removed_property(self, server_version):
+        assert self._session_statements(self._adapter(), server_version) == [
+            "SET SESSION join_reordering_strategy = 'AUTOMATIC'",
+            "SET SESSION join_distribution_type = 'AUTOMATIC'",
+        ]
+
+    @pytest.mark.parametrize("server_version", [None, "unknown", RuntimeError("version() unavailable")])
+    def test_unknown_server_version_still_receives_hash_generation(self, server_version):
+        statements = self._session_statements(self._adapter(), server_version)
+
+        assert statements[0] == "SET SESSION optimize_hash_generation = true"
+        assert len(statements) == 3
 
     def test_tpch_type_executes_session_settings(self):
         adapter = self._adapter()

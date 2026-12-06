@@ -660,12 +660,15 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             f"{self.persistent_catalog_hint} instead of the memory catalog."
         )
 
+    def _olap_session_statements(self, cursor: Any) -> tuple[str, ...]:
+        return self.olap_session_settings
+
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         cursor = connection.cursor()
         try:
             if benchmark_type.lower() not in {"olap", "analytics", "tpch", "tpcds"}:
                 return
-            for setting in self.olap_session_settings:
+            for setting in self._olap_session_statements(cursor):
                 try:
                     cursor.execute(setting)
                     self.logger.debug(f"Applied setting: {setting}")
@@ -773,27 +776,9 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
             validation_result = None
             if validate_row_count and benchmark_type:
-                with outside_query_timer():
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
-                    )
-
-                if validation_result.warning_message:
-                    self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                elif not validation_result.is_valid:
-                    self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                else:
-                    self.log_very_verbose(
-                        f"Row count validation PASSED: {actual_row_count} rows "
-                        f"(expected: {validation_result.expected_row_count})"
-                    )
+                validation_result = self._validate_row_count_and_log(
+                    benchmark_type, query_id, actual_row_count, scale_factor, stream_id
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
