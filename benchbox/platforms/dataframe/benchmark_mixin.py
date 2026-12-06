@@ -29,7 +29,12 @@ from benchbox.core.dataframe.load_validation import (
     validate_dataframe_loaded_tables,
     validate_managed_dataframe_tables,
 )
-from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
+from benchbox.core.dataframe.profiling import (
+    MemoryTracker,
+    PlanCaptureSupport,
+    QueryProfileContext,
+    plan_capture_support,
+)
 from benchbox.core.dataframe.query_resolution import (
     benchmark_defines_dataframe_hook,
     benchmark_provides_dataframe_queries,
@@ -70,9 +75,15 @@ from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
+from benchbox.platforms.dataframe._result_helpers import (
+    build_failure_result_dict,
+    build_success_result_dict,
+    dataframe_result_bytes,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
+from benchbox.utils.file_format import detect_data_format
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import resolve_native_query_generator, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
@@ -86,7 +97,10 @@ from benchbox.utils.run_deadline import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from benchbox.core.dataframe.query import DataFrameQuery
+    from benchbox.core.results.timer_scope import RequestLedger
 
 logger = logging.getLogger(__name__)
 
@@ -304,6 +318,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     platform_name: str
     family: str
+    _log_verbose: Callable[[str], None]
+    get_row_count: Callable[[Any], int]
+    _get_first_row: Callable[[Any], tuple[Any, ...] | None]
 
     def tpch_refresh_backend(self) -> Any | None:
         return None
@@ -378,6 +395,78 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         query_id: str | None = None,
     ) -> dict[str, Any]:
         pass
+
+    def _detect_format(self, path: Path) -> str:
+        return detect_data_format(path)
+
+    def _resolve_load_format(self, table_name: str, file_paths: list[Path], format_hint: str | None) -> str:
+        if not file_paths:
+            raise ValueError(f"No files provided for table '{table_name}'")
+
+        if format_hint == "parquet":
+            format_type = "parquet"
+        elif format_hint in ("tbl", "csv"):
+            format_type = format_hint
+        elif format_hint:
+            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', or 'tbl'")
+        else:
+            format_type = self._detect_format(file_paths[0])
+
+        self._log_verbose(f"Loading table {table_name} from {len(file_paths)} file(s), format: {format_type}")
+        return format_type
+
+    def _build_query_success_result(
+        self,
+        query_id: str,
+        execution_time: float,
+        row_count: int,
+        first_row: tuple[Any, ...] | None,
+        ledger: RequestLedger,
+        result_df: Any,
+    ) -> dict[str, Any]:
+        self._log_verbose(f"Query {query_id} completed in {execution_time:.3f}s, returned {row_count} rows")
+        return build_success_result_dict(
+            query_id=query_id,
+            execution_time_seconds=execution_time,
+            row_count=row_count,
+            first_row=first_row,
+            request_count=ledger.count,
+            result_bytes=dataframe_result_bytes(result_df),
+        )
+
+    @staticmethod
+    def _build_dataframe_query_failure(
+        query_id: str, execution_time: float, error: Exception, log: logging.Logger
+    ) -> dict[str, Any]:
+        error_msg = str(error)
+        log.error(f"Query {query_id} failed: {error_msg}")
+        return build_failure_result_dict(
+            query_id=query_id,
+            execution_time_seconds=execution_time,
+            error_message=error_msg,
+        )
+
+    def _measure_profiled_result(
+        self,
+        profile_ctx: QueryProfileContext,
+        memory_tracker: MemoryTracker | None,
+        result_df: Any,
+    ) -> tuple[int, tuple[Any, ...] | None]:
+        with outside_query_timer():
+            row_count = self.get_row_count(result_df)
+            profile_ctx.set_rows(row_count)
+
+            first_row = self._get_first_row(result_df)
+
+            if memory_tracker is not None:
+                peak_memory = memory_tracker.stop()
+                profile_ctx.set_peak_memory(peak_memory)
+
+                stats = memory_tracker.get_statistics()
+                profile_ctx.add_metric("memory_baseline_mb", stats["baseline_mb"])
+                profile_ctx.add_metric("memory_delta_mb", stats["peak_delta_mb"])
+                profile_ctx.add_metric("memory_samples", stats["sample_count"])
+        return row_count, first_row
 
     def get_platform_info(self) -> dict[str, Any]:
         return {"platform": self.platform_name, "family": self.family}

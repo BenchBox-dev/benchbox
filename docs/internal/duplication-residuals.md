@@ -61,12 +61,14 @@ two metrics stay separate.
 
 ### Remaining clusters by disposition
 
-1. **Open follow-ups with a concrete extraction target**: R-02 (12 pairs),
-   R-07 (1 pair), R-09 (3 pairs between the family adapters).
+1. **Open follow-ups with a concrete extraction target**: none from R-01 to
+   R-10. The extraction candidates are in "Classified Clusters".
 2. **Accepted residuals**: R-01, R-03, R-05, R-10, the R-08 lock and
-   `OperationResult` leftovers, and the R-09 abstract-signature mirror.
-3. **Resolved since the last review**: R-04, and the partial extractions in
-   R-07 and R-09.
+   `OperationResult` leftovers, the R-09 abstract-signature mirror, and the
+   `core/benchmark_mixins.py` ↔ `presto_trino_adapter_base.py` pair that the
+   R-02 extraction exposed.
+3. **Resolved since the last review**: R-02, R-04, R-07, and the R-09
+   behavior pairs.
 4. **Classified from the unreviewed backlog**: C-01 to C-13, see
    "Classified Clusters".
 
@@ -235,32 +237,30 @@ two metrics stay separate.
 - **Status**: Resolved 2026-04-14 for the base classes; the lock and registry
   check above are accepted residuals.
 
-### R-09: expression_family ↔ pandas_family DataFrame adapters - PARTIALLY RESOLVED
+### R-09: expression_family ↔ pandas_family DataFrame adapters - RESOLVED (behavior pairs)
 
 - **Pattern**: the two family bases formerly each carried `_run_query_phase`,
-  `_load_table_data`, and `_persist_results` orchestration shells.
-- **Resolved part**: neither module defines those methods now. Both adapters
-  inherit `BenchmarkExecutionMixin` from
-  `benchbox/platforms/dataframe/benchmark_mixin.py`, and the per-call result
-  dicts come from `_result_helpers.py`.
-- **Evidence (pylint, 2026-12-05)**: three pairs remain between
-  `expression_family.py` and `pandas_family.py`: 43 lines (end of
-  `execute_query` through the start of `execute_query_profiled`), 35 lines
-  (`get_context` and the `load_table` format-detection prologue), and 22 lines
-  (the profiled-query row-count and memory-metric block). A fourth pair of 99
-  lines, `core/dataframe/context.py` 198-297 ↔ `expression_family.py` 503-608,
-  is the abstract method signature list (`date_sub`, `cast_date`, `read_csv`,
-  `window_*`, and so on) that `ExpressionFamilyAdapter` redeclares with
-  `Expr`/`LazyDF` types.
-- **Rationale for the 99-line pair**: it duplicates signatures, not behavior.
-  The redeclaration gives each family its own `Expr`/`LazyDF` typing, and the
-  `DataFrameContext` protocol keeps the cross-family contract. Accepted.
-- **Follow-up for the three 22-43 line pairs**: hoist the shared
-  query-result and profiling-metric blocks into `BenchmarkExecutionMixin`
-  hooks, leaving the engine-specific `collect`/`scan` calls in each family.
-  The Protocol migration that previously gated this work is complete.
-- **Status**: Open for the three behavior pairs (concrete candidate);
-  Accepted for the signature mirror.
+  `_load_table_data`, and `_persist_results` orchestration shells, then
+  three pylint pairs (43, 35, and 22 lines) for `execute_query`, the
+  `load_table` prologue, and the profiled-query metric block.
+- **Resolved**: both adapters inherit `BenchmarkExecutionMixin` from
+  `benchbox/platforms/dataframe/benchmark_mixin.py`, which now owns
+  `_resolve_load_format`, `_detect_format`, `_build_query_success_result`,
+  `_build_dataframe_query_failure`, and `_measure_profiled_result`. The families
+  keep the engine-specific `collect`/`compute` calls, timing branches, CSV
+  dialect handling, and plan capture. Per-call result dicts still come from
+  `_result_helpers.py`. None of the three pairs remains in pylint output.
+- **Behavior notes**: the shared failure hook takes the caller's logger, so
+  each family still logs failures under its own module logger. The
+  `load_table` CSV delimiter defaults differ between the families
+  (`delimiter or` versus `is not None`) and stay separate.
+- **Accepted residual**: the 99-line pair between `core/dataframe/context.py`
+  and `expression_family.py` duplicates the abstract method signature list,
+  not behavior. The redeclaration gives each family its own `Expr`/`LazyDF`
+  typing, and the `DataFrameContext` protocol keeps the cross-family
+  contract.
+- **Status**: Resolved for the behavior pairs; Accepted for the signature
+  mirror.
 
 ### R-10: `get_normalized_result_metadata` across warehouse adapters - ACCEPTED
 
@@ -299,7 +299,8 @@ two metrics stay separate.
 ## Classified Clusters (C-01 to C-13)
 
 The 2026-12-05 pylint run reports 55 pairs. R-01 to R-10 account for 19
-(R-02 12, R-09 4, R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
+(R-02 12, R-09 4 counting the three behavior pairs and the signature mirror,
+R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
 here, re-measured on tree `d6a40080b9` (no `benchbox/` change since
 `89c92a7953`) with the same pylint command. The earlier "37 pairs" figure was
 a miscount: the area table summed to 36. Sizes are pylint line spans of the
@@ -550,14 +551,12 @@ lists stay as accepted residuals.
 Re-run the inventory with the commands above, replace the measured-tree
 line with the resulting `develop` SHA, and update the snapshot table. Then:
 
-- Land the R-02 base-adapter helper, the R-07 mixin extension, and the R-09
-  `BenchmarkExecutionMixin` hooks, or record why each was declined.
 - Re-check the candidates in "Classified Clusters" (C-02 to C-13) and file
   an item only for those still worth the extraction.
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.
 
-R-04, R-06, and R-08 are resolved (see above). The remaining pylint pairs are
-dominated by the R-02 validation ladder, the TPC-H/TPC-H Avoc query variants,
-and intentional forks (R-05).
+R-02, R-04, R-06, R-07, R-08, and the R-09 behavior pairs are resolved (see
+above). The remaining pylint pairs are dominated by the TPC-H/TPC-H Avoc query
+variants and intentional forks (R-05).
