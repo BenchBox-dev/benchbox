@@ -21,6 +21,7 @@ from scripts.build_fast_duration_baseline import (
     baseline_exponent,
     baseline_speed_model,
     baseline_tests_map,
+    calibration_factor,
     ceiling_markdown,
     previous_units_scale,
     read_collected_ids,
@@ -246,17 +247,21 @@ def _fast_point(manifest: object) -> TrendPoint | None:
         return None
     model = baseline_speed_model(manifest)
     anchored = model is not None and model["anchor_kind"] == "model"
-    normalized = float(total) if anchored else float(total) / effective**exponent
-    return TrendPoint(date, normalized, float(total), effective, anchored, exponent)
+    return TrendPoint(date, float(total), float(total), effective, anchored, exponent)
 
 
 def _align_fast_points(points: dict[datetime, TrendPoint]) -> dict[datetime, TrendPoint]:
-    first = next((points[date] for date in sorted(points) if points[date].anchored), None)
-    if first is None:
+    if not points:
         return points
-    unit = first.reference**first.exponent
+    ordered = [points[date] for date in sorted(points)]
+    target = next((point for point in ordered if point.anchored), ordered[0])
     return {
-        date: point if point.anchored else replace(point, normalized=point.normalized * unit)
+        date: point
+        if point.anchored
+        else replace(
+            point,
+            normalized=point.raw_seconds * calibration_factor(target.reference, point.reference, target.exponent),
+        )
         for date, point in points.items()
     }
 
@@ -325,8 +330,9 @@ def evaluate_trends(history: dict[str, list[TrendPoint]]) -> list[Trend]:
 def trend_markdown(trends: list[Trend]) -> list[str]:
     lines = [
         f"Normalized sum is in runner-speed units: fast = sum of per-test p50 seconds over the collected tier in the "
-        f"baseline's anchor-runner seconds (older baselines are divided by their calibration seconds raised to the "
-        f"recorded exponent and aligned to the first anchored baseline); medium = median over Trunk runs of the summed shard test "
+        f"baseline's anchor-runner seconds (baselines without a model anchor are converted from their calibration seconds to "
+        f"the first anchored baseline's, or the earliest baseline's when none is anchored, by the ratio raised to "
+        f"its recorded exponent); medium = median over Trunk runs of the summed shard test "
         f"seconds divided by each shard's own speed factor (median of its tests' seconds over their committed p95, "
         f"tests above {MEDIUM_COMPARABLE_MIN_P95_SECONDS} s). The alarm stays silent until "
         f"{TREND_MIN_HISTORY_DAYS} days of normalized history exist and fires when the latest sum is more than "

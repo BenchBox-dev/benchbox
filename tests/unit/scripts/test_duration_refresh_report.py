@@ -175,10 +175,10 @@ def trends_for(repo: Path) -> dict[str, report.Trend]:
     return {trend.tier: trend for trend in report.evaluate_trends(history)}
 
 
-def test_trend_is_normalized_by_the_reference_calibration(tmp_path: Path) -> None:
+def test_trend_keeps_fast_totals_in_the_common_baseline_units(tmp_path: Path) -> None:
     repo = history_repo(tmp_path, [(1000.0, 200.0), (1000.0, 200.0)])
     trends = trends_for(repo)
-    assert [point.normalized for point in trends["fast"].points] == [500.0, 500.0]
+    assert [point.normalized for point in trends["fast"].points] == [1000.0, 1000.0]
     assert [point.normalized for point in trends["medium"].points] == [100.0, 100.0]
 
 
@@ -200,13 +200,12 @@ def trend_manifest(when: datetime, total: float, reference: float, exponent: flo
     return manifest
 
 
-def test_legacy_trend_points_are_divided_by_the_calibration_law() -> None:
+def test_trend_points_carry_the_raw_total_the_anchor_flag_and_the_effective_reference() -> None:
     legacy = report._fast_point(trend_manifest(START, 1000.0, 2.0, None, None))
     squared = report._fast_point(trend_manifest(START, 1000.0, 2.0, 2.0, "median"))
     assert legacy is not None and squared is not None
-    assert legacy.normalized == pytest.approx(500.0)
-    assert squared.normalized == pytest.approx(250.0)
-    assert not legacy.anchored and not squared.anchored
+    assert (legacy.normalized, legacy.reference, legacy.exponent, legacy.anchored) == (1000.0, 2.0, 1.0, False)
+    assert (squared.normalized, squared.reference, squared.exponent, squared.anchored) == (1000.0, 2.0, 2.0, False)
 
 
 def test_an_anchored_trend_point_is_the_recorded_total_and_earlier_points_align_to_the_first_one() -> None:
@@ -221,13 +220,45 @@ def test_an_anchored_trend_point_is_the_recorded_total_and_earlier_points_align_
     assert [aligned[date].normalized for date in sorted(aligned)] == pytest.approx([1250.0, 1250.0, 1300.0])
 
 
-def test_trend_points_stay_unaligned_without_an_anchored_baseline() -> None:
-    older = report._fast_point(trend_manifest(START, 1000.0, 2.0, None, None))
-    median = report._fast_point(trend_manifest(START + timedelta(days=7), 1000.0, 2.0, 1.0, "median"))
-    assert older is not None and median is not None
-    points = {point.date: point for point in (older, median)}
+@pytest.mark.parametrize("exponent", [1.45, 2.0])
+@pytest.mark.parametrize("kind", [None, "median"])
+def test_a_constant_tier_gives_a_flat_trend_without_an_anchored_baseline(exponent: float, kind: str | None) -> None:
+    tier = 40.0
+    refs = [1.0, 1.3, 0.8, 1.1]
+    points = {}
+    for index, ref in enumerate(refs):
+        point = report._fast_point(
+            trend_manifest(START + timedelta(days=7 * index), tier * ref**exponent, ref, exponent, kind)
+        )
+        assert point is not None and not point.anchored
+        points[point.date] = point
 
-    assert report._align_fast_points(points) == points
+    aligned = report._align_fast_points(points)
+
+    values = [aligned[date].normalized for date in sorted(aligned)]
+    assert values == pytest.approx([values[0]] * len(refs))
+    assert values[0] == pytest.approx(tier * refs[0] ** exponent)
+
+
+@pytest.mark.parametrize("exponent", [1.45, 2.0])
+def test_a_constant_tier_gives_a_flat_trend_across_the_move_to_an_anchored_baseline(exponent: float) -> None:
+    tier = 40.0
+    manifests = [
+        trend_manifest(START, tier * 1.0**exponent, 1.0, exponent, None),
+        trend_manifest(START + timedelta(days=7), tier * 1.3**exponent, 1.3, exponent, "median"),
+        trend_manifest(START + timedelta(days=14), tier * 0.9**exponent, 0.9, exponent, "model"),
+        trend_manifest(START + timedelta(days=21), tier * 0.9**exponent, 0.9, exponent, "model"),
+    ]
+    points = {}
+    for manifest in manifests:
+        point = report._fast_point(manifest)
+        assert point is not None
+        points[point.date] = point
+
+    aligned = report._align_fast_points(points)
+
+    values = [aligned[date].normalized for date in sorted(aligned)]
+    assert values == pytest.approx([tier * 0.9**exponent] * 4)
 
 
 def test_alarm_stays_silent_until_four_weeks_of_normalized_history(tmp_path: Path) -> None:
