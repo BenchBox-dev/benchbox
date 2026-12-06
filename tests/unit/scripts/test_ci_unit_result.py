@@ -457,9 +457,9 @@ def test_other_need_never_acquired_still_fails_beside_a_warned_job(capsys: pytes
     lint_unacquired = _job(name="lint", annotation_messages=NEVER_ACQUIRED["annotation_messages"])
     rc = main(
         [
-            *WARN_MACOS_FRAMING[:4],
+            *WARN_MACOS_FRAMING[:3],
             json.dumps(needs(**{"tpch-binary-framing": "cancelled", "lint": "cancelled"})),
-            *WARN_MACOS_FRAMING[5:],
+            *WARN_MACOS_FRAMING[4:],
         ],
         jobs_source=lambda: [NEVER_ACQUIRED, lint_unacquired],
     )
