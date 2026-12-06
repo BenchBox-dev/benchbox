@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
+from benchbox.core.manifest.file_headers import partition_files_by_header
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
@@ -1293,45 +1294,54 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         for file_idx, file_path in enumerate(valid_files):
             s3_uris.append(self._upload_file_to_s3(s3_client, file_path, table_name, file_idx))
 
-        copy_from_path, manifest_option = self._build_s3_copy_source(s3_client, s3_uris, table_name)
-
-        compressions = {detect_compression(f) for f in valid_files}
-        if "zstd" in compressions:
-            compression_option = "ZSTD"
-        elif "gzip" in compressions:
-            compression_option = "GZIP"
-        else:
-            compression_option = ""
-
+        dialect_source = data_source or DataSource(source_type="redshift_s3", tables={})
+        bm = benchmark if benchmark is not None else NO_BENCHMARK
+        index_of = {id(file_path): idx for idx, file_path in enumerate(valid_files)}
+        groups = (
+            [list(valid_files)]
+            if is_parquet_copy
+            else partition_files_by_header(valid_files, dialect_source.table_metadata.get(table_name.lower()))
+        )
         credentials_clause = self._get_copy_credentials_clause()
-
         qualified_table = f"{self.schema}.{table_name_lower}"
-        if is_parquet_copy:
-            copy_sql = f"""
+
+        for group_index, group in enumerate(groups):
+            group_uris = [s3_uris[index_of[id(file_path)]] for file_path in group]
+            manifest_label = table_name if len(groups) == 1 else f"{table_name}_g{group_index}"
+            copy_from_path, manifest_option = self._build_s3_copy_source(s3_client, group_uris, manifest_label)
+
+            compressions = {detect_compression(f) for f in group}
+            if "zstd" in compressions:
+                compression_option = "ZSTD"
+            elif "gzip" in compressions:
+                compression_option = "GZIP"
+            else:
+                compression_option = ""
+
+            if is_parquet_copy:
+                copy_sql = f"""
                 COPY {qualified_table}
                 FROM '{copy_from_path}'
                 {credentials_clause}
                 {manifest_option}
                 FORMAT AS PARQUET
             """
-        else:
-            dialect_source = data_source or DataSource(source_type="redshift_s3", tables={})
-            dialect = resolve_csv_dialect(
-                dialect_source, table_name, valid_files[0], benchmark if benchmark is not None else NO_BENCHMARK
-            )
-            delimiter = dialect.delimiter
-            copy_sql = f"""
+            else:
+                dialect = resolve_csv_dialect(dialect_source, table_name, group[0], bm)
+                delimiter = dialect.delimiter
+                ignore_header = 1 if dialect.has_header else 0
+                copy_sql = f"""
                 COPY {qualified_table}
                 FROM '{copy_from_path}'
                 {credentials_clause}
                 {manifest_option}
                 {compression_option}
                 DELIMITER '{delimiter}'
-                IGNOREHEADER 0
+                IGNOREHEADER {ignore_header}
                 COMPUPDATE {self.compupdate}
             """
 
-        cursor.execute(copy_sql)
+            cursor.execute(copy_sql)
 
         effective_tuning = self.get_effective_tuning_configuration()
         if effective_tuning is not None:
@@ -1373,6 +1383,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 rows_loaded = 0
                 batch_size = 1000
                 batch_data = []
+
+                if dialect.has_header:
+                    next(f, None)
 
                 for line in f:
                     line = line.strip()
@@ -2010,26 +2023,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
                 validation_result = None
                 if validate_row_count and benchmark_type:
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
-
-                    if validation_result.warning_message:
-                        self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                    elif not validation_result.is_valid:
-                        self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                    else:
-                        self.log_very_verbose(
-                            f"Row count validation PASSED: {actual_row_count} rows "
-                            f"(expected: {validation_result.expected_row_count})"
-                        )
 
                 timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
 

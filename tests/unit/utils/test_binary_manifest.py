@@ -76,21 +76,15 @@ def installed_root(binary_root: Path) -> Path:
     return binary_root
 
 
-def test_installed_tree_accepts_a_missing_distribution_excluded_file(installed_root: Path) -> None:
+def test_installed_tree_rejects_a_missing_appendix_file(installed_root: Path) -> None:
     (installed_root / "tpc-di" / "tpcdi_audit.sql").unlink()
-    verify_binary_tree(installed_root)
-
-
-def test_installed_tree_still_hash_checks_a_present_distribution_excluded_file(installed_root: Path) -> None:
-    (installed_root / "tpc-di" / "tpcdi_audit.sql").write_bytes(b"select 2;\n")
-    with pytest.raises(ValueError, match="hash differs"):
+    with pytest.raises(ValueError, match="membership differs"):
         verify_binary_tree(installed_root)
 
 
-def test_installed_tree_rejects_a_missing_generator_when_an_excluded_file_is_absent(installed_root: Path) -> None:
-    (installed_root / "tpc-di" / "tpcdi_audit.sql").unlink()
-    (installed_root / "linux" / "dbgen").unlink()
-    with pytest.raises(ValueError, match="membership differs"):
+def test_installed_tree_hash_checks_the_appendix_file(installed_root: Path) -> None:
+    (installed_root / "tpc-di" / "tpcdi_audit.sql").write_bytes(b"select 2;\n")
+    with pytest.raises(ValueError, match="hash differs"):
         verify_binary_tree(installed_root)
 
 

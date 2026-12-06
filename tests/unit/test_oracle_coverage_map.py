@@ -66,11 +66,8 @@ def test_check_artifacts_fix_hint_names_exact_regen_command(rows, monkeypatch):
 
 def test_every_shipped_benchmark_is_classified(rows):
     from benchbox.core.benchmark_registry import list_benchmark_ids
-    from benchbox.core.run_service import unavailable_benchmark_message
 
-    shipped = {
-        benchmark_id for benchmark_id in list_benchmark_ids() if unavailable_benchmark_message(benchmark_id) is None
-    }
+    shipped = set(list_benchmark_ids())
     mapped = {r["benchmark"] for r in rows}
     assert mapped == shipped, "coverage map and registry disagree on benchmark set"
     assert len(rows) == len(mapped), "duplicate benchmark rows in coverage map"
@@ -110,7 +107,7 @@ def test_known_oracle_strength_and_scale_truth(rows):
     assert by_id["tpch"]["strength"] == STRENGTH_VALUE_AND_CARDINALITY
     assert by_id["tpch"]["scale"] == "SF=1"
     assert by_id["tpcds"]["strength"] == STRENGTH_CARDINALITY
-    assert by_id["tpcds"]["scale"] == "SF=1, 0.01, 0.1"
+    assert by_id["tpcds"]["scale"] == "SF=1, 0.01, 0.1, 10"
 
     for benchmark in ("ssb", "amplab", "coffeeshop", "tpchavoc"):
         assert by_id[benchmark]["strength"] == STRENGTH_VALUE, f"{benchmark} should be value-level"

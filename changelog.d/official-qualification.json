@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-H and TPC-DS runs now run the specification's qualification test on a separately loaded scale factor 1 database before the load, and a result is stamped official only when that receipt passed.",
+      "details": [
+        "The new qualify phase is also available elsewhere as --phases qualify,... and records validation.qualification in result schema 2.8.",
+        "A run whose qualification fails records summary.validation failed, is never stamped official and is refused by both validators.",
+        "Platforms that create databases may need privileges for a second database."
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-H and TPC-DS runs that include the maintenance phase no longer record validation as not validated: each data maintenance function now records that a row-count check does not apply to it."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DS database changed by the maintenance phase is no longer reused as if it held the generated data: maintenance now records the same refresh marker as TPC-H, so the next run reloads the database or refuses it."
+    }
+  ]
+}

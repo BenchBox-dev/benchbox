@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-H and TPC-DS runs start the power test immediately after the load with no warm-up and run it once, as the specifications require, and record benchmark.power_stream_policy as spec-sequence.",
+      "details": [
+        "Non-official runs keep one warm-up and three measured iterations.",
+        "--official refuses --iterations and a power warm-up count other than zero."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-DS runs take every query stream from one dsqgen generation of 2S+1 streams: the power test runs stream 0 in its generated order, and the two throughput tests run streams 1 to 2S.",
+      "details": [
+        "Non-official TPC-DS power runs keep their existing query order and parameters.",
+        "TPC-DS throughput streams are always pre-generated before any stream starts."
+      ]
+    },
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "--official no longer accepts --seed",
+      "text": "Official TPC-H and TPC-DS runs derive their query seed from the load end time, as the specifications require, and record it as execution.seed with execution.seed_source load_end_time; --official now refuses --seed.",
+      "details": [
+        "TPC-H uses the format mmddhhmmss and TPC-DS mmddhhmmsss, whose last digit is tenths of a second.",
+        "Official TPC-H throughput stream n generates every query with the seed plus n.",
+        "Non-official runs keep their seeds and query parameters."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Official TPC-H runs perform the two performance runs the specification requires (Run 1 and Run 2, each a power test then a throughput test) and report the run with the lower QphH@Size, recorded as summary.tpc_metrics.reported_run; the result schema is now 2.9.",
+      "details": [
+        "Run 2 is stored as phases.power_test_2 and phases.throughput_test_2; its query rows carry run: 2 and its throughput streams are numbered S+1 to 2S.",
+        "The power and throughput lanes, Power@Size and Throughput@Size come from the reported run.",
+        "SQL and DataFrame official runs both perform Run 2; non-official TPC-H runs are unchanged.",
+        "An official TPC-H run that requests the maintenance phase is refused, because TPC-H has no separate maintenance phase."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results whose power test follows the specification sequence (one cold run right after the load) are no longer compared or ranked with warm results: benchbox compare, report and regression history refuse to mix the two power sequences, and the Results Explorer ranks spec-sequence results in their own cohort.",
+      "details": [
+        "Results that record no power-stream policy, or a warm one, keep their existing cohorts, keys and ranks.",
+        "Spec-sequence cohorts add \"spec sequence\" to their label and a sequence filter to their link."
+      ]
+    }
+  ]
+}

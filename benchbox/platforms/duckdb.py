@@ -215,6 +215,7 @@ def _duckdb_handler_factory(file_path, adapter, benchmark_instance, table_name=N
             adapter,
             benchmark_instance,
             null_marker=dialect.null_marker,
+            has_header=dialect.has_header,
         )
     if base_ext == ".parquet":
         return DuckDBParquetHandler(adapter)
@@ -432,6 +433,7 @@ def _build_csv_scan_expression(
     table_name: str | None = None,
     benchmark: Any | None = None,
 ) -> str:
+    from benchbox.core.manifest.file_headers import partition_files_by_header
     from benchbox.platforms.base.data_loading import (
         DUCKDB_NO_NULL_CONVERSION_SENTINEL,
         NO_BENCHMARK,
@@ -445,6 +447,17 @@ def _build_csv_scan_expression(
     )
 
     dialect_source = data_source or DataSource(source_type="external_scan", tables={})
+    groups = partition_files_by_header(
+        text_paths, dialect_source.table_metadata.get((table_name or text_paths[0].stem).lower())
+    )
+    if len(groups) > 1:
+        scans = [
+            _build_csv_scan_expression(
+                group, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
+            )
+            for group in groups
+        ]
+        return "(" + " UNION ALL ".join(f"SELECT * FROM {scan}" for scan in scans) + ")"
     dialect = resolve_csv_dialect(
         dialect_source,
         table_name or text_paths[0].stem,
@@ -1163,26 +1176,9 @@ class DuckDBAdapter(PlatformAdapter):
                     self.display_query_plan_if_enabled(connection, query, query_id)
 
                 if validate_row_count and benchmark_type:
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
-
-                    if validation_result.warning_message:
-                        self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                    elif not validation_result.is_valid:
-                        self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                    else:
-                        self.log_very_verbose(
-                            f"Row count validation PASSED: {actual_row_count} rows "
-                            f"(expected: {validation_result.expected_row_count})"
-                        )
 
                 from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
 

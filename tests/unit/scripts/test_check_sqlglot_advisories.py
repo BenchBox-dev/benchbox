@@ -143,6 +143,19 @@ def test_main_exit_codes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
     assert "GHSA-xxxx" in capsys.readouterr().err
 
 
+def test_main_lists_tags_through_the_freshness_script_and_has_no_grace_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import check_sqlglot_upstream_freshness as freshness
+
+    root = make_root(tmp_path)
+    monkeypatch.setattr(freshness, "list_upstream_tags", lambda: {**TAGS, "v30.25.0": OTHER_SHA[::-1]})
+    monkeypatch.setattr(advisories, "query_osv", lambda version: [])
+    assert main(["--root", str(root)]) == 0
+    monkeypatch.setattr(advisories, "query_osv", lambda version: [{"id": "GHSA-xxxx"}])
+    assert main(["--root", str(root)]) == 1
+
+
 def test_main_default_root_reads_committed_pin(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     pin = json.loads((REPO_ROOT / "benchbox/_vendor/sqlglot.json").read_text(encoding="utf-8"))

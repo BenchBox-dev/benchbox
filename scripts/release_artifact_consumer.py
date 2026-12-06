@@ -549,11 +549,13 @@ CREATION_REVIEW_WORKFLOW = re.compile(r"\.github/workflows/(review|oracle)-[^/]+
 CREATION_LANDING_PATHS = (
     "make/pr-landing.mk",
     "scripts/agent_write_preflight.sh",
+    "scripts/check_added_test_usefulness.py",
     "scripts/check_primary_clone_clean.sh",
     "scripts/check_primary_clone_stale.py",
     "scripts/make_timing.py",
     "scripts/make_timing_shell.sh",
     "scripts/ci_text_edit_verdict.py",
+    "scripts/delta_base.py",
     "scripts/gh_transient.py",
     "scripts/local_review.py",
     "scripts/pr_arm.py",
@@ -570,10 +572,13 @@ CREATION_LANDING_PATHS = (
     "_project/scripts/preflight_targets.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/theseus_prefetch.py",
+    "tests/usefulness_policy.py",
 )
 CREATION_LANDING_TESTS = (
     "tests/integration/worktree/test_pr_process.py",
+    "tests/unit/scripts/test_check_added_test_usefulness.py",
     "tests/unit/scripts/test_ci_text_edit_verdict.py",
+    "tests/unit/scripts/test_delta_base.py",
     "tests/unit/scripts/test_gh_transient.py",
     "tests/unit/scripts/test_local_review.py",
     "tests/unit/scripts/test_pr_arm.py",

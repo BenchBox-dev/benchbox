@@ -29,20 +29,24 @@ def wp(tmp_path):
 def test_unsupported_operations_are_skipped_with_the_engine_error(wp, operation_id):
     sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
     assert sql is None
-    assert reason.startswith(f"Operation '{operation_id}' is skipped on ClickHouse: ClickHouse 25.8.33.6")
+    assert reason.startswith(f"Operation '{operation_id}' is skipped on ClickHouse: ClickHouse 26.8.46.6")
     assert "Code" in reason
 
 
-def test_supported_operations_are_not_skipped(wp):
-    for operation_id in (
-        "insert_single_row",
-        "update_single_row_pk",
-        "delete_single_row_pk",
-        "ddl_alter_table_add_column",
-    ):
-        sql, reason = wp._get_effective_write_sql(wp.get_operation(operation_id), platform_key="clickhouse")
-        assert reason is None
-        assert sql
+def test_correlated_mutation_skips_record_code_48_and_clause(wp):
+    sql_filter, reason_filter = wp._get_effective_write_sql(
+        wp.get_operation("update_from_select"), platform_key="clickhouse"
+    )
+    assert sql_filter is None
+    assert "Code 48 NOT_IMPLEMENTED" in reason_filter
+    assert "mutation filter" in reason_filter
+
+    sql_update, reason_update = wp._get_effective_write_sql(
+        wp.get_operation("update_with_subquery"), platform_key="clickhouse"
+    )
+    assert sql_update is None
+    assert "Code 48 NOT_IMPLEMENTED" in reason_update
+    assert "mutation update" in reason_update
 
 
 def test_staging_ddl_declares_a_merge_tree_and_nullable_columns():

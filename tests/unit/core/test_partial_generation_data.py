@@ -27,6 +27,7 @@ from tests.unit.core.generator_stubs import make_stub
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 HANG_SECONDS = 20
+WRITE_BUDGET_SECONDS = 5
 
 
 @pytest.fixture
@@ -34,8 +35,8 @@ def deadline(monkeypatch: pytest.MonkeyPatch):
     clock = [1000.0]
     monkeypatch.setattr(run_deadline, "mono_time", lambda: clock[0])
     monkeypatch.setattr(run_deadline, "elapsed_seconds", lambda started: clock[0] - started)
-    active = RunDeadline(1)
-    clock[0] += 0.7
+    active = RunDeadline(WRITE_BUDGET_SECONDS + 1)
+    clock[0] += 1
     return active
 
 

@@ -69,7 +69,7 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
     from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency
 
     builder = ResultBuilder(
-        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=10.0),
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=100.0),
         platform=PlatformInfoInput(name="duckdb", platform_version="1.3.2"),
     )
     builder.add_query_results(
@@ -108,7 +108,7 @@ def test_unvalidated_measurement_is_exported_and_never_summarised_as_passed():
 
 
 @pytest.mark.parametrize(
-    ("scale_factor", "expected"), [(0.01, "NOT_VALIDATED"), (1.0, "NOT_VALIDATED"), (10.0, "NO_REFERENCE")]
+    ("scale_factor", "expected"), [(0.01, "NOT_VALIDATED"), (1.0, "NOT_VALIDATED"), (100.0, "NO_REFERENCE")]
 )
 def test_builder_records_no_reference_only_where_the_reference_data_records_none(scale_factor, expected):
     builder = ResultBuilder(
@@ -763,6 +763,32 @@ class TestRunConfigInputExternalFormat:
         result = builder.build()
         config = result.execution_metadata.get("run_config", {})
         assert config.get("external_format") == "tbl"
+
+
+class TestOfficialSeedRecord:
+    def _payload(self, run_config: RunConfigInput, execution_context: dict | None = None) -> dict:
+        from benchbox.core.results.schema import build_result_payload
+
+        builder = ResultBuilder(
+            benchmark=BenchmarkInfoInput(name="tpch", scale_factor=1.0),
+            platform=PlatformInfoInput(name="DuckDB", execution_mode="sql"),
+        )
+        builder.set_run_config(run_config)
+        builder.mark_started()
+        builder.mark_completed()
+        result = builder.build()
+        result.execution_context = execution_context or {}
+        return build_result_payload(result)
+
+    def test_a_load_end_seed_is_recorded_with_its_source(self):
+        payload = self._payload(RunConfigInput(seed=1202090507, seed_source="load_end_time", phases=["power"]))
+        assert payload["execution"]["seed"] == 1202090507
+        assert payload["execution"]["seed_source"] == "load_end_time"
+
+    def test_a_user_seed_is_recorded_without_a_source(self):
+        payload = self._payload(RunConfigInput(seed=42, phases=["power"]), {"seed": 42})
+        assert payload["execution"]["seed"] == 42
+        assert "seed_source" not in payload["execution"]
 
 
 class TestRunConfigInputTableFormat:

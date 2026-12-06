@@ -27,6 +27,7 @@ def write_run(
     best_seconds: object = 0.5,
     cases: tuple[tuple[str, float], ...] = (("test_alpha", 1.0), ("test_beta", 3.0)),
     calibration: bool = True,
+    cpu_model: str | None = None,
 ) -> Path:
     run_dir = tmp_path / name
     run_dir.mkdir()
@@ -46,6 +47,7 @@ def write_run(
                     "workload": {"best_seconds": best_seconds},
                     "python": "3.12.0",
                     "cpu_count": 4,
+                    **({"cpu_model": cpu_model} if cpu_model else {}),
                 }
             ),
             encoding="utf-8",
@@ -473,7 +475,9 @@ def test_verify_threshold_and_mode_defaults() -> None:
     assert baseline.VERIFY_MODE == "block"
     assert baseline.VERIFY_RATIO_THRESHOLD == 0.30
     assert baseline.VERIFY_DELTA_SECONDS == 360.0
-    assert baseline.VERIFY_NEW_TEST_ALLOWANCE_SECONDS == 0.5
+    assert baseline.VERIFY_TEST_BLOCK_SECONDS == 3.0
+    assert baseline.VERIFY_TEST_WARN_SECONDS == 1.0
+    assert baseline.VERIFY_NET_BUDGET_SECONDS == 5.0
 
 
 def medium_payload(tests: dict[str, float], default: float = 1.0) -> dict[str, object]:
@@ -615,43 +619,6 @@ def write_ceiling(
     return path
 
 
-def test_projected_total_under_the_ceiling_passes() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, dict(base), ceiling_seconds=31.0)
-    assert report["verdict"] == "pass"
-    assert report["projected_sum_seconds"] == 30.0
-    assert report["ceiling_seconds"] == 31.0
-    assert report["over_ceiling"] is False
-
-
-def test_projected_total_over_the_ceiling_blocks_without_the_ratio_rule() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, dict(base), ceiling_seconds=29.0)
-    assert report["verdict"] == "would-block"
-    assert report["over_ceiling"] is True
-    assert report["ratio_rule_fired"] is False
-
-
-def test_shared_tests_use_baseline_values_not_the_pr_measurement() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, {"a": 1.0, "b": 2.0, "c": 5.0}, ceiling_seconds=34.0)
-    assert report["projected_sum_seconds"] == 35.0
-    assert report["verdict"] == "would-block"
-
-
-def test_removed_tests_do_not_count_toward_the_projection() -> None:
-    base = {"a": 10.0, "b": 20.0}
-    report = baseline.verify_durations(base, {"a": 10.0}, ceiling_seconds=10.0)
-    assert report["projected_sum_seconds"] == 10.0
-    assert report["over_ceiling"] is False
-
-
-def test_no_ceiling_never_flags_over() -> None:
-    report = baseline.verify_durations({"a": 10.0}, {"a": 10.0})
-    assert report["over_ceiling"] is False
-    assert report["ceiling_seconds"] is None
-
-
 def test_read_ceiling_accepts_a_valid_file(tmp_path: Path) -> None:
     assert baseline.read_ceiling(write_ceiling(tmp_path / "c.json", 12, reference=0.4)) == (12.0, 0.4)
 
@@ -691,81 +658,91 @@ def test_read_ceiling_rejects_missing_and_unparseable_files(tmp_path: Path) -> N
         baseline.read_ceiling(bad)
 
 
-def verify_fixture(tmp_path: Path, seconds: float = 1.0) -> tuple[Path, Path]:
+def verify_fixture(tmp_path: Path, seconds: float = 1.0) -> tuple[Path, Path, Path, Path]:
     source = write_run(tmp_path, "source", cases=cases_for(10, seconds))
     entries = [{"run_id": 1, "pr": 1, "sha": "a", "artifact_id": 1, "dir": str(source)}]
     built, _rejected = baseline.build_baseline(entries, GENERATED_AT)
     baseline_dir = tmp_path / "baseline"
     baseline.write_sharded_baseline(baseline_dir, built)
     pr_run = write_run(tmp_path, "pr", cases=cases_for(10, seconds))
-    return baseline_dir, pr_run
+    ids = [f"tests/test_sample.py::TestSample::{name}" for name, _ in cases_for(10, seconds)]
+    base_ids = tmp_path / "base-manifest.json"
+    head_ids = tmp_path / "head-ids.json"
+    base_ids.write_text(
+        json.dumps({"version": 1, "items": [{"id": nodeid, "markers": ["fast"]} for nodeid in ids]}), encoding="utf-8"
+    )
+    head_ids.write_text(json.dumps({"schema": 1, "collected": ids, "deselected": []}), encoding="utf-8")
+    return baseline_dir, pr_run, base_ids, head_ids
 
 
 def cases_for(count: int, seconds: float) -> tuple[tuple[str, float], ...]:
     return tuple((f"test_{index:04d}", seconds) for index in range(count))
 
 
-def test_verify_run_rejects_a_missing_or_invalid_ceiling(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.json")
+def write_open_ceiling(tmp_path: Path) -> Path:
+    path = tmp_path / "open-ceiling.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "ceiling_seconds": 1.0e9,
+                "reference_calibration_best_seconds": 0.5,
+                "reason": "test ceiling",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_verify_run_rejects_missing_or_empty_id_lists(tmp_path: Path) -> None:
+    baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
+    ceiling = write_open_ceiling(tmp_path)
+    report = baseline.verify_run(baseline_dir, pr_run, tmp_path / "absent.json", head_ids, ceiling)
     assert report["verdict"] == "rejected"
-    assert "ceiling" in str(report["reason"])
-    invalid = write_ceiling(tmp_path / "invalid.json", 0)
-    assert baseline.verify_run(baseline_dir, pr_run, invalid)["verdict"] == "rejected"
+    assert "ids" in str(report["reason"])
+    base_ids.write_text('{"version": 1, "items": []}', encoding="utf-8")
+    assert baseline.verify_run(baseline_dir, pr_run, base_ids, head_ids, ceiling)["verdict"] == "rejected"
 
 
-def test_verify_cli_blocks_on_a_missing_ceiling(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    status = baseline.main(
-        [
-            "verify",
-            "--baseline",
-            str(baseline_dir),
-            "--run-dir",
-            str(pr_run),
-            "--ceiling",
-            str(tmp_path / "absent.json"),
-            "--mode",
-            "block",
-        ]
-    )
-    assert status == 1
+def test_verify_cli_blocks_on_a_missing_id_list_in_block_mode_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_dir, pr_run, _base_ids, head_ids = verify_fixture(tmp_path)
+    args = [
+        "verify",
+        "--baseline",
+        str(baseline_dir),
+        "--run-dir",
+        str(pr_run),
+        "--ceiling",
+        str(write_open_ceiling(tmp_path)),
+        "--base-manifest",
+        str(tmp_path / "absent.json"),
+        "--head-ids",
+        str(head_ids),
+    ]
+    assert baseline.main([*args, "--mode", "block"]) == 1
     assert "::error" in capsys.readouterr().out
+    assert baseline.main([*args, "--mode", "report"]) == 0
 
 
-def test_verify_cli_names_the_ceiling_rule_when_it_fires(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    ceiling = write_ceiling(tmp_path / "ceiling.json", 5.0)
-    report_path = tmp_path / "verdict.json"
-    status = baseline.main(
-        [
-            "verify",
-            "--baseline",
-            str(baseline_dir),
-            "--run-dir",
-            str(pr_run),
-            "--ceiling",
-            str(ceiling),
-            "--report-out",
-            str(report_path),
-            "--mode",
-            "block",
-        ]
-    )
-    out = capsys.readouterr().out
-    assert status == 1
-    assert "::error title=verify-fast-duration::" in out
-    assert "ceiling" in out.split("::error", 1)[1]
-    assert "summed ratio" not in out
-    assert json.loads(report_path.read_text(encoding="utf-8"))["over_ceiling"] is True
-    assert "Projected fast-tier total" in out
-
-
-def test_verify_cli_passes_under_the_ceiling(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    ceiling = write_ceiling(tmp_path / "ceiling.json", 1000.0)
-    args = ["verify", "--baseline", str(baseline_dir), "--run-dir", str(pr_run), "--ceiling", str(ceiling)]
-    assert baseline.main([*args, "--mode", "block"]) == 0
+def test_verify_cli_requires_a_ceiling(tmp_path: Path) -> None:
+    baseline_dir, pr_run, base_ids, head_ids = verify_fixture(tmp_path)
+    with pytest.raises(SystemExit):
+        baseline.main(
+            [
+                "verify",
+                "--baseline",
+                str(baseline_dir),
+                "--run-dir",
+                str(pr_run),
+                "--base-manifest",
+                str(base_ids),
+                "--head-ids",
+                str(head_ids),
+            ]
+        )
 
 
 def ceiling_check_args(tmp_path: Path, ceiling_seconds: float, *extra: str, best_seconds: float = 0.5) -> list[str]:
@@ -812,13 +789,6 @@ def test_ceiling_holds_when_a_refresh_picks_a_faster_reference_runner(tmp_path: 
     assert baseline.main(ceiling_check_args(tmp_path, 17.0, best_seconds=0.25)) == 3
 
 
-def test_verify_scales_the_ceiling_to_the_committed_baseline_reference(tmp_path: Path) -> None:
-    baseline_dir, pr_run = verify_fixture(tmp_path)
-    assert baseline.verify_run(baseline_dir, pr_run, write_ceiling(tmp_path / "a.json", 11.0))["verdict"] == "pass"
-    slower_reference = write_ceiling(tmp_path / "b.json", 11.0, reference=1.0)
-    assert baseline.verify_run(baseline_dir, pr_run, slower_reference)["verdict"] == "would-block"
-
-
 def test_ceiling_check_exits_one_on_an_invalid_ceiling(tmp_path: Path) -> None:
     args = ceiling_check_args(tmp_path, 10.0)
     write_ceiling(tmp_path / "ceiling.json", -1)
@@ -856,6 +826,7 @@ def test_ceiling_growth_counts_absent_files_from_zero_and_keeps_fifteen() -> Non
 
 
 SHA = [f"{index:040x}" for index in range(1, 11)]
+CEILING_STATE = {"over": False, "total_seconds": 1.0, "ceiling_seconds": 1000.0, "issue": None}
 CEILING_PAYLOAD = {"schema": 1, "ceiling_seconds": 1000, "reference_calibration_best_seconds": 0.75, "reason": "x"}
 RUN_CREATED_AT = "2026-10-24T00:00:00Z"
 NOT_AFTER = datetime(2026, 11, 1, tzinfo=timezone.utc)
@@ -897,6 +868,7 @@ class ReproduceFixture:
                 f"source/run-{100 + index}",
                 best_seconds=0.5 * (index % 3 + 1),
                 cases=(("test_alpha", 1.0 * (index % 3 + 1)), ("test_beta", 3.0 * (index % 3 + 1))),
+                cpu_model=f"Model {index % 2}",
             )
             for index in range(10)
         ]
@@ -923,11 +895,13 @@ class ReproduceFixture:
         self.repo = tmp_path / "repo"
         self.directory = self.repo / "tests" / "fixtures" / "fast_tier_baseline"
         built, _ = baseline.build_baseline(self.entries, GENERATED_AT)
-        baseline.write_sharded_baseline(self.directory, built)
-        baseline.write_summary(self.previous, self.directory)
         self.ids = {record["id"] for record in built["tests"]}
         self.ceiling = tmp_path / "ceiling.json"
         self.ceiling.write_text(json.dumps(CEILING_PAYLOAD), encoding="utf-8")
+        self.state = baseline.ceiling_state(baseline.ceiling_report(built, self.ids, self.ceiling), None)
+        built["ceiling_state"] = dict(self.state)
+        baseline.write_sharded_baseline(self.directory, built)
+        baseline.write_summary(self.previous, self.directory)
         git(self.repo, "init", "-q")
         self.commit()
         self.attempts = 0
@@ -1117,6 +1091,7 @@ def test_reproduce_counts_only_usable_runs_toward_the_minimum(reproduce: Reprodu
     entries = [{**reproduce.entries[0], "dir": str(unusable)}, *reproduce.entries[1:]]
     built, rejected = baseline.build_baseline(entries, GENERATED_AT)
     assert len(rejected) == 1
+    built["ceiling_state"] = dict(reproduce.state)
     baseline.write_sharded_baseline(reproduce.directory, built)
     baseline.write_summary(reproduce.previous, reproduce.directory)
     reproduce.commit()
@@ -1208,9 +1183,125 @@ def test_extract_artifact_enforces_the_size_limit(tmp_path: Path, monkeypatch: p
         baseline.extract_artifact(zip_bytes({"junit.xml": b"1234"}), tmp_path / "big")
 
 
-def test_reproduce_enforces_the_ceiling_against_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
+def commit_state(reproduce: ReproduceFixture, state: object) -> None:
+    path = reproduce.directory / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["ceiling_state"] = state
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    reproduce.commit()
+
+
+def test_reproduce_accepts_an_over_ceiling_state_that_names_its_issue(reproduce: ReproduceFixture) -> None:
     reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
-    assert reproduce.problems() == ["ceiling check: the baseline is over the fast-duration ceiling"]
+    built = baseline.read_sharded_baseline(reproduce.directory)
+    state = baseline.ceiling_state(baseline.ceiling_report(built, reproduce.ids, reproduce.ceiling), 4700)
+    assert state["over"] is True
+    commit_state(reproduce, state)
+    assert reproduce.problems() == []
+
+
+def test_reproduce_rejects_a_state_that_hides_an_over_ceiling_baseline(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 1}), encoding="utf-8")
+    assert "ceiling state: over differs from the rebuilt baseline against the ceiling" in reproduce.problems()
+
+
+def test_reproduce_rejects_a_state_recorded_against_another_ceiling(reproduce: ReproduceFixture) -> None:
+    reproduce.ceiling.write_text(json.dumps({**CEILING_PAYLOAD, "ceiling_seconds": 2000}), encoding="utf-8")
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "ceiling_seconds differs" in problems[0]
+
+
+def test_reproduce_rejects_a_total_outside_tolerance_of_the_rebuilt_baseline(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.5})
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert "total_seconds is outside tolerance" in problems[0]
+
+
+def test_reproduce_verifies_the_state_even_without_a_malformed_shape(reproduce: ReproduceFixture) -> None:
+    total = float(reproduce.state["total_seconds"])
+    commit_state(reproduce, {**reproduce.state, "total_seconds": total * 0.95})
+    assert reproduce.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "manifest: ceiling_state is missing"),
+        ({"over": False}, "ceiling_state must hold exactly"),
+        ({**CEILING_STATE, "over": True, "issue": 5}, "disagrees"),
+        ({**CEILING_STATE, "over": True, "ceiling_seconds": 0.5}, "must record its issue"),
+        ({**CEILING_STATE, "issue": 12}, "must be null when the baseline is within"),
+        ({**CEILING_STATE, "total_seconds": 1.0e9, "ceiling_seconds": 2.0e9}, "exceeds the sum"),
+        ({**CEILING_STATE, "issue": 0}, "positive issue number"),
+        ({**CEILING_STATE, "total_seconds": "x"}, "finite positive number"),
+    ],
+)
+def test_reproduce_rejects_a_malformed_ceiling_state(reproduce: ReproduceFixture, state: object, message: str) -> None:
+    commit_state(reproduce, state)
+    problems = reproduce.problems()
+    assert len(problems) == 1
+    assert message in problems[0]
+
+
+def test_reproduce_carries_the_committed_ceiling_state_byte_for_byte(reproduce: ReproduceFixture) -> None:
+    commit_state(reproduce, {**reproduce.state, "total_seconds": float(reproduce.state["total_seconds"]) * 0.98})
+    assert reproduce.problems() == []
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+
+
+def test_manifest_records_cpu_model_per_source_run_and_the_summary_counts_them(
+    reproduce: ReproduceFixture,
+) -> None:
+    manifest = json.loads((reproduce.directory / "manifest.json").read_text(encoding="utf-8"))
+    assert [run["cpu_model"] for run in manifest["runs"]] == [f"Model {index % 2}" for index in range(10)]
+    summary = (reproduce.directory / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "## Runner CPU models" in summary
+    assert "| `Model 0` | 5 |" in summary
+
+
+def test_runs_without_a_cpu_model_leave_the_manifest_and_summary_unchanged(tmp_path: Path) -> None:
+    runs = [write_run(tmp_path, f"plain-{index}", cases=(("test_alpha", 1.0),)) for index in range(2)]
+    built, _ = baseline.build_baseline(
+        [
+            {"run_id": 10 + i, "pr": 20 + i, "sha": f"{i:040x}", "artifact_id": 30 + i, "dir": str(run)}
+            for i, run in enumerate(runs)
+        ],
+        GENERATED_AT,
+    )
+    assert all("cpu_model" not in run for run in built["runs"])
+    assert "Runner CPU models" not in baseline.summary_markdown(built, built)
+
+
+def ceiling_state_args(tmp_path: Path, ceiling_seconds: float, *extra: str) -> list[str]:
+    args = ceiling_check_args(tmp_path, ceiling_seconds)
+    return ["ceiling-state", *args[1:7], *extra]
+
+
+def test_ceiling_state_command_records_the_state_in_the_manifest(tmp_path: Path) -> None:
+    args = ceiling_state_args(tmp_path, 10.0, "--issue", "4711")
+    assert baseline.main(args) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    state = manifest["ceiling_state"]
+    assert state["over"] is True
+    assert state["issue"] == 4711
+    assert state["total_seconds"] > state["ceiling_seconds"]
+    assert list(manifest)[-2:] == ["ceiling_state", "test_shard_count"]
+    assert baseline.read_sharded_baseline(tmp_path / "baseline")["ceiling_state"] == manifest["ceiling_state"]
+
+
+def test_ceiling_state_command_records_a_within_ceiling_state_without_an_issue(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6)) == 0
+    manifest = json.loads((tmp_path / "baseline" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["ceiling_state"]["over"] is False
+    assert manifest["ceiling_state"]["issue"] is None
+
+
+def test_ceiling_state_command_refuses_an_issue_for_a_within_ceiling_baseline(tmp_path: Path) -> None:
+    assert baseline.main(ceiling_state_args(tmp_path, 1.0e6, "--issue", "9")) == 1
 
 
 def test_reproduce_gate_check_needs_the_collected_fast_tier_covered(reproduce: ReproduceFixture) -> None:

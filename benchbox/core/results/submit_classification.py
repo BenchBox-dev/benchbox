@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Mapping
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,7 @@ def result_public_refusal(result: Any) -> str | None:
 
 PUBLIC_REFUSAL_REASONS = {
     corpus_rule.HELD_GATEWAY_ROUTED: "unofficial_nonstandard",
+    corpus_rule.HELD_NATIVE_QUERY_GENERATOR: "unofficial_nonstandard",
     corpus_rule.CLASS_SUBSCALE: "unofficial_subscale",
     corpus_rule.HELD_FAILED_VALIDATION: "validation_failed",
     corpus_rule.HELD_NO_TIMED_PHASE: "no_timed_phase",
@@ -51,9 +54,30 @@ def result_refused_at_submission(result: Any) -> bool:
     return result_public_refusal(result) is not None
 
 
+def result_unchecked_reference_reason(result: Any) -> str | None:
+    if not facts_for_result(result).public_validation_refused:
+        return None
+    reasons = Counter(
+        str(validation.get("warning") or "no reason recorded").split(". Actual rows returned", 1)[0]
+        for row in getattr(result, "query_results", None) or ()
+        if isinstance(row, Mapping)
+        and isinstance(validation := row.get("row_count_validation"), Mapping)
+        and validation.get("status") == "SKIPPED"
+    )
+    summary = "row counts were not checked against the reference for this benchmark and scale"
+    if not reasons:
+        return summary
+    reason, count = reasons.most_common(1)[0]
+    return f"{summary}; {count} of {sum(reasons.values())} skipped rows: {reason}"
+
+
 def classify_loaded_result(result: Any) -> SubmitTerminalState:
     refusal = result_public_refusal(result)
-    if refusal in (corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE):
+    if refusal in (
+        corpus_rule.HELD_GATEWAY_ROUTED,
+        corpus_rule.CLASS_SUBSCALE,
+        corpus_rule.HELD_NATIVE_QUERY_GENERATOR,
+    ):
         return SubmitTerminalState.unofficial
     if refusal is not None and refusal != corpus_rule.HELD_FAILED_VALIDATION:
         return SubmitTerminalState.schema_violation

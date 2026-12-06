@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from click import Option
+from click.testing import CliRunner
 
 from benchbox.cli.commands.run import run as cli_run
+from benchbox.core.removed_options import removed_polars_streaming_flag_message
 
 pytestmark = [
     pytest.mark.unit,
@@ -75,9 +79,12 @@ EXPECTED_RUN_PARAMS = {
     "timeout_seconds": {"type": "integer or null", "required": False, "default": None},
 }
 
+REMOVED_FLAG_MESSAGES = {"--polars-streaming": removed_polars_streaming_flag_message()}
+
 RUN_SURFACE = json.loads((REPO_ROOT / "quality/mcp-run-surface.json").read_text(encoding="utf-8"))
 MCP_TO_CLI_OPTIONS = RUN_SURFACE["run_parameter_cli_options"]
 PARTIAL_CLI_SURFACES = set(RUN_SURFACE["partial_cli_surfaces"])
+REMOVED_CLI_OPTIONS = set(RUN_SURFACE["removed_cli_options"])
 
 
 def _actual_cli_options() -> set[str]:
@@ -94,6 +101,7 @@ def _omitted_cli_surfaces() -> set[str]:
     omitted = _actual_cli_options() - {option for option in MCP_TO_CLI_OPTIONS.values() if option is not None}
     omitted.update(PARTIAL_CLI_SURFACES)
     omitted.difference_update({"--help", "--help-topic"})
+    omitted.difference_update(REMOVED_CLI_OPTIONS)
     sorted_ingestion = {"--sorted-ingestion-mode", "--sorted-ingestion-method"}
     if sorted_ingestion <= omitted:
         omitted.difference_update(sorted_ingestion)
@@ -172,6 +180,20 @@ class TestMCPRunSurface:
 
     def test_omission_tiers_cover_every_omitted_cli_surface(self):
         assert set(EXPECTED_OMISSION_TIERS) == LEDGERED_CLI_SURFACES
+
+    def test_removed_cli_options_are_rejection_stubs_outside_the_ledger(self):
+        assert _actual_cli_options() >= REMOVED_CLI_OPTIONS
+        assert not REMOVED_CLI_OPTIONS & set(EXPECTED_OMISSION_TIERS)
+        assert set(REMOVED_FLAG_MESSAGES) == REMOVED_CLI_OPTIONS
+
+        for flag, message in sorted(REMOVED_FLAG_MESSAGES.items()):
+            option = next(param for param in cli_run.params if isinstance(param, Option) and flag in param.opts)
+            assert option.hidden, flag
+            with patch.object(importlib.import_module("benchbox.cli.commands.run"), "_prepare_run_state") as prepare:
+                result = CliRunner().invoke(cli_run, ["--platform", "polars-df", "--benchmark", "tpch", flag], obj={})
+            assert result.exit_code == 2, flag
+            assert message in result.output, flag
+            prepare.assert_not_called()
 
     def test_omission_tiers_use_only_ratified_tiers(self):
         assert set(EXPECTED_OMISSION_TIERS.values()) <= RATIFIED_OMISSION_TIERS

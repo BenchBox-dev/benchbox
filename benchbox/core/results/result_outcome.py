@@ -10,7 +10,8 @@ from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import _build_phases_block, _build_query_results_section
 from benchbox.core.results.status import result_failed_query_count, result_non_clean_reason
-from benchbox.core.results.subscale_policy import result_gateway_routed
+from benchbox.core.results.subscale_policy import result_gateway_routed, result_native_query_generator
+from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 
 
 def facts_for_result(result: Any) -> corpus_rule.Facts:
@@ -26,10 +27,16 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
     data = {
         "benchmark": {"id": benchmark, "scale_factor": getattr(result, "scale_factor", None)},
         "platform": {"gateway": {"routed": result_gateway_routed(result)}},
+        "config": {"query_generator": {"backend": "native"}} if result_native_query_generator(result) else {},
         "phases": phases,
         "summary": {"validation": getattr(result, "validation_status", None)},
         "queries": queries,
     }
+    if corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":
+        view = tpcdi_bundle_view(vars(result))
+        data["benchmark"] = {**view["benchmark"], "id": benchmark}
+        data["summary"] = {**data["summary"], **view["summary"]}
+        data["result_schema_version"] = view["result_schema_version"]
     facts = corpus_rule.facts_from_result(data, failed_queries=result_failed_query_count(result))
     return replace(facts, validation_failed=True) if result_non_clean_reason(result) else facts
 
@@ -48,11 +55,14 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "phases": None if facts.phases is None else sorted(facts.phases),
             "streams": facts.streams,
             "gateway_routed": facts.gateway_routed,
+            "native_query_generator": facts.native_query_generator,
             "known_defect": facts.known_defect,
             "validation_failed": facts.validation_failed,
             "public_validation_refused": facts.public_validation_refused,
             "row_counts_checked": facts.row_counts_checked,
             "measured_iterations": facts.measured_iterations,
+            "tpcdi_problems": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
+            "median_of_runs": facts.median_of_runs,
         },
         sort_keys=True,
     )
@@ -67,17 +77,31 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
         return None
     if not isinstance(payload, Mapping) or not isinstance(payload.get("phases"), list):
         return None
+    benchmark = payload.get("benchmark")
+    problems = payload.get("tpcdi_problems")
+    if isinstance(problems, list):
+        tpcdi_problems: tuple[str, ...] | None = tuple(str(problem) for problem in problems)
+    elif corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":
+        tpcdi_problems = (corpus_rule.TPCDI_RESULT_BLOCK_MISSING,)
+    else:
+        tpcdi_problems = None
+    median_of_runs = payload.get("median_of_runs")
     return corpus_rule.Facts(
-        benchmark=payload.get("benchmark"),
+        benchmark=benchmark,
         scale_factor=payload.get("scale_factor"),
         phases=frozenset(str(phase) for phase in payload["phases"]),
         streams=payload.get("streams"),
         gateway_routed=bool(payload.get("gateway_routed")),
+        native_query_generator=bool(payload.get("native_query_generator")),
         known_defect=bool(payload.get("known_defect")),
         validation_failed=bool(payload.get("validation_failed")),
         public_validation_refused=bool(payload.get("public_validation_refused")),
         row_counts_checked=bool(payload.get("row_counts_checked", True)),
         measured_iterations=_positive_int(payload.get("measured_iterations")),
+        tpcdi_problems=tpcdi_problems,
+        median_of_runs=median_of_runs
+        if isinstance(median_of_runs, int) and not isinstance(median_of_runs, bool) and median_of_runs >= 2
+        else None,
     )
 
 

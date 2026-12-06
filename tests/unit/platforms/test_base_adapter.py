@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchbox.core.results.builder import benchmark_family as _benchmark_family, normalize_benchmark_id
+from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.schemas import QueryResult
 from benchbox.platforms.base import (
     BenchmarkResults,
@@ -2906,6 +2907,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
                 "test_type": "maintenance",
                 "operation_type": "INSERT",
                 "table_name": "catalog_sales",
+                "row_count_validation": maintenance_row_count_validation(10),
             },
             {
                 "query_id": "DF_SS",
@@ -2915,6 +2917,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
                 "test_type": "maintenance",
                 "operation_type": "DELETE",
                 "table_name": "store_sales",
+                "row_count_validation": maintenance_row_count_validation(0),
                 "error": "lock timeout",
             },
         ]
@@ -3035,6 +3038,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
                 "status": "SUCCESS",
                 "rows_returned": 100,
                 "test_type": "maintenance",
+                "row_count_validation": maintenance_row_count_validation(100),
             },
             {
                 "query_id": "RF2",
@@ -3042,6 +3046,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
                 "status": "FAILED",
                 "rows_returned": 0,
                 "test_type": "maintenance",
+                "row_count_validation": maintenance_row_count_validation(0),
                 "error": "Unknown error",
             },
         ]

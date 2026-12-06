@@ -6,22 +6,23 @@ import argparse
 import copy
 import json
 import math
+import re
 import statistics
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-CLI_DESCRIPTION = "Build the perf-smoke baseline from several CI result files."
-
-RULE_SLOWEST_CPU_MODEL = "slowest_cpu_model_median"
-RULE_POOLED_MEDIAN = "pooled_median_over_all_models"
+CLI_DESCRIPTION = "Build per-CPU-model perf-smoke baselines from CI result files, or pick the baseline for a result."
 
 MIN_SOURCE_RESULTS = 5
 FLAT_FLOOR_MS = 5
 FLAT_FLOOR_SPREAD_LIMIT_MS = 4.0
 SPREAD_FLOOR_FACTOR = 1.25
 FLOOR_CAP_MS = 15
+FIRST_BASELINE_DEADLINE = datetime(2026, 12, 16, tzinfo=UTC)
 
 
 class BaselineError(ValueError):
@@ -89,40 +90,59 @@ def _nearest_rank(sorted_values: Sequence[float], percentile: int) -> float:
 
 
 def runner_class(result: Mapping[str, Any]) -> str:
-    return " ".join(str(result["environment"].get("cpu_model", "unknown")).lower().split())
+    return " ".join(str(result["environment"].get("cpu_model") or "").lower().split())
+
+
+def normalize_cpu_model(cpu_model: str) -> str:
+    return " ".join(cpu_model.lower().split())
+
+
+def cpu_slug(cpu_model: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", normalize_cpu_model(cpu_model)).strip("-")
 
 
 def _total_ms(result: Mapping[str, Any]) -> float:
     return float(result["summary"]["timing"]["total_ms"])
 
 
-def select_runner_class(results: Sequence[Mapping[str, Any]], *, cpu_model: str | None = None) -> str:
-    groups: dict[str, list[Mapping[str, Any]]] = {}
-    for result in results:
-        groups.setdefault(runner_class(result), []).append(result)
-    if cpu_model is not None:
-        chosen = " ".join(cpu_model.lower().split())
-        if len(groups.get(chosen, [])) < MIN_SOURCE_RESULTS:
-            raise BaselineError(f"fewer than {MIN_SOURCE_RESULTS} source results ran on {cpu_model!r}")
-        return chosen
-    eligible = {name: group for name, group in groups.items() if len(group) >= MIN_SOURCE_RESULTS}
-    if not eligible:
-        counts = ", ".join(f"{name}: {len(group)}" for name, group in sorted(groups.items()))
-        raise BaselineError(f"no CPU model has {MIN_SOURCE_RESULTS} source results ({counts})")
-    return max(eligible, key=lambda name: statistics.median(_total_ms(result) for result in eligible[name]))
+def _as_utc(moment: datetime) -> datetime:
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
-def select_sources(
-    results: Sequence[Mapping[str, Any]], *, cpu_model: str | None = None
-) -> tuple[list[Mapping[str, Any]], str, str | None]:
+def result_time(result: Mapping[str, Any]) -> datetime:
+    return _as_utc(datetime.fromisoformat(str(result["execution"]["timestamp"])))
+
+
+def _commit_time(ref: str) -> str | None:
+    completed = subprocess.run(
+        ["git", "show", "-s", "--format=%cI", ref],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 and completed.stdout.strip() else None
+
+
+def parse_since(value: str) -> datetime:
     try:
-        selected_class = select_runner_class(results, cpu_model=cpu_model)
-    except BaselineError:
-        if cpu_model is not None or len(results) < MIN_SOURCE_RESULTS:
-            raise
-        return list(results), RULE_POOLED_MEDIAN, None
-    chosen = [result for result in results if runner_class(result) == selected_class]
-    return chosen, RULE_SLOWEST_CPU_MODEL, selected_class
+        return _as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        pass
+    committed = _commit_time(value)
+    if committed is None:
+        raise BaselineError(f"--since {value!r} is neither an ISO timestamp nor a commit this clone knows")
+    return _as_utc(datetime.fromisoformat(committed))
+
+
+def group_by_cpu_model(sources: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Mapping[str, Any]]]:
+    groups: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for run_id, result in sources.items():
+        model = runner_class(result)
+        if not cpu_slug(model):
+            raise BaselineError(f"source {run_id} records no CPU model, so it cannot belong to any model's baseline")
+        groups.setdefault(model, {})[run_id] = result
+    return groups
 
 
 def median_result(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -153,23 +173,13 @@ def median_result(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return merged
 
 
-_METHODS = {
-    RULE_SLOWEST_CPU_MODEL: (
-        "Hosted runners come from several CPU models whose totals differ by up to 25%. The baseline uses "
-        "only the source results from the slowest CPU model that has enough of them, so a slower night "
-        "cannot fail the gate for hardware alone. Each query entry (warmup and every measured iteration) is "
-        "the median of the same entry across those results; summary timings are recomputed from the measured "
-        "entries; all other fields come from the newest of them. The floor is derived from every source "
-        "result, because a night on any CPU model is compared with this baseline."
-    ),
-    RULE_POOLED_MEDIAN: (
-        "No CPU model has enough source results, so the baseline takes every source result of the same "
-        "timing method regardless of CPU model. Each query entry (warmup and every measured iteration) is "
-        "the median of the same entry across those results; summary "
-        "timings are recomputed from the measured entries; all other fields come from the newest of them. "
-        "The floor is derived from every source result."
-    ),
-}
+METHOD = (
+    "Hosted runners come from several CPU models whose totals differ by up to 25%, so each CPU model has its "
+    "own baseline, built only from source results that ran on that model. Each query entry (warmup and every "
+    "measured iteration) is the median of the same entry across those results; summary timings are recomputed "
+    "from the measured entries; all other fields come from the newest of them. The floor is derived from the "
+    "same source results. A night on a CPU model without a baseline is not compared."
+)
 
 
 def sources_record(
@@ -177,16 +187,14 @@ def sources_record(
     baseline: Mapping[str, Any],
     spread: float,
     worst: str,
-    selected_class: str | None,
-    rule: str,
+    since: str | None,
 ) -> dict[str, Any]:
     ordered = sorted(sources.items(), key=lambda item: item[1]["execution"]["timestamp"])
-    environment = baseline["environment"]
     return {
-        "method": _METHODS[rule],
-        "selection_rule": rule,
+        "method": METHOD,
         "timing_method": baseline["run"]["timing_method"],
-        "baseline_cpu_model": environment.get("cpu_model") if selected_class is not None else None,
+        "baseline_cpu_model": baseline["environment"].get("cpu_model"),
+        "since": since,
         "regression_floor": {
             "largest_spread_ms": round(spread, 2),
             "largest_spread_query": worst,
@@ -200,11 +208,44 @@ def sources_record(
                 "benchbox_timestamp": result["execution"]["timestamp"],
                 "cpu_model": result["environment"].get("cpu_model"),
                 "total_ms": _total_ms(result),
-                "in_baseline": selected_class is None or runner_class(result) == selected_class,
             }
             for run_id, result in ordered
         ],
     }
+
+
+def build_baselines(
+    sources: Mapping[str, Mapping[str, Any]], *, since: datetime | None, since_label: str | None, cpu_model: str | None
+) -> tuple[dict[str, tuple[dict[str, Any], dict[str, Any]]], dict[str, int]]:
+    kept = {run_id: result for run_id, result in sources.items() if since is None or result_time(result) > since}
+    groups = group_by_cpu_model(kept)
+    if cpu_model is not None:
+        groups = {name: group for name, group in groups.items() if name == normalize_cpu_model(cpu_model)}
+    built: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    skipped = {name: len(group) for name, group in groups.items() if len(group) < MIN_SOURCE_RESULTS}
+    for name, group in sorted(groups.items()):
+        if name in skipped:
+            continue
+        results = list(group.values())
+        try:
+            spread, worst = largest_spread_ms(results)
+            baseline = median_result(results)
+        except BaselineError as error:
+            raise BaselineError(f"{name}: {error}") from error
+        built[cpu_slug(name)] = (baseline, sources_record(group, baseline, spread, worst, since_label))
+    if not built:
+        counts = ", ".join(f"{name}: {count}" for name, count in sorted(skipped.items())) or "no results"
+        raise BaselineError(f"no CPU model has {MIN_SOURCE_RESULTS} source results after the cut-off ({counts})")
+    return built, skipped
+
+
+def select_baseline(result: Mapping[str, Any], baselines_dir: Path) -> tuple[Path | None, str]:
+    model = runner_class(result)
+    slug = cpu_slug(model)
+    if not slug:
+        return None, "unrecorded"
+    path = baselines_dir / f"{slug}.json"
+    return (path if path.is_file() else None), model
 
 
 def parse_sources(arguments: Sequence[str]) -> dict[str, dict[str, Any]]:
@@ -219,30 +260,80 @@ def parse_sources(arguments: Sequence[str]) -> dict[str, dict[str, Any]]:
     return sources
 
 
+def _append_summary(path: Path | None, text: str) -> None:
+    if path is not None:
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(text)
+
+
+def _select_main(args: argparse.Namespace, today: datetime | None = None) -> int:
+    try:
+        result = json.loads(args.select_for.read_text(encoding="utf-8"))
+        path, model = select_baseline(result, args.baselines_dir)
+    except (OSError, KeyError, ValueError) as error:
+        print(f"perf_smoke_baseline: error: {error}", file=sys.stderr)
+        return 2
+    if path is None:
+        now = today or datetime.now(UTC)
+        committed = sorted(args.baselines_dir.glob("*.json")) if args.baselines_dir.is_dir() else []
+        if not committed and now >= FIRST_BASELINE_DEADLINE:
+            message = (
+                f"No per-model perf baseline has been committed and the deadline "
+                f"{FIRST_BASELINE_DEADLINE.date().isoformat()} has passed; rebuild the baselines with the procedure "
+                "in docs/internal/perf-smoke.md (Refreshing the baselines)."
+            )
+            _append_summary(args.summary, f"Perf smoke verdict: **failed**. {message}\n")
+            print(f"::error::{message}", file=sys.stderr)
+            return 1
+        verdict = (
+            f"Perf smoke verdict: **neutral**. No baseline exists for CPU model `{model}` "
+            f"(`{cpu_slug(model)}.json` is absent from `{args.baselines_dir}`), so this night was not compared. "
+            f"A model needs at least {MIN_SOURCE_RESULTS} post-fix results to get a baseline; "
+            f"rebuild with the procedure in docs/internal/perf-smoke.md (Refreshing the baselines).\n"
+        )
+        _append_summary(args.summary, verdict)
+        print(f"::warning::{verdict.strip()}".replace("**", "").replace("`", ""), file=sys.stderr)
+        return 0
+    _append_summary(args.summary, f"Perf smoke compares against the baseline for CPU model `{model}`.\n")
+    print(path)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
-    parser.add_argument("sources", nargs="+", metavar="RUN_ID=RESULT.json")
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--sources-output", type=Path, required=True)
-    parser.add_argument("--cpu-model", help="build from this CPU model instead of the slowest eligible one")
+    parser.add_argument("sources", nargs="*", metavar="RUN_ID=RESULT.json")
+    parser.add_argument("--output-dir", type=Path, help="write <cpu-slug>.json and <cpu-slug>.sources.json here")
+    parser.add_argument("--since", help="ignore source results at or before this ISO timestamp or commit")
+    parser.add_argument("--cpu-model", help="build only this CPU model")
+    parser.add_argument("--select-for", type=Path, metavar="RESULT.json", help="print the baseline for this result")
+    parser.add_argument("--baselines-dir", type=Path, help="directory of per-model baselines for --select-for")
+    parser.add_argument("--summary", type=Path, help="file to append the --select-for verdict to")
     args = parser.parse_args(argv)
+    if args.select_for is not None:
+        if args.baselines_dir is None:
+            parser.error("--select-for needs --baselines-dir")
+        return _select_main(args)
+    if not args.sources or args.output_dir is None:
+        parser.error("building needs RUN_ID=RESULT.json sources and --output-dir")
     try:
         sources = parse_sources(args.sources)
-        results = list(sources.values())
-        spread, worst = largest_spread_ms(results)
-        _require_comparable(results)
-        chosen, rule, selected_class = select_sources(results, cpu_model=args.cpu_model)
-        baseline = median_result(chosen)
+        since = parse_since(args.since) if args.since else None
+        built, skipped = build_baselines(sources, since=since, since_label=args.since, cpu_model=args.cpu_model)
     except (BaselineError, OSError, KeyError, ValueError) as error:
         print(f"perf_smoke_baseline: error: {error}", file=sys.stderr)
         return 2
-    args.output.write_text(json.dumps(baseline, indent=2) + "\n", encoding="utf-8")
-    record = sources_record(sources, baseline, spread, worst, selected_class, rule)
-    args.sources_output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    floor = record["regression_floor"]
-    print(
-        f"wrote {args.output} from {len(results)} results; largest spread {spread:.2f} ms ({worst}); floor {floor['floor_ms']} ms"
-    )
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    for slug, (baseline, record) in built.items():
+        (args.output_dir / f"{slug}.json").write_text(json.dumps(baseline, indent=2) + "\n", encoding="utf-8")
+        (args.output_dir / f"{slug}.sources.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        floor = record["regression_floor"]
+        print(
+            f"wrote {args.output_dir / slug}.json for {record['baseline_cpu_model']!r} from "
+            f"{len(record['source_runs'])} results; largest spread {floor['largest_spread_ms']:.2f} ms "
+            f"({floor['largest_spread_query']}); floor {floor['floor_ms']} ms"
+        )
+    for name, count in sorted(skipped.items()):
+        print(f"skipped {name!r}: {count} results, need {MIN_SOURCE_RESULTS}")
     return 0
 
 

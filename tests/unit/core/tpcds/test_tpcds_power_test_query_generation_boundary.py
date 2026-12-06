@@ -204,3 +204,35 @@ def test_generation_failure_aborts_before_any_timer_or_execution(monkeypatch):
 
     assert executed == []
     assert watch.depth == 1
+
+
+def test_official_stream_runs_shared_stream_zero_in_order_without_regenerating(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchbox.core.validation.stream_checks import QueryGeneration
+
+    benchmark = _Benchmark(_TimerWatch(monkeypatch))
+    connection, executed = _connection()
+    official_stream = [
+        (SimpleNamespace(query_id=3, variant=None), "SELECT shared 3"),
+        (SimpleNamespace(query_id=1, variant=None), "SELECT shared 1"),
+    ]
+    power = TPCDSPowerTest(
+        benchmark=benchmark,
+        connection_factory=lambda: connection,
+        scale_factor=0.01,
+        seed=7,
+        stream_id=0,
+        dialect="duckdb",
+        warm_up=False,
+        validation=False,
+        official_stream=official_stream,
+    )
+
+    power.run()
+
+    assert executed == ["SELECT shared 3", "SELECT shared 1"]
+    assert benchmark.calls == []
+    assert [call.kwargs["generation"] for call in connection.set_query_context.call_args_list] == [
+        QueryGeneration(seed=7, streams_index=0)
+    ] * 2

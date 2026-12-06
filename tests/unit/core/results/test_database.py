@@ -692,6 +692,14 @@ CLASS_CASES = [
     ),
     pytest.param("TPC-H", 1.0, _facts("tpch", 1.0, "power", known_defect=True), False, False, id="known_defect"),
     pytest.param("TPC-H", 1.0, _facts("tpch", 1.0, "power", gateway_routed=True), False, False, id="gateway_routed"),
+    pytest.param(
+        "TPC-H",
+        1.0,
+        _facts("tpch", 1.0, "power", native_query_generator=True),
+        False,
+        False,
+        id="native_query_generator",
+    ),
 ]
 
 
@@ -851,6 +859,17 @@ def test_public_validation_refusal_survives_fact_persistence_and_reimport(tmp_pa
     assert db.get_result("refusal").outcome.public_admission is False
 
 
+def test_native_query_generator_fact_survives_persistence_and_reads_false_when_absent():
+    facts = corpus_rule.Facts(
+        benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}), native_query_generator=True
+    )
+    assert facts_from_json(facts_to_json(facts)) == facts
+    stored = json.loads(facts_to_json(facts))
+    stored.pop("native_query_generator")
+    assert facts_from_json(json.dumps(stored)).native_query_generator is False
+    assert corpus_rule.derive_outcome(facts).held_reason == corpus_rule.HELD_NATIVE_QUERY_GENERATOR
+
+
 @pytest.mark.parametrize(
     ("stored", "restored"), [(1, 1), (2, 2), (3, 3), (None, None), (0, None), (True, None), ("1", None)]
 )
@@ -867,6 +886,14 @@ def test_measured_iteration_count_survives_fact_persistence(tmp_path, stored, re
         conn.execute("UPDATE results SET facts_json = ? WHERE execution_id = 'iterations'", (json.dumps(payload),))
     labelled = restored is not None and restored < corpus_rule.MIN_MEASURED_ITERATIONS
     assert (corpus_rule.SINGLE_ITERATION_LABEL in db.get_result("iterations").outcome.labels) is labelled
+
+
+def test_median_run_count_survives_fact_persistence_and_older_rows_carry_none() -> None:
+    facts = corpus_rule.Facts(benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}), median_of_runs=3)
+    assert facts_from_json(facts_to_json(facts)) == facts
+    legacy = json.loads(facts_to_json(facts))
+    legacy.pop("median_of_runs")
+    assert facts_from_json(json.dumps(legacy)).median_of_runs is None
 
 
 @pytest.mark.parametrize("recorded", [None, 7])

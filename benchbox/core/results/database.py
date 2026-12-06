@@ -31,16 +31,23 @@ from benchbox.core.results.execution_variant import ExecutionVariant, platform_i
 from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
+from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
+from benchbox.core.results.query_workload_policy import (
+    effective_results_query_revisions,
+    stored_query_revisions_key,
+    stored_query_workload_tag,
+)
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
     admitted_for_ranking,
     facts_describe_result,
     facts_for_result,
+    facts_from_json,
     facts_to_json,
     outcome_from_stored_facts,
 )
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.results.tpcdi_audit import audited_validation_status
+from benchbox.core.results.tpcdi_audit import audited_validation_status, is_tpcdi_id
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +71,6 @@ _STORED_TIMING_METHOD_SQL = (
     "AND json_extract(metadata_json, '$.timing_method') >= 1 "
     "THEN json_extract(metadata_json, '$.timing_method') ELSE 1 END"
 )
-
-
-def _benchmark_unavailable(benchmark: str) -> bool:
-    from benchbox.core.run_service import unavailable_benchmark_message
-
-    return unavailable_benchmark_message(benchmark) is not None
 
 
 def _validate_backup_table_name(table_name: str) -> str:
@@ -103,8 +104,12 @@ class StoredResult:
 
     def __post_init__(self) -> None:
         self.validation_status = audited_validation_status(
-            (self.benchmark,), self.validation_status, (self.metadata or {}).get("validation_details")
+            (self.benchmark,), self.validation_status, lambda: self._stored_tpcdi_problems()
         )
+
+    def _stored_tpcdi_problems(self) -> tuple[str, ...] | None:
+        facts = facts_from_json(self.facts_json)
+        return None if facts is None else facts.tpcdi_problems
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> StoredResult:
@@ -416,7 +421,11 @@ class ResultDatabase:
             "execution_variant": asdict(_result_variant(result)),
             "fetch_mode": results_fetch_mode(result),
             "timing_method": int(results_timing_method(result)),
+            "power_sequence": results_power_sequence(result),
         }
+        effective_revisions, _ = effective_results_query_revisions(result)
+        if effective_revisions:
+            metadata["query_revisions"] = effective_revisions
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -722,7 +731,7 @@ class ResultDatabase:
         fetch_mode: str | None = None,
         timing_method: int | None = None,
     ) -> list[PlatformRanking]:
-        if _benchmark_unavailable(benchmark):
+        if is_tpcdi_id(benchmark):
             return []
         config = config or RankingConfig()
 
@@ -760,6 +769,9 @@ class ResultDatabase:
                     lanes = (corpus_rule.LANE_POWER_ONLY,)
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
+                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                if workload_tag:
+                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -954,10 +966,15 @@ class ResultDatabase:
         if newest_mode == MIXED_FETCH_MODE:
             return []
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
+        newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
+        newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
         return [
             (timestamp, value, _stored_variant(platform, metadata))
             for timestamp, value, metadata in parsed
-            if stored_fetch_mode(metadata) == newest_mode and stored_timing_method(metadata) == newest_method
+            if stored_fetch_mode(metadata) == newest_mode
+            and stored_timing_method(metadata) == newest_method
+            and power_sequence(metadata.get("power_sequence")) == newest_sequence
+            and stored_query_revisions_key(benchmark, metadata) == newest_revisions
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
@@ -975,7 +992,7 @@ class ResultDatabase:
         period_days: int = 30,
         variant: ExecutionVariant | None = None,
     ) -> list[PerformanceTrend]:
-        if _benchmark_unavailable(benchmark):
+        if is_tpcdi_id(benchmark):
             return []
         rows = self._variant_rows(platform, benchmark, scale_factor)
         if variant is None and rows:
@@ -1144,6 +1161,11 @@ class ResultDatabase:
             )
             conn.commit()
             return cursor.rowcount > 0
+
+    def count_tpcdi_results(self) -> int:
+        with self._connection() as conn:
+            rows = conn.execute("SELECT benchmark FROM results").fetchall()
+        return sum(1 for row in rows if is_tpcdi_id(row["benchmark"]))
 
     def count_undetermined(self) -> int:
         with self._connection() as conn:

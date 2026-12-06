@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import pytest
 
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.metrics import TPCMetricsCalculator
 from benchbox.core.results.models import (
@@ -16,6 +17,7 @@ from benchbox.core.results.models import (
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_normalizer import normalize_query_result
 from benchbox.core.results.schema import build_result_payload
+from tests.fixtures.qualification_receipts import make_receipt
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpch]
 
@@ -79,6 +81,9 @@ def _result_payload(
     evidenced: bool = False,
     stream_failure: bool = False,
     validation_status: str | None = None,
+    row_status: str = "PASSED",
+    failed_query: bool = False,
+    qualification: dict | None = None,
 ) -> dict:
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -91,7 +96,14 @@ def _result_payload(
         platform=PlatformInfoInput(name="DuckDB", execution_mode="sql"),
     )
     evidence = (
-        {"rows_returned": 1, "row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1}}
+        {
+            "rows_returned": 1 if row_status == "PASSED" else 2,
+            "row_count_validation": {
+                "status": row_status,
+                "expected": 1,
+                "actual": 1 if row_status == "PASSED" else 2,
+            },
+        }
         if evidenced
         else {}
     )
@@ -101,7 +113,7 @@ def _result_payload(
                 {
                     **evidence,
                     "query_id": str(query_id),
-                    "status": "SUCCESS",
+                    "status": "FAILED" if failed_query and query_id == 1 else "SUCCESS",
                     "execution_time_seconds": 1.0,
                     "iteration": 1,
                     "stream_id": 0,
@@ -184,6 +196,8 @@ def _result_payload(
     result = builder.build()
     if validation_status is not None:
         result.validation_status = validation_status
+    if qualification is not None:
+        result.validation_details = {**(result.validation_details or {}), "qualification": qualification}
     return build_result_payload(result)
 
 
@@ -414,15 +428,61 @@ def test_a_full_specification_tpch_run_without_the_official_flag_gets_qphh_and_n
     assert "qphh_unavailable" not in payload["summary"]["tpc_metrics"]
 
 
-@pytest.mark.parametrize(
-    ("validation_status", "recorded"), [("PASSED", "official"), ("FAILED", None), ("NOT_RUN", None)]
-)
-def test_only_an_official_mode_run_whose_validation_passed_is_recorded_as_official(
-    validation_status: str, recorded: str | None
-) -> None:
-    payload = _result_payload(1.0, "official", evidenced=True, validation_status=validation_status)
+_PASSED_RECEIPT = make_receipt()
 
-    assert payload["benchmark"].get("compliance_class") == recorded
+
+def _official_payload(**overrides) -> dict:
+    options = {
+        "scale_factor": 1.0,
+        "compliance_class": "official",
+        "evidenced": True,
+        "validation_status": "PASSED",
+        "qualification": _PASSED_RECEIPT,
+        **overrides,
+    }
+    return _result_payload(options.pop("scale_factor"), options.pop("compliance_class"), **options)
+
+
+def test_a_run_meeting_every_official_condition_is_recorded_as_official() -> None:
+    payload = _official_payload()
+
+    assert payload["benchmark"]["compliance_class"] == "official"
+    assert payload["validation"]["qualification"]["status"] == "passed"
+
+
+@pytest.mark.parametrize(
+    "failing_condition",
+    [
+        pytest.param({"compliance_class": None}, id="not-official-mode"),
+        pytest.param({"scale_factor": 0.01}, id="class-is-not-full-spec"),
+        pytest.param({"failed_query": True}, id="failed-query"),
+        pytest.param({"row_status": "FAILED"}, id="failed-row-evidence"),
+        pytest.param({"qualification": None}, id="qualification-skipped"),
+        pytest.param({"qualification": make_receipt(verdicts={"3": "mismatch"})}, id="qualification-failed"),
+        pytest.param({"qualification": make_receipt(verdicts={"3": "error"})}, id="qualification-error"),
+        pytest.param({"validation_status": "FAILED"}, id="validation-failed"),
+        pytest.param({"validation_status": "NOT_RUN"}, id="validation-not-run"),
+    ],
+)
+def test_a_run_failing_any_official_condition_is_not_recorded_as_official(failing_condition: dict) -> None:
+    payload = _official_payload(**failing_condition)
+
+    assert payload["benchmark"].get("compliance_class") != "official"
+
+
+def test_a_run_without_a_row_count_reference_keeps_the_official_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(corpus_rule, "row_count_reference_exists", lambda *args, **kwargs: False)
+    payload = _official_payload(evidenced=False, validation_status="NO_REFERENCE")
+
+    assert payload["summary"]["validation"] == "no_reference"
+    assert payload["benchmark"]["compliance_class"] == "official"
+
+
+def test_a_run_whose_row_counts_have_a_reference_but_were_not_checked_is_not_official() -> None:
+    payload = _official_payload(evidenced=False, validation_status="NO_REFERENCE")
+
+    assert payload["summary"]["validation"] == "no_reference"
+    assert payload["benchmark"].get("compliance_class") != "official"
 
 
 def test_failed_executed_stream_withholds_writer_qphh() -> None:

@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata
@@ -28,7 +29,18 @@ if str(REPO_ROOT) not in sys.path:
 import psutil
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from scripts.version_matrix_specs import GIB, SPECS, Cell, MatrixSpec, round_order, scale_argument, scale_token
+from benchbox.utils.process_tree import tree_footprint_bytes
+from benchbox.utils.resource_limits import heavy_memory_budget_gib
+from scripts.version_matrix_specs import (
+    GIB,
+    SPECS,
+    Cell,
+    MatrixSpec,
+    query_revisions,
+    round_order,
+    scale_argument,
+    scale_token,
+)
 
 RUNTIME_DISTRIBUTIONS = ("polars-runtime-32", "polars-runtime-64", "polars-runtime-compat")
 OOM_EXIT_CODES = (-9, 137)
@@ -37,6 +49,9 @@ OUTSIDE_KILL_MARGIN_S = 60
 CRITICAL_PRESSURE = 4
 CRITICAL_SAMPLES = 3
 REGENERABLE_SUBDIRS = ("datagen", "databases")
+WATCHDOG_HEADROOM_GIB = 1.0
+MANIFEST_NAME = "matrix-manifest.json"
+OUTSIDE_STOP_ATTEMPTS = 2
 
 CLI_DESCRIPTION = (
     "Run a reproducible engine version matrix.\n"
@@ -46,7 +61,13 @@ CLI_DESCRIPTION = (
     "Each power cell is a separate BenchBox invocation, repeated per the spec.\n"
     "Results stay outside the checkout and are recorded in ``matrix-manifest.json``;\n"
     "analyze them with ``scripts/analyze_version_matrix.py``. Generated data and\n"
-    "databases are removed once the matrix completes.\n"
+    "databases are removed when the matrix ends unless ``--keep-data`` is given;\n"
+    "a setup matrix that fails keeps them so that ``--resume`` can continue it.\n"
+    "The log, records, qualification and manifest always stay.\n"
+    "``pins.datagen_manifests`` records the SHA-256 of each\n"
+    "``_datagen_manifest.json``. A manifest carries its creation time, so data\n"
+    "generated again never matches these pins: pass ``--keep-data`` when a\n"
+    "follow-up needs the same files.\n"
     "\n"
     "Run from the BenchBox checkout with ``uv run --no-sync`` because the runner\n"
     "changes the installed engine package between subprocesses while the project\n"
@@ -423,8 +444,9 @@ def run_matrix(spec: MatrixSpec, *, output_dir: Path, repo_root: Path, dry_run: 
         "records": records,
     }
     if not dry_run:
-        _write_json(output_dir / "matrix-manifest.json", manifest)
-        remove_regenerable_data(output_dir)
+        _write_json(output_dir / MANIFEST_NAME, manifest)
+        manifest["pins"] = current_pins(repo_root, output_dir / "datagen", spec)
+        _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest
 
 
@@ -512,18 +534,32 @@ def _kill_group(process: subprocess.Popen[str]) -> None:
         pass
 
 
+def cell_memory_limit_bytes() -> int | None:
+    budget = heavy_memory_budget_gib()
+    if budget is None or budget <= WATCHDOG_HEADROOM_GIB:
+        return None
+    return int((budget - WATCHDOG_HEADROOM_GIB) * GIB)
+
+
 def monitor(
-    spec: MatrixSpec, process: subprocess.Popen[str], spill_dir: Path, swap_start: int, pressure_start: int
+    spec: MatrixSpec,
+    process: subprocess.Popen[str],
+    spill_dir: Path,
+    swap_start: int,
+    pressure_start: int,
+    memory_limit_bytes: int | None = None,
 ) -> dict[str, Any]:
     root = psutil.Process(process.pid)
     started = mono_time()
     peak_rss = 0
+    peak_footprint = 0
     peak_spill = 0
     max_pressure = pressure_start
     critical = 0
     samples = 0
     timed_out = False
     safety_abort = False
+    memory_limit_abort = False
     while process.poll() is None:
         try:
             total = 0
@@ -535,6 +571,12 @@ def monitor(
             peak_rss = max(peak_rss, total)
         except psutil.NoSuchProcess:
             pass
+        footprint = tree_footprint_bytes(process.pid) or 0
+        peak_footprint = max(peak_footprint, footprint)
+        if memory_limit_bytes is not None and footprint > memory_limit_bytes:
+            memory_limit_abort = True
+            _kill_group(process)
+            break
         peak_spill = max(peak_spill, spill_bytes(spill_dir))
         if samples % 5 == 0:
             level = pressure_level()
@@ -553,10 +595,12 @@ def monitor(
     process.wait()
     return {
         "peak_rss_bytes": peak_rss,
+        "peak_footprint_bytes": peak_footprint,
         "peak_spill_bytes": max(peak_spill, spill_bytes(spill_dir)),
         "max_pressure": max_pressure,
         "timed_out": timed_out,
         "safety_abort": safety_abort,
+        "memory_limit_abort": memory_limit_abort,
     }
 
 
@@ -603,6 +647,7 @@ def extract_result(payload: dict[str, Any], spec: MatrixSpec, cell: Cell) -> dic
     }
     return {
         "validation": summary.get("validation"),
+        "query_revisions": query_revisions(payload),
         "measured_iterations": len(iterations),
         "query_total": counts.get("total"),
         "query_failed": counts.get("failed"),
@@ -680,6 +725,7 @@ def run_cell(
     repo_root: Path,
     env: dict[str, str],
     log_path: Path,
+    memory_limit_bytes: int | None = None,
 ) -> dict[str, Any]:
     installed = prepare_cell_environment(cell, spec, repo_root=repo_root, env=env, log_path=log_path)
     spill_dir = output_dir / "spill" / f"round{round_index}-{cell.benchmark}-{cell.version}-{cell.setup}"
@@ -711,7 +757,9 @@ def run_cell(
         stdout_lines: list[str] = []
         reader = threading.Thread(target=lambda: stdout_lines.extend(process.stdout or []), daemon=True)
         reader.start()
-        observed = monitor(spec, process, spill_dir, before["swap_out_bytes"], before["pressure_level"])
+        observed = monitor(
+            spec, process, spill_dir, before["swap_out_bytes"], before["pressure_level"], memory_limit_bytes
+        )
         reader.join(timeout=30)
     elapsed = elapsed_seconds(started)
     after = host_state(output_dir)
@@ -731,7 +779,7 @@ def run_cell(
         spec,
         exit_code=process.returncode,
         timed_out=observed["timed_out"],
-        safety_abort=observed["safety_abort"],
+        safety_abort=observed["safety_abort"] or observed["memory_limit_abort"],
         result_ok=bool(extracted.get("result_ok")),
         peak_rss_gib=peak_rss_gib,
         swap_growth_gib=swap_growth_gib,
@@ -750,7 +798,10 @@ def run_cell(
         "exit_code": process.returncode,
         "outcome": outcome,
         "host_safety_abort": observed["safety_abort"],
+        "memory_limit_abort": observed["memory_limit_abort"],
+        "memory_limit_gib": None if memory_limit_bytes is None else round(memory_limit_bytes / GIB, 3),
         "peak_rss_gib": round(peak_rss_gib, 3),
+        "peak_footprint_gib": round(observed["peak_footprint_bytes"] / GIB, 3),
         "swap_out_growth_gib": round(swap_growth_gib, 3),
         "spill_peak_gib": round(observed["peak_spill_bytes"] / GIB, 3),
         "pressure_before": before["pressure_level"],
@@ -767,6 +818,60 @@ def run_cell(
     }
 
 
+def _resumed_manifest(
+    spec: MatrixSpec, output_dir: Path, *, shuffle_seed: int, first_round: int, rounds: int
+) -> dict[str, Any]:
+    path = output_dir / MANIFEST_NAME
+    if not path.is_file():
+        raise ValueError(f"no matrix manifest to resume in {output_dir}")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest.get("complete"):
+        raise ValueError(f"the matrix in {output_dir} is already complete")
+    expected = {
+        "spec": json.loads(json.dumps(spec.snapshot())),
+        "shuffle_seed": shuffle_seed,
+        "first_round": first_round,
+        "rounds": rounds,
+        "host": json.loads(json.dumps(host_description())),
+    }
+    changed = sorted(key for key, value in expected.items() if manifest.get(key) != value)
+    if changed:
+        raise ValueError(f"cannot resume: {', '.join(changed)} differ from the recorded matrix")
+    return manifest
+
+
+def _resume_progress(
+    spec: MatrixSpec, manifest: dict[str, Any], output_dir: Path
+) -> tuple[set[tuple[int, Cell]], dict[tuple[int, Cell], int]]:
+    retried: dict[tuple[int, Cell], int] = {}
+    stopped = manifest.pop("in_flight", None)
+    if stopped is not None:
+        attempts = stopped.get("attempts", 1)
+        if attempts >= OUTSIDE_STOP_ATTEMPTS:
+            manifest["records"].append(_stopped_outside_runner(spec, stopped))
+        else:
+            retried[(stopped["round"], Cell(stopped["benchmark"], stopped["version"], stopped["setup"]))] = attempts + 1
+        _write_json(output_dir / MANIFEST_NAME, manifest)
+    recorded = {
+        (record["round"], Cell(record["benchmark"], record["version"], record["setup"]))
+        for record in manifest["records"]
+    }
+    return recorded, retried
+
+
+def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict[str, Any]:
+    cell = Cell(in_flight["benchmark"], in_flight["version"], in_flight["setup"])
+    return {
+        **in_flight,
+        "engine": cell.engine,
+        "scale": spec.scales[cell.benchmark],
+        "exit_code": None,
+        "outcome": "stopped-outside-runner",
+        "peak_rss_gib": None,
+        "swap_out_growth_gib": None,
+    }
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -776,10 +881,16 @@ def run_polars_matrix(
     first_round: int,
     rounds: int,
     qualification: Path,
+    resume: bool = False,
 ) -> dict[str, Any]:
     if output_dir == repo_root or repo_root in output_dir.parents:
         raise ValueError(f"output directory must be outside the checkout: {output_dir}")
-    if output_dir.exists() and any(output_dir.iterdir()):
+    resumed = (
+        _resumed_manifest(spec, output_dir, shuffle_seed=shuffle_seed, first_round=first_round, rounds=rounds)
+        if resume
+        else None
+    )
+    if resumed is None and output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError(f"output directory must be new or empty: {output_dir}")
     if _git(repo_root, "status", "--porcelain", "--untracked-files=no"):
         raise ValueError("the checkout has uncommitted changes")
@@ -793,6 +904,7 @@ def run_polars_matrix(
     env["BENCHBOX_OUTPUT_DIR"] = str(output_dir)
     env["PYTHONUNBUFFERED"] = "1"
     env["POLARS_MAX_THREADS"] = str(spec.thread_count)
+    memory_limit_bytes = cell_memory_limit_bytes()
 
     for name, scale in spec.benchmarks:
         status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
@@ -806,7 +918,9 @@ def run_polars_matrix(
             raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
 
     pins = current_pins(repo_root, output_dir / "datagen", spec)
-    manifest: dict[str, Any] = {
+    if resumed is not None:
+        check_pins(resumed["pins"], pins)
+    manifest: dict[str, Any] = resumed or {
         "schema_version": "1",
         "created_at": datetime.now(tz=timezone.utc).isoformat(),
         "spec": spec.snapshot(),
@@ -820,27 +934,100 @@ def run_polars_matrix(
         "records": [],
         "complete": False,
     }
+    recorded, retried = _resume_progress(spec, manifest, output_dir)
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
         manifest["round_order"][str(round_index)] = [cell.cell_id for cell in order]
         for position, cell in enumerate(order, start=1):
-            record = run_cell(
-                spec,
-                cell,
-                round_index=round_index,
-                position=position,
-                output_dir=output_dir,
-                repo_root=repo_root,
-                env=env,
-                log_path=log_path,
-            )
+            if (round_index, cell) in recorded:
+                continue
+            manifest["in_flight"] = {
+                "round": round_index,
+                "position": position,
+                "benchmark": cell.benchmark,
+                "version": cell.version,
+                "setup": cell.setup,
+                "started_at": datetime.now(tz=timezone.utc).isoformat(),
+                "attempts": retried.get((round_index, cell), 1),
+            }
+            _write_json(output_dir / MANIFEST_NAME, manifest)
+            try:
+                record = run_cell(
+                    spec,
+                    cell,
+                    round_index=round_index,
+                    position=position,
+                    output_dir=output_dir,
+                    repo_root=repo_root,
+                    env=env,
+                    log_path=log_path,
+                    memory_limit_bytes=memory_limit_bytes,
+                )
+            except BaseException:
+                del manifest["in_flight"]
+                _write_json(output_dir / MANIFEST_NAME, manifest)
+                raise
+            del manifest["in_flight"]
             manifest["records"].append(record)
-            _write_json(output_dir / "matrix-manifest.json", manifest)
+            _write_json(output_dir / MANIFEST_NAME, manifest)
             check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
     manifest["complete"] = True
-    _write_json(output_dir / "matrix-manifest.json", manifest)
-    remove_regenerable_data(output_dir)
+    _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest
+
+
+def _settle_data(output_dir: Path, *, keep_data: bool, failed: bool, resumable: bool = False) -> bool:
+    stream = sys.stderr if failed else sys.stdout
+    kept = f"Generated data kept at {output_dir / 'datagen'} and {output_dir / 'databases'}"
+    if keep_data:
+        print(kept, file=stream)
+        return True
+    if failed and resumable:
+        print(f"{kept}; rerun with --resume to continue the matrix, or delete them", file=stream)
+        return True
+    try:
+        remove_regenerable_data(output_dir)
+    except OSError as exc:
+        print(f"ERROR: could not remove generated data under {output_dir}: {exc}", file=sys.stderr)
+        return False
+    print(f"Generated data removed from {output_dir / 'datagen'} and {output_dir / 'databases'}", file=stream)
+    return True
+
+
+def _has_incomplete_manifest(output_dir: Path) -> bool:
+    try:
+        manifest = json.loads((output_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(manifest, dict) and not manifest.get("complete")
+
+
+def _run_and_settle(
+    run: Callable[[], dict[str, Any]],
+    output_dir: Path,
+    *,
+    keep_data: bool,
+    errors: tuple[type[BaseException], ...],
+    settle: bool = True,
+    resumable: bool = False,
+    resuming: bool = False,
+) -> dict[str, Any] | None:
+    preexisting = output_dir.exists() and any(output_dir.iterdir())
+    manifest: dict[str, Any] | None = None
+    try:
+        manifest = run()
+    except errors as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+    finally:
+        failed = manifest is None
+        can_resume = failed and resumable and _has_incomplete_manifest(output_dir)
+        untouched = (preexisting and not resuming) or (resuming and failed and not can_resume)
+        removed = (
+            _settle_data(output_dir, keep_data=keep_data, failed=failed, resumable=can_resume)
+            if settle and not untouched
+            else True
+        )
+    return manifest if removed else None
 
 
 def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, description: str = CLI_DESCRIPTION) -> int:
@@ -848,11 +1035,19 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
     if spec is None:
         parser.add_argument("--engine", choices=sorted(SPECS), required=True, help="Engine spec to run")
     parser.add_argument("--output-dir", type=Path, required=True, help="New output root outside the checkout")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue the incomplete matrix recorded in --output-dir with the same seed, rounds and pins",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print the planned commands without running them")
     parser.add_argument("--shuffle-seed", type=int, default=None, help="Seed for the per-round cell order only")
     parser.add_argument("--first-round", type=int, default=1, help="Index of the first round")
     parser.add_argument("--rounds", type=int, default=None, help="Number of rounds to run")
     parser.add_argument("--qualification", type=Path, default=None, help="Qualification file named by the spec")
+    parser.add_argument(
+        "--keep-data", action="store_true", help="Keep generated data and databases on success or failure"
+    )
     parser.add_argument(
         "--benchmark",
         action="append",
@@ -881,26 +1076,39 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
             return 0
         if args.shuffle_seed is None or args.qualification is None:
             parser.error("--shuffle-seed and --qualification are required unless --dry-run is given")
-        try:
-            manifest = run_polars_matrix(
+        qualification = args.qualification.expanduser().resolve()
+        manifest = _run_and_settle(
+            lambda: run_polars_matrix(
                 selected,
                 output_dir=output_dir,
                 repo_root=repo_root,
                 shuffle_seed=args.shuffle_seed,
                 first_round=args.first_round,
                 rounds=rounds,
-                qualification=args.qualification.expanduser().resolve(),
-            )
-        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
+                qualification=qualification,
+                resume=args.resume,
+            ),
+            output_dir,
+            keep_data=args.keep_data,
+            errors=(OSError, RuntimeError, ValueError, subprocess.CalledProcessError),
+            resumable=True,
+            resuming=args.resume,
+        )
+        if manifest is None:
             return 1
         print(f"{selected.display_name} matrix complete: {len(manifest['records'])} runs")
         print(f"Manifest: {output_dir / 'matrix-manifest.json'}")
         return 0
-    try:
-        manifest = run_matrix(selected, output_dir=output_dir, repo_root=repo_root, dry_run=args.dry_run)
-    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+    if args.resume:
+        parser.error(f"--resume applies only to setup matrices; the {selected.display_name} spec has none")
+    manifest = _run_and_settle(
+        lambda: run_matrix(selected, output_dir=output_dir, repo_root=repo_root, dry_run=args.dry_run),
+        output_dir,
+        keep_data=args.keep_data,
+        errors=(OSError, RuntimeError, ValueError, json.JSONDecodeError, subprocess.CalledProcessError),
+        settle=not args.dry_run,
+    )
+    if manifest is None:
         return 1
     print(
         f"{selected.display_name} matrix {'planned' if args.dry_run else 'complete'}: "

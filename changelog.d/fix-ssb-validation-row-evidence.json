@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQL power runs of benchmarks without a dedicated power test, such as SSB, check each query's row count against the reference again unless `--validation disabled` is set, so clean SSB runs report validation `passed` instead of `not_validated` and are eligible for the seed corpus. Previously these runs checked row counts only with `--validation postload`."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The seed corpus workflow now raises a warning annotation and adds a job summary line for each cell it ran but skipped as ineligible; the run still succeeds so other cells publish."
+    }
+  ]
+}

@@ -170,6 +170,7 @@ class QueryExecution:
     result_bytes: int | None = None
     platform_timing: dict[str, Any] | None = None
     fetch_mode: str | None = None
+    run: int | None = None
 
     def __init__(
         self,
@@ -199,6 +200,7 @@ class QueryExecution:
         result_bytes: int | None = None,
         platform_timing: dict[str, Any] | None = None,
         fetch_mode: str | None = None,
+        run: int | None = None,
         *,
         execution_time_seconds: float | None = None,
     ) -> None:
@@ -250,6 +252,7 @@ class QueryExecution:
         )
         self.platform_timing = normalize_platform_timing(platform_timing)
         self.fetch_mode = normalize_fetch_mode(fetch_mode)
+        self.run = run
 
     @property
     def execution_time_seconds(self) -> float | None:
@@ -364,6 +367,7 @@ class ExecutionPhases:
     migration: MigrationPhase | None = None
     throughput_test_2: ThroughputTestPhase | None = None
     maintenance_test_2: MaintenanceTestPhase | None = None
+    power_test_2: PowerTestPhase | None = None
 
 
 @dataclass
@@ -391,7 +395,18 @@ class QueryDefinition:
 
 
 _TPCDI_AUDIT_RULE_FIELDS = frozenset(
-    {"benchmark_name", "validation_status", "validation_details", "execution_metadata", "_benchmark_id_override"}
+    {
+        "benchmark_name",
+        "validation_status",
+        "validation_details",
+        "execution_metadata",
+        "_benchmark_id_override",
+        "scale_factor",
+        "data_generation_hash",
+        "tpcdi",
+        "tpcdi_metrics",
+        "query_results",
+    }
 )
 
 
@@ -418,7 +433,10 @@ class BenchmarkResults:
     data_generation_hash: str | None = None
     data_generation_seed: int | None = None
     power_stream_policy: str | None = None
+    query_revisions: dict[str, str] | None = None
     flightdata_source_provenance: dict[str, Any] | None = None
+    tpcdi: dict[str, Any] | None = None
+    tpcdi_metrics: dict[str, float | int] | None = None
     per_query_timings: list[dict[str, Any]] | None = field(default_factory=list)
     execution_phases: ExecutionPhases | None = None
     query_definitions: dict[str, dict[str, QueryDefinition]] | None = None
@@ -428,6 +446,7 @@ class BenchmarkResults:
     qph_at_size: float | None = None
     refresh_included: bool | None = None
     qphh_unavailable: list[str] | None = None
+    reported_run: int | None = None
     qphds_unavailable: list[str] | None = None
     qphds_terms: dict[str, float] | None = None
     geometric_mean_execution_time: float | None = None

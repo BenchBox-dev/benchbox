@@ -99,6 +99,12 @@ def test_only_the_advisory_spellcheck_tolerates_failure() -> None:
     assert "continue-on-error" not in _jobs()[JOB]
 
 
+def test_parallel_contract_tests_keep_the_worker_cap() -> None:
+    run = _steps()["results-tests"]["run"]
+    assert "-n auto" in run
+    assert "-p _benchbox_pytest_xdist_safety" in run
+
+
 def test_each_check_keeps_its_python_version() -> None:
     steps = _steps()
     assert steps["results-python"]["with"]["python-version"] == "3.12"

@@ -19,15 +19,26 @@ from benchbox.core.results.query_execution import (
     STREAM_CHECKS_BENCHMARKS,
     STREAM_CHECKS_REFERENCE_FIELDS,
 )
+from benchbox.core.results.query_status import (
+    EXPECTED_STATEMENT_COUNTS,
+    MAX_RUN_LEAD_SECONDS,
+    QUALIFICATION_ERROR_STATUS as ERROR,
+    QUALIFICATION_FAILED_STATUS as FAILED,
+    QUALIFICATION_PASSED_STATUS as PASSED,
+    RECEIPT_KEYS,
+)
 from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
     supports_stream_checks,
+    supports_tpcdi_block,
+    supports_two_run_tpch,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -47,6 +58,7 @@ from benchbox.core.results.timing_fields import (
     RUN_PLATFORM_TIMING_FIELDS,
     RUN_TIMING_FIELDS,
 )
+from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
 SCHEMA_ID = "https://benchbox.dev/schemas/result-bundle-2.schema.json"
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -195,6 +207,42 @@ def _row_count_validation_schema() -> dict[str, Any]:
     return schema
 
 
+def _qualification_schema() -> dict[str, Any]:
+    statement = _object(
+        ("statement", "verdict"),
+        {"statement": _NON_EMPTY_STRING, "verdict": _NON_EMPTY_STRING},
+    )
+    return _object(
+        tuple(sorted(RECEIPT_KEYS)),
+        {
+            "benchmark": {"enum": sorted(EXPECTED_STATEMENT_COUNTS)},
+            "status": {"enum": [PASSED, FAILED, ERROR]},
+            "specification": _object((), {}),
+            "parameters": _object((), {}),
+            "answers": _object((), {}),
+            "templates": _object((), {}),
+            "generator": _object((), {}),
+            "totals": _object((), {}),
+            "expected_statements": {"type": "array", "items": _NON_EMPTY_STRING},
+            "statements": {"type": "array", "items": statement},
+            "started_at": _NON_EMPTY_STRING,
+            "ended_at": _NON_EMPTY_STRING,
+            "database": _object(("name", "scale_factor"), {"name": _NON_EMPTY_STRING, "scale_factor": {"const": 1}}),
+            "identity": _object(("platform",), {"platform": _NON_EMPTY_STRING}),
+            "run": _object(
+                ("id", "timestamp", "load_started_at", "lead_seconds"),
+                {
+                    "id": _NON_EMPTY_STRING,
+                    "timestamp": _NON_EMPTY_STRING,
+                    "load_started_at": _NON_EMPTY_STRING,
+                    "lead_seconds": {"type": "number", "minimum": 0, "maximum": MAX_RUN_LEAD_SECONDS},
+                },
+            ),
+        },
+        closed=True,
+    )
+
+
 def _validation_schema() -> dict[str, Any]:
     sha256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
     reference = _object(
@@ -222,7 +270,10 @@ def _validation_schema() -> dict[str, Any]:
         },
         closed=True,
     )
-    return _object(("stream_checks",), {"stream_checks": stream_checks}, closed=True)
+    return {
+        **_object((), {"stream_checks": stream_checks, "qualification": _qualification_schema()}, closed=True),
+        "minProperties": 1,
+    }
 
 
 def _query_schema() -> dict[str, Any]:
@@ -233,6 +284,7 @@ def _query_schema() -> dict[str, Any]:
             "result_bytes": _nullable(_NON_NEGATIVE_INT),
             "platform_timing": _nullable(_platform_timing_schema()),
             "row_count_validation": _nullable(_row_count_validation_schema()),
+            "run": {"const": 2},
         },
     )
 
@@ -271,7 +323,11 @@ def _execution_schema() -> dict[str, Any]:
     )
     return _object(
         (),
-        {"config_capture": {"type": "integer", "minimum": 1}, "timeout": timeout},
+        {
+            "config_capture": {"type": "integer", "minimum": 1},
+            "timeout": timeout,
+            "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
+        },
     )
 
 
@@ -298,6 +354,11 @@ def _forbid_keys(keys: tuple[str, ...], *, under: str | None = None) -> dict[str
     if under is None:
         return forbidden
     return {"properties": {under: forbidden}}
+
+
+def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, Any]]:
+    versions = _versions_where(lambda version: not supported(version))
+    return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
 def _version_gates() -> list[dict[str, Any]]:
@@ -363,14 +424,19 @@ def _version_gates() -> list[dict[str, Any]]:
                 },
             }
         )
-    without_timeout_marker = _versions_where(lambda v: not supports_run_timeout_marker(v))
-    if without_timeout_marker:
-        gates.append(
-            {
-                "if": _version_in(without_timeout_marker),
-                "then": {"properties": {"execution": _forbid_keys(("timeout",))}},
+    gates += _unsupported_gate(supports_qualification_receipt, _forbid_keys(("qualification",), under="validation"))
+    gates += _unsupported_gate(
+        supports_two_run_tpch,
+        {
+            "properties": {
+                "queries": {"items": _forbid_keys(("run",))},
+                "phases": _forbid_keys(("power_test_2",)),
+                "summary": _forbid_keys(("reported_run",), under="tpc_metrics"),
             }
-        )
+        },
+    )
+    gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
+    gates += _unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}})
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -487,6 +553,151 @@ def _version_equality_gates() -> list[dict[str, Any]]:
     ]
 
 
+_BOOLEAN = {"type": "boolean"}
+_SHA256_HEX = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+_NULLABLE_INT = {"type": ["integer", "null"]}
+
+
+def _closed_record(fields: dict[str, Any]) -> dict[str, Any]:
+    return _object(tuple(fields), fields, closed=True)
+
+
+def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "array", "items": schema}
+
+
+def _tpcdi_audit_schema() -> dict[str, Any]:
+    text, strings = _NON_EMPTY_STRING, _array_of(_NON_EMPTY_STRING)
+    return _closed_record(
+        {
+            "engine": text,
+            "sql_sha256": _SHA256_HEX,
+            "substitutions": _array_of(
+                _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
+            ),
+            "approved_modifications": strings,
+            "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+            "tests_total": _NON_NEGATIVE_INT,
+            "tests_ok": _NON_NEGATIVE_INT,
+            "failed": strings,
+            "excluded": strings,
+            "dvalues_not_stored": _array_of(
+                _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
+            ),
+            "tests": _array_of(
+                _closed_record(
+                    {
+                        "test": text,
+                        "batch": _NULLABLE_INT,
+                        "result": text,
+                        "description": {"type": "string"},
+                        "evaluable": _BOOLEAN,
+                    }
+                )
+            ),
+        }
+    )
+
+
+def _tpcdi_visibility_schema() -> dict[str, Any]:
+    text, seconds = _NON_EMPTY_STRING, _NON_NEGATIVE_NUMBER
+    gaps = _array_of(_closed_record({"from": text, "to": text, "seconds": seconds, "late": _BOOLEAN}))
+    execution = {
+        "kind": text,
+        "trigger": text,
+        "started_at": text,
+        "start_monotonic_seconds": seconds,
+        "end_monotonic_seconds": seconds,
+        "seconds": seconds,
+        "error": {"type": ["string", "null"]},
+        "retried": _BOOLEAN,
+    }
+    return _closed_record(
+        {
+            "interval_seconds": seconds,
+            "allowed_lateness_seconds": seconds,
+            "executions": _array_of(_closed_record(execution)),
+            "gaps": gaps,
+            "late": gaps,
+            "missing": _array_of(text),
+        }
+    )
+
+
+def _tpcdi_validity_schema() -> dict[str, Any]:
+    seconds = _NON_NEGATIVE_NUMBER
+    update = {
+        "batch_id": _NON_NEGATIVE_INT,
+        "elapsed_seconds": seconds,
+        "reported_seconds": seconds,
+        "over_limit": _BOOLEAN,
+        "below_1800_seconds": _BOOLEAN,
+    }
+    return _closed_record(
+        {
+            "valid": _BOOLEAN,
+            "reasons": _array_of(_NON_EMPTY_STRING),
+            "incremental_updates": _array_of(_closed_record(update)),
+        }
+    )
+
+
+def _tpcdi_schema() -> dict[str, Any]:
+    record, items = _closed_record, _array_of
+    text, flag, digest = _NON_EMPTY_STRING, _BOOLEAN, _SHA256_HEX
+    integer = {"type": "integer"}
+    durations = record(dict.fromkeys(("eh", "ei1", "ei2"), _NON_NEGATIVE_NUMBER))
+    difference = {
+        "data_set": text,
+        "batch": _NON_NEGATIVE_INT,
+        "attribute": text,
+        "digen_value": integer,
+        "recount_value": integer,
+        "clause": text,
+    }
+    return record(
+        {
+            "label": text,
+            "source": record(
+                {
+                    "provider": {"const": "digen"},
+                    "digen_version": text,
+                    "pdgf_version": text,
+                    "tools_sha256": digest,
+                    "report_sha256": digest,
+                    "java_major": _NULLABLE_INT,
+                    "licence_notice_shown": flag,
+                    "staging_unchanged": flag,
+                }
+            ),
+            "row_counts": record(dict.fromkeys(("rh", "ri1", "ri2"), _NON_NEGATIVE_INT)),
+            "timing": record(
+                {
+                    "monotonic_seconds": durations,
+                    "reported_seconds": durations,
+                    "completion_records": record(dict.fromkeys(("ct0", "ct1", "ct2", "ct3"), text)),
+                    "below_1800_seconds": flag,
+                }
+            ),
+            "answer_key": record(
+                {"defects": items(record(difference)), "corrections": items(record({**difference, "applied": flag}))}
+            ),
+            "etl": record(
+                {
+                    "base": text,
+                    "canonical_dialect": text,
+                    "sql_sha256": digest,
+                    "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
+                    "departures_kept": items(text),
+                }
+            ),
+            "audit": _tpcdi_audit_schema(),
+            "visibility": _tpcdi_visibility_schema(),
+            "validity": _tpcdi_validity_schema(),
+        }
+    )
+
+
 def build_result_bundle_schema() -> dict[str, Any]:
     validator = SchemaV2Validator
     required_top = tuple(key for key in validator.REQUIRED_KEYS if key != "result_schema_version")
@@ -503,9 +714,23 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {})
+    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema()})
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
-    properties["summary"] = _object(validator.SUMMARY_REQUIRED, {})
+    properties["summary"] = _object(
+        validator.SUMMARY_REQUIRED,
+        {
+            "tpc_metrics": _object(
+                (),
+                {
+                    "reported_run": {"enum": [1, 2]},
+                    "th": _NON_NEGATIVE_NUMBER,
+                    "ti1": _NON_NEGATIVE_NUMBER,
+                    "ti2": _NON_NEGATIVE_NUMBER,
+                    "tpc_di_rps": _NON_NEGATIVE_INT,
+                },
+            )
+        },
+    )
     properties["queries"] = {"type": "array", "items": _query_schema()}
     properties["environment"] = _environment_schema()
     properties["execution"] = _execution_schema()

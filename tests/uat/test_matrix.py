@@ -224,12 +224,9 @@ def test_missing_benchmarks_from_include_matches_resolve_benchmarks_drop():
     include = ["tpch", "tpcdi", "totally_bogus_benchmark_xyz"]
     resolved = matrix.resolve_benchmarks(include=include, benchmarks=benchmarks)
     missing = matrix.missing_benchmarks_from_include(include, benchmarks)
-    unavailable = matrix.unavailable_benchmarks(include=include, benchmarks=benchmarks)
-    assert set(include) == set(resolved) | set(missing) | set(unavailable)
+    assert set(include) == set(resolved) | set(missing)
     assert set(resolved) & set(missing) == set()
-    assert set(resolved) & set(unavailable) == set()
-    assert set(missing) & set(unavailable) == set()
-    assert unavailable == ["tpcdi"]
+    assert "tpcdi" in resolved
 
 
 def test_known_platform_ids_covers_curated_groups():
@@ -486,7 +483,7 @@ def test_benchbox_run_argv_velox_iterations_one():
 
 
 def test_benchbox_run_official_argv_includes_quiet_by_default():
-    argv = matrix.benchbox_run_official_argv("duckdb", "tpch", 1, phases="throughput", streams=3, seed=42)
+    argv = matrix.benchbox_run_official_argv("duckdb", "tpch", 1, phases="throughput", streams=3)
     assert "--quiet" in argv
     assert "--streams" in argv and argv[argv.index("--streams") + 1] == "3"
 
@@ -498,7 +495,6 @@ def test_benchbox_run_official_argv_can_omit_quiet_for_diagnostics():
         1,
         phases="throughput",
         streams=3,
-        seed=42,
         quiet=False,
     )
     assert "--quiet" not in argv

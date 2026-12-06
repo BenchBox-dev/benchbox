@@ -900,7 +900,10 @@ class TestValidateBundle:
         assert not any("Unknown benchmark id" in w for w in vr.warnings)
 
     @pytest.mark.parametrize("benchmark_id", ["tpcdi", "TPCDI", " tpcdi", "TPC-DI", "tpc_di"])
-    def test_tpcdi_bundle_is_refused_with_the_owner_text(self, benchmark_id: str):
+    def test_tpcdi_bundle_is_refused_with_the_owner_text(self, benchmark_id: str, monkeypatch):
+        from tests.fixtures.tpcdi_result import close_tpcdi_status
+
+        close_tpcdi_status(monkeypatch)
         data = _minimal_bundle()
         data["benchmark"]["id"] = benchmark_id
         vr = ValidationResult("test")
@@ -3588,7 +3591,7 @@ def _row_count_bundle(status: str, row_statuses: list[str | None], scale_factor:
     data = _minimal_bundle()
     data["summary"]["validation"] = status
     if scale_factor is None:
-        scale_factor = 10.0 if status == "no_reference" else 1.0
+        scale_factor = 100.0 if status == "no_reference" else 1.0
     data["benchmark"]["scale_factor"] = scale_factor
     for index, row in enumerate(data["queries"]):
         row.pop("row_count_validation", None)
@@ -3671,7 +3674,7 @@ class TestValidationStatusVocabulary:
 
     @pytest.mark.parametrize("flags", [{}, {"allow_partial_validation": True}])
     def test_no_reference_is_accepted_where_no_reference_exists(self, flags):
-        vr = self._validate(_row_count_bundle("no_reference", [], scale_factor=10.0), **flags)
+        vr = self._validate(_row_count_bundle("no_reference", [], scale_factor=100.0), **flags)
         assert not any("contradicts the recorded row-count evidence" in e for e in vr.errors)
 
     @pytest.mark.parametrize("status", ["passed", "no_reference"])
@@ -3703,3 +3706,35 @@ class TestValidationStatusVocabulary:
         assert "no_reference" in bundle_module.PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES
         blocked = {"failed", "not_validated", "uncertain"}
         assert not blocked & bundle_module.PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES
+
+
+class TestTpcdiRequireManifest:
+    def _write(self, tmp_path: Path, payload: dict) -> Path:
+        bundle = tmp_path / "result.json"
+        bundle.write_text(json.dumps(payload), encoding="utf-8")
+        manifest = {"bundle_file": bundle.name, "bundle_hash": hashlib.sha256(bundle.read_bytes()).hexdigest()}
+        (tmp_path / "result.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        return bundle
+
+    def test_a_complete_fixture_is_accepted_when_the_status_is_open(self, tmp_path: Path, monkeypatch):
+        from tests.fixtures.tpcdi_result import close_tpcdi_status, complete_payload, open_tpcdi_status
+
+        close_tpcdi_status(monkeypatch)
+        bundle = self._write(tmp_path, complete_payload())
+        assert main([str(bundle), "--require-manifest"]) == 1
+
+        open_tpcdi_status(monkeypatch)
+
+        assert main([str(bundle), "--require-manifest"]) == 0
+
+    def test_an_altered_audit_status_is_rejected(self, tmp_path: Path, monkeypatch):
+        from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+
+        open_tpcdi_status(monkeypatch)
+        payload = complete_payload()
+        payload["benchmark"]["tpcdi"]["audit"]["status"] = "FAILED"
+        bundle = self._write(tmp_path, payload)
+
+        assert main([str(bundle), "--require-manifest"]) == 1
+        (vr,) = validate_bundles([bundle], require_manifest=True)
+        assert any("The audit status 'FAILED' disagrees" in error for error in vr.errors)

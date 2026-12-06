@@ -9,6 +9,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +38,7 @@ from benchbox.platforms.base.data_loading import (
     NO_BENCHMARK,
     DataSource,
     normalize_table_paths,
+    path_header_flags,
     prepare_local_load_file,
     resolve_csv_dialect,
 )
@@ -856,6 +858,22 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             schema_clause = ""
             self.log_verbose(f"Warning: No schema found for {table_name}, using schema inference")
 
+        header_flags = path_header_flags(
+            data_source or DataSource(source_type="datafusion_csv", tables={}),
+            table_name,
+            file_paths,
+            benchmark if benchmark is not None else NO_BENCHMARK,
+        )
+        if len(set(header_flags)) > 1:
+            return self._create_external_table_union(
+                connection,
+                table_name,
+                file_paths,
+                schema_clause=schema_clause,
+                delimiter=delimiter,
+                has_header=header_flags,
+            )
+
         if len(file_paths) > 1:
             parent_dir = file_paths[0].parent
             if all(f.parent == parent_dir for f in file_paths):
@@ -917,16 +935,17 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         *,
         schema_clause: str,
         delimiter: str,
-        has_header: bool,
+        has_header: bool | Sequence[bool],
     ) -> int:
-        shard_options_clause = ", ".join(
-            (
-                f"'has_header' '{str(has_header).lower()}'",
-                f"'delimiter' '{delimiter}'",
-            )
-        )
+        header_flags = [has_header] * len(file_paths) if isinstance(has_header, bool) else list(has_header)
         shard_table_names: list[str] = []
         for index, shard_path in enumerate(file_paths):
+            shard_options_clause = ", ".join(
+                (
+                    f"'has_header' '{str(header_flags[index]).lower()}'",
+                    f"'delimiter' '{delimiter}'",
+                )
+            )
             shard_table = f"{table_name}__shard_{index}"
             shard_sql = f"""
                 CREATE EXTERNAL TABLE {shard_table} {schema_clause}
@@ -1293,10 +1312,18 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 f"'{TRAILING_DUMMY_COLUMN}' column and projecting it away"
             )
 
-        read_opts = csv.ReadOptions(
-            column_names=read_column_names,
-            autogenerate_column_names=(read_column_names is None and not dialect.has_header),
-            skip_rows=1 if column_names is not None and dialect.has_header else 0,
+        def read_options_for(has_header: bool) -> Any:
+            return csv.ReadOptions(
+                column_names=read_column_names,
+                autogenerate_column_names=(read_column_names is None and not has_header),
+                skip_rows=1 if column_names is not None and has_header else 0,
+            )
+
+        header_flags = path_header_flags(
+            data_source or DataSource(source_type="datafusion_csv", tables={}),
+            table_name,
+            file_paths,
+            benchmark if benchmark is not None else NO_BENCHMARK,
         )
         if is_trailing:
             parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char=False)
@@ -1312,10 +1339,18 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         writer_ref: list[Any] = [None]
         total_rows = 0
         try:
-            for file_path in file_paths:
+            for file_path, file_has_header in zip(file_paths, header_flags, strict=True):
                 with prepare_local_load_file(file_path, dialect=dialect, strip_trailing_delim=False) as load_path:
                     total_rows += self._write_csv_file_to_parquet(
-                        load_path, parquet_file, writer_ref, read_opts, parse_opts, conv_opts, pq, csv, table_name
+                        load_path,
+                        parquet_file,
+                        writer_ref,
+                        read_options_for(file_has_header),
+                        parse_opts,
+                        conv_opts,
+                        pq,
+                        csv,
+                        table_name,
                     )
         finally:
             if writer_ref[0] is not None:
@@ -1416,26 +1451,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             validation_result = None
             with outside_query_timer():
                 if validate_row_count and benchmark_type:
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
-
-                    if validation_result.warning_message:
-                        self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                    elif not validation_result.is_valid:
-                        self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                    else:
-                        self.log_very_verbose(
-                            f"Row count validation PASSED: {actual_row_count} rows "
-                            f"(expected: {validation_result.expected_row_count})"
-                        )
 
             timing_fields = self.timing_fields_for(
                 connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time

@@ -17,6 +17,7 @@ TRACKED_COPY = (
     "scripts/batch_integration.py",
     "scripts/pr_landing.py",
     "scripts/theseus_cli.py",
+    "_project/scripts/batch_scope_paths.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/check_suites.py",
     "scripts/worktree_lifecycle.sh",

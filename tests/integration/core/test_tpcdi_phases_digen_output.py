@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -8,12 +9,16 @@ from typing import Any
 import pytest
 
 from benchbox.core.publishing.admission import publish_admission
-from benchbox.core.results.query_normalizer import format_query_id
-from benchbox.core.tpcdi import phases, platform_power, validity, visibility
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.status import normalize_validation_status
+from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources.digen import StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.validation.bundle import validate_bundles
 from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
 
 pytestmark = [
@@ -47,12 +52,8 @@ def run_power(scale: int, staging: Path, database: Path) -> Any:
     return adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
 
 
-def audit_block(result: Any) -> dict[str, Any]:
-    return result.validation_details["tpcdi_audit"]
-
-
 def failed_tests(result: Any) -> set[str]:
-    return {test["test"] for test in audit_block(result)["tests"] if test["evaluable"] and test["result"] != "OK"}
+    return set(result.tpcdi["audit"]["failed"])
 
 
 def copy_with_lines(staging: Path, destination: Path, relative_file: Path, lines_kept: slice) -> Path:
@@ -78,31 +79,69 @@ def table_counts(connection: Any) -> dict[str, int]:
 
 
 @pytest.fixture(scope="module", params=SCALES)
-def run(request, tmp_path_factory):
-    staging = staging_for(request.param)
-    return run_power(request.param, staging, tmp_path_factory.mktemp(f"sf{request.param}") / "tpcdi.duckdb")
+def audited_run(request, tmp_path_factory):
+    outcomes = []
+
+    def capture_audit(*args, **kwargs):
+        outcome = run_audit(*args, **kwargs)
+        outcomes.append(outcome)
+        return outcome
+
+    scale = request.param
+    staging = staging_for(scale)
+    database = tmp_path_factory.mktemp(f"sf{scale}") / "tpcdi.duckdb"
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(benchmark_module, "run_audit", capture_audit)
+        result = run_power(scale, staging, database)
+    (outcome,) = outcomes
+    return result, outcome
+
+
+@pytest.fixture(scope="module")
+def run(audited_run):
+    return audited_run[0]
 
 
 def test_every_audit_test_is_evaluable_and_ok(run):
     assert failed_tests(run) == set()
-    assert audit_block(run)["excluded_tests"] == []
-    assert all(test["evaluable"] for test in audit_block(run)["tests"])
-    assert run.validation_status == "NOT_VALIDATED"
-    assert audit_block(run)["status"] == "NOT_VALIDATED"
-    assert audit_block(run)["latest_batch"] == 3
+    audit = run.tpcdi["audit"]
+    assert audit["excluded"] == []
+    assert audit["tests_total"] == audit["tests_ok"] > 0
+    assert run.validation_status == "PASSED"
+    assert audit["status"] == "OK"
+    assert run.tpcdi["source"]["staging_unchanged"] is True
 
 
-def test_the_data_visibility_audit_rows_are_present_and_ok(run):
-    rows = [test for test in audit_block(run)["tests"] if test["test"].startswith("Data visibility")]
+def test_exported_audited_result_is_eligible_without_rewriting_evidence(run, tmp_path):
+    exported = ResultExporter(output_dir=tmp_path, anonymize=False).export_result(run, formats=["json"])
+    path = Path(exported["json"])
+    (bundle,) = validate_bundles([path])
+    assert bundle.ok, bundle.errors
+    integrity = ResultIntegrityValidator().validate(json.loads(path.read_text(encoding="utf-8")), str(path))
+    findings = [
+        (check.status.value, check.name, check.message)
+        for check in integrity.checks
+        if check.status.value in {"WARN", "FAIL"}
+    ]
+    assert findings == []
+    result, *_ = load_result_file(path)
+    assert normalize_validation_status(result.validation_status) == "passed"
+    decision = publish_admission(result, "community")
+    assert decision.allowed, decision.reason
+
+
+def test_the_data_visibility_audit_rows_are_present_and_ok(audited_run):
+    _, outcome = audited_run
+    rows = [test for test in outcome.results if test.test.startswith("Data visibility")]
     assert rows
-    assert {test["result"] for test in rows} == {"OK"}
+    assert all(test.evaluable and test.result == "OK" for test in rows)
 
 
 def test_the_run_is_valid_with_on_time_visibility_and_no_transaction_conflict(run):
-    block = audit_block(run)["validity"]
+    block = run.tpcdi["validity"]
     assert block["valid"] is True
     assert block["reasons"] == []
-    evidence = block["visibility"]
+    evidence = run.tpcdi["visibility"]
     assert evidence["missing"] == []
     assert evidence["late"] == []
     assert all(gap["seconds"] <= 65.0 for gap in evidence["gaps"])
@@ -115,19 +154,29 @@ def test_the_run_is_valid_with_on_time_visibility_and_no_transaction_conflict(ru
 
 
 def test_four_phase_records_store_completion_timestamps_and_monotonic_times(run):
-    records = audit_block(run)["phases"]
-    assert [record["batch_id"] for record in records] == [0, 1, 2, 3]
-    stamps = [record["completion_record_timestamp"] for record in records]
+    block = run.tpcdi
+    stamps = [block["timing"]["completion_records"][f"ct{i}"] for i in range(4)]
     assert stamps == sorted(stamps)
-    monotonic = [record["completion_monotonic_seconds"] for record in records]
-    assert monotonic == sorted(monotonic)
+    raw = block["timing"]["monotonic_seconds"]
+    monotonic = [raw[key] for key in ("eh", "ei1", "ei2")]
     rows = {row["query_id"]: row for row in run.query_results}
-    assert list(rows) == [format_query_id(name) for name in TIMED_ROWS]
+    assert list(rows) == TIMED_ROWS
     for index, name in enumerate(TIMED_ROWS):
-        assert rows[format_query_id(name)]["execution_time_seconds"] == pytest.approx(
-            monotonic[index + 1] - monotonic[index]
-        )
-    assert run.execution_phases.power_test.duration_ms == int((monotonic[3] - monotonic[0]) * 1000)
+        assert rows[name]["execution_time_seconds"] == pytest.approx(monotonic[index])
+    assert run.execution_phases.power_test.duration_ms == pytest.approx(sum(monotonic) * 1000, abs=1)
+
+
+def test_metric_uses_report_counts_and_reported_phase_seconds(run):
+    from fractions import Fraction
+    from math import isqrt
+
+    counts = run.tpcdi["row_counts"]
+    times = run.tpcdi["timing"]["reported_seconds"]
+    th = counts["rh"] / Fraction(str(times["eh"]))
+    ti1 = counts["ri1"] / max(Fraction(str(times["ei1"])), 1800)
+    ti2 = counts["ri2"] / max(Fraction(str(times["ei2"])), 1800)
+    expected = isqrt(int(th * min(ti1, ti2)))
+    assert run.tpcdi_metrics["tpc_di_rps"] == expected > 0
 
 
 @pytest.mark.parametrize("scale", SCALES)
@@ -231,7 +280,8 @@ SOURCE_CONTROLS = {
 def test_source_negative_controls_fail_the_run_and_refuse_publication(scale, control, tmp_path, monkeypatch):
     relative_file, lines_kept, failing_test = SOURCE_CONTROLS[control]
     staging = copy_with_lines(staging_for(scale), tmp_path / "staging", relative_file, lines_kept)
-    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": scale})
+    manifest = phases.verify_staging(staging_for(scale))
+    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: manifest)
 
     result = run_power(scale, staging, tmp_path / "tpcdi.duckdb")
 
@@ -269,10 +319,10 @@ def test_validity_negative_controls_fail_the_run_with_their_reason(scale, contro
 
     result = run_power(scale, staging, tmp_path / "tpcdi.duckdb")
 
-    block = audit_block(result)["validity"]
+    block = result.tpcdi["validity"]
     assert failed_tests(result) == set()
     assert block["valid"] is False
     assert any(reason in text for text in block["reasons"])
     assert result.validation_status == "FAILED"
-    assert audit_block(result)["status"] == "FAILED"
+    assert result.tpcdi["audit"]["status"] == "OK"
     assert publish_admission(result, "unofficial-research").allowed is False

@@ -42,10 +42,12 @@ on:
       - 'benchbox/platforms/presto_trino_bulk.py'
       - 'benchbox/platforms/clickhouse/**'
       - 'benchbox/platforms/clickhouse_cloud.py'
+      - 'benchbox/core/query_plans/parsers/clickhouse.py'
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
       - 'tests/integration/platforms/test_clickhouse_live.py'
+      - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
   schedule:
     - cron: '0 7 * * *'
 
@@ -223,7 +225,7 @@ jobs:
       contents: read
       packages: read
     env:
-      CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+      CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
       CLICKHOUSE_MEMORY_LIMIT: 4g
     steps:
       - name: Checkout code
@@ -261,6 +263,24 @@ jobs:
             exit 1
           fi
 
+      - name: Run ClickHouse live plan capture tests
+        env:
+          CLICKHOUSE_HOST: localhost
+          CLICKHOUSE_PORT: "9000"
+          CLICKHOUSE_USER: default
+          CLICKHOUSE_PASSWORD: benchbox
+          CLICKHOUSE_DATABASE: default
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveClickHouseQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/ch_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/ch_plan_capture_output.txt; then
+            echo "::error::ClickHouse live plan capture produced no passing tests."
+            exit 1
+          fi
+
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/clickhouse/docker-compose.yml down -v
@@ -274,7 +294,7 @@ jobs:
       contents: read
       packages: read
     env:
-      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:480@sha256:1565e8cac299a32dd9177a4da2d748da4ceb9f1560a9c409d1d18fd72ea5253e
+      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

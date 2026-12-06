@@ -23,6 +23,7 @@ class TemplateParameters:
     query_id: int
     variant: Optional[str]
     values: dict[str, str] = field(default_factory=dict)
+    wrapped: bool = False
 
     @property
     def substitutions(self) -> dict[str, str]:

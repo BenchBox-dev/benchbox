@@ -265,8 +265,8 @@ def _run_mirror_step(
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 def test_mirror_reuses_an_existing_digest_without_reading_docker_hub(
@@ -290,8 +290,8 @@ def test_mirror_reuses_an_existing_digest_without_reading_docker_hub(
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 @pytest.mark.parametrize(
@@ -320,8 +320,8 @@ def test_mirror_fails_closed_on_non_missing_registry_errors(
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 def test_mirror_refuses_an_unpinned_compose_source(tmp_path: Path, image: str, source_image: str) -> None:
@@ -340,8 +340,8 @@ def test_mirror_refuses_an_unpinned_compose_source(tmp_path: Path, image: str, s
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 def test_mirror_fails_if_existing_digest_reference_returns_other_content(
@@ -362,8 +362,8 @@ def test_mirror_fails_if_existing_digest_reference_returns_other_content(
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 def test_mirror_copies_only_a_missing_digest_and_checks_the_result(
@@ -392,8 +392,8 @@ def test_mirror_copies_only_a_missing_digest_and_checks_the_result(
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
-        ("clickhouse", "clickhouse/clickhouse-server:25.8"),
-        ("trino", "trinodb/trino:480"),
+        ("clickhouse", "clickhouse/clickhouse-server:26.8"),
+        ("trino", "trinodb/trino:484"),
     ],
 )
 def test_mirror_checks_the_digest_after_copy(tmp_path: Path, image: str, source_image: str) -> None:
@@ -540,25 +540,55 @@ def test_duration_measurement_keeps_assertion_reports_and_rejects_runner_failure
         )
 
 
-@pytest.mark.parametrize("compare_exit", [0, 1])
-def test_perf_comparison_preserves_threshold_and_failure(tmp_path: Path, compare_exit: int) -> None:
+def _perf_compare_run(
+    tmp_path: Path, *, current_cpu: str, baseline_cpus: list[str], compare_exit: int
+) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     current = tmp_path / "perf-smoke" / "results" / "tpch_sf001_duckdb_sql_current.json"
-    arguments = tmp_path / "compare-arguments"
+    current.parent.mkdir(parents=True)
+    current.write_text(json.dumps({"environment": {"cpu_model": current_cpu}}), encoding="utf-8")
+    baselines = tmp_path / "_project" / "baselines" / "perf_smoke_duckdb_tpch_001"
+    baselines.mkdir(parents=True)
+    for cpu in baseline_cpus:
+        (baselines / f"{'-'.join(cpu.lower().split())}.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(REPO_ROOT / "scripts/perf_smoke_baseline.py", tmp_path / "scripts/perf_smoke_baseline.py")
+    arguments, summary = tmp_path / "compare-arguments", tmp_path / "summary.md"
     step = next(
         step
         for step in _steps(_load()["jobs"]["perf"])
         if step.get("name") == "Compare against baseline (fail on >10% regression)"
     )
     script = step["run"].replace("${{ steps.current.outputs.path }}", str(current))
-    script = 'uv() { printf "%s\\n" "$@" > "$ARGUMENTS"; return "$COMPARE_EXIT"; }\n' + script
-    result = _run_workflow_script(script, tmp_path, {"ARGUMENTS": str(arguments), "COMPARE_EXIT": str(compare_exit)})
+    stub = (
+        'uv() { if [[ "$2" == "--" ]]; then shift 3; "$PYTHON" "$@"; '
+        'else printf "%s\\n" "$@" > "$ARGUMENTS"; return "$COMPARE_EXIT"; fi; }\n'
+    )
+    env = {
+        "ARGUMENTS": str(arguments),
+        "COMPARE_EXIT": str(compare_exit),
+        "GITHUB_STEP_SUMMARY": str(summary),
+        "PYTHON": sys.executable,
+    }
+    return _run_workflow_script(stub + script, tmp_path, env), arguments, summary
+
+
+@pytest.mark.parametrize("compare_exit", [0, 1])
+def test_perf_comparison_uses_the_runners_own_cpu_baseline_and_preserves_threshold_and_failure(
+    tmp_path: Path, compare_exit: int
+) -> None:
+    result, arguments, _ = _perf_compare_run(
+        tmp_path,
+        current_cpu="AMD EPYC 7763",
+        baseline_cpus=["amd epyc 7763", "amd epyc 9v74"],
+        compare_exit=compare_exit,
+    )
     assert result.returncode == compare_exit, result.stdout + result.stderr
     assert arguments.read_text(encoding="utf-8").splitlines() == [
         "run",
         "benchbox",
         "compare",
-        "_project/baselines/perf_smoke_duckdb_tpch_001.json",
-        str(current),
+        "/".join(("_project", "baselines", "perf_smoke_duckdb_tpch_001", "amd-epyc-7763.json")),
+        str(tmp_path / "perf-smoke" / "results" / "tpch_sf001_duckdb_sql_current.json"),
         "--fail-on-regression",
         "10%",
         "--min-regression-delta",
@@ -566,6 +596,22 @@ def test_perf_comparison_preserves_threshold_and_failure(tmp_path: Path, compare
         "--min-aggregate-regression-delta",
         "31ms",
     ]
+
+
+@pytest.mark.parametrize("baseline_cpus", [[], ["amd epyc 9v74"]])
+def test_perf_comparison_is_neutral_when_the_runners_cpu_has_no_baseline(
+    tmp_path: Path, baseline_cpus: list[str]
+) -> None:
+    result, arguments, summary = _perf_compare_run(
+        tmp_path, current_cpu="AMD EPYC 7763", baseline_cpus=baseline_cpus, compare_exit=1
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not arguments.exists()
+    warning = next(line for line in (result.stdout + result.stderr).splitlines() if line.startswith("::warning::"))
+    assert "amd epyc 7763" in warning
+    assert "docs/internal/perf-smoke.md" in warning
+    assert "**neutral**" in summary.read_text(encoding="utf-8")
+    assert "amd epyc 7763" in summary.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("fast_exit, slow_exit", [(0, 0), (1, 0), (0, 1)])
@@ -873,12 +919,12 @@ def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_pub
         (
             "clickhouse",
             "docker/clickhouse/docker-compose.yml",
-            "docker://docker.io/clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77",
+            "docker://docker.io/clickhouse/clickhouse-server@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9",
         ),
         (
             "trino",
             "docker/trino/docker-compose.yml",
-            "docker://docker.io/trinodb/trino@sha256:1565e8cac299a32dd9177a4da2d748da4ceb9f1560a9c409d1d18fd72ea5253e",
+            "docker://docker.io/trinodb/trino@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f",
         ),
         (
             "cedardb",

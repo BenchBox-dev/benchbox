@@ -92,8 +92,8 @@ jobs:
             marker: live_trino
     env:
       CLICKHOUSE_MEMORY_LIMIT: 4g
-      CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
-      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:480@sha256:1565e8cac299a32dd9177a4da2d748da4ceb9f1560a9c409d1d18fd72ea5253e
+      CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
+      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
       POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
     steps:
       - name: Checkout code
@@ -275,8 +275,15 @@ jobs:
 
       - name: Compare against baseline (fail on >10% regression)
         run: |
+          baseline="$(uv run -- python scripts/perf_smoke_baseline.py \
+            --select-for "${{ steps.current.outputs.path }}" \
+            --baselines-dir _project/baselines/perf_smoke_duckdb_tpch_001 \
+            --summary "${GITHUB_STEP_SUMMARY:-/dev/null}")"
+          if [[ -z "$baseline" ]]; then
+            exit 0
+          fi
           uv run benchbox compare \
-            _project/baselines/perf_smoke_duckdb_tpch_001.json \
+            "$baseline" \
             "${{ steps.current.outputs.path }}" \
             --fail-on-regression 10% \
             --min-regression-delta 5ms \
@@ -289,7 +296,7 @@ jobs:
           name: t3-perf-result
           path: |
             ${{ env.BENCHBOX_OUTPUT_DIR }}/results/*.json
-            _project/baselines/perf_smoke_duckdb_tpch_001.json
+            _project/baselines/perf_smoke_duckdb_tpch_001/*.json
           retention-days: 14
 
   matrix:

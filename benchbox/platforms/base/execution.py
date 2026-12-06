@@ -27,11 +27,11 @@ from benchbox.core.power_harnesses import (
 )
 from benchbox.core.results.builder import benchmark_family, normalize_benchmark_id
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, QUERY_RUN_TYPE_WARMUP
-from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
+from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.throughput.containment import await_quiescence, check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
     finalize_throughput_metrics,
-    require_stream_minimum,
+    requested_stream_count,
     warn_legacy_throughput_api,
 )
 from benchbox.core.throughput.result import throughput_round_stream_ids, timed_out_query_rows
@@ -43,6 +43,7 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import SQLTranslationError, UnknownSqlDialectError, expand_multi_statement_queries
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.run_deadline import (
@@ -59,25 +60,19 @@ __all__ = ["TestDriversMixin", "_power_query_result", "_power_test_error_result"
 _STATEMENT_SUFFIXES = frozenset("abcdefghijklmnopqrstuvwxyz")
 
 
-def _resolve_requested_stream_count(run_config: dict, default: int = MIN_THROUGHPUT_STREAMS) -> int:
-    for key in ("num_streams", "stream_count", "streams"):
-        value = run_config.get(key)
-        if value is not None:
-            return require_stream_minimum(int(value), key)
-    value = run_config.get("concurrent_streams")
-    if value is None:
-        return default
-    return require_stream_minimum(int(value), "concurrent_streams")
-
-
 _COMBINED_BASE_SEQUENCE = ("power", "throughput", "maintenance")
 
 
 def _combined_phase_plan(
-    combined: Any, requested_phases: set[str], *, spec_order: bool
+    combined: Any, requested_phases: set[str], *, spec_order: bool, official: bool = False
 ) -> list[tuple[str, int | None]]:
     spec_sequence = tuple(getattr(combined, "spec_sequence", ()) or ())
-    if spec_order and spec_sequence and set(spec_sequence) <= requested_phases:
+    official_sequence = tuple(getattr(combined, "official_sequence", ()) or ())
+    if official and official_sequence and set(official_sequence) <= requested_phases:
+        spec_sequence = official_sequence
+    elif spec_sequence and not (spec_order and set(spec_sequence) <= requested_phases):
+        spec_sequence = ()
+    if spec_order and spec_sequence:
         counts: dict[str, int] = {}
         plan: list[tuple[str, int | None]] = []
         for phase_key in spec_sequence:
@@ -87,12 +82,43 @@ def _combined_phase_plan(
     return [(phase_key, None) for phase_key in _COMBINED_BASE_SEQUENCE if phase_key in requested_phases]
 
 
+def _official_combined_plan(combined: Any, run_config: dict, requested_phases: set[str], *, spec_order: bool) -> bool:
+    official_sequence = tuple(getattr(combined, "official_sequence", ()) or ())
+    if not (spec_order and official_sequence and run_config.get("official")):
+        return False
+    if (run_config.get("options") or {}).get("requested_phases") and "maintenance" in requested_phases:
+        raise ValueError(
+            f"Official {combined.label} runs have no separate maintenance phase; "
+            "refresh functions run inside the power and throughput tests"
+        )
+    return set(official_sequence) <= requested_phases
+
+
+def _tpch_run_refresh_first_set(run_config: dict, benchmark: Any, run_number: int) -> int:
+    first_set = run_config.get("tpch_refresh_first_set", getattr(benchmark, "tpch_refresh_first_set", 1))
+    return first_set + (run_number - 1) * (requested_stream_count(run_config) + 1)
+
+
+def _round_phase_config(run_config: dict, benchmark: Any, phase_round: int, official_plan: bool) -> dict:
+    phase_config = {**run_config, "_phase_round": phase_round}
+    if official_plan:
+        phase_config["_tpch_run"] = phase_round
+    if official_plan and phase_round > 1:
+        phase_config["tpch_refresh_first_set"] = _tpch_run_refresh_first_set(run_config, benchmark, phase_round)
+    return phase_config
+
+
+def _phase_waits_for_throughput(phase_key: str, phase_round: int | None, official_plan: bool) -> bool:
+    later_round = bool(phase_round and phase_round > 1)
+    return phase_key == "maintenance" or (later_round and (phase_key == "throughput" or official_plan))
+
+
 def _refresh_window(run_config: dict, benchmark: Any) -> tuple[int, int]:
     base_first_set = run_config.get("tpcds_refresh_first_set", getattr(benchmark, "tpcds_refresh_first_set", 1))
     phase_round = run_config.get("_phase_round")
     if phase_round is None:
         return run_config.get("tpcds_refresh_runs", 1), base_first_set
-    refresh_runs = max(_resolve_requested_stream_count(run_config) // 2, 1)
+    refresh_runs = max(requested_stream_count(run_config) // 2, 1)
     requested_runs = run_config.get("tpcds_refresh_runs")
     if requested_runs is not None and requested_runs != refresh_runs:
         logging.getLogger(__name__).warning(
@@ -118,6 +144,13 @@ def _legacy_throughput_run_config(benchmark: Any, benchmark_id: str, options: di
     run_config.setdefault("scale_factor", getattr(benchmark, "scale_factor", 1.0))
     run_config["benchmark_name"] = benchmark_id
     return run_config
+
+
+def _row_count_validation_requested(run_config: dict) -> bool:
+    from benchbox.core.expected_results.models import ValidationMode
+    from benchbox.core.expected_results.tpcds_results import parse_validation_mode
+
+    return parse_validation_mode(run_config.get("validation_mode")) is not ValidationMode.SKIP
 
 
 def _format_throughput_metric(result: Any) -> str:
@@ -295,7 +328,7 @@ class TestDriversMixin:
         try:
             scale_factor = run_config.get("scale_factor", 1.0)
             validation_mode = run_config.get("validation_mode")
-            num_streams = _resolve_requested_stream_count(run_config)
+            num_streams = requested_stream_count(run_config)
             verbose = run_config.get("verbose", False)
 
             run_validation_mode = parse_validation_mode(validation_mode)
@@ -333,6 +366,7 @@ class TestDriversMixin:
                 num_streams=num_streams,
                 first_stream_id=throughput_round_stream_ids(num_streams, run_config.get("_phase_round", 1)).start,
                 data_refreshed=bool(run_config.get("_data_refreshed")),
+                official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),
             )
             console.print(f"[dim]{_describe_stream_timeout(cfg, run_config)}[/dim]")
@@ -411,8 +445,6 @@ class TestDriversMixin:
             ]
 
     def _execute_tpch_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        from benchbox.core.expected_results.models import ValidationMode
-        from benchbox.core.expected_results.tpcds_results import parse_validation_mode
         from benchbox.core.tpch.throughput_test import (
             TPCHThroughputTest,
             TPCHThroughputTestConfig,
@@ -422,7 +454,8 @@ class TestDriversMixin:
 
         try:
             scale_factor = run_config.get("scale_factor", 1.0)
-            num_streams = _resolve_requested_stream_count(run_config)
+            tpch_run = run_config.get("_tpch_run", 1)
+            num_streams = requested_stream_count(run_config)
             verbose = run_config.get("verbose", False)
 
             console.print(
@@ -432,7 +465,7 @@ class TestDriversMixin:
             require_throughput_stream_capability(self, platform_name=self.platform_name, connection=connection)
             benchmark_type = run_config.get("benchmark_type", "olap")
 
-            validate_row_counts = parse_validation_mode(run_config.get("validation_mode")) is not ValidationMode.SKIP
+            validate_row_counts = _row_count_validation_requested(run_config)
 
             def connection_factory():
                 stream_connection = open_stream_connection(self, connection, benchmark_type)
@@ -481,6 +514,9 @@ class TestDriversMixin:
                 refresh_first_set=run_config.get(
                     "tpch_refresh_first_set", getattr(benchmark, "tpch_refresh_first_set", 1)
                 ),
+                official=bool(run_config.get("official")),
+                first_stream_id=throughput_round_stream_ids(num_streams, tpch_run).start,
+                run=tpch_run,
                 **_throughput_config_options(run_config),
             )
             console.print(f"[dim]{_describe_stream_timeout(cfg, run_config)}[/dim]")
@@ -519,6 +555,9 @@ class TestDriversMixin:
                     query_results.append(platform_result)
 
             query_results.extend(timed_out_query_rows(throughput_test_result))
+            if tpch_run == 2:
+                for row in query_results:
+                    row["run"] = 2
             return query_results
 
         except Exception as e:
@@ -532,6 +571,7 @@ class TestDriversMixin:
                     "rows_returned": 0,
                     "error": str(e),
                     "test_type": "throughput",
+                    **({"run": 2} if run_config.get("_tpch_run", 1) == 2 else {}),
                 }
             ]
 
@@ -631,6 +671,7 @@ class TestDriversMixin:
                     "test_type": "maintenance",
                     "operation_type": operation.operation_type,
                     "table_name": operation.table_name,
+                    "row_count_validation": maintenance_row_count_validation(operation.rows_affected),
                 }
                 if not operation.success:
                     platform_result["error"] = operation.error or "Unknown error"
@@ -717,6 +758,7 @@ class TestDriversMixin:
                 output_dir=Path(output_dir) if isinstance(output_dir, str) else output_dir,
                 verbose=verbose,
                 first_set=first_set,
+                backend=resolve_bound_backend(benchmark, run_config),
             )
 
             result = maintenance_test.run_maintenance_test(
@@ -749,6 +791,7 @@ class TestDriversMixin:
                         "status": TIMED_OUT_QUERY_STATUS if op.timed_out else ("SUCCESS" if op.success else "FAILED"),
                         "rows_returned": op.rows_affected,
                         "test_type": "maintenance",
+                        "row_count_validation": maintenance_row_count_validation(op.rows_affected),
                         **({} if op.success else {"error": getattr(op, "error", None) or "Unknown error"}),
                     }
                 )
@@ -946,10 +989,12 @@ class TestDriversMixin:
             "throughput": ("Throughput Test", combined.throughput_method),
             "maintenance": ("Maintenance Test", combined.maintenance_method),
         }
-        plan = _combined_phase_plan(combined, requested_phases, spec_order=not skip_maintenance)
+        official_plan = _official_combined_plan(combined, run_config, requested_phases, spec_order=not skip_maintenance)
+        plan = _combined_phase_plan(combined, requested_phases, spec_order=not skip_maintenance, official=official_plan)
         result_attrs = {
             "throughput": "_last_throughput_test_result",
             "maintenance": "_last_maintenance_test_result",
+            **({"power": "_last_power_test_result"} if official_plan else {}),
         }
         recorded: dict[tuple[str, int], Any] = {}
         data_refreshed = False
@@ -960,7 +1005,7 @@ class TestDriversMixin:
             phase_config = run_config
             if phase_round is not None:
                 phase_label = f"{phase_label} {phase_round}"
-                phase_config = {**run_config, "_phase_round": phase_round}
+                phase_config = _round_phase_config(run_config, benchmark, phase_round, official_plan)
             if data_refreshed:
                 phase_config = {**phase_config, "_data_refreshed": True}
             if phase_key == "maintenance" and skip_maintenance:
@@ -982,7 +1027,7 @@ class TestDriversMixin:
                     }
                 )
                 continue
-            gated = phase_key == "maintenance" or (phase_key == "throughput" and bool(phase_round and phase_round > 1))
+            gated = _phase_waits_for_throughput(phase_key, phase_round, official_plan)
             if gated:
                 prior = [
                     recorded[key] for key in sorted(recorded) if key[0] == "throughput" and recorded[key] is not None
@@ -995,7 +1040,7 @@ class TestDriversMixin:
                     check_phase_boundary(None),
                 )
                 if not boundary.proceed:
-                    phase_name = "Maintenance Test" if phase_key == "maintenance" else "Throughput Test"
+                    phase_name = labels[phase_key][0]
                     refusal = f"{phase_name} refused: {boundary.reason}"
                     console.print(f"[red]❌ {refusal}[/red]")
                     all_results.append(
@@ -1008,6 +1053,7 @@ class TestDriversMixin:
                             "test_type": phase_key,
                             "contained": True,
                             "outstanding_stream_ids": list(boundary.outstanding_stream_ids),
+                            **({"run": 2} if official_plan and phase_round == 2 else {}),
                         }
                     )
                     continue
@@ -1028,6 +1074,10 @@ class TestDriversMixin:
             self._second_maintenance_test_result = recorded.get(("maintenance", 2))
             self._last_throughput_test_result = recorded.get(("throughput", 1))
             self._last_maintenance_test_result = recorded.get(("maintenance", 1))
+            self._second_power_test_result = recorded.get(
+                ("power", 2), getattr(self, "_second_power_test_result", None)
+            )
+            self._last_power_test_result = recorded.get(("power", 1), getattr(self, "_last_power_test_result", None))
         return all_results
 
     def _get_runtime_platform_version(self, connection: Any | None) -> str | None:
@@ -1175,6 +1225,7 @@ class TestDriversMixin:
         query_id: str,
         query_sql: str,
         benchmark_type: str | None = None,
+        validate_row_count: bool = True,
     ) -> dict[str, Any]:
         if isinstance(benchmark, OperationExecutor):
             return self._execute_operation_query(benchmark, connection, query_id)
@@ -1191,7 +1242,7 @@ class TestDriversMixin:
                     query_id,
                     benchmark_type=benchmark_type,
                     scale_factor=scale_factor,
-                    validate_row_count=self.enable_validation,
+                    validate_row_count=validate_row_count,
                 )
 
         return self.execute_query(
@@ -1200,7 +1251,7 @@ class TestDriversMixin:
             query_id,
             benchmark_type=benchmark_type,
             scale_factor=scale_factor,
-            validate_row_count=self.enable_validation,
+            validate_row_count=validate_row_count,
         )
 
     def _execute_operation_query(self, benchmark, connection: Any, query_id: str) -> dict[str, Any]:
@@ -1331,6 +1382,7 @@ class TestDriversMixin:
             )
         )
         benchmark_name = run_config.get("benchmark_name", "")
+        validate_row_count = _row_count_validation_requested(run_config)
         queries = self._filter_queries(queries, benchmark, benchmark_name, run_config)
 
         results = []
@@ -1368,6 +1420,7 @@ class TestDriversMixin:
                         query_id,
                         query_sql,
                         benchmark_type=benchmark_name or None,
+                        validate_row_count=validate_row_count,
                     )
 
                     if "run_type" not in result or not result.get("run_type"):
@@ -1559,7 +1612,7 @@ class TestDriversMixin:
             raise ValueError(f"No supported throughput driver for benchmark '{benchmark_id or benchmark}'")
         run_config = _legacy_throughput_run_config(benchmark, benchmark_id, options)
         require_throughput_stream_capability(self, platform_name=self.platform_name)
-        _resolve_requested_stream_count(run_config)
+        requested_stream_count(run_config)
         self._last_throughput_test_result = None
         rows = getattr(self, harness.adapter_method)(benchmark, connection, run_config)
         result = self._last_throughput_test_result

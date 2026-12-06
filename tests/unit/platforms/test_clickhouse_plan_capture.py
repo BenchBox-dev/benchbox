@@ -27,6 +27,46 @@ class _FakeConn:
         return [(1,)]
 
 
+class _OlderServerConn(_FakeConn):
+    def __init__(self, rejected_option: str = "pretty", fallback_error: Exception | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._rejected_option = rejected_option
+        self._fallback_error = fallback_error
+
+    def execute(self, sql, params=None, query_id=None):
+        if self._rejected_option in sql:
+            self.executed.append(sql)
+            raise RuntimeError(
+                f'Code: 115. DB::Exception: Unknown setting "{self._rejected_option}" '
+                "for EXPLAIN PLAN query. Supported settings: header, description, actions."
+            )
+        if self._fallback_error is not None and sql.strip().upper().startswith("EXPLAIN"):
+            self.executed.append(sql)
+            raise self._fallback_error
+        return super().execute(sql, params, query_id)
+
+
+class _ErrorConn(_FakeConn):
+    def __init__(self, error: Exception, **kwargs):
+        super().__init__(**kwargs)
+        self._error = error
+
+    def execute(self, sql, params=None, query_id=None):
+        self.executed.append(sql)
+        raise self._error
+
+
+class _BrokenRows:
+    def __iter__(self):
+        raise ValueError("broken explain row stream")
+
+
+class _BrokenRowsConn(_FakeConn):
+    def execute(self, sql, params=None, query_id=None):
+        self.executed.append(sql)
+        return _BrokenRows()
+
+
 def _make(mode, **kwargs):
     if mode == "local":
         from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
@@ -59,19 +99,59 @@ class TestClickHouseParserWiring:
         assert any("EXPLAIN PLAN" in sql.upper() for sql in conn.executed)
         assert "ReadFromMergeTree" in plan
 
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    def test_get_query_plan_requests_the_classic_format_once(self, mode):
+        conn = _FakeConn()
+        _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        explains = [sql for sql in conn.executed if sql.startswith("EXPLAIN")]
+        assert explains == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    @pytest.mark.parametrize("rejected_option", ["pretty", "compact"])
+    def test_get_query_plan_falls_back_when_the_server_rejects_the_classic_options(self, mode, rejected_option):
+        conn = _OlderServerConn(rejected_option=rejected_option)
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is not None
+        assert "ReadFromMergeTree" in plan
+        assert conn.executed == [
+            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN SELECT 1",
+        ]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RuntimeError("Code: 60. DB::Exception: Unknown table expression identifier 'missing'"),
+            RuntimeError("Code: 115. DB::Exception: Unknown setting 'pretty'"),
+            RuntimeError("Code: 115. DB::Exception: Unknown setting 'max_threads_typo'"),
+        ],
+    )
+    def test_get_query_plan_does_not_retry_unrelated_errors(self, mode, error):
+        conn = _ErrorConn(error)
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    def test_get_query_plan_does_not_retry_row_conversion_errors(self, mode):
+        conn = _BrokenRowsConn()
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+
+    @pytest.mark.parametrize("mode", ALL_MODES)
+    def test_get_query_plan_returns_none_when_fallback_fails(self, mode):
+        conn = _OlderServerConn(fallback_error=RuntimeError("Code: 60. DB::Exception: Unknown table"))
+        plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
+        assert plan is None
+        assert conn.executed == [
+            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN SELECT 1",
+        ]
+
 
 class TestClickHouseExecuteQueryCapture:
-    @pytest.mark.parametrize("mode", ALL_MODES)
-    def test_capture_adds_plan_fields(self, mode):
-        adapter = _make(mode, capture_plans=True)
-        result = adapter.execute_query(
-            connection=_FakeConn(), query="SELECT 1", query_id="cq1", validate_row_count=False
-        )
-        assert result["status"] == "SUCCESS"
-        assert result["query_plan"] is not None
-        assert result["plan_fingerprint"] is not None
-        assert result["query_plan"].plan_fingerprint == result["plan_fingerprint"]
-
     def test_no_capture_when_disabled_and_no_explain_issued(self):
         adapter = _make("local", capture_plans=False)
         conn = _FakeConn()

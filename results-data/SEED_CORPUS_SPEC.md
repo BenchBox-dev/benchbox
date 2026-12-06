@@ -123,8 +123,29 @@ by stream count, because both composite metrics already contain the stream count
   When the facts leave out a phase the rule needs for the combined lane, the rule
   places the bundle in the lanes its remaining phases support (power-only and
   throughput, or power-only) and those lanes are scored from timings. The rule's
-  maintainer admission also gates staging: an undetermined outcome or a TPC-DI bundle
-  is refused with the rule's reason (`not_admitted_<class>`).
+  maintainer admission also gates staging: an undetermined outcome is refused with
+  the rule's reason (`not_admitted_<class>`), and so is a TPC-DI bundle unless it
+  meets the TPC-DI admission rule below.
+- **TPC-DI.** The primary metric is `summary.tpc_metrics.tpc_di_rps` (higher is
+  better). The cohort scale key is the float form (`3.0`), as for every other
+  benchmark. A TPC-DI cohort with one platform is a documented shallow cohort and
+  needs no defect sidecar. A TPC-DI bundle is admitted only when the registry status
+  of `tpcdi` is not `document_only` and the evidence rule `tpcdi_evidence_problems`
+  finds nothing wrong. That rule needs result schema 2.10 or later and the
+  `benchmark.tpcdi` block with these properties:
+  - every audit test is evaluated and OK, and none is excluded or failed;
+  - the run is valid: no incremental update over 3600 s and no late visibility query;
+  - the DIGen staging files were shown unchanged after loading;
+  - the data generation hash and the three timed rows `TDI_HISTORICAL`,
+    `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2` are present; and
+  - the label is "Derived from TPC-DI. Not an audited TPC result; not comparable to
+    TPC Benchmark Results."
+
+  The rule applies no scale floor. Scale factors 3, 5, 10 and 100 are the standard
+  scale factors; any other whole-number scale factor that DIGen accepts is
+  non-standard, is labelled "Non-standard scale: compared only at the same scale"
+  and is not ranked. A TPC-DI result is never in the official class. The Explorer
+  ranks by TPC_DI_RPS; `benchbox report rankings` never ranks TPC-DI.
 - **Load time.** `summary.tpc_metrics.load_scope` records what load time includes:
   `components` lists the timed steps among `schema_creation`, `data_loading`,
   `statistics_gathering`, `post_load_maintenance` and `merge_settle`, and
@@ -151,7 +172,7 @@ by stream count, because both composite metrics already contain the stream count
 | Benchmark phases | `generate,load,power`; official TPC-H cells add `throughput` (2 streams, RF1/RF2), official TPC-DS cells add `throughput,maintenance` (4 streams) |
 | Trust label | `maintainer-run` |
 | Visibility | `public-curated` |
-| Supported identities | DuckDB, DataFusion, Polars DataFrame, ClickHouse Local and CedarDB (a pinned local container); no cloud credentials |
+| Supported identities | DuckDB, DataFusion, Polars DataFrame, ClickHouse Local, and CedarDB and Trino (pinned local containers); no cloud credentials |
 
 The monthly schedule keeps published-results from stalling until someone remembers
 to dispatch. Maintainers can still run a full or single-benchmark refresh via
@@ -165,9 +186,15 @@ source of truth; the workflow drifts as admitted coverage changes.
 
 The supported matrix contains six local, merge-ready cohorts: TPC-H SF 0.01
 and SF 0.1, and SSB SF 0.01 and SF 0.1, each with DuckDB, DataFusion and
-Polars DataFrame; and the combined TPC-H SF 1 and TPC-DS SF 1 cohorts, each
-with DuckDB, ClickHouse Local and CedarDB. Every cohort has three local
-comparison identities and no cloud dependency.
+Polars DataFrame, plus Trino at SF 0.01; and the combined TPC-H SF 1 and
+TPC-DS SF 1 cohorts, each with DuckDB, ClickHouse Local and CedarDB. Every
+cohort has at least three local comparison identities and no cloud dependency.
+
+Trino cells start the pinned image from `docker/trino/docker-compose.yml`
+before the run, with the run directory mounted at the same path. Queries run
+against the `memory` catalog, loaded through external tables in the `hive`
+catalog. Only benchmarks that UAT keeps for Trino (`tests/uat/compatibility.py`)
+belong in the matrix.
 
 The combined cells run the full specification under `--official`: TPC-H runs
 power and a 2-stream throughput phase with RF1/RF2, and TPC-DS runs load, power,
@@ -190,7 +217,7 @@ gate when changed.
 ## Merge Gate Caveats
 
 1. The corpus validator fails any cohort with fewer than 3 comparison identities.
-   Each supported workflow cohort has all three local identities, so it remains
+   Each supported workflow cohort has at least three local identities, so it remains
    publishable without a cloud secret.
 2. Checked-in coverage and the workflow target can diverge briefly after a
    restore or schedule change. Prefer `results-data/corpus-inventory.json` and
@@ -198,9 +225,10 @@ gate when changed.
 3. The workflow re-cuts `publication/ledger-seed.json` against the current
    `published-results` tip and runs `make ledger-seed-gates` before it opens
    its PR. New bundles enter the seed as `legacy_overlay`. After the seed PR
-   merges, the owner merges the auto-mirror PR in the same cycle, then runs
-   `make ledger-seed-recut` on a branch from `develop` and opens a PR with the
-   result, which moves those bundles to `accepted`.
+   merges, the mirror workflow merges its own
+   PR onto `published-results`; then run `make ledger-seed-recut` on a branch
+   from `develop` and open a PR with the result, which moves those bundles to
+   `accepted`.
 
 ### Version-over-version cohorts
 
@@ -241,9 +269,10 @@ identities from DuckDB, ClickHouse Local (chDB only) and CedarDB; see
 
 ### Official runs
 
-A matrix entry marked `official: true` adds `--official --seed 42` and its
-`streams` value to the generic local command and runs the phases the entry lists;
-official TPC-H entries also enable the refresh functions. The stored
+A matrix entry marked `official: true` adds `--official` and its `streams` value to
+the generic local command and runs the phases the entry lists; official TPC-H entries
+also enable the refresh functions. Official runs take the query seed from the load end
+time and record it as `execution.seed`. The stored
 `compliance_class` is information the writer derives from the corpus rule; no gate
 reads it. Admission and ranking follow from the facts in the result file: the
 benchmark, the scale factor, the phases that ran, the streams that completed and the

@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -53,20 +52,6 @@ class TestValidateConfigTool:
 
 
 class TestDryRunTool:
-    def test_dry_run_returns_execution_plan(self):
-        from benchbox.core.benchmark_registry import get_all_benchmarks, get_benchmark_class
-
-        benchmarks = get_all_benchmarks()
-        assert "tpch" in benchmarks
-
-        benchmark_class = get_benchmark_class("tpch")
-        assert benchmark_class is not None
-        bm = benchmark_class(scale_factor=0.01)
-        queries = bm.get_queries()
-        query_ids = list(queries.keys())
-
-        assert len(query_ids) == 22
-
     def test_dry_run_resource_estimates(self):
         scale_factor = 1.0
         estimated_data_gb = scale_factor * 1.0
@@ -137,34 +122,38 @@ class TestRunBenchmarkTool:
             ) as run_core,
         ):
             response = benchmark_tools._run_benchmark_impl(
-                "duckdb",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "sql",
-                platform_options={"threads": 4},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="duckdb",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="sql",
+                    platform_options={"threads": 4},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
         assert response["mcp_metadata"]["status"] == "no_results"
-        assert run_core.call_args.kwargs["normalized_platform_options"] == {"threads": 4}
+        assert run_core.call_args.args[1].platform_options == {"threads": 4}
 
     def test_oversized_dask_request_never_builds_a_cluster(self, tmp_path: Path):
         from benchbox.mcp.tools import benchmark as benchmark_tools
 
         with patch.object(benchmark_tools, "_get_platform_adapter") as get_adapter:
             response = benchmark_tools._run_benchmark_impl(
-                "dask-df",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "dataframe",
-                platform_options={"n_workers": 256, "threads_per_worker": 256},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="dask-df",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="dataframe",
+                    platform_options={"n_workers": 256, "threads_per_worker": 256},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
         assert response["status"] == "failed"
@@ -189,15 +178,17 @@ class TestRunBenchmarkTool:
             patch.object(dask_df, "Client"),
         ):
             benchmark_tools._run_benchmark_impl(
-                "dask-df",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "dataframe",
-                platform_options={"n_workers": 256, "threads_per_worker": 256},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="dask-df",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="dataframe",
+                    platform_options={"n_workers": 256, "threads_per_worker": 256},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
         local_cluster.assert_not_called()
@@ -215,18 +206,20 @@ class TestRunBenchmarkTool:
             ) as run_core,
         ):
             benchmark_tools._run_benchmark_impl(
-                "dask-df",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "dataframe",
-                platform_options={"n_workers": 4, "threads_per_worker": 4, "memory_limit": "4GB"},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="dask-df",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="dataframe",
+                    platform_options={"n_workers": 4, "threads_per_worker": 4, "memory_limit": "4GB"},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
-        assert run_core.call_args.kwargs["normalized_platform_options"] == {
+        assert run_core.call_args.args[1].platform_options == {
             "n_workers": 4,
             "threads_per_worker": 4,
             "memory_limit": "4GB",
@@ -238,15 +231,17 @@ class TestRunBenchmarkTool:
 
         with patch.object(benchmark_tools, "_get_platform_adapter") as get_adapter:
             response = benchmark_tools._run_benchmark_impl(
-                platform,
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "sql",
-                platform_options={"port": 9001, "secure": False},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform=platform,
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="sql",
+                    platform_options={"port": 9001, "secure": False},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
         assert response["status"] == "failed"
@@ -270,18 +265,20 @@ class TestRunBenchmarkTool:
             ) as run_core,
         ):
             benchmark_tools._run_benchmark_impl(
-                "clickhouse-server",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "sql",
-                platform_options={"connection_profile": "reviewed"},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="clickhouse-server",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="sql",
+                    platform_options={"connection_profile": "reviewed"},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
-        assert run_core.call_args.kwargs["normalized_platform_options"] == {"connection_profile": "reviewed"}
+        assert run_core.call_args.args[1].platform_options == {"connection_profile": "reviewed"}
 
     def test_clickhouse_profile_withdrawn_by_the_operator_fails_closed(self, monkeypatch, tmp_path: Path):
         from benchbox.mcp.schemas import MCP_CLICKHOUSE_PROFILE_ENV
@@ -291,15 +288,17 @@ class TestRunBenchmarkTool:
 
         with patch.object(benchmark_tools, "_get_platform_adapter") as get_adapter:
             response = benchmark_tools._run_benchmark_impl(
-                "clickhouse-server",
-                "tpch",
-                0.01,
-                None,
-                "load,power",
-                "sql",
-                platform_options={"connection_profile": "reviewed"},
-                results_dir=tmp_path,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="clickhouse-server",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    phases="load,power",
+                    mode="sql",
+                    platform_options={"connection_profile": "reviewed"},
+                    results_dir=tmp_path,
+                    anonymize=False,
+                )
             )
 
         assert response["status"] == "failed"
@@ -796,7 +795,7 @@ class TestBenchmarkResultExportPath:
     def test_export_and_build_payload_uses_injected_results_dir(self, tmp_path: Path):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         execution_id = "mcp_test_001"
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
@@ -822,7 +821,7 @@ class TestBenchmarkResultExportPath:
     def test_export_honours_the_requested_anonymization(self, tmp_path: Path, anonymize: bool):
         from benchbox.mcp.tools.benchmark import _export_and_build_payload
 
-        result = SimpleNamespace(execution_id=None)
+        result = SimpleNamespace(execution_id=None, validation_details=None)
         exported_json = tmp_path / "tpch_test.json"
         exported_json.write_text("{}", encoding="utf-8")
 
@@ -887,19 +886,23 @@ class TestMcpCoreRunOutputRoots:
         ):
             profiler_cls.return_value.get_system_profile.return_value = None
             benchmark_tools._execute_mcp_run_via_core(
-                platform="duckdb",
-                benchmark="tpch",
-                benchmark_class=Mock(return_value=benchmark_instance),
-                scale_factor=0.01,
-                queries=None,
-                phases=["load", "power"],
-                resolved_mode="sql",
-                capture_plans=False,
-                normalized_platform_options={},
-                results_dir=results_root,
-                execution_id="exec-1",
-                start_time=100.0,
-                anonymize=False,
+                benchmark_tools.MCPRunRequest(
+                    platform="duckdb",
+                    benchmark="tpch",
+                    scale_factor=0.01,
+                    queries=None,
+                    capture_plans=False,
+                    results_dir=results_root,
+                    anonymize=False,
+                ),
+                benchmark_tools.MCPResolvedRun(
+                    benchmark_class=Mock(return_value=benchmark_instance),
+                    phases=["load", "power"],
+                    resolved_mode="sql",
+                    platform_options={},
+                    execution_id="exec-1",
+                    start_time=100.0,
+                ),
             )
 
         assert execute.call_args.kwargs["output_root"] == datagen_root

@@ -20,6 +20,7 @@ class CombinedHarnessCapability:
     throughput_method: str
     maintenance_method: str
     spec_sequence: tuple[str, ...] = ()
+    official_sequence: tuple[str, ...] = ()
 
 
 POWER_HARNESS_CAPABILITIES: tuple[PhaseHarnessCapability, ...] = (
@@ -40,7 +41,12 @@ MAINTENANCE_HARNESS_CAPABILITIES: tuple[PhaseHarnessCapability, ...] = (
 
 COMBINED_HARNESS_CAPABILITIES: tuple[CombinedHarnessCapability, ...] = (
     CombinedHarnessCapability(
-        "tpch", "TPC-H", "_execute_tpch_power_test", "_execute_tpch_throughput_test", "_execute_tpch_maintenance_test"
+        "tpch",
+        "TPC-H",
+        "_execute_tpch_power_test",
+        "_execute_tpch_throughput_test",
+        "_execute_tpch_maintenance_test",
+        official_sequence=("power", "throughput", "power", "throughput"),
     ),
     CombinedHarnessCapability(
         "tpcds",

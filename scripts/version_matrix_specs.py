@@ -4,6 +4,7 @@ import random
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 PRERELEASE_RE = re.compile(r"\.(?:dev\d+|rc\d+|a\d+|b\d+)$", re.IGNORECASE)
 
@@ -179,6 +180,12 @@ def round_order(spec: MatrixSpec, shuffle_seed: int, round_index: int) -> list[C
     cells = spec.cells()
     random.Random(f"{shuffle_seed}:{round_index}").shuffle(cells)
     return cells
+
+
+def query_revisions(payload: dict[str, Any]) -> dict[str, str]:
+    benchmark = payload.get("benchmark") if isinstance(payload.get("benchmark"), dict) else {}
+    revisions = benchmark.get("query_revisions")
+    return revisions if isinstance(revisions, dict) else {}
 
 
 DUCKDB = MatrixSpec(

@@ -19,6 +19,7 @@ from benchbox.core.tpch.throughput_test import TPCHThroughputTestConfig, _derive
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.platforms.base.execution import TestDriversMixin, _throughput_config_options, _throughput_row_status
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
+from benchbox.utils.datagen_backend import resolve_bound_backend
 
 
 class _ThroughputPhaseFactory:
@@ -34,9 +35,11 @@ class TpchRefreshPlan:
     power_update_set: TPCHRefreshUpdateSet
     directory: tempfile.TemporaryDirectory[str]
     power_functions: list[dict[str, Any]] = field(default_factory=list)
+    owns_refresher: bool = True
 
     def close(self) -> None:
-        self.refresher.discard()
+        if self.owns_refresher:
+            self.refresher.discard()
         self.directory.cleanup()
 
 
@@ -103,15 +106,30 @@ def resolve_refresh_plan(adapter: Any, benchmark: Any, benchmark_config: Any, ct
     first_set = _benchmark_option(benchmark_config, benchmark, "tpch_refresh_first_set", 1)
     if isinstance(first_set, bool) or not isinstance(first_set, int) or first_set < 1:
         raise ValueError(f"tpch_refresh_first_set must be a positive integer, got {first_set!r}")
+    return _plan_for_set(DataFrameRefresher(ctx, backend), benchmark, benchmark_config, first_set, True)
+
+
+def _plan_for_set(
+    refresher: DataFrameRefresher, benchmark: Any, benchmark_config: Any, first_set: int, owns_refresher: bool
+) -> TpchRefreshPlan:
     directory = tempfile.TemporaryDirectory(prefix="benchbox-tpch-refresh-")
     try:
-        update_set = generate_refresh_update_sets(benchmark_config.scale_factor, first_set, 1, Path(directory.name))[
-            first_set
-        ]
+        update_set = generate_refresh_update_sets(
+            benchmark_config.scale_factor,
+            first_set,
+            1,
+            Path(directory.name),
+            backend=resolve_bound_backend(benchmark, getattr(benchmark_config, "options", None)),
+        )[first_set]
     except BaseException:
         directory.cleanup()
         raise
-    return TpchRefreshPlan(DataFrameRefresher(ctx, backend), first_set, update_set, directory)
+    return TpchRefreshPlan(refresher, first_set, update_set, directory, owns_refresher=owns_refresher)
+
+
+def second_run_plan(plan: TpchRefreshPlan, benchmark: Any, benchmark_config: Any) -> TpchRefreshPlan:
+    first_set = plan.first_set + resolve_stream_count(benchmark_config) + 1
+    return _plan_for_set(plan.refresher, benchmark, benchmark_config, first_set, False)
 
 
 def resolve_stream_count(benchmark_config: Any) -> int:
@@ -123,8 +141,8 @@ def resolve_stream_count(benchmark_config: Any) -> int:
     return streams
 
 
-def failed_power_row(error: str) -> dict[str, Any]:
-    return {**_power_test_error_result(error, iteration=1, run_type="measurement"), "stream_id": 0}
+def failed_power_row(error: str, run: int = 1) -> dict[str, Any]:
+    return {**_power_test_error_result(error, iteration=1, run_type="measurement", run=run), "stream_id": 0}
 
 
 def run_throughput(
@@ -133,6 +151,9 @@ def run_throughput(
     benchmark_config: Any,
     plan: TpchRefreshPlan | None,
     verbose: bool,
+    *,
+    qgen: Any | None = None,
+    run: int = 1,
 ) -> tuple[ThroughputTestPhase, list[dict[str, Any]]]:
     options = getattr(benchmark_config, "options", None) or {}
     streams = resolve_stream_count(benchmark_config)
@@ -143,11 +164,15 @@ def run_throughput(
         "query_subset": getattr(benchmark_config, "queries", None),
         "seed": options.get("seed"),
     }
+    first_stream_id = streams + 1 if run == 2 else 1
     config = TPCHThroughputTestConfig(
         scale_factor=benchmark_config.scale_factor,
         num_streams=streams,
         refresh_functions=plan is not None,
         refresh_first_set=plan.first_set if plan is not None else 1,
+        official=bool(getattr(benchmark_config, "official", False)),
+        first_stream_id=first_stream_id,
+        run=run,
         **_throughput_config_options(run_config),
     )
     test = DataFrameTPCHThroughputTest(
@@ -158,6 +183,8 @@ def run_throughput(
         num_streams=streams,
         verbose=verbose,
         refresh_first_set=config.refresh_first_set,
+        datagen_backend=options.get("datagen_backend"),
+        qgen=qgen,
     )
     result = test.run(config=config)
     finalize_throughput_metrics(result, streams, config.query_subset)
@@ -178,15 +205,26 @@ def run_throughput(
             }
             row["data_refreshed"] = plan is not None
             if isinstance(position, int) and position >= 1:
+                logical_id = stream.stream_id - first_stream_id + 1
                 row["generation"] = QueryGeneration(
-                    seed=_derive_query_seed(config.base_seed + stream.stream_id, stream.stream_id, position - 1)
+                    seed=_derive_query_seed(
+                        config.base_seed + logical_id, logical_id, position - 1, official=config.official
+                    )
                 )
             if not query_result.get("success"):
                 row["error"] = query_result.get("error", "Unknown error")
             propagate_query_execution_metadata(query_result, row)
+            if run == 2:
+                row["run"] = run
             rows.append(row)
     rows.extend(
-        {**row, "iteration": 1, "run_type": "measurement", "data_refreshed": plan is not None}
+        {
+            **row,
+            "iteration": 1,
+            "run_type": "measurement",
+            "data_refreshed": plan is not None,
+            **({"run": run} if run == 2 else {}),
+        }
         for row in timed_out_query_rows(result)
     )
     return phase, rows

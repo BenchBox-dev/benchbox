@@ -73,9 +73,9 @@ group, no validate/package/explorer phases).
   `uat-framework-cloud-platforms` TODO if/when the explorer's cloud
   facets are ready.
 - ~~Throughput-phase coverage~~ — **shipped** (`throughput-uat-and-ci-coverage`):
-  `tests/uat/throughput.py`, `execute.official`/`execute.streams`/
-  `execute.seed`, and a `throughput` segment in `execute.phases_arg` route
-  to `benchbox run-official --streams N` (the only CLI surface that honors
+  `tests/uat/throughput.py`, `execute.official`/`execute.streams` and a
+  `throughput` segment in `execute.phases_arg` route to
+  `benchbox run-official --streams N` (the only CLI surface that honors
   N>1 concurrent streams; see `tests.uat.matrix.benchbox_run_official_argv`).
   Nightly-only in practice — `tests/uat/configs/uat-throughput-duckdb-nightly.yaml`
   run from `.github/workflows/nightly-v2.yml` — because multi-stream cells

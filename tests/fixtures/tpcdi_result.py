@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import sys
+import tempfile
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from functools import cache
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from benchbox.core.results import corpus_rule, subscale_policy
+from benchbox.core.results.schema import build_result_payload
+from benchbox.core.tpcdi import benchmark as benchmark_module, phases
+from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
+from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.phases import PhaseRecord
+from benchbox.core.tpcdi.platform_power import timed_row
+from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
+from benchbox.core.tpcdi.validity import evaluate_validity
+from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
+from benchbox.validation import bundle
+
+
+def _source_reference(scale_factor: float) -> tuple[str, dict[str, int]]:
+    reference = REFERENCE_SOURCES.get(int(scale_factor)) if float(scale_factor).is_integer() else None
+    if reference is not None:
+        return reference["report_sha256"], dict(reference["row_counts"])
+    report = hashlib.sha256(f"report {float(scale_factor)!r}".encode()).hexdigest()
+    base = round(scale_factor * 1000)
+    return report, {"rh": base * 1000 + 11, "ri1": base + 7, "ri2": base + 5}
+
+
+def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
+    report, counts = _source_reference(scale_factor)
+    return {
+        "scale_factor": scale_factor,
+        "manifest_hash": "a" * 64,
+        "source": {
+            "provider": "digen",
+            "data_generation_version": 1,
+            "digen_version": TOOLS_DIGEN_VERSION,
+            "pdgf_version": TOOLS_PDGF_VERSION,
+            "tools_sha256": TOOLS_ARCHIVE_SHA256,
+            "java_major": 8,
+            "licence_notice_shown": True,
+            "licence_notice": "Read /Users/example/tools/licence.txt before using DIGen.",
+            "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
+        },
+        "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},
+    }
+
+
+EXPERIMENTAL_STATUS = "experimental"
+CLOSED_STATUS = "document_only"
+TIMED_ROWS = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
+
+
+def rule_data_with_status(status: str) -> dict[str, Any]:
+    data = dict(corpus_rule.load_data())
+    data["support_status"] = {**data["support_status"], "tpcdi": status}
+    return data
+
+
+def open_rule_data() -> dict[str, Any]:
+    return rule_data_with_status(EXPERIMENTAL_STATUS)
+
+
+def _corpus_rule_copies() -> list[Any]:
+    source = Path(corpus_rule.__file__).resolve()
+    found = {id(module): module for module in (corpus_rule, bundle._corpus_rule, subscale_policy._corpus_rule)}
+    for module in list(sys.modules.values()):
+        namespace = vars(module) if module is not None else {}
+        for candidate in (module, namespace.get("_corpus_rule")):
+            path = vars(candidate).get("__file__") if candidate is not None else None
+            if path and Path(path).resolve() == source:
+                found[id(candidate)] = candidate
+    return list(found.values())
+
+
+def pin_tpcdi_status(monkeypatch: Any, status: str) -> dict[str, Any]:
+    data = rule_data_with_status(status)
+    for module in _corpus_rule_copies():
+        monkeypatch.setattr(module, "load_data", lambda *_args, **_kwargs: data)
+    return data
+
+
+def open_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
+    return pin_tpcdi_status(monkeypatch, EXPERIMENTAL_STATUS)
+
+
+def close_tpcdi_status(monkeypatch: Any) -> dict[str, Any]:
+    return pin_tpcdi_status(monkeypatch, CLOSED_STATUS)
+
+
+def _record(name: str, batch: int, second: int) -> PhaseRecord:
+    return PhaseRecord(name, batch, datetime(2026, 11, 25, 12, 0, 0) + timedelta(seconds=second), float(second))
+
+
+Schedule = Callable[[float, float], list[VisibilityExecution]]
+
+
+def visibility_execution(
+    kind: str, trigger: str, start: float, duration: float = 0.1, retried: bool = False
+) -> VisibilityExecution:
+    return VisibilityExecution(kind, trigger, start, start + duration, datetime(2026, 11, 25), None, retried)
+
+
+def default_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecution]:
+    return [
+        visibility_execution("Visibility_1", "phase_start", iu1_start + 0.5),
+        visibility_execution("Visibility_2", "boundary", iu1_start + 11.0),
+        visibility_execution("Visibility_1", "audit", iu2_end + 1),
+    ]
+
+
+def interval_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecution]:
+    return [
+        visibility_execution("Visibility_1", "phase_start", iu1_start + 0.5),
+        visibility_execution("Visibility_2", "interval", iu1_start + 60.5),
+        visibility_execution("Visibility_2", "interval", iu1_start + 120.5),
+        visibility_execution("Visibility_2", "boundary", iu1_start + 130.2),
+        visibility_execution("Visibility_2", "interval", iu1_start + 180.2),
+        visibility_execution("Visibility_1", "audit", iu2_end + 1),
+    ]
+
+
+def interval_after_update_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecution]:
+    return [
+        visibility_execution("Visibility_1", "phase_start", iu1_start + 0.5),
+        visibility_execution("Visibility_2", "boundary", iu1_start + 20.5),
+        visibility_execution("Visibility_2", "interval", iu2_end + 40.5),
+        visibility_execution("Visibility_1", "audit", iu2_end + 41.5),
+    ]
+
+
+def late_boundary_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecution]:
+    return [
+        visibility_execution("Visibility_1", "phase_start", iu1_start + 0.5),
+        visibility_execution("Visibility_2", "interval", iu1_start + 60.5, duration=30.0),
+        visibility_execution("Visibility_2", "boundary", iu1_start + 90.5),
+        visibility_execution("Visibility_1", "audit", iu1_start + 92.5),
+    ]
+
+
+def retried_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecution]:
+    first, boundary, audit = default_schedule(iu1_start, iu2_end)
+    return [first, visibility_execution("Visibility_2", "boundary", iu1_start + 11.0, retried=True), audit]
+
+
+def _visibility(iu1_start: float, iu2_end: float, schedule: Schedule) -> Any:
+    return evaluate_visibility(schedule(iu1_start, iu2_end), iu1_start=iu1_start, iu2_end=iu2_end)
+
+
+@cache
+def _audit_pre_steps() -> tuple[dict[str, Any], ...]:
+    return tuple(
+        {"token": step.token, "replacement": step.replacement, "occurrences": step.occurrences}
+        for step in load_appendix_sql("audit").pre_steps
+    )
+
+
+def build_complete_payload(
+    scale_factor: float = 3,
+    *,
+    eh: float = 8.0,
+    ei1: float = 11.0,
+    ei2: float = 10.0,
+    schedule: Schedule = default_schedule,
+) -> dict[str, Any]:
+    class Target:
+        allow_third_party_extensions = False
+
+        def get_target_dialect(self) -> str:
+            return "duckdb"
+
+    manifest = digen_manifest(scale_factor)
+    initialization = _record(phases.INITIALIZATION_PHASE, 0, 1)
+    measured = (
+        _record(phases.HISTORICAL_PHASE, 1, 1 + eh),
+        _record("iu1", 2, 1 + eh + ei1),
+        _record("iu2", 3, 1 + eh + ei1 + ei2),
+    )
+    outcome = AuditOutcome(
+        results=tuple(
+            AuditResult(test, batch, "OK", "", True) for test, batches in audit_inventory().items() for batch in batches
+        ),
+        corrections=(),
+        dvalues_not_stored=(),
+        appendix_sha256=stored_sha256("audit"),
+        pre_steps=_audit_pre_steps(),
+        latest_batch=FINAL_BATCH,
+    )
+    validity = evaluate_validity(
+        (initialization, *measured), _visibility(measured[0].completed_mono, measured[2].completed_mono, schedule)
+    )
+    with (
+        mock.patch.object(phases, "verify_staging", lambda _path: manifest),
+        mock.patch.object(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None),
+        mock.patch.object(benchmark_module, "run_initialization", lambda *_args, **_kwargs: initialization),
+        tempfile.TemporaryDirectory() as output,
+    ):
+        benchmark = TPCDIBenchmark(scale_factor=scale_factor, output_dir=Path(output))
+        benchmark.run_skipped_data_load(Target(), None)
+        benchmark.record_power_phases(initialization, measured, outcome, validity, staging_unchanged=True)
+        rows = [
+            timed_row(name, previous, current, position, {})
+            for position, (name, previous, current) in enumerate(
+                zip(TIMED_ROWS, (initialization, *measured), measured), start=1
+            )
+        ]
+        result = benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
+        payload = build_result_payload(result)
+    payload["summary"]["validation"] = "passed"
+    payload["phases"]["validation"] = {"status": "PASSED"}
+    return payload
+
+
+_COMPLETE: dict[str, dict[str, Any]] = {}
+
+
+def complete_payload(scale_factor: float = 3) -> dict[str, Any]:
+    key = repr(scale_factor)
+    if key not in _COMPLETE:
+        _COMPLETE[key] = build_complete_payload(scale_factor)
+    return copy.deepcopy(_COMPLETE[key])
+
+
+def scheduled_payload(schedule: Schedule, ei1: float, ei2: float, scale_factor: float = 3) -> dict[str, Any]:
+    return build_complete_payload(scale_factor, ei1=ei1, ei2=ei2, schedule=schedule)

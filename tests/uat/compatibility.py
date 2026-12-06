@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
 
 
@@ -77,10 +78,10 @@ _NATIVE_MODEL_BENCHMARK_GATES = {
         "uses embedded chDB analytical execution, not a transactional DBAPI contract."
     ),
     ("clickhouse-server", "transaction_primitives"): (
-        "ClickHouse 25.8.33.6 MergeTree tables have no multi-statement transactions: every transaction_primitives "
-        "operation opens with BEGIN, which the server rejects with Code 48 NOT_IMPLEMENTED (`Transactions are not "
-        "supported`), and `SET TRANSACTION ISOLATION LEVEL ...` fails with Code 62 SYNTAX_ERROR (`Expected "
-        "SNAPSHOT`). All 24 operations fail, so the benchmark has nothing to measure."
+        "ClickHouse 26.8.46.6 MergeTree tables have no multi-statement transactions: 20 transaction_primitives "
+        "operations fail with Code 48 NOT_IMPLEMENTED (`Transactions are not supported`), and the 3 that run "
+        "`SET TRANSACTION ISOLATION LEVEL ...` fail with Code 62 SYNTAX_ERROR (`Expected SNAPSHOT`). All 23 "
+        "operations fail, so the benchmark has nothing to measure."
     ),
     ("clickhouse-local", "ai_primitives"): (
         "AI primitives requires platform AI/ML SQL functions; ClickHouse is listed in the AI primitives "
@@ -92,7 +93,7 @@ _NATIVE_MODEL_BENCHMARK_EVIDENCE = (
     "benchbox/core/ai_primitives/specs.yaml unsupported_platforms; "
     "benchbox/platforms/datafusion.py DataFusionConnectionCompat; "
     "benchbox/platforms/clickhouse_local.py embedded chDB local adapter; "
-    "benchbox/core/transaction_primitives/catalog operations (BEGIN on ClickHouse Server 25.8.33.6, Code 48); "
+    "benchbox/core/transaction_primitives/catalog operations (ClickHouse Server 26.8.46.6: 20 Code 48, 3 Code 62); "
     "benchbox/core/vector_search/queries.py and schema_specs.yaml"
 )
 
@@ -104,6 +105,10 @@ _AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE = (
     "benchbox/core/ai_primitives/specs.yaml supported_platforms; "
     "benchbox/platforms/base/execution.py zero-query run failure"
 )
+
+_TPCDI_JAVA_DIGEN_REASON = "needs Java 8 and DIGen; run it through make heavy-run"
+_TPCDI_JAVA_DIGEN_EVIDENCE = "benchbox/core/tpcdi/sources/digen.py; make heavy-run"
+_TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
     "transaction_primitives": (
@@ -599,6 +604,8 @@ def compatibility_rule_for(
             reason=_AI_PRIMITIVES_NO_AI_FUNCTIONS_REASON,
             evidence=_AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE,
         )
+    if benchmark == "tpcdi":
+        return _tpcdi_rule(platform)
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:
@@ -647,6 +654,13 @@ def compatibility_rule_for(
             evidence="benchbox.sql_compat benchmark_gate registry via PlatformRegistry.unsupported_benchmarks",
         )
     return None
+
+
+def _tpcdi_rule(platform: str) -> CompatibilityRule:
+    platform_reason = tpcdi_refusal(platform=platform)
+    if platform_reason is not None:
+        return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)
+    return _benchmark_gate_rule(platform, "tpcdi", reason=_TPCDI_JAVA_DIGEN_REASON, evidence=_TPCDI_JAVA_DIGEN_EVIDENCE)
 
 
 def _benchmark_gate_rule(platform: str, benchmark: str, *, reason: str, evidence: str) -> CompatibilityRule:

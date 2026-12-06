@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -43,7 +45,12 @@ from ..utils.dependencies import (
     get_dependency_error_message,
 )
 from .base import DriverIsolationCapability, PlatformAdapter
-from .base.data_loading import FileFormatRegistry, NoCompressionHandler, normalize_line_breaks
+from .base.data_loading import (
+    FileFormatRegistry,
+    NoCompressionHandler,
+    header_stripped_copy,
+    normalize_line_breaks,
+)
 
 try:
     from firebolt.client.auth import ClientCredentials
@@ -914,6 +921,11 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         file_path: Path,
         dialect: Any,
     ) -> int | None:
+        if dialect.has_header:
+            with header_stripped_copy(file_path) as stripped:
+                return self._load_file_via_core_upload(
+                    cursor, table_name_lower, table_name_quoted, stripped, replace(dialect, has_header=False)
+                )
         column_types = self._core_table_column_types(cursor, table_name_lower)
         if column_types is None:
             return None
@@ -1026,6 +1038,9 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             insert_sql: str | None = None
             column_count: int | None = None
 
+            if dialect.has_header:
+                next(f, None)
+
             for raw_line in f:
                 line = raw_line.rstrip("\n")
                 if dialect.null_marker is not None and line and line.endswith(delimiter):
@@ -1066,9 +1081,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return total_rows_loaded
 
-    def _load_data_via_s3(
-        self, benchmark, connection: Any, data_dir: Path
-    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+    def _create_s3_client(self) -> Any:
         try:
             import boto3
         except ImportError:
@@ -1078,16 +1091,21 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "Alternatively, remove --firebolt-s3-staging-url to use INSERT batching."
             ) from None
 
+        s3_client_kwargs: dict[str, Any] = {}
+        if self.s3_region:
+            s3_client_kwargs["region_name"] = self.s3_region
+        return boto3.client("s3", **s3_client_kwargs)
+
+    def _load_data_via_s3(
+        self, benchmark, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        s3_client = self._create_s3_client()
+
         start_time = mono_time()
         table_stats = {}
 
         aws_key_id = os.environ.get("AWS_ACCESS_KEY_ID", "")
         aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-
-        s3_client_kwargs: dict[str, Any] = {}
-        if self.s3_region:
-            s3_client_kwargs["region_name"] = self.s3_region
-        s3_client = boto3.client("s3", **s3_client_kwargs)
 
         s3_bucket, s3_prefix = self._parse_s3_url(self.s3_staging_url)
 
@@ -1130,12 +1148,18 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                         dialect = resolve_csv_dialect(data_source, table_name, file_path, benchmark)
                         delimiter = dialect.delimiter
 
-                        s3_key = f"{s3_prefix}{table_name_lower}/{file_path.name}"
+                        upload_source = contextlib.ExitStack()
+                        upload_path = file_path
+                        if dialect.has_header:
+                            upload_path = upload_source.enter_context(header_stripped_copy(file_path))
+
+                        s3_key = f"{s3_prefix}{table_name_lower}/{upload_path.name}"
                         s3_file_url = f"s3://{s3_bucket}/{s3_key}"
 
                         upload_start = mono_time()
                         self.log_verbose(f"Uploading {file_path.name} to {s3_file_url}")
-                        s3_client.upload_file(str(file_path), s3_bucket, s3_key)
+                        with upload_source:
+                            s3_client.upload_file(str(upload_path), s3_bucket, s3_key)
                         upload_time = elapsed_seconds(upload_start)
                         self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
 
@@ -1319,26 +1343,9 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
                 validation_result = None
                 if validate_row_count and benchmark_type:
-                    from benchbox.core.validation.query_validation import QueryValidator
-
-                    validator = QueryValidator()
-                    validation_result = validator.validate_query_result(
-                        benchmark_type=benchmark_type,
-                        query_id=query_id,
-                        actual_row_count=actual_row_count,
-                        scale_factor=scale_factor,
-                        stream_id=stream_id,
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
-
-                    if validation_result.warning_message:
-                        self.log_verbose(f"Row count validation: {validation_result.warning_message}")
-                    elif not validation_result.is_valid:
-                        self.log_verbose(f"Row count validation FAILED: {validation_result.error_message}")
-                    else:
-                        self.log_very_verbose(
-                            f"Row count validation PASSED: {actual_row_count} rows "
-                            f"(expected: {validation_result.expected_row_count})"
-                        )
 
                 result_dict = self._build_query_result_with_validation(
                     query_id=query_id,

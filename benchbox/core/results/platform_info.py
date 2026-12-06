@@ -57,6 +57,8 @@ def build_platform_info(
         connection_mode=_extract_connection_mode(legacy_info),
         family=_extract_family(adapter, legacy_info),
         config=_extract_config(legacy_info),
+        engine_version=legacy_info.get("engine_version"),
+        engine_version_source=legacy_info.get("engine_version_source"),
     )
 
 

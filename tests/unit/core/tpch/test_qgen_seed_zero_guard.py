@@ -6,7 +6,6 @@ import pytest
 
 from benchbox.core.tpch import queries as module
 from benchbox.core.tpch.queries import QGenBinary
-from benchbox.core.tpch.streams import TPCHStreams
 
 pytestmark = [
     pytest.mark.unit,
@@ -40,11 +39,3 @@ def test_other_cases_reach_qgen(qgen, query_id, seed, tmp_path):
         qgen.generate(query_id, seed=seed)
     cmd = run_child.call_args.args[0]
     assert ("-d" in cmd) == (seed is None)
-
-
-def test_stream_generation_rejects_seed_zero_before_compiling(tmp_path):
-    streams = TPCHStreams(output_dir=tmp_path, rng_seed=0)
-    with patch.object(TPCHStreams, "_compile_qgen") as compile_qgen:
-        with pytest.raises(ValueError, match="does not terminate for seed 0"):
-            streams.generate_streams()
-    compile_qgen.assert_not_called()

@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "explorer_read_model" / "next_read_model_contract.json"
 CHECKER = REPO_ROOT / "scripts" / "publication" / "check_explorer_compat.py"
-NEXT_VERSION = 21
+NEXT_VERSION = 23
 REQUIRED_RESULT_FIELDS = (
     "corpus_class",
     "corpus_lanes",
@@ -27,9 +27,10 @@ REQUIRED_RESULT_FIELDS = (
     "observed_engine",
     "row_count_evidence_label",
     "iteration_label",
+    "workload_revision",
 )
 REQUIRED_MEDIAN_FIELDS = ("run_count", "median_score", "spread", "rank", "total_in_cohort", "ranking_exclusion_reason")
-REQUIRED_RANKING_FIELDS = ("cohort_key", "lane", "comparison_version")
+REQUIRED_RANKING_FIELDS = ("cohort_key", "lane", "comparison_version", "power_sequence", "workload_revision")
 DEFAULTS_BY_TYPE = {"VARCHAR": "placeholder", "DOUBLE": 0.0, "INTEGER": 0, "BOOLEAN": False, "BIGINT": 0}
 
 
@@ -56,6 +57,7 @@ def _column_definitions(contract: dict[str, Any]) -> dict[str, list[dict[str, An
     return {
         "results": tables["results"]["added_columns"],
         "benchmark_rankings": tables["benchmark_rankings"]["added_columns"],
+        "benchmark_matrix_cells": tables["benchmark_matrix_cells"]["added_columns"],
         "result_lane_scores": tables["result_lane_scores"]["columns"],
         "identity_medians": tables["identity_medians"]["columns"],
     }
@@ -72,7 +74,7 @@ def _schema_at_next_version(checker: Any, contract: dict[str, Any]) -> Any:
     base = contract["extends_version"]
     con = checker.create_in_memory_schema(base)
     definitions = _column_definitions(contract)
-    for table in ("results", "benchmark_rankings"):
+    for table in ("results", "benchmark_rankings", "benchmark_matrix_cells"):
         for column in definitions[table]:
             default = " DEFAULT ''" if column["type"] == "VARCHAR" else " DEFAULT false"
             con.execute(
@@ -122,7 +124,10 @@ def test_the_new_columns_only_add_to_the_current_schema(contract, checker) -> No
 
     assert not {column["name"] for column in definitions["results"]} & set(existing["results"])
     assert not {column["name"] for column in definitions["benchmark_rankings"]} & set(existing["benchmark_rankings"])
-    assert (set(definitions) - {"results", "benchmark_rankings"}) & set(existing) == set()
+    assert not {column["name"] for column in definitions["benchmark_matrix_cells"]} & set(
+        existing["benchmark_matrix_cells"]
+    )
+    assert (set(definitions) - {"results", "benchmark_rankings", "benchmark_matrix_cells"}) & set(existing) == set()
 
 
 def _constants(prefix: str) -> set[str]:
@@ -208,7 +213,7 @@ def test_fixture_median_ranks_are_the_ones_the_pipeline_ranker_gives(contract) -
     assert all(row["cohort_key"] == rows[0]["cohort_key"] for row in rows)
     medians = [
         IdentityMedian(
-            key=(benchmark, 1.0, phase, None),
+            key=(benchmark, 1.0, phase, None, None),
             **{name: row[name] for name in row if name not in {"rank", "total_in_cohort", "ranking_exclusion_reason"}},
         )
         for row in rows

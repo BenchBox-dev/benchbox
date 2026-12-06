@@ -32,7 +32,10 @@ from _project.scripts.explorer_pipeline.models import (
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
+from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
+from benchbox.core.results.power_stream_policy import cohort_power_sequence
+from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.validation.bundle import discover_bundles
 
 CLI_DESCRIPTION = (
@@ -56,7 +59,7 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None]
+CohortKey = tuple[str, float, str, int | None, str | None, str | None]
 
 
 def _round(value: float | None) -> float | None:
@@ -64,9 +67,11 @@ def _round(value: float | None) -> float | None:
 
 
 def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams = key
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    return label if streams is None else f"{label}/streams={streams}"
+    label = label if streams is None else f"{label}/streams={streams}"
+    label = label if power_sequence is None else f"{label}/{power_sequence}"
+    return label if workload_revision is None else f"{label}/{workload_revision}"
 
 
 class _Loaded:
@@ -134,7 +139,14 @@ def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
 def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
     phase = RULE_LANE_PHASES[lane]
     streams = corpus_rule.throughput_stream_count(item.data) if lane == corpus_rule.LANE_THROUGHPUT else None
-    return (item.slug, item.entry.scale_factor, phase, streams)
+    return (
+        item.slug,
+        item.entry.scale_factor,
+        phase,
+        streams,
+        cohort_power_sequence(item.data),
+        bundle_query_workload_tag(item.data),
+    )
 
 
 def _rule_lane_reason(item: _Loaded, score: float | None) -> str | None:
@@ -359,11 +371,11 @@ def _final_iteration_queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]
         except (TypeError, ValueError):
             return 0
 
-    by_type: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    by_type: dict[tuple[str, int], list[Mapping[str, Any]]] = defaultdict(list)
     for query in data.get("queries") or []:
         if isinstance(query, Mapping) and query.get("run_type", "measurement" if legacy else None) == "measurement":
             if iteration(query) > 0:
-                by_type[str(query.get("test_type") or "power").lower()].append(query)
+                by_type[(str(query.get("test_type") or "power").lower(), corpus_rule.row_run(query))].append(query)
     return [
         query
         for queries in by_type.values()
@@ -393,11 +405,12 @@ def _median_nodes(nodes: list[Any]) -> Any:
 
 def _median_data(runs: list[Mapping[str, Any]]) -> dict[str, Any]:
     merged = _median_nodes([{key: value for key, value in run.items() if key != "queries"} for run in runs])
-    peers: dict[tuple[str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    peers: dict[tuple[str, int, str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for run in runs:
         for query in _final_iteration_queries(run):
             test_type = str(query.get("test_type") or "power").lower()
-            peers[(test_type, str(query.get("stream")), str(query.get("id", query.get("query_id"))))].append(query)
+            key = (test_type, corpus_rule.row_run(query), str(query.get("stream")))
+            peers[(*key, str(query.get("id", query.get("query_id"))))].append(query)
     queries = []
     for members in peers.values():
         query = dict(members[0])
@@ -543,8 +556,29 @@ def identity_median_differences(medians: IdentityMedians) -> list[str]:
     return ["/".join(map(str, key)) for key in sorted(today.keys() | rule.keys()) if today.get(key) != rule.get(key)]
 
 
+def unreferenced_ranked_cohorts(snapshot: Snapshot) -> list[str]:
+    cohorts: set[str] = set()
+    for entry in snapshot.values():
+        identity = entry["identity"]
+        if identity is None or identity["benchmark"] not in REFERENCE_BENCHMARKS:
+            continue
+        if corpus_rule.row_count_reference_exists(identity["benchmark"], identity["scale_factor"]):
+            continue
+        for rank in (entry["rule"].get("ranks") or {}).values():
+            if rank["rank"] is not None:
+                cohorts.add(rank["cohort"])
+    return sorted(cohorts)
+
+
 def compare(recorded: Snapshot, computed: Snapshot) -> list[str]:
     problems: list[str] = []
+    unreferenced = unreferenced_ranked_cohorts(computed)
+    if unreferenced:
+        problems.append(
+            f"{len(unreferenced)} ranked cohort(s) have no row-count reference. Add the reference through its "
+            f"generator and regenerate the rule data (uv run -- python scripts/generate_corpus_rule_data.py --write): "
+            f"{unreferenced}"
+        )
     for section in ("identity", "today", "rule"):
         changed = sorted(
             name for name in recorded.keys() & computed.keys() if recorded[name][section] != computed[name][section]

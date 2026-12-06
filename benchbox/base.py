@@ -48,7 +48,7 @@ class GeneratorOutputDirMixin:
             generator.output_dir = path
             nested = getattr(generator, "tpch_generator", None)
             if nested is not None and hasattr(nested, "output_dir"):
-                nested.output_dir = path
+                nested.output_dir = getattr(generator, "source_dir", path)
 
 
 def _with_optional_timeout(generate_data: Any) -> Any:
@@ -72,6 +72,7 @@ class BaseBenchmark(BenchmarkResultValidationMixin, VerbosityMixin, ABC):
     run_with_platform_api_surface = RUN_WITH_PLATFORM_API_SURFACE
 
     DATA_SOURCE_BENCHMARK: ClassVar[Optional[str]] = None
+    AUXILIARY_DATA_FOLDER: ClassVar[bool] = False
 
     SKIP_DATA_LOADING: ClassVar[bool] = False
 
@@ -203,6 +204,13 @@ class BaseBenchmark(BenchmarkResultValidationMixin, VerbosityMixin, ABC):
             return class_name[:-9].lower()
 
         return class_name.lower()
+
+    @classmethod
+    def data_folder_name(cls, benchmark_name: str) -> str:
+        own_name = benchmark_name.lower()
+        if cls.AUXILIARY_DATA_FOLDER:
+            return own_name
+        return (cls.DATA_SOURCE_BENCHMARK or own_name).lower()
 
     def get_data_source_benchmark(self) -> Optional[str]:
         if hasattr(self, "_impl") and hasattr(self._impl, "get_data_source_benchmark"):
@@ -459,6 +467,8 @@ class BaseBenchmark(BenchmarkResultValidationMixin, VerbosityMixin, ABC):
             or "unknown",
             execution_mode=execution_metadata.get("mode", "sql"),
             config=platform_info if isinstance(platform_info, dict) else {},
+            engine_version=platform_info.get("engine_version"),
+            engine_version_source=platform_info.get("engine_version_source"),
         )
 
         builder = ResultBuilder(

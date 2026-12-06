@@ -41,7 +41,7 @@ dependencies = [
 
 [tool.uv]
 required-version = ">=0.13.4"
-override-dependencies = ["filelock>=4.2.1,<5"]
+override-dependencies = ["filelock>=4.3.0,<5"]
 
 [tool.setuptools]
 include-package-data = true
@@ -413,6 +413,7 @@ pytest_add_cli_args = ["-n", "0", "-p", "no:cacheprovider"]
 "benchbox.core.equivalence" = ["cross_surface_baseline.yaml"]
 "benchbox.core.flightdata" = ["query_catalog.yaml"]
 "benchbox.core.nyctaxi" = ["query_catalog.yaml"]
+"benchbox.core.tpch" = ["qualification_inputs.json"]
 "benchbox.core.results" = ["benchmark_specs.yaml", "comparison_identity.json", "corpus_rule_data.json"]
 "benchbox.core.primitives.catalog" = ["queries.yaml"]
 "benchbox.core.tpcds_obt.catalog" = ["queries.yaml"]

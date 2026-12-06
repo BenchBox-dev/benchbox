@@ -80,30 +80,88 @@ limit). Measured runtimes were not recorded in the legacy files.
 
 ## Fast-test duration policy
 
-Fast-tier duration is gated in aggregate, not per test. In PR CI, the `core`
-aggregate runs `verify-fast-duration` when the fast suite runs. It normalizes
-JUnit test durations with the runner calibration and compares their effective
-sum with the committed baseline in `tests/fixtures/fast_tier_baseline/`.
-It blocks only when **both** the summed ratio exceeds **1.30** and the
-increase exceeds **360 seconds**. New test IDs contribute only their duration
-above a 0.5-second allowance per ID; this is not a per-test speed limit.
-The metric is summed normalized test time, not job wall time or queue delay.
+Fast-tier duration is gated in aggregate. In PR CI, the `core` aggregate runs
+`verify-fast-duration` when the fast suite runs. It normalizes JUnit test
+durations and compares the summed time of the tests it shares with the
+committed baseline in `tests/fixtures/fast_tier_baseline/`. It blocks only when
+**both** the summed ratio over shared tests exceeds **1.30** and the increase
+exceeds **360 seconds**. The metric is summed normalized test time, not job
+wall time or queue delay. PR samples are normalized with the runner
+calibration factor; the pytest collection time is reported but does not scale
+the samples.
 
-A second, absolute rule is the fast-tier ceiling in
-`quality/fast-duration-ceiling.json`. The gate projects the fast-tier total as
-the committed baseline time of every test the PR shares with the baseline plus
-the normalized time of new tests; removed tests contribute nothing, and the
-PR's own measurement of a shared test never enters the projection, so runner
-noise cannot move it. The gate blocks when the projected total exceeds the
-ceiling, independently of the ratio and delta rule. A missing or invalid
-ceiling file rejects the run, which blocks.
+Which tests a PR added is decided by base versus head, not by the committed
+baseline. The `collect-fast-tier-base-ids` job collects the base tree once, unfiltered, with
+`-p tests.utilities.marker_manifest` from a clean `git worktree add --detach` checkout
+of the pull request's first parent with its own `uv sync`, before any PR test code
+is imported. The manifest records every node ID with its markers; the base fast
+set is the IDs marked `fast` and none of `slow`, `stress`, `resource_heavy` or
+`live_integration`, the same set the fast marker expression selects. The job uploads
+that manifest as the single artifact `fast-tier-base-ids-<pr>-<sha>`
+(`base-manifest.json`, overwritten on rerun, kept 3 days). Head IDs come from the fast
+run itself: the `scripts.fast_tier_calibration` plugin writes `fast-junit/head-ids.json`
+(`collected` and `deselected` node IDs) once, from the xdist controller using what
+the workers collected, so it matches what ran. It runs beside the test jobs, off the critical
+path. Added is head minus base and removed is base minus head. An added and a
+removed ID with the same test file name and the same name after the first `::`
+are paired one-to-one as a move when the old ID is in the committed baseline, and
+count as neither added nor removed; an unpaired new ID stays an added test; a moved
+test is compared as a shared test, its PR time against the baseline time of the
+old ID. Tests merged by other pull requests since the last baseline refresh are
+present in base, so they are never charged to this PR. Added tests take their
+time from the PR JUnit; an added ID with no JUnit record is listed and charged
+0 s. A test measured in the PR JUnit that is in neither the baseline, the base
+IDs nor the head IDs (for example collected only in the measuring environment)
+is charged like an added test and listed separately as measured but not in the
+collected head IDs; base IDs absent from the baseline stay uncharged because
+they belong to other PRs. A paired new ID with no JUnit record is listed like an
+added ID without one. Added-test time above 0.5 normalized seconds per ID enters
+the effective sum of the ratio rule, so a large added test can block through that rule.
+A test that is in base but absent from the committed baseline (merged by another
+PR since the refresh) is not this PR's test: it stays out of the net, the bucket
+and the budget, but its PR time above 0.5 normalized seconds also enters the
+effective sum of the ratio rule, so slowing it can block. The report counts these
+tests and their excess separately as tests merged since the baseline refresh. A
+base ID absent from head counts as removed, and its baseline time is credited,
+only when it is also absent from the PR JUnit; one still measured is treated as
+shared, or as merged since the refresh when it is not in the baseline.
 
-Baseline seconds are normalized to a reference runner speed, and each refresh
-picks that reference as the median calibration of its source runs. The ceiling
-file records the reference its seconds were set against, and both checks
-rescale the ceiling to the committed baseline's reference before comparing, so
-a refresh that happens to pick a faster or slower reference neither loosens nor
-tightens it.
+The net budget blocks: added normalized seconds minus the baseline time of
+removed tests, plus the growth of paired moved tests over their old baseline
+time, over 5.0 s fails the job. When the committed baseline manifest carries
+`ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
+`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
+write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
+The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
+warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
+are report-only and never change the job outcome. The marker-credit flag fires
+only when refusing credit for removed tests that stay collected under deselected
+markers is what pushes the net over the budget. The step summary labels the net budget
+blocking and the other rules report only.
+The step summary shows the added, removed and moved counts, the slowest added
+tests and the net.
+
+`verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
+file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
+is the committed-baseline p50 over the base IDs that are in the baseline plus
+this run's normalized time for base IDs absent from the baseline (tests other PRs
+merged since the refresh, measured because they are also in head), divided by the
+run's median per-test ratio so the verdict does not depend on runner speed; base IDs
+absent from the baseline and not measured count 0 s and are reported by count.
+The summary shows the three parts separately.
+A PR would block when its net added seconds (added minus removed baseline time
+plus the growth of paired moved tests, reported as moved-test growth) are greater than zero
+and the tier total plus that net exceeds the effective ceiling, which covers a
+tier that is already over and a PR that crosses the ceiling itself. The ceiling
+never blocks a PR whose net, including moved-test growth, is zero or negative;
+the ratio rule still applies to every PR. The report and step summary show the tier total, the tier total plus the
+net, the effective ceiling, the over flag and the net.
+The refresh also uses the ceiling. Baseline seconds are
+normalized to a reference runner speed, and each refresh picks that reference as
+the median calibration of its source runs. The ceiling file records the reference
+its seconds were set against, and `ceiling-check` rescales the ceiling to the
+committed baseline's reference before comparing, so a refresh that happens to
+pick a faster or slower reference neither loosens nor tightens it.
 
 The gate also fails when evidence is rejected, nothing is comparable, or fewer
 than 95% of baseline test IDs are present. Inspect the `verify-fast-duration`
@@ -123,12 +181,48 @@ refreshes medium-shard weights from successful Trunk runs. Both regenerate
 the fallback `GITHUB_TOKEN` cannot trigger the normal downstream PR workflows.
 These are reviewed baseline changes, not an automatic waiver for a failing PR.
 
+In the pull request workflow, `ci-paths` flags a change under
+`tests/fixtures/fast_tier_baseline/` in its `fast-baseline-changed` output,
+computed from a `git diff` step that runs before any step that executes
+repository scripts. Only then does `collect-fast-tier-ids` start; `tooling`
+expects it to succeed when the flag is true and accepts it skipped when it is
+false. `reproduce-fast-baseline` runs on every pull request and `tooling`
+always requires it: it does nothing when the flag is false, and fails when the
+flag is true and the collection did not succeed or when `ci-paths` did not
+succeed. The reproduction reads the ceiling from the base commit.
+
 The refresh also sums the refreshed baseline over the currently collected fast
-tests and compares it with the ceiling. When the sum is over, the refresh opens
-no baseline PR, opens or updates one issue titled "Fast-tier duration is over
-its ceiling" with the test files that grew most against the previous baseline,
-and fails the job. The workflow never edits the ceiling: it changes only by
-hand, as a soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+tests and compares it with the ceiling, then records `ceiling_state` (`over`,
+`total_seconds`, `ceiling_seconds`, `issue`) in the baseline `manifest.json`;
+`reproduce-fast-baseline` rejects a malformed state and recomputes it from the
+rebuilt baseline, the PR's collected ids and the base checkout's ceiling file,
+failing when `over` or `ceiling_seconds` differ or `total_seconds` is outside the
+gate tolerance (an over-ceiling baseline still reproduces). The manifest also
+records each source run's `cpu_model` from `calibration.json`. When the sum is
+over, the refresh still commits the baseline and opens or updates one issue
+titled "Fast-tier duration is over its ceiling" that lists the collected tests
+over 1.0 s p50 by seconds and attributes growth, including slowdowns of
+existing tests, to the pull requests merged since the previous baseline. The
+workflow never edits the ceiling: it changes only by hand, as a
+soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+
+Each refresh summary (job summary and pull-request body, produced by
+`scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
+per CPU model for source pull-request runs and recent Trunk runs, the collection
+time trend from `calibration.json`, and the normalized fast and medium sum trend
+(fast: sum of per-test p50 seconds over the reference runner calibration; medium:
+median over Trunk runs of the four shards' summed test seconds, each divided by
+its own speed factor, the median of its tests' seconds over their committed p95
+for tests above 0.05 s, recorded as `normalized_trend` in
+`medium_shard_durations.json`; a run with a shard under 50 comparable tests is
+skipped and counted). The medium job adds the medium path median (the
+`medium-collect` job plus the slowest `medium-test` shard) and the medium growth
+per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
+removed tests priced by their Trunk shard p50. The fast refresh opens, updates or
+closes one issue titled "Normalized fast and medium duration sums are rising"
+when the latest normalized sum is more than 15% above the median of the earlier
+points; it stays silent until 4 weeks of normalized history (manifests that carry
+`ceiling_state`) exist. This replaces the raw-median `trunk-duration-trend.yml`.
 
 The earlier 0.5-second per-test budget and `duration_exempt` marker are retired.
 Collection enforces the quarantine marker contract (owner, issue and unexpired

@@ -52,8 +52,6 @@ def expected_missing(facts: rule.Facts) -> tuple[str, ...]:
         return (rule.MISSING_SCALE_FACTOR,)
     if facts.benchmark == "unregistered_benchmark":
         return (rule.MISSING_SCALE_REGISTRY,)
-    if facts.benchmark == "tpcdi":
-        return (rule.MISSING_TPCDI_RULE,)
     standard_tpc = facts.benchmark in REGISTERED_TPC and facts.scale_factor in (1.0,)
     needs_streams = rule.PHASE_POWER in facts.phases and rule.PHASE_THROUGHPUT in facts.phases
     if standard_tpc and needs_streams and rule.PHASE_REFRESH in facts.phases and facts.streams is None:
@@ -66,7 +64,7 @@ def expected_class(facts: rule.Facts) -> str:
     if not phases & rule.TIMED_PHASES:
         return rule.CLASS_NONE
     if facts.benchmark == "tpcdi":
-        return rule.CLASS_UNDETERMINED
+        return rule.CLASS_NONE
     tpc = facts.benchmark in REGISTERED_TPC
     scale = facts.scale_factor
     if tpc and scale < 1.0:
@@ -95,7 +93,7 @@ def expected_lanes(facts: rule.Facts, class_name: str) -> tuple[str, ...]:
     phases = facts.phases or frozenset()
     if class_name in (rule.CLASS_UNDETERMINED, rule.CLASS_NONSTANDARD_SCALE):
         return ()
-    if not phases & rule.TIMED_PHASES:
+    if facts.benchmark == "tpcdi" or not phases & rule.TIMED_PHASES:
         return ()
     if class_name == rule.CLASS_SUBSCALE:
         return (rule.LANE_SUBSCALE,)
@@ -117,9 +115,7 @@ def defects(table: Sequence[rule.Row]) -> list[str]:
     for facts in all_facts():
         outcome = rule.derive_outcome(facts, table=table)
         missing = expected_missing(facts)
-        if outcome.missing_facts != missing and not (
-            facts.benchmark == "tpcdi" and outcome.missing_facts == (rule.MISSING_TPCDI_RULE,)
-        ):
+        if outcome.missing_facts != missing:
             found.append(f"{facts}: missing {outcome.missing_facts} expected {missing}")
             continue
         if outcome.class_name == rule.CLASS_UNDETERMINED and not outcome.missing_facts:
@@ -145,14 +141,7 @@ def test_undetermined_only_when_a_needed_fact_is_missing() -> None:
         if outcome.class_name == rule.CLASS_UNDETERMINED:
             assert outcome.missing_facts, facts
             assert not outcome.ranked
-            if (
-                outcome.row != "tpcdi"
-                or outcome.held_reason is not None
-                or outcome.missing_facts != (rule.MISSING_TPCDI_RULE,)
-            ):
-                assert not outcome.public_admission and not outcome.maintainer_admission
-            else:
-                assert outcome.public_admission and not outcome.maintainer_admission
+            assert not outcome.public_admission and not outcome.maintainer_admission
         else:
             assert outcome.missing_facts == (), facts
 
@@ -245,7 +234,7 @@ def test_tpcdi_is_delegated_and_never_restated() -> None:
     facts = rule.Facts("tpcdi", 1.0, frozenset({rule.PHASE_POWER}), None)
     delegated = rule.Outcome(rule.CLASS_NONE, True, True, (rule.LANE_OWN,), rule.SCORE_OWN, ("delegate",))
 
-    assert rule.derive_outcome(facts).missing_facts == (rule.MISSING_TPCDI_RULE,)
+    assert rule.derive_outcome(facts).public_admission is False
     assert rule.derive_outcome(facts, delegates={rule.DELEGATE_TPCDI: lambda _: delegated}).labels == ("delegate",)
 
 
@@ -458,7 +447,7 @@ def test_module_imports_only_the_standard_library() -> None:
 
 
 def test_module_runs_with_no_project_packages_installed(tmp_path: Path) -> None:
-    for name in ("corpus_rule.py", "corpus_rule_data.json", "query_status.py"):
+    for name in ("corpus_rule.py", "corpus_rule_data.json", "query_status.py", "schema_policy.py"):
         shutil.copy(MODULE_PATH.with_name(name), tmp_path / name)
     completed = subprocess.run(
         [sys.executable, str(PROBE_PATH), str(tmp_path)], capture_output=True, text=True, check=False, cwd=tmp_path
@@ -774,34 +763,11 @@ def test_failed_validation_is_the_public_refusal_whatever_else_refuses() -> None
             candidate = replace(facts, public_validation_refused=public_validation_refused)
             if candidate.validation_failed or candidate.public_validation_refused:
                 checked += 1
-                assert rule.public_refusal_for_facts(candidate) == rule.HELD_FAILED_VALIDATION, candidate
+                expected = (
+                    rule.TPCDI_RESULT_BLOCK_MISSING if facts.benchmark == "tpcdi" else rule.HELD_FAILED_VALIDATION
+                )
+                assert rule.public_refusal_for_facts(candidate) == expected, candidate
     assert checked
-
-
-ITERATION_COUNTS = (None, 1, 2, 3, 4)
-
-
-def test_single_iteration_is_a_label_only_for_every_combination() -> None:
-    labelled = 0
-    for facts in all_facts():
-        for row_counts_checked, count in itertools.product((True, False), ITERATION_COUNTS):
-            baseline = rule.derive_outcome(replace(facts, row_counts_checked=row_counts_checked))
-            outcome = rule.derive_outcome(
-                replace(facts, row_counts_checked=row_counts_checked, measured_iterations=count)
-            )
-            expected = (
-                count is not None
-                and count < 3
-                and baseline.held_reason is None
-                and baseline.class_name != rule.CLASS_UNDETERMINED
-            )
-            labels = (*baseline.labels, rule.SINGLE_ITERATION_LABEL) if expected else baseline.labels
-            labelled += expected
-            assert outcome == replace(baseline, labels=labels), (facts, count)
-            assert rule.public_refusal_for_facts(replace(facts, measured_iterations=count)) == (
-                rule.public_refusal_for_facts(facts)
-            )
-    assert labelled
 
 
 def iteration_rows(*rows: dict) -> dict:
@@ -853,3 +819,66 @@ def test_a_held_single_iteration_result_is_not_labelled() -> None:
 
     assert outcome.held_reason == rule.HELD_FAILED_VALIDATION
     assert rule.SINGLE_ITERATION_LABEL not in outcome.labels
+
+
+def _median_label(outcome: rule.Outcome) -> list[str]:
+    return [label for label in outcome.labels if label.startswith("Median of ")]
+
+
+@pytest.mark.parametrize("runs", [2, 3, 7])
+def test_stored_median_is_labelled_with_its_run_count_and_keeps_its_place(runs: int) -> None:
+    data = evidenced(["PASSED"])
+    plain = rule.derive_outcome(rule.facts_from_result(data))
+    data["export"] = {
+        "aggregation": {"method": "median", "repetitions": runs, "source_run_ids": [f"r{n}" for n in range(runs)]}
+    }
+    facts = rule.facts_from_result(data)
+    outcome = rule.derive_outcome(facts)
+
+    assert facts.median_of_runs == runs
+    assert _median_label(outcome) == [f"Median of {runs} runs; individual runs not published"]
+    assert outcome.labels[: len(plain.labels)] == plain.labels
+    assert replace(outcome, labels=plain.labels) == plain
+    assert rule.public_refusal_for_facts(facts) == rule.public_refusal_for_facts(
+        rule.facts_from_result(evidenced(["PASSED"]))
+    )
+
+
+@pytest.mark.parametrize(
+    "export",
+    [
+        None,
+        {},
+        {"aggregation": None},
+        {"aggregation": "median"},
+        {"aggregation": {"method": "median", "repetitions": 1, "source_run_ids": ["only"]}},
+        {"aggregation": {"method": "mean", "repetitions": 3, "source_run_ids": ["a", "b", "c"]}},
+        {"aggregation": {"method": "median", "repetitions": 3}},
+        {"aggregation": {"method": "median", "source_run_ids": "a,b,c"}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", None, "c"]}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", "", "c"]}},
+        {"aggregation": {"method": "median", "source_run_ids": ["a", "a", "b"]}},
+        {"aggregation": {"method": "median", "repetitions": 4, "source_run_ids": ["a", "b", "c"]}},
+        {"aggregation": {"method": "median", "repetitions": "3", "source_run_ids": ["a", "b", "c"]}},
+        "median",
+    ],
+)
+def test_single_run_or_malformed_aggregation_carries_no_median_label(export: object) -> None:
+    data = evidenced(["PASSED"])
+    if export is not None:
+        data["export"] = export
+    facts = rule.facts_from_result(data)
+
+    assert facts.median_of_runs is None
+    assert _median_label(rule.derive_outcome(facts)) == []
+
+
+def test_median_label_follows_every_held_result_but_not_an_undetermined_one_or_a_non_result() -> None:
+    held = rule.Facts("tpch", 1.0, frozenset({rule.PHASE_POWER}), known_defect=True, median_of_runs=3)
+    undetermined = rule.Facts("tpch", 1.0, None, median_of_runs=3)
+    no_timed = rule.Facts("tpch", 1.0, frozenset(), median_of_runs=3)
+
+    assert _median_label(rule.derive_outcome(held)) == ["Median of 3 runs; individual runs not published"]
+    assert rule.derive_outcome(held).held_reason == rule.HELD_KNOWN_DEFECT
+    assert _median_label(rule.derive_outcome(undetermined)) == []
+    assert _median_label(rule.derive_outcome(no_timed)) == []

@@ -12,11 +12,13 @@ from typing import Any
 from benchbox.core.execution_engine import ExecutionEngineHook
 from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
+from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.fetch_mode import FETCH_MODE_ROWS, resolve_fetch_mode
 from benchbox.core.results.query_plan_models import DEFAULT_PLAN_MAX_DEPTH
 from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.run_cleanup_warning import adapter_cleanup_warning
 from benchbox.core.throughput.containment import await_quiescence
+from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.core.tuning.applied_ledger import (
     PHASE_DDL,
     PHASE_SESSION,
@@ -61,6 +63,7 @@ from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
     RUN_TIMEOUT_OPTION_KEY,
     enter_run_phase,
@@ -681,6 +684,11 @@ class PlatformAdapter(
                     collect_per_table_timing=bool(run_config.get("stats_per_table_timing", False)),
                 )
 
+            apply_load_end_seed(
+                run_config,
+                normalize_benchmark_id(str(run_config.get("benchmark_name") or "")),
+                official=bool(run_config.get("official")),
+            )
             enter_run_phase("execute")
             test_execution_type = run_config.get("test_execution_type", "standard")
             quiet_console.print(f"Executing benchmark queries ({test_execution_type} mode)...")
@@ -729,6 +737,9 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
+            query_generator = resolve_query_generator_provenance(benchmark)
+            if query_generator is not None:
+                execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
             total_rows_loaded = (
@@ -1110,6 +1121,22 @@ class PlatformAdapter(
 
     def cancel_remote_work(self) -> None:
         return None
+
+    def open_loaded_database(self, benchmark, **connection_config) -> Any:
+        self._reset_run_scoped_state()
+        self.benchmark = benchmark
+        connection = self.create_connection(**connection_config)
+        self.connection = connection
+        try:
+            if self.database_was_reused:
+                raise RuntimeError(f"{self.platform_name} reused an existing database where a fresh load is required")
+            self._start_applied_tuning_ledger()
+            self._setup_fresh_database_phases(benchmark, connection, self.get_effective_tuning_configuration())
+            self.configure_for_benchmark(self._session_recording_connection(connection), "olap")
+        except BaseException:
+            self.close_connection(connection)
+            raise
+        return connection
 
     def run_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         with own_run_deadline(run_config.pop(RUN_TIMEOUT_OPTION_KEY, None)) as deadline:

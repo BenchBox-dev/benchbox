@@ -24,6 +24,7 @@ def _power_query_result(
     stream_id: int,
     iteration: int,
     run_type: str,
+    run: int = 1,
 ) -> dict[str, Any]:
     platform_result = {
         "query_id": query_result["query_id"],
@@ -43,6 +44,8 @@ def _power_query_result(
     if not query_result["success"]:
         platform_result["error"] = query_result.get("error", "Unknown error")
     propagate_query_execution_metadata(query_result, platform_result)
+    if run == 2:
+        platform_result["run"] = run
     return platform_result
 
 
@@ -59,6 +62,7 @@ def _power_test_error_result(
     *,
     iteration: int | None = None,
     run_type: str | None = None,
+    run: int = 1,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "query_id": "power_test_error",
@@ -72,6 +76,8 @@ def _power_test_error_result(
         result["iteration"] = iteration
     if run_type is not None:
         result["run_type"] = run_type
+    if run == 2:
+        result["run"] = run
     return result
 
 
@@ -93,6 +99,7 @@ def execute_tpch_power_test(
         seed = run_config.get("seed")
         validation_mode = run_config.get("validation_mode")
         stream_id = run_config.get("stream_id", 0)
+        tpch_run = run_config.get("_tpch_run", 1)
         query_subset = run_config.get("query_subset")
         verbose = run_config.get("verbose", False)
         timeout = run_config.get("timeout")
@@ -107,6 +114,7 @@ def execute_tpch_power_test(
         )
         if refresh_enabled:
             from benchbox.core.tpch.refresh import generate_refresh_update_sets, require_refresh_support
+            from benchbox.utils.datagen_backend import resolve_bound_backend
 
             require_refresh_support(adapter)
             if make_refresh_connection_adapter is None:
@@ -118,6 +126,7 @@ def execute_tpch_power_test(
                 first_set,
                 1,
                 Path(refresh_temp_directory.name),
+                backend=resolve_bound_backend(benchmark, run_config),
             )[first_set]
 
             def refresh_connection_factory():
@@ -158,6 +167,7 @@ def execute_tpch_power_test(
                         stream_id=current_stream_id,
                         iteration=0,
                         run_type="warmup",
+                        run=tpch_run,
                     )
                 )
 
@@ -208,6 +218,7 @@ def execute_tpch_power_test(
                     stream_id=current_stream_id,
                     iteration=i + 1,
                     run_type="measurement",
+                    run=tpch_run,
                 )
                 for query_result in power_test_result.query_results
             ]
@@ -224,6 +235,7 @@ def execute_tpch_power_test(
                                 else "Power test failed",
                                 iteration=i + 1,
                                 run_type="measurement",
+                                run=tpch_run,
                             )
                         )
                     break
@@ -236,7 +248,7 @@ def execute_tpch_power_test(
         return all_results
     except Exception as exc:
         console.print(f"[red]❌ TPC-H Power Test failed: {exc}[/red]")
-        return [_power_test_error_result(str(exc))]
+        return [_power_test_error_result(str(exc), run=run_config.get("_tpch_run", 1))]
     finally:
         if refresh_temp_directory is not None:
             refresh_temp_directory.cleanup()

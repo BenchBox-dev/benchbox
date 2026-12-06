@@ -450,22 +450,33 @@ def _configured_stream_count(bundle: BundleDocument) -> int | None:
     return None
 
 
+def _throughput_blocks(bundle: BundleDocument) -> list[Any]:
+    names = (
+        ("throughput_test", "throughput_test_2")
+        if bundle.phases.get("power_test_2") is not None
+        else ("throughput_test",)
+    )
+    return [block for name in names if (block := bundle.phases.get(name)) is not None]
+
+
 def _throughput_stream_count_mismatch(bundle: BundleDocument) -> bool:
-    block = bundle.phases.get("throughput_test")
-    if block is None or str(block.status or "").upper() != "COMPLETED":
-        return False
-    streams = block.stream_results
     configured_count = _configured_stream_count(bundle)
-    return configured_count is not None and isinstance(streams, list) and len(streams) != configured_count
+    for block in _throughput_blocks(bundle):
+        if str(block.status or "").upper() != "COMPLETED":
+            continue
+        streams = block.stream_results
+        if configured_count is not None and isinstance(streams, list) and len(streams) != configured_count:
+            return True
+    return False
 
 
 def _throughput_streams_succeeded(bundle: BundleDocument) -> bool:
-    block = bundle.phases.get("throughput_test")
-    streams = block.stream_results if block is not None else None
-    return (
-        isinstance(streams, list)
-        and bool(streams)
-        and all(isinstance(stream, dict) and stream.get("success") is True for stream in streams)
+    blocks = _throughput_blocks(bundle)
+    return bool(blocks) and all(
+        isinstance(block.stream_results, list)
+        and bool(block.stream_results)
+        and all(isinstance(stream, dict) and stream.get("success") is True for stream in block.stream_results)
+        for block in blocks
     )
 
 
@@ -486,19 +497,22 @@ def _throughput_stream_exclusion(
 
 
 def _throughput_phase_clean(bundle: BundleDocument, bundle_data: Mapping[str, Any]) -> bool:
-    block = bundle.phases.get("throughput_test")
-    if block is None or str(block.status or "").upper() != "COMPLETED":
+    blocks = _throughput_blocks(bundle)
+    if not blocks or bundle.phases.get("throughput_test") is None:
         return False
-    streams = block.stream_results
-    if not isinstance(streams, list) or not streams:
-        return False
+    for block in blocks:
+        if str(block.status or "").upper() != "COMPLETED":
+            return False
+        streams = block.stream_results
+        if not isinstance(streams, list) or not streams:
+            return False
+        if block.errors or block.outstanding_work:
+            return False
     if _throughput_stream_count_mismatch(bundle):
         return False
     if _throughput_streams_incomplete(bundle_data):
         return False
-    if not _throughput_streams_succeeded(bundle):
-        return False
-    return not block.errors and not block.outstanding_work
+    return _throughput_streams_succeeded(bundle)
 
 
 def _throughput_at_size(bundle: BundleDocument, bundle_data: Mapping[str, Any]) -> float | None:
@@ -514,6 +528,11 @@ def _raw_tpc_metrics(bundle_data: Mapping[str, Any]) -> Mapping[str, Any]:
     summary = bundle_data.get("summary")
     metrics = summary.get("tpc_metrics") if isinstance(summary, Mapping) else None
     return metrics if isinstance(metrics, Mapping) else {}
+
+
+def _tpc_di_rps(bundle_data: Mapping[str, Any]) -> float | None:
+    value = _raw_tpc_metrics(bundle_data).get("tpc_di_rps")
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
 def _combined_defects(bundle_data: Mapping[str, Any], test_type: str | None) -> list[str]:
@@ -556,16 +575,17 @@ def _recorded_transactional_steps(bundle_data: Mapping[str, Any]) -> dict[str, b
     phases = bundle_data.get("phases")
     if not isinstance(phases, Mapping):
         return steps
-    power = phases.get("power_test")
-    for function in (power.get("refresh_functions") if isinstance(power, Mapping) else None) or []:
-        if isinstance(function, Mapping):
-            note(function.get("function"), function.get("transactional"))
-    throughput = phases.get("throughput_test")
-    refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, Mapping) else None
-    for pair in (refresh_stream.get("pairs") if isinstance(refresh_stream, Mapping) else None) or []:
-        for function in (pair.get("functions") if isinstance(pair, Mapping) else None) or []:
+    for power_name, throughput_name in corpus_rule.TPCH_RUN_PHASES.values():
+        power = phases.get(power_name)
+        for function in (power.get("refresh_functions") if isinstance(power, Mapping) else None) or []:
             if isinstance(function, Mapping):
                 note(function.get("function"), function.get("transactional"))
+        throughput = phases.get(throughput_name)
+        refresh_stream = throughput.get("refresh_stream") if isinstance(throughput, Mapping) else None
+        for pair in (refresh_stream.get("pairs") if isinstance(refresh_stream, Mapping) else None) or []:
+            for function in (pair.get("functions") if isinstance(pair, Mapping) else None) or []:
+                if isinstance(function, Mapping):
+                    note(function.get("function"), function.get("transactional"))
     for name in ("maintenance_test", "maintenance_test_2"):
         block = phases.get(name)
         for operation in (block.get("operations") if isinstance(block, Mapping) else None) or []:
@@ -1835,10 +1855,8 @@ class BundleTransformer:
         logical_query_count = _logical_query_count(bundle, display_timings)
         timing_contract = timing_eligibility(display_timings, logical_query_count)
         normalized_cost = _normalized_cost(bundle)
-        environment_facets = _environment_facets(
-            bundle,
-            normalized_cost=normalized_cost if _raw_normalized_cost_block(bundle) is not None else None,
-        )
+        facet_cost = normalized_cost if _raw_normalized_cost_block(bundle) is not None else None
+        environment_facets = _environment_facets(bundle, normalized_cost=facet_cost)
         override = _override_display(bundle_path)
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)
@@ -1861,6 +1879,7 @@ class BundleTransformer:
             run_date=run_date,
             power_score=power_score,
             throughput_at_size=_throughput_at_size(bundle, bundle_data),
+            tpc_di_rps=_tpc_di_rps(bundle_data),
             **_qph_columns(bundle_data, test_type, str(benchmark)),
             load_scope=_load_scope(bundle_data),
             transactional_steps=_transactional_steps(bundle_data),

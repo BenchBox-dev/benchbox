@@ -39,6 +39,11 @@ jobs:
             scale_factor: "0.01"
             extras: polars
             official: false
+          - benchmark: tpch
+            platform: trino
+            scale_factor: "0.01"
+            extras: trino
+            official: false
 
           - benchmark: tpch
             platform: duckdb
@@ -114,6 +119,11 @@ jobs:
             platform: polars-df
             scale_factor: "0.01"
             extras: polars
+            official: false
+          - benchmark: ssb
+            platform: trino
+            scale_factor: "0.01"
+            extras: trino
             official: false
 
           - benchmark: ssb
@@ -158,7 +168,7 @@ jobs:
         run: uv sync --extra ${{ matrix.extras }}
 
       - name: Authenticate to GHCR
-        if: env.SELECTED == 'true' && matrix.platform == 'cedardb'
+        if: env.SELECTED == 'true' && (matrix.platform == 'cedardb' || matrix.platform == 'trino')
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
@@ -168,6 +178,15 @@ jobs:
         env:
           CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62
         run: docker compose -f docker/cedardb/docker-compose.yml up -d --wait
+
+      - name: Start Trino
+        if: env.SELECTED == 'true' && matrix.platform == 'trino'
+        env:
+          TRINO_IMAGE: ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
+          BENCHBOX_DATA_DIR: ${{ env.BENCHBOX_OUTPUT_DIR }}
+        run: |
+          mkdir -p "$BENCHBOX_DATA_DIR"
+          docker compose -f docker/trino/docker-compose.yml up -d --wait
 
       - name: Run benchmark
         if: env.SELECTED == 'true'
@@ -181,7 +200,7 @@ jobs:
             --phases "$SEED_PHASES" \
             --compression zstd:9)
           if [ "${{ matrix.official }}" = "true" ]; then
-            command+=(--official --seed 42)
+            command+=(--official)
             command+=(--streams "${{ matrix.streams }}")
           else
             command+=(--capture-plans)
@@ -194,6 +213,11 @@ jobs:
             command+=(--platform-option username=benchbox)
             command+=(--platform-option 'password=Benchbox1!')
             command+=(--platform-option admin_database=benchbox_test)
+          fi
+          if [ "${{ matrix.platform }}" = "trino" ]; then
+            command+=(--platform-option port=18080)
+            command+=(--platform-option source_catalog=hive)
+            command+=(--platform-option catalog=memory)
           fi
           "${command[@]}"
 
@@ -214,14 +238,15 @@ jobs:
           echo "result_file=$RESULT" >> "$GITHUB_OUTPUT"
           echo "Found result bundle: $RESULT"
 
-      - name: Stage bundle under results-data/
+      - name: Stage bundle in a fresh temp directory
         if: env.SELECTED == 'true'
         shell: bash
         env:
           RESULT_FILE: ${{ steps.locate.outputs.result_file }}
           BENCHBOX_MACHINE_ID_SALT: ${{ secrets.BENCHBOX_MACHINE_ID_SALT }}
         run: |
-          DEST="results-data/bundles/${{ matrix.benchmark }}/${{ matrix.platform }}/sf${{ matrix.scale_factor }}"
+          DEST="$(mktemp -d "$RUNNER_TEMP/seed-bundle.XXXXXX")"
+          echo "stage_dir=$DEST" >> "$GITHUB_OUTPUT"
           uv run -- python scripts/stage_seed_corpus_bundle.py "$RESULT_FILE" "$DEST"
         id: stage
 
@@ -247,7 +272,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: seed-bundle--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
-          path: results-data/bundles/${{ matrix.benchmark }}/${{ matrix.platform }}/sf${{ matrix.scale_factor }}/
+          path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
   create-pr:
@@ -260,8 +285,19 @@ jobs:
       pull-requests: write
 
     steps:
+      - name: Require the PR token
+        env:
+          PR_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+        run: |
+          if [ -z "$PR_TOKEN" ]; then
+            echo "::error::CROSS_SURFACE_BASELINE_PR_TOKEN is not configured; the workflow token cannot open a PR that triggers CI."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
       - name: Download all bundle artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -339,7 +375,10 @@ jobs:
           git config user.name "benchbox-bot"
           git config user.email "bot@benchbox.dev"
           git checkout -b "$BRANCH"
-          git commit -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})"
+          git commit \
+            -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
+            -m "Seed-Run: ${{ github.run_id }}
+          Seed-Attempt: ${{ github.run_attempt }}"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
         id: commit
@@ -347,13 +386,13 @@ jobs:
       - name: Open pull request
         if: steps.check.outputs.no_changes == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
           ## Seed corpus update
 
-          Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})).
+          Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}), attempt ${{ github.run_attempt }}).
 
           ### Bundles included
 
@@ -385,8 +424,9 @@ jobs:
           ### Merging
 
           Merge into `develop` triggers `sync-results-data-to-published`, which
-          opens a draft PR mirroring these bundles onto the `published-results`
-          corpus branch. The owner merges that mirror PR in the same cycle.
+          opens a mirror PR onto the `published-results` corpus branch. That
+          workflow merges its own mirror PR once `corpus-mirror/validate-bundles`
+          passes and the proposal is fresh.
           After it merges, run `make ledger-seed-recut` on a branch from
           `develop` and open a PR with the re-cut `publication/ledger-seed.json`,
           so the new bundles move from `legacy_overlay` to `accepted`.

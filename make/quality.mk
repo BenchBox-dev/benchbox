@@ -19,6 +19,7 @@ coverage:
 .PHONY: complexity-check
 complexity-check:
 	uv run -- python _project/scripts/check_complexity.py
+	$(if $(BASE_REF),uv run -- python _project/scripts/check_complexity.py --delta-vs "$(BASE_REF)",@true)
 
 .PHONY: complexity-report
 complexity-report:
@@ -281,6 +282,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed uat-loc-table"; \
 	$(MAKE) compat-inventory-check; \
 	[ $$? -eq 0 ] || failed="$$failed compat-inventory-check"; \
+	uv run -- python scripts/check_corpus_rule_readers.py; \
+	[ $$? -eq 0 ] || failed="$$failed corpus-rule-readers"; \
 	$(MAKE) platform-manifest-check; \
 	[ $$? -eq 0 ] || failed="$$failed platform-manifest-check"; \
 	$(MAKE) oracle-coverage-map-check; \
@@ -303,8 +306,15 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed handoff-tracking"; \
 	$(MAKE) duplicate-check-delta; \
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
+	prev_base_ref="$${BASE_REF-__unset__}"; \
+	export BASE_REF="$(if $(BASE_REF),$(BASE_REF),origin/develop)"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
+	if [ "$$prev_base_ref" = "__unset__" ]; then unset BASE_REF; else export BASE_REF="$$prev_base_ref"; fi; \
+	uv run -- python scripts/check_added_test_usefulness.py; \
+	[ $$? -eq 0 ] || failed="$$failed added-test-usefulness"; \
+	uv run -- python scripts/audit_skip_xfail.py --base-ref; \
+	[ $$? -eq 0 ] || failed="$$failed skip-diff"; \
 	uv run -- python scripts/check_patch_safety.py; \
 	[ $$? -eq 0 ] || failed="$$failed patch-safety"; \
 	$(MAKE) spellcheck; \

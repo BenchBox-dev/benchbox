@@ -107,7 +107,7 @@ class _Harness:
         return connection
 
     def patch_generation(self, monkeypatch: pytest.MonkeyPatch, sets: dict[int, RefreshSet]) -> None:
-        def generate_refresh_sets(*arguments):
+        def generate_refresh_sets(*arguments, **_options):
             self.events.append("generate")
             self.generate_calls.append(arguments)
             return sets

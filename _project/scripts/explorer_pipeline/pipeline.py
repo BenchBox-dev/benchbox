@@ -53,6 +53,7 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
 
 logger = logging.getLogger(__name__)
@@ -225,12 +226,36 @@ def _public_bundle_data(
         raise PrivacyRejectionError(f"{bundle_path}: bundle is not already pseudonymized: {exc}") from exc
 
 
+def _tpcdi_audit(bundle_data: dict[str, Any]) -> dict[str, Any] | None:
+    benchmark = bundle_data.get("benchmark")
+    block = benchmark.get("tpcdi") if isinstance(benchmark, dict) else None
+    audit = block.get("audit") if isinstance(block, dict) else None
+    return audit if isinstance(audit, dict) else None
+
+
+def _anonymize_keeping_audit_role(bundle_data: dict[str, Any], anonymizer: AnonymizationManager) -> dict[str, Any]:
+    audit = _tpcdi_audit(bundle_data)
+    role = audit.get("engine") if audit is not None else None
+    if audit is None or role not in TPCDI_AUDIT_ROLES:
+        return anonymizer.anonymize_result_payload(bundle_data)
+    audit_without_role = {key: value for key, value in audit.items() if key != "engine"}
+    benchmark = {
+        **bundle_data["benchmark"],
+        "tpcdi": {**bundle_data["benchmark"]["tpcdi"], "audit": audit_without_role},
+    }
+    public_bundle = anonymizer.anonymize_result_payload({**bundle_data, "benchmark": benchmark})
+    public_audit = _tpcdi_audit(public_bundle)
+    if public_audit is not None:
+        public_audit["engine"] = role
+    return public_bundle
+
+
 def _public_bundle_data_checked(
     bundle_path: Path,
     bundle_data: dict[str, Any],
     anonymizer: AnonymizationManager,
 ) -> tuple[dict[str, Any], str | None]:
-    public_bundle = anonymizer.anonymize_result_payload(bundle_data)
+    public_bundle = _anonymize_keeping_audit_role(bundle_data, anonymizer)
     public_platform = public_bundle.get("platform")
     if isinstance(public_platform, dict):
         public_tuning = public_platform.get("tuning")
@@ -259,7 +284,7 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
 _SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
@@ -303,6 +328,8 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         entry.scale_factor,
         canonical_phase(entry.test_type if in_lane else detail.test_type),
         entry.stream_count if in_lane else detail.stream_count,
+        entry.power_sequence,
+        entry.workload_revision,
     )
 
 
@@ -311,8 +338,10 @@ def _build_benchmark_summaries(
     full_to_short: dict[str, str],
 ) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
     summaries = []
-    for key, pairs in sorted(accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0)):
-        benchmark, scale_factor, phase, stream_count = key
+    for key, pairs in sorted(
+        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "")
+    ):
+        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -359,6 +388,7 @@ def _build_benchmark_summaries(
                 throughput_at_size=entry.throughput_at_size,
                 qphh_at_size=entry.qphh_at_size,
                 qphds_at_size=entry.qphds_at_size,
+                tpc_di_rps=entry.tpc_di_rps,
                 load_scope=entry.load_scope,
                 transactional_steps=entry.transactional_steps,
                 display_geomean_ms=entry.display_geomean_ms,
@@ -422,20 +452,37 @@ def _humanize_benchmark(benchmark: str) -> str:
     return _BENCHMARK_LABELS.get(benchmark, benchmark.upper())
 
 
-def _cohort_label(benchmark: str, sf: str, phase: str, stream_count: int | None) -> str:
+def _cohort_label(
+    benchmark: str,
+    sf: str,
+    phase: str,
+    stream_count: int | None,
+    power_sequence: str | None,
+    workload_revision: str | None = None,
+) -> str:
     label = f"{_humanize_benchmark(benchmark)} SF{sf}"
-    if phase == "power":
-        return label
-    label = f"{label} {phase.capitalize()}"
-    if stream_count is None:
-        return label
-    noun = "stream" if stream_count == 1 else "streams"
-    return f"{label} ({stream_count} {noun})"
+    if phase != "power":
+        label = f"{label} {phase.capitalize()}"
+        if stream_count is not None:
+            noun = "stream" if stream_count == 1 else "streams"
+            label = f"{label} ({stream_count} {noun})"
+    if power_sequence is not None:
+        label = f"{label} ({power_sequence.replace('-', ' ')})"
+    return label if workload_revision is None else f"{label} ({workload_revision})"
 
 
-def _cohort_href(benchmark: str, scale_factor: float, phase: str, stream_count: int | None) -> str:
+def _cohort_href(
+    benchmark: str,
+    scale_factor: float,
+    phase: str,
+    stream_count: int | None,
+    power_sequence: str | None,
+    workload_revision: str | None = None,
+) -> str:
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
-    return href if stream_count is None else f"{href}&streams={stream_count}"
+    href = href if stream_count is None else f"{href}&streams={stream_count}"
+    href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
+    return href if workload_revision is None else f"{href}&workload={workload_revision}"
 
 
 def _rank_platforms_in_cohort(
@@ -530,11 +577,13 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}"
-        label = _cohort_label(benchmark, sf, phase, stream_count)
+        sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
+        workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
+        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}"
+        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision)
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
@@ -562,7 +611,7 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
-                "href": _cohort_href(benchmark, scale_factor, phase, stream_count),
+                "href": _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": primary_metric,
                 "primary_order": "desc" if higher_is_better else "asc",

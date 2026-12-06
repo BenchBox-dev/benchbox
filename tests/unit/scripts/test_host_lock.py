@@ -458,6 +458,25 @@ def test_wait_on_fd_timeout_reports_holder(lock_file: Path) -> None:
 
 
 @posix_only
+@pytest.mark.parametrize("handoff_hint", [True, False])
+def test_a_long_preflight_wait_names_the_cloud_handoff_once(
+    lock_file: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], handoff_hint: bool
+) -> None:
+    monkeypatch.setattr(hl, "HANDOFF_HINT_SECONDS", 0.05)
+    lock_file.parent.mkdir(parents=True)
+    holder_fd = os.open(str(lock_file), os.O_CREAT | os.O_RDWR, 0o644)
+    assert hl.try_lock(holder_fd)
+    try:
+        waiter_fd = os.open(str(lock_file), os.O_RDWR)
+        with pytest.raises(TimeoutError):
+            hl.wait_on_fd(waiter_fd, lock_file, 0.6, handoff_hint=handoff_hint)
+    finally:
+        os.close(holder_fd)
+
+    assert capsys.readouterr().err.count("make cloud-handoff") == (1 if handoff_hint else 0)
+
+
+@posix_only
 def test_clear_inactive_lock_keeps_path_for_competing_openers(lock_file: Path) -> None:
     lock_file.parent.mkdir(parents=True)
     lock_file.write_text("stale holder", encoding="utf-8")
@@ -982,3 +1001,50 @@ def test_blocking_lock_primitives_use_the_same_byte_on_windows(lock_file: Path, 
         (windows_msvcrt.LK_LOCK, hl.LOCK_OFFSET),
         (windows_msvcrt.LK_UNLCK, hl.LOCK_OFFSET),
     ]
+
+
+def _refused(refusal: str):
+    from benchbox.utils import resource_limits as rl
+
+    pressure = rl.HostPressure(16.0, 6.0, 0.0, 1, 55, (rl.DiskReading("boot volume", "/", 40.0),), ())
+    return rl.AdmissionResult(False, (refusal,), pressure)
+
+
+def test_disk_refusal_names_local_snapshots(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import local_snapshots, resource_limits
+
+    line = "local snapshots on /: 1 (2026-11-22-085225)"
+    monkeypatch.setattr(local_snapshots, "describe_local_snapshots", lambda **kwargs: line)
+    monkeypatch.setattr(
+        resource_limits,
+        "admit_heavy_work",
+        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB"),
+    )
+    with pytest.raises(hl.AdmissionRefused) as raised:
+        hl.check_admission(environ={}, echo=False)
+    assert line in str(raised.value)
+
+
+def test_non_disk_refusal_does_not_query_snapshots(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import local_snapshots, resource_limits
+
+    monkeypatch.setattr(local_snapshots, "describe_local_snapshots", lambda **kwargs: pytest.fail("queried"))
+    monkeypatch.setattr(
+        resource_limits, "admit_heavy_work", lambda policy, force=False: _refused("memory pressure level 2")
+    )
+    with pytest.raises(hl.AdmissionRefused):
+        hl.check_admission(environ={}, echo=False)
+
+
+def test_disk_refusal_without_snapshot_line_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import local_snapshots, resource_limits
+
+    monkeypatch.setattr(local_snapshots, "describe_local_snapshots", lambda **kwargs: None)
+    monkeypatch.setattr(
+        resource_limits,
+        "admit_heavy_work",
+        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB"),
+    )
+    with pytest.raises(hl.AdmissionRefused) as raised:
+        hl.check_admission(environ={}, echo=False)
+    assert "local snapshots" not in str(raised.value)

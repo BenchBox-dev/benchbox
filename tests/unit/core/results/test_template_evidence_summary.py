@@ -233,3 +233,42 @@ def test_template_evidence_uses_recorded_warehouse_size_for_managed_cloud_run():
 
     assert measured["platform"]["tuning"]["template_evidence"] == "measured-benefit"
     assert multi_cluster["platform"]["tuning"]["template_evidence"] == "unmeasured"
+
+
+def test_starrocks_get_platform_info_flows_through_result_factory_to_measured_benefit():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from benchbox.core.results.result_factory import build_enhanced_benchmark_result
+    from benchbox.platforms.starrocks import StarRocksAdapter
+
+    template_evidence.load_registry(refresh=True)
+    mock_conn = Mock()
+    mock_cursor = Mock()
+    mock_conn.cursor.return_value = mock_cursor
+    mock_cursor.fetchone.return_value = ("4.1.8-b16342f",)
+
+    adapter = StarRocksAdapter(host="localhost", database="benchbox")
+    platform_info = adapter.get_platform_info(mock_conn)
+    config = _tuned_config()
+
+    result = build_enhanced_benchmark_result(
+        benchmark=SimpleNamespace(benchmark_name="TPC-H Benchmark", scale_factor=1.0),
+        platform="StarRocks",
+        query_results=[{"query_id": "Q1", "execution_time_ms": 10.0, "status": "SUCCESS", "rows_returned": 4}],
+        platform_info=platform_info,
+        execution_environment={"container": {"memory_limit": 8589934592}},
+        tunings_applied=config.to_dict(),
+        tuning_source_file="benchbox/core/tuning/templates/starrocks/tpch_tuned.yaml",
+        tuning_config_hash=config.get_configuration_hash(),
+        tuning_validation_status="applied_verified",
+    )
+
+    assert result.engine_version == "4.1.8-b16342f"
+    assert result.engine_version_source == "sql_query"
+    assert result.platform_info["engine_version"] == "4.1.8-b16342f"
+    assert result.platform_info["engine_version_source"] == "sql_query"
+
+    payload = build_result_payload(result)
+    assert payload["platform"]["version"] == "4.1.8-b16342f"
+    assert payload["platform"]["tuning"]["template_evidence"] == "measured-benefit"

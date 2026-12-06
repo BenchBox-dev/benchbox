@@ -16,11 +16,11 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 DELIVERY_CATALOG_REV = "3b684e08b884f17f87e7855faa2364d1b67263ff"
-SOURCE_REV = "90e78685d1f2a36223647c5cf2deabb10fde0efd"
-TRACTABLE_VERSION = "1.3.2"
+SOURCE_REV = "b34da157672be241ca416e992043cbe68f82b35b"
+TRACTABLE_VERSION = "1.3.3"
 SCRIPTS_PROJECT = ROOT / "_project/scripts"
 WHEEL = SCRIPTS_PROJECT / f"vendor/tractable-{TRACTABLE_VERSION}-py3-none-any.whl"
-WHEEL_SHA256 = "a4aa6feee0ae40de18fe0ca39fac221764687b924da53d8683d180b9dc35cb15"
+WHEEL_SHA256 = "3a1c328d9f075c29d497718dd8af2adb1faf9d557c8734ef4b26d4980ae80387"
 REQUIRED_BATCH_TOOLS = {"register_batch", "prepare", "bind_batch_pr", "abort_batch"}
 
 

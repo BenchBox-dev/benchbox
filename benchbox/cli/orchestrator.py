@@ -25,7 +25,7 @@ from benchbox.core.platform_manifest import get_all_platform_aliases
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.run_service import (
-    BenchmarkUnavailableError,
+    RunRefusedError,
     build_unfinished_result,
     execute_run,
     resolve_lifecycle_phases,
@@ -36,6 +36,7 @@ from benchbox.platforms import get_adapter, get_platform_adapter
 from benchbox.utils.cloud_storage import is_databricks_path
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbositySettings
 
 console = quiet_console
@@ -56,6 +57,12 @@ def _local_datagen_name(benchmark: Any, benchmark_name: str) -> str:
         return benchmark_name.lower()
     data_source = getattr(benchmark, "get_data_source_benchmark", lambda: None)()
     return (data_source or benchmark_name).lower()
+
+
+def _data_folder_name(benchmark_class: Any, benchmark_name: str) -> str:
+    resolver = getattr(benchmark_class, "data_folder_name", None)
+    folder_name = resolver(benchmark_name) if callable(resolver) else None
+    return folder_name if isinstance(folder_name, str) else benchmark_name.lower()
 
 
 class BenchmarkOrchestrator:
@@ -136,11 +143,21 @@ class BenchmarkOrchestrator:
 
             if is_cloud_path(self.custom_output_dir):
                 return None
-            return self.custom_output_dir
+            return self._retarget_local_output(self.custom_output_dir, config, benchmark_class)
 
-        data_source = getattr(benchmark_class, "DATA_SOURCE_BENCHMARK", None)
-        source_name = (data_source or config.name).lower()
-        return self._resolve_local_datagen_path(source_name, config)
+        folder_name = _data_folder_name(benchmark_class, config.name)
+        return self._resolve_local_datagen_path(folder_name, config)
+
+    @staticmethod
+    def _retarget_local_output(output_dir: str, config: BenchmarkConfig, benchmark_class) -> str:
+        folder_name = _data_folder_name(benchmark_class, config.name)
+        if folder_name == config.name.lower():
+            return output_dir
+        scale = format_scale_factor(config.scale_factor)
+        path = Path(output_dir)
+        if path.name.lower() != f"{config.name.lower()}_{scale}":
+            return output_dir
+        return str(path.with_name(f"{folder_name}_{scale}"))
 
     def _get_platform_config(
         self,
@@ -233,7 +250,7 @@ class BenchmarkOrchestrator:
                 execution_context=execution_context,
             )
 
-        except BenchmarkUnavailableError:
+        except RunRefusedError:
             raise
         except Exception as e:
             if database_config and self._should_offer_credential_setup(database_config, e):
@@ -311,7 +328,7 @@ class BenchmarkOrchestrator:
         from benchbox.utils.cloud_storage import is_cloud_path
 
         if not is_cloud_path(self.custom_output_dir):
-            return self.custom_output_dir
+            return self._retarget_local_output(self.custom_output_dir, config, self._get_benchmark_class(config.name))
 
         source_name = _local_datagen_name(benchmark, config.name)
         local_cache_path = self._resolve_local_datagen_path(source_name, config)
@@ -334,7 +351,7 @@ class BenchmarkOrchestrator:
     def _build_platform_adapter(
         self, database_config, execution_mode, output_root, opts, platform_cfg, benchmark, phases, config
     ):
-        if database_config is None or not (phases.load or phases.execute):
+        if database_config is None or not (phases.load or phases.execute or phases.qualify):
             return None
         if execution_mode == "dataframe":
             self.console.print("[cyan]Using DataFrame execution mode[/cyan]")

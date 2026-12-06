@@ -25,7 +25,6 @@ execute:
   parallel_platforms: false
   official: true
   streams: 4
-  seed: 20260709
 
 preflight:
   free_space_min_gib: 5

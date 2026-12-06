@@ -21,9 +21,9 @@ Configure each cloud environment once:
 | `BENCHBOX_EPHEMERAL_CLONE` | `1` |
 | `BENCHBOX_GIT_NAME` | The human commit author's name |
 | `BENCHBOX_GIT_EMAIL` | The human commit author's email |
-| Setup script | Install `uv` if the image lacks it, put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`, then run `make cloud-bootstrap` |
-| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml`, and the Tailscale control plane |
-| `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:oracle-cloud` nodes (reusable, ephemeral, pre-approved, tagged) |
+| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
+| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier |
+| `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:review-ci` nodes (reusable, ephemeral, pre-approved, tagged) |
 | `REVIEW_GATEWAY_URL` | Optional. The gateway's tailnet URL |
 | `REVIEW_CLOUD_GATEWAY_TOKEN` | Optional. The token of the `review-cloud` gateway client |
 | Repository access | `BenchBox-dev/BenchBox` with push access |
@@ -49,6 +49,18 @@ for the repository. A session uploaded from a local checkout may have no
 `403 ... not in this session's authorized repository set` on push. Both cases
 cost the whole session, so the builder checks them first.
 
+Cloud platforms clone shallowly, but some tests read older commits. So
+`make cloud-bootstrap` fetches the full history of `develop` when the clone is
+shallow, which also completes the session branch's history. If that fetch fails,
+bootstrap warns, records `history=shallow` in its marker, and continues; tests
+that read older commits then fail.
+
+Sessions run as root, which ignores file permission bits, so tests that need
+`chmod` to deny access skip there. Such a skip is expected and is not a gap in
+the builder's verification; hosted CI still runs those tests. Tests that read
+the session's ambient state (its `HTTPS_PROXY`, the bootstrap's virtual
+environments, the host's free disk) are test bugs to fix, not sandbox limits.
+
 ## Review gateway access
 
 When `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are
@@ -63,15 +75,15 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
    (`<git dir>/benchbox-cloud-gateway/`) and survives daemon cleanup, including a
    failed bring-up; it is removed only by `ACTION=stop`, or when the install did
    not succeed. A checksum mismatch, or a platform with
-   no pinned build, refuses the install. The download goes straight to the host in the pin, so
-   the environment network allowlist needs that host;
+   no pinned build, refuses the install. The download goes to the host in the pin, which
+   redirects to `dl.stencil.so`, so the environment network allowlist needs both hosts;
 2. starts `tailscaled` in userspace-networking mode with in-memory state, so
    nothing touches disk and no TUN device or root is needed. The tailnet DNS
    and routes are unavailable outside it, so the join goes through the
    platform's HTTPS proxy and the gateway is reached only through the local
    outbound HTTP proxy the daemon listens on, `127.0.0.1:1055` (override with
    `BENCHBOX_GATEWAY_PROXY_PORT`);
-3. joins the tailnet with `TS_AUTHKEY` as an ephemeral `tag:oracle-cloud`
+3. joins the tailnet with `TS_AUTHKEY` as an ephemeral `tag:review-ci`
    node, which the tailnet policy allows to reach only the gateway host on
    port 4000;
 4. checks `/healthz` and an authenticated `/v1/models` call through that
@@ -126,9 +138,11 @@ HTTPS_PROXY=http://127.0.0.1:1055 "$(cat "$(git rev-parse --git-dir)/benchbox-cl
 ```
 
 `make cloud-gateway` repeats the setup idempotently: a live daemon and a
-verified install are reused, never duplicated. Run it when a later session step
-finds the proxy gone. `make cloud-gateway ACTION=stop` stops the daemon and
-`ACTION=status` prints the recorded state.
+verified install are reused, never duplicated. A restarted or resumed session
+loses the daemon, but the marker can still read `gateway=reachable`, so check
+that the proxy port answers rather than trusting the marker, and run
+`make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
+the daemon and `ACTION=status` prints the recorded state.
 
 Codex Cloud is not yet enabled for the gateway: the same variables are set on
 its environments, but the path has not been tested there and the owner has
@@ -142,6 +156,57 @@ writer (`docs/agent/batch-feature-delivery.md`); a cloud session cannot be
 handed a member branch, a landing, or the final PR. A cloud session builds one
 change on its own branch and PR as below. Items of a batch that are not yet
 landed are not dispatched to a cloud session.
+
+## Hand-off of a committed branch
+
+A local session whose `make pr-preflight` cannot get the host lock should hand its
+committed branch to a Claude cloud session, which runs `make pr-preflight` and
+`make pr-open` there. The receipt and the local review then live in the cloud
+session, which is where `make pr-open` reads them.
+
+```bash
+make cloud-handoff
+make cloud-handoff ACTION=wait SHA=<the SHA it printed>
+```
+
+`make cloud-handoff` refuses a detached HEAD, a protected or batch member
+branch, and uncommitted or untracked files, because only pushed commits reach
+the cloud. It pushes the current branch, checks the pushed SHA, and starts the
+session with `claude --cloud` from an ordinary clone under
+`~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
+CLI cannot attach the repository from a linked worktree. Creating a session is
+interactive only, so the target drives the CLI in a pseudo-terminal and
+answers the one-time folder trust prompt for that clone. The session starts
+from the pushed branch and runs in the account's default cloud environment
+with the prompt in `scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that
+prompt without pushing. `MODEL=` and `EFFORT=` pass `--model` and `--effort`
+to the CLI; otherwise the account defaults apply. The review inside
+`make pr-open` uses its own pinned models, so these settings do not change
+review quality. A session reports the model it runs on, but not its effort
+level.
+
+The session reports on the branch `cloud-handoff/<sha>`, each report a commit
+with an empty tree whose message starts with `<state>: <description>`:
+`pending` while it works (the first one, pushed by the target, links the
+session), then `success` when the pull request is open, `failure` when
+preflight fails, `make pr-open` refuses, or the review reports findings, and
+`error` for an environment blocker; the rest of a final message is the
+session's full report. It uses a branch because the session's GitHub proxy
+refuses commit-status writes, while pushes work; no workflow runs on these
+branches. `make cloud-handoff ACTION=wait` polls the branch, prints the final report,
+deletes the branch, and exits 0, 1, or 3 when no final report arrives within
+`TIMEOUT` minutes (default 90); then open the linked session. Do not use
+`claude --teleport` to read the result: it moves the session to the local
+machine.
+
+The cloud environment needs the same network allowlist and `TS_AUTHKEY` as any
+cloud builder (Environment setup, above); a session that cannot install `omp`
+or join the tailnet reports `error` before preflight.
+
+A hand-off costs a cloud bootstrap of about three to six minutes before
+preflight starts, so it pays off only when the lock wait is longer. The
+session fixes nothing: on a failure, fix the branch locally and hand it off
+again.
 
 ## Builder procedure
 
@@ -273,3 +338,10 @@ revision transaction with `make pr-landing-start` and
 `make pr-landing-withdraw` before handing a finding or CI failure back to the
 builder. Fetch its revised branch into the close-out worktree before
 `make pr-landing-ready`.
+
+The ruleset requires every review conversation to be resolved, outdated ones
+included, and the builder never resolves threads. So once the revised head's
+review shows a finding fixed, the closer resolves that finding's thread before
+arming. A thread that carries a `Dispute:` reply stays unresolved until the
+reviewer re-judges it, because a resolved thread's dispute is ignored (see
+`docs/agent/pr-review-evidence.md`).

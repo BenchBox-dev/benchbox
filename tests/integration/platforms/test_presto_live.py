@@ -122,3 +122,70 @@ class TestLivePrestoBulkLoad:
         finally:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_smoke_tbl")
             adapter.close_connection(connection)
+
+    def _bulk_adapter(self, presto_adapter):
+        adapter = PrestoAdapter(
+            host=presto_adapter.host,
+            port=presto_adapter.port,
+            user=presto_adapter.username,
+            catalog="memory",
+            schema="default",
+            source_catalog="hive",
+        )
+        adapter.skip_database_management = True
+        return adapter
+
+    def test_bulk_load_casts_bounded_varchar_and_keeps_nulls(self, presto_adapter, tmp_path):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        data_root = Path(os.getenv("BENCHBOX_DATA_DIR", str(tmp_path)))
+        test_dir = data_root / "presto_varchar_test"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        parquet_file = test_dir / "presto_varchar_tbl.parquet"
+        pq.write_table(pa.table({"id": pa.array([1, 2], pa.int32()), "value": ["alpha", None]}), parquet_file)
+
+        benchmark = SmokeBenchmark(
+            name="SmokeBenchmark",
+            create_sql="CREATE TABLE presto_varchar_tbl (id INT, value VARCHAR(8))",
+            tables={"presto_varchar_tbl": parquet_file},
+        )
+        adapter = self._bulk_adapter(presto_adapter)
+        connection = adapter.create_connection()
+        cursor = connection.cursor()
+        try:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.presto_varchar_tbl")
+            cursor.execute("CREATE TABLE memory.default.presto_varchar_tbl (id INT, value VARCHAR(8))")
+            stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
+            assert stats.get("presto_varchar_tbl") == 2
+            cursor.execute("SELECT id, value FROM memory.default.presto_varchar_tbl ORDER BY id")
+            assert [tuple(row) for row in cursor.fetchall()] == [(1, "alpha"), (2, None)]
+        finally:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.presto_varchar_tbl")
+            adapter.close_connection(connection)
+
+    def test_bulk_load_fails_on_values_longer_than_varchar_n(self, presto_adapter, tmp_path):
+        data_root = Path(os.getenv("BENCHBOX_DATA_DIR", str(tmp_path)))
+        test_dir = data_root / "presto_varchar_overflow_test"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        csv_file = test_dir / "presto_overflow_tbl.csv"
+        csv_file.write_text("1,alpha\n2,much-too-long\n", encoding="utf-8")
+
+        benchmark = SmokeBenchmark(
+            name="SmokeBenchmark",
+            create_sql="CREATE TABLE presto_overflow_tbl (id INT, value VARCHAR(8))",
+            tables={"presto_overflow_tbl": csv_file},
+        )
+        adapter = self._bulk_adapter(presto_adapter)
+        connection = adapter.create_connection()
+        cursor = connection.cursor()
+        try:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.presto_overflow_tbl")
+            cursor.execute("CREATE TABLE memory.default.presto_overflow_tbl (id INT, value VARCHAR(8))")
+            stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
+            assert stats.get("presto_overflow_tbl") == 0
+            cursor.execute("SELECT count(*) FROM memory.default.presto_overflow_tbl")
+            assert cursor.fetchone()[0] == 0
+        finally:
+            cursor.execute("DROP TABLE IF EXISTS memory.default.presto_overflow_tbl")
+            adapter.close_connection(connection)

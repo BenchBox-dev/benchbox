@@ -6,7 +6,6 @@ from typing import Iterable
 
 from benchbox.core.benchmark_registry import CATEGORY_ORDER
 from benchbox.core.platform_registry import PlatformRegistry
-from benchbox.core.run_service import unavailable_benchmark_message
 from tests.uat import docker_assets
 
 PLATFORM_CLI_FLAGS: dict[str, list[str]] = {
@@ -263,11 +262,7 @@ def resolve_benchmarks(
     if benchmarks is None:
         benchmarks = load_benchmarks()
     excluded = set(exclude)
-    return [
-        b
-        for b in _select_benchmarks(groups, include, benchmarks)
-        if b not in excluded and unavailable_benchmark_message(b) is None
-    ]
+    return [b for b in _select_benchmarks(groups, include, benchmarks) if b not in excluded]
 
 
 def missing_benchmarks_from_include(
@@ -283,22 +278,6 @@ def missing_benchmarks_from_include(
             seen.add(bid)
             missing.append(bid)
     return missing
-
-
-def unavailable_benchmarks(
-    groups: Iterable[str] = (),
-    include: Iterable[str] = (),
-    exclude: Iterable[str] = (),
-    benchmarks: dict[str, BenchmarkInfo] | None = None,
-) -> list[str]:
-    if benchmarks is None:
-        benchmarks = load_benchmarks()
-    excluded = set(exclude)
-    return [
-        bid
-        for bid in _select_benchmarks(groups, include, benchmarks)
-        if bid not in excluded and unavailable_benchmark_message(bid)
-    ]
 
 
 def smoke_scale_for(benchmark_id: str, info: BenchmarkInfo | None = None) -> float:
@@ -380,7 +359,6 @@ def benchbox_run_official_argv(
     *,
     phases: str,
     streams: int,
-    seed: int | None = None,
     extra_args: Iterable[str] = (),
     local_managed_platform: bool = False,
     quiet: bool = True,
@@ -402,8 +380,6 @@ def benchbox_run_official_argv(
     ]
     if timeout_s is not None:
         argv += ["--timeout", str(timeout_s)]
-    if seed is not None:
-        argv += ["--seed", str(seed)]
     if quiet:
         argv += ["--quiet"]
     argv += PLATFORM_CLI_FLAGS.get(platform, [])

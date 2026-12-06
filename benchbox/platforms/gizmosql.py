@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
+from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -889,7 +890,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 dialect = (
                     None if is_parquet_format(files[0]) else resolve_csv_dialect(data_source, name, files[0], benchmark)
                 )
-                counts[name.lower()] = count_source_rows(files, dialect)
+                counts[name.lower()] = count_source_rows(files, dialect, table_file_headers(data_source, name))
             return counts
         except Exception as exc:
             self.logger.debug("GizmoSQL source row counts unavailable: %s", type(exc).__name__)
@@ -984,7 +985,7 @@ class GizmoSQLAdapter(PlatformAdapter):
 
     def load_table_files(self, loader: Any, table: str, files: list[Path], benchmark: Any, data_source: Any) -> int:
         from benchbox.platforms.base.data_loading import resolve_csv_dialect
-        from benchbox.platforms.gizmosql_loading import count_source_rows, file_batches, stream_reader
+        from benchbox.platforms.gizmosql_loading import count_source_rows, file_batches, stream_reader, with_file_header
         from benchbox.utils.file_format import is_parquet_format
 
         quoted = quote_identifier(table)
@@ -993,9 +994,10 @@ class GizmoSQLAdapter(PlatformAdapter):
             dialect = (
                 None if is_parquet_format(files[0]) else resolve_csv_dialect(data_source, table, files[0], benchmark)
             )
+            file_headers = table_file_headers(data_source, table)
             existing = int(self._first_row(loader, f"SELECT count(*) FROM {quoted}")[0])
             if existing:
-                expected = count_source_rows(files, dialect)
+                expected = count_source_rows(files, dialect, file_headers)
                 if existing != expected:
                     raise GizmoSQLExistingDataError(
                         f"Table {table} already holds {existing} rows but the source files hold {expected}; it is "
@@ -1009,7 +1011,10 @@ class GizmoSQLAdapter(PlatformAdapter):
             schema = self._table_arrow_schema(loader, table)
             reader = stream_reader(
                 schema,
-                chain.from_iterable(file_batches(path, schema, dialect, self.ingest_batch_bytes) for path in files),
+                chain.from_iterable(
+                    file_batches(path, schema, with_file_header(dialect, path, file_headers), self.ingest_batch_bytes)
+                    for path in files
+                ),
             )
             ingested = cursor.adbc_ingest(table, reader, mode="append")
             row = self._first_row(loader, f"SELECT count(*) FROM {quoted}")

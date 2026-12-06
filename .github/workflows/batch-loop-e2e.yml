@@ -17,6 +17,7 @@ on:
       - "Makefile"
       - "make/**"
       - "_project/scripts/theseus_bootstrap.py"
+      - "_project/scripts/batch_scope_paths.py"
       - "_project/scripts/soundness_manifest.py"
       - "_project/scripts/check_suites.py"
       - "_project/scripts/inert_paths.py"

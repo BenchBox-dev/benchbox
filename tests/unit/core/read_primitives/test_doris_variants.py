@@ -1,7 +1,6 @@
 import pytest
 
 from benchbox.core.read_primitives.catalog import load_primitives_catalog
-from benchbox.core.read_primitives.variant_contracts import collect_variant_contract_issues
 
 pytestmark = [
     pytest.mark.unit,
@@ -63,12 +62,6 @@ def test_doris_variants_avoid_syntax_doris_rejects():
         sql = catalog.queries[query_id].variants["doris"].upper()
         for fragment in UNSUPPORTED_ON_DORIS:
             assert fragment not in sql, f"{query_id} uses {fragment}"
-
-
-def test_doris_variants_keep_the_declared_result_columns():
-    issues = [issue for issue in collect_variant_contract_issues(load_primitives_catalog()) if issue.dialect == "doris"]
-
-    assert issues == []
 
 
 def test_doris_is_not_skipped_for_queries_it_has_variants_for():

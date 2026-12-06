@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://benchbox.dev/schemas/result-bundle-2.schema.json",
   "title": "BenchBox result bundle",
-  "result_schema_version": "2.7",
+  "result_schema_version": "2.10",
   "description": "Compatibility promise for major version 2. Within major version 2 the schema changes only in ways that keep every bundle that was valid under an earlier 2.x version valid: new optional keys, new optional blocks, and new enum values on fields that consumers are told to treat as open. Such a change raises the minor version (2.5 to 2.6) and is published at this same URL. A change that removes or renames a required key, changes the type of an existing key, narrows an accepted value set, or changes the meaning of an existing key requires major version 3, which is published at a new URL with a 3 in its name; this URL keeps serving major version 2. Consumers of major version 2 must ignore keys they do not recognise and must not rely on key order. Checks the BenchBox validator (SchemaV2Validator) enforces that JSON Schema cannot express and that this schema therefore omits: row_count_validation.actual must equal the query's rows, and a PASSED row_count_validation with an integer expected must have equal expected and actual (both compare two values in the instance); the validator matches row_count_validation.status case-insensitively while this schema lists only the normalised upper-case form; JSON Schema cannot tell 2 from 2.0, while the validator rejects a float for run.timing_method (including the net-estimate check), request_count, result_bytes and platform_timing.requests[].attempt; row_count_validation.expected and actual are the reverse, because the validator also coerces integral floats and numeric strings while this schema requires JSON integers; the vendor publication rules over provenance (a free or trial plan_tier or any preview_features entry needs vendor_permission, preview_features are refused outright for Databricks, self_run must not be false for BigQuery, vendor_notice needs sent_on and reference on the platforms whose terms require notice) depend on the platform name and are enforced by the validator only.",
   "type": "object",
   "required": [
@@ -31,7 +31,694 @@
         "id",
         "name",
         "scale_factor"
-      ]
+      ],
+      "properties": {
+        "tpcdi": {
+          "type": "object",
+          "required": [
+            "label",
+            "source",
+            "row_counts",
+            "timing",
+            "answer_key",
+            "etl",
+            "audit",
+            "visibility",
+            "validity"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "source": {
+              "type": "object",
+              "required": [
+                "provider",
+                "digen_version",
+                "pdgf_version",
+                "tools_sha256",
+                "report_sha256",
+                "java_major",
+                "licence_notice_shown",
+                "staging_unchanged"
+              ],
+              "properties": {
+                "provider": {
+                  "const": "digen"
+                },
+                "digen_version": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "pdgf_version": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "tools_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "report_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "java_major": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "licence_notice_shown": {
+                  "type": "boolean"
+                },
+                "staging_unchanged": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "row_counts": {
+              "type": "object",
+              "required": [
+                "rh",
+                "ri1",
+                "ri2"
+              ],
+              "properties": {
+                "rh": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ri1": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ri2": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "timing": {
+              "type": "object",
+              "required": [
+                "monotonic_seconds",
+                "reported_seconds",
+                "completion_records",
+                "below_1800_seconds"
+              ],
+              "properties": {
+                "monotonic_seconds": {
+                  "type": "object",
+                  "required": [
+                    "eh",
+                    "ei1",
+                    "ei2"
+                  ],
+                  "properties": {
+                    "eh": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "ei1": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "ei2": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "reported_seconds": {
+                  "type": "object",
+                  "required": [
+                    "eh",
+                    "ei1",
+                    "ei2"
+                  ],
+                  "properties": {
+                    "eh": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "ei1": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "ei2": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "completion_records": {
+                  "type": "object",
+                  "required": [
+                    "ct0",
+                    "ct1",
+                    "ct2",
+                    "ct3"
+                  ],
+                  "properties": {
+                    "ct0": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "ct1": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "ct2": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "ct3": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "below_1800_seconds": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "answer_key": {
+              "type": "object",
+              "required": [
+                "defects",
+                "corrections"
+              ],
+              "properties": {
+                "defects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "data_set",
+                      "batch",
+                      "attribute",
+                      "digen_value",
+                      "recount_value",
+                      "clause"
+                    ],
+                    "properties": {
+                      "data_set": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "attribute": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "digen_value": {
+                        "type": "integer"
+                      },
+                      "recount_value": {
+                        "type": "integer"
+                      },
+                      "clause": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "corrections": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "data_set",
+                      "batch",
+                      "attribute",
+                      "digen_value",
+                      "recount_value",
+                      "clause",
+                      "applied"
+                    ],
+                    "properties": {
+                      "data_set": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "attribute": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "digen_value": {
+                        "type": "integer"
+                      },
+                      "recount_value": {
+                        "type": "integer"
+                      },
+                      "clause": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "applied": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "etl": {
+              "type": "object",
+              "required": [
+                "base",
+                "canonical_dialect",
+                "sql_sha256",
+                "strategies",
+                "departures_kept"
+              ],
+              "properties": {
+                "base": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "canonical_dialect": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "sql_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "strategies": {
+                  "type": "object",
+                  "required": [
+                    "ingest",
+                    "xml",
+                    "apply",
+                    "boolean"
+                  ],
+                  "properties": {
+                    "ingest": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "xml": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "apply": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "boolean": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "departures_kept": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "audit": {
+              "type": "object",
+              "required": [
+                "engine",
+                "sql_sha256",
+                "substitutions",
+                "approved_modifications",
+                "status",
+                "tests_total",
+                "tests_ok",
+                "failed",
+                "excluded",
+                "dvalues_not_stored",
+                "tests"
+              ],
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "sql_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "substitutions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "token",
+                      "replacement",
+                      "occurrences"
+                    ],
+                    "properties": {
+                      "token": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "replacement": {
+                        "type": "string"
+                      },
+                      "occurrences": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "approved_modifications": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "status": {
+                  "enum": [
+                    "OK",
+                    "FAILED",
+                    "NOT_VALIDATED"
+                  ]
+                },
+                "tests_total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "tests_ok": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "excluded": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "dvalues_not_stored": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "data_set",
+                      "batch",
+                      "attribute",
+                      "dvalue"
+                    ],
+                    "properties": {
+                      "data_set": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "attribute": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "dvalue": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "tests": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "test",
+                      "batch",
+                      "result",
+                      "description",
+                      "evaluable"
+                    ],
+                    "properties": {
+                      "test": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "batch": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "result": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "evaluable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "visibility": {
+              "type": "object",
+              "required": [
+                "interval_seconds",
+                "allowed_lateness_seconds",
+                "executions",
+                "gaps",
+                "late",
+                "missing"
+              ],
+              "properties": {
+                "interval_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "allowed_lateness_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "executions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "trigger",
+                      "started_at",
+                      "start_monotonic_seconds",
+                      "end_monotonic_seconds",
+                      "seconds",
+                      "error",
+                      "retried"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "trigger": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "started_at": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "start_monotonic_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "end_monotonic_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "retried": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "gaps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "from",
+                      "to",
+                      "seconds",
+                      "late"
+                    ],
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "to": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "late": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "late": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "from",
+                      "to",
+                      "seconds",
+                      "late"
+                    ],
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "to": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "late": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "missing": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "validity": {
+              "type": "object",
+              "required": [
+                "valid",
+                "reasons",
+                "incremental_updates"
+              ],
+              "properties": {
+                "valid": {
+                  "type": "boolean"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "incremental_updates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "batch_id",
+                      "elapsed_seconds",
+                      "reported_seconds",
+                      "over_limit",
+                      "below_1800_seconds"
+                    ],
+                    "properties": {
+                      "batch_id": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "elapsed_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "reported_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "over_limit": {
+                        "type": "boolean"
+                      },
+                      "below_1800_seconds": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      }
     },
     "comparisons": {},
     "config": {},
@@ -405,6 +1092,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "seed_source": {
+          "enum": [
+            "load_end_time"
+          ]
         }
       }
     },
@@ -788,6 +1480,9 @@
                 "type": "null"
               }
             ]
+          },
+          "run": {
+            "const": 2
           }
         }
       }
@@ -801,7 +1496,10 @@
         "2.4",
         "2.5",
         "2.6",
-        "2.7"
+        "2.7",
+        "2.8",
+        "2.9",
+        "2.10"
       ],
       "description": "Result schema version of this bundle. Legacy bundles may carry it as 'version' alone."
     },
@@ -871,16 +1569,42 @@
       "required": [
         "queries",
         "timing"
-      ]
+      ],
+      "properties": {
+        "tpc_metrics": {
+          "type": "object",
+          "properties": {
+            "reported_run": {
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "th": {
+              "type": "number",
+              "minimum": 0
+            },
+            "ti1": {
+              "type": "number",
+              "minimum": 0
+            },
+            "ti2": {
+              "type": "number",
+              "minimum": 0
+            },
+            "tpc_di_rps": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
     },
     "tables": {},
     "tpc_compliant": {},
     "tuning": {},
     "validation": {
       "type": "object",
-      "required": [
-        "stream_checks"
-      ],
       "properties": {
         "stream_checks": {
           "type": "object",
@@ -955,9 +1679,155 @@
             }
           },
           "additionalProperties": false
+        },
+        "qualification": {
+          "type": "object",
+          "required": [
+            "answers",
+            "benchmark",
+            "database",
+            "ended_at",
+            "expected_statements",
+            "generator",
+            "identity",
+            "parameters",
+            "run",
+            "specification",
+            "started_at",
+            "statements",
+            "status",
+            "templates",
+            "totals"
+          ],
+          "properties": {
+            "benchmark": {
+              "enum": [
+                "tpcds",
+                "tpch"
+              ]
+            },
+            "status": {
+              "enum": [
+                "passed",
+                "failed",
+                "error"
+              ]
+            },
+            "specification": {
+              "type": "object"
+            },
+            "parameters": {
+              "type": "object"
+            },
+            "answers": {
+              "type": "object"
+            },
+            "templates": {
+              "type": "object"
+            },
+            "generator": {
+              "type": "object"
+            },
+            "totals": {
+              "type": "object"
+            },
+            "expected_statements": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "statements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "statement",
+                  "verdict"
+                ],
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            },
+            "started_at": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "ended_at": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "database": {
+              "type": "object",
+              "required": [
+                "name",
+                "scale_factor"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "scale_factor": {
+                  "const": 1
+                }
+              }
+            },
+            "identity": {
+              "type": "object",
+              "required": [
+                "platform"
+              ],
+              "properties": {
+                "platform": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              }
+            },
+            "run": {
+              "type": "object",
+              "required": [
+                "id",
+                "timestamp",
+                "load_started_at",
+                "lead_seconds"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "timestamp": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "load_started_at": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "lead_seconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3600.0
+                }
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "minProperties": 1
     },
     "version": {
       "enum": [
@@ -968,7 +1838,10 @@
         "2.4",
         "2.5",
         "2.6",
-        "2.7"
+        "2.7",
+        "2.8",
+        "2.9",
+        "2.10"
       ],
       "description": "Legacy spelling of result_schema_version; must match it when both are present."
     }
@@ -1330,6 +2203,164 @@
                   "2.2",
                   "2.3",
                   "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "validation": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "qualification"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "queries": {
+            "items": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "run"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "phases": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "power_test_2"
+                  ]
+                }
+              ]
+            }
+          },
+          "summary": {
+            "properties": {
+              "tpc_metrics": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "reported_run"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
                   "2.5"
                 ]
               }
@@ -1385,10 +2416,81 @@
             "properties": {
               "result_schema_version": {
                 "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
                   "2.4",
                   "2.5",
                   "2.6",
-                  "2.7"
+                  "2.7",
+                  "2.8",
+                  "2.9"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "benchmark": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "tpcdi"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10"
                 ]
               }
             }
@@ -1408,7 +2510,10 @@
                   "2.4",
                   "2.5",
                   "2.6",
-                  "2.7"
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10"
                 ]
               }
             }
@@ -1752,6 +2857,66 @@
         "properties": {
           "version": {
             "const": "2.7"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result_schema_version",
+          "version"
+        ],
+        "properties": {
+          "result_schema_version": {
+            "const": "2.8"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version": {
+            "const": "2.8"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result_schema_version",
+          "version"
+        ],
+        "properties": {
+          "result_schema_version": {
+            "const": "2.9"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version": {
+            "const": "2.9"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result_schema_version",
+          "version"
+        ],
+        "properties": {
+          "result_schema_version": {
+            "const": "2.10"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version": {
+            "const": "2.10"
           }
         }
       }

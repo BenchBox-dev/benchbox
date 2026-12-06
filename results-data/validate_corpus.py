@@ -17,6 +17,8 @@ COMPANION_SUFFIXES = (".manifest.json", ".plans.json", ".tuning.json", ".applied
 LEGACY_MANIFEST_NAME = "submission-manifest.json"
 
 MINIMUM_PLATFORMS_PER_COHORT = 3
+TPCDI_BENCHMARK_ID = "tpcdi"
+TPCDI_PRIMARY_METRIC = "tpc_di_rps"
 DOCUMENTED_SHALLOW_COHORTS = {
     ("clickbench", "0.1"): frozenset({"bigquery", "snowflake"}),
     ("datavault", "0.01"): frozenset({"clickhouse-local^container"}),
@@ -59,9 +61,45 @@ TPCDS_VARIANT_BASES = ("14", "23", "24", "39")
 THROUGHPUT_USABLE_STATUSES = frozenset({"SUCCESS", "PASS"})
 UTC = _dt.timezone.utc
 DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+EMPTY_EVIDENCE_EXEMPTIONS_PATH = pathlib.Path(__file__).parent / "empty-evidence-exemptions.json"
+WILDCARD_QUERY = "*"
+VALIDATION_CHECK_STATUSES = frozenset({"PASSED", "FAILED"})
+VALIDATION_NOT_RUN = "NOT_RUN"
+QUERY_RETURNED_ROWS = "returned rows"
+QUERY_EMPTY = "empty in every result"
+QUERY_NO_USABLE_RUN = "no successful run with a row count"
+VALIDATOR_CHECKED = "query checks recorded"
+VALIDATOR_PHASE_ONLY = "phase-level status only"
+VALIDATOR_NOT_RUN = "declared not run"
+VALIDATOR_ZERO_CHECKS = "zero checks"
+VALIDATOR_ALL_ZERO = "all-zero counts"
+VALIDATOR_UNAVAILABLE = "no validation evidence"
+EXEMPT = "exempt"
+QUERY_CATEGORIES = (QUERY_RETURNED_ROWS, QUERY_EMPTY, EXEMPT, QUERY_NO_USABLE_RUN)
+VALIDATOR_CATEGORIES = (
+    VALIDATOR_CHECKED,
+    VALIDATOR_PHASE_ONLY,
+    VALIDATOR_NOT_RUN,
+    VALIDATOR_ZERO_CHECKS,
+    VALIDATOR_ALL_ZERO,
+    EXEMPT,
+    VALIDATOR_UNAVAILABLE,
+)
+FLAGGED_VALIDATOR_CATEGORIES = frozenset({VALIDATOR_ZERO_CHECKS, VALIDATOR_ALL_ZERO})
 TIMESTAMP_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$")
 
 CohortKey = tuple[str, str]
+
+
+class EmptyEvidenceExemptions(NamedTuple):
+    queries: dict[tuple[str, str], str]
+    validators: dict[str, str]
+
+
+class EmptyEvidenceFindings(NamedTuple):
+    result_count: int
+    queries: dict[str, dict[str, list[str]]]
+    validators: dict[str, dict[str, list[str]]]
 
 
 class CorpusReadError(Exception):
@@ -566,8 +604,15 @@ def _combined_evidence_defects(payload: dict) -> list[str]:
     return _load_bundle_validation().combined_evidence_defects(payload)
 
 
+def _tpcdi_rps(payload: dict) -> float | None:
+    value = _mapping(_mapping(payload.get("summary")).get("tpc_metrics")).get(TPCDI_PRIMARY_METRIC)
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
 def _primary_metric_value(payload: dict, display: list[tuple[str, float | None, int]]) -> float | None:
     benchmark_id = CORPUS_SCORE.tpc_benchmark_id(payload)
+    if _mapping(payload.get("benchmark")).get("id") == TPCDI_BENCHMARK_ID:
+        return _tpcdi_rps(payload)
     phase = bundle_phase(payload)
     if phase == COMBINED_PHASE and benchmark_id in COMBINED_QPH_METRICS:
         return _combined_score(payload)
@@ -714,6 +759,8 @@ def _cohort_key(payload: dict) -> CohortKey:
     try:
         benchmark_id = payload["benchmark"]["id"]
         scale_factor = str(payload["benchmark"].get("scale_factor", ""))
+        if benchmark_id == TPCDI_BENCHMARK_ID:
+            scale_factor = str(float(scale_factor))
     except Exception as exc:
         raise CorpusReadError(f"ERROR missing cohort fields: {exc}") from exc
     return (benchmark_id, f"{scale_factor}{cohort_phase_suffix(payload)}")
@@ -901,7 +948,9 @@ def documented_shallow_cohorts(
     bundles: list[pathlib.Path], cohorts: dict[CohortKey, set[str]]
 ) -> dict[CohortKey, set[str]]:
     shallow = shallow_cohorts(cohorts)
-    documented: dict[CohortKey, set[str]] = {}
+    documented: dict[CohortKey, set[str]] = {
+        key: platforms for key, platforms in shallow.items() if key[0] == TPCDI_BENCHMARK_ID
+    }
     for bundle in bundles:
         if not sidecar_known_defects(bundle):
             continue
@@ -913,6 +962,157 @@ def documented_shallow_cohorts(
 
 def unranked_cohorts(cohorts: dict[CohortKey, set[str]]) -> list[CohortKey]:
     return sorted(key for key, platforms in cohorts.items() if not platforms)
+
+
+def _exemption_entries(path: pathlib.Path, raw: object, section: str, *keys: str) -> list[tuple[str, ...]]:
+    entries = _mapping(raw).get(section)
+    if not isinstance(entries, list):
+        raise CorpusReadError(f"ERROR reading {path}: {section} must be a list")
+    fields = (*keys, "reason")
+    parsed = []
+    for entry in entries:
+        values = tuple(_mapping(entry).get(field) for field in fields)
+        if not all(isinstance(value, str) and value.strip() for value in values):
+            raise CorpusReadError(f"ERROR reading {path}: every {section} entry needs {', '.join(fields)}")
+        parsed.append(values)
+    return parsed
+
+
+def load_empty_evidence_exemptions(path: pathlib.Path | None = None) -> EmptyEvidenceExemptions:
+    path = path or EMPTY_EVIDENCE_EXEMPTIONS_PATH
+    raw = _load_bundle(path)
+    queries = {
+        (benchmark, query): reason
+        for benchmark, query, reason in _exemption_entries(path, raw, "queries", "benchmark", "query")
+    }
+    validators = dict(_exemption_entries(path, raw, "validators", "result"))
+    return EmptyEvidenceExemptions(queries, validators)
+
+
+def _benchmark_id(payload: dict) -> str:
+    benchmark = payload.get("benchmark")
+    raw = benchmark.get("id") if isinstance(benchmark, dict) else benchmark
+    return str(raw) if raw else "unknown"
+
+
+def _validator_category(payload: dict) -> str:
+    rows = payload.get("queries")
+    evidence = [
+        _mapping(row["row_count_validation"])
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and "row_count_validation" in row
+    ]
+    checks = [item for item in evidence if str(item.get("status")).upper() in VALIDATION_CHECK_STATUSES]
+    phase_status = _mapping(_mapping(payload.get("phases")).get("validation")).get("status")
+    if checks:
+        counts = [_int_or_none(item.get(field)) for item in checks for field in ("expected", "actual")]
+        recorded = [count for count in counts if count is not None]
+        return VALIDATOR_ALL_ZERO if recorded and not any(recorded) else VALIDATOR_CHECKED
+    if str(phase_status).upper() == VALIDATION_NOT_RUN:
+        return VALIDATOR_NOT_RUN
+    if evidence:
+        return VALIDATOR_ZERO_CHECKS
+    return VALIDATOR_PHASE_ONLY if phase_status else VALIDATOR_UNAVAILABLE
+
+
+def _query_has_rows(payload: dict) -> dict[str, bool | None]:
+    has_rows: dict[str, bool | None] = {}
+    rows = payload.get("queries")
+    for row in rows if isinstance(rows, list) else []:
+        data = _mapping(row)
+        query_id = str(data.get("id") or data.get("query_id") or "")
+        if not query_id:
+            continue
+        has_rows.setdefault(query_id, None)
+        run_type = data.get("run_type")
+        if run_type is not None and str(run_type) not in EXECUTION_RUN_TYPES:
+            continue
+        count = _int_or_none(data.get("rows"))
+        if count is None or data.get("status") not in PASS_STATUSES:
+            continue
+        has_rows[query_id] = bool(has_rows[query_id]) or count != 0
+    return has_rows
+
+
+def _merge_has_rows(current: bool | None, new: bool | None) -> bool | None:
+    if current is None:
+        return new
+    if new is None:
+        return current
+    return current or new
+
+
+def _query_category(has_rows: bool | None, exempt: bool) -> str:
+    if has_rows is None:
+        return QUERY_NO_USABLE_RUN
+    if has_rows:
+        return QUERY_RETURNED_ROWS
+    return EXEMPT if exempt else QUERY_EMPTY
+
+
+def _categorized() -> dict[str, dict[str, list[str]]]:
+    return collections.defaultdict(lambda: collections.defaultdict(list))
+
+
+def empty_evidence_findings(bundles: list[pathlib.Path], exemptions: EmptyEvidenceExemptions) -> EmptyEvidenceFindings:
+    query_has_rows: dict[tuple[str, str], bool | None] = {}
+    validators = _categorized()
+    for bundle in bundles:
+        payload = _load_bundle(bundle)
+        benchmark = _benchmark_id(payload)
+        for query_id, has_rows in _query_has_rows(payload).items():
+            key = (benchmark, query_id)
+            query_has_rows[key] = _merge_has_rows(query_has_rows.get(key), has_rows)
+        category = _validator_category(payload)
+        if category in FLAGGED_VALIDATOR_CATEGORIES and bundle.name in exemptions.validators:
+            validators[EXEMPT][benchmark].append(f"{bundle.name}: {category}")
+        else:
+            validators[category][benchmark].append(bundle.name)
+    queries = _categorized()
+    for (benchmark, query_id), has_rows in sorted(query_has_rows.items()):
+        exempt = (benchmark, query_id) in exemptions.queries or (benchmark, WILDCARD_QUERY) in exemptions.queries
+        queries[_query_category(has_rows, exempt)][benchmark].append(query_id)
+    return EmptyEvidenceFindings(
+        len(bundles),
+        {category: dict(items) for category, items in queries.items()},
+        {category: dict(items) for category, items in validators.items()},
+    )
+
+
+def _total(findings: dict[str, list[str]]) -> int:
+    return sum(len(items) for items in findings.values())
+
+
+def _category_summary(categorized: dict[str, dict[str, list[str]]], categories: tuple[str, ...]) -> str:
+    return ", ".join(f"{category} {_total(categorized.get(category, {}))}" for category in categories)
+
+
+def _category_listing(categorized: dict[str, dict[str, list[str]]], category: str) -> list[str]:
+    findings = categorized.get(category, {})
+    if not findings:
+        return []
+    return [
+        f"    {category}: {_total(findings)}",
+        *(f"      {benchmark} ({len(items)}): {', '.join(items)}" for benchmark, items in sorted(findings.items())),
+    ]
+
+
+def format_empty_evidence_report(findings: EmptyEvidenceFindings) -> str:
+    query_pairs = sum(_total(items) for items in findings.queries.values())
+    return "\n".join(
+        [
+            f"EMPTY EVIDENCE (warn-only; never changes the exit status) over {findings.result_count} results:",
+            f"  Queries ({query_pairs} benchmark/query pairs): {_category_summary(findings.queries, QUERY_CATEGORIES)}",
+            *_category_listing(findings.queries, QUERY_EMPTY),
+            *_category_listing(findings.queries, EXEMPT),
+            f"  Validation evidence ({findings.result_count} results): "
+            f"{_category_summary(findings.validators, VALIDATOR_CATEGORIES)}",
+            *_category_listing(findings.validators, VALIDATOR_ZERO_CHECKS),
+            *_category_listing(findings.validators, VALIDATOR_ALL_ZERO),
+            *_category_listing(findings.validators, EXEMPT),
+            f"  Exemption reasons: {EMPTY_EVIDENCE_EXEMPTIONS_PATH.name}",
+        ]
+    )
 
 
 def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = None) -> int:
@@ -959,6 +1159,12 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
     print()
     print(format_recency_report(overall, per_cohort, as_of=as_of))
 
+    try:
+        print()
+        print(format_empty_evidence_report(empty_evidence_findings(bundles, load_empty_evidence_exemptions())))
+    except CorpusReadError as exc:
+        print(f"WARN empty-evidence report skipped: {exc}")
+
     low = shallow_cohorts(cohorts)
     documented_low = documented_shallow_cohorts(bundles, cohorts)
     unexpected = {key: platforms for key, platforms in low.items() if documented_low.get(key) != platforms}
@@ -969,7 +1175,7 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         )
         return 1
     if low:
-        print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor with known-defective exclusions:")
+        print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor (known-defective exclusions or TPC-DI):")
         for key, platforms in sorted(low.items()):
             print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
 

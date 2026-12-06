@@ -66,26 +66,26 @@ def test_schedule_runs_the_full_matrix() -> None:
     assert "github.event_name == 'schedule'" in selected
 
 
-def test_supported_matrix_has_three_local_identities_per_cohort() -> None:
+def test_supported_matrix_has_at_least_three_local_identities_per_cohort() -> None:
     entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     cohorts: dict[tuple[str, str], set[str]] = {}
     cells = set()
     for entry in entries:
         assert "cloud" not in entry["platform"]
-        assert entry["extras"] in {"duckdb", "datafusion", "polars", "clickhouse-local", "postgresql"}
+        assert entry["extras"] in {"duckdb", "datafusion", "polars", "clickhouse-local", "postgresql", "trino"}
         cohorts.setdefault((entry["benchmark"], entry["scale_factor"]), set()).add(entry["platform"])
         cells.add((entry["benchmark"], entry["platform"], entry["scale_factor"]))
 
     assert cohorts == {
-        ("tpch", "0.01"): {"duckdb", "datafusion", "polars-df"},
+        ("tpch", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("tpch", "0.1"): {"duckdb", "datafusion", "polars-df"},
         ("tpch", "1.0"): {"duckdb", "clickhouse-local", "cedardb"},
         ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
-        ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df"},
+        ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
     }
-    assert all(len(platforms) == 3 for platforms in cohorts.values())
-    assert len(entries) == len(cells) == 18
+    assert all(len(platforms) >= 3 for platforms in cohorts.values())
+    assert len(entries) == len(cells) == 20
 
 
 def test_seed_matrix_has_no_tpcdi_cell() -> None:
@@ -111,6 +111,7 @@ def _stage_bundle(
     output_file = tmp_path / "github-output"
     environment = {key: value for key, value in os.environ.items() if key != "BENCHBOX_MACHINE_ID_SALT"} | {
         "GITHUB_OUTPUT": str(output_file),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "step-summary.md"),
         "SEED_CELL": "ssb / duckdb / sf0.01",
         "SEED_STATUS_FILE": str(tmp_path / "seed-status.txt"),
     }
@@ -146,10 +147,32 @@ def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
 
     workflow = _workflow()
     steps = workflow["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
     upload = next(step for step in steps if step.get("name") == "Upload bundle artifact")
     assert "scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert upload["if"] == "env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'"
+
+
+def test_an_ineligible_seed_cell_warns_in_an_annotation_and_the_job_summary(tmp_path: Path) -> None:
+    process, destination = _stage_bundle(tmp_path, {"summary": {"validation": "not_validated"}})
+
+    assert process.returncode == 0, process.stderr
+    assert not destination.exists()
+    annotations = [line for line in process.stdout.splitlines() if line.startswith("::warning ")]
+    assert len(annotations) == 1
+    assert "ssb / duckdb / sf0.01" in annotations[0]
+    assert "validation_not_clean" in annotations[0]
+    assert (tmp_path / "step-summary.md").read_text(encoding="utf-8").splitlines() == [
+        "- Seed cell `ssb / duckdb / sf0.01` was not staged: `validation_not_clean`"
+    ]
+
+
+def test_a_staged_seed_cell_writes_no_warning(tmp_path: Path) -> None:
+    process, _ = _stage_bundle(tmp_path, _clean_payload())
+
+    assert process.returncode == 0, process.stderr
+    assert "::warning" not in process.stdout
+    assert not (tmp_path / "step-summary.md").exists()
 
 
 def _clean_payload() -> dict[str, Any]:
@@ -366,7 +389,7 @@ def test_seed_workflow_reports_every_failed_cell() -> None:
 
 def test_seed_staging_runs_in_the_project_environment_with_the_salt_secret() -> None:
     steps = _workflow()["jobs"]["generate-seed-corpus"]["steps"]
-    stage = next(step for step in steps if step.get("name") == "Stage bundle under results-data/")
+    stage = next(step for step in steps if step.get("name") == "Stage bundle in a fresh temp directory")
 
     assert "uv run -- python scripts/stage_seed_corpus_bundle.py" in stage["run"]
     assert stage["env"]["BENCHBOX_MACHINE_ID_SALT"] == "${{ secrets.BENCHBOX_MACHINE_ID_SALT }}"
@@ -414,7 +437,7 @@ def test_tpc_matrix_jobs_never_run_official_below_an_official_scale_point() -> N
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
     assert 'if [ "${{ matrix.official }}" = "true" ]; then' in run_step
-    assert "command+=(--official --seed 42)" in run_step
+    assert "command+=(--official)" in run_step
     assert '"${command[@]}"' in run_step
 
 
@@ -461,6 +484,57 @@ def test_cedardb_cells_connect_with_the_compose_service_credentials() -> None:
     assert f"--platform-option username={environment['CEDAR_USER']}" in run
     assert f"--platform-option 'password={environment['CEDAR_PASSWORD']}'" in run
     assert f"--platform-option admin_database={environment['CEDAR_DB']}" in run
+
+
+def test_trino_cells_start_the_pinned_mirror_with_the_run_directory_mounted() -> None:
+    compose = yaml.safe_load((REPO_ROOT / "docker" / "trino" / "docker-compose.yml").read_text(encoding="utf-8"))
+    default_image = compose["services"]["trino"]["image"].removeprefix("${TRINO_IMAGE:-").removesuffix("}")
+    tag_and_digest = default_image.partition(":")[2]
+    job = _workflow()["jobs"]["generate-seed-corpus"]
+    names = [step.get("name") for step in job["steps"]]
+    authenticate = job["steps"][names.index("Authenticate to GHCR")]
+    start = job["steps"][names.index("Start Trino")]
+
+    assert names.index("Authenticate to GHCR") < names.index("Start Trino") < names.index("Run benchmark")
+    assert "matrix.platform == 'trino'" in authenticate["if"]
+    assert start["if"] == "env.SELECTED == 'true' && matrix.platform == 'trino'"
+    assert "@sha256:" in tag_and_digest
+    assert start["env"]["TRINO_IMAGE"] == f"ghcr.io/benchbox-dev/trino:{tag_and_digest}"
+    assert start["env"]["BENCHBOX_DATA_DIR"] == "${{ env.BENCHBOX_OUTPUT_DIR }}"
+    assert job["env"]["BENCHBOX_OUTPUT_DIR"].startswith("${{ github.workspace }}/")
+    create_directory, start_service = start["run"].splitlines()
+    assert create_directory == 'mkdir -p "$BENCHBOX_DATA_DIR"'
+    assert start_service == "docker compose -f docker/trino/docker-compose.yml up -d --wait"
+
+
+def test_trino_cells_pass_the_uat_connection_options() -> None:
+    from tests.uat.docker_assets import platform_extra_opts
+
+    steps = _workflow()["jobs"]["generate-seed-corpus"]["steps"]
+    run = next(step for step in steps if step.get("name") == "Run benchmark")["run"]
+    block = run.split('if [ "${{ matrix.platform }}" = "trino" ]; then', 1)[1].split("\nfi", 1)[0]
+    options = re.findall(r"--platform-option (\S+)\)", block)
+
+    assert options == platform_extra_opts("trino", env={})[1::2]
+
+
+def test_trino_cells_run_only_benchmarks_uat_keeps_for_trino() -> None:
+    from tests.uat import compatibility, matrix
+
+    benchmarks = matrix.load_benchmarks()
+    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    cells = [entry for entry in entries if entry["platform"] == "trino"]
+    assert cells
+    for entry in cells:
+        rule = compatibility.compatibility_rule_for(
+            "trino",
+            entry["benchmark"],
+            benchmarks[entry["benchmark"]],
+            include_release_gate_runtime_envelopes=True,
+            scale=float(entry["scale_factor"]),
+        )
+        assert rule is None, entry
+        assert entry["official"] is False
 
 
 def test_seed_corpus_pr_targets_develop() -> None:
@@ -548,10 +622,11 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_tells_the_owner_to_merge_the_mirror_and_recut() -> None:
-    body = _create_pr_steps()["Open pull request"]
+def test_seed_pr_body_says_the_mirror_merges_itself_then_recuts() -> None:
+    body = " ".join(_create_pr_steps()["Open pull request"].split())
 
-    assert "The owner merges that mirror PR in the same cycle." in body
+    assert "merges its own mirror PR" in body
+    assert "The owner merges that mirror PR" not in body
     assert "make ledger-seed-recut" in body
 
 
