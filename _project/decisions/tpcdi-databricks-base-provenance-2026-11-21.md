@@ -171,7 +171,7 @@ TPC End User License Agreement, clause 9:
 - `COPYRIGHT.md` names both projects as third-party sources and its digest pin in `quality/comment-cleanup-scope.json` is updated with it.
 - `tests/unit/core/tpcdi/test_provenance_guard.py` fails when a file recorded in `_sources/tpc-di/databricks-tpc-di/FORBIDDEN_HASHES.json` is in the tree outside the tools directory, when a DIGen, PDGF, dictionary or tools-zip file is anywhere but `benchbox/_binaries/tpc-di/tools/`, and when a `.sql` file under `benchbox/core/tpcdi/etl/` is not listed in `benchbox/core/tpcdi/etl/PROVENANCE.json`.
 - The hash list also records the SHA-256 of the four files under the project's `Appendix_v1.1.0/` directory. They are not forbidden; they let the shipped audit, validation and visibility SQL be compared with the project's copies without a clone.
-- The appendix SQL ships in the wheel and the source distribution (decision R2). Its sourcing from the shared copy is settled by the owner decision of 2026-12-05 quoted above; `NOTICE.txt` and `_sources/README.md` record the source and the hashes.
+- The appendix SQL ships in the wheel and the source distribution (decision R2). The sourcing of the shared copy is settled by the decision quoted above.
 - Decision 7 and the "smallest publishable" part of decision 6 of the first dialog of 2026-11-21 are superseded by the 2026-12-01 decision that BenchBox applies no TPC-DI scale floor. Nothing in validation, publication or ranking refuses a scale factor.
 
 ## The run boundary

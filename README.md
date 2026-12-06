@@ -361,9 +361,9 @@ SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC.
 The TPC-DI audit, validation and visibility SQL (Appendix A, B and C) ships
 unmodified in `benchbox/_binaries/tpc-di/` under the TPC End User License
 Agreement (`EULA.txt` beside it), in the wheel and the source distribution. THE
-TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC. The SQL is an unofficial
-shared copy, shipped by owner decision; `_sources/README.md` and `NOTICE.txt`
-name its source and hashes.
+TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC. The SQL comes from an
+unofficial shared copy until the official archive is obtained (see
+`_sources/README.md`).
 
 The official TPC-DI tools archive (DIGen and PDGF, `TPC-DI_Tools_v1.1.0.zip`) ships
 unmodified in `benchbox/_binaries/tpc-di/tools/` with the TPC End User License
