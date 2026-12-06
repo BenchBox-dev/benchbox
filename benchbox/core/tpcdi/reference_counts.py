@@ -75,7 +75,7 @@ REFERENCE_ROW_COUNTS: dict[int, dict[str, int]] = {
     },
 }
 
-REFERENCE_SOURCES: dict[int, SourceReference] = {
+DIGEN_SOURCE_REFERENCES: dict[int, SourceReference] = {
     3: {
         "report_sha256": "bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d",
         "row_counts": {"rh": 4539962, "ri1": 19900, "ri2": 19855},
@@ -84,4 +84,20 @@ REFERENCE_SOURCES: dict[int, SourceReference] = {
         "report_sha256": "473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8",
         "row_counts": {"rh": 7804509, "ri1": 33380, "ri2": 33455},
     },
+}
+
+NATIVE_SOURCE_REFERENCES: dict[int, SourceReference] = {
+    3: {
+        "report_sha256": "df05772798d907af65acd79c3bcce477ee707090a569add8273c3234e01e0d20",
+        "row_counts": DIGEN_SOURCE_REFERENCES[3]["row_counts"],
+    },
+    5: {
+        "report_sha256": "282d1e0e7df20c050402422a4258bcc894950cb83a0adcbf2b699df3c4d0eaaf",
+        "row_counts": DIGEN_SOURCE_REFERENCES[5]["row_counts"],
+    },
+}
+
+REFERENCE_SOURCES: dict[str, dict[int, SourceReference]] = {
+    "digen": DIGEN_SOURCE_REFERENCES,
+    "benchbox-datagen": NATIVE_SOURCE_REFERENCES,
 }

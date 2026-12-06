@@ -605,6 +605,61 @@ def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
     assert corpus_rule.public_refusal_for_facts(facts, data) is None
 
 
+def _native_edited_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = "0" * 64
+
+
+def _native_edited_historical_rows(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] += 1
+
+
+def _native_carrying_the_digen_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = corpus_rule.load_data()["tpcdi_source"]["references"]["digen"]["3.0"][
+        "report_sha256"
+    ]
+
+
+NATIVE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "edited report hash": (
+        _native_edited_report_hash,
+        "The native report hash does not match the reference for scale factor 3.0.",
+    ),
+    "edited historical rows": (
+        _native_edited_historical_rows,
+        "The source row counts do not match the reference for scale factor 3.0.",
+    ),
+    "digen report hash": (
+        _native_carrying_the_digen_report_hash,
+        "The native report hash does not match the reference for scale factor 3.0.",
+    ),
+}
+
+
+@pytest.mark.parametrize("scale", [3, 5])
+def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
+    payload = complete_payload(scale, native=True)
+
+    assert _block(payload)["source"]["provider"] == "benchbox-datagen"
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+@pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
+def test_an_altered_native_result_is_refused_by_the_evidence_rule(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    breakage, expected = NATIVE_BROKEN[name]
+    payload = complete_payload(native=True)
+    breakage(payload)
+
+    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
+    (result,) = validate_bundles([_write(tmp_path, payload)])
+    assert not result.ok
+    assert expected in result.errors
+    facts = corpus_rule.facts_from_result(payload)
+    assert corpus_rule.derive_outcome(facts, data=open_rule_data()).public_admission is False
+
+
 @pytest.mark.parametrize(("scale", "ranked"), [(5.0, True), (10.0, False), (100.0, False)])
 def test_only_a_standard_scale_with_a_source_reference_is_ranked(scale: float, ranked: bool) -> None:
     facts = replace(corpus_rule.facts_from_result(complete_payload()), scale_factor=scale)
