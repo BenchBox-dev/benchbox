@@ -29208,13 +29208,18 @@
       "title": "Measure checkout savings, document shallow checkout policy, and verify CI integrity"
     },
     "ci-short-checks-and-native-parity-trim": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T05:28:20Z",
+        "generation": "eaf739f5b95e4f6f9985f3de06db9d92",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+      },
       "needs": [
         "ci-fast-baseline-jobs-gate-at-ci-paths",
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Narrow the native datagen parity job and drop its Rust toolchain"
     },
     "ci-short-checks-contract-tests-parallel": {
