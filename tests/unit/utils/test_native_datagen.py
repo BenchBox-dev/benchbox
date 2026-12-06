@@ -499,13 +499,26 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
         return {float(value) for value in step["env"]["BENCHBOX_NATIVE_PARITY_SCALES"].split(",")}
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
-    per_pr = parity_scales("native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen")
+    per_pr = parity_scales(
+        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+    )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(
         "native-datagen-pin-parity", "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests"
     )
     assert 10.0 in pin and pin <= verified
     assert max(verified) in pin
+
+
+def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    for name in ("native-datagen-parity", "native-datagen-pin-parity"):
+        commands = [str(step.get("run", "")) for step in jobs[name]["steps"]]
+        assert not any("rustup" in command or "cargo" in command for command in commands)
+        assert any("uv sync" in command for command in commands)
 
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
