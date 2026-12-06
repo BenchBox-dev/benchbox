@@ -16,6 +16,8 @@ TRACKED_COPY = (
     "make",
     "scripts/batch_integration.py",
     "scripts/pr_landing.py",
+    "scripts/pr_open_rest.py",
+    "scripts/pr_base.py",
     "scripts/theseus_cli.py",
     "_project/scripts/soundness_manifest.py",
     "_project/scripts/check_suites.py",

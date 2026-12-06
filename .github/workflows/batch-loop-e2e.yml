@@ -6,6 +6,8 @@ on:
       - "scripts/batch_integration.py"
       - "scripts/theseus_cli.py"
       - "scripts/pr_landing.py"
+      - "scripts/pr_open_rest.py"
+      - "scripts/pr_base.py"
       - "scripts/pr_arm.py"
       - "scripts/local_review.py"
       - "scripts/changelog_fragments.py"
