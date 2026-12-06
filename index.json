@@ -57639,15 +57639,10 @@
       "title": "Fork controller can merge after a hold is applied during its mergeability retry"
     },
     "sqlglot-core-delivery-waits-on-dropped-schedules-20261203": {
-      "claim": {
-        "expires_at": "2026-12-07T06:46:31Z",
-        "generation": "d2d1564de47b42799c8abe162b67af2d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:db37fbe143355a65f498e35b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Core SQLGlot delivery starts only on its schedule, and GitHub skipped it for about 28 hours"
     },
     "sqlglot-cutover-translated-scripts-engine-verification-20261126": {
