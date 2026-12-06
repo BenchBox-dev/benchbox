@@ -49679,10 +49679,15 @@
       "title": "Audit the whole suite for regression reproducers parked outside required develop CI"
     },
     "promote-theseus-0-3-0-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-07T07:45:06Z",
+        "generation": "da270a84d71c4dd6918a9bfc021c7bf2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ecae1a1f6d032a923c0e0064"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Promote Theseus 0.3.1 into BenchBox's review lock"
     },
     "promote-vector-search-beta-stable-once-it-has-a-benchmarkspe": {
