@@ -29822,15 +29822,10 @@
       "title": "Fix ClickHouse JOIN memory limit - restore max_bytes_in_join to 50% and verify grace_hash"
     },
     "clickhouse-local-qualification-result-description-20261205": {
-      "claim": {
-        "expires_at": "2026-12-07T02:20:26Z",
-        "generation": "7e5bc8c776f34cce98bb57745755b664",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Official clickhouse-local runs fail: the TPC qualification executor reads cursor.description from the chDB result proxy"
     },
     "clickhouse-local-tpcds-query-35-fails-at-sf1": {
