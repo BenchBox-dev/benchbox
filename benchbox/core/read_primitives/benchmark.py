@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Optional, Union
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.benchmark_mixins import DataGenerationMixin
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.query import QueryRegistry
@@ -53,6 +54,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         self.query_manager: ReadPrimitivesQueryManager = ReadPrimitivesQueryManager()
         self.data_generator = ReadPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
+        bind_default_datagen_backend(self, "read_primitives")
 
         self.tables = {}
 

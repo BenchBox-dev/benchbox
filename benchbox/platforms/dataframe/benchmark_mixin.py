@@ -68,7 +68,6 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
-from benchbox.core.results.subscale_policy import NONSTANDARD_COMPLIANCE_CLASS
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.core.tpc_spec import apply_load_end_seed
@@ -157,10 +156,6 @@ def _benchmark_provides_dataframe_queries(benchmark: Any | None) -> bool:
 
 
 def dataframe_compliance_class(benchmark_instance: object | None, benchmark_config: object) -> str | None:
-    options = getattr(benchmark_config, "options", None) or {}
-    if resolve_bound_backend(benchmark_instance, options).is_native:
-        return NONSTANDARD_COMPLIANCE_CLASS
-
     from_instance = getattr(benchmark_instance, "compliance_class", None)
     if from_instance is not None:
         return _compliance_value(from_instance)
@@ -1406,7 +1401,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         options = getattr(benchmark_config, "options", {}) or {}
         seed = options.get("seed")
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
-        backend = resolve_bound_backend(benchmark_instance, options).name
+        backend = resolve_bound_backend(benchmark_instance, options).name or "legacy"
         qgen = resolve_native_query_generator(benchmark_instance) if benchmark_instance is not None else None
         return seeded_parameter_overrides(
             None if seed is None else int(seed), scale_factor, stream_id, backend, qgen=qgen

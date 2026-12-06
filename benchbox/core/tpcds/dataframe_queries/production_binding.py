@@ -16,8 +16,13 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from benchbox.core.tpcds.dataframe_queries.parameter_adapters import ADAPTERS, ParameterBinding, bind_parameters
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+from benchbox.core.tpcds.dataframe_queries.parameter_adapters import (
+    ADAPTERS,
+    ParameterBinding,
+    bind_parameters,
+    dsqgen_for_backend,
+)
+from benchbox.utils.datagen_backend import resolve_effective_backend
 from benchbox.utils.run_deadline import bind_run_deadline
 
 SQL_POWER_DSQGEN_STREAM = 0
@@ -101,7 +106,7 @@ def bind_power_stream(
         with _cache_lock:
             return {number: explicit_cache[(number, scale, rngseed, dsqgen_stream)] for number in wanted}
 
-    backend_name = NATIVE_BACKEND_NAME if manifest_backend_name(backend) == NATIVE_BACKEND_NAME else "legacy"
+    backend_name = resolve_effective_backend(backend, "tpcds")
 
     def key(number: int) -> tuple[str, int, float, int, int]:
         return (backend_name, number, scale, rngseed, dsqgen_stream)
@@ -109,7 +114,7 @@ def bind_power_stream(
     with _cache_lock:
         missing = [number for number in wanted if key(number) not in _cache]
     if missing:
-        fresh = compute(missing, dsqgen_for_backend(backend))
+        fresh = compute(missing, dsqgen_for_backend(backend_name))
         with _cache_lock:
             _cache.update({key(number): binding for number, binding in fresh.items()})
 
@@ -163,18 +168,6 @@ def query_binding(query: Any) -> ParameterBinding | None:
 def run_seed(benchmark_config: Any) -> int | None:
     seed = (getattr(benchmark_config, "options", {}) or {}).get("seed")
     return None if seed is None else int(seed)
-
-
-def dsqgen_for_backend(backend: str | None) -> Any:
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
-
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
-        from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
-
-        return NativeDSQGen()
-    from benchbox.core.tpcds.c_tools import DSQGenBinary
-
-    return DSQGenBinary()
 
 
 def bind_power_stream_queries(

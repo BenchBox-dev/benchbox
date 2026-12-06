@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -9,9 +10,10 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
     DatagenBackendError,
+    get_default_datagen_backend,
     manifest_backend_name,
-    require_legacy_for_official,
     resolve_bound_backend,
+    resolve_installed_package_version,
     validate_native_scale,
 )
 
@@ -39,8 +41,8 @@ def load_benchbox_datagen() -> ModuleType:
         import benchbox_datagen
     except ImportError as exc:
         raise DatagenBackendError(
-            "--datagen-backend native requires the 'native-datagen' extra and a benchbox-datagen wheel "
-            f"for this platform ({exc}). Install it with 'uv sync --extra native-datagen' "
+            "--datagen-backend native requires the benchbox-datagen package and a wheel for this platform "
+            f"({exc}). Reinstall benchbox so that benchbox-datagen is installed, "
             "or pass --datagen-backend legacy."
         ) from exc
     return benchbox_datagen
@@ -109,37 +111,97 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
-def _has_official_compliance(target: Any) -> bool:
-    compliance = getattr(target, "compliance_class", None)
-    return str(getattr(compliance, "value", compliance)) == "official"
+_BINDING_COMPONENTS = (
+    "data_generator",
+    "query_manager",
+    "tpch_generator",
+    "_tpch_generator",
+    "_data_generator",
+    "_query_manager",
+    "_param_generator",
+)
+
+
+def _instance_component(target: Any, name: str) -> Any:
+    return getattr(target, "__dict__", {}).get(name)
+
+
+def _apply_binding(target: Any, bound: BoundDatagenBackend, seen: set[int]) -> None:
+    if target is None or id(target) in seen:
+        return
+    seen.add(id(target))
+    target.datagen_binding = bound
+    for name in _BINDING_COMPONENTS:
+        _apply_binding(_instance_component(target, name), bound, seen)
+
+
+def inherit_datagen_binding(child: Any, parent: Any) -> Any:
+    bound = getattr(parent, "datagen_binding", None)
+    if isinstance(bound, BoundDatagenBackend) and bound.name is not None:
+        _apply_binding(child, bound, set())
+    return child
 
 
 def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> None:
     implementation = benchmark.__dict__.get("_impl")
-    require_legacy_for_official(
-        backend,
-        official=any(target is not None and _has_official_compliance(target) for target in (benchmark, implementation)),
-    )
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
-            generator = getattr(target, "data_generator", None)
+            generator = _instance_component(target, "data_generator")
             check_options = getattr(generator, "require_native_compatible_options", None)
             if callable(check_options):
                 check_options()
     bound = BoundDatagenBackend(backend, version)
+    seen: set[int] = set()
     for target in (benchmark, implementation):
-        if target is None:
-            continue
-        target.datagen_binding = bound
-        for component in ("data_generator", "query_manager"):
-            holder = getattr(target, component, None)
-            if holder is not None:
-                holder.datagen_binding = bound
+        _apply_binding(target, bound, seen)
+
+
+DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
+
+
+def _environment_data_organization_in_effect() -> bool:
+    return bool(os.getenv(DATA_ORGANIZATION_ENV))
+
+
+def _data_organization_in_effect(benchmark: Any) -> bool:
+    generator = _instance_component(benchmark, "data_generator")
+    components = (
+        generator,
+        _instance_component(generator, "tpch_generator"),
+        _instance_component(benchmark, "_tpch_generator"),
+        _instance_component(benchmark, "_data_generator"),
+    )
+    if any(getattr(component, "_data_organization_config", None) is not None for component in components):
+        return True
+    return _environment_data_organization_in_effect()
+
+
+def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
+    generator = _instance_component(benchmark, "data_generator")
+    backend = get_default_datagen_backend(
+        benchmark_key,
+        scale_factor=getattr(benchmark, "scale_factor", None),
+        data_organization=_data_organization_in_effect(benchmark),
+        compression=(
+            compression
+            if compression is not None
+            else bool(getattr(generator, "should_use_compression", lambda: False)())
+        ),
+    )
+    if backend != "native":
+        return
+    _apply_binding(
+        benchmark,
+        BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME)),
+        set(),
+    )
 
 
 __all__ = [
     "DatagenBackendBinding",
     "bind_datagen_backend",
+    "bind_default_datagen_backend",
+    "inherit_datagen_binding",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

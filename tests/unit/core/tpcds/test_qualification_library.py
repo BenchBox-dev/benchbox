@@ -111,3 +111,35 @@ def test_gate_is_the_union_of_both_verdicts():
     verdict = gate("1", "mismatch", parity, classification, True)
     assert verdict["failures"] == [*parity_verdict(parity), *printed_verdict("1", "mismatch", classification, True)]
     assert gate("1", "match", {"status": "match"}, {"state": "strict"}, True) == {"status": "pass", "failures": []}
+
+
+def test_receipt_generator_records_native_backend_and_version_without_c_hashes():
+    identity = {
+        "backend": "benchbox-datagen",
+        "version": "1.2.3",
+        "binaries": {"dsqgen": {"path": "/x/_native.so", "sha256": "ab"}},
+    }
+    assert library.receipt_generator(identity) == {"backend": "benchbox-datagen", "version": "1.2.3"}
+
+
+def test_receipt_generator_records_legacy_c_binary_hashes():
+    identity = {
+        "backend": "legacy",
+        "version": None,
+        "binaries": {
+            "dsqgen": {"path": "/x/dsqgen", "sha256": "aa"},
+            "dsdgen": {"path": "/x/dsdgen", "sha256": "bb"},
+        },
+    }
+    assert library.receipt_generator(identity) == {"backend": "legacy", "dsqgen": "aa", "dsdgen": "bb"}
+
+
+@pytest.mark.parametrize("backend", ["native", "legacy"])
+def test_prepared_inputs_use_the_backend_of_the_qualified_run(backend, monkeypatch):
+    monkeypatch.setattr(library, "official_inventory", lambda directory, inputs: {})
+    monkeypatch.setattr(library, "render_statements", lambda values, dialect, backend: {str(n): "" for n in range(103)})
+
+    prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb", backend)
+    expected = "benchbox-datagen" if backend == "native" else "legacy"
+    assert prepared["generator"]["backend"] == expected
+    assert ("dsdgen" in prepared["generator"]["binaries"]) == (backend == "legacy")

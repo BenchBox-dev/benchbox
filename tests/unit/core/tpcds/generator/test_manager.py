@@ -471,7 +471,9 @@ def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp
         _write_compressed_tbl(output_dir / "customer.dat.zst", ["a|b"])
 
     monkeypatch.setattr(tmp_tuned_gen, "_run_dsdgen_native", fake_dsdgen)
-    monkeypatch.setattr(tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force: (True, None))
+    monkeypatch.setattr(
+        tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (True, None)
+    )
 
     result = tmp_tuned_gen._generate_local()
 
@@ -487,7 +489,9 @@ def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp
 def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, monkeypatch):
     _write_compressed_tbl(tmp_path / "item.dat.zst", _item_tbl_rows(tmp_tuned_gen))
     _write_compressed_tbl(tmp_path / "customer.dat.zst", ["a|b"])
-    monkeypatch.setattr(tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force: (False, None))
+    monkeypatch.setattr(
+        tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (False, None)
+    )
 
     result = tmp_tuned_gen._generate_local()
 

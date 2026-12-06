@@ -28,6 +28,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import UnknownSqlDialectError, apply_rewrites, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.printing import emit
 from benchbox.utils.run_deadline import stop_requested_before_query
 
@@ -125,6 +126,8 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         )
         self.c_tools = TPCDSCTools()
         self.tables: dict[str, Path] = {}
+        if type(self) is TPCDSBenchmark:
+            bind_default_datagen_backend(self, "tpcds")
 
         self._data_validation_engine = DataValidationEngine()
         self._db_validation_engine = DatabaseValidationEngine()
