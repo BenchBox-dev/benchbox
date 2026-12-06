@@ -4,7 +4,7 @@
     "Release PR merged through the hosted review gate; Cargo.toml version equals the tag; no delimited golden changes in the release PR; pypi.org lists 0.4.0 with 9 files (8 platform wheels and the sdist).",
     "Released-wheel N=3 medians on both hosts meet the approved OBT budget rows."
   ],
-  "context": "Owner decisions 2026-12-04 (choice dialogs):\n- The TPC-DS OBT MUST be generated directly by benchbox-datagen (Rust): each of the 715 columns of each row computed from the generation algorithms, with no join-based build. A single DuckDB statement over generated files is not acceptable.\n- Correctness oracle: identical content to today's BenchBox SQL build (two-way EXCEPT ALL = 0 rows, same column types) at SF 0.01, 1 and 10, both dimension modes, all channel subsets.\n- Amend the ADR: benchbox-datagen generates tpcds_obt natively; BenchBox keeps no join-based build after the switch.\n- Interim: keep today's build with only the #4624 provenance fixes; no optimisation of it.\n- Budget rows are proposed after the specification and approved by the owner before any measurement.\n- Release after 0.3.0 as its own minor version; the specification starts now.\n- Keep all 715 columns. Accept a new OBT data hash and re-baseline published OBT bundles.",
+  "context": "Owner decisions 2026-12-04 (choice dialogs):\n- The TPC-DS OBT MUST be generated directly by benchbox-datagen (Rust): each of the 715 columns of each row computed from the generation algorithms, with no join-based build. A single DuckDB statement over generated files is not acceptable.\n- Correctness oracle: identical content to today's BenchBox SQL build (two-way EXCEPT ALL = 0 rows, same column types) at SF 0.01, 1 and 10, both dimension modes, all channel subsets.\n- Amend the ADR: benchbox-datagen generates tpcds_obt natively; BenchBox keeps no join-based build after the switch.\n- Interim: keep today's build with only the #4624 provenance fixes; no optimisation of it.\n- Budget rows are proposed after the specification and approved by the owner before any measurement.\n- Release after 0.3.0 as its own minor version; the specification starts now.\n- Keep all 715 columns. Accept a new OBT data hash and re-baseline published OBT bundles.\n\nOwner decision 2026-12-06: 0.4.0 is not tagged or published until datagen-lib-pypi-publisher-environment-constraint is done (Trusted Publisher constrained to environment pypi).",
   "description": "## Problem\nNative OBT generation must ship in a released wheel before BenchBox can switch.\n\n## Change\nRelease PR (version bump, goldens unchanged; OBT goldens land in the generator PR), tag on the merge commit, publish through the wheels workflow's pypi environment, re-measure the OBT budget rows on the released wheel.\n\n## Decision gates\n- Owner approval to publish 0.4.0 recorded here before the tag is pushed.\n- Any delimited golden change in the release PR: stop and report.\n- If datagen-lib-pypi-publisher-environment-constraint is still blocked at tag time, ask the owner before publishing under the unconstrained publisher.\n\n## Guardrails\n- Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree; BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work (release builds, generation at SF >= 1, benchmarks, test tiers) only through make heavy-run from ~/Developer/BenchBox.wt-tpch-oracle; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution; durable text never mentions sessions, agents or tracker ids.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner. Budget rows are never set from measured numbers.\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d926c016027357373690bbc7e01361e1",
+      "session_id": "43153d9e1b524223befc48a780a19ace"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0",
+      "at": "2026-12-06T14:29:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bc8606a06b207f3635626357edb529a1",
       "session_id": "43153d9e1b524223befc48a780a19ace"
     }
   ]
