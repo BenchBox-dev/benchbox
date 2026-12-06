@@ -131,25 +131,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "A heavy SF 1 DuckDB run, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='uv run -- python -m scripts.generator_volume_gate --base-ref origin/develop'."
     ),
-    (
-        "ci.yml",
-        "native-datagen-parity",
-        "Replay the query corpus and published bundle parameters through the library",
-    ): (
-        "Builds the pinned benchbox-datagen wheel from source and replays the frozen query corpus and the published "
-        "bundles' recorded parameters through it, so it has no Make target (the target count is capped); run it "
-        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python "
-        "-m pytest tests/integration/test_native_query_generation.py -m slow -n 0'."
-    ),
-    (
-        "ci.yml",
-        "native-datagen-parity",
-        "Verify native SSB golden hashes, specification row counts and recorded query row counts",
-    ): (
-        "Generates SSB with the pinned benchbox-datagen wheel at SF 0.01 and 0.1, checks per-table SHA-256 hashes, "
-        "specification row counts and the recorded DuckDB row counts, so it has no Make target (the target count is "
-        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0'."
-    ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
         "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
         "benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
@@ -163,11 +144,18 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Runs benchbox datagen and benchbox run --dry-run for ai_primitives, so it has no Make target (the target "
         "count is capped); run the two commands in the step locally."
     ),
-    ("ci.yml", "native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen"): (
-        "Builds the pinned benchbox-datagen wheel from source and compares its TPC-H and TPC-DS output with the "
-        "bundled dbgen and dsdgen at every verified scale up to SF 1 (the step sets BENCHBOX_NATIVE_PARITY_SCALES; the pin-change job adds SF 10), so it has no Make target (the target count is capped); run it locally with "
-        "make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest "
-        "tests/integration/test_native_datagen_backend.py -m slow -n 0'."
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Verify native datagen parity, SSB golden hashes and the query corpus replay",
+    ): (
+        "Compares the pinned benchbox-datagen wheel's TPC-H and TPC-DS output with the bundled dbgen and dsdgen at "
+        "every verified scale up to SF 1 (the step sets BENCHBOX_NATIVE_PARITY_SCALES; the pin-change job adds SF 10), "
+        "checks SSB per-table hashes, specification row counts and recorded DuckDB row counts, and replays the frozen "
+        "query corpus and the published bundles' recorded parameters, so it has no Make target (the target count is "
+        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m "
+        "pytest -m slow -n 0 tests/integration/test_native_datagen_backend.py "
+        "tests/integration/test_native_ssb_backend.py tests/integration/test_native_query_generation.py'."
     ),
     (
         "ci.yml",
