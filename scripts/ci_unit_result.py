@@ -53,8 +53,10 @@ CLI_DESCRIPTION = (
     "``name:`` differs from its id (matrix suffixes in parentheses are ignored).\n"
     "\n"
     "``--warn-unacquired JOB`` names one exact job (matrix suffix included) whose\n"
-    '"not acquired by Runner" cancellation is a warning instead of a failure. A\n'
-    "need whose only cancelled jobs are such warnings counts as passed. Any other\n"
+    '"not acquired by Runner" cancellation is a warning instead of a failure, but\n'
+    "only when the job never ran: no runner id or name and no started step, so\n"
+    "code on a leg that did run cannot claim it. A need counts as passed when at\n"
+    "least one leg is such a warning and every other leg succeeded. Any other\n"
     "cause on that job, and that cause on any other job, still fails the unit.\n"
     ""
 )
@@ -203,8 +205,20 @@ def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tu
     return [classify_cancelled_job(job) for job in _cancelled_named_jobs(jobs, displays)]
 
 
+def _never_ran(job: dict) -> bool:
+    return (
+        not job.get("runner_id")
+        and not job.get("runner_name")
+        and not any(step.get("started_at") for step in job.get("steps") or [])
+    )
+
+
 def is_warned_unacquired(job: dict, warn_unacquired: list[str]) -> bool:
-    return str(job.get("name", "")) in warn_unacquired and classify_cancelled_job(job)[0] == "runner-never-acquired"
+    return (
+        str(job.get("name", "")) in warn_unacquired
+        and _never_ran(job)
+        and classify_cancelled_job(job)[0] == "runner-never-acquired"
+    )
 
 
 def parse_job_name(text: str) -> tuple[str, str]:

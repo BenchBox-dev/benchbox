@@ -484,6 +484,34 @@ def test_warned_job_never_passes_a_need_whose_other_leg_did_not_succeed(
     assert "core: ok" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "ran",
+    [
+        {"runner_name": "GitHub Actions 7", "runner_id": 7},
+        {"runner_id": 7},
+        {"steps": [{"name": "Install dependencies", "status": "completed", "started_at": "t1"}]},
+    ],
+    ids=["runner-assigned", "runner-id-only", "step-started"],
+)
+def test_marker_printed_by_a_leg_that_ran_is_not_waived(
+    ran: dict[str, object], capsys: pytest.CaptureFixture[str]
+) -> None:
+    forged = {
+        **HUNG_IN_STEP,
+        "runner_name": "",
+        "steps": [],
+        **ran,
+        "annotation_messages": [
+            NEVER_ACQUIRED["annotation_messages"][0],
+            "The job has exceeded the maximum execution time of 15m0s",
+        ],
+    }
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [forged, WINDOWS_FRAMING_PASSED])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "::warning::" not in out
+
+
 def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
     lane = _job(
         name="trunk-lane-plain / medium-test (shard 1)",
