@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -13,7 +14,11 @@ from benchbox import TPCDS, TPCH
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
-from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_backend import (
+    DEFAULT_DATAGEN_BACKENDS,
+    BoundDatagenBackend,
+    DatagenBackendError,
+)
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
@@ -499,13 +504,79 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
         return {float(value) for value in step["env"]["BENCHBOX_NATIVE_PARITY_SCALES"].split(",")}
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
-    per_pr = parity_scales("native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen")
+    per_pr = parity_scales(
+        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+    )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(
         "native-datagen-pin-parity", "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests"
     )
     assert 10.0 in pin and pin <= verified
     assert max(verified) in pin
+
+
+def _native_parity_path_filter() -> re.Pattern[str]:
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    match = re.search(r"native_datagen_parity=false\n\s+if grep -qE '([^']+)' \.ci-paths/changed\.txt", workflow)
+    assert match
+    return re.compile(match.group(1), re.MULTILINE)
+
+
+@pytest.mark.parametrize("name", sorted(DEFAULT_DATAGEN_BACKENDS))
+def test_native_parity_filter_covers_every_native_default_benchmark(name: str) -> None:
+    pattern = _native_parity_path_filter()
+    root = Path(__file__).resolve().parents[3]
+    files = [
+        path.relative_to(root).as_posix() for path in (root / "benchbox" / "core" / name).rglob("*") if path.is_file()
+    ]
+    assert any(pattern.search(path) for path in files)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "benchbox/core/tpch/generator.py",
+        "benchbox/core/tpcds/generator/manager.py",
+        "benchbox/core/tpcds/native_dsqgen.py",
+        "benchbox/core/tpch/native_qgen.py",
+        "benchbox/core/primitives/generator_base.py",
+        "benchbox/core/validation/data.py",
+        "benchbox/utils/native_datagen.py",
+        "benchbox/utils/data_validation.py",
+        "tests/fixtures/tpc_query_corpus/replay.json",
+    ],
+)
+def test_native_parity_filter_triggers_on_generator_query_and_validation_files(path: str) -> None:
+    assert _native_parity_path_filter().search(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "benchbox/core/tpch/power_test.py",
+        "benchbox/core/tpcds/dataframe_queries/queries.py",
+        "benchbox/core/tpchavoc/dataframe_queries/q01.py",
+        "benchbox/core/read_primitives/benchmark.py",
+        "benchbox/platforms/duckdb/adapter.py",
+        "benchbox/cli/orchestrator.py",
+        "uv.lock",
+        "pyproject.toml",
+    ],
+)
+def test_native_parity_filter_skips_execution_and_dependency_files(path: str) -> None:
+    assert not _native_parity_path_filter().search(path)
+
+
+def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    for name in ("native-datagen-parity", "native-datagen-pin-parity"):
+        commands = [str(step.get("run", "")) for step in jobs[name]["steps"]]
+        assert not any("rustup" in command or "cargo" in command for command in commands)
+        assert any("uv sync" in command for command in commands)
 
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:

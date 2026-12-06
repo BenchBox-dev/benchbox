@@ -454,9 +454,6 @@ jobs:
           generator_volume=false
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
-          native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
-          echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
             datagen_pin() { git show "$1:$2" 2>/dev/null | grep -E -A2 '^name = "benchbox-datagen"|"benchbox-datagen[=<>~ !]' || true; }
@@ -464,6 +461,10 @@ jobs:
               if [ "$(datagen_pin "$EVENT_BASE_SHA" "$pin_file")" != "$(datagen_pin HEAD "$pin_file")" ]; then native_datagen_pin=true; fi
             done
           fi
+          native_datagen_parity=false
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/(generator[^/]*|schema[^/]*|row_counts\.py|c_tools\.py|native_(qgen|dsqgen)\.py|queries\.py|query_templates\.py|parameter_(extractor|log)\.py|refresh_data\.py|validation[^/]*|specs\.yaml|model\.yaml|etl/|catalog/)|benchbox/core/primitives/(generator_base\.py|catalog/)|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if [ "$native_datagen_pin" = true ]; then native_datagen_parity=true; fi
+          echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
@@ -1787,27 +1788,18 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
-      - name: Install the Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-
       - name: Install dependencies
         run: uv sync --group dev --extra duckdb
 
-      - name: Verify native datagen parity against the bundled dbgen and dsdgen
+      - name: Verify native datagen parity, SSB golden hashes and the query corpus replay
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
           BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.05,0.1,0.25,0.5,1'
-        run: uv run --no-sync -- python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0 -v
-
-      - name: Verify native SSB golden hashes, specification row counts and recorded query row counts
-        env:
-          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-        run: uv run --no-sync -- python -m pytest tests/integration/test_native_ssb_backend.py -m slow -n 0 -v
-
-      - name: Replay the query corpus and published bundle parameters through the library
-        env:
-          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-        run: uv run --no-sync -- python -m pytest tests/integration/test_native_query_generation.py -m slow -n 0 -v
+        run: >
+          uv run --no-sync -- python -m pytest -m slow -n 0 -v
+          tests/integration/test_native_datagen_backend.py
+          tests/integration/test_native_ssb_backend.py
+          tests/integration/test_native_query_generation.py
 
       - name: Run the derived TPC consumer smoke suites on the shipped default
         env:
@@ -1848,9 +1840,6 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install the Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Install dependencies
         run: uv sync --group dev --extra duckdb
