@@ -34863,12 +34863,7 @@
       "title": "Retire the bundled TPC C toolchain"
     },
     "datagen-p3-ssb-cutover": {
-      "claim": {
-        "expires_at": "2026-12-07T07:09:11Z",
-        "generation": "52df9cee21164890911f4ac800af6464",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
-      },
+      "claim": null,
       "needs": [
         "datagen-p2-ssb-versioned-migration",
         "datagen-p3-tpc-default-cutover",
@@ -34877,7 +34872,7 @@
         "datagen-synthetic-ssb-wheel-budget-evidence"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Switch the SSB default backend to benchbox-datagen"
     },
     "datagen-p3-synthetic-cutover": {
