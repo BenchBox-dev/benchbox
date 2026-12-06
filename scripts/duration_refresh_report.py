@@ -7,7 +7,7 @@ import re
 import statistics
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -17,9 +17,13 @@ from scripts.build_fast_duration_baseline import (
     BaselineError,
     _cell,
     _utc,
-    baseline_reference,
+    anchor_calibration_seconds,
+    baseline_exponent,
+    baseline_speed_model,
     baseline_tests_map,
+    calibration_factor,
     ceiling_markdown,
+    previous_units_scale,
     read_collected_ids,
     read_medium_recorded,
     read_shard_measured,
@@ -189,6 +193,8 @@ class TrendPoint:
     normalized: float
     raw_seconds: float
     reference: float
+    anchored: bool = False
+    exponent: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -234,7 +240,30 @@ def _fast_point(manifest: object) -> TrendPoint | None:
     numbers = (total, reference)
     if date is None or any(isinstance(n, bool) or not isinstance(n, (int, float)) or n <= 0 for n in numbers):
         return None
-    return TrendPoint(date, float(total) / float(reference), float(total), float(reference))
+    try:
+        exponent = baseline_exponent(manifest)
+        effective = anchor_calibration_seconds(manifest)
+    except BaselineError:
+        return None
+    model = baseline_speed_model(manifest)
+    anchored = model is not None and model["anchor_kind"] == "model"
+    return TrendPoint(date, float(total), float(total), effective, anchored, exponent)
+
+
+def _align_fast_points(points: dict[datetime, TrendPoint]) -> dict[datetime, TrendPoint]:
+    if not points:
+        return points
+    ordered = [points[date] for date in sorted(points)]
+    target = next((point for point in ordered if point.anchored), ordered[0])
+    return {
+        date: point
+        if point.anchored
+        else replace(
+            point,
+            normalized=point.raw_seconds * calibration_factor(target.reference, point.reference, target.exponent),
+        )
+        for date, point in points.items()
+    }
 
 
 def _medium_point(durations: object) -> TrendPoint | None:
@@ -273,6 +302,7 @@ def history_points(
     if not fast:
         return {"fast": [], "medium": []}
     since = min(fast)
+    fast = _align_fast_points(fast)
     return {
         "fast": [fast[date] for date in sorted(fast)],
         "medium": [medium[date] for date in sorted(medium) if date >= since],
@@ -299,8 +329,10 @@ def evaluate_trends(history: dict[str, list[TrendPoint]]) -> list[Trend]:
 
 def trend_markdown(trends: list[Trend]) -> list[str]:
     lines = [
-        f"Normalized sum is in runner-calibration units: fast = sum of per-test p50 seconds divided by the reference "
-        f"calibration seconds recorded with the baseline; medium = median over Trunk runs of the summed shard test "
+        f"Normalized sum is in runner-speed units: fast = sum of per-test p50 seconds over the collected tier in the "
+        f"baseline's anchor-runner seconds (baselines without a model anchor are converted from their calibration seconds to "
+        f"the first anchored baseline's, or the earliest baseline's when none is anchored, by the ratio raised to "
+        f"its recorded exponent); medium = median over Trunk runs of the summed shard test "
         f"seconds divided by each shard's own speed factor (median of its tests' seconds over their committed p95, "
         f"tests above {MEDIUM_COMPARABLE_MIN_P95_SECONDS} s). The alarm stays silent until "
         f"{TREND_MIN_HISTORY_DAYS} days of normalized history exist and fires when the latest sum is more than "
@@ -605,7 +637,7 @@ def over_ceiling_issue_markdown(
     run_url: str | None,
 ) -> str:
     current = baseline_tests_map(current_baseline)
-    scale = baseline_reference(current_baseline) / baseline_reference(previous_baseline)
+    scale = previous_units_scale(current_baseline, previous_baseline)
     previous = {nodeid: value * scale for nodeid, value in baseline_tests_map(previous_baseline).items()}
     lines = [ceiling_markdown(report).rstrip("\n"), ""]
     slow = slow_tests(current, collected)
