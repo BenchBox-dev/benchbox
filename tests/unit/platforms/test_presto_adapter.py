@@ -72,7 +72,7 @@ class TestPrestoAdapter:
         assert params["schema"] == "analytics"
         assert params["user"] == "presto_user"
         assert params["auth"] == "auth-token"
-        assert params["session_properties"] == {"join_distribution_type": "AUTOMATIC"}
+        assert params["session_properties"] == {"offset_clause_enabled": "true", "join_distribution_type": "AUTOMATIC"}
         assert params["request_timeout"] == 30
         assert params["source"] == "BenchBox"
         assert params["requests_kwargs"] == {"verify": "/tmp/cert.pem"}
@@ -281,6 +281,21 @@ class TestPrestoAdapter:
         assert "DROP TABLE IF EXISTS memory.test_schema.table2" in executed
         assert "DROP SCHEMA IF EXISTS memory.test_schema" in executed
 
+    def test_list_schemas_reads_the_catalog_schemata(self, presto_stubs):
+        prestodb_mock, _ = presto_stubs
+        mock_conn = Mock()
+        mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = [("information_schema",), ("tpch_sf001_notuning_noconstraints",)]
+        mock_conn.cursor.return_value = mock_cursor
+        prestodb_mock.dbapi.connect.return_value = mock_conn
+
+        adapter = PrestoAdapter(catalog="hive", schema="analytics")
+
+        assert adapter.list_schemas("memory") == ["information_schema", "tpch_sf001_notuning_noconstraints"]
+        assert prestodb_mock.dbapi.connect.call_args.kwargs["catalog"] == "memory"
+        assert prestodb_mock.dbapi.connect.call_args.kwargs["schema"] == "information_schema"
+        mock_conn.close.assert_called_once()
+
     def test_create_connection_uses_session_properties(self, presto_stubs):
 
         prestodb_mock, _ = presto_stubs
@@ -309,7 +324,7 @@ class TestPrestoAdapter:
             schema="analytics",
             http_scheme="http",
             source="BenchBox",
-            session_properties={"join_reordering_strategy": "AUTOMATIC"},
+            session_properties={"offset_clause_enabled": "true", "join_reordering_strategy": "AUTOMATIC"},
             request_timeout=15,
         )
         assert connection is mock_conn
