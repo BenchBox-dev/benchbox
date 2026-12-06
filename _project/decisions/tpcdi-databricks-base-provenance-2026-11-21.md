@@ -118,12 +118,11 @@ Decision of 2026-12-04 on admission trust, as recorded on the tracker rather tha
 
 > - Admission trust: "consistent". Admission verifies internal consistency and known provenance and reference evidence without claiming attestation. No new trust service and no scale floor.
 
-## Owner decisions of 2026-12-05, verbatim
+## Owner decision of 2026-12-05, verbatim
 
-Answers to two choice dialogs. The first corrects a change made while the reopening pull request was reviewed, which had left 10 and 100 unranked without asking the owner:
+Answer to a choice dialog. It corrects a change made while the reopening pull request was reviewed, which had left 10 and 100 unranked without asking the owner:
 
 > - Ranking at 10 and 100: "Restore your decision: rank 3, 5, 10 and 100. Compare with references where they exist; SF 10 and SF 100 are checked for internal consistency only, and the README says so."
-> - Appendix SQL source: "R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral."
 
 ## Licence texts the decision to ship the tools rests on
 
