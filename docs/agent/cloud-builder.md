@@ -164,6 +164,14 @@ committed branch to a Claude cloud session, which runs `make pr-preflight` and
 `make pr-open` there. The receipt and the local review then live in the cloud
 session, which is where `make pr-open` reads them.
 
+Hand off an update to an existing pull request the same way; never open a
+replacement. If the pull request already has a review from the review App, the
+cloud session cannot confirm that no review was edited after posting, because
+that check needs GitHub GraphQL and the session cannot use it. `make pr-open`
+then reports the local review as unavailable, pushes the update to the same pull
+request and marks it. `make pr-arm` waits until the hosted review-gate passes
+for the new head, and that gate still checks the edit state.
+
 ```bash
 make cloud-handoff
 make cloud-handoff ACTION=wait SHA=<the SHA it printed>
