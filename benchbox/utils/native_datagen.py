@@ -192,7 +192,7 @@ def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compress
         return
     _apply_binding(
         benchmark,
-        BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME)),
+        BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME), is_default=True),
         set(),
     )
 

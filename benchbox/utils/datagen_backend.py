@@ -44,6 +44,7 @@ class DatagenBackendSelection:
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
+    is_default: bool = False
 
     @property
     def is_native(self) -> bool:

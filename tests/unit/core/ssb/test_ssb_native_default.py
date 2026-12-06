@@ -10,7 +10,7 @@ from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.expected_results.ssb_results import ssb_expected_row_counts
 from benchbox.core.validation.query_validation import QueryValidator
 from benchbox.core.validation.stream_checks import run_query_backend_context
-from benchbox.utils.datagen_backend import resolve_bound_backend, resolve_datagen_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_bound_backend, resolve_datagen_backend
 from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
@@ -65,3 +65,17 @@ def test_a_legacy_bound_run_validates_against_the_legacy_references() -> None:
     with run_query_backend_context(resolve_bound_backend(benchmark)):
         assert validator.validate_query_result("ssb", f"Q{query}", legacy[query], 0.1).is_valid
         assert not validator.validate_query_result("ssb", f"Q{query}", native[query], 0.1).is_valid
+
+
+def test_default_binding_falls_back_to_legacy_for_table_subsets_but_explicit_native_rejects_them(tmp_path) -> None:
+    default = SSB(scale_factor=0.01, output_dir=tmp_path / "default")
+    generator = default._impl.data_generator
+    assert generator._native_applies(None)
+    assert generator._native_applies(["date", "customer", "supplier", "part", "lineorder"])
+    assert not generator._native_applies(["date"])
+
+    explicit = SSB(scale_factor=0.01, output_dir=tmp_path / "explicit")
+    bind_datagen_backend(explicit, "native", resolve_bound_backend(default).version)
+    assert explicit._impl.data_generator._native_applies(["date"])
+    with pytest.raises(DatagenBackendError):
+        explicit._impl.data_generator.generate_data(["date"])
