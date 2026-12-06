@@ -61,11 +61,14 @@ two metrics stay separate.
 
 ### Remaining clusters by disposition
 
-1. **Open follow-ups with a concrete extraction target**: R-02 (12 pairs).
+1. **Open follow-ups with a concrete extraction target**: none from R-01 to
+   R-10. The extraction candidates are in "Classified Clusters".
 2. **Accepted residuals**: R-01, R-03, R-05, R-10, the R-08 lock and
-   `OperationResult` leftovers, and the R-09 abstract-signature mirror.
-3. **Resolved since the last review**: R-04, R-07, and the R-09 behavior
-   pairs.
+   `OperationResult` leftovers, the R-09 abstract-signature mirror, and the
+   `core/benchmark_mixins.py` ↔ `presto_trino_adapter_base.py` pair that the
+   R-02 extraction exposed.
+3. **Resolved since the last review**: R-02, R-04, R-07, and the R-09
+   behavior pairs.
 4. **Classified from the unreviewed backlog**: C-01 to C-13, see
    "Classified Clusters".
 
@@ -296,7 +299,8 @@ two metrics stay separate.
 ## Classified Clusters (C-01 to C-13)
 
 The 2026-12-05 pylint run reports 55 pairs. R-01 to R-10 account for 19
-(R-02 12, R-09 4, R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
+(R-02 12, R-09 4 counting the three behavior pairs and the signature mirror,
+R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
 here, re-measured on tree `d6a40080b9` (no `benchbox/` change since
 `89c92a7953`) with the same pylint command. The earlier "37 pairs" figure was
 a miscount: the area table summed to 36. Sizes are pylint line spans of the
@@ -547,13 +551,12 @@ lists stay as accepted residuals.
 Re-run the inventory with the commands above, replace the measured-tree
 line with the resulting `develop` SHA, and update the snapshot table. Then:
 
-- Land the R-02 base-adapter helper, or record why it was declined.
 - Re-check the candidates in "Classified Clusters" (C-02 to C-13) and file
   an item only for those still worth the extraction.
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.
 
-R-04, R-06, R-07, R-08, and the R-09 behavior pairs are resolved (see above).
-The remaining pylint pairs are dominated by the R-02 validation ladder, the
-TPC-H/TPC-H Avoc query variants, and intentional forks (R-05).
+R-02, R-04, R-06, R-07, R-08, and the R-09 behavior pairs are resolved (see
+above). The remaining pylint pairs are dominated by the TPC-H/TPC-H Avoc query
+variants and intentional forks (R-05).
