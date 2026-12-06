@@ -55137,10 +55137,10 @@
     },
     "seed-corpus-capture-query-plans-20261127": {
       "claim": {
-        "expires_at": "2026-11-28T15:10:38Z",
-        "generation": "eee4f50df84b4bfaaeb092ea3b809719",
+        "expires_at": "2026-12-07T03:57:14Z",
+        "generation": "ec13212eecc5402abb05de5d8e56a91d",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8afb036c608ba6806b343500"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:513eb5b2dc00b2f343a62d95"
       },
       "needs": [],
       "priority": "high",
