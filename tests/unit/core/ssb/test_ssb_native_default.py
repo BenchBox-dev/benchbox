@@ -73,6 +73,9 @@ def test_default_binding_falls_back_to_legacy_for_table_subsets_but_explicit_nat
     assert generator._native_applies(None)
     assert generator._native_applies(["date", "customer", "supplier", "part", "lineorder"])
     assert not generator._native_applies(["date"])
+    default._impl.generate_data(["date"])
+    assert not resolve_bound_backend(default._impl).is_native
+    assert not generator.uses_native_datagen
 
     explicit = SSB(scale_factor=0.01, output_dir=tmp_path / "explicit")
     bind_datagen_backend(explicit, "native", resolve_bound_backend(default).version)
