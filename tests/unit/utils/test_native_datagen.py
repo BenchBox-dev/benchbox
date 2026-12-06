@@ -581,10 +581,20 @@ def _imported_benchbox_files(source: Path, root: Path) -> set[str]:
     for module in modules:
         if module.split(".")[0] != "benchbox":
             continue
-        candidate = root.joinpath(*module.split("."))
-        if candidate.with_suffix(".py") in set(candidate.parent.glob("*.py")):
-            files.add(candidate.with_suffix(".py").relative_to(root).as_posix())
+        parts = module.split(".")
+        parent = root.joinpath(*parts[:-1])
+        if parent.is_dir() and f"{parts[-1]}.py" in {entry.name for entry in parent.iterdir()}:
+            files.add("/".join([*parts[:-1], f"{parts[-1]}.py"]))
     return files
+
+
+def test_imported_module_resolution_ignores_attributes_that_differ_only_by_case(tmp_path: Path) -> None:
+    (tmp_path / "benchbox" / "core").mkdir(parents=True)
+    (tmp_path / "benchbox" / "tpch.py").write_text("", encoding="utf-8")
+    (tmp_path / "benchbox" / "core" / "runner.py").write_text("", encoding="utf-8")
+    source = tmp_path / "probe.py"
+    source.write_text("from benchbox import TPCH\nfrom benchbox.core import runner\n", encoding="utf-8")
+    assert _imported_benchbox_files(source, tmp_path) == {"benchbox/core/runner.py"}
 
 
 def test_native_parity_filter_covers_every_module_the_parity_job_imports() -> None:

@@ -463,7 +463,6 @@ jobs:
           fi
           native_datagen_parity=false
           if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpchavoc|read_primitives|write_primitives|transaction_primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/(generator[^/]*|schema[^/]*|row_counts\.py|c_tools\.py|constants\.py|native_(qgen|dsqgen)\.py|queries\.py|query_templates\.py|parameter_(extractor|log)\.py|refresh(_data)?\.py|streams\.py|benchmark(\.py|/)|dataframe_queries/production_binding\.py|validation[^/]*|specs\.yaml|model\.yaml|etl/|catalog/)|benchbox/core/primitives/(generator_base\.py|catalog/)|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/(conversion|runner)\.py|benchbox/core/results/result_digest\.py|benchbox/core/expected_results/(row_count_references|ssb_results)\.py|benchbox/cli/(app|orchestrator)\.py|tests/integration/test_native_(datagen_backend|ssb_backend|query_generation|derived_consumers)\.py|tests/native_parity_scales\.py|tests/fixtures/tpc_query_corpus/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
-          if [ "$native_datagen_pin" = true ]; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
 
