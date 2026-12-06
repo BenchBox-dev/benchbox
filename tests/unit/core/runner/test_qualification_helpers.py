@@ -103,7 +103,7 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
         close_connection=closed.append,
         get_target_dialect=lambda: "dialect-a",
     )
-    monkeypatch.setattr(qualification, "cursor_executor", lambda connection: connection)
+    monkeypatch.setattr(qualification, "cursor_executor", lambda connection, prepare=None: connection)
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"args": args})
 
     receipt = qualification.qualify_sql(

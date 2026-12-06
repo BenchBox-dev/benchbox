@@ -164,7 +164,9 @@ def _ssb_config() -> BenchmarkConfig:
 
 
 def _ssb(data: Path) -> SSB:
-    return SSB(scale_factor=0.01, output_dir=data, compress_data=False)
+    benchmark = SSB(scale_factor=0.01, output_dir=data, compress_data=False)
+    bind_datagen_backend(benchmark, "legacy", None)
+    return benchmark
 
 
 def test_a_non_tpc_benchmark_leaves_no_marker_and_is_reused(tmp_path):

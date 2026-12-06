@@ -146,6 +146,17 @@ def translation_collection_active() -> bool:
     return _SQL_TRANSLATION_OUTCOMES.get() is not None
 
 
+PRESTO_FAMILY_DIALECTS = frozenset({"presto", "trino", "athena"})
+BACKSLASH_GROUP_REFERENCE_DIALECTS = frozenset({"clickhouse", "duckdb", "postgres", "netezza"})
+
+
+@dataclass(frozen=True)
+class SchemaColumns:
+    dates: frozenset[str] = frozenset()
+    timestamps: frozenset[str] = frozenset()
+    names: frozenset[str] = frozenset()
+
+
 @dataclass(frozen=True)
 class SqlTranslationOutcome:
     source_dialect: str
@@ -469,6 +480,23 @@ def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) 
 STATEMENT_SEPARATOR = ";\n"
 
 
+def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns: SchemaColumns | None):
+    if tgt not in PRESTO_FAMILY_DIALECTS:
+        return expression
+    if src in BACKSLASH_GROUP_REFERENCE_DIALECTS:
+        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
+    if schema_columns is None:
+        return expression
+    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, input_columns=schema_columns.names)
+    return apply_rewrite(
+        "mark_date_columns",
+        expression,
+        tgt,
+        date_columns=schema_columns.dates,
+        timestamp_columns=schema_columns.timestamps,
+    )
+
+
 def translate_sql_query(
     query: str,
     target_dialect: str,
@@ -479,6 +507,7 @@ def translate_sql_query(
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
     pretty: bool = False,
+    schema_columns: SchemaColumns | None = None,
 ) -> str:
 
     logger = logging.getLogger(__name__)
@@ -523,7 +552,6 @@ def translate_sql_query(
                 from benchbox.utils.questdb_subqueries import rewrite_subqueries
 
                 expression = rewrite_subqueries(expression.copy())
-
             if tgt in QUALIFY_ELIMINATING_DIALECTS:
                 expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
             if tgt == "doris":
@@ -541,6 +569,7 @@ def translate_sql_query(
                 expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
                 if date_columns:
                     expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+            expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             if tgt == "starrocks":
                 _eliminate_starrocks_qualify()
             statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)

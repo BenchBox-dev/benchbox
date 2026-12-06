@@ -53,10 +53,11 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
     assert dict(DEFAULT_DATAGEN_BACKENDS) == {
         "tpch": "native",
         "tpcds": "native",
+        "ssb": "native",
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds"):
+    for benchmark in ("tpch", "tpcds", "ssb"):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
             selection = resolve_datagen_backend(
@@ -70,7 +71,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
             )
             assert selection.backend == "native"
             assert selection.source == "default"
-    for benchmark in ("h2odb", "ssb", "clickbench", "unknown_bench"):
+    for benchmark in ("h2odb", "clickbench", "unknown_bench"):
         assert get_default_datagen_backend(benchmark) == "legacy"
         selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, extra_checker=checker)
         assert selection.backend == "legacy"
@@ -80,7 +81,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
 
 def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
     for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
-        for benchmark in ("tpch", "tpcds"):
+        for benchmark in ("tpch", "tpcds", "ssb"):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
             selection = resolve_datagen_backend(
                 benchmark,

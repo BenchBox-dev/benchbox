@@ -31,7 +31,8 @@ HOLD_LABEL = pr_landing.HOLD_LABEL
 REPOSITORY = "BenchBox-dev/benchbox"
 BASE_BRANCH = "develop"
 VIEW_FIELDS = (
-    "number,state,isDraft,labels,reviewDecision,headRefOid,baseRefName,headRefName,id,mergeable,mergeStateStatus"
+    "number,state,isDraft,labels,reviewDecision,headRefOid,baseRefName,headRefName,id,mergeable,mergeStateStatus,"
+    "title,body"
 )
 
 BASELINE_DIRECTORY = "tests/fixtures/fast_tier_baseline"
@@ -433,6 +434,7 @@ def refusals(
         reasons.append("a reviewer requested changes")
     if unresolved_threads:
         reasons.append(pr_landing.describe_unresolved_threads(unresolved_threads))
+    reasons.extend(pr_landing.attribution_refusals(view))
     reasons.extend(hidden_failures)
     reasons.extend(f"unpublished work: {problem}" for problem in unpublished)
     if view.get("headRefOid") != local_head:

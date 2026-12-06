@@ -1111,3 +1111,95 @@ def test_placeholder_names_come_from_the_parsed_statement(sql, dialect, names):
 def test_placeholder_names_refuses_unverified_dialects():
     with pytest.raises(ValueError, match="sqlite"):
         placeholder_names("SELECT $batch_id", "sqlite")
+
+
+class TestPrestoFamilySchemaColumns:
+    QUERY = (
+        "SELECT CASE WHEN h < 12 THEN 'am' ELSE 'pm' END AS day_part, COUNT(*) FROM t "
+        "WHERE d BETWEEN '2000-1-01' AND '2000-01-31' AND ts >= '2000-01-01 06:00:00' GROUP BY day_part"
+    )
+
+    @staticmethod
+    def _columns():
+        from benchbox.utils.dialect_utils import SchemaColumns
+
+        return SchemaColumns(dates=frozenset({"d"}), timestamps=frozenset({"ts"}), names=frozenset({"h", "d", "ts"}))
+
+    @pytest.mark.parametrize("target", ["trino", "presto"])
+    def test_presto_family_gets_typed_literals_and_expanded_group_by(self, target):
+        result = translate_sql_query(
+            self.QUERY, target, source_dialect="duckdb", identify=False, schema_columns=self._columns()
+        )
+
+        assert "d BETWEEN CAST('2000-01-01' AS DATE) AND CAST('2000-01-31' AS DATE)" in result
+        assert "ts >= CAST('2000-01-01 06:00:00' AS TIMESTAMP)" in result
+        assert result.endswith("GROUP BY CASE WHEN h < 12 THEN 'am' ELSE 'pm' END")
+
+    def test_other_targets_ignore_schema_columns(self):
+        with_columns = translate_sql_query(
+            self.QUERY, "duckdb", source_dialect="duckdb", identify=False, schema_columns=self._columns()
+        )
+
+        assert with_columns == translate_sql_query(self.QUERY, "duckdb", source_dialect="duckdb", identify=False)
+        assert "GROUP BY day_part" in with_columns
+
+    def test_tpcds_date_plus_integer_becomes_an_interval_on_trino(self):
+        from types import SimpleNamespace
+
+        from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark
+
+        result = TPCDSBenchmark.translate_query_text(
+            SimpleNamespace(get_schema=dict),
+            "SELECT * FROM a, b d1, b d3 WHERE d3.d_date > d1.d_date + 5",
+            "netezza",
+            "trino",
+        )
+
+        assert "+ 5" not in result
+        assert "INTERVAL" in result
+
+    def test_amplab_date_bounds_are_typed_for_trino(self):
+        from benchbox.core.amplab.benchmark import AMPLabBenchmark
+
+        benchmark = AMPLabBenchmark(scale_factor=0.01)
+        query = benchmark.translate_query_text(benchmark.get_query("2"), "trino")
+
+        assert "BETWEEN CAST('2000-01-01' AS DATE) AND CAST('2000-01-03' AS DATE)" in query
+
+
+class TestPrestoFamilyRegexGroupReferences:
+    def test_backslash_references_become_dollar_references_for_trino(self):
+        query = r"SELECT REGEXP_REPLACE(r, '^https?://([^/]+)/.*$', '\\1') AS k FROM t"
+
+        assert translate_sql_query(query, "trino", source_dialect="clickhouse", identify=False).endswith(
+            "'$1') AS k FROM t"
+        )
+        duckdb_query = translate_sql_query(query, "duckdb", source_dialect="clickhouse", identify=False)
+        assert "'\\1'" in duckdb_query
+        assert "$1" not in duckdb_query
+
+
+class TestTranslationSchemaColumns:
+    def test_types_come_from_the_schema_and_conflicting_names_are_dropped(self):
+        from benchbox.core.dataframe.schema_utils import translation_schema_columns
+
+        columns = translation_schema_columns(
+            {
+                "a": {"columns": [{"name": "d", "type": "DATE"}, {"name": "ts", "type": "TIMESTAMP(3)"}]},
+                "b": {"columns": [{"name": "x", "type": "VARCHAR"}, {"name": "shared", "type": "DATE"}]},
+                "c": {"columns": [{"name": "shared", "type": "VARCHAR(10)"}]},
+            }
+        )
+
+        assert columns.dates == {"d"}
+        assert columns.timestamps == {"ts"}
+        assert columns.names == {"d", "ts", "x", "shared"}
+
+    def test_schema_is_read_only_for_presto_family_targets(self):
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+
+        def fail():
+            raise AssertionError("schema read for a non-Presto target")
+
+        assert schema_columns_for_target("duckdb", fail) is None
+        assert schema_columns_for_target("trino", dict).names == frozenset()

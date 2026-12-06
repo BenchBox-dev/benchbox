@@ -471,6 +471,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def translate_query_text(self, query_text: str, target_dialect: str, *, query_id: int | None = None) -> str:
         target = target_dialect.lower()
         if target not in {"duckdb", "standard", "ansi"}:
+            from benchbox.core.dataframe.schema_utils import schema_columns_for_target
             from benchbox.utils.dialect_utils import translate_sql_query
 
             translation_target = "clickhouse" if target == "clickhouse-local" else target
@@ -480,6 +481,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 source_dialect="duckdb",
                 identify=True,
                 rewrites=self._translation_rewrites(target, query_id) or None,
+                schema_columns=schema_columns_for_target(translation_target, lambda: self.get_schema()),
             )
 
         if target in {"clickhouse", "clickhouse-local"} and query_id is not None:
