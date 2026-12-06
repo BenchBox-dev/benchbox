@@ -186,13 +186,17 @@ def _job_is_named(job_name: str, display: str) -> bool:
     return job_name == display or job_name.startswith((f"{display} (", f"{display} / "))
 
 
+def _named_jobs(jobs: list[dict] | None, displays: list[str]) -> list[dict]:
+    return [job for job in jobs or [] if any(_job_is_named(str(job.get("name", "")), display) for display in displays)]
+
+
 def _cancelled_named_jobs(jobs: list[dict] | None, displays: list[str]) -> list[dict]:
-    return [
-        job
-        for job in jobs or []
-        if job.get("conclusion") == "cancelled"
-        and any(_job_is_named(str(job.get("name", "")), display) for display in displays)
-    ]
+    return [job for job in _named_jobs(jobs, displays) if job.get("conclusion") == "cancelled"]
+
+
+def _cleared_by_warnings(jobs: list[dict] | None, display: str, warned: list[dict]) -> bool:
+    own = _named_jobs(jobs, [display])
+    return any(job in warned for job in own) and all(job in warned or job.get("conclusion") == "success" for job in own)
 
 
 def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
@@ -290,11 +294,7 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
         problems.extend(detail for kind, detail in map(classify_cancelled_job, blocking) if kind != "superseded")
         for job in warned:
             print(f"::warning::{classify_cancelled_job(job)[1]}; non-blocking for this job")
-        cleared = {
-            need
-            for need in cancelled_needs
-            if (own := _cancelled_named_jobs(jobs, [aliases.get(need, need)])) and all(job in warned for job in own)
-        }
+        cleared = {need for need in cancelled_needs if _cleared_by_warnings(jobs, aliases.get(need, need), warned)}
         cancelled = [entry for entry in cancelled if entry.partition("=")[0] not in cleared]
     if problems:
         print(f"{args.unit}: FAILED")

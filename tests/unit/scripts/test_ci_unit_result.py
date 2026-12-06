@@ -474,6 +474,16 @@ def test_warned_job_beside_a_superseded_leg_stays_superseded() -> None:
     assert rc == SUPERSEDED_EXIT_CODE
 
 
+@pytest.mark.parametrize("conclusion", ["failure", "skipped", "timed_out"])
+def test_warned_job_never_passes_a_need_whose_other_leg_did_not_succeed(
+    conclusion: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    windows = _job(name="TPC-H binary framing (windows-latest)", conclusion=conclusion)
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, windows])
+    assert rc != 0
+    assert "core: ok" not in capsys.readouterr().out
+
+
 def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
     lane = _job(
         name="trunk-lane-plain / medium-test (shard 1)",
