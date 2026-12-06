@@ -512,6 +512,14 @@ def test_marker_printed_by_a_leg_that_ran_is_not_waived(
     assert "::warning::" not in out
 
 
+def test_warned_job_alone_does_not_pass_its_need(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "core: FAILED" in out
+    assert "::warning::" not in out
+
+
 def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:
     lane = _job(
         name="trunk-lane-plain / medium-test (shard 1)",
