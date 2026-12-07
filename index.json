@@ -34668,6 +34668,16 @@
       "status": "open",
       "title": "Rebaseline eligible local published SSB runs on native data"
     },
+    "datagen-bb-ssb-native-options": {
+      "claim": null,
+      "needs": [
+        "datagen-p3-ssb-cutover",
+        "datagen-bb-native-tpc-compression"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve SSB compression and table-subset generation on native"
+    },
     "datagen-bb-tpc-refresh-and-subscale-wiring": {
       "claim": null,
       "needs": [

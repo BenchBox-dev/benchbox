@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Exercise existing API table subsets and explicit production compression codecs/levels on the released wheel; only requested tables are generated, and full vs subset decoded common data matches. Verify correct cache and provider/format metadata and duplicate/absent artifact handling.",
+    "Existing seed and benchmark clients no longer depend on Python by accident. Re-run an exact reference-backed SSB smoke with native compressed data. Required CI and hosted review pass and the scoped PR merges."
+  ],
+  "description": "SSB still routes explicit compression to Python, including seed-corpus zstd, and default table subsets fall back to Python. Retiring the legacy generator with those reachable paths intact would remove capabilities or misrepresent provenance. Reuse the BenchBox codecs and supported native table selection; if a Rust library change is necessary, track it in Datagen and retain Python until a released wheel proves the replacement. Decision gate: do not change default or delete the Python path if any supported table selection, format, compressed load or provenance cannot be preserved. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "links": [
+    "benchbox/core/ssb/generator.py",
+    ".github/workflows/seed-corpus.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T20:10:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "82e35b9f19744390b9a5e6c7e4c08c79",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
