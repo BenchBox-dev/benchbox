@@ -57714,7 +57714,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify delivery of SQLite temporal correctness fixes to BenchBox"
     },
     "sqlglot-controller-mergeability-retry-misses-new-hold-20261107": {
