@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from ci_unit_result import (
+
+from scripts import ci_unit_result
+from scripts.ci_unit_result import (
     SUPERSEDED_EXIT_CODE,
     cancellation_causes,
     classify_cancelled_job,
@@ -22,7 +24,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 HERMETIC_ENV = {
     key: value
     for key, value in os.environ.items()
-    if key not in {"GITHUB_TOKEN", "GH_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_API_URL"}
+    if key
+    not in {"GITHUB_TOKEN", "GH_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_API_URL"}
 }
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci_unit_result.py"
@@ -274,8 +277,6 @@ def test_fetch_attaches_annotation_messages_and_tolerates_a_failed_annotation_lo
 ) -> None:
     import urllib.error
 
-    import ci_unit_result
-
     def fake_get(url: str, token: str) -> object:
         if "/actions/runs/" in url:
             return {
@@ -425,6 +426,96 @@ def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureF
     assert rc == 0
     assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
     assert "core: ok" in out
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "recorded",
+        "binaries-changed",
+        "missing-attempt",
+        "stale-macos",
+        "stale-sibling",
+        "missing-jobs",
+        "missing-annotation",
+        "mismatched-annotation",
+        "missing-runtime",
+        "assigned-runner",
+        "started-step",
+        "ran-and-failed",
+        "wrong-platform",
+        "missing-sibling",
+        "failed-sibling",
+        "additional-failed-sibling",
+    ],
+)
+def test_abandoned_requires_current_attempt_runner_evidence(
+    case: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_RUN_ID", "47860309494")
+    monkeypatch.setenv("GITHUB_API_URL", "https://api.github.com")
+    if case == "missing-attempt":
+        monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+
+    macos = _job(id=146817820347, run_attempt=2, runner_id=0, runner_name="", steps=[])
+    windows = {**WINDOWS_FRAMING_PASSED, "id": 146817820581, "run_attempt": 2}
+    jobs = [macos, windows]
+    annotations = [{"message": NEVER_ACQUIRED["annotation_messages"][0]}]
+    macos.update(
+        {
+            "stale-macos": {"run_attempt": 1},
+            "assigned-runner": {"runner_id": 7},
+            "started-step": {"steps": [{"started_at": "t1"}]},
+            "ran-and-failed": {"conclusion": "failure", "runner_id": 7, "steps": [{"started_at": "t1"}]},
+        }.get(case, {})
+    )
+    if case == "stale-sibling":
+        windows["run_attempt"] = 1
+    elif case == "missing-jobs":
+        jobs.clear()
+    elif case == "missing-annotation":
+        annotations.clear()
+    elif case == "mismatched-annotation":
+        annotations[0]["message"] += " (reported by a step)"
+    elif case == "missing-runtime":
+        macos.pop("steps")
+    elif case == "wrong-platform":
+        macos["name"], windows["name"] = windows["name"], macos["name"]
+    elif case == "missing-sibling":
+        jobs.remove(windows)
+    elif case == "failed-sibling":
+        windows["conclusion"] = "failure"
+    elif case == "additional-failed-sibling":
+        jobs.append(_job(name="TPC-H binary framing (other)", run_attempt=2, conclusion="failure"))
+
+    def fake_get(url: str, token: str) -> object:
+        if url.endswith("/actions/runs/47860309494/attempts/2/jobs?per_page=100&page=1"):
+            return {"jobs": jobs}
+        if url.endswith("/check-runs/146817820347/annotations?per_page=100"):
+            return annotations
+        pytest.fail(f"Unexpected API request: {url}")
+
+    monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
+    argv = [
+        *WARN_MACOS_FRAMING[:3],
+        json.dumps(needs(**{"tpch-binary-framing": "abandoned", "lint": "success"})),
+        *WARN_MACOS_FRAMING[4:],
+    ]
+    if case == "binaries-changed":
+        argv = argv[:-2]
+    rc = main(argv)
+    out = capsys.readouterr().out
+    if case == "recorded":
+        assert rc == 0
+        assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
+    else:
+        assert rc == 1
+        assert "tpch-binary-framing=abandoned" in out
+        assert "::warning::" not in out
 
 
 @pytest.mark.parametrize(
