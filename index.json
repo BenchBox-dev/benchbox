@@ -59910,10 +59910,15 @@
       "title": "Prove the pinned BenchBox consumer and rehearse first-cutover recovery before activation"
     },
     "theseus-bind-validated-review-proof": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T18:39:06Z",
+        "generation": "342c5a4172fd4aa6b1287d3d3cb49f1a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Prove BenchBox required checks bind passive payload validation to the merge candidate"
     },
     "theseus-body-only-finding-cannot-be-adjudicated-20261106": {
