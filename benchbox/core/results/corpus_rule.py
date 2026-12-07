@@ -875,7 +875,7 @@ def tpcdi_admission(facts: Facts, data: Mapping[str, Any] | None = None) -> Outc
     if problems or not tpcdi_open(data):
         return Outcome(CLASS_NONE, False, False, (), None, (), None, (), "tpcdi")
     scale = _scale_value(facts.scale_factor)
-    if scale is not None and is_standard_scale("tpcdi", scale, data):
+    if scale in data["scales"].get("tpcdi", {}).get("standard", ()):
         return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
     return Outcome(
         CLASS_NONE,

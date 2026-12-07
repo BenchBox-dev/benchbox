@@ -607,7 +607,7 @@ def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
 
 @pytest.mark.parametrize("scale", [3.0, 5.0, 10.0, 100.0])
 def test_every_standard_scale_is_ranked(scale: float) -> None:
-    facts = replace(corpus_rule.facts_from_result(complete_payload()), scale_factor=scale)
+    facts = corpus_rule.facts_from_result(complete_payload(scale))
 
     outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
 
@@ -615,6 +615,19 @@ def test_every_standard_scale_is_ranked(scale: float) -> None:
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
     assert outcome.score_source == corpus_rule.SCORE_TPC_DI_RPS
     assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
+
+
+def test_a_scale_close_to_three_is_admitted_without_a_ranking_lane() -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = 3.0000000005
+
+    facts = corpus_rule.facts_from_result(payload)
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert outcome.public_admission and outcome.maintainer_admission
+    assert outcome.score_source == corpus_rule.SCORE_TIMINGS_ONLY
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, corpus_rule.NONSTANDARD_SCALE_LABEL)
+    assert not outcome.ranked
 
 
 @pytest.mark.parametrize("scale", [4, 7])
