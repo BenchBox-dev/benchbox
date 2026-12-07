@@ -59898,12 +59898,10 @@
     },
     "theseus-bind-validated-review-proof": {
       "claim": null,
-      "needs": [
-        "theseus-validated-additions-release-20261202"
-      ],
+      "needs": [],
       "priority": "high",
-      "status": "blocked",
-      "title": "Bind reduced review verdicts to current verifier proof"
+      "status": "open",
+      "title": "Prove BenchBox required checks bind passive payload validation to the merge candidate"
     },
     "theseus-body-only-finding-cannot-be-adjudicated-20261106": {
       "claim": null,
