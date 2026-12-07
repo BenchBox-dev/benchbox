@@ -13,6 +13,15 @@
       "op": "create",
       "op_id": "44c779ec3d9844f9a509d48c17991c0c",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T19:32:37Z",
+      "client": "omp-coding-agent",
+      "generation": "c7fd126c9b324bda9014e8a6f49ec408",
+      "op": "take",
+      "op_id": "20470b3c85284d28b49c2e3f8d1411f1",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
 }
