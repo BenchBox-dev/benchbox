@@ -3,7 +3,7 @@
     "A genuine owner dispatch of a corpus batch comparable to #4753 gets a current validated verdict and gate through the canonical path, with no stand-in.",
     "Non-owner dispatch, wrong workflow/base/repo, retry, byte/metadata mismatch or missing proof never yields scoped review. Ordinary full review remains unchanged."
   ],
-  "context": "2026-12-07 owner choice dialog: \"owner_only\". After scheduled proof, allow initiating actor joeharris76 only for the canonical seed-corpus workflow_dispatch on develop. Update both producer lookup and validation; check same-repository metadata, exact workflow/ref, attempt 1, successful producer open job, bytes and current proof. The verifier remains pull_request_target. Wrong actor/ref/workflow/attempt fails to full review. #4753 has already merged; use its history as negative/replay evidence, not as an open candidate. Do not broaden trust or make scheduled proof optional.",
+  "context": "2026-12-07 owner choice dialog: \"owner_only\". After scheduled proof, allow initiating actor joeharris76 only for the canonical seed-corpus workflow_dispatch on develop. Update both producer lookup and validation; check same-repository metadata, exact workflow/ref, attempt 1, successful producer open job, bytes and current proof. The verifier remains pull_request_target. Wrong actor/ref/workflow/attempt fails to full review. #4753 has already merged; use its history as negative/replay evidence, not as an open candidate. Do not broaden trust or make scheduled proof optional.\n\n2026-12-07 owner choice dialog, answer hold_scoped_merge: “Hold scoped clearance (recommended). Keep ordinary full review, publish the approved results in capacity-sized slices, and finish the site work. Preserve #157 and its evidence. This delivers the corpus without broadening the merge system, but large scheduled seeds do not get reduced review yet.” Scope hold supersedes prior release/pin, serialized writer, and scheduled activation execution authority. No stand-in, replacement PR, pin, ruleset change, draft-first production activation, or owner manual-intake widening while held. Resume only after an explicit owner decision on enforceable PR/head/base/current-proof merge authority; retain hosted findings and future scheduled-positive proof gate. The Jan 1 date is an opportunity, not authorization or promised delivery.",
   "description": "After the scheduled production proof item closes, extend trusted seed intake to owner-initiated dispatches of the canonical seed-corpus.yml on develop. Require recorded initiating owner joeharris76, canonical workflow path/ref/repository, attempt 1, successful producer PR job, exact commit ancestry and artifact/metadata checks in both producer lookup and verifier resolution. Retain the trusted pull_request_target validator and draft-before-review order for newly eligible owner runs. All other manual/fork/mixed runs stay ordinary full review. Do not ask the owner to run a manual dispatch until the scheduled proof has passed.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4753",
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "38f5ec1cbfed4f7e84d211a09a337755",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T18:04:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2fb9586d6a0e450a8eb4d92e2bda613a",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
