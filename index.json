@@ -57769,15 +57769,10 @@
       "title": "Verify the zip-loaded SQLGlot runtime on Windows"
     },
     "sqlglot-consume-sqlite-temporal-fixes-20261207": {
-      "claim": {
-        "expires_at": "2026-12-08T17:54:45Z",
-        "generation": "bfb7938b1c994f1dbc23556d0d33d02d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b6623fc2c27d97643d8aa8d9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Verify delivery of SQLite temporal correctness fixes to BenchBox"
     },
     "sqlglot-controller-mergeability-retry-misses-new-hold-20261107": {
