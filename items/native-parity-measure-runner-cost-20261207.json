@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Record run IDs, CPU class or explicit unknown, relevant step durations, job wall time excluding queue, artifact/lock/workload differences and selection rules.",
+    "Give matched before/after comparisons or a reproducible evidence shortfall; do not infer savings from trigger frequency.",
+    "If a material cause is isolated, record a scoped proposal with expected savings and verification; otherwise close with measured limits without changing CI."
+  ],
+  "description": "## Problem\n#4751 removed Rust setup and combined four pytest invocations into two, but it did not demonstrate a runner-time saving. In the first ten completed full PR CI runs after merge, parity ran twice: 47840785760 (563 s) and 47845633605 (466 s), both passing. The previous sample was 6 of 16 at 309–490 s; the trigger did not change. Runner class, dependency setup and workload mix may explain the result; the two runs do not prove a regression.\n\n## Decision gates\nUse naturally occurring runs. Attribute queue-free time to dependency setup, test collection/execution and other steps by comparable CPU and workload. Seek at least three triggered runs per comparable group on each side from retained evidence; if the groups cannot be matched, report the exact gap and stop without a speed claim. Propose an optimization only if a repeatable, actionable cost remains. The owner already declined narrower trigger and -n 2 experiments; neither may be reopened without explicit approval.\n\n## Guardrails\nKeep parity and pin-parity coverage, native-required flags, scale checks and the locked wheel. No broad performance jobs, extra dispatches, skips or reallocation. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:17:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dd4fcf6e59054d6f9d62ea2a7998baba",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
+    }
+  ]
+}

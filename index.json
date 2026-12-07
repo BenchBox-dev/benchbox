@@ -45350,6 +45350,15 @@
       "status": "done",
       "title": "Multi-Region Performance Testing"
     },
+    "native-parity-measure-runner-cost-20261207": {
+      "claim": null,
+      "needs": [
+        "ci-short-checks-and-native-parity-trim"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Determine why native datagen parity still consumes 466–563 runner-seconds"
+    },
     "native-queue-local-landing": {
       "claim": null,
       "needs": [
