@@ -3,6 +3,7 @@
     "Every local read path for TPC-DI is traced against R1 and the outcome recorded on this item.",
     "Paths contradicting R1 are fixed with tests, or the owner decision is recorded; rankings still exclude TPC-DI."
   ],
+  "closing_note": "Owner chose to keep geometric-mean trends and regressions excluded. Verified two distinct current-schema producer-fixture TPC-DI results using ResultDatabase.store_result/get_result and report list; compare_results compared all three timed phases. calculate_rankings (including unofficial), get_performance_trends and detect_regressions returned no TPC-DI entries. No code or ranking change was needed.",
   "context": "2026-12-05 OWNER DECISION 5: keep. Land tpcdi-visibility-label-and-boundary-checks-20261204, results-data-ci-unit-appendix-paths-20261204, tpcdi-fixture-status-override-removal-20261204 and tpcdi-r1-performance-trends-check-20261204 as ONE hardening PR, in parallel with the Explorer and the evidence PR. tpcdi-visibility-label-and-boundary-checks-20261204 is a need of tpcdi-first-publication-20261121; the others gate nothing in the TPC-DI sequence.\n\n2026-12-05: needs tpcdi-restore-standard-lanes-and-correct-record-20261205 (same corpus_rule.py and rule data files).\n\n2026-12-05: if the R1 gate needs the owner, land the other three hardening items without it.\n\nOwner chose keep in blocking dialog: keep TPC-DI out of geometric-mean trends and regressions. Preserve storage, listing and direct comparison; verify them and close the R1 check without adding a report. Local rankings remain excluded and direct comparison is not ranking. No new TPC_DI_RPS trends path.",
   "description": "## Problem\nDecision R1 (\"never-ranked-with-message\"): local rankings never rank TPC-DI; results \"stay stored, listed and comparable\". The reviewer found ResultDatabase.get_performance_trends also returns nothing for TPC-DI, which may contradict \"comparable\".\n\n## Change\nTrace every local results-database read path (rankings, trends, comparisons, listings) for TPC-DI and compare with R1. Fix only paths that contradict R1's text; leave rankings excluded.\n\n## Decision gates\nIf R1's text does not settle whether trends are a ranking, ask the owner through the blocking dialog with the traced behaviour; do not decide.\n\n## Verification rubric\nPass: a table of each path and its TPC-DI behaviour recorded on this item; any contradicting path fixed with a test; rankings still exclude TPC-DI; merged if changed.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
@@ -53,6 +54,15 @@
       "generation": "88cad6cbbedd40de8daf8b2a4253ad95",
       "op": "take",
       "op_id": "cf84bad101f04cd1bc746abe9629ca0f",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T21:50:40Z",
+      "client": "omp-coding-agent",
+      "generation": "88cad6cbbedd40de8daf8b2a4253ad95",
+      "op": "finish",
+      "op_id": "53499c0187814b0daebfba01108edc30",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]

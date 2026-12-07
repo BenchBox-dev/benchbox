@@ -62687,18 +62687,13 @@
       "title": "TPC-DI queries AQ9 and VQ6 return no rows in the nine seed-run bundles (SF 0.01, 0.1, 1 on three engines)"
     },
     "tpcdi-r1-performance-trends-check-20261204": {
-      "claim": {
-        "expires_at": "2026-12-08T21:50:35Z",
-        "generation": "88cad6cbbedd40de8daf8b2a4253ad95",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Check that local TPC-DI result listing follows decision R1 beyond rankings"
     },
     "tpcdi-reference-counts-sf10-sf100-20261204": {
