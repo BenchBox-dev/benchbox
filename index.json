@@ -55761,7 +55761,8 @@
         "theseus-bind-validated-review-proof",
         "seed-verification-before-review",
         "theseus-promote-validated-proof",
-        "seed-intake-scheduled-hosted-proof"
+        "seed-intake-scheduled-hosted-proof",
+        "activate-proven-develop-merge-queue"
       ],
       "priority": "high",
       "status": "open",
