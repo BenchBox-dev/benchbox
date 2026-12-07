@@ -194,6 +194,24 @@ def failing(world: World, fragment: str) -> dict[str, Any]:
     return report
 
 
+@pytest.mark.parametrize("corpus_changed", [False, True])
+def test_replay_retained_artifacts_on_an_advanced_base(tmp_path: Path, corpus_changed: bool) -> None:
+    world = World(tmp_path)
+    world.build()
+    git(world.repo, "switch", "--detach", world.base)
+    path = CELL_PREFIX + LEGACY if corpus_changed else "README.md"
+    write(world.repo, path, primary_bytes("cccccccc") if corpus_changed else b"New readme\n")
+    advanced = commit_all(world.repo, "advance develop")
+
+    code, report = world.run("--validator-base", advanced)
+    if corpus_changed:
+        assert code == 1
+        assert any("corpus inputs changed" in error for error in report["errors"])
+    else:
+        assert code == 0, report["errors"]
+        assert report["new_files"] == {CELL_PREFIX + name: sha(data) for name, data in sorted(new_files().items())}
+
+
 def test_clean_candidate_passes_with_bounded_report(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()

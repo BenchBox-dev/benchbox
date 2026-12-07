@@ -153,6 +153,8 @@ classifier:
     - .github/workflows/review-gate.yml
     - .github/workflows/review-request.yml
     - .github/workflows/review-verdict.yml
+    - .github/workflows/seed-intake-handoff.yml
+    - .github/workflows/verify-seed-intake.yml
     - .github/workflows/omp-pin-bump.yml
     - .github/workflows/omp-pin-watch.yml
     - .github/workflows/soundness-merge-digest.yml
@@ -166,6 +168,7 @@ classifier:
     - scripts/ruleset_drift_check.py
     - scripts/local_review.py
     - scripts/theseus_cli.py
+    - scripts/verify_seed_intake.py
     - scripts/theseus_release_check.py
     - tests/unit/scripts/test_theseus_lock.py
     - tests/unit/scripts/test_theseus_release_check.py

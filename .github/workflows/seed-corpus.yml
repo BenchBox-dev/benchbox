@@ -387,6 +387,7 @@ jobs:
         if: steps.check.outputs.no_changes == 'false'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+          PRODUCER_EVENT: ${{ github.event_name }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
@@ -431,7 +432,12 @@ jobs:
           `develop` and open a PR with the re-cut `publication/ledger-seed.json`,
           so the new bundles move from `legacy_overlay` to `accepted`.
           EOF
+          draft_args=()
+          if [[ "$PRODUCER_EVENT" == schedule ]]; then
+            draft_args+=(--draft)
+          fi
           gh pr create \
+            "${draft_args[@]}" \
             --title "chore(data): seed corpus bundles (run ${{ github.run_number }})" \
             --body-file "$BODY_FILE" \
             --base develop \

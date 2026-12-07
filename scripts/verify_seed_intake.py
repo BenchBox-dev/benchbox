@@ -324,6 +324,14 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
             raise Refusal(f"--{label} must be a full lowercase 40-hex commit SHA")
     if not git.is_ancestor(args.base, args.head):
         raise Refusal("base is not an ancestor of head")
+    if args.validator_base:
+        if not COMMIT_RE.fullmatch(args.validator_base) or git.commit(args.validator_base) != args.validator_base:
+            raise Refusal("--validator-base must be a full lowercase 40-hex commit SHA")
+        if not git.is_ancestor(args.base, args.validator_base):
+            raise Refusal("producer base is not an ancestor of the validator base")
+        paths = (BUNDLES_PREFIX, INVENTORY_PATH, COMPLIANCE_PATH, LEDGER_PATH)
+        if git.run("diff", "--quiet", args.base, args.validator_base, "--", *paths, check=False).returncode:
+            raise Refusal("corpus inputs changed since the producer base; the original metadata cannot be reused")
     accepted_sha = git.commit(args.accepted_ref)
     if args.expect_accepted_source and accepted_sha != args.expect_accepted_source:
         raise Refusal(f"accepted ref resolves to {accepted_sha}, expected {args.expect_accepted_source}")
@@ -357,6 +365,7 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Verify a scheduled seed-corpus candidate against trusted artifacts.")
     parser.add_argument("--base", required=True, help="Trusted base commit SHA")
+    parser.add_argument("--validator-base", help="Current develop commit used to issue the receipt")
     parser.add_argument("--head", required=True, help="Candidate head commit SHA")
     parser.add_argument("--artifacts", required=True, help="Directory of extracted seed-cell--*/ artifacts")
     parser.add_argument("--report", required=True, help="Path of the machine-readable JSON report")

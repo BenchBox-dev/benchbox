@@ -18,26 +18,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: write
+      actions: read
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Request review for the verified head
+      - name: Find the receipt for the verified head
+        id: proof
         shell: bash
         run: |
           set -euo pipefail
-          subject=$(jq -r '
-            .repository.id as $repo | .workflow_run |
-            .head_sha as $head | .head_branch as $branch | .id as $run |
-            select(.pull_requests | length == 1) | .pull_requests[0] |
-            select(.base.repo.id == $repo and .head.repo.id == $repo and .base.ref == "develop" and
-              .head.ref == $branch and .head.sha == $head) |
-            [$run, .number, $head, .base.sha] | @tsv' "$GITHUB_EVENT_PATH")
-          if [[ -z "$subject" ]]; then echo 'No matching pull request attached to the run.'; exit 0; fi
-          IFS=$'\t' read -r run pr head base <<< "$subject"
-          artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts")
-          if ! jq -e --arg name "verified-seed-$head" '[.[].artifacts[] | select(.name == $name and .expired == false)] | length == 1' <<< "$artifacts" >/dev/null; then
+          repo=$(jq -er '.repository.id' "$GITHUB_EVENT_PATH")
+          run=$(jq -er '.workflow_run.id' "$GITHUB_EVENT_PATH")
+          branch=$(jq -er '.workflow_run.head_branch' "$GITHUB_EVENT_PATH")
+          head=$(jq -er '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")
+          [[ "$branch" =~ ^chore/seed-corpus-[0-9]{8}-[1-9][0-9]*$ && "$head" =~ ^[0-9a-f]{40}$ ]]
+          pulls=$(jq -c '.workflow_run.pull_requests' "$GITHUB_EVENT_PATH")
+          if [[ "$pulls" == '[]' ]]; then
+            pulls=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" --paginate --slurp \
+              -f state=open -f base=develop -f head="${GITHUB_REPOSITORY%/*}:$branch" | jq -c 'add')
+          fi
+          subject=$(printf '%s\n' "$pulls" | jq -r --argjson repo "$repo" --arg branch "$branch" --arg head "$head" '
+            map(select(.base.repo.id == $repo and .head.repo.id == $repo and .base.ref == "develop" and
+              .head.ref == $branch and .head.sha == $head)) | select(length == 1) | .[0] | [.number, .base.sha] | @tsv')
+          if [[ -z "$subject" ]]; then echo 'No unique pull request for the verified head.'; exit 0; fi
+          pr=${subject%%$'\t'*}
+          base=${subject#*$'\t'}
+          if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" |
+            jq -e --arg name "verified-seed-$head" '[.[].artifacts[] | select(.name == $name and .expired == false)] | length == 1' >/dev/null; then
             echo 'No unique receipt for the verified head.'; exit 0
           fi
           dir=$(mktemp -d)
@@ -45,11 +53,25 @@ jobs:
           if ! jq -e --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" --arg head "$head" --arg base "$base" \
             '(.repository | ascii_downcase) == ($repo | ascii_downcase) and .pr_number == $pr and
              .head == $head and .base == $base and .validator_sha == $base' "$dir/seed-receipt.json" >/dev/null; then
-            echo 'The verifier receipt does not match the attached pull request.'; exit 0
+            echo 'The verifier receipt does not match the pull request.'; exit 0
           fi
-          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr")
-          if ! jq -e --arg head "$head" --arg base "$base" '.state == "open" and .head.sha == $head and .base.sha == $base and .base.ref == "develop" and .head.repo.id == .base.repo.id' <<< "$current" >/dev/null; then
-            echo 'The verified pull request is no longer current.'; exit 0
+          printf 'pr=%s\nhead=%s\nbase=%s\n' "$pr" "$head" "$base" >> "$GITHUB_OUTPUT"
+
+      - name: Mark the verified draft ready for review
+        if: steps.proof.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+          PR: ${{ steps.proof.outputs.pr }}
+          HEAD: ${{ steps.proof.outputs.head }}
+          BASE: ${{ steps.proof.outputs.base }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          if ! printf '%s\n' "$current" | jq -e --arg head "$HEAD" --arg base "$BASE" '
+            .state == "open" and .draft and .head.sha == $head and .base.sha == $base and
+            .base.ref == "develop" and .head.repo.id == .base.repo.id and
+            ([.labels[].name] | index("no-auto-merge") == null)' >/dev/null; then
+            echo 'Pull request is no longer an open, unheld draft at the verified head and base.'; exit 0
           fi
-          gh workflow run review-verdict.yml --repo "$GITHUB_REPOSITORY" --ref develop \
-            -f pr="$pr" -f head="$head" -f reason='seed intake verification completed'
+          gh pr ready "$PR" --repo "$GITHUB_REPOSITORY"

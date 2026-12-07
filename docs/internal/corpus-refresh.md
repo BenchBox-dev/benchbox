@@ -60,11 +60,17 @@ SHAs, opens no stale mirror PR, and must be rerun after the accepted
 publication settles. This is a freshness/reconciliation check; it does not
 change the immutable snapshot used to reproduce an existing ledger seed.
 
-For scheduled seed intake, `Seed intake handoff` requests review only after
-`Verify seed intake` has finished successfully. It looks up the exact-head
-receipt on that run and rechecks the open PR's head and base before dispatch.
-A missing receipt, closed PR, or changed head or base leaves the ordinary
-review path in place. A manual producer run does not qualify as scheduled intake.
+Scheduled seed PRs start as drafts. After `Verify seed intake` succeeds,
+`Seed intake handoff` checks the receipt against the live head and base.
+If the draft is still current and has no owner hold, it marks the PR ready
+to start ordinary hosted review. The verifier does not approve the PR.
+
+If the base advances before review, keep the PR unarmed. With the producer
+artifacts retained, close and reopen the draft at the same head to request
+verification against the current base. Do not merge `develop` into the seed
+branch: its single parent must remain the producer commit. If a newer base
+changed the corpus inputs, use ordinary full review or wait for the next seed.
+A manual producer run does not qualify as scheduled intake.
 
 ## Freshness ownership
 
