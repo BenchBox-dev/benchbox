@@ -34595,7 +34595,10 @@
     "datagen-bb-native-remaining-legacy-defaults": {
       "claim": null,
       "needs": [
-        "datagen-p3-tpc-default-cutover"
+        "datagen-p3-tpc-default-cutover",
+        "datagen-bb-native-tpc-compression",
+        "datagen-bb-native-tpc-data-organization",
+        "datagen-bb-tpcds-native-subfloor"
       ],
       "priority": "medium",
       "status": "open",
