@@ -58452,15 +58452,10 @@
       "title": "Fork: drop_literal_row_source must only fire for a provably single-row source"
     },
     "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205": {
-      "claim": {
-        "expires_at": "2026-12-08T18:40:14Z",
-        "generation": "1d51ab5b28ba4794a15c148fce5964f9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fork release: TPC-DI ClickHouse and PostgreSQL dialect fixes"
     },
     "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205": {

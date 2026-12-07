@@ -3,6 +3,7 @@
     "Every listed rewrite and dialect fix is merged in the fork with tests and equivalence evidence, and adopted into BenchBox develop.",
     "All TPC-DI ETL and appendix statements render for the target dialects with unsupported-is-an-error and no warning."
   ],
+  "closing_note": "Fork #214 merged with SHIP. It records strict rendering of all 81 ETL statements for ClickHouse and PostgreSQL, engine tests and 130 audit branch comparisons plus validation and visibility on the retained and perturbed ClickHouse test warehouses. BenchBox #4746 adopted 30.38.0.3. Full PostgreSQL UAT remains tracked on its platform item.",
   "context": "Created 2026-12-05 from the platform batch 1 seam plan (sqlglot fork is the critical path for tpcdi-19/20/21).",
   "description": "## Problem\nTPC-DI ETL and audit SQL do not render to runnable, meaning-preserving SQL for ClickHouse (chDB) and PostgreSQL (probes 2026-12-05): ClickHouse emits untyped placeholders, STR_TO_TIME, Date instead of Date32 (silent date corruption), cannot express the 52-week RANGE INTERVAL frame, and needs lowercase identifiers; PostgreSQL drops IGNORE NULLS, turns TRY_CAST into CAST, and lacks * EXCLUDE, CREATE OR REPLACE TABLE AS, arg_max/arg_min and regexp_extract.\n\n## Change (fork PRs, then adoption)\nClickHouse: C1 typed placeholders {name:Type}, C2 strptime -> parseDateTime, C3 Date32/DateTime64(6) in casts and literals, C4 exact rewrite of the 52-week RANGE frame, C5 lowercase_identifiers for DDL, ETL and audit. PostgreSQL: P1 last_value(... IGNORE NULLS) rewrite, P2 expand * EXCLUDE, P3 safe-cast replacement for TRY_CAST, P4 CREATE OR REPLACE TABLE AS -> DROP + CREATE, P5 window arg_max/arg_min, P6 regexp_extract -> (regexp_match(...))[n]. Details: the seam plan section 2.\n\n## Decision gates\n- No exact rewrite for C4 (leap years included) stops tpcdi-20 and is reported.\n- Any audit rewrite that changes what a test checks stops for the owner.\n\n## Verification rubric\nPass: fork unit tests and equivalence probes (chDB locally; PostgreSQL under the leader's mocker run); fork CI green; merged; adopted into BenchBox develop; all TPC-DI statements render for both dialects with no unsupported warning.\n\nDesign: the 2026-12-05 seam plan saved at /Users/joe/.cache/tpcdi-leader/platforms-1-seam-plan.md (copied from the planner output), section 2 'Fork items'.\n\n## Guardrails\n- Fork work only in a linked worktree of /Users/joe/Developer/sqlglot under ~/Developer/worktrees (sqlglot.wt-<slug>); follow the fork's AGENTS.md and CONTRIBUTING.md; never push to main, never retag, never force-push.\n- Each rewrite or dialect change has unit tests in the fork showing the exact output and, where execution is possible locally (DataFusion 55, chDB 26.11, DuckDB), an equivalence probe on a small fixture recorded in the PR.\n- A change that alters the meaning of SQL for any other dialect or benchmark is a stop; golden re-renders in BenchBox belong to the adoption PR.\n- Human identity Joe Harris <joeharris76@gmail.com>; no attribution trailers; durable text carries no tracker ids or process words. No stand-in reviews, --no-verify, closing/reopening PRs, or lifting holds.\n",
   "sessions": [
@@ -21,6 +22,15 @@
       "generation": "1d51ab5b28ba4794a15c148fce5964f9",
       "op": "take",
       "op_id": "f570cd4874244cd5a5cc97f364776737",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T18:40:18Z",
+      "client": "omp-coding-agent",
+      "generation": "1d51ab5b28ba4794a15c148fce5964f9",
+      "op": "finish",
+      "op_id": "71c56679bc934232990261921a35e6e7",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
