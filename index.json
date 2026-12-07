@@ -55242,6 +55242,13 @@
       "status": "open",
       "title": "Seed-corpus TPC-DS SF1 cells fail on clickhouse-local and cedardb and lack query coverage on duckdb"
     },
+    "seed-verification-before-review": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Start scheduled seed review only after verification"
+    },
     "seeded-dataframe-tpch-sf1-has-no-row-count-validation-20261117": {
       "claim": null,
       "needs": [],
