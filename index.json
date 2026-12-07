@@ -55208,7 +55208,9 @@
     "seed-corpus-validated-review-policy-20261202": {
       "claim": null,
       "needs": [
-        "theseus-validated-additions-release-20261202"
+        "theseus-validated-additions-release-20261202",
+        "theseus-promote-validated-proof",
+        "seed-verification-before-review"
       ],
       "priority": "high",
       "status": "open",
