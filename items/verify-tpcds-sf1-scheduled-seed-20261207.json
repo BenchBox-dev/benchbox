@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Record scheduled producer run, exact source SHA, PR and candidate paths for DuckDB, ClickHouse Local and CedarDB; each is a clean official SF 1 result and survives staging.",
+    "Record reviewed merged PR and deployed result IDs (or linked current blockers for skipped cells; do not close on partial results). If the first eligible schedule is missed, record the cause and observe the next, never substitute a dispatch.",
+    "No relaxed validation, qualification, cohort size, timing coverage, or publication rules; a genuine engine mismatch leaves the affected cell ineligible and does not block work on the others."
+  ],
+  "description": "Observe the first scheduled seed run containing both fixes. Preserve the original all-three-engine verification requirement separately from implementation; DuckDB admission and the ClickHouse Local/CedarDB execution failures are different layers.",
+  "links": [
+    ".github/workflows/seed-corpus.yml",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4601"
+  ],
+  "not_before": "2027-01-01T07:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T15:01:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bc78d4adc3fa4ce093ca530d73471370",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}

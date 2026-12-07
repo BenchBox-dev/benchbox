@@ -65955,6 +65955,16 @@
       "status": "done",
       "title": "Verify seed-corpus workflow actually recovers after PR #1320"
     },
+    "verify-tpcds-sf1-scheduled-seed-20261207": {
+      "claim": null,
+      "needs": [
+        "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202",
+        "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify repaired TPC-DS SF 1 cells in a scheduled seed publication"
+    },
     "verify-trust-badge-rendering-in-explorer": {
       "claim": null,
       "needs": [
