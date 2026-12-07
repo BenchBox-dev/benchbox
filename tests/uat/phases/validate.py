@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import csv
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 
 from benchbox.cli.commands.publish import _redacted_publish_source
@@ -52,7 +54,8 @@ class _RollupRow:
     first_error: str
 
     def to_tsv(self) -> str:
-        return "\t".join(
+        output = StringIO()
+        csv.writer(output, delimiter="\t").writerow(
             [
                 _tsv_text(self.platform),
                 _tsv_text(self.benchmark),
@@ -64,6 +67,7 @@ class _RollupRow:
                 _tsv_text(self.first_error),
             ]
         )
+        return output.getvalue().removesuffix("\r\n")
 
 
 def _tsv_text(value: str) -> str:
@@ -335,20 +339,20 @@ def _aborted_validate_result(
 
 def parse_validator_status_by_path(rollup_tsv: Path) -> dict[Path, str]:
     out: dict[Path, str] = {}
-    with rollup_tsv.open("r", encoding="utf-8") as fh:
-        header = fh.readline().rstrip("\n").split("\t")
+    with rollup_tsv.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.reader(fh, delimiter="\t")
+        header = next(reader, [])
         try:
             status_idx = header.index("validator_status")
             path_idx = header.index("result_path")
         except ValueError:
             return out
-        for line in fh:
-            if line.startswith("#") or not line.strip():
+        for fields in reader:
+            if not fields or fields[0].startswith("#"):
                 continue
-            fields = line.rstrip("\n").split("\t")
             if len(fields) <= max(status_idx, path_idx):
                 continue
-            result_path = fields[path_idx].strip()
+            result_path = fields[path_idx]
             if not result_path:
                 continue
             out[Path(result_path).resolve()] = fields[status_idx]

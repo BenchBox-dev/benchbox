@@ -228,6 +228,16 @@ def test_run_validate_explicit_missing_file_is_error_row(tmp_path: Path):
     assert "File not found" in out.rollup_tsv_path.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("delimiter", ["\t", "\r", "\n"])
+def test_rollup_preserves_error_status_for_paths_containing_tsv_delimiters(tmp_path: Path, delimiter: str):
+    missing = tmp_path / f"missing{delimiter}result.json"
+    rollup = tmp_path / "rollup.tsv"
+    out = validate.run_validate([missing], output_tsv=rollup, floor=1.0)
+
+    assert out.exit_code() == 1
+    assert validate.parse_validator_status_by_path(rollup) == {missing.resolve(): "error"}
+
+
 def test_run_validate_overwrites_stale_rollup(tmp_path: Path):
     stale_tsv = tmp_path / "rollup.tsv"
     stale_tsv.write_text("stale\n", encoding="utf-8")
