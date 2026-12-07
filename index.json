@@ -58459,10 +58459,15 @@
       "title": "Fork release: TPC-DI ClickHouse and PostgreSQL dialect fixes"
     },
     "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T18:40:06Z",
+        "generation": "115bfc7a36664d0cad95c7cbc2f2e7de",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Fork release: TPC-DI shared rewrites and DataFusion dialect fixes"
     },
     "sqlglot-freshness-gate-blocks-all-prs-v30-24-0": {
