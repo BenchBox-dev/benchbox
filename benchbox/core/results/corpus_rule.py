@@ -601,6 +601,29 @@ def _tpcdi_visibility_constant_problems(visibility: Mapping[str, Any], reference
     return problems
 
 
+def _tpcdi_visibility_window_problems(
+    window: Sequence[tuple[str, str, float, float, bool]], gaps: Sequence[Any]
+) -> list[str]:
+    problems: list[str] = []
+    if sum(execution[:2] == ("Visibility_1", "phase_start") for execution in window) != 1:
+        problems.append("The visibility evidence does not show exactly one phase-start Visibility_1 query.")
+    if not any(execution[0] == "Visibility_2" for execution in window):
+        problems.append("No Visibility_2 query ran during the incremental updates.")
+    previous_label = "incremental update 1 start"
+    counters: dict[str, int] = {}
+    for index, ((kind, trigger, *_timing), raw_gap) in enumerate(zip(window, gaps), start=1):
+        counters[kind] = counters.get(kind, 0) + 1
+        label = f"{kind} #{counters[kind]} ({trigger})"
+        gap = _mapping(raw_gap)
+        if (gap.get("from"), gap.get("to")) != (previous_label, label):
+            problems.append(f"The visibility gap {index} labels do not match the recorded executions.")
+        previous_label = label
+    gap = _mapping(gaps[-1])
+    if (gap.get("from"), gap.get("to")) != (previous_label, "incremental update 2 end"):
+        problems.append("The last visibility gap labels do not match the recorded executions.")
+    return problems
+
+
 def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: Mapping[str, Any]) -> list[str]:
     raw, raw_gaps = visibility.get("executions"), visibility.get("gaps")
     if not isinstance(raw, list) or not isinstance(raw_gaps, list):
@@ -628,6 +651,7 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
     if None in gaps or count < 1 or count > len(in_updates):
         return [*problems, "The visibility gaps do not match the recorded executions."]
     window = in_updates[:count]
+    problems.extend(_tpcdi_visibility_window_problems(window, raw_gaps))
     for index in range(1, count):
         if gaps[index] != window[index][2] - window[index - 1][2]:
             problems.append(f"The visibility gap {index + 1} does not match the execution start times.")
@@ -635,6 +659,11 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
     update_start = window[0][2] - gaps[0]
     measured = _mapping(timing.get("monotonic_seconds"))
     first, second = _number(measured.get("ei1")), _number(measured.get("ei2"))
+    if first is not None and any(
+        execution[1] == "boundary" and execution[2] < update_start + first - TPCDI_MONOTONIC_SLACK_SECONDS
+        for execution in in_updates
+    ):
+        problems.append("A boundary visibility query started before the first incremental update ended.")
     if (
         first is not None
         and second is not None
