@@ -4,7 +4,7 @@
     "Test the agreed stale-alert behavior for superseded and retained PRs and confirm the medium-shard behavior is unchanged. Workflow lint passes; update the workflow ledger if its proof changes.",
     "After the next scheduled run, record the run link, earlier candidates, actual closures and visible alerts. At most one eligible fast refresh remains open; protected candidates may remain and must be reported."
   ],
-  "context": "2026-11-26:\n- The medium-shard half landed in #4091 (2026-11-11). Run 45871080395 closed #4476 as superseded by #4547.\n- The fast-tier job still only fails when an earlier refresh is open (workflow lines 287–294), so a 2026-11-30 run with #4548 open will leave two fast-tier refresh pull requests.\n- A fast-tier refresh pull request into which a human merged develop (as planned for #4548) has a non-bot commit, so this item's close rule would not close it.\n- Landing #4548 is tracked on `fast-baseline-refresh-4548-land-and-weekly-repeat-20261126`.\n\nScheduled evidence: https://github.com/BenchBox-dev/benchbox/actions/runs/46494859318 (fast job 142116906206) opened #4580, then failed on #4548 still being open. #4580 merged on a summary-only SHIP and #4548 was closed manually. That closes the scheduled proof item fast-baseline-refresh-4548-land-and-weekly-repeat-20261126, not this workflow defect.",
+  "context": "2026-11-26:\n- The medium-shard half landed in #4091 (2026-11-11). Run 45871080395 closed #4476 as superseded by #4547.\n- The fast-tier job still only fails when an earlier refresh is open (workflow lines 287–294), so a 2026-11-30 run with #4548 open will leave two fast-tier refresh pull requests.\n- A fast-tier refresh pull request into which a human merged develop (as planned for #4548) has a non-bot commit, so this item's close rule would not close it.\n- Landing #4548 is tracked on `fast-baseline-refresh-4548-land-and-weekly-repeat-20261126`.\n\nScheduled evidence: https://github.com/BenchBox-dev/benchbox/actions/runs/46494859318 (fast job 142116906206) opened #4580, then failed on #4548 still being open. #4580 merged on a summary-only SHIP and #4548 was closed manually. That closes the scheduled proof item fast-baseline-refresh-4548-land-and-weekly-repeat-20261126, not this workflow defect.\n\n2026-12-07: weekly refresh PRs should still be armed by the agent, not auto-merged without review. Run 47598268151 opened medium replacement #4743 and reported the intentional earlier-refresh-left-open failure; #4743 then merged. Distinguish that policy signal from an actual refresh-generation failure (the fast job succeeded on that run). Do not suppress the signal, reopen old PRs or change closure policy without the existing owner decision gate.",
   "description": "Problem: the fast-tier job in .github/workflows/fast-duration-baseline-refresh.yml can open a replacement while older fast refreshes remain open, then fails its stale-PR check. Scheduled run 46494859318 opened #4580 and went red because #4548 was still open. #4580 merged; #4548 was closed manually as superseded. The medium-shard supersession step already landed (#4091); reuse its proven approach where the fast-tier policy matches rather than implementing a second closure mechanism.\n\nDecision gates: before changing automation, confirm with the owner which fast-tier PRs can be closed automatically and how to preserve the deliberate stale-PR signal from fast-baseline-reproduce-as-review-evidence-and-refresh-cadence-20261120. For protected or ambiguous older PRs, report them and leave the decision to the owner. If existing pull-requests: write permissions are insufficient, stop and ask rather than widening them.\n\nGuardrails: act only after a newer eligible refresh actually opens on the expected base and same-kind branch family. Re-read candidate head and metadata before destructive action. Never close the newest PR, drafts, held PRs, human-authored or human-modified PRs, or a PR of another kind. On ambiguous authorship or stale metadata leave the PR open. Do not change review/arming authority, auto-merge, post a stand-in, bypass a required check, or regress medium-shard supersession. Follow repository worktree and workflow test policy.",
   "links": [
     ".github/workflows/fast-duration-baseline-refresh.yml",
@@ -36,6 +36,14 @@
       "op": "update",
       "op_id": "0ff64359a9e04e3fa5125713fb6f0fc4",
       "session_id": "90136a83cac6420596d1584347962a40"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:16:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d434dbc07d434a308af19fba49a49b88",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
     }
   ]
 }
