@@ -3,6 +3,7 @@
     "One refresh dispatch after the ceiling raise, with its run ID and qualified-run count recorded.",
     "Either the refresh succeeds, or the rejecting filter is identified with evidence and an owner decision recorded before any change."
   ],
+  "closing_note": "The post-hold dispatch, Actions run 47833093368, succeeded with 20 qualifying merged-PR sources (unchanged minimum 10). The refreshed baseline build, collection, reproducibility checks, ceiling and docs-inventory checks passed. PR #4777 passed core CI, baseline reproduction and review on 50b6bcf73c28fded6e97d0acc5f0e77a20f00086 and merged as a2a4bc3e29027818ec6558b8b33697b1ec035260. No retry or qualification change was needed.",
   "context": "2026-12-05 owner decisions (choice dialog): refresh=\"retry_daily\": if fewer than 10 source runs qualify, dispatch once per day for up to 3 days; then report the rejecting filter. MIN_SOURCE_RUNS stays 10.",
   "description": "## Problem\nRefresh run 47337909432 failed: \"Only 8 source runs qualified ... needs at least 10\" (`MIN_SOURCE_RUNS=10`, `MAX_SOURCE_RUNS=20`, `scripts/build_fast_duration_baseline.py:47-48`). While the ceiling refused most PRs that add fast tests, passing runs dried up, so the refresh that restores headroom could not run: a deadlock. The same run's medium job failed because the medium refresh PR #4658 is still open.\n\n## Change\nAfter #4662 (ceiling 1511 s) has let normal PRs pass for a few days, dispatch the refresh once. If it qualifies, record the run and close. If not, determine which filter rejects runs and propose a fix that keeps sources trustworthy.\n\n## Decision gates\n- Lowering MIN_SOURCE_RUNS or loosening qualification needs an owner decision recorded here.\n- The medium job failure is #4658's owner's; do not close or merge #4658 from this item.\n\n## Verification rubric\nPass: one dispatched refresh after 2026-12-07 recorded with its qualified-run count, and either a refresh PR produced or the rejecting filter named with evidence and an owner decision recorded before any change. Fail: MIN_SOURCE_RUNS or the qualification rule changed without that decision, or repeated dispatches used as a retry loop.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
   "links": [
@@ -53,6 +54,15 @@
       "op": "takeover",
       "op_id": "5b86839fa676fcbae17d6a7d6d15435c",
       "reason": "The previous session backend and its tracker server have exited. It could not finish through its older runtime. The resumed session verified the merge and is using the current pinned runtime.",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-07T14:33:06Z",
+      "client": "omp-coding-agent",
+      "generation": "1f31f359ed22407787bae87a2e362211",
+      "op": "finish",
+      "op_id": "a2eeb19e70db2a3e34ef0e9470742c82",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
