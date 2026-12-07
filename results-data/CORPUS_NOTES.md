@@ -1,5 +1,20 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Polars SSB at scale factor 10
+
+The version comparison adds 37 of 39 runs, measured on an Apple M4 with
+16 GiB of memory at BenchBox commit `864f95afb3`. Each run used one of the
+default, in-memory, or streaming engine settings. The matrix used three
+measured iterations per invocation and three rounds per configuration.
+
+Default 1.35.2 in round 2 and in-memory 2.0.0 in round 3 exceeded the
+1 GiB host swap-growth limit and are not included. Both configurations
+have two completed runs. The corpus admits and ranks those runs under
+the same rule as the other runs. The matrix analysis requires three
+completed rounds for a version-and-engine comparison, so it omits both
+configurations. The corpus medians and the matrix comparisons therefore
+cover slightly different sets of runs.
+
 ## ClickBench Q43 upstream pagination transition (2026-12-03)
 
 ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and
