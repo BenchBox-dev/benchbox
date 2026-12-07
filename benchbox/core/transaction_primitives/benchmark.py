@@ -62,6 +62,7 @@ from benchbox.sql_compat.rules.execution_filter.timescaledb_transaction_primitiv
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 
@@ -131,6 +132,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
 
         self.operations_manager = TransactionOperationsManager()
         self.data_generator = TransactionPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
+        bind_default_datagen_backend(self, "transaction_primitives")
 
         self.tables: dict[str, Path] = {}
 

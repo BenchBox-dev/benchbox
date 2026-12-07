@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results record the server-reported engine version (`engine_version`) for every platform adapter, not only StarRocks. A tuned-template run whose engine version, scale factor and memory match a measured entry in the template evidence registry now reports that measured state, such as `measured-benefit`, instead of the warning that the template has no measured benefit; for example, DuckDB tuned runs on a measured version and memory size. Tuned runs with no matching measurement still report `unmeasured` with the warning."
+    }
+  ]
+}

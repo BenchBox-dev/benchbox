@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc variants 7_v1, 8_v1 and 9_v1 now run on ClickHouse: ClickHouse 26.8.46.6 and chDB 26.11.1 execute them with results equal to the canonical TPC-H query. Variant 13_v8 stays skipped because both engines now return a wrong result for it instead of an error.",
+      "platforms": ["clickhouse", "clickhouse-local", "clickhouse-cloud"]
+    }
+  ]
+}

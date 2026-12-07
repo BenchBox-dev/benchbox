@@ -764,12 +764,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     assert compute_datagen_identity_hash(
         "tpchavoc",
         backend="legacy",
-        scale_factor=1.0,
+        scale_factor=100.0,
     ) != compute_datagen_identity_hash(
         "tpchavoc",
         backend="native",
         backend_version="0.1.0",
-        scale_factor=1.0,
+        scale_factor=100.0,
     )
 
     assert compute_datagen_identity_hash(
@@ -785,12 +785,12 @@ def test_identity_hash_collapses_byte_identical_tpc_and_separates_parquet_or_syn
     assert compute_datagen_identity_hash(
         "tpcds",
         backend="legacy",
-        scale_factor=10.0,
+        scale_factor=100.0,
     ) != compute_datagen_identity_hash(
         "tpcds",
         backend="native",
         backend_version="0.1.0",
-        scale_factor=10.0,
+        scale_factor=100.0,
     )
 
     assert compute_datagen_identity_hash(
@@ -980,3 +980,32 @@ def test_previous_pyarrow_writer_identities_are_stale_for_parquet(writer: str) -
 def test_current_pyarrow_writer_identities_are_fresh_for_parquet(writer: str) -> None:
     manifest = _parquet_manifest(writer)
     assert describe_datagen_staleness(manifest, benchmark="tpch", expected_table_format="parquet") is None
+
+
+@pytest.mark.parametrize(
+    ("benchmark_name", "scale_factor"),
+    [
+        ("tpchavoc", 0.01),
+        ("read_primitives", 1.0),
+        ("write_primitives", 0.1),
+        ("transaction_primitives", 0.1),
+        ("ai_primitives", 0.01),
+        ("datavault", 0.01),
+        ("tpcds_obt", 1.0),
+    ],
+)
+def test_derived_consumers_share_the_identity_of_byte_identical_source_scales(
+    benchmark_name: str, scale_factor: float
+) -> None:
+    native = compute_datagen_identity_hash(
+        benchmark_name, backend="benchbox-datagen", backend_version="0.1.0", scale_factor=scale_factor
+    )
+    legacy = compute_datagen_identity_hash(benchmark_name, scale_factor=scale_factor)
+    assert native == legacy
+
+
+def test_derived_consumers_do_not_share_identity_outside_the_verified_scales() -> None:
+    native = compute_datagen_identity_hash(
+        "datavault", backend="benchbox-datagen", backend_version="0.1.0", scale_factor=0.02
+    )
+    assert native != compute_datagen_identity_hash("datavault", scale_factor=0.02)

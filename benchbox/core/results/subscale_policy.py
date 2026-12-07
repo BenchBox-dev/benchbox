@@ -73,12 +73,7 @@ def gateway_routed(gateway: Any) -> bool:
     return isinstance(gateway, Mapping) and bool(gateway.get("routed"))
 
 
-def native_query_generator_used(query_generator: Any) -> bool:
-    if not isinstance(query_generator, Mapping):
-        return False
-    backend = str(query_generator.get("backend") or "").strip().lower()
-    name = str(query_generator.get("name") or "").strip().lower()
-    return backend == "native" or name == "benchbox-datagen"
+unverified_native_query_generator_used = _corpus_rule.unverified_native_query_generator_used
 
 
 def execution_metadata_query_generator(execution_metadata: Any) -> Any:
@@ -89,7 +84,7 @@ def execution_metadata_query_generator(execution_metadata: Any) -> Any:
 
 
 def routed_compliance_class(compliance_class: Any, gateway: Any, *, query_generator: Any = None) -> str | None:
-    if gateway_routed(gateway) or native_query_generator_used(query_generator):
+    if gateway_routed(gateway) or unverified_native_query_generator_used(query_generator):
         return NONSTANDARD_COMPLIANCE_CLASS
     if compliance_class is None:
         return None
@@ -109,8 +104,8 @@ def result_gateway_routed(result: Any) -> bool:
     return gateway_routed(platform_info_gateway(getattr(result, "platform_info", None)))
 
 
-def result_native_query_generator(result: Any) -> bool:
-    return native_query_generator_used(execution_metadata_query_generator(getattr(result, "execution_metadata", None)))
+def result_query_generator(result: Any) -> Any:
+    return execution_metadata_query_generator(getattr(result, "execution_metadata", None))
 
 
 def result_compliance_class(result: Any) -> str | None:

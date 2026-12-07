@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import csv
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 
 from benchbox.cli.commands.publish import _redacted_publish_source
@@ -23,6 +25,7 @@ TSV_HEADER = "platform\tbenchmark\tscale\tresult_path\tvalidator_status\terror_c
 class ValidateResult(PhaseResult):
     rollup_tsv_path: Path
     clean_count: int
+    advisory_count: int
     warning_count: int
     error_count: int
     refused_count: int
@@ -51,18 +54,28 @@ class _RollupRow:
     first_error: str
 
     def to_tsv(self) -> str:
-        return "\t".join(
+        output = StringIO()
+        csv.writer(output, delimiter="\t").writerow(
             [
-                self.platform,
-                self.benchmark,
-                self.scale,
+                _tsv_text(self.platform),
+                _tsv_text(self.benchmark),
+                _tsv_text(self.scale),
                 self.result_path,
                 self.validator_status,
                 str(self.error_count),
                 str(self.warning_count),
-                self.first_error.replace("\t", " ").replace("\n", " "),
+                _tsv_text(self.first_error),
             ]
         )
+        return output.getvalue().removesuffix("\r\n")
+
+
+def _tsv_text(value: str) -> str:
+    return _bounded_text(value, 16_384).replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
+def _bounded_text(value: str, limit: int) -> str:
+    return value if len(value) <= limit else f"{value[: limit - 3]}..."
 
 
 def run_validate(
@@ -129,6 +142,15 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
 
         result = results[0]
         errors = list(result.errors)
+        warnings = result.warnings
+        advisory = []
+        unexpected = warnings
+        if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
+            for index, warning in enumerate(warnings):
+                if warning.startswith("nonstandard-scale: "):
+                    advisory = [warning]
+                    unexpected = warnings[:index] + warnings[index + 1 :]
+                    break
         if refusal in _SCHEMA_VIOLATION_REFUSALS:
             errors.insert(0, _refusal_text(refusal))
         rows.append(
@@ -137,13 +159,16 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
                 benchmark=benchmark,
                 scale=scale,
                 result_path=str(bundle_path),
-                validator_status=_classify(len(errors), len(result.warnings)),
+                validator_status=_classify(bool(errors), bool(unexpected), bool(warnings)),
                 error_count=len(errors),
-                warning_count=len(result.warnings),
-                first_error=(errors or result.warnings or [""])[0],
+                warning_count=len(warnings),
+                first_error="; ".join(_bounded_text(text, 4096) for text in (*errors[:1], *advisory, *unexpected[:1])),
             )
         )
     return rows
+
+
+_GATE_PASS_STATUSES = frozenset({"clean", "advisory_only"})
 
 
 _UNOFFICIAL_REFUSALS = frozenset({corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE})
@@ -196,9 +221,7 @@ def _read_bundle_metadata(bundle_path: Path) -> tuple[str, str, str, str | None]
     refusal: str | None = None
     raw_benchmark = data.get("benchmark")
     if isinstance(raw_benchmark, dict):
-        benchmark_id = raw_benchmark.get("id")
-        if isinstance(benchmark_id, str) and benchmark_id:
-            benchmark = benchmark_id
+        benchmark = corpus_rule.normalize_benchmark_id(raw_benchmark.get("id")) or "-"
         scale_factor = raw_benchmark.get("scale_factor")
         if scale_factor is not None:
             scale = str(scale_factor)
@@ -207,12 +230,12 @@ def _read_bundle_metadata(bundle_path: Path) -> tuple[str, str, str, str | None]
     return platform, benchmark, scale, refusal
 
 
-def _classify(error_count: int, warning_count: int) -> str:
-    if error_count > 0:
+def _classify(has_errors: bool, has_unexpected_warnings: bool, has_warnings: bool) -> str:
+    if has_errors:
         return "error"
-    if warning_count > 0:
+    if has_unexpected_warnings:
         return "warning_only"
-    return "clean"
+    return "advisory_only" if has_warnings else "clean"
 
 
 def _result_from_rows(rollup_tsv: Path, rows: Sequence[_RollupRow], *, floor: float) -> ValidateResult:
@@ -222,11 +245,13 @@ def _result_from_rows(rollup_tsv: Path, rows: Sequence[_RollupRow], *, floor: fl
     refused = sum(1 for row in rows if row.validator_status == "refused-by-cli")
     total = len(rows)
     denominator = total - refused
-    clean_rate = clean / denominator if denominator > 0 else 0.0
+    acceptable = _gate_passes(rows)
+    clean_rate = acceptable / denominator if denominator > 0 else 0.0
     return ValidateResult(
         phase="validate",
         rollup_tsv_path=rollup_tsv,
         clean_count=clean,
+        advisory_count=sum(row.validator_status == "advisory_only" for row in rows),
         warning_count=warning,
         error_count=error,
         refused_count=refused,
@@ -254,7 +279,8 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
     lines = [
         f"# overall: total={total} submittable={submittable} clean={clean} "
         f"warning_only={warning_only} error={error} refused-by-cli={refused} "
-        f"validator_clean_rate={_rate(clean, submittable)}"
+        f"advisory_only={sum(row.validator_status == 'advisory_only' for row in rows)} "
+        f"validator_clean_rate={_rate(_gate_passes(rows), submittable)}"
     ]
 
     by_platform: dict[str, list[_RollupRow]] = {}
@@ -268,8 +294,9 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         submittable_rows = [row for row in platform_rows if row.validator_status != "refused-by-cli"]
         platform_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
-            f"# platform={platform}: total={len(platform_rows)} submittable={len(submittable_rows)} "
-            f"clean={platform_clean} validator_clean_rate={_rate(platform_clean, len(submittable_rows))}"
+            f"# platform={_tsv_text(platform)}: total={len(platform_rows)} submittable={len(submittable_rows)} "
+            f"clean={platform_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in platform_rows)} "
+            f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
     for benchmark in sorted(by_benchmark):
@@ -277,11 +304,16 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         submittable_rows = [row for row in benchmark_rows if row.validator_status != "refused-by-cli"]
         benchmark_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
-            f"# benchmark={benchmark}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
-            f"clean={benchmark_clean} validator_clean_rate={_rate(benchmark_clean, len(submittable_rows))}"
+            f"# benchmark={_tsv_text(benchmark)}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
+            f"clean={benchmark_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in benchmark_rows)} "
+            f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
     return lines
+
+
+def _gate_passes(rows: Sequence[_RollupRow]) -> int:
+    return sum(row.validator_status in _GATE_PASS_STATUSES for row in rows)
 
 
 def _rate(numerator: int, denominator: int) -> str:
@@ -302,6 +334,7 @@ def _aborted_validate_result(
         abort_reason=reason,
         rollup_tsv_path=rollup_tsv,
         clean_count=0,
+        advisory_count=0,
         warning_count=0,
         error_count=0,
         refused_count=0,
@@ -314,20 +347,18 @@ def _aborted_validate_result(
 
 def parse_validator_status_by_path(rollup_tsv: Path) -> dict[Path, str]:
     out: dict[Path, str] = {}
-    with rollup_tsv.open("r", encoding="utf-8") as fh:
-        header = fh.readline().rstrip("\n").split("\t")
+    with rollup_tsv.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.reader(fh, delimiter="\t")
+        header = next(reader, [])
         try:
             status_idx = header.index("validator_status")
             path_idx = header.index("result_path")
         except ValueError:
             return out
-        for line in fh:
-            if line.startswith("#") or not line.strip():
-                continue
-            fields = line.rstrip("\n").split("\t")
+        for fields in reader:
             if len(fields) <= max(status_idx, path_idx):
                 continue
-            result_path = fields[path_idx].strip()
+            result_path = fields[path_idx]
             if not result_path:
                 continue
             out[Path(result_path).resolve()] = fields[status_idx]

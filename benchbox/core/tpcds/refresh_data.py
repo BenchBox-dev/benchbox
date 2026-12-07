@@ -9,13 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.contracts.platform_capabilities import resolve_refresh_ingester
-from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 
 REFRESH_CHUNK_SIZE = 1000
 _DECIMAL_PATTERN = re.compile(r"^DECIMAL\(\d+,\s*\d+\)$")
-
-
-NATIVE_REFRESH_UNAVAILABLE = "TPC-DS refresh sets are not native yet"
 
 
 class RefreshDataError(RuntimeError):
@@ -261,30 +258,38 @@ def generate_refresh_sets(
     *,
     backend: BoundDatagenBackend | None = None,
 ) -> dict[int, RefreshSet]:
-    if backend is not None and backend.is_native:
-        raise DatagenBackendError(NATIVE_REFRESH_UNAVAILABLE)
     for label, value in (("first_set", first_set), ("count", count)):
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError(f"{label} must be an integer, got {type(value).__name__}")
         if value < 1:
             raise ValueError(f"{label} must be positive, got {value}")
 
-    from benchbox.core.tpcds.generator import TPCDSDataGenerator
-
+    native = backend is not None and backend.is_native
+    tool = "benchbox-datagen" if native else "dsdgen"
     output_dir.mkdir(parents=True, exist_ok=True)
     if any(output_dir.iterdir()):
-        raise ValueError(f"dsdgen refresh output directory must be empty: {output_dir}")
+        raise ValueError(f"{tool} refresh output directory must be empty: {output_dir}")
 
-    generator = TPCDSDataGenerator(scale_factor=scale_factor, output_dir=output_dir, quiet=True)
+    last_set = first_set + count - 1
+    if native:
+        from benchbox.utils.native_datagen import load_benchbox_datagen
+
+        load_benchbox_datagen().write_refresh("tpcds", float(scale_factor), output_dir, sets=last_set, rng_seed=seed)
+        generator = None
+    else:
+        from benchbox.core.tpcds.generator import TPCDSDataGenerator
+
+        generator = TPCDSDataGenerator(scale_factor=scale_factor, output_dir=output_dir, quiet=True)
     refresh_sets: dict[int, RefreshSet] = {}
-    for set_id in range(first_set, first_set + count):
-        generator.generate_refresh_set(set_id, output_dir, seed)
+    for set_id in range(first_set, last_set + 1):
+        if generator is not None:
+            generator.generate_refresh_set(set_id, output_dir, seed)
         files: dict[str, Path] = {}
         row_counts: dict[str, int] = {}
         for table in SOURCE_TABLES:
             path = output_dir / refresh_file_name(table, set_id)
             if not path.is_file():
-                raise RefreshDataError(f"dsdgen did not produce {path.name} for refresh set {set_id}")
+                raise RefreshDataError(f"{tool} did not produce {path.name} for refresh set {set_id}")
             files[table.name] = path
             row_counts[table.name] = _count_lines(path)
         refresh_sets[set_id] = RefreshSet(set_id=set_id, directory=output_dir, files=files, row_counts=row_counts)

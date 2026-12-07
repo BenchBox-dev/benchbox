@@ -18,26 +18,40 @@ _PRUNED_CELLS = {
     ("vector_search", 1.0): "CREATE EXTENSION not implemented yet",
 }
 
-_TRINO_PRESTO_PRUNED_CELLS = {
-    ("trino", "tpcds_obt"): "Column 'd_year' cannot be resolved",
-    ("trino", "clickbench"): "Column 'm' cannot be resolved",
-    ("trino", "amplab"): "date <= varchar(10)",
-    ("trino", "read_primitives"): "approx_most_frequent",
-    ("trino", "coffeeshop"): "Column 'day_part' cannot be resolved",
-    ("trino", "tsbs_devops"): "timestamp(3) <= varchar(19)",
-    ("trino", "nyctaxi"): "timestamp(3) <= varchar(10)",
-    ("trino", "flightdata"): "date <= varchar(10)",
-    ("trino", "vector_search"): "array_cosine_similarity",
-    ("presto", "tpcds_obt"): "'channel'",
-    ("presto", "clickbench"): "date, varchar(10)",
-    ("presto", "amplab"): "date, varchar(10)",
-    ("presto", "coffeeshop"): "dim_locations",
-    ("presto", "tsbs_devops"): "'hostname'",
-    ("presto", "nyctaxi"): "timestamp, varchar(10)",
-    ("presto", "flightdata"): "date, varchar(10)",
-    ("presto", "datavault"): "MEMORY_LIMIT_EXCEEDED",
-    ("presto", "vector_search"): "array(real)",
+_PRESTO_ENGINE_LIMIT_CELLS = {
+    "tpcds": "QUERY_HAS_TOO_MANY_STAGES",
+    "tpcds_obt": "memory.max-data-per-node",
 }
+_RESTORED_TRINO_PRESTO_CELLS = [
+    *(
+        ("trino", bench_name)
+        for bench_name in (
+            "tpcds",
+            "tpcds_obt",
+            "clickbench",
+            "amplab",
+            "read_primitives",
+            "coffeeshop",
+            "tsbs_devops",
+            "nyctaxi",
+            "flightdata",
+            "vector_search",
+        )
+    ),
+    *(
+        ("presto", bench_name)
+        for bench_name in (
+            "clickbench",
+            "amplab",
+            "coffeeshop",
+            "tsbs_devops",
+            "nyctaxi",
+            "flightdata",
+            "datavault",
+            "vector_search",
+        )
+    ),
+]
 
 
 def _rule(platform, bench_name, scale):
@@ -111,29 +125,22 @@ def test_stage2_enumeration_keeps_only_the_passing_cedardb_cells():
     assert ("flightdata", 1.0) not in cells
 
 
-@pytest.mark.parametrize(("platform", "bench_name"), sorted(_TRINO_PRESTO_PRUNED_CELLS))
-def test_trino_and_presto_failing_sf001_cells_are_pruned_with_run_evidence(platform, bench_name):
-    rule = _rule(platform, bench_name, 0.01)
+@pytest.mark.parametrize(("bench_name", "detail"), sorted(_PRESTO_ENGINE_LIMIT_CELLS.items()))
+def test_presto_engine_limit_cells_stay_pruned_with_their_measurement(bench_name, detail):
+    rule = _rule("presto", bench_name, 0.01)
 
     assert rule is not None
-    assert rule.rule_id == f"uat.compat.{platform}.{bench_name}.sf0.01.release_gate_runtime_envelope"
-    assert "43154678095" in rule.evidence
-    assert "43154678095" in rule.reason
-    assert _TRINO_PRESTO_PRUNED_CELLS[(platform, bench_name)] in rule.reason
+    assert rule.rule_id == f"uat.compat.presto.{bench_name}.sf0.01.release_gate_runtime_envelope"
+    assert "Presto 0.297" in rule.evidence
+    assert detail in rule.reason
+    assert _rule("presto", bench_name, 0.1) is None
+
+
+@pytest.mark.parametrize(("platform", "bench_name"), _RESTORED_TRINO_PRESTO_CELLS)
+def test_restored_trino_and_presto_cells_run_in_the_gate(platform, bench_name):
+    assert _rule(platform, bench_name, 0.01) is None
 
 
 @pytest.mark.parametrize("platform", ["trino", "presto"])
-def test_trino_and_presto_keep_tpcds_and_other_scales(platform):
+def test_trino_and_presto_keep_tpch(platform):
     assert _rule(platform, "tpch", 0.01) is None
-
-
-@pytest.mark.parametrize(("platform", "detail"), [("trino", "date + integer"), ("presto", "QUERY_HAS_TOO_MANY_STAGES")])
-def test_tpcds_sf001_is_pruned_on_trino_and_presto(platform, detail):
-    rule = _rule(platform, "tpcds", 0.01)
-
-    assert rule is not None
-    assert rule.rule_id == f"uat.compat.{platform}.tpcds.sf0.01.release_gate_runtime_envelope"
-    assert "43229090202" in rule.evidence
-    assert "43229090202" in rule.reason
-    assert detail in rule.reason
-    assert _rule(platform, "tpcds", 0.1) is None

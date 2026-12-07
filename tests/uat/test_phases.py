@@ -959,6 +959,55 @@ def test_execute_docker_startup_failure_records_and_advances_to_next_platform(tm
     )
 
 
+def test_execute_records_a_startup_failure_when_the_mocker_container_service_cannot_start(tmp_path, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
+    monkeypatch.setattr(docker_assets, "_which_container_cli", lambda name: f"/usr/bin/{name}")
+    docker_assets.resolve_container_cli.cache_clear()
+    cfg = validate_config(
+        {
+            "name": "container service down",
+            "platforms": {"include": ["postgresql"]},
+            "benchmarks": {"include": ["tpch"]},
+            "scales": {"rungs": [0.01]},
+            "cleanup": {"docker_manage_platforms": True, "docker_platform_switch": "volumes"},
+        }
+    )
+    commands: list[list[str]] = []
+
+    def fake_docker(argv, **kwargs):
+        commands.append(list(argv))
+        if argv[:2] == ["container", "system"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 1, "", "XPC connection error")
+        if _docker_verb(argv) == "ps":
+            return _healthy_ps_result(argv)
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
+
+    def recording_runner(platform, benchmark, scale, **kwargs):
+        raise AssertionError("no cell may run when the container service is down")
+
+    try:
+        with platform_reachability(True):
+            outcome = exec_phase.run_execute(
+                cfg,
+                log_dir=tmp_path,
+                databases_root=tmp_path / "databases",
+                runner=recording_runner,
+                docker_runner=fake_docker,
+                free_space_checks_enabled=True,
+                free_space_reader=lambda _path: 100.0,
+                sleep_fn=lambda _s: None,
+            )
+    finally:
+        docker_assets.resolve_container_cli.cache_clear()
+
+    assert commands[0] == ["container", "system", "status"]
+    assert commands[1][:3] == ["container", "system", "start"]
+    assert not any(_docker_verb(argv) == "up" for argv in commands if argv[0] != "container")
+    assert [cell.platform for cell in outcome.startup_failed] == ["postgresql"]
+    up_event = next(event for event in outcome.docker_events if event.action == "up")
+    assert up_event.status == "failed" and "container system start" in up_event.message
+
+
 def test_execute_readiness_settle_reprobes_compose_ps_after_up_wait_reports_success(tmp_path):
     cfg = validate_config(
         {

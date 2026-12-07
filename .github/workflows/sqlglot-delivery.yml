@@ -2,9 +2,9 @@ name: SQLGlot delivery
 
 on:
   workflow_run:
-    workflows: [CI, review-verdict, review-gate]
+    workflows: [CI, review-verdict, review-gate, Trunk]
     types: [completed]
-    branches: ["chore/sqlglot-**"]
+    branches: ["chore/sqlglot-**", develop]
   schedule:
     - cron: "37 0,6,12,18 * * *"
   workflow_dispatch:
@@ -34,7 +34,10 @@ jobs:
     name: Verify the delivery App without repository mutations
     if: >-
       github.repository == 'BenchBox-dev/BenchBox' && github.ref == 'refs/heads/develop' &&
-      github.event_name != 'workflow_run'
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.name == 'Trunk' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'develop' &&
+      github.event.workflow_run.head_repository.full_name == 'BenchBox-dev/BenchBox'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -110,7 +113,10 @@ jobs:
     name: Verify the newest delivery and prepare its adoption
     if: >-
       github.repository == 'BenchBox-dev/BenchBox' && github.ref == 'refs/heads/develop' &&
-      github.event_name != 'workflow_run'
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.name == 'Trunk' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'develop' &&
+      github.event.workflow_run.head_repository.full_name == 'BenchBox-dev/BenchBox'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

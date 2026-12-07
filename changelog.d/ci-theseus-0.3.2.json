@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.3.2: a local review of a pull request that already has review App reviews reports itself unavailable when GitHub refuses the GraphQL edit-state read, so a cloud session can update that pull request and the hosted review-gate decides."}

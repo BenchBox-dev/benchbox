@@ -13,6 +13,7 @@ import pytest
 from benchbox.core.tpcds.benchmark import TPCDSBenchmark
 from benchbox.core.tpcds.c_tools import TPCDSError
 from benchbox.tpcds import TPCDS
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -274,6 +275,7 @@ class TestTPCDSErrorHandling:
             mock_find.side_effect = RuntimeError("dsqgen binary not found")
 
             benchmark = TPCDSBenchmark()
+            bind_datagen_backend(benchmark, "legacy", None)
 
             with pytest.raises(RuntimeError, match="dsqgen binary not found"):
                 benchmark.get_query(1)

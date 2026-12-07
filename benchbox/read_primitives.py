@@ -35,6 +35,7 @@ class ReadPrimitives(QueryCategoryFacadeMixin, QueryFacadeMixin, BaseBenchmark):
         self._impl = ReadPrimitivesBenchmark(
             scale_factor=scale_factor, output_dir=output_dir, verbose=verbose, **kwargs
         )
+        self._adopt_implementation_binding()
 
     def generate_data(self, tables: Optional[list[str]] = None) -> dict[str, str | list[str]]:
         self._impl.generate_data(tables)

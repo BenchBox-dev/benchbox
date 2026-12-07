@@ -61,12 +61,14 @@ two metrics stay separate.
 
 ### Remaining clusters by disposition
 
-1. **Open follow-ups with a concrete extraction target**: R-02 (12 pairs),
-   R-07 (1 pair), R-09 (3 pairs between the family adapters).
+1. **Open follow-ups with a concrete extraction target**: none from R-01 to
+   R-10. The extraction candidates are in "Classified Clusters".
 2. **Accepted residuals**: R-01, R-03, R-05, R-10, the R-08 lock and
-   `OperationResult` leftovers, and the R-09 abstract-signature mirror.
-3. **Resolved since the last review**: R-04, and the partial extractions in
-   R-07 and R-09.
+   `OperationResult` leftovers, the R-09 abstract-signature mirror, and the
+   `core/benchmark_mixins.py` ↔ `presto_trino_adapter_base.py` pair that the
+   R-02 extraction exposed.
+3. **Resolved since the last review**: R-02, R-04, R-07, and the R-09
+   behavior pairs.
 4. **Classified from the unreviewed backlog**: C-01 to C-13, see
    "Classified Clusters".
 
@@ -106,34 +108,28 @@ two metrics stay separate.
   more than duplication."*
 - **Status**: Deferred; no action recommended.
 
-### R-02: Query row-count validation and logging wrapper - OPEN, extraction target
+### R-02: Query row-count validation and logging wrapper - RESOLVED
 
 - **Pattern**: the `QueryValidator().validate_query_result(...)` call followed
-  by the `warning_message` / `FAILED` / `PASSED` verbose-log ladder, then
-  `_build_query_result_with_validation(...)`. 16 adapter files construct
-  `QueryValidator()` inline under `benchbox/platforms/`; `core/benchmark_mixins.py`
-  carries a variant of the same block.
-- **Evidence (pylint, 2026-12-05 tree)**: 12 pairs of 22-34 lines:
-  `databricks/adapter.py` ↔ `presto_trino_adapter_base.py` (34),
-  `databend/adapter.py` ↔ `firebolt.py` (30), `core/benchmark_mixins.py` ↔
-  `firebolt.py` (30) and `databend/adapter.py` (29), `base/spark_execution_mixin.py` ↔
-  `firebolt.py` (27), `databend/adapter.py` (26) and `presto_trino_adapter_base.py` (23),
-  `firebolt.py` ↔ `presto_trino_adapter_base.py` (26), `databend/adapter.py` ↔
-  `databricks/adapter.py` (26), `sqlite.py` (24) and `duckdb.py` (22), and
-  `firebolt.py` ↔ `sqlite.py` (22). `redshift.py` no longer pairs with the
-  others because its block now sits between timing and query-stats code, but it
-  still repeats the same 20-line validate-and-log ladder.
-- **Why it is not resolved**: `benchbox/platforms/base/` was split into cohesive
-  modules, and `base/sql_execution.py` now owns one validate-and-build path, but
-  no `_validate_row_count_and_log()` helper exists on the base adapter. The
-  adapters that keep their own execution loop (timing ledger, gateway, request
-  accounting) still inline the ladder.
-- **Follow-up**: add one helper next to `_build_query_result_with_validation`
-  that takes `(benchmark_type, query_id, actual_row_count, scale_factor,
-  stream_id)` and returns the `ValidationResult` after logging, then migrate
-  the 16 call sites. The ladder is identical across sites; the timer
-  placement (`outside_query_timer`) must stay with the caller.
-- **Status**: Open; concrete extraction candidate, not blocked.
+  by the `warning_message` / `FAILED` / `PASSED` verbose-log ladder.
+- **Resolution**: `ResultCaptureMixin._validate_row_count_and_log(benchmark_type,
+  query_id, actual_row_count, scale_factor, stream_id)` in
+  `benchbox/platforms/base/result_capture.py` runs the validator, logs the
+  ladder and returns the `ValidationResult`. It is excluded from the query
+  timer, so callers no longer wrap the ladder in `outside_query_timer()`.
+  Migrated: databricks, presto_trino_adapter_base, databend, firebolt, sqlite,
+  duckdb, datafusion, bigquery, snowflake, redshift, `spark_execution_mixin`,
+  `core/benchmark_mixins.py` and the ClickHouse workload mixin (which already
+  had a private copy of the same helper). All 12 measured pylint pairs are gone.
+- **Left separate**: `athena.py`, `azure_synapse.py` and
+  `base/sql_execution.py` validate without logging, and
+  `databricks/dataframe_adapter.py` logs the warning and `FAILED` rungs but
+  not `PASSED`; routing them through the helper would add log output.
+- **Remaining pair**: pylint now reports `core/benchmark_mixins.py` ↔
+  `presto_trino_adapter_base.py` (23 lines) because the rest of their
+  `execute_query` bodies were hidden by the old ladder difference. Presto
+  keeps its own timing-ledger loop.
+- **Status**: Resolved.
 
 ### R-03: LakeSail ↔ PySpark DataFrame family (thin subclass residual)
 
@@ -199,24 +195,20 @@ two metrics stay separate.
   `official_benchmark.py` (see "Classified Clusters", C-07).
 - **Status**: Resolved 2026-04-14.
 
-### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - PARTIALLY RESOLVED
+### R-07: AI primitives ↔ metadata primitives query managers (32 lines) - RESOLVED
 
-- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeat
-  catalog loading, `_build_category_index`, `catalog_version`,
-  `get_query_entry`, `get_all_queries`, `get_queries_by_category`,
-  `get_query_categories`, and the head of `get_supported_queries`.
-- **Resolved part**: `BaseQueryCatalogMixin` in
-  `benchbox/core/query_catalog_base.py` now owns `get_query` and
-  `has_variant` (also used by `read_primitives`), typed through a
-  `CatalogEntry` protocol.
-- **Evidence (pylint, 2026-12-05)**: one remaining pair,
+- **Pattern**: `AIQueryManager` and `MetadataPrimitivesQueryManager` repeated
+  `_build_category_index`, `get_all_queries`, `get_queries_by_category`, and
+  `get_query_categories`.
+- **Resolution**: `BaseQueryCatalogMixin` in
+  `benchbox/core/query_catalog_base.py` owns `get_query`, `has_variant`, the
+  category index builder, and the three getters, typed through the
+  `CatalogEntry` protocol (now including `category`). The AI, metadata, and
+  read primitives managers inherit them; `get_query_cost_estimate` and the
+  catalog loaders stay in their managers.
+- **Evidence (pylint 4.1.5, `--min-similarity-lines=15`)**: the
   `ai_primitives/queries.py` 14-46 ↔ `metadata_primitives/queries.py` 14-46
-  (32 lines).
-- **Follow-up**: move the category index and the four getters into
-  `BaseQueryCatalogMixin`, parameterized by the entry type. The typing prerequisite
-  is already in place; the work is mechanical and local to three modules.
-  `get_query_cost_estimate` and the catalog loader stay in the AI manager.
-- **Status**: Open; concrete extraction candidate, not blocked.
+  pair is gone.
 
 ### R-08: transaction_primitives ↔ write_primitives benchmark + operations (3 clusters: 101, 93, 71 lines) - RESOLVED
 
@@ -245,32 +237,30 @@ two metrics stay separate.
 - **Status**: Resolved 2026-04-14 for the base classes; the lock and registry
   check above are accepted residuals.
 
-### R-09: expression_family ↔ pandas_family DataFrame adapters - PARTIALLY RESOLVED
+### R-09: expression_family ↔ pandas_family DataFrame adapters - RESOLVED (behavior pairs)
 
 - **Pattern**: the two family bases formerly each carried `_run_query_phase`,
-  `_load_table_data`, and `_persist_results` orchestration shells.
-- **Resolved part**: neither module defines those methods now. Both adapters
-  inherit `BenchmarkExecutionMixin` from
-  `benchbox/platforms/dataframe/benchmark_mixin.py`, and the per-call result
-  dicts come from `_result_helpers.py`.
-- **Evidence (pylint, 2026-12-05)**: three pairs remain between
-  `expression_family.py` and `pandas_family.py`: 43 lines (end of
-  `execute_query` through the start of `execute_query_profiled`), 35 lines
-  (`get_context` and the `load_table` format-detection prologue), and 22 lines
-  (the profiled-query row-count and memory-metric block). A fourth pair of 99
-  lines, `core/dataframe/context.py` 198-297 ↔ `expression_family.py` 503-608,
-  is the abstract method signature list (`date_sub`, `cast_date`, `read_csv`,
-  `window_*`, and so on) that `ExpressionFamilyAdapter` redeclares with
-  `Expr`/`LazyDF` types.
-- **Rationale for the 99-line pair**: it duplicates signatures, not behavior.
-  The redeclaration gives each family its own `Expr`/`LazyDF` typing, and the
-  `DataFrameContext` protocol keeps the cross-family contract. Accepted.
-- **Follow-up for the three 22-43 line pairs**: hoist the shared
-  query-result and profiling-metric blocks into `BenchmarkExecutionMixin`
-  hooks, leaving the engine-specific `collect`/`scan` calls in each family.
-  The Protocol migration that previously gated this work is complete.
-- **Status**: Open for the three behavior pairs (concrete candidate);
-  Accepted for the signature mirror.
+  `_load_table_data`, and `_persist_results` orchestration shells, then
+  three pylint pairs (43, 35, and 22 lines) for `execute_query`, the
+  `load_table` prologue, and the profiled-query metric block.
+- **Resolved**: both adapters inherit `BenchmarkExecutionMixin` from
+  `benchbox/platforms/dataframe/benchmark_mixin.py`, which now owns
+  `_resolve_load_format`, `_detect_format`, `_build_query_success_result`,
+  `_build_dataframe_query_failure`, and `_measure_profiled_result`. The families
+  keep the engine-specific `collect`/`compute` calls, timing branches, CSV
+  dialect handling, and plan capture. Per-call result dicts still come from
+  `_result_helpers.py`. None of the three pairs remains in pylint output.
+- **Behavior notes**: the shared failure hook takes the caller's logger, so
+  each family still logs failures under its own module logger. The
+  `load_table` CSV delimiter defaults differ between the families
+  (`delimiter or` versus `is not None`) and stay separate.
+- **Accepted residual**: the 99-line pair between `core/dataframe/context.py`
+  and `expression_family.py` duplicates the abstract method signature list,
+  not behavior. The redeclaration gives each family its own `Expr`/`LazyDF`
+  typing, and the `DataFrameContext` protocol keeps the cross-family
+  contract.
+- **Status**: Resolved for the behavior pairs; Accepted for the signature
+  mirror.
 
 ### R-10: `get_normalized_result_metadata` across warehouse adapters - ACCEPTED
 
@@ -309,7 +299,8 @@ two metrics stay separate.
 ## Classified Clusters (C-01 to C-13)
 
 The 2026-12-05 pylint run reports 55 pairs. R-01 to R-10 account for 19
-(R-02 12, R-09 4, R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
+(R-02 12, R-09 4 counting the three behavior pairs and the signature mirror,
+R-05 1, R-07 1, R-08 1); the other 36 pairs are classified
 here, re-measured on tree `d6a40080b9` (no `benchbox/` change since
 `89c92a7953`) with the same pylint command. The earlier "37 pairs" figure was
 a miscount: the area table summed to 36. Sizes are pylint line spans of the
@@ -560,14 +551,12 @@ lists stay as accepted residuals.
 Re-run the inventory with the commands above, replace the measured-tree
 line with the resulting `develop` SHA, and update the snapshot table. Then:
 
-- Land the R-02 base-adapter helper, the R-07 mixin extension, and the R-09
-  `BenchmarkExecutionMixin` hooks, or record why each was declined.
 - Re-check the candidates in "Classified Clusters" (C-02 to C-13) and file
   an item only for those still worth the extraction.
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.
 
-R-04, R-06, and R-08 are resolved (see above). The remaining pylint pairs are
-dominated by the R-02 validation ladder, the TPC-H/TPC-H Avoc query variants,
-and intentional forks (R-05).
+R-02, R-04, R-06, R-07, R-08, and the R-09 behavior pairs are resolved (see
+above). The remaining pylint pairs are dominated by the TPC-H/TPC-H Avoc query
+variants and intentional forks (R-05).

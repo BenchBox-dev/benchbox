@@ -65,8 +65,11 @@ def pinned_bundle_hashes() -> dict[str, str]:
 
 def generate_tables(scale_factor: float, output_dir: Path) -> dict[str, dict[str, Any]]:
     from benchbox.core.tpcds.benchmark import TPCDSBenchmark
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
-    TPCDSBenchmark(scale_factor=scale_factor, output_dir=output_dir).generate_data()
+    benchmark = TPCDSBenchmark(scale_factor=scale_factor, output_dir=output_dir)
+    bind_datagen_backend(benchmark, "legacy", None)
+    benchmark.generate_data()
     return {path.stem: table_entry(path) for path in sorted(output_dir.glob("*.dat"))}
 
 

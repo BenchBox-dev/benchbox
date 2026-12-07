@@ -1019,7 +1019,7 @@
      "anchors": [],
      "calls": [
       {
-       "callee": "_dsqgen.generate_parameter_log",
+       "callee": "dsqgen.generate_parameter_log",
        "dialect_keyword": false
       }
      ]

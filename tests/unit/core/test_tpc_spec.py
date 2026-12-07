@@ -121,12 +121,6 @@ class TestFullSpecViolations:
         assert any("RF1/RF2" in item for item in _tpch(refresh_functions=False))
         assert any("RF1/RF2" in item for item in _tpch(refresh_functions=None))
 
-    @pytest.mark.parametrize("builder", [_tpch, _tpcds])
-    def test_native_datagen_backend_refused_for_official_runs(self, builder):
-        violations = builder(datagen_backend="native")
-        assert any("--datagen-backend legacy" in item for item in violations)
-        assert builder(datagen_backend="legacy") == []
-
     def test_require_full_spec_lists_every_violation(self):
         with pytest.raises(ValueError) as exc:
             require_full_spec(
@@ -137,10 +131,9 @@ class TestFullSpecViolations:
                 streams=2,
                 query_subset=["1"],
                 refresh_functions=False,
-                datagen_backend="native",
             )
         message = str(exc.value)
-        for fragment in ("seed", "query subsets", "partial runs", "at least 5", "RF1/RF2", "--datagen-backend legacy"):
+        for fragment in ("seed", "query subsets", "partial runs", "at least 5", "RF1/RF2"):
             assert fragment in message
 
 
@@ -198,22 +191,6 @@ class TestExecuteRunGate:
                 ["load", "power", "throughput"],
             )
 
-    def test_official_native_datagen_backend_refused(self):
-        with pytest.raises(ValueError, match="--datagen-backend legacy"):
-            self._run(
-                self._config(
-                    options={
-                        "datagen_backend": "native",
-                        "benchmark_options": {"tpch_refresh_functions": True},
-                    }
-                ),
-                ["load", "power", "throughput"],
-            )
-
-    def test_official_native_datagen_backend_refused_on_generate_phase(self):
-        with pytest.raises(ValueError, match="--datagen-backend legacy"):
-            self._run(self._config(options={"datagen_backend": "native"}), ["generate"])
-
     def _lifecycle_options(self, monkeypatch, config, phases):
         captured: dict = {}
 
@@ -226,6 +203,14 @@ class TestExecuteRunGate:
         monkeypatch.setattr("benchbox.core.run_service.run_benchmark_lifecycle", lifecycle)
         self._run(config, phases)
         return captured
+
+    @pytest.mark.parametrize("backend", ["native", "legacy"])
+    def test_official_run_is_not_gated_on_the_datagen_backend(self, monkeypatch, backend):
+        config = self._config(
+            options={"datagen_backend": backend, "benchmark_options": {"tpch_refresh_functions": True}}
+        )
+        options = self._lifecycle_options(monkeypatch, config, ["load", "power", "throughput"])
+        assert options["datagen_backend"] == backend
 
     def test_an_official_run_runs_the_power_test_once_without_a_warm_up(self, monkeypatch):
         options = self._lifecycle_options(monkeypatch, self._config(), ["load", "power", "throughput"])

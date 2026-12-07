@@ -157,3 +157,21 @@ class TestDuckDBGenericPowerRowCounts:
 
         assert all("row_count_validation" not in row for row in rows)
         assert row_evidence_roll_up(rows, reference_exists=True)[0] == NOT_VALIDATED_VALIDATION_STATUS
+
+    def test_benchmark_without_a_reference_provider_leaves_rows_unchecked(self, adapter, connection):
+        from benchbox.core.results.query_status import NO_REFERENCE_VALIDATION_STATUS, row_evidence_roll_up
+
+        rows = adapter._execute_all_queries(_SSBQueries(), connection, {"benchmark_name": "tpchavoc"})
+
+        assert all("row_count_validation" not in row for row in rows)
+        assert row_evidence_roll_up(rows, reference_exists=False)[0] == NO_REFERENCE_VALIDATION_STATUS
+
+    @pytest.mark.parametrize(
+        ("benchmark_name", "requested"), [("TPC-H", True), ("tpc-ds", True), ("ssb", True), ("tpchavoc", False)]
+    )
+    def test_power_row_checks_follow_the_reference_provider_under_any_supported_spelling(
+        self, benchmark_name, requested
+    ):
+        from benchbox.platforms.base.execution import _power_row_count_validation_requested
+
+        assert _power_row_count_validation_requested({"benchmark_name": benchmark_name}) is requested

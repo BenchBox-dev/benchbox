@@ -414,11 +414,12 @@ class FormatConversionOrchestrator:
         if row_group_size is not None:
             manifest.extra_fields["parquet_row_group_size"] = row_group_size
 
+        is_obt = manifest.benchmark.lower() == "tpcds_obt"
         configuration: dict[str, Any] | None = None
         raw_skew = manifest.extra_fields.get("skew_configuration")
         if isinstance(raw_skew, dict):
             configuration = raw_skew
-        elif manifest.benchmark.lower() == "tpcds_obt":
+        elif is_obt:
             configuration = {
                 "source_identity": manifest.extra_fields.get("source_identity")
                 or manifest.extra_fields.get("data_generation_identity_hash"),
@@ -426,8 +427,8 @@ class FormatConversionOrchestrator:
                 "channels": sorted(str(channel).lower() for channel in (manifest.extra_fields.get("channels") or [])),
                 "output_format": "parquet",
             }
-        backend = manifest.extra_fields.get("generator_backend")
-        backend_version = manifest.extra_fields.get("generator_backend_version")
+        backend = None if is_obt else manifest.extra_fields.get("generator_backend")
+        backend_version = None if is_obt else manifest.extra_fields.get("generator_backend_version")
         manifest.extra_fields["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
             manifest.benchmark,
             configuration,

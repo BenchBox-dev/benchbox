@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..utils.dependencies import (
@@ -19,6 +20,15 @@ try:
 except ImportError:
     trino = None
     BasicAuthentication = None
+
+_HASH_GENERATION_SESSION_SETTING = "SET SESSION optimize_hash_generation = true"
+_HASH_GENERATION_REMOVED_IN_RELEASE = 470
+_RELEASE_NUMBER = re.compile(r"\s*(\d+)")
+
+
+def _trino_release_number(version: Any) -> int | None:
+    match = _RELEASE_NUMBER.match(str(version))
+    return int(match.group(1)) if match else None
 
 
 class TrinoAdapter(PrestoTrinoAdapterBase):
@@ -47,10 +57,21 @@ class TrinoAdapter(PrestoTrinoAdapterBase):
     supported_tuning_type_names = ("PARTITIONING", "SORTING")
     driver_module_attr = "trino"
     olap_session_settings = (
-        "SET SESSION optimizer_hash_generation_enabled = true",
         "SET SESSION join_reordering_strategy = 'AUTOMATIC'",
         "SET SESSION join_distribution_type = 'AUTOMATIC'",
     )
+
+    def _olap_session_statements(self, cursor: Any) -> tuple[str, ...]:
+        try:
+            cursor.execute("SELECT version()")
+            row = cursor.fetchone()
+            release = _trino_release_number(row[0]) if row else None
+        except Exception as exc:
+            self.logger.debug(f"Could not read the Trino server version: {exc}")
+            release = None
+        if release is not None and release >= _HASH_GENERATION_REMOVED_IN_RELEASE:
+            return self.olap_session_settings
+        return (_HASH_GENERATION_SESSION_SETTING, *self.olap_session_settings)
 
     def __init__(self, **config):
         super().__init__(**config)

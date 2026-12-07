@@ -22,6 +22,7 @@ for _path in (REPO_ROOT, Path(__file__).resolve().parent):
         sys.path.insert(0, str(_path))
 
 import theseus_cli
+from pr_open_rest import prohibited_attribution_line
 
 from _project.scripts import check_suites
 from _project.scripts.soundness_manifest import any_soundness_path
@@ -505,6 +506,16 @@ def unpublished_work(repo: Path) -> list[str]:
     return problems
 
 
+def attribution_refusals(view: dict) -> list[str]:
+    line = prohibited_attribution_line(str(view.get("title") or ""), str(view.get("body") or ""))
+    if line is None:
+        return []
+    return [
+        "the PR title or body carries a prohibited agent or service attribution "
+        f"(AGENTS.md [COMMIT-IDENTITY-001]); remove it: {line}"
+    ]
+
+
 def view_pr(
     run: Runner,
     repo_full: str,
@@ -526,7 +537,7 @@ def view_pr(
             repo_full,
             str(pr_number),
             "--json",
-            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision",
+            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision,title,body",
         ]
     )
     if rc != 0:
@@ -874,21 +885,6 @@ def _revision(value: object) -> str | None:
     return value if isinstance(value, str) and FULL_REVISION_RE.fullmatch(value) else None
 
 
-def _strings(value: object) -> set[str]:
-    return {item for item in value if isinstance(item, str)} if isinstance(value, list) else set()
-
-
-def _changed_paths(repo: Path, base: str, head: str) -> set[str]:
-    proc = subprocess.run(
-        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        timeout=60,
-    )
-    return {path.decode("utf-8", "surrogateescape") for path in proc.stdout.split(b"\0") if path}
-
-
 def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
     try:
         subprocess.run(
@@ -998,21 +994,23 @@ def _tracker_map(tracker: dict, key: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def develop_exclusions(repo: Path, head: str, tracker: dict, receipts: dict) -> tuple[set[str], list[str]]:
-    excluded: set[str] = set()
+def _batch_scope_paths(
+    repo: Path, head: str, tracker: dict, receipts: dict, *, start_head: str | None = None
+) -> tuple[set[str], list[str]]:
+    entries = []
     failures: list[str] = []
-    owned: set[str] = set()
+    has_merge = False
     log = tracker.get("integration_log")
     for entry in log if isinstance(log, list) else []:
         if not isinstance(entry, dict):
             continue
         if entry.get("kind") == "fix":
-            owned |= _strings(entry.get("changed_files"))
+            entries.append(entry)
             continue
         if entry.get("kind") != "develop-merge":
             continue
         merge = _revision(entry.get("head"))
-        label = f"develop-merge entry {entry.get('seq')}"
+        label = f"develop-merge {merge or entry.get('seq')}"
         if merge is None or not _is_ancestor(repo, merge, head):
             failures.append(f"{label} head is not an ancestor of the PR head")
             continue
@@ -1027,16 +1025,53 @@ def develop_exclusions(repo: Path, head: str, tracker: dict, receipts: dict) -> 
         if not _is_ancestor(repo, parents[1], DEVELOP_TRACKING_REF):
             failures.append(f"{label} merged parent is not an ancestor of origin/develop")
             continue
-        try:
-            differing = _changed_paths(repo, parents[1], head)
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            failures.append(f"{label} paths could not be compared in Git")
+        if entry.get("merged_parent") != parents[1]:
+            failures.append(f"{label} recorded develop parent does not match its second parent")
             continue
-        excluded |= _strings(entry.get("changed_files")) - differing
-    for receipt in receipts.values():
-        if isinstance(receipt, dict):
-            owned |= _strings(receipt.get("changed_files"))
-    return excluded - owned, failures
+        has_merge = True
+        entries.append(entry)
+    if failures or (start_head is None and not has_merge):
+        return set(), failures
+
+    receipt_paths = []
+    for member, receipt in receipts.items():
+        paths = receipt.get("changed_files") if isinstance(receipt, dict) else None
+        if not isinstance(paths, list) or any(not isinstance(path, str) or not path for path in paths):
+            return set(), [f"member {member} receipt does not have a valid changed_files list"]
+        receipt_paths.append({"changed_files": paths})
+
+    scripts_project = REPO_ROOT / "_project" / "scripts"
+    request = {
+        "head": head,
+        "start_head": start_head,
+        "integration_log": entries,
+        "receipts": receipt_paths,
+    }
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", str(scripts_project / "batch_scope_paths.py")],
+            input=json.dumps(request),
+            text=True,
+            capture_output=True,
+            cwd=repo,
+            timeout=120,
+        )
+        if result.returncode:
+            return set(), [f"pinned Tractable could not calculate batch scope: {result.stderr.strip()}"]
+        return set(json.loads(result.stdout)), []
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        return set(), [f"pinned Tractable could not calculate batch scope: {exc}"]
+
+
+def develop_exclusions(repo: Path, head: str, tracker: dict, receipts: dict) -> tuple[set[str], list[str]]:
+    return _batch_scope_paths(repo, head, tracker, receipts)
+
+
+def batch_changed_files(repo: Path, head: str, tracker: dict, receipts: dict) -> tuple[set[str], list[str]]:
+    start_head = _revision(tracker.get("start_head"))
+    if start_head is None:
+        return set(), ["tracker start head is not a full revision"]
+    return _batch_scope_paths(repo, head, tracker, receipts, start_head=start_head)
 
 
 def _check_evidence_binding(repo: Path, evidence: dict, head: str, tracker: dict) -> list[str]:
@@ -1259,14 +1294,9 @@ def _check_evidence_dropped_paths(repo: Path, evidence: dict, head: str, tracker
 
 
 def _check_evidence_changed_files(repo: Path, evidence: dict, head: str, tracker: dict, receipts: dict) -> list[str]:
-    start_head = _revision(tracker.get("start_head"))
-    if start_head is None:
-        return ["tracker start head is not a full revision"]
-    excluded, failures = develop_exclusions(repo, head, tracker, receipts)
-    try:
-        actual = _changed_paths(repo, start_head, head) - excluded
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        return [*failures, "changed files could not be read from Git"]
+    actual, failures = batch_changed_files(repo, head, tracker, receipts)
+    if failures:
+        return failures
     claimed = evidence.get("changed_files")
     if not isinstance(claimed, list) or not all(isinstance(path, str) for path in claimed) or set(claimed) != actual:
         failures.append("batch evidence changed_files differ from the recomputed integration diff")
@@ -1528,17 +1558,18 @@ def enqueue_pr(
             f"remote head moved to {remote_head[:12]} during enqueue; "
             "readiness is invalid, re-evaluate instead of arming"
         )
-    if expected_branch is not None or expected_node_id is not None:
-        if expected_branch is None or expected_node_id is None:
-            raise LandingError("bound enqueue requires both branch and GraphQL node id")
-        current = view_pr(
-            run,
-            repo_full,
-            pr_number,
-            expected_branch=expected_branch,
-            expected_node_id=expected_node_id,
-            expected_head=expected_head,
-        )
+    bound = expected_branch is not None or expected_node_id is not None
+    if bound and (expected_branch is None or expected_node_id is None):
+        raise LandingError("bound enqueue requires both branch and GraphQL node id")
+    current = view_pr(
+        run,
+        repo_full,
+        pr_number,
+        expected_branch=expected_branch,
+        expected_node_id=expected_node_id,
+        expected_head=expected_head if bound else None,
+    )
+    if bound:
         if any(
             str(label.get("name") or "") == HOLD_LABEL
             for label in current.get("labels") or []
@@ -1559,6 +1590,9 @@ def enqueue_pr(
             raise LandingError(
                 "PR review threads changed before enqueue; unresolved threads remain (outdated ones included)"
             )
+    attribution = attribution_refusals(current)
+    if attribution:
+        raise LandingError("; ".join(attribution))
     gate_reasons = theseus_cli.gate_refusals(run, repo_full, pr_number, expected_head, "pr-landing")
     if gate_reasons:
         raise LandingError("; ".join(gate_reasons))

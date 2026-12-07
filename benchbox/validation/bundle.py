@@ -599,9 +599,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v1",
             "5_v10",
             "5_v4",
-            "7_v1",
-            "8_v1",
-            "9_v1",
         ]
     ),
     "postgres": frozenset(
@@ -1845,16 +1842,16 @@ def _validate_compliance_section(
         return
     config = data.get("config")
     query_generator = config.get("query_generator") if isinstance(config, dict) else None
-    if _SUBSCALE_POLICY.native_query_generator_used(query_generator):
+    if _SUBSCALE_POLICY.unverified_native_query_generator_used(query_generator):
         if compliance == "official":
             vr.error(
-                "benchmark.compliance_class='official' is not valid with native query generation "
-                "(config.query_generator uses benchbox-datagen); use --datagen-backend legacy for official runs"
+                "benchmark.compliance_class='official' is not valid with an unverified benchbox-datagen query "
+                "generator version (config.query_generator.version); use the verified version or --datagen-backend legacy"
             )
         elif not (allow_partial_validation or internal_source):
             vr.error(
-                "native query generation (config.query_generator uses benchbox-datagen) is not accepted "
-                "for public submissions; only results generated with the TPC-supplied query generators may be submitted"
+                "an unverified benchbox-datagen query generator version (config.query_generator.version) is not "
+                "accepted for public submissions; use the verified version or --datagen-backend legacy"
             )
     benchmark_id = benchmark.get("id")
     scale_factor = benchmark.get("scale_factor")
@@ -1867,7 +1864,7 @@ def _validate_compliance_section(
         and _query_status.qualification_status(data.get("validation")) != _query_status.QUALIFICATION_PASSED_STATUS
     ):
         vr.error("benchmark.compliance_class 'official' requires validation.qualification.status 'passed'")
-    if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_NATIVE_QUERY_GENERATOR:
+    if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:

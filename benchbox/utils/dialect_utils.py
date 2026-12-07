@@ -146,6 +146,17 @@ def translation_collection_active() -> bool:
     return _SQL_TRANSLATION_OUTCOMES.get() is not None
 
 
+PRESTO_FAMILY_DIALECTS = frozenset({"presto", "trino", "athena"})
+BACKSLASH_GROUP_REFERENCE_DIALECTS = frozenset({"clickhouse", "duckdb", "postgres", "netezza"})
+
+
+@dataclass(frozen=True)
+class SchemaColumns:
+    dates: frozenset[str] = frozenset()
+    timestamps: frozenset[str] = frozenset()
+    names: frozenset[str] = frozenset()
+
+
 @dataclass(frozen=True)
 class SqlTranslationOutcome:
     source_dialect: str
@@ -508,6 +519,23 @@ def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[st
     return expression
 
 
+def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns: SchemaColumns | None):
+    if tgt not in PRESTO_FAMILY_DIALECTS:
+        return expression
+    if src in BACKSLASH_GROUP_REFERENCE_DIALECTS:
+        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
+    if schema_columns is None:
+        return expression
+    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, input_columns=schema_columns.names)
+    return apply_rewrite(
+        "mark_date_columns",
+        expression,
+        tgt,
+        date_columns=schema_columns.dates,
+        timestamp_columns=schema_columns.timestamps,
+    )
+
+
 def translate_sql_query(
     query: str,
     target_dialect: str,
@@ -518,6 +546,7 @@ def translate_sql_query(
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
     pretty: bool = False,
+    schema_columns: SchemaColumns | None = None,
     unsupported: str | None = None,
 ) -> str:
 
@@ -561,6 +590,7 @@ def translate_sql_query(
                 rewrite_args = dict(rewrite_args)
                 expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
             expression = _adapt_expression_for_target(expression, tgt, date_columns)
+            expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             statement_sql = _generate_sql(
                 expression, tgt, sqlite_version, identify=should_identify, pretty=pretty, **generation_options
             )

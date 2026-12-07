@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 
@@ -13,6 +14,9 @@ class QuerySkippedError(ValueError):
 
 @runtime_checkable
 class CatalogEntry(Protocol):
+    @property
+    def category(self) -> str: ...
+
     @property
     def sql(self) -> str: ...
 
@@ -26,6 +30,26 @@ class CatalogEntry(Protocol):
 class BaseQueryCatalogMixin:
     _entries: dict[str, CatalogEntry]
     _queries: dict[str, str]
+    _category_index: dict[str, list[str]]
+
+    @staticmethod
+    def _build_category_index(queries: Mapping[str, CatalogEntry]) -> dict[str, list[str]]:
+        category_index: dict[str, list[str]] = {}
+        for query_id, entry in queries.items():
+            category = entry.category.lower()
+            category_index.setdefault(category, []).append(query_id)
+        return category_index
+
+    def get_all_queries(self) -> dict[str, str]:
+        return self._queries.copy()
+
+    def get_queries_by_category(self, category: str) -> dict[str, str]:
+        normalized = category.lower()
+        query_ids = self._category_index.get(normalized, [])
+        return {query_id: self._queries[query_id] for query_id in query_ids}
+
+    def get_query_categories(self) -> list[str]:
+        return sorted(self._category_index.keys())
 
     def get_query(self, query_id: str, dialect: str | None = None) -> str:
         try:
@@ -76,11 +100,14 @@ class TranslatableQueryMixin:
 
         if self._native_source_passthrough and is_native_dialect(self._source_dialect, target_dialect):
             return query_text
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+
         return translate_sql_query(
             query=query_text,
             target_dialect=target_dialect,
             source_dialect=self._source_dialect,
             date_columns=self._date_columns or None,
+            schema_columns=schema_columns_for_target(target_dialect, lambda: self.get_schema()),
         )
 
 

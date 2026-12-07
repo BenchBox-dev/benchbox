@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -281,7 +282,7 @@ class TestPandasFamilyAdapter:
         assert "execution_time_ms" not in result
         assert result["execution_time_seconds"] >= 0.0
 
-    def test_execute_query_failure(self):
+    def test_execute_query_failure(self, caplog):
 
         adapter = MockPandasAdapter()
         ctx = adapter.create_context()
@@ -296,11 +297,14 @@ class TestPandasFamilyAdapter:
             pandas_impl=failing_impl,
         )
 
-        result = adapter.execute_query(ctx, query)
+        with caplog.at_level(logging.ERROR):
+            result = adapter.execute_query(ctx, query)
 
         assert result["query_id"] == "Q2"
         assert result["status"] == "FAILED"
         assert "Test error" in result["error"]
+        failure_records = [r for r in caplog.records if r.getMessage() == "Query Q2 failed: Test error"]
+        assert [r.name for r in failure_records] == ["benchbox.platforms.dataframe.pandas_family"]
 
     def test_execute_query_no_impl(self):
 

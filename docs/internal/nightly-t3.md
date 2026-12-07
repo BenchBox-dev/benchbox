@@ -142,7 +142,7 @@ The step summary shows the added, removed and moved counts, the slowest added
 tests and the net.
 
 `verify` also reads `quality/fast-duration-ceiling.json` (a missing or invalid
-file rejects the run), rescaled with `ceiling_in_baseline_scale`. The tier total
+file, or one in other units than the baseline, rejects the run). The tier total
 is the committed-baseline p50 over the base IDs that are in the baseline plus
 this run's normalized time for base IDs absent from the baseline (tests other PRs
 merged since the refresh, measured because they are also in head), divided by the
@@ -156,12 +156,18 @@ tier that is already over and a PR that crosses the ceiling itself. The ceiling
 never blocks a PR whose net, including moved-test growth, is zero or negative;
 the ratio rule still applies to every PR. The report and step summary show the tier total, the tier total plus the
 net, the effective ceiling, the over flag and the net.
-The refresh also uses the ceiling. Baseline seconds are
-normalized to a reference runner speed, and each refresh picks that reference as
-the median calibration of its source runs. The ceiling file records the reference
-its seconds were set against, and `ceiling-check` rescales the ceiling to the
-committed baseline's reference before comparing, so a refresh that happens to
-pick a faster or slower reference neither loosens nor tightens it.
+The refresh also uses the ceiling. Baseline seconds are in anchor-model units:
+each run is divided by the speed factor of its CPU model, relative to the
+reference model recorded in the manifest as the anchor. The ceiling is set in the
+same units, so the two are compared directly with no conversion; a baseline
+anchored on any other model, or a legacy baseline without a speed model, is
+refused rather than converted. The ceiling file (schema 2) records the formula
+(the baseline sum plus the headroom, rounded up), the anchor model, the source run
+ids and total of the baseline it was computed from, and the commit of that
+baseline. It is 2,221 anchor-model seconds: the 2,018.9 s baseline sum plus 10%,
+rounded up, from twenty runs that all started after the fast tier was reallocated.
+It replaces a ceiling set in calibration-reference seconds, whose conversion to
+baseline units was only about 15% accurate.
 
 The gate also fails when evidence is rejected, nothing is comparable, or fewer
 than 95% of baseline test IDs are present. Inspect the `verify-fast-duration`
@@ -192,11 +198,42 @@ flag is true and the collection did not succeed or when `ci-paths` did not
 succeed. The reproduction reads the ceiling from the base commit.
 
 The refresh also sums the refreshed baseline over the currently collected fast
-tests and compares it with the ceiling. When the sum is over, the refresh opens
-no baseline PR, opens or updates one issue titled "Fast-tier duration is over
-its ceiling" with the test files that grew most against the previous baseline,
-and fails the job. The workflow never edits the ceiling: it changes only by
-hand, as a soundness-reviewed change to `quality/fast-duration-ceiling.json`.
+tests and compares it with the ceiling, then records `ceiling_state` (`over`,
+`total_seconds`, `ceiling_seconds`, `issue`) in the baseline `manifest.json`;
+`reproduce-fast-baseline` rejects a malformed state and recomputes it from the
+rebuilt baseline, the PR's collected ids and the base checkout's ceiling file,
+failing when `over` or `ceiling_seconds` differ or `total_seconds` is outside the
+gate tolerance (an over-ceiling baseline still reproduces). The manifest also
+records each source run's `cpu_model` from `calibration.json`. When the sum is
+over, the refresh still commits the baseline and opens or updates one issue
+titled "Fast-tier duration is over its ceiling" that lists the collected tests
+over 1.0 s p50 by seconds and attributes growth, including slowdowns of
+existing tests, to the pull requests merged since the previous baseline. The
+workflow never edits the ceiling: it changes only by hand, as a
+soundness-reviewed change to `quality/fast-duration-ceiling.json`. A refresh that
+moves the baseline onto new source runs leaves the ceiling in force and does not
+fail the repository's ceiling reconciliation test, which compares the two files
+only while they name the same source runs and always requires the same anchor
+model and units. Moving the ceiling to a newer baseline is a separate by-hand edit
+that updates the formula inputs and the baseline commit together.
+
+Each refresh summary (job summary and pull-request body, produced by
+`scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
+per CPU model for source pull-request runs and recent Trunk runs, the collection
+time trend from `calibration.json`, and the normalized fast and medium sum trend
+(fast: sum of per-test p50 seconds over the reference runner calibration; medium:
+median over Trunk runs of the four shards' summed test seconds, each divided by
+its own speed factor, the median of its tests' seconds over their committed p95
+for tests above 0.05 s, recorded as `normalized_trend` in
+`medium_shard_durations.json`; a run with a shard under 50 comparable tests is
+skipped and counted). The medium job adds the medium path median (the
+`medium-collect` job plus the slowest `medium-test` shard) and the medium growth
+per merge commit: consecutive Trunk `t2-medium-nodeids` artifacts, added and
+removed tests priced by their Trunk shard p50. The fast refresh opens, updates or
+closes one issue titled "Normalized fast and medium duration sums are rising"
+when the latest normalized sum is more than 15% above the median of the earlier
+points; it stays silent until 4 weeks of normalized history (manifests that carry
+`ceiling_state`) exist. This replaces the raw-median `trunk-duration-trend.yml`.
 
 The earlier 0.5-second per-test budget and `duration_exempt` marker are retired.
 Collection enforces the quarantine marker contract (owner, issue and unexpired
