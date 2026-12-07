@@ -39660,10 +39660,10 @@
     },
     "fast-baseline-refresh-starved-of-qualifying-source-runs-20261204": {
       "claim": {
-        "expires_at": "2026-12-08T13:40:14Z",
-        "generation": "c66bcbc354c141878fda00c20dbc6c26",
+        "expires_at": "2026-12-08T14:33:02Z",
+        "generation": "1f31f359ed22407787bae87a2e362211",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
       },
       "needs": [],
       "priority": "medium",

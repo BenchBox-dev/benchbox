@@ -43,6 +43,17 @@
       "op": "take",
       "op_id": "b93e149607b1dfc3b964b49e193c0f26",
       "session_id": "f1bac1327ddd41e9876672aeaf20e57a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-07T14:33:02Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:170069aefe30cf6878b10d03",
+      "generation": "1f31f359ed22407787bae87a2e362211",
+      "op": "takeover",
+      "op_id": "5b86839fa676fcbae17d6a7d6d15435c",
+      "reason": "The previous session backend and its tracker server have exited. It could not finish through its older runtime. The resumed session verified the merge and is using the current pinned runtime.",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
 }
