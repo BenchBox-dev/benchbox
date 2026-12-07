@@ -44468,6 +44468,15 @@
       "status": "done",
       "title": "Re-measure the first-CI failure rate four weeks after the preflight receipt landed"
     },
+    "measure-official-sf1-seed-plan-capture-20261207": {
+      "claim": null,
+      "needs": [
+        "seed-corpus-capture-query-plans-20261127"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure official SF 1 seed plan capture against viewer and timing budgets"
+    },
     "measure-runner-demand-github-team-20261126": {
       "claim": null,
       "needs": [],
