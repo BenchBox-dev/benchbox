@@ -60133,6 +60133,15 @@
       "status": "dropped",
       "title": "Theseus: owner full-diff review of PR #46, which was merged without it"
     },
+    "theseus-promote-validated-proof": {
+      "claim": null,
+      "needs": [
+        "theseus-bind-validated-review-proof"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Promote the proof-bound Theseus release in BenchBox"
+    },
     "theseus-promotion-pr-review-scope-decision-20261202": {
       "claim": null,
       "needs": [],

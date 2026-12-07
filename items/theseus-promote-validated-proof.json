@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "Source and wheel digests verified; both reusable workflows match the promoted pin; official exact-head promotion CI/review clears and develop carries the new release."
+  ],
+  "description": "Apply the existing tracked lock/reusable-workflow promotion method. Do not repin the branch to make a replay pass, suppress review, or bypass owner/ruleset gates.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T14:36:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f79ee080d7174323ba6f37ccd7f71d9f",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
