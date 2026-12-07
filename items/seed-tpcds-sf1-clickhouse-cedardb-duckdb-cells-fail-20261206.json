@@ -4,7 +4,7 @@
     "The seed/CLI log identifies a non-query check failure instead of only FAILED; no qualification, stream, cohort, or coverage checks relaxed.",
     "Scheduled production verification of all three cells is in verify-tpcds-sf1-scheduled-seed-20261207."
   ],
-  "context": "Coverage and execution have separate verification. Keep the scheduled production milestone open until all three covered cells are seen.",
+  "context": "Coverage and execution have separate verification. Keep the scheduled production milestone open until all three covered cells are seen.\n\nTODO review refinement: ship reporting separately before running expensive reproductions. Run 47618991866, jobs 145985560312 and 145985560368, shows both engines completed round-two throughput (4×103 statements) and maintenance (22/22) before the bare failure. The withheld qualification/row validation result is still unknown; no loosening either contract.",
   "description": "Diagnose ClickHouse Local and CedarDB official seed execution and report the failing qualification, validation or stream check when no query is marked failed. DuckDB admission is owned exclusively by tpcds-sf1-seed-cells-insufficient-query-coverage-20261202. A genuine engine answer mismatch stays ineligible without relaxing checks; record it and continue independent work. Run local or approved Linux under heavy-work lock; no cloud spend.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47618991866",
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "535ab7bb3f7a49b892aee3e5a3143962",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T16:01:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "def6bf51f7894cf98cfe342ed07abdc2",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
