@@ -195,10 +195,11 @@ result; not comparable to TPC Benchmark Results."
   is absent when the audit fails or the run is not valid: an incremental update
   over 3600 s, or a late visibility query, makes the run not valid.
 - **Rankings.** `benchbox report rankings` never ranks TPC-DI. The Results
-  Explorer ranks by TPC_DI_RPS only at scale factors whose DIGen source
-  reference BenchBox records (3 and 5); results at 10 and 100 are admitted
-  unranked until their references are recorded. Publishing a result needs a
-  full audit pass, a valid run and the owner's approval.
+  Explorer ranks by TPC_DI_RPS at the standard scale factors 3, 5, 10 and 100.
+  At 3 and 5 the source evidence is also compared with DIGen references that
+  BenchBox records; at 10 and 100 it is checked for internal consistency only.
+  Publishing a result needs a full audit pass, a valid run and the owner's
+  approval.
 
 ### Platforms
 

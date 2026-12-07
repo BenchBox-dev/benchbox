@@ -128,10 +128,10 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
     assert "error.json\terror\t" in text
     assert "refused.json\trefused-by-cli\t0\t0\tcompliance_class=unofficial_subscale" in text
     assert "# overall: total=4 submittable=3 clean=1" in text
-    assert "# platform=duckdb: total=2 submittable=1 clean=1 validator_clean_rate=100.0%" in text
-    assert "# platform=MysteryDB: total=1 submittable=1 clean=0 validator_clean_rate=0.0%" in text
-    assert "# benchmark=tpch: total=2 submittable=2 clean=1 validator_clean_rate=50.0%" in text
-    assert "# benchmark=tpcds: total=1 submittable=0 clean=0 validator_clean_rate=n/a" in text
+    assert "# platform=duckdb: total=2 submittable=1 clean=1 advisory_only=0 validator_clean_rate=100.0%" in text
+    assert "# platform=MysteryDB: total=1 submittable=1 clean=0 advisory_only=0 validator_clean_rate=0.0%" in text
+    assert "# benchmark=tpch: total=2 submittable=2 clean=1 advisory_only=0 validator_clean_rate=50.0%" in text
+    assert "# benchmark=tpcds: total=1 submittable=0 clean=0 advisory_only=0 validator_clean_rate=n/a" in text
 
 
 def test_run_validate_all_clean_passes_floor(tmp_path: Path):
@@ -143,6 +143,70 @@ def test_run_validate_all_clean_passes_floor(tmp_path: Path):
     assert out.clean_rate == 1.0
     assert out.floor_breached is False
     assert out.exit_code() == 0
+
+
+@pytest.mark.parametrize(
+    ("platform", "extra_finding", "expected"),
+    [
+        ("Trino", None, "advisory_only"),
+        ("Presto", None, "advisory_only"),
+        ("Presto", "median", "advisory_only"),
+        ("DuckDB", None, "warning_only"),
+        ("Trino", "warning", "warning_only"),
+        ("Trino", "long-warning", "warning_only"),
+        ("Presto", "error", "error"),
+    ],
+)
+def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
+    tmp_path, capsys, platform, extra_finding, expected
+):
+    from tests.uat._cli import main
+
+    benchmark = "ClickBench\r" if platform == "Trino" and extra_finding is None else "clickbench"
+    data = _minimal_bundle(platform=platform, benchmark=benchmark, scale_factor=0.01)
+    data["summary"]["validation"] = "no_reference"
+    data["phases"]["validation"]["status"] = "NO_REFERENCE"
+    data["summary"]["queries"] = {"total": 43, "passed": 43, "failed": 0}
+    data["queries"] = [{"id": f"Q{i}", "ms": 1.0, "rows": 5} for i in range(1, 44)]
+    if extra_finding in {"warning", "long-warning"}:
+        data["queries"][0]["id"] = "Q1\r" if extra_finding == "warning" else "Q1" + " " * 140_000
+        data["queries"][0]["row_count_validation"] = {"status": "UNVALIDATED", "expected": None, "actual": 5}
+    elif extra_finding == "median":
+        data["export"] = {"aggregation": {"method": "median", "source_run_ids": ["one", "two"]}}
+    elif extra_finding == "error":
+        data["queries"][0]["ms"] = -1
+    path = _write_bundle(tmp_path / "result.json", data)
+    rollup = tmp_path / "rollup.tsv"
+    exit_code = main(["validate", "--results-dir", str(path), "--output-tsv", str(rollup), "--floor", "1.0"])
+    totals = json.loads(capsys.readouterr().out)
+
+    assert validate.parse_validator_status_by_path(rollup)[path] == expected
+    assert totals["advisory_only"] == (1 if expected == "advisory_only" else 0)
+    assert exit_code == (0 if expected == "advisory_only" else 1)
+    text = rollup.read_text(encoding="utf-8")
+    assert "the bundle is accepted and not ranked" in text
+    assert len([line for line in text.splitlines() if not line.startswith("#")]) == 2
+    assert "# benchmark=clickbench: total=1 submittable=1 clean=0 advisory_only=" in text
+    if extra_finding == "warning":
+        assert "not counted as passed (Q1 )" in text
+    if extra_finding == "long-warning":
+        assert len(text) < 16_384
+        assert "not counted as passed (Q1" in text
+    if extra_finding == "median":
+        assert "Median of 2 runs" in text
+    if extra_finding == "error":
+        assert "negative duration" in text
+
+
+def test_rollup_keeps_an_error_for_a_platform_starting_with_hash(tmp_path: Path):
+    data = _minimal_bundle(platform="#Trino")
+    data["queries"][0]["ms"] = -1
+    path = _write_bundle(tmp_path / "result.json", data)
+    rollup = tmp_path / "rollup.tsv"
+    out = validate.run_validate(path, output_tsv=rollup, floor=1.0)
+
+    assert out.exit_code() == 1
+    assert validate.parse_validator_status_by_path(rollup) == {path.resolve(): "error"}
 
 
 def test_run_validate_excludes_refused_from_denominator(tmp_path: Path):
@@ -177,6 +241,16 @@ def test_run_validate_explicit_missing_file_is_error_row(tmp_path: Path):
     assert out.error_count == 1
     assert out.exit_code() == 1
     assert "File not found" in out.rollup_tsv_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("delimiter", ["\t", "\r", "\n"])
+def test_rollup_preserves_error_status_for_paths_containing_tsv_delimiters(tmp_path: Path, delimiter: str):
+    missing = tmp_path / f"missing{delimiter}result.json"
+    rollup = tmp_path / "rollup.tsv"
+    out = validate.run_validate([missing], output_tsv=rollup, floor=1.0)
+
+    assert out.exit_code() == 1
+    assert validate.parse_validator_status_by_path(rollup) == {missing.resolve(): "error"}
 
 
 def test_run_validate_overwrites_stale_rollup(tmp_path: Path):
