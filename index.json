@@ -32419,7 +32419,7 @@
         "validate-submission-shallow-merge-fetch-fails-open-20261204"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Step 2: move fork-safe corpus intake, no-auto-merge guard, ledger, and architecture tests to develop"
     },
     "corpus-integrity-validator-failures-triage-20261113": {
