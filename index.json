@@ -56562,15 +56562,10 @@
       "title": "Decide whether to keep or retire the site's MyST-to-Markdown converter"
     },
     "site-next-breaks-silently-when-core-bundle-changes-20261119": {
-      "claim": {
-        "expires_at": "2026-12-08T21:55:44Z",
-        "generation": "1d254ab2e1bf4703b763d527a0548412",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5587ae9ab11c82a542df8353"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Core changes break benchbox-site `next` CI, and nothing notices until the next site pull request"
     },
     "site-next-remove-tpcds-3000-limit-text-20261120": {
