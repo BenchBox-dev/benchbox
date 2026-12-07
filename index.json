@@ -34887,8 +34887,7 @@
     "datagen-lib-release-040": {
       "claim": null,
       "needs": [
-        "datagen-lib-tpcds-obt-generator",
-        "datagen-lib-release-030"
+        "datagen-lib-tpcds-obt-generator"
       ],
       "priority": "medium",
       "status": "open",
