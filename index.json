@@ -39645,6 +39645,16 @@
       "status": "done",
       "title": "Verify a scheduled fast-tier refresh merges on a summary-only review"
     },
+    "fast-baseline-refresh-anchor-coverage-20261207": {
+      "claim": null,
+      "needs": [
+        "fast-gate-calibration-power-scaling",
+        "fast-tier-ceiling-reset-schema2"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep fast-baseline refresh reproducible when the ceiling’s CPU anchor is scarce"
+    },
     "fast-baseline-refresh-commit-identity-owner-setting-20261120": {
       "claim": null,
       "needs": [],

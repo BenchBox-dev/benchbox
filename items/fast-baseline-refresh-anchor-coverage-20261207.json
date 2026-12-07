@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Record exact source ages/CPU counts, and the current selected-rule and schema-2 contract on the inspected revision.",
+    "Cover 0, 1 and at least 2 usable anchor observations: insufficient evidence fails clearly or selects additional eligible evidence within budget; sufficient evidence builds and reproduces in the declared anchor units.",
+    "If already superseded, cite the replacement proof. Otherwise land the smallest reviewed change or record the unavailable evidence and the next valid recovery trigger."
+  ],
+  "description": "## Problem\nThe fitted speed model falls back to a median anchor if it cannot fit the EPYC 7763 with at least two usable observations. The schema-2 ceiling correctly refuses that different unit. A refresh may therefore have ≥10 otherwise qualifying sources yet be unable to produce a ceiling-compatible baseline. This is a code-path risk, not an observed production failure.\n\n## Decision gates\nFirst inspect whether the normalizer selected by #4691 preserves or supersedes the same anchor contract. Measure anchor availability in recent retained eligible sources and reproduce zero, one and ≥2 usable anchor observations. If the live contract still needs a remedy, prefer deterministically selecting valid anchor evidence within the existing source/provenance rules, or a specific early failure with recovery instructions if valid evidence does not exist. Any anchor, unit, ceiling, minimum or API-budget policy change needs owner approval.\n\n## Guardrails\nDo not change the 2,221 s ceiling, silently convert units, allow a median baseline to satisfy an EPYC-model ceiling, relax source rules, change the active normalizer, or bypass reproduction. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:17:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7de8873d7c40490d8fab12fa31d729b6",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
+    }
+  ]
+}
