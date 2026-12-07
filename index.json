@@ -58838,6 +58838,15 @@
       "status": "done",
       "title": "Fork release: TPC-DI ClickHouse and PostgreSQL dialect fixes"
     },
+    "sqlglot-fork-tpcdi-datafusion-exact-arithmetic-and-predicates": {
+      "claim": null,
+      "needs": [
+        "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Make adopted SQLGlot render exact TPC-DI arithmetic and null-safe predicates on DataFusion"
+    },
     "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205": {
       "claim": null,
       "needs": [],
