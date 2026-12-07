@@ -65731,7 +65731,10 @@
     },
     "validate-submission-published-results-copy-never-runs-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "validate-submission-shallow-merge-fetch-fails-open-20261204",
+        "corpus-intake-on-develop-20261124"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "pull_request_target runs develop's copy of validate-submission.yml, so the published-results copy and its owner-merged sync step decide nothing"

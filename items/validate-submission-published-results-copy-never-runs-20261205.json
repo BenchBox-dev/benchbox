@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "A recorded run shows which copy of validate-submission.yml GitHub executes for a published-results PR.",
-    "The owner's decision on the copies is recorded on this item.",
-    "Runbook, ADR and drift-check text match the decision, merged with CI green."
+    "Link a real legacy-target Actions run and evidence distinguishing default-branch workflow definition from trusted target-base checkout.",
+    "The default-branch workflow is the single active source, with fork trust checks and ordinary required gates intact. Record sync check disposition and legacy ref preservation in the retirement item."
   ],
-  "context": "Owner decision: retire the inactive published-results workflow copy and its drift gate only if hosted evidence confirms the default-branch workflow controls submission and no other supported entry point needs the second copy. Otherwise retain it and document why. Use the closeout run and existing logs first; do not merge a marker-only change or weaken validation during transition. This is separate from current delivery.",
-  "description": "## Problem\nValidate Submission is a pull_request_target workflow for PRs into published-results. The process keeps two copies (develop and published-results), requires the published-results copy to change first through a hand-opened, owner-merged workflow-only PR (docs/internal/results-phase-2-runbook.md; the slim-branch ADR named in the drift-check error), and enforces equality with scripts/check_submission_validator_sync.py and submission-validator-drift-check.yml.\n\nObserved 2026-12-04: run 47375944180 on #4655 had base e11b70154c, whose copy contained the fix from #4656, but its log shows the old `--depth=1` script, i.e. develop's copy. This matches GitHub's change that pull_request_target takes the workflow file from the default branch. If that holds, the published-results copy never runs, the landing order makes every validator change wait on an owner merge that changes nothing, and documents that describe the published-results copy as the one that runs are wrong.\n\n## Expected outcome\nThe docs, the drift guard and the landing order match which copy GitHub runs, and the owner has decided whether the second copy is kept.\n\n## Decision gate (owner)\n1. Confirm the behaviour with one more recorded run: a no-op marker change (for example an echo) in only one copy, observed on a throwaway published-results PR, closed unmerged. Record which copy's marker appears.\n2. Owner decides, through the blocking question tool, among: keep both copies (and reverse the landing order so develop lands first), keep published-results as a mirror only, or delete it from published-results (and retire the drift check). Record the answer here before any change.\n3. Do not remove the drift guard or the published-results copy before that decision.\n\n## Verification rubric\nPass: the marker run is recorded with its run id; the owner's decision is recorded; the runbook, the ADR and the drift-check error text describe the chosen model; a PR implementing it merges with CI green. Fail: any change to the copies or the guard before the decision, or a doc claim not backed by the recorded run.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- The marker PR must not merge and must not change published-results content beyond the workflow file; close it after the run.\n- Workflow-only published-results PRs are owner-merged; develop PRs go through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm.\n- Report only observed results with run ids and heads.",
+  "context": "Owner decision: retire the inactive published-results workflow copy and its drift gate only if hosted evidence confirms the default-branch workflow controls submission and no other supported entry point needs the second copy. Otherwise retain it and document why. Use the closeout run and existing logs first; do not merge a marker-only change or weaken validation during transition. This is separate from current delivery.\n\n2026-12-07 owner choice dialog: \"Retire legacy intake, mirror and drift automation after fork proof and an accepted-content reconciliation. Keep the published-results ref and history as an inert archive; do not edit GitHub rulesets, delete the branch, or wait for a beta release.\" Supersedes the prior separate decision about a second active copy; this item does not authorize writes to the historical branch.",
+  "description": "Reconcile the two validator workflow copies with the owner-approved clean cutover. Record from a real legacy-target Actions run the exact default-branch workflow and trusted base checkout (use #4655 or replacement, no marker mutation if recorded job body and source ref distinguish the copies). Retire duplicate-copy maintenance and the drift rule with the approved cutover; keep historical branch bytes unchanged.",
   "links": [
     ".github/workflows/validate-submission.yml",
     "scripts/check_submission_validator_sync.py",
@@ -29,6 +28,14 @@
       "op": "update",
       "op_id": "ce1251fdfb95d48ea94ab13034121d17",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T15:02:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d8043e0177e544be919ad0355e82c21d",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
