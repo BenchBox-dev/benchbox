@@ -65794,7 +65794,7 @@
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
       },
       "needs": [
-        "published-results-attribution-check-missing-trusted-script-20261207"
+        "verify-fork-submission-on-develop-20261124"
       ],
       "priority": "high",
       "status": "active",
