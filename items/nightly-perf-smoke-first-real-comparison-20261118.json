@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "duckdb-timer-execute-arrow-fetch is merged (cause found by bisect: #4212 timing on EPYC 7763)",
-    "Per-CPU-model baselines are landed under perf-smoke-gate-verdict-follows-runner-cpu-model-20261124",
-    "The next clean scheduled t3:perf result after both is recorded here with its run ID and verdict"
+    "#4591 and the first verified per-model baseline merge are linked by commit, with the incident’s earlier timer diagnosis preserved.",
+    "Record the first scheduled develop t3:perf run after both merges that resolves to a committed baseline for its CPU model and passes the actual comparison. Record run ID, tested SHA, CPU, baseline/source identity, timing method, total and verdict.",
+    "Neutral runs and scheduled runs on a SHA predating the baseline do not count. For a failing comparison, retain evidence and distinguish regression from runner noise under the runbook before closing."
   ],
-  "context": "Found while verifying the nightly remediation batch. Do not edit the baseline to make a night pass.\n\nBisect (2026-12-01): t3:perf fails only on nights assigned an AMD EPYC 7763 runner (11-17, 11-18, 11-20 dispatch, 11-21, 11-30; +18.6% to +19.1%, all 22 queries 5-36% slower) and passes on every other CPU model. Cause: #4212 (b30d3c6795) times connection.sql(query).to_arrow_table() instead of execute()+Arrow fetch, adding about 0.3 ms per query (local: sum of per-query minimums 36.7 ms -> 43.2 ms across #4212; fetch microbenchmark 38.6 -> 46.0 ms median). The pooled-median baseline from #4332 includes two pre-#4212 7763 nights (275 ms), so 7763 nights after #4212 (310-337 ms) fail. Fix options: restore execute()-based timing while keeping #4212 goals (DuckDB 2.0 unfinished-result blocking, Arrow for RETURNING/SHOW/PRAGMA), and/or make the baseline per-CPU-model or slowest-model. Perf passed every night 11-22..11-29; Nightly T3 red on those nights came from fullspec-chdb/cedardb.\n\nCorrection 2026-12-01: the slowest-CPU-model rule is still primary in scripts/perf_smoke_baseline.py select_sources; the pooled median is only the fallback (earlier note was wrong). Perf passed every scheduled night 22-29 Nov; the 30 Nov failure is the same 7763 pattern as 21 Nov. Close after the next clean scheduled t3:perf once per-model baselines land.\n\n2026-12-02: acceptance replaced; the floors are not widened (perf-smoke guardrail).",
+  "context": "Found while verifying the nightly remediation batch. Do not edit the baseline to make a night pass.\n\nBisect (2026-12-01): t3:perf fails only on nights assigned an AMD EPYC 7763 runner (11-17, 11-18, 11-20 dispatch, 11-21, 11-30; +18.6% to +19.1%, all 22 queries 5-36% slower) and passes on every other CPU model. Cause: #4212 (b30d3c6795) times connection.sql(query).to_arrow_table() instead of execute()+Arrow fetch, adding about 0.3 ms per query (local: sum of per-query minimums 36.7 ms -> 43.2 ms across #4212; fetch microbenchmark 38.6 -> 46.0 ms median). The pooled-median baseline from #4332 includes two pre-#4212 7763 nights (275 ms), so 7763 nights after #4212 (310-337 ms) fail. Fix options: restore execute()-based timing while keeping #4212 goals (DuckDB 2.0 unfinished-result blocking, Arrow for RETURNING/SHOW/PRAGMA), and/or make the baseline per-CPU-model or slowest-model. Perf passed every night 11-22..11-29; Nightly T3 red on those nights came from fullspec-chdb/cedardb.\n\nCorrection 2026-12-01: the slowest-CPU-model rule is still primary in scripts/perf_smoke_baseline.py select_sources; the pooled median is only the fallback (earlier note was wrong). Perf passed every scheduled night 22-29 Nov; the 30 Nov failure is the same 7763 pattern as 21 Nov. Close after the next clean scheduled t3:perf once per-model baselines land.\n\n2026-12-02: acceptance replaced; the floors are not widened (perf-smoke guardrail).\n\nDecision gate: do not close for a dispatch, neutral/no comparison, deadline failure or rerun substituted for the first clean qualifying scheduled comparison. No threshold or baseline edits to make this incident pass.",
   "description": "With the method-2 baseline merged (270 ms total, floors 5 ms and 31 ms), the dispatched nightly run 44386073922 on develop compared for real and reported a regression: total 320 ms (+18.6%, +50 ms), EPYC 7763 at about 3.0 GHz, DuckDB 2.0.0, host load normal. Per-query slowdowns up to +46%, mostly on queries of 3-5 ms. The two EPYC 7763 source nights of 2026-11-12 and 2026-11-13 ran 275-276 ms, and all five sources ran 261-286 ms, so tonight is 12% above the slowest source.\n\nDecide whether it is a real slowdown or runner noise: compare the next two scheduled nightly results (t3-perf-result artifacts), then bisect develop commits since 2026-11-16 touching DuckDB, TPC-H or timing code if it repeats. If it is noise, widen the aggregate floor from a larger sample under the documented rule; never loosen it without data.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "op": "update",
       "op_id": "1d1f89e53f7646d78b59532f1503351c",
       "session_id": "da9a20d31cfd4c11b12f9c80368a81bf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:15:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dc43caf65e894b2fbea82096c6cf8ab3",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
     }
   ]
 }
