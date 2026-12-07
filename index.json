@@ -65732,7 +65732,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Validate Submission checks nothing on a PR: shallow merge fetch (no merge base) and stale merge refs make its diffs see no or old changes"
     },
     "validation-missing-count-unvalidated-status-20261111": {
