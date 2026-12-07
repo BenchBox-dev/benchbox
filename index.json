@@ -34567,6 +34567,13 @@
       "status": "done",
       "title": "Revise the datagen ADR to make a BenchBox-owned Rust generation library the target, and rebuild the datagen item set around it"
     },
+    "datagen-bb-ci-unacquired-framing": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Handle the never-acquired macOS framing job in core CI"
+    },
     "datagen-bb-legacy-only-options-native": {
       "claim": null,
       "needs": [

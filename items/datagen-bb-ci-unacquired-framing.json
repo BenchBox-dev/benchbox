@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Regression tests cover abandoned plus exact job and attempt, empty runner identity, no started steps, explicit runner-acquisition annotation, unchanged framing inputs, and successful siblings. Started/ambiguous jobs, changed inputs, failure and missing evidence still fail. Cancelled behavior is unchanged.",
+    "Required CI and hosted review pass and the fix merges. Record the merge SHA on #4690 if it needs the fix."
+  ],
+  "description": "The #4690 required core check misclassified a hosted macOS framing job that had no runner and no steps. Reuse the warning contract from #4757 and candidate 71f88e5ef8. Do not put the CI fix in the dependency chain of a healthy hosted rerun. Decision gate: do not relax the required framing check or a started/missing/failed sibling. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/4757",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/47860309494/job/146817820347"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:52:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0261397036024a4382a3c895b9e3e996",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
