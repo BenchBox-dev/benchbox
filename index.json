@@ -39934,10 +39934,15 @@
       "title": "Move the slowest fast-tier tests to the medium tier"
     },
     "fast-tier-phase1-effect-measurement": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T16:47:29Z",
+        "generation": "044d6fea238a4948ae59b22458d46506",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Measure the phase-1 reallocation effect and refresh medium shard weights"
     },
     "fast-tier-reallocate-phase1-slow-to-medium": {
