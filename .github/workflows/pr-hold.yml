@@ -1,16 +1,19 @@
 name: pr-hold
 
-run-name: pr-hold (${{ github.event.action }} pr=${{ github.event.pull_request.number }})
+run-name: pr-hold (${{ github.event.action }} ${{ github.event.pull_request.number && format('pr={0}', github.event.pull_request.number) || github.sha }})
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
+  contents: read
   pull-requests: read
 
 concurrency:
-  group: pr-hold-${{ github.event.pull_request.number }}
+  group: pr-hold-${{ github.event.pull_request.number || format('queue-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +23,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Refuse to merge while the durable hold label is present
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -33,3 +37,26 @@ jobs:
             exit 1
           fi
           echo "No durable hold label."
+
+      - name: Verify the queue candidate and its live hold label
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REPOSITORY" != BenchBox-dev/BenchBox || "$BASE_REF" != refs/heads/develop ||
+                ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Untrusted merge group base."
+            exit 1
+          fi
+          live_base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')"
+          if [[ "$live_base" != "$BASE_SHA" ]]; then
+            echo "::error::Merge group base is no longer the develop tip."
+            exit 1
+          fi
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/scripts/merge_group_identity.py?ref=$BASE_SHA" \
+            > "$RUNNER_TEMP/merge_group_identity.py"
+          python3 -I "$RUNNER_TEMP/merge_group_identity.py"
