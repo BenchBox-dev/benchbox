@@ -33,6 +33,9 @@ revision records the owner decision that `--official` runs use
 (decisions 4 and 8), the cutover of the derived TPC consumers (decision 4),
 the owner decision to port TPC-DI's DIGen to the library (decision 1), and a
 rewrite of the retirement scope (decision 7).
+The 2026-12-07 revision removes the release waits for legacy Python and the
+bundled TPC tools. Retirement depends on the evidence and compatibility
+requirements in decision 7.
 
 ## Context
 
@@ -533,17 +536,26 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    each group when its own requirements are met:
    - the C tools `dbgen`, `dsdgen`, `qgen` and `dsqgen`, the compile scripts
      and Dockerfiles, the binary identity workflow, the patch stack and the
-     binaries under `benchbox/_binaries/`, after at least one minor release
-     following the last TPC cutover (data and queries);
+     binaries under `benchbox/_binaries/`, after the native replacements
+     preserve supported operations, qualification and published query replay
+     pass without the C tools, and refresh parity is recorded. Keep Windows
+     ARM64 and every verified working scale. Sorting, partitioning, clustering,
+     and compression remain supported. A tested error may name the last
+     compatible BenchBox release on a runtime with no supported native wheel,
+     or for TPC-DS below SF 0.01 only if bounded probes on both generators find
+     no working case. Losing a supported runtime or a verified working scale
+     blocks retirement;
    - DIGen and Java discovery for TPC-DI, once the TPC-DI port (decision 1)
      passes its gates;
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
-     nyctaxi and flightdata, including the skew path's `dbgen` base. No minor
-     release is required after these cutovers. Retire them after the native
-     replacements preserve the supported options and pass validation, and
-     the affected published results are rebaselined. Keep any legacy generator
-     needed to reproduce a result within the supported window until the owner
-     decides.
+     nyctaxi and flightdata, including the skew path's `dbgen` base, after
+     their native replacements preserve supported options, pass validation,
+     and the affected published results are rebaselined. Keep any legacy
+     generator needed to reproduce a result within the supported window
+     until the owner decides.
+
+   Neither the bundled TPC tools nor the legacy Python generators need a
+   minor release after cutover before retirement.
 
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
