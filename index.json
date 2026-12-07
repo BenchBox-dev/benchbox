@@ -59310,7 +59310,7 @@
     "submit-cli-target-develop-20261124": {
       "claim": null,
       "needs": [
-        "corpus-intake-on-develop-20261124"
+        "verify-fork-submission-on-develop-20261124"
       ],
       "priority": "medium",
       "status": "open",
