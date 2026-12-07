@@ -52549,6 +52549,13 @@
       "status": "dropped",
       "title": "Replace personal identifiers in an incident record and the Explorer approver field"
     },
+    "report-seed-non-query-validation-failure-20261207": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Report benchmark validation failures when benchmark queries succeed"
+    },
     "reproduce-postgres-integration-needs-a-live-postgres-inside": {
       "claim": null,
       "needs": [],

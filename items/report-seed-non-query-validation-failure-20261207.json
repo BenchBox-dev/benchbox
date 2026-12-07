@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Focused CLI tests prove a failed qualification and a failed non-query validation stage are named despite no failed measured query. Verify ordinary and quiet output still exit 1 and never publish.",
+    "Historical bare status remains only if no structured failure is present. Do not change qualification, row-count, scoring, or corpus thresholds. Land with normal current-head CI/review."
+  ],
+  "description": "Seed run 47618991866 shows both TPC-DS SF 1 ClickHouse Local and CedarDB finished the second throughput and maintenance rounds, then printed only Benchmark failed: FAILED. Use structured validation evidence already present in BenchmarkResults to name qualification, failed validation stages or failed query validation in the direct CLI failure path. Do not change status or exit behavior, print arbitrary receipt content, publish failed results, or infer an engine diagnosis without a real reproduction.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/47618991866",
+    "benchbox/cli/commands/run.py",
+    "benchbox/core/results/query_status.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T16:01:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "06ac8041e9c1466c91d9933de818bad0",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}
