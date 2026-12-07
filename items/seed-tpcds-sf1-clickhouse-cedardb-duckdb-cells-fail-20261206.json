@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "tpcds clickhouse-local, cedardb and duckdb SF1 cells stage in a seed run",
-    "A run that ends FAILED without a failed query names the failing check in its output"
+    "Real evidence identifies the failing check per engine; a BenchBox-caused failure has a before/after regression and a clean real local official payload. Do not claim a fix for a genuine engine mismatch.",
+    "The seed/CLI log identifies a non-query check failure instead of only FAILED; no qualification, stream, cohort, or coverage checks relaxed.",
+    "Scheduled production verification of all three cells is in verify-tpcds-sf1-scheduled-seed-20261207."
   ],
-  "description": "## Problem\nSeed run 47618991866 (develop 845f26cc56, 2026-12-06) skipped three TPC-DS SF1 cells: `tpcds / clickhouse-local / sf1` and `tpcds / cedardb / sf1` ended `Benchmark failed: FAILED` with no reason printed (job_failed), and `tpcds / duckdb / sf1` was skipped as `insufficient_query_coverage`. In run 47563977829 cedardb failed a throughput stream check (query 81 returned 0 rows). All three staged in run 47506330628 (2026-12-05 morning). The TPC-H SF1 clickhouse-local failure with the same symptom was the TPC qualification test (fixed by #4750); TPC-DS official runs also run qualification, so the same class of cause is likely [inference].\n\n## Scope\nReproduce each cell with the seed workflow command (official, refresh/maintenance as configured), read `validation_details.qualification` and the per-query statuses of the failing result, fix the BenchBox cause, and add a regression test. Make the CLI print the failing check when a run ends FAILED with no query failure.\n\n## Decision gates\nIf a TPC-DS qualification mismatch traces to an engine result difference rather than a BenchBox translation, record the measured statement and stop for an owner decision.\n\n## Verification rubric\nPass: the three cells stage in a seed run; the failure reason is visible in the run log. Fail: relaxing qualification, coverage or stream checks.\n\n## Guardrails\nLinked worktree; no test skips; no agent attribution.",
+  "context": "Coverage and execution have separate verification. Keep the scheduled production milestone open until all three covered cells are seen.",
+  "description": "Diagnose ClickHouse Local and CedarDB official seed execution and report the failing qualification, validation or stream check when no query is marked failed. DuckDB admission is owned exclusively by tpcds-sf1-seed-cells-insufficient-query-coverage-20261202. A genuine engine answer mismatch stays ineligible without relaxing checks; record it and continue independent work. Run local or approved Linux under heavy-work lock; no cloud spend.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47618991866",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47563977829"
@@ -16,6 +18,14 @@
       "op": "create",
       "op_id": "67c33a2217d906c616ec1daa7a184e68",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T15:02:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "535ab7bb3f7a49b892aee3e5a3143962",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
