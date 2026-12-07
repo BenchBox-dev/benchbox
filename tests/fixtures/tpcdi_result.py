@@ -43,7 +43,7 @@ def native_manifest(scale_factor: float = 3) -> dict[str, Any]:
         "source": {
             "provider": "benchbox-datagen",
             "data_generation_version": 1,
-            "library_version": "0.2.0",
+            "library_version": "0.3.0",
             "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
         },
         "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},

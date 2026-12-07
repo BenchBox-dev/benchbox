@@ -11,6 +11,7 @@ import pytest
 
 from benchbox import SSB
 from benchbox.core.ssb.benchmark import SSBBenchmark
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 from .fixtures.benchmark_test_mixin import BenchmarkTestMixin
 
@@ -37,6 +38,7 @@ class TestSSB:
             compress_data=False,
             compression_type="none",
         )
+        bind_datagen_backend(ssb, "legacy", None)
         data_paths = ssb.generate_data()
 
         expected_tables = ["date", "customer", "supplier", "part", "lineorder"]

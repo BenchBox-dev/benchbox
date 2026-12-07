@@ -60,6 +60,9 @@ _REPORT_SCALE = re.compile(r"^Scale Factor: (\d+)\s*$", re.MULTILINE)
 _REPORT_DIGEN_VERSION = re.compile(r"^DIGen Version: (\S+)\s*$", re.MULTILINE)
 _REPORT_PDGF_VERSION = re.compile(r"^PDGF Version: (.+?)\s*$", re.MULTILINE)
 _REPORT_VOLATILE_LINE = re.compile(r"^(Start Time|End Time|Command options used|Java version):")
+_NATIVE_GENERATOR_LINE = re.compile(
+    r"Generator: benchbox-datagen \d+\.\d+\.\d+ \(reproduces DIGen 1\.1\.0 with PDGF v2\.5_#1343_b4177\)"
+)
 _REPORT_THROUGHPUT = re.compile(r"(TotalRecords all Batches: \d+) .*$")
 _JAVA_VERSION = re.compile(r'version "(\d+)(?:\.(\d+))?')
 _FINWIRE_QUARTER = re.compile(r"^FINWIRE\d{4}Q[1-4]")
@@ -251,7 +254,7 @@ def normalise_report(text: str) -> str:
     lines = [
         _REPORT_THROUGHPUT.sub(r"\1", line.rstrip())
         for line in text.splitlines()
-        if line.strip() and not _REPORT_VOLATILE_LINE.match(line)
+        if line.strip() and not _REPORT_VOLATILE_LINE.match(line) and not _NATIVE_GENERATOR_LINE.fullmatch(line)
     ]
     return "\n".join(lines)
 

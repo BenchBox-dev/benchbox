@@ -44,6 +44,7 @@ class DatagenBackendSelection:
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
+    is_default: bool = False
 
     @property
     def is_native(self) -> bool:
@@ -66,6 +67,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
         "tpch": "native",
         "tpcds": "native",
         "tpcdi": "native",
+        "ssb": "native",
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }

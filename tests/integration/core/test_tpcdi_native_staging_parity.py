@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_REFERENCES
 from benchbox.core.tpcdi.sources import digen
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
@@ -52,6 +53,23 @@ def java_free_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("PATH", str(empty))
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
+
+
+@pytest.mark.parametrize("scale", sorted(NATIVE_SOURCE_REFERENCES))
+def test_released_native_staging_matches_the_recorded_source(
+    scale: int, tmp_path: Path, java_free_environment: None
+) -> None:
+    reference = NATIVE_SOURCE_REFERENCES[scale]
+    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_digen_source_data()
+
+    assert result.provider == "benchbox-datagen"
+    assert result.row_counts == {
+        "historical": reference["row_counts"]["rh"],
+        "incremental_1": reference["row_counts"]["ri1"],
+        "incremental_2": reference["row_counts"]["ri2"],
+    }
+    report = (result.output_dir / digen.REPORT_NAME).read_text(encoding="utf-8")
+    assert hashlib.sha256(digen.normalise_report(report).encode("utf-8")).hexdigest() == reference["report_sha256"]
 
 
 @pytest.mark.parametrize("scale", SCALES)

@@ -1147,18 +1147,26 @@ problem it finds. It verifies that:
   commit alone, and `scripts/release_releasable.py check --sha <sha>` runs the
   commit check without the release content checks.
 
-The `sqlglot-delivery` workflow adopts verified fork deliveries. It runs every
-6 hours, at :37 past 00, 06, 12 and 18 UTC, on `develop` in
-`BenchBox-dev/BenchBox` and on `workflow_dispatch` (`dry_run`, default true,
-and `retry`), and is driven by `scripts/sqlglot_delivery.py`.
+The `sqlglot-delivery` workflow adopts verified fork deliveries. It runs on
+`develop` in `BenchBox-dev/BenchBox` after every `Trunk` run started by a push
+to `develop` (whatever its conclusion), every 6 hours at :37 past 00, 06, 12
+and 18 UTC, and on `workflow_dispatch` (`dry_run`, default true, and `retry`),
+and is driven by `scripts/sqlglot_delivery.py`. Completions of `CI`,
+`review-verdict` and `review-gate` on `chore/sqlglot-` branches only re-check
+arming of an open adoption pull request; they never plan or publish.
 
-GitHub often starts scheduled runs hours late: between 2026-11-09 and
-2026-11-16 the fork controller (cron 05:41 UTC) started between 12:30Z and
+GitHub starts scheduled runs late and drops many of them: between 2026-11-09
+and 2026-11-16 the fork controller (cron 05:41 UTC) started between 12:30Z and
 13:59Z and this workflow (then cron 06:37 UTC) started between 13:46Z and
-16:48Z, 7 to 10 hours late. Nothing orders the two schedules, so a fork release
-could otherwise wait a day for adoption. The expected worst-case adoption delay
-after the fork publishes is about 6 hours plus GitHub's schedule delay. A run
-with nothing new ends at state current in about a minute.
+16:48Z, 7 to 10 hours late. From 2026-11-28 to 2026-12-05 GitHub started 10 of
+28 scheduled delivery runs. The three longest gaps were 28.7, 24.4 and 24.0
+hours. In the same week, `Trunk` ran 63 times on `develop` pushes, about nine
+times a day.
+
+After the fork publishes, the next completed `Trunk` push run can start
+adoption without waiting for cron. When `develop` is quiet, cron remains a
+fallback, not a guaranteed six-hour bound. A run with nothing new ends at
+state `current` in about a minute.
 
 - **Trust root.** `.github/sqlglot-delivery.json` fixes the producer
   repository, workflow path, branch `main`, allowed events, artifact prefix and

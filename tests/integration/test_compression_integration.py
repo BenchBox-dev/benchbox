@@ -11,6 +11,7 @@ import pytest
 from benchbox.cli.benchmarks import BenchmarkConfig
 from benchbox.core.ssb.benchmark import SSBBenchmark
 from benchbox.utils.compression import ZSTD_AVAILABLE, CompressionManager
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.integration,
@@ -111,6 +112,7 @@ class TestCompressionIntegration:
             benchmark = SSBBenchmark(
                 scale_factor=0.01, output_dir=temp_dir, compress_data=False, compression_type="none"
             )
+            bind_datagen_backend(benchmark, "legacy", None)
 
             data_files = benchmark.generate_data(tables=["date"])
 

@@ -85,6 +85,39 @@ def test_cursor_executor_uses_the_returned_result_and_closes_its_cursor():
     assert connection.closed
 
 
+def test_cursor_executor_infers_types_for_a_result_without_a_description():
+    from benchbox.platforms.clickhouse.client import _ResultProxy
+
+    class LocalClient:
+        def execute(self, sql):
+            return _ResultProxy([(1, "a"), (2, "b")])
+
+    columns, rows = cursor_executor(LocalClient())("select 1")
+
+    assert rows == [(1, "a"), (2, "b")]
+    assert columns == [("column_1", "BIGINT"), ("column_2", "VARCHAR")]
+
+
+def test_cursor_executor_runs_the_prepared_statement():
+    connection = sqlite3.connect(":memory:")
+
+    columns, rows = cursor_executor(connection, lambda sql: sql.replace("41", "42"))("select 41 as answer")
+
+    assert rows == [(42,)]
+    assert columns == [("answer", "BIGINT")]
+
+
+def test_clickhouse_prepares_tpch_q6_with_exact_discount_bounds():
+    from benchbox.core.tpch.benchmark import TPCHBenchmark
+    from benchbox.platforms.clickhouse.workload import ClickHouseWorkloadMixin
+
+    q6 = TPCHBenchmark(scale_factor=1.0).get_query(6, dialect="clickhouse")
+    prepared = ClickHouseWorkloadMixin.prepare_sql_for_execution(object(), q6)
+
+    assert "0.06 - 0.01" in q6
+    assert "BETWEEN 0.05 AND 0.07" in prepared
+
+
 @pytest.mark.parametrize("return_code", [None, 2])
 def test_cursor_executor_fetches_from_cursors_without_a_returned_result(return_code):
     class Cursor(_ExecuteReturnsNone):

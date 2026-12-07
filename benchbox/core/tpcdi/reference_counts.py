@@ -88,11 +88,11 @@ DIGEN_SOURCE_REFERENCES: dict[int, SourceReference] = {
 
 NATIVE_SOURCE_REFERENCES: dict[int, SourceReference] = {
     3: {
-        "report_sha256": "df05772798d907af65acd79c3bcce477ee707090a569add8273c3234e01e0d20",
+        "report_sha256": "61c7be53a5958d90e2fd8631c6e1fdfcc5e7f51da2c5214337315069d98e3632",
         "row_counts": DIGEN_SOURCE_REFERENCES[3]["row_counts"],
     },
     5: {
-        "report_sha256": "282d1e0e7df20c050402422a4258bcc894950cb83a0adcbf2b699df3c4d0eaaf",
+        "report_sha256": "a49079dd49f34ae6ac416217a8caba4d9710f5e56da3c464921cd4e3461c7117",
         "row_counts": DIGEN_SOURCE_REFERENCES[5]["row_counts"],
     },
 }

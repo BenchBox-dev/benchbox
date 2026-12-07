@@ -183,6 +183,16 @@ def test_a_report_without_a_pdgf_line_is_accepted_only_for_the_library() -> None
     assert digen.parse_report(REPORT.format(sf=3, out="/x", rate="1.0", space="")).pdgf_version is not None
 
 
+def test_native_report_normalization_removes_only_the_known_generator_line() -> None:
+    def report(version: str) -> str:
+        return NATIVE_REPORT.format(sf=3, out="/x", rate="1.0", version=version)
+
+    normalised = digen.normalise_report(report("0.3.0"))
+    assert digen.normalise_report(report("0.2.0")) == normalised
+    assert digen.normalise_report(report("0.3.0").replace("Batch1:", "Batch9:")) != normalised
+    assert digen.normalise_report(report("0.3.0").replace("benchbox-datagen", "other-generator")) != normalised
+
+
 def test_the_explicit_legacy_backend_still_needs_java(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     empty = tmp_path / "no-java-on-path"
     empty.mkdir()

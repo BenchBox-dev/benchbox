@@ -54,10 +54,11 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
         "tpch": "native",
         "tpcds": "native",
         "tpcdi": "native",
+        "ssb": "native",
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds"):
+    for benchmark in ("tpch", "tpcds", "ssb"):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
             selection = resolve_datagen_backend(
@@ -71,7 +72,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
             )
             assert selection.backend == "native"
             assert selection.source == "default"
-    for benchmark in ("h2odb", "ssb", "clickbench", "unknown_bench"):
+    for benchmark in ("h2odb", "clickbench", "unknown_bench"):
         assert get_default_datagen_backend(benchmark) == "legacy"
         selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, extra_checker=checker)
         assert selection.backend == "legacy"
@@ -81,7 +82,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
 
 def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
     for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
-        for benchmark in ("tpch", "tpcds"):
+        for benchmark in ("tpch", "tpcds", "ssb"):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
             selection = resolve_datagen_backend(
                 benchmark,
@@ -370,8 +371,8 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-pyarrow-streaming-v2", True),
         ("tpch", 1.0, "0.1.0", "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
-        ("tpch", 1.0, "0.2.0", None, True),
-        ("tpch", 1.0, "0.3.0", None, False),
+        ("tpch", 1.0, "0.2.0", None, False),
+        ("tpch", 1.0, "0.3.0", None, True),
         ("tpch", 10.0, "0.1.0", None, True),
         ("tpch", 100.0, "0.1.0", None, False),
         ("tpch", 0.015, "0.1.0", None, False),

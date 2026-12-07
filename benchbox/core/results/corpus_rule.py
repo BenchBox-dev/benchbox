@@ -63,7 +63,7 @@ SCORE_TPC_DI_RPS = "tpc_di_rps"
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
-VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.2.0"})
+VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0"})
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 
@@ -705,12 +705,16 @@ def _tpcdi_source_problems(
     if not isinstance(providers, list) or not isinstance(references, Mapping) or not tools:
         return ["The expected TPC-DI source references are missing from the rule data."]
     source = _mapping(block.get("source"))
-    if source.get("provider") not in providers:
-        return [f"The data source provider {source.get('provider')!r} is not one BenchBox accepts."]
-    if source.get("provider") != tools.get("provider"):
-        return []
+    provider = source.get("provider")
+    if provider not in providers:
+        return [f"The data source provider {provider!r} is not one BenchBox accepts."]
+    provider_references = _mapping(references.get(provider))
+    if not provider_references:
+        return ["The expected TPC-DI source references are missing from the rule data."]
+    legacy = provider == tools.get("provider")
+    label = "DIGen" if legacy else "native"
     problems: list[str] = []
-    if (source.get("tools_sha256"), source.get("digen_version"), source.get("pdgf_version")) != (
+    if legacy and (source.get("tools_sha256"), source.get("digen_version"), source.get("pdgf_version")) != (
         tools.get("sha256"),
         tools.get("digen_version"),
         tools.get("pdgf_version"),
@@ -720,18 +724,18 @@ def _tpcdi_source_problems(
     shown = {key: counts.get(key) for key in TPCDI_ROW_COUNT_KEYS}
     scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))
     own = repr(float(scale)) if scale is not None else None
-    for key, entry in references.items():
+    for key, entry in provider_references.items():
         expected = _mapping(entry)
         same = source.get("report_sha256") == expected.get("report_sha256"), shown == expected.get("row_counts")
         if key == own:
             if not same[0]:
-                problems.append(f"The DIGen report hash does not match the reference for scale factor {key}.")
+                problems.append(f"The {label} report hash does not match the reference for scale factor {key}.")
             if not same[1]:
                 problems.append(f"The source row counts do not match the reference for scale factor {key}.")
         else:
             if same[0]:
                 problems.append(
-                    f"The DIGen report hash is the reference for scale factor {key}, not this scale factor."
+                    f"The {label} report hash is the reference for scale factor {key}, not this scale factor."
                 )
             if same[1]:
                 problems.append(
@@ -875,12 +879,8 @@ def tpcdi_admission(facts: Facts, data: Mapping[str, Any] | None = None) -> Outc
     if problems or not tpcdi_open(data):
         return Outcome(CLASS_NONE, False, False, (), None, (), None, (), "tpcdi")
     scale = _scale_value(facts.scale_factor)
-    if scale is not None and is_standard_scale("tpcdi", scale, data):
-        if repr(float(scale)) in _mapping(_mapping(data.get("tpcdi_source")).get("references")):
-            return Outcome(
-                CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi"
-            )
-        return Outcome(CLASS_NONE, True, True, (), SCORE_TIMINGS_ONLY, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
+    if scale in data["scales"].get("tpcdi", {}).get("standard", ()):
+        return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
     return Outcome(
         CLASS_NONE,
         True,
