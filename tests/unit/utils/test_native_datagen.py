@@ -482,8 +482,8 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.1.0")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.1.0")]
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.3.0")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.3.0")]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:
@@ -499,13 +499,47 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
         return {float(value) for value in step["env"]["BENCHBOX_NATIVE_PARITY_SCALES"].split(",")}
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
-    per_pr = parity_scales("native-datagen-parity", "Verify native datagen parity against the bundled dbgen and dsdgen")
+    per_pr = parity_scales(
+        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+    )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(
         "native-datagen-pin-parity", "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests"
     )
     assert 10.0 in pin and pin <= verified
     assert max(verified) in pin
+
+
+def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    for name in ("native-datagen-parity", "native-datagen-pin-parity"):
+        commands = [str(step.get("run", "")) for step in jobs[name]["steps"]]
+        assert not any("rustup" in command or "cargo" in command for command in commands)
+        assert any("uv sync" in command for command in commands)
+
+
+def test_native_parity_trigger_covers_every_file_of_the_native_default_benchmarks() -> None:
+    import re
+
+    import yaml
+
+    from benchbox.utils.datagen_backend import DEFAULT_DATAGEN_BACKENDS
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    script = "\n".join(str(step.get("run", "")) for step in jobs["ci-paths"]["steps"])
+    block = script[script.index("native_datagen_parity=false") : script.index("native-datagen-parity-needed")]
+    pattern = re.compile(re.search(r"grep -qE '([^']+)'", block).group(1))
+    for benchmark in DEFAULT_DATAGEN_BACKENDS:
+        files = sorted((root / "benchbox" / "core" / benchmark).rglob("*.py"))
+        assert files, benchmark
+        missed = [
+            str(path.relative_to(root)) for path in files if not pattern.search(path.relative_to(root).as_posix())
+        ]
+        assert missed == [], benchmark
 
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
