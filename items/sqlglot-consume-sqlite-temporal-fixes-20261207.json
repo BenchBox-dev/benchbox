@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Identify canonical producer delivery with real main push checks, exact source/fork SHA, version, hash, publisher receipt and artifact identity. Prove the merged fork fix(es) are in the delivered source; no candidate wheel, manual package release or bypass.",
+    "Let the existing BenchBox SQLGlot delivery open/arm the adoption. Confirm required execution evidence, packaging, soundness review and CI on the exact adoption head; stop for an owner-only hold or denied permission, never loosen baselines to accept a regression.",
+    "Verify merged develop pins the intended verified delivery or a verified successor containing the approved fixes. Run focused actual SQLite shipped-path rows after adoption; verify sub-day and retained date/guard behavior and, if shipped, PostgreSQL fractional vs DuckDB integer semantics. Record PR/source/version/hash, verification and any unresolved limitation before finishing.",
+    "No global optimizer, archive replacement by unverified local bytes, workflow/settings edits, upstream issue/comment, or duplicate adoption PR."
+  ],
+  "context": "Owner, 2026-12-07 blocking choice dialog: “Merge through the fork’s required review and CI, then follow the verified wheel through BenchBox’s existing gated adoption (recommended, so the fix reaches BenchBox). The delivery switch is already on; no manual release or bypass.” Wait for the final approved fork outcome and a verified delivery containing the merged fix(es); the measurement-only spike never changes its pinned input.",
+  "description": "Consumer-only delivery: use the existing SQLGlot delivery workflow and runtime pin checks, not a new release mechanism, custom wheel or parallel adoption PR. Fork source and real-engine gates are owned in BenchBox-dev/benchbox-sqlglot tasks sqlite-current-date-subday-20261207 and sqlite-postgres-extract-fractional-seconds-20261207, in that order. Cross-repository dependency is an explicit hold, not a fictitious local needs edge. If EXTRACT is not confirmed or a narrow safe fix is not proven, do not treat it as fixed; record the terminal disposition separately.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot",
+    "https://github.com/BenchBox-dev/BenchBox/actions/workflows/sqlglot-delivery.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b6623fc2c27d97643d8aa8d9",
+      "at": "2026-12-07T16:46:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "12822daf263646d19c51fb0ae35bba39",
+      "session_id": "fcaa6842b31840caaf36d7c60c5454e6"
+    }
+  ]
+}

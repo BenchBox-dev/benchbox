@@ -57710,6 +57710,13 @@
       "status": "done",
       "title": "Verify the zip-loaded SQLGlot runtime on Windows"
     },
+    "sqlglot-consume-sqlite-temporal-fixes-20261207": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Verify delivery of SQLite temporal correctness fixes to BenchBox"
+    },
     "sqlglot-controller-mergeability-retry-misses-new-hold-20261107": {
       "claim": null,
       "needs": [],
