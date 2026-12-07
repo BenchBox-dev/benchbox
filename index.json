@@ -63352,7 +63352,7 @@
         "presto-trino-bounded-varchar-load-cast-20261203"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Fix Trino and Presto failures and restore their pruned cells to the release gate"
     },
     "trino-presto-text-bulk-varbinary-and-sf1-gaps-20261111": {
