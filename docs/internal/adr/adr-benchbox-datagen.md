@@ -474,9 +474,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      exactly like the same run on `legacy`: native data or query generation
      lowers no compliance class and holds no result. After C toolchain
      retirement (decision 7) nothing changes for official runs.
-   - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
-     generators for at least one minor release after each cutover
-     (decision 7).
+   - `--datagen-backend legacy` remains available until the selected
+     benchmark's legacy generator is retired under decision 7.
 5. **Per-benchmark versioning, folder identity, and Parquet layout provenance.**
    - **Never bump global `DATA_GENERATION_VERSION`** in
      `benchbox/utils/datagen_version.py` for individual generator changes,
@@ -530,17 +529,21 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Non-moderate or custom `tpch_skew` configurations are rejected on `native`
      and preserved on explicit `--datagen-backend legacy` (decision 4).
 7. **Retire the generators after validation, and keep everything the library reads.**
-   Keep the bundled C binaries, DIGen and the legacy Python generators
-   untouched during the library buildout and for at least one minor release
-   after the last TPC cutover (data and queries). Then remove every generator
-   and its discovery:
+   Keep existing generators available during the library buildout. Retire
+   each group when its own requirements are met:
    - the C tools `dbgen`, `dsdgen`, `qgen` and `dsqgen`, the compile scripts
      and Dockerfiles, the binary identity workflow, the patch stack and the
-     binaries under `benchbox/_binaries/`;
+     binaries under `benchbox/_binaries/`, after at least one minor release
+     following the last TPC cutover (data and queries);
    - DIGen and Java discovery for TPC-DI, once the TPC-DI port (decision 1)
      passes its gates;
-   - the legacy Python generators (the synthetic generators and the skew
-     path's `dbgen` base).
+   - the legacy Python generators for SSB, the eight synthetic benchmarks,
+     nyctaxi and flightdata, including the skew path's `dbgen` base. No minor
+     release is required after these cutovers. Retire them after the native
+     replacements preserve the supported options and pass validation, and
+     the affected published results are rebaselined. Keep any legacy generator
+     needed to reproduce a result within the supported window until the owner
+     decides.
 
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
