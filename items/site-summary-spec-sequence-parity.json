@@ -4,7 +4,7 @@
     "Legacy bundle with no spec-sequence rows retains ordinary rankings and does not gain an empty cohort. Site CI and exact-bundle focused tests pass; no exemptions.",
     "Chart capture #307 is rechecked on the corrected main branch before the post depends on it."
   ],
-  "context": "Site PR #312 https://github.com/BenchBox-dev/benchbox-site/pull/312 at e3614252bfa511d668cc1a4b589a5df924e3e74f. Certified snapshot 7395c2dc has 98 public TPC-H ranking rows and 95 with sequence NULL. The three tagged combined scores are CedarDB 4566f24d, ClickHouse Local c1a35550, and DuckDB a36aa9c3. On exact candidate, 24 tests passed on each of the good and failing certified inputs; site checks and comment lint passed. Hosted CI in progress.\n\nSite #312 merged as 5edefd1516301a6bda0cd5feaca565d4905aa71a after hosted CI 47872719944 passed, including site and Explorer browser acceptance. Recheck #307 on this base; sync both fixes into next via the repository’s merge-only synchronization flow.",
+  "context": "Site PR #312 https://github.com/BenchBox-dev/benchbox-site/pull/312 at e3614252bfa511d668cc1a4b589a5df924e3e74f. Certified snapshot 7395c2dc has 98 public TPC-H ranking rows and 95 with sequence NULL. The three tagged combined scores are CedarDB 4566f24d, ClickHouse Local c1a35550, and DuckDB a36aa9c3. On exact candidate, 24 tests passed on each of the good and failing certified inputs; site checks and comment lint passed. Hosted CI in progress.\n\nSite #312 merged as 5edefd1516301a6bda0cd5feaca565d4905aa71a after hosted CI 47872719944 passed, including site and Explorer browser acceptance. Recheck #307 on this base; sync both fixes into next via the repository’s merge-only synchronization flow.\n\nChart capture after both parity fixes: #307 new head 1f637d8975618212c6a31bc379bc2abb8d09b254, CI 47876920685. #311 now cannot merge main into next directly (conflicts in results-summary.ts and results-summary-workload-revision.test.ts; #310 confirms no docs/blog deletion). Sync using a branch from next; keep its TPC-DI wording and accessedOn citation, combine with the spec-sequence logic, and use a merge commit to preserve main ancestry.",
   "description": "Owner approved a separate site PR after the CedarDB embed parity fix. Certified core snapshot 7395c2dc carries 98 public TPC-H ranking rows; the static site shows 95 because default Explorer ranking queries omit the three combined spec-sequence entries. Render verified cohorts explicitly under their own existing spec-sequence wording. Do not mutate corpus bytes, reclassify, or weaken the parity assertion. Merge and sync to next through site CI, then recheck chart-capture #307.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/actions/runs/47849784909",
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d42af8082066407bab7b8ee9fb9b3550",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T17:18:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c91ee68f0f8a42f09fde71ffd41c9de1",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
