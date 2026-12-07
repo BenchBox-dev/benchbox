@@ -312,8 +312,8 @@ pull request.
   `Tools/DIGen_Build.zip` as one blob, plus the zip's own hash. The last four
   are the appendix SQL files, taken from `SHA256SUMS` of the unofficial
   shared copy `Appendix_v1.1.0-shared-copy` and recomputed. Those four hashes
-  are of that copy, not the official archive; a follow-up replaces them if the
-  official files differ. Some archive members are byte-identical, so the
+  identify the shipped copy, not an official archive. BenchBox will compare the
+  files if a TPC appendix archive becomes available. Some archive members are byte-identical, so the
   103 entries hold 100 distinct hashes.
 - **Policy ratchet:** a base comparison (`--base` without `--bootstrap`, as
   `make comment-policy-check`, the hook, and CI run it) compares your policy
