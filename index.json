@@ -19424,11 +19424,22 @@
         "tpcdi-20-platform-clickhouse-local-20261120",
         "tpcdi-21-platform-postgresql-20261120"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
-      "owner_epoch": 0,
-      "owner_generation": "bac1d48e7758fc722a0a551b4bdab493",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "owner_epoch": 1,
+      "owner_generation": "ddea7d4215391f75ed1cf7a5c2644a01",
       "project_id": "tpcdi-correction-plan-20261120",
-      "recoveries": [],
+      "recoveries": [
+        {
+          "at": "2026-12-07T18:39:45Z",
+          "client": "omp-coding-agent",
+          "epoch": 1,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+          "op_id": "76741b916c2c4327bf2a30ddca578acc",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+          "reason": "The previous leader was this task before the required tracker runtime restart. Its tracker worker and eval kernel are gone; the registered integration checkout and head are unchanged.",
+          "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+        }
+      ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
       "scope": {
         "tpcdi-19-platform-datafusion-20261120": [

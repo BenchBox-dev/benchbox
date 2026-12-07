@@ -142,6 +142,16 @@
       "op": "update",
       "op_id": "fd1d2cdfe7d549ac9a885faa976b1fb9",
       "session_id": "24ab7c22d5b84344af065b1da663b690"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T18:39:45Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
+      "op": "recover",
+      "op_id": "76741b916c2c4327bf2a30ddca578acc",
+      "reason": "The previous leader was this task before the required tracker runtime restart. Its tracker worker and eval kernel are gone; the registered integration checkout and head are unchanged.",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
 }
