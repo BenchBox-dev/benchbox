@@ -34636,8 +34636,7 @@
     "datagen-bb-pin-030": {
       "claim": null,
       "needs": [
-        "datagen-lib-release-030",
-        "datagen-p3-tpc-default-cutover"
+        "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "medium",
       "status": "open",
