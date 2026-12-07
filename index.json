@@ -56560,10 +56560,15 @@
       "title": "Add execution environment, tuning mode and trust label columns to the static result summaries"
     },
     "site-summary-spec-sequence-parity": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T18:27:15Z",
+        "generation": "326e9396c02f40db824eccc2481bf782",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Show official power-sequence cohorts in static result summaries"
     },
     "site-todo-state-scheduled-validation-20261030": {
