@@ -39687,11 +39687,11 @@
     "fast-duration-gate-calibration-skew-20261028": {
       "claim": null,
       "needs": [
-        "fast-gate-flip-to-blocking"
+        "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Make the fast-duration gate robust to a high calibration factor"
+      "title": "Validate remaining fast-duration runner bias on a holdout sample"
     },
     "fast-duration-gate-runner-class-spread-20261120": {
       "claim": null,
