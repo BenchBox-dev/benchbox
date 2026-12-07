@@ -5,7 +5,7 @@
     "Verify merged develop pins the intended verified delivery or a verified successor containing the approved fixes. Run focused actual SQLite shipped-path rows after adoption; verify sub-day and retained date/guard behavior and, if shipped, PostgreSQL fractional vs DuckDB integer semantics. Record PR/source/version/hash, verification and any unresolved limitation before finishing.",
     "No global optimizer, archive replacement by unverified local bytes, workflow/settings edits, upstream issue/comment, or duplicate adoption PR."
   ],
-  "context": "Owner, 2026-12-07 blocking choice dialog: “Merge through the fork’s required review and CI, then follow the verified wheel through BenchBox’s existing gated adoption (recommended, so the fix reaches BenchBox). The delivery switch is already on; no manual release or bypass.” Wait for the final approved fork outcome and a verified delivery containing the merged fix(es); the measurement-only spike never changes its pinned input.\n\nFork 30.38.0.4 is merged at e6d364c8eaa23a50b5577adc99508eb347824032 but cannot deliver: canonical run https://github.com/BenchBox-dev/benchbox-sqlglot/actions/runs/47877347439 rejected the squash commit because it does not contain PR #219 exact reviewed head as a parent. No manual release or verification bypass. The already approved successor 30.38.0.5 in fork #220 contains the CURRENT_DATE fix; merge #220 with a real two-parent merge commit after checks and exact-head review, then wait for canonical verified delivery and core intake.",
+  "context": "Owner, 2026-12-07 blocking choice dialog: “Merge through the fork’s required review and CI, then follow the verified wheel through BenchBox’s existing gated adoption (recommended, so the fix reaches BenchBox). The delivery switch is already on; no manual release or bypass.” Wait for the final approved fork outcome and a verified delivery containing the merged fix(es); the measurement-only spike never changes its pinned input.\n\nFork 30.38.0.4 is merged at e6d364c8eaa23a50b5577adc99508eb347824032 but cannot deliver: canonical run https://github.com/BenchBox-dev/benchbox-sqlglot/actions/runs/47877347439 rejected the squash commit because it does not contain PR #219 exact reviewed head as a parent. No manual release or verification bypass. The already approved successor 30.38.0.5 in fork #220 contains the CURRENT_DATE fix; merge #220 with a real two-parent merge commit after checks and exact-head review, then wait for canonical verified delivery and core intake.\n\nBoth fork source items are done: #220 merged at f978cd139c6bc7c7e47151e28e845dd4983006f7 (second parent exact reviewed head e988f6dac8838d29796d1e40720cfa91fac0f384; first parent contains #219). Manifest 30.38.0.5. Wait for the canonical producer receipt bound to this source or a verified successor; no pin change is allowed without it.",
   "description": "Consumer-only delivery: use the existing SQLGlot delivery workflow and runtime pin checks, not a new release mechanism, custom wheel or parallel adoption PR. Fork source and real-engine gates are owned in BenchBox-dev/benchbox-sqlglot tasks sqlite-current-date-subday-20261207 and sqlite-postgres-extract-fractional-seconds-20261207, in that order. Cross-repository dependency is an explicit hold, not a fictitious local needs edge. If EXTRACT is not confirmed or a narrow safe fix is not proven, do not treat it as fixed; record the terminal disposition separately.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-sqlglot",
@@ -34,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f550ba874c8548198ecb15c191f84e79",
+      "session_id": "fcaa6842b31840caaf36d7c60c5454e6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b6623fc2c27d97643d8aa8d9",
+      "at": "2026-12-07T17:36:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e6173419e6f04acc9fb6e7c61e7e242a",
       "session_id": "fcaa6842b31840caaf36d7c60c5454e6"
     }
   ]
