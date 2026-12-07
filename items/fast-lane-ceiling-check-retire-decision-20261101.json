@@ -2,6 +2,7 @@
   "acceptance": [
     "Owner decides keep (documented rationale) or retire (delete script, tests, workflow step and Make target)."
   ],
+  "context": "2026-12-07: the static strict fast-lane check is still called from ci.yml and make/quality.mk. The owner decision to close the phase-1 p50 check as measured does not authorize dropping this separate gate. Before any retirement proposal, enumerate its currently enforced path/marker and duration contracts, cite equivalent enforcement for each or name the gap, and get an explicit owner decision. Do not remove or weaken the check while the item is open.",
   "description": "The 2026-10-27 owner decision superseded the per-test 0.5 s duration policy with the aggregate fast-duration gate. scripts/fast_lane_ceiling_check.py survives as a live strict CI lint gate, kept deliberately by PRs #3676 and #3688 because deleting it would remove an enforced check. Whether it should remain was not decided.",
   "links": [
     "PR #3676",
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "6a3df9718cdc4bab80fa40cd6ad02e67",
       "session_id": "b38147de5e3b4952857534e2b3c9221c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:16:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "93ebeee8380f4c07b79cb86c4a62dbca",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
     }
   ]
 }
