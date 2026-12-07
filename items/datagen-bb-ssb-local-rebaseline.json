@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Record eligible legacy SSB bundle IDs, local platform, scale, phase and expected native hash; replay each on the merged native path and verify real reference validation and non-null native provenance. Escalate missing validation via ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203, not new reference data.",
+    "Anonymized result/manifest pairs are reviewed on develop, mirrored through its validator to published-results, and reconciled one-for-one to eligible local IDs. Use the deployed Explorer or its data export to verify separate historical/native cohorts."
+  ],
+  "description": "Isolate the already-eligible SSB portion of datagen-ssb-synthetic-reference-rebaseline so it is not held by unrelated cutovers. Use published inventory and fresh native data. Decision gate: owner approved scoped local publication through the existing maintainer validation and mirror only. No cloud reruns, spend, deletion, or overwriting old results. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "links": [
+    "docs/internal/results-phase-2-runbook.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:52:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4f8e11c5b51d4ccbb31220dca052958f",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
