@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "Every TPC-DS figure in the post traces to a published result id",
-    "The TPC-DS graph is a Results Explorer capture with its class label",
-    "No section of the post is still marked as using 2026-11-20 figures"
+    "All TPC-DS figures map to published IDs; the results and core findings support the revised method, limits and wording.",
+    "The post explains the single-version limit and links to the published Explorer results instead of showing a version comparison.",
+    "No post section silently relies on superseded 2026-11-20 figures; the same owner-held draft records the old-to-new changes."
   ],
   "context": "Step of the corpus rule remediation plan (crr-00-corpus-rule-remediation-plan). Plan written 2026-11-22 and reviewed twice by an independent adversarial reviewer; counts marked (R) were measured by that reviewer and must be re-measured, not trusted. Owner decisions were given by choice dialog on 2026-11-22 and are quoted in crr-00.\n\nOwner decision 2026-12-03 (choice dialog): if a headline claim or the query 4 explanation no longer holds with the published figures, update the figures and wording to match, list every old-to-new change in the PR body, and leave the PR for owner review instead of stopping. This replaces the stop-and-report gates for those cases.",
-  "description": "## Change (benchbox-site)\n- In the same draft, replace the TPC-DS figures (including the query 4 split and the memory section) with the published run from pvm-p4 and add the Results Explorer graph. Record what query 41's root cause was if the post's Limits section mentions row counts.\n\n## Decision gates\n- Before editing the draft, diff it against the last commit and edit in place; never rewrite the file. The owner edits it by hand.\n- Follow the writing rules in drafts/platform-deep-dives/outlines/polars-2-version-matrix.md.\n- Graphs are Results Explorer captures only (owner, 2026-11-22). No textcharts or other chart.\n- If a headline claim no longer holds with the new figures, stop and report the old and new figures to the owner before changing the title, pull quote or TL;DR.\n- The query 4 explanation rests on the 2026-11-20 run and a separate single-query test. If the new run does not show the same split, stop and report before rewriting that section.\n\n## Guardrails (apply to every item of this plan)\n- Fix the root cause for every platform and benchmark. No rule, exception, label or test may name a platform or a version matrix. Only the pvm-p* items may name Polars, and only to run and stage that run's files.\n- Never edit a stored result file to make it pass. Outcomes change only through the rule.\n- Any change to the outcome of a stored result must show in the committed outcome snapshot diff in the same pull request and be explained in its body.\n- No new stored class value. No reader may decide anything from benchmark.compliance_class, conformance_class or summary.tpc_metrics.suppressed.\n- Paths, line numbers and counts in this plan were read on 2026-11-22 at develop 93f3360. Re-read before editing; report drift, do not guess.\n- AGENTS.md applies: linked worktree, one pull request per item, close at the merged pull request, heavy work only through make heavy-run, no live cloud run without owner approval in that task.\n- At a decision gate, follow the recorded default. If its stop condition is met, stop and report to the owner. Never substitute a different owner decision.\n- Read crr-00-corpus-rule-remediation-plan first: it holds the owner decisions, the rule table and the fault types (T1 to T5).",
+  "description": "In the unified post draft, replace the TPC-DS numbers, query 4 explanation and memory discussion with evidence from pvm-p4. Cite exact published result IDs. All retained TPC-DS runs use Polars 2.0.0, so do not capture another cohort, imply a comparison, or generate a version chart. Explain the absence and link to the Explorer results. Retain approved post owner-review and no-publication guards.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d6fbef61b8c1a450fbecb672",
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "72997bb657f848cab2d71d83f955c1d9",
       "session_id": "8988a09aa4a34ba0b0fea058b7ce7d5d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T14:52:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "80f0db58574b469888248aeaadde8145",
+      "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
 }
