@@ -54012,11 +54012,13 @@
       "needs": [
         "submit-cli-target-develop-20261124",
         "site-docs-corpus-target-develop-20261124",
-        "verify-fork-submission-on-develop-20261124"
+        "verify-fork-submission-on-develop-20261124",
+        "validate-submission-published-results-copy-never-runs-20261205",
+        "seed-corpus-validated-review-policy-20261202"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Step 5 (post-release): retire published-results mirror/drift machinery and freeze branch read-only"
+      "title": "Retire published-results automation and preserve the historical archive"
     },
     "retire-sqlglot-duckdb-all-workaround": {
       "claim": null,
