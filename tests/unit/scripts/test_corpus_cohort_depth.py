@@ -1844,6 +1844,48 @@ def test_combined_cohorts_rank_on_the_composite_qph_not_the_power_score(benchmar
 
 
 @pytest.mark.parametrize(
+    ("timed_queries", "missing_variant", "expected_count"),
+    [(99, None, 99), (50, None, 50), (50, "39b", 49), (49, None, 49)],
+)
+def test_tpcds_full_spec_coverage_excludes_maintenance_and_counts_variant_pairs(
+    tmp_path: Path, timed_queries: int, missing_variant: str | None, expected_count: int
+) -> None:
+    payload = combined_bundle(benchmark="tpcds")
+    for query in payload["queries"]:
+        query_id = query["id"]
+        if int(query_id.rstrip("ab")) > timed_queries or query_id == missing_variant:
+            query["ms"] = 0.0
+    payload["queries"] += [
+        {"id": str(query_id), "ms": 10.0, "status": "SUCCESS", "run_type": "measurement", "test_type": "maintenance"}
+        for query_id in range(50, 72)
+    ]
+    total = len(payload["queries"])
+    payload["summary"]["queries"] = {"total": total, "passed": total, "failed": 0}
+    path = tmp_path / "tpcds-combined.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    transformer = BundleTransformer()
+    entry = transformer.to_manifest_entry(path, result_id="r")
+    detail = transformer.to_detail_result(path, "r")
+    expected_reason = "insufficient_query_coverage" if expected_count < 50 else None
+    assert (entry.logical_query_count, entry.valid_query_count, entry.comparison_exclusion_reason) == (
+        99,
+        expected_count,
+        expected_reason,
+    )
+    assert (detail.logical_query_count, detail.valid_query_count, detail.comparison_exclusion_reason) == (
+        99,
+        expected_count,
+        expected_reason,
+    )
+    reason = _load_validator().admission_reason(payload)
+    if expected_count == 99:
+        assert reason is None
+    else:
+        assert (reason == "insufficient_query_coverage") == (expected_count < 50)
+
+
+@pytest.mark.parametrize(
     ("name", "reason"),
     [
         ("combined-tpch-failed-throughput-stream", "combined_throughput_not_clean"),

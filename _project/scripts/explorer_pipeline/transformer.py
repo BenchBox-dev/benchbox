@@ -32,6 +32,7 @@ from _project.scripts.explorer_pipeline.models import (
     PercentileStats,
     QueryDisplayTiming,
     QueryTiming,
+    TimingEligibility,
     _platform_id,
     canonical_benchmark_slug,
     canonical_phase,
@@ -1715,6 +1716,18 @@ def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisp
     return raw_query_count
 
 
+def _bundle_timing_eligibility(
+    data: dict[str, Any], bundle: BundleDocument, display_timings: list[QueryDisplayTiming]
+) -> TimingEligibility:
+    coverage = corpus_score.tpcds_full_spec_timing_coverage(data)
+    if coverage is None:
+        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings))
+    return timing_eligibility(
+        [QueryDisplayTiming(query_id=qid, display_ms=ms, sample_count=count) for qid, ms, count in coverage],
+        corpus_score.POWER_QUERY_COUNTS["tpcds"],
+    )
+
+
 def _dataframe_skip_logical_query_count(bundle: BundleDocument) -> int | None:
     best_total: int | None = None
     for query in bundle.queries:
@@ -1852,8 +1865,7 @@ class BundleTransformer:
 
         timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
-        logical_query_count = _logical_query_count(bundle, display_timings)
-        timing_contract = timing_eligibility(display_timings, logical_query_count)
+        timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
         facet_cost = normalized_cost if _raw_normalized_cost_block(bundle) is not None else None
         environment_facets = _environment_facets(bundle, normalized_cost=facet_cost)
@@ -1888,7 +1900,7 @@ class BundleTransformer:
             geomean_ms=_geomean_ms(bundle),
             display_geomean_ms=_display_geomean_ms(display_timings),
             query_count=int(query_count),
-            logical_query_count=logical_query_count,
+            logical_query_count=timing_contract.logical_query_count,
             has_display_timing=timing_contract.has_display_timing,
             valid_query_count=timing_contract.valid_query_count,
             missing_query_count=timing_contract.missing_query_count,
@@ -2028,8 +2040,7 @@ class BundleTransformer:
         timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
         query_count = _summary_query_count(bundle)
-        logical_query_count = _logical_query_count(bundle, display_timings)
-        timing_contract = timing_eligibility(display_timings, logical_query_count)
+        timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)
@@ -2058,7 +2069,7 @@ class BundleTransformer:
             transactional_steps=_transactional_steps(bundle_data),
             stream_count=_stream_count(bundle, test_type),
             has_display_timing=timing_contract.has_display_timing,
-            logical_query_count=logical_query_count,
+            logical_query_count=timing_contract.logical_query_count,
             valid_query_count=timing_contract.valid_query_count,
             missing_query_count=timing_contract.missing_query_count,
             zero_timing_count=timing_contract.zero_timing_count,
@@ -2116,7 +2127,7 @@ class BundleTransformer:
             geomean_ms=detail.geomean_ms,
             display_geomean_ms=detail.display_geomean_ms,
             query_count=int(query_count),
-            logical_query_count=logical_query_count,
+            logical_query_count=detail.logical_query_count,
             has_display_timing=detail.has_display_timing,
             valid_query_count=detail.valid_query_count,
             missing_query_count=detail.missing_query_count,
