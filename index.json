@@ -55880,6 +55880,13 @@
       "status": "done",
       "title": "Owner review: benchbox-site PR #163, DuckDB 1.x and 2.x database file formats note"
     },
+    "site-embed-combined-metric-parity": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix combined score parity for Results Explorer embeds"
+    },
     "site-explorer-major-dev-dependency-upgrades-20261117": {
       "claim": null,
       "needs": [],

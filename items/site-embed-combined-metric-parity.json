@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "Focused embed parity tests pass against the snapshot that contains tpch-cedardb-sf1.0-20261202-52cd0049, including combined metric presence and consistency. Site PR passes required CI; rerun #307 and confirm capture works for the correct cohort and fails for a missing cohort."
+  ],
+  "description": "In BenchBox-dev/benchbox-site, authorized owner choice \"fix_parity\". Diagnose and fix the combined TPC-H CedarDB mismatch blocking #307, without changing stored results, corpus eligibility, or suppressing the failing assertion. Keep separate from charts and the Polars draft. Recheck the live failure before editing.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T14:36:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7e4a8e81325544b39f5e99a441017180",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
