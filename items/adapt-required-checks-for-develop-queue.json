@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Exercise eight exact candidate contexts at the expected App IDs in an isolated BenchBox workflow rehearsal. A missing, skipped when applicable, cancelled, wrong-source or wrong-subject obligation blocks queue merge; ordinary docs, code, release-impacting and held cases are represented. No fallback to stale PR statuses.",
+    "For scoped seeds the existing trusted review App must join the current queue branch/sole-parent/PR/head with a current authenticated PR-local review receipt and deterministic required byte validation; compose with the seed verifier task. No candidate-controlled workflow can publish the authoritative App status. Use one plan snapshot and preserve owner holds, thread resolution, normal review semantics and required unit coverage.",
+    "Compare queue latency and runner time with current path-scoped CI on a bounded cohort, name a go/no-go threshold for the owner, and document how to roll back with scoping off and all existing protections intact. Keep production configuration unchanged in this item."
+  ],
+  "description": "Prepare a single-entry ALLGREEN squash merge queue with production scoping and rules unchanged while the code lands. Cover all eight current source-bound checks, including the App-authenticated review-gate, holds and release-v2 probe. Integrate with the existing unit result workflow and arming tools; do not restore the obsolete shared-group assumptions. When group base moves, evaluate the actual integration tree or fail closed; neither a PR head check nor an unrelated queue run is sufficient.",
+  "links": [
+    "https://github.com/BenchBox-dev/passive-payload-queue-probe/pull/2",
+    "_project/decisions/merge-queue-retirement-2026-10-03.md",
+    "docs/internal/repo-admin-settings.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-07T22:28:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "daf79649e8964311b930ca46b0d46a27",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}
