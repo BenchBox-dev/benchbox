@@ -53402,6 +53402,7 @@
       "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
+        "tpcdi-evidence-hardening-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "low",
