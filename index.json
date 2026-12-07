@@ -34640,6 +34640,13 @@
       "status": "open",
       "title": "Pin benchbox-datagen 0.3.0 in BenchBox with TPC parity evidence"
     },
+    "datagen-bb-retirement-release-policy": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove calendar waits from native generator retirement policy"
+    },
     "datagen-bb-ssb-local-rebaseline": {
       "claim": null,
       "needs": [
