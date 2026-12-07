@@ -21,8 +21,16 @@ from benchbox.core.tpch_skew.distributions import (
     ZipfianDistribution,
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
-from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    DatagenBackendError,
+    resolve_bound_backend,
+)
+from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from benchbox.utils.generation_marker import generation_in_progress, track_generation
+from benchbox.utils.native_datagen import NativeDatagenMixin, NativeGeneration, write_native_tables
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 if TYPE_CHECKING:
@@ -41,7 +49,7 @@ _TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
-class TPCHSkewDataGenerator(VerbosityMixin):
+class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -51,6 +59,9 @@ class TPCHSkewDataGenerator(VerbosityMixin):
         quiet: bool = False,
         parallel: int = 1,
         force_regenerate: bool = False,
+        *,
+        native_compression_conflict: bool = False,
+        native_organization_conflict: bool = False,
         **kwargs,
     ) -> None:
         self.scale_factor = scale_factor
@@ -66,6 +77,9 @@ class TPCHSkewDataGenerator(VerbosityMixin):
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
 
         self.skew_config = skew_config or get_preset_config(SkewPreset.MODERATE)
+        self._moderate_config_hash = self.skew_config.datagen_identity_hash() if skew_config is None else None
+        self._native_compression_conflict = native_compression_conflict
+        self._data_organization_config = True if native_organization_conflict else None
 
         self.rng = np.random.default_rng(self.skew_config.seed)
 
@@ -89,18 +103,38 @@ class TPCHSkewDataGenerator(VerbosityMixin):
         else:
             return UniformDistribution()
 
+    def should_use_compression(self) -> bool:
+        return self._native_compression_conflict
+
+    def require_native_compatible_options(self) -> None:
+        if self._moderate_config_hash is None or self.skew_config.datagen_identity_hash() != self._moderate_config_hash:
+            raise DatagenBackendError(
+                "Native TPC-H Skew data generation supports only the unmodified moderate preset. "
+                "Use --datagen-backend legacy (Python: datagen_backend='legacy') for other presets or custom skew."
+            )
+        super().require_native_compatible_options()
+
     def generate(self) -> dict[str, Path]:
+        if self.uses_native_datagen:
+            self.require_native_compatible_options()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
             self.log_verbose("✅ Valid skewed TPC-H data found, skipping generation")
             return self._collect_table_files()
 
+        if self.uses_native_datagen:
+            with track_generation(self.output_dir):
+                generation = write_native_tables("tpch_skew", self.scale_factor, Path(self.output_dir))
+                paths = {table: file.path for table, file in generation.files.items()}
+                self._write_manifest(paths, native=generation)
+                return paths
+
         self.log_verbose(f"Generating TPC-H Skew data at scale factor {self.scale_factor}")
         self.log_verbose(f"Skew factor: {self.skew_config.skew_factor}")
         self.log_verbose(f"Distribution: {self.distribution.get_description()}")
 
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with track_generation(self.output_dir), tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
 
             self.log_verbose("Step 1/2: Generating base TPC-H data...")
@@ -150,14 +184,16 @@ class TPCHSkewDataGenerator(VerbosityMixin):
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).debug("ignoring unreadable skew manifest: %s", exc)
             return False
+        bound = resolve_bound_backend(self)
         return bool(
-            manifest_datagen_is_current(manifest, benchmark="tpch_skew")
+            manifest.get("scale_factor") == self.scale_factor
+            and manifest_datagen_is_current(
+                manifest, benchmark="tpch_skew", expected_backend=bound.name, expected_backend_version=bound.version
+            )
             and self.manifest_matches_datagen_identity(manifest)
         )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        from benchbox.utils.datagen_version import compute_datagen_identity_hash
-
         identity = self.skew_config.datagen_identity()
         backend = manifest.get("generator_backend")
         backend_version = manifest.get("generator_backend_version")
@@ -199,26 +235,36 @@ class TPCHSkewDataGenerator(VerbosityMixin):
             return parquet_hash == expected_parquet_hash
         return True
 
-    def _write_manifest(self, table_paths: dict[str, Path]) -> None:
-        from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files
-
+    def _write_manifest(self, table_paths: dict[str, Path], *, native: NativeGeneration | None = None) -> None:
+        backend = NATIVE_BACKEND_NAME if native is not None else None
+        version = native.version if native is not None else None
         identity = self.skew_config.datagen_identity()
-        from benchbox.utils.datagen_version import compute_datagen_identity_hash
+        metadata = {
+            "skew_configuration": identity,
+            "skew_configuration_hash": self.skew_config.datagen_identity_hash(),
+            "data_generation_identity_hash": compute_datagen_identity_hash(
+                "tpch_skew", identity, backend=backend, backend_version=version
+            ),
+        }
+        if native is not None:
+            metadata["row_counts_source"] = "measured"
 
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark="tpch_skew",
             scale_factor=self.scale_factor,
-            seed=self.skew_config.seed,
-            extra_metadata={
-                "skew_configuration": identity,
-                "skew_configuration_hash": self.skew_config.datagen_identity_hash(),
-                "data_generation_identity_hash": compute_datagen_identity_hash("tpch_skew", identity),
-            },
+            seed=self.skew_config.seed if native is None else None,
+            generator_backend=backend,
+            generator_backend_version=version,
+            extra_metadata=metadata,
         )
         for table_name, file_path in table_paths.items():
-            base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)
-            manifest.add_entry(table_name, file_path, row_count=int(base_rows * self.scale_factor))
+            if native is not None:
+                file = native.files[table_name]
+                manifest.add_entry(table_name, file_path, row_count=file.rows, size_bytes=file.size_bytes)
+            else:
+                base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)
+                manifest.add_entry(table_name, file_path, row_count=int(base_rows * self.scale_factor))
         require_manifest_files(manifest.file_counts()[1], label="TPC-H Skew", output_dir=self.output_dir)
         manifest.write()
 

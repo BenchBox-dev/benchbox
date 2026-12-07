@@ -500,7 +500,8 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
     per_pr = parity_scales(
-        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+        "native-datagen-parity",
+        "Verify native datagen parity, SSB and TPC-H Skew golden hashes and the query corpus replay",
     )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(

@@ -20,6 +20,7 @@ class TPCHSkew(BaseBenchmark):
         output_dir: Optional[Union[str, Path]] = None,
         skew_preset: Optional[str] = None,
         skew_config: Optional[SkewConfiguration] = None,
+        datagen_backend: str | None = None,
         **kwargs: Any,
     ) -> None:
         self._validate_scale_factor_type(scale_factor)
@@ -32,6 +33,7 @@ class TPCHSkew(BaseBenchmark):
             output_dir,
             skew_preset=skew_preset,
             skew_config=skew_config,
+            datagen_backend=datagen_backend,
             **kwargs,
         )
 
