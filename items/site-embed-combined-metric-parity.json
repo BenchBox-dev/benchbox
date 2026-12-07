@@ -2,6 +2,7 @@
   "acceptance": [
     "Focused embed parity tests pass against the snapshot that contains tpch-cedardb-sf1.0-20261202-52cd0049, including combined metric presence and consistency. Site PR passes required CI; rerun #307 and confirm capture works for the correct cohort and fails for a missing cohort."
   ],
+  "closing_note": "Site #308 merged as 8dba59220658c278785990f437e59402330a7f51. The CedarDB embed and static receipt show the stored combined score without altering the result or its eligibility. Exact embed parity, site and browser CI passed. Chart capture #307 merged after both parity fixes. Next received these changes through #314.",
   "context": "Fix is on site PR #308 https://github.com/BenchBox-dev/benchbox-site/pull/308 . Exact CedarDB embed parity (5) and focused Explorer checks (127) passed locally; CI must still pass. Site PR #307 changes chart capture only, not post text; no owner hold on that code fix. The eventual post draft is separate and owner-held.\n\nSite PR #308 merged into main as 8dba59220658c278785990f437e59402330a7f51 on December 7. Site CI run https://github.com/BenchBox-dev/benchbox-site/actions/runs/47844996692 passed, including Explorer and site browser suites; advisory visual comparison also passed. Rerun chart capture PR #307 against this corrected base before refreshing draft captures.\n\nChart capture PR #307 was rebased onto the parity merge. New CI https://github.com/BenchBox-dev/benchbox-site/actions/runs/47849784909 passed Explorer browser and site browser acceptance, but website/tests/results-summary.test.ts failed against a newer certified core bundle (TPC-H 95 ranking lines shown versus 98 stored). #307 changes capture script and assets docs only; do not weaken or bypass the separate summary assertion. Site sync PR #311 carries #308 to next.",
   "description": "In BenchBox-dev/benchbox-site, authorized owner choice \"fix_parity\". Diagnose and fix the combined TPC-H CedarDB mismatch blocking #307, without changing stored results, corpus eligibility, or suppressing the failing assertion. Keep separate from charts and the Polars draft. Recheck the live failure before editing.",
   "sessions": [
@@ -53,6 +54,15 @@
       "generation": "e82c41a543274112971dfeb4098b58e3",
       "op": "take",
       "op_id": "be63e795e62c428fa442365d9e77cc25",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T18:27:11Z",
+      "client": "omp-coding-agent",
+      "generation": "e82c41a543274112971dfeb4098b58e3",
+      "op": "finish",
+      "op_id": "5cb008064d8b42abb72ea76f20077c42",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
