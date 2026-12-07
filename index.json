@@ -42989,7 +42989,10 @@
     },
     "land-seed-corpus-pr-4702-and-recut-ledger-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "ssb-results-not-validated-seed-skip-20261127",
+        "clickhouse-local-qualification-result-description-20261205"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Review and land seed corpus PR #4702, then re-cut the ledger seed"
