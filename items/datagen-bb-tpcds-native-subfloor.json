@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Report command, version, exact scales, observed rows/digests, exit/timeout and timings for both backends; prove boundary SF0.01 remains sound.",
+    "Every verified working scale remains supported with parity or the item stays open. If the approved no-working-case rule applies, explicit and default errors name the last working BenchBox version; tests cover both sides of the boundary. Merge with required CI and hosted review."
+  ],
+  "description": "Legacy SF 0.001 timed out; prior probes did not produce native evidence. Run bounded probes on both backends at the boundary and below it using pinned artifacts. Prefer native parity at every verified working scale. Decision gate from the 2026-12-07 choice dialog: an actionable limit is allowed only if bounded probes find no working case; if a verified working legacy scale would be lost, stop and keep C retirement blocked. A timeout alone is not a parity result. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:52:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7841efa284b7491d92aec0ae01728ccc",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
