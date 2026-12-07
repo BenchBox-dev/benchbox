@@ -57309,12 +57309,17 @@
       "title": "Split overloaded SubmitTerminalState.schema_violation into load vs integrity causes"
     },
     "sponsored-pr-wording-tests-and-engine-version-changelog-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T14:21:12Z",
+        "generation": "812eeaf1848a49fba14fe24b76764219",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b83866204d4c1848a4fece93"
+      },
       "needs": [
         "land-fork-pr-4518-as-contributor-pr-20261204"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
     },
     "sql-compat-governance-ddl-hardening": {
