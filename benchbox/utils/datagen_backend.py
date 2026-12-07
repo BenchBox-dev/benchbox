@@ -72,9 +72,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-_NATIVE_ORGANIZATION_BENCHMARKS = frozenset(
-    {"tpch", "tpcds", "tpchavoc", "read_primitives", "ai_primitives", "tpcds_obt"}
-)
+_NATIVE_ORGANIZATION_BENCHMARKS = frozenset({"tpch", "tpcds", *TPCH_DERIVED_BENCHMARKS, *TPCDS_DERIVED_BENCHMARKS})
 
 
 def require_native_organization_support(benchmark: str) -> None:

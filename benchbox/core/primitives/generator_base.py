@@ -11,17 +11,20 @@ import os
 import tempfile
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.core.data_fetch.locking import interprocess_lock
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
+    get_table_files,
     read_source_generator,
+    read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
@@ -103,15 +106,42 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     @property
     def source_dir(self) -> PathLike:
-        if is_cloud_path(self.output_dir):
-            return self.output_dir
+        native = resolve_bound_backend(getattr(self, "tpch_generator", None)).is_native
         scale = format_scale_factor(self.scale_factor)
+        source_folder = f"{self.get_data_source_benchmark()}_{scale}"
+        if is_cloud_path(self.output_dir):
+            return self.output_dir / source_folder if native else self.output_dir
         own_folder = f"{self._benchmark_name}_{scale}"
         name = self.output_dir.name.lower()
         suffix = name[len(own_folder) :]
         if not name.startswith(own_folder) or (suffix and not suffix.startswith("__")):
-            return self.output_dir
-        return self.output_dir.parent / f"{self.get_data_source_benchmark()}_{scale}{suffix}"
+            return self.output_dir / source_folder if native else self.output_dir
+        return self.output_dir.parent / f"{source_folder}{suffix}"
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if not resolve_bound_backend(self.tpch_generator).is_native:
+            return not manifest.get("source_provenance")
+        source = read_source_manifest(self.source_dir)
+        return (
+            source.get("benchmark") == self.get_data_source_benchmark()
+            and not generation_in_progress(self.source_dir)
+            and self.tpch_generator.manifest_matches_datagen_identity(source)
+            and manifest.get("source_provenance") == self._source_provenance(source)
+        )
+
+    @staticmethod
+    def _source_provenance(source: dict[str, Any]) -> dict[str, Any]:
+        return {
+            key: source[key]
+            for key in (
+                "generator_backend",
+                "generator_backend_version",
+                "data_generation_identity_hash",
+                "base_constants_hash",
+                "data_organization",
+            )
+            if key in source
+        }
 
     def generate(self) -> dict[str, Path]:
         with interprocess_lock(self._generation_lock_target()):
@@ -126,6 +156,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _generate_locked(self) -> dict[str, Path]:
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
+        self.tpch_generator.output_dir = self.source_dir
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
 
@@ -245,7 +276,22 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not table_paths:
             return
 
-        source_backend, source_backend_version = read_source_generator(self.source_dir)
+        native = resolve_bound_backend(self.tpch_generator).is_native
+        source = read_source_manifest(self.source_dir) if native else {}
+        if native and source.get("benchmark") != self.get_data_source_benchmark():
+            raise RuntimeError("Native staging requires a current TPC-H source manifest")
+        source_backend, source_backend_version = (
+            (source.get("generator_backend"), source.get("generator_backend_version"))
+            if native
+            else read_source_generator(self.source_dir)
+        )
+        metadata = {"source_provenance": self._source_provenance(source)} if native else {}
+        if layout := source.get("data_organization"):
+            metadata.update(
+                data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
+            )
+            if identity := source.get("parquet_data_generation_identity_hash"):
+                metadata["parquet_data_generation_identity_hash"] = identity
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark=self._benchmark_name,
@@ -255,10 +301,52 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             seed=getattr(self.tpch_generator, "seed", None),
             generator_backend=source_backend,
             generator_backend_version=source_backend_version,
+            extra_metadata=metadata,
+            formats=list(source["formats"]) if "formats" in source else None,
+            parquet_writer=source.get("parquet_writer"),
+            parquet_row_group_size=source.get("parquet_row_group_size"),
         )
 
         file_count = 0
         for table_name, file_path in table_paths.items():
+            source_entries = get_table_files(source, table_name) if source else []
+            if source_entries:
+                table_formats = source["tables"][table_name]
+                source_format = (
+                    next(
+                        (key for key, entries in table_formats.get("formats", {}).items() if entries is source_entries),
+                        "tbl",
+                    )
+                    if isinstance(table_formats, dict)
+                    else "tbl"
+                )
+                for entry in source_entries:
+                    path = self.source_dir / entry["path"]
+                    if is_cloud_path(self.output_dir):
+                        manifest.add_entry(
+                            table_name,
+                            path,
+                            row_count=entry["row_count"],
+                            size_bytes=entry["size_bytes"],
+                            format=source_format,
+                        )
+                    else:
+                        relative = Path(os.path.relpath(path, self.output_dir)).as_posix()
+                        manifest.extend(
+                            table_name,
+                            [
+                                ManifestTableEntry(
+                                    path=relative,
+                                    size_bytes=entry["size_bytes"],
+                                    row_count=entry["row_count"],
+                                    format=source_format,
+                                    is_directory=entry.get("is_directory"),
+                                )
+                            ],
+                            format=source_format,
+                        )
+                file_count += len(source_entries)
+                continue
             if table_name in ["orders_stage", "orders"]:
                 expected_rows = self._get_tpch_row_count("orders")
             elif table_name in ["lineitem_stage", "lineitem"]:

@@ -407,12 +407,16 @@ def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
         return json.load(f)
 
 
-def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
-    manifest_path = Path(str(source_dir)) / MANIFEST_FILENAME
+def read_source_manifest(source_dir: PathLike) -> dict[str, Any]:
     try:
-        manifest = load_manifest(manifest_path)
+        manifest = load_manifest(Path(str(source_dir)) / MANIFEST_FILENAME)
     except (OSError, ValueError):
-        return None, None
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
+    manifest = read_source_manifest(source_dir)
     backend = manifest.get("generator_backend")
     version = manifest.get("generator_backend_version")
     return (

@@ -134,7 +134,12 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
 
     default_manifests = manifests(default_root)
     legacy_manifests = manifests(legacy_root)
-    assert set(default_manifests) == set(legacy_manifests) == consumer.manifest_benchmarks
+    separated_source = consumer.name in {"write_primitives", "transaction_primitives"}
+    expected_native_manifests = (
+        consumer.manifest_benchmarks | {"tpch"} if separated_source else consumer.manifest_benchmarks
+    )
+    assert set(default_manifests) == expected_native_manifests
+    assert set(legacy_manifests) == consumer.manifest_benchmarks
     for manifest in default_manifests.values():
         assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
         assert manifest["generator_backend_version"] == str(benchbox_datagen.__version__)
@@ -142,6 +147,8 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
         assert manifest.get("generator_backend") in (None, "legacy")
 
     native_data = source_digests(default_root / consumer.source_directory)
+    if separated_source:
+        native_data.update(source_digests(default.data_generator.source_dir))
     legacy_data = source_digests(legacy_root / consumer.source_directory)
     assert native_data
     assert native_data == legacy_data

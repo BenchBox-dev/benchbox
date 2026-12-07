@@ -557,9 +557,7 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
     }
 
 
-def test_derived_default_keeps_legacy_for_etl_and_staging_organization(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_derived_defaults_keep_native_with_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from benchbox.utils.datagen_backend import resolve_bound_backend
 
     _default_native_environment(monkeypatch)
@@ -568,8 +566,4 @@ def test_derived_default_keeps_legacy_for_etl_and_staging_organization(
         json.dumps({"table_configs": {"lineitem": [{"name": "l_orderkey"}]}}),
     )
     for name, benchmark in _derived_benchmarks(tmp_path).items():
-        supports_layout = name in {"read_primitives", "ai_primitives", "tpcds_obt"}
-        assert resolve_bound_backend(benchmark).is_native == supports_layout, name
-        if not supports_layout:
-            with pytest.raises(DatagenBackendError, match=f"does not support data organization for {name}"):
-                bind_datagen_backend(benchmark, "native", "0.3.0")
+        assert resolve_bound_backend(benchmark).is_native, name
