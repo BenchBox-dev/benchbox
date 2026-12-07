@@ -5,7 +5,7 @@
     "Verify: stuck pre-Theseus PR recovery recorded, or recorded that none remains open.",
     "Guardrail: no run, comment or dispute is created only to produce evidence."
   ],
-  "context": "2026-12-05: names updated for the Theseus engine (oracle-review is now /review; workflows review-verdict and review-gate; BenchBox locks Theseus 0.2.28 since #4674). A PR comment starting 'Dispute:' does not itself start the review job (review.yml:321 accepts only '/review' and 'Review adjudication:'); see Theseus item oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101 for whether that should change.\n\nEngine behaviour for this observation is now in Theseus; the live-observation part stays on BenchBox. Cross-reference: oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101 (moved to Theseus).",
+  "context": "2026-12-05: names updated for the Theseus engine (oracle-review is now /review; workflows review-verdict and review-gate; BenchBox locks Theseus 0.2.28 since #4674). A PR comment starting 'Dispute:' does not itself start the review job (review.yml:321 accepts only '/review' and 'Review adjudication:'); see Theseus item oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101 for whether that should change.\n\nEngine behaviour for this observation is now in Theseus; the live-observation part stays on BenchBox. Cross-reference: oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101 (moved to Theseus).\n\nObserved on #4751: run 47667916382 skipped the same-head re-review because the patch had already used two dispute rounds; D4 was still open and its owner ruling was ineligible. After substantive test evidence changed the patch at 56bb2486ad, review accepted it. This is a capped/no-attempt case, not a successful forced re-judgment; do not count it toward that sample. Concrete recovery/diagnosis gap is filed as review-carried-finding-dispute-budget-dead-end-20261207.",
   "description": "Record, once each occurs naturally on a BenchBox pull request, how the current Theseus review engine behaves: (a) a real dispute (a reply starting 'Dispute:' on a finding thread, or a PR comment 'Dispute: D<n> - <reason>' from a login in consumer.attesters) re-judged on a same-head '/review' comment or by the sweep: record the PR and the review-verdict run; (b) a same-head '/review' on an already decided head with no open dispute, which re-posts the existing decision without a reviewer attempt (record the run and the 'posted again unchanged' or 'carry' outcome in the plan); (c) one pull request left stuck by a pre-Theseus review state recovered by '/review' without a push, or a note that none remains open. Do not provoke runs for this; close with the PRs and runs observed, or record that none occurred. Related Theseus item for the engine side: oracle-flags-code-outside-the-diff-and-dispute-does-not-rerun-20261101.",
   "not_before": "2026-11-06T00:00:00Z",
   "sessions": [
@@ -24,6 +24,14 @@
       "op": "update",
       "op_id": "9ef5c80364cd45b7995a413bc7e658e5",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:17:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5e8083788fb048f982f65b1199213e09",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
     }
   ]
 }
