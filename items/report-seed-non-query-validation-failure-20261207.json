@@ -17,6 +17,15 @@
       "op": "create",
       "op_id": "06ac8041e9c1466c91d9933de818bad0",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74",
+      "at": "2026-12-07T16:02:14Z",
+      "client": "omp-coding-agent",
+      "generation": "42dd14d804cc4199af4bccfcc5440bc5",
+      "op": "take",
+      "op_id": "c1fef3ecf49b48d88660eab820c039be",
+      "session_id": "42d4047234254b45b99ba42fb95c5eed"
     }
   ]
 }
