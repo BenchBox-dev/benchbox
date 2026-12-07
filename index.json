@@ -62657,17 +62657,12 @@
       "title": "TPC-DI: register column-type choices under SCHEMA_EMIT, map types with translate_ddl type_map, and restore tuning in DDL"
     },
     "tpcdi-settle-appendix-sql-source-20261121": {
-      "claim": {
-        "expires_at": "2026-12-08T19:21:21Z",
-        "generation": "6956d344e6c84c48b395a32dc011bf84",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-notice-sourcing-sentence-20261205"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Settle the source of the TPC-DI appendix SQL (audit, validation, visibility) before any release"
     },
     "tpcdi-settle-appendix-sql-source-20261121-deferral-1": {

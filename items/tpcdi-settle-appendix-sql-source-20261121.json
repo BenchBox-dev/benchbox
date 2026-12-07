@@ -2,6 +2,7 @@
   "acceptance": [
     "The appendix SQL source is settled by an official archive or a recorded owner decision, and the shipped sourcing file says which."
   ],
+  "closing_note": "The approved source is the unmodified shared appendix SQL copy, not a TPC download. Merged #4788 documents the source commit and hashes and makes comparison conditional on a TPC archive becoming available.",
   "context": "2026-11-24: for 0.6.0 the release gate is met by exclusion (owner decision 2026-11-24, delivered by tpcdi-appendix-sql-excluded-from-distributions-20261124 in batch release-gates): the four appendix SQL files are kept out of the wheel and sdist and stay in the repository. This item stays open and must be settled before the release that reopens TPC-DI.\n\n2026-12-04: the reopen branch ships the four appendix SQL files in the wheel and sdist (owner R2, 2026-11-28; MANIFEST.in recursive-include benchbox/_binaries/tpc-di). Merging into develop is not a release; this item still gates the release that contains the reopen. The stale \"excluded from wheels\" error text in appendix.py is corrected on the reopen branch.\n\n2026-12-05 OWNER DECISION 2 \"r2-settles\" (blocking dialog): \"R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral.\" The owner may still ask the TPC; an official archive later is compared in a new item. NOTICE.txt already names the source, commit and hashes and says it is not the TPC archive, so it stays unchanged. Delivered by tpcdi-restore-standard-lanes-and-correct-record-20261205 (README and decision record wording); finish this item after that PR merges.\n\n2026-12-06: closes after tpcdi-notice-sourcing-sentence-20261205 (sourcing text moved there from #4738).",
   "deferrals": [
     {
@@ -80,6 +81,15 @@
       "generation": "6956d344e6c84c48b395a32dc011bf84",
       "op": "take",
       "op_id": "b9365651bca241eea2be8451676e6a8a",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T19:21:25Z",
+      "client": "omp-coding-agent",
+      "generation": "6956d344e6c84c48b395a32dc011bf84",
+      "op": "finish",
+      "op_id": "a157d032e9fe4710afedc615f51fbf40",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
