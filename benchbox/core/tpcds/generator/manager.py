@@ -11,7 +11,12 @@ from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
-from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
+from benchbox.utils.datagen_manifest import (
+    DataGenerationManifest,
+    get_table_files,
+    require_manifest_files,
+    resolve_compression_metadata,
+)
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
 from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
@@ -42,6 +47,10 @@ class TPCDSDataGenerator(
         **kwargs,
     ) -> None:
         self._data_organization_config = kwargs.pop("data_organization", None)
+        if isinstance(self._data_organization_config, dict):
+            from benchbox.core.data_organization.config import DataOrganizationConfig
+
+            self._data_organization_config = DataOrganizationConfig.from_dict(self._data_organization_config)
         if self._data_organization_config is None:
             raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
             if raw_config:
@@ -155,6 +164,14 @@ class TPCDSDataGenerator(
             expected_backend_version=bound_backend.version,
         )
 
+        if not should_regenerate and self.uses_native_datagen:
+            manifest = self.validator._read_manifest(target_dir)
+            if manifest is not None and self.manifest_matches_datagen_identity(manifest):
+                return {
+                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
+                    for table in manifest["tables"]
+                }
+            should_regenerate = True
         if not should_regenerate:
             if self.verbose:
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
@@ -287,6 +304,10 @@ class TPCDSDataGenerator(
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         generation = write_native_tables("tpcds", self.scale_factor, target_dir)
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
+        formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
+        paths = {table: [file.path] for table, file in generation.files.items()}
+        if layout_metadata:
+            paths = self._apply_data_organization(self._native_organization_dir(target_dir, formats[0]), paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpcds",
@@ -298,15 +319,19 @@ class TPCDSDataGenerator(
                 "row_counts_source": "measured",
                 "table_count": len(generation.files),
                 "excluded_tables": ["dbgen_version"],
+                **layout_metadata,
             },
+            formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
+            parquet_writer="pyarrow-organized-v1" if formats[0] == "parquet" else None,
+            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            manifest.add_entry(table, table_file.path, row_count=table_file.rows, size_bytes=table_file.size_bytes)
+            self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
-        return {table: [table_file.path] for table, table_file in generation.files.items()}
+        return paths
 
     def _prepare_output_dir(self, output_dir: Path | None) -> Path:
         if self.uses_native_datagen:

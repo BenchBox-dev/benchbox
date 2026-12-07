@@ -124,6 +124,10 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         **kwargs,
     ) -> None:
         self._data_organization_config = kwargs.pop("data_organization", None)
+        if isinstance(self._data_organization_config, dict):
+            from benchbox.core.data_organization.config import DataOrganizationConfig
+
+            self._data_organization_config = DataOrganizationConfig.from_dict(self._data_organization_config)
         if self._data_organization_config is None:
             raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
             if raw_config:
@@ -681,13 +685,17 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             expected_backend_version=bound_backend.version,
         )
 
+        existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
+        if self.uses_native_datagen and (
+            existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
+        ):
+            should_regenerate = True
         if not should_regenerate:
             if self.verbose_enabled:
                 self.logger.info("✅ Valid TPC-H data found for scale factor %s", self.scale_factor)
                 self.validator.print_validation_report(validation_result, verbose=False)
                 self.logger.info("Skipping data generation (existing data is valid)")
 
-            existing_manifest = self._load_existing_manifest(target_dir)
             manifest_paths: dict[str, Path | list[Path]] = {}
             if existing_manifest is not None:
                 self._refresh_reused_manifest(target_dir, existing_manifest)
@@ -1138,6 +1146,10 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             details=f"scale_factor={self.scale_factor}",
         )
         generation = write_native_tables("tpch", self.scale_factor, target_dir)
+        formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
+        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
+        if layout_metadata:
+            paths = self._apply_data_organization(self._native_organization_dir(target_dir, formats[0]), paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",
@@ -1145,16 +1157,21 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             seed=getattr(self, "seed", None),
-            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE},
+            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE, **layout_metadata},
+            formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
+            parquet_writer="pyarrow-organized-v1" if formats[0] == "parquet" else None,
+            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            manifest.add_entry(table, table_file.path, row_count=table_file.rows, size_bytes=table_file.size_bytes)
+            path = paths[table]
+            assert isinstance(path, Path)
+            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
-        return {table: table_file.path for table, table_file in generation.files.items()}
+        return paths
 
     def _write_manifest(
         self, output_dir: Path, table_paths: dict[str, Path | list[Path]], *, stamp: bool = True

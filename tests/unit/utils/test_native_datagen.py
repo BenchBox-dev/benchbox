@@ -160,31 +160,22 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
+def test_tpch_native_rejects_compression(tmp_path: Path) -> None:
     compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
     compressed.datagen_binding = BoundDatagenBackend("native", None)
     with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
         compressed.generate()
 
-    organized = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path / "organized")
-    organized.datagen_binding = BoundDatagenBackend("native", None)
-    organized._data_organization_config = object()
-    with pytest.raises(DatagenBackendError, match="data organization"):
-        organized.generate()
 
-
-@pytest.mark.parametrize("unsupported", ["compression", "organization"])
-def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+def test_binding_native_refuses_compression_before_cache_reuse(tmp_path):
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
-        compress_data=unsupported == "compression",
+        compress_data=True,
         compression_type="gzip",
     )
-    if unsupported == "organization":
-        generator._data_organization_config = object()
     benchmark = SimpleNamespace(data_generator=generator)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
         bind_datagen_backend(benchmark, "native", "0.1.0")
     assert generator.datagen_binding is None
 
@@ -566,12 +557,15 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
     }
 
 
-def test_derived_benchmarks_fall_back_to_legacy_when_data_organization_is_in_effect(
+def test_derived_default_keeps_legacy_for_etl_and_staging_organization(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from benchbox.utils.datagen_backend import resolve_bound_backend
 
     _default_native_environment(monkeypatch)
-    monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", json.dumps({"tables": {}, "global_settings": {}}))
+    monkeypatch.setenv(
+        "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON",
+        json.dumps({"table_configs": {"lineitem": [{"name": "l_orderkey"}]}}),
+    )
     for name, benchmark in _derived_benchmarks(tmp_path).items():
-        assert not resolve_bound_backend(benchmark).is_native, name
+        assert resolve_bound_backend(benchmark).is_native == (name == "read_primitives"), name

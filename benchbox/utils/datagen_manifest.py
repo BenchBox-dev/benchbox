@@ -69,6 +69,7 @@ class ManifestTableEntry:
     checksum: str | None = None
     format: str | None = None
     metadata: dict[str, Any] | None = None
+    is_directory: bool | None = None
 
     def to_json(self) -> dict[str, Any]:
 
@@ -211,6 +212,7 @@ class DataGenerationManifest:
             checksum=checksum,
             format=format,
             metadata=metadata,
+            is_directory=True if isinstance(resolved, Path) and resolved.is_dir() else None,
         )
 
         if table_name not in self._tables:

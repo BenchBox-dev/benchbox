@@ -144,7 +144,11 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or compression:
+    if (
+        spec is None
+        or compression
+        or (data_organization and key not in {"tpch", "tpcds", "tpchavoc", "read_primitives"})
+    ):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"

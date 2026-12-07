@@ -72,7 +72,11 @@ class FormatConversionOrchestrator:
 
         converter = self._get_converter(target_format)
 
-        if target_format.lower() == "parquet" and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME:
+        if (
+            target_format.lower() == "parquet"
+            and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
+            and not manifest.extra_fields.get("data_organization")
+        ):
             native_options = options or ConversionOptions()
             native_results = self._convert_native_parquet(manifest, output_dir, native_options)
             self._update_manifest_with_results(manifest, native_results, target_format, output_dir, native_options)
@@ -298,6 +302,10 @@ class FormatConversionOrchestrator:
             return None, []
 
         formats = {name.lower(): files for name, files in table_formats.formats.items()}
+        layout = manifest.extra_fields.get("data_organization")
+        if layout and table_name in layout["tables"]:
+            organized_format = layout["format"]
+            return organized_format, sorted(formats[organized_format], key=_chunk_order_key)
         for name in (*_DELIMITED_SOURCE_FORMATS, "parquet", target_format):
             if name is not None and name in formats:
                 logger.info(f"Using {name} files as source for {table_name}")
@@ -427,6 +435,8 @@ class FormatConversionOrchestrator:
                 "channels": sorted(str(channel).lower() for channel in (manifest.extra_fields.get("channels") or [])),
                 "output_format": "parquet",
             }
+        elif manifest.extra_fields.get("data_organization"):
+            configuration = {"data_organization": manifest.extra_fields["data_organization"]}
         backend = None if is_obt else manifest.extra_fields.get("generator_backend")
         backend_version = None if is_obt else manifest.extra_fields.get("generator_backend_version")
         manifest.extra_fields["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
@@ -446,16 +456,34 @@ class FormatConversionOrchestrator:
         source_files: list[Path],
         expected_row_count: int | None,
     ) -> None:
-        if target_format != "parquet":
+        if target_format == "parquet":
+            import pyarrow.parquet as pq
+
+            def count_rows(path: Path) -> int:
+                return pq.ParquetFile(path).metadata.num_rows
+        elif target_format == "delta":
+            from deltalake import DeltaTable
+
+            def count_rows(path: Path) -> int:
+                return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
+        elif target_format == "iceberg":
+            from pyiceberg.table import StaticTable
+
+            from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+            def count_rows(path: Path) -> int:
+                metadata = resolve_iceberg_metadata_file(path)
+                if metadata is None:
+                    raise FileNotFoundError(f"No Iceberg metadata in {path}")
+                return StaticTable.from_metadata(str(metadata)).scan().count()
+        else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
             )
-        import pyarrow.parquet as pq
-
         actual_rows = 0
         for path in source_files:
             try:
-                actual_rows += pq.ParquetFile(path).metadata.num_rows
+                actual_rows += count_rows(path)
             except Exception as e:
                 raise RuntimeError(f"Failed to validate existing {target_format} file {path} for {table_name}") from e
         if expected_row_count is not None and actual_rows != expected_row_count:
