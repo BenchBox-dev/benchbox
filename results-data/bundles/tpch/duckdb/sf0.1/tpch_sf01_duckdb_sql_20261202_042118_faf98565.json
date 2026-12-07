@@ -1,0 +1,2395 @@
+{
+  "benchmark": {
+    "compliance_class": "unofficial_subscale",
+    "data_generation_hash": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+    "data_generation_version": 1,
+    "id": "tpch",
+    "name": "TPC-H",
+    "power_stream_policy": "fixed-stream-0",
+    "scale_factor": 0.1,
+    "test_type": "power"
+  },
+  "config": {
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "execution_engine": "default",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "allow_third_party_extensions": "applied_defaults",
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "memory_limit": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "show_query_plans": "applied_defaults",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "allow_third_party_extensions": false,
+      "force_recreate": false,
+      "force_upload": false,
+      "memory_limit": "8GB",
+      "normalize_plan_literals": false,
+      "show_query_plans": false,
+      "tuning_source": "baseline"
+    },
+    "query_parameters": "qgen -d (TPC-H default substitution parameters)"
+  },
+  "cost": {
+    "model": "actual",
+    "total_usd": 0
+  },
+  "environment": {
+    "arch": "x86_64",
+    "client_host": {
+      "arch": "x86_64",
+      "cpu_count": 4,
+      "cpu_identity_provenance": "measured",
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "cpu_vendor": "AMD",
+      "execution_class": "native",
+      "execution_class_source": "inferred",
+      "memory_gb": 15.608436584472656,
+      "os": "Linux 7.0.0-1020-azure",
+      "python": "3.12.16"
+    },
+    "client_link": {
+      "client_cloud": "azure",
+      "client_region": "eastus2",
+      "collection_status": "available",
+      "probed_at": "2026-12-02T04:21:18.541339+00:00",
+      "source": "observed",
+      "statement_overhead_ms": {
+        "median": 0.213,
+        "min": 0.203,
+        "samples": 5
+      }
+    },
+    "cpu_count": 4,
+    "cpu_identity_provenance": "measured",
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cpu_vendor": "AMD",
+    "execution_class": "native",
+    "execution_class_source": "inferred",
+    "host_load": {
+      "end": {
+        "cpu_frequency_mhz": 3682.5454999999997,
+        "load_average": [
+          1.31,
+          0.39,
+          0.14
+        ],
+        "memory_available_mb": 14343.77,
+        "sampled_at": "2026-12-02T04:21:18.630756",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      },
+      "start": {
+        "cpu_frequency_mhz": 3694.99,
+        "load_average": [
+          1.34,
+          0.38,
+          0.13
+        ],
+        "memory_available_mb": 14147.89,
+        "sampled_at": "2026-12-02T04:21:14.496052",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      }
+    },
+    "memory_gb": 15.608436584472656,
+    "os": "Linux 7.0.0-1020-azure",
+    "platform_runtime": {
+      "collection_status": "partial",
+      "runtime_type": "local_process",
+      "source": "inferred"
+    },
+    "python": "3.12.16"
+  },
+  "execution": {
+    "capture_plans": true,
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "config_capture": 1,
+    "driver_package": "duckdb",
+    "driver_runtime_strategy": "current-process",
+    "driver_version_actual": "2.0.0",
+    "driver_version_resolved": "2.0.0",
+    "entry_point": "cli",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-02T04:21:05.317783",
+    "translation": {
+      "attempt_count": 111,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 110,
+          "count": 110,
+          "normalized_source_dialect": "netezza",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "netezza",
+          "scope": "workload_query",
+          "source_dialect": "netezza",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 22
+        },
+        {
+          "calls": 1,
+          "count": 1,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 1
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "4239b4821b57b502880c0a1d9e9dc66e38840b8f",
+        "upstream_sha": "324cdefc4abf291f997c8b241f40c0f5444896a5",
+        "version": "30.35.0.7",
+        "wheel_sha256": "94c362cb6c1a37d6a43507754e3e98e94b6b51fffdeb5711abe0482510d4d88e"
+      },
+      "schema_statements_translated": 1,
+      "source_dialects": [
+        "netezza",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 111,
+      "target_dialects": [
+        "duckdb"
+      ],
+      "total_transpilation_calls": 111,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 22
+    },
+    "tuning_mode": "notuning"
+  },
+  "export": {
+    "anonymized": true,
+    "benchbox_version": "0.5.1",
+    "timestamp": "2026-12-02T04:21:18.688841",
+    "tool": "benchbox-exporter"
+  },
+  "normalized_cost": {
+    "billing_unit": "not_applicable",
+    "cost_model_source": "benchbox.core.cost.pricing",
+    "cost_model_version": "2026.09",
+    "cost_scope": "compute_only",
+    "cost_status": "not_applicable_local",
+    "cost_usd": null,
+    "deployment": {
+      "cloud_provider": null,
+      "cloud_region": null,
+      "cluster_size": null,
+      "instance_type": null,
+      "node_count": null,
+      "storage_format": null,
+      "storage_tier": null,
+      "warehouse_size": null
+    },
+    "normalized_cost_usd": "0",
+    "pricing_region": "not_applicable"
+  },
+  "phases": {
+    "data_generation": {
+      "duration_ms": 0,
+      "status": "SUCCESS"
+    },
+    "data_loading": {
+      "database_reused": false,
+      "duration_ms": 1869,
+      "status": "SUCCESS"
+    },
+    "power_test": {
+      "duration_ms": 940,
+      "geometric_mean_time": 0.0068792152840893425,
+      "power_at_size": 56300.96246631,
+      "query_count": 22,
+      "status": "COMPLETED",
+      "validation": {
+        "runs": [
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 0,
+            "run_type": "warmup",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 1,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 2,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 3,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          }
+        ]
+      }
+    },
+    "schema_creation": {
+      "duration_ms": 1118,
+      "status": "SUCCESS"
+    },
+    "throughput_test": {
+      "status": "NOT_RUN"
+    },
+    "validation": {
+      "duration_ms": 50,
+      "status": "PASSED"
+    }
+  },
+  "platform": {
+    "client_version": "2.0.0",
+    "cloud": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "compute": {
+      "collection_status": "partial",
+      "result_cache_enabled": false,
+      "source": "requested"
+    },
+    "config": {
+      "connection_mode": "file",
+      "driver_package": "duckdb",
+      "driver_runtime_strategy": "current-process",
+      "driver_version_actual": "2.0.0",
+      "driver_version_resolved": "2.0.0",
+      "enable_progress_bar": false,
+      "engine_version": "2.0.0",
+      "engine_version_source": "sql_query",
+      "execution_mode": "sql",
+      "memory_limit": "8GB",
+      "result_cache_enabled": false,
+      "thread_limit": 4
+    },
+    "deployment": {
+      "collection_status": "partial",
+      "connection_mode": "file",
+      "deployment_type": "embedded",
+      "endpoint_class": "embedded_process",
+      "metadata_source": "inferred"
+    },
+    "driver_actual_version": "2.0.0",
+    "driver_package": "duckdb",
+    "driver_resolved_version": "2.0.0",
+    "driver_runtime_strategy": "current-process",
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
+    "name": "DuckDB",
+    "raw_config": {
+      "allow_third_party_extensions": false,
+      "enable_progress_bar": false,
+      "force_recreate": false,
+      "memory_limit": "8GB",
+      "result_cache_enabled": false,
+      "thread_limit": 4,
+      "tuning_source": "baseline",
+      "type": "duckdb"
+    },
+    "storage": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "tuning": {
+      "source": "auto",
+      "tuning_source": "baseline",
+      "validation_status": "not_applicable"
+    },
+    "variant": "duckdb",
+    "version": "2.0.0"
+  },
+  "queries": [
+    {
+      "id": "14",
+      "iter": 0,
+      "ms": 6.708677,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 0,
+      "ms": 8.851459,
+      "request_count": 1,
+      "result_bytes": 8046,
+      "row_count_validation": {
+        "actual": 44,
+        "bound": "exactly 44",
+        "check": "exact",
+        "expected": 44,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 44,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 0,
+      "ms": 12.81663,
+      "request_count": 1,
+      "result_bytes": 6205,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 0,
+      "ms": 6.246492,
+      "request_count": 1,
+      "result_bytes": 465,
+      "row_count_validation": {
+        "actual": 9,
+        "bound": "exactly 9",
+        "check": "exact",
+        "expected": 9,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 9,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 0,
+      "ms": 2.423519,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 0,
+      "ms": 4.763605,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 0,
+      "ms": 14.71663,
+      "request_count": 1,
+      "result_bytes": 336,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 0,
+      "ms": 8.37442,
+      "request_count": 1,
+      "result_bytes": 34,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 0,
+      "ms": 9.821325,
+      "request_count": 1,
+      "result_bytes": 1422,
+      "row_count_validation": {
+        "actual": 47,
+        "bound": "exactly 47",
+        "check": "exact",
+        "expected": 47,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 47,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 0,
+      "ms": 14.35053,
+      "request_count": 1,
+      "result_bytes": 602,
+      "row_count_validation": {
+        "actual": 37,
+        "bound": "exactly 37",
+        "check": "exact",
+        "expected": 37,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 37,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 0,
+      "ms": 5.716786,
+      "request_count": 1,
+      "result_bytes": 288,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 0,
+      "ms": 6.01566,
+      "request_count": 1,
+      "result_bytes": 213,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 0,
+      "ms": 5.160394,
+      "request_count": 1,
+      "result_bytes": 135440,
+      "row_count_validation": {
+        "actual": 2762,
+        "bound": "exactly 2762",
+        "check": "exact",
+        "expected": 2762,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2762,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 0,
+      "ms": 4.200631,
+      "request_count": 1,
+      "result_bytes": 104,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 0,
+      "ms": 3.219389,
+      "request_count": 1,
+      "result_bytes": 446,
+      "row_count_validation": {
+        "actual": 22,
+        "bound": "exactly 22",
+        "check": "exact",
+        "expected": 22,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 22,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 0,
+      "ms": 3.872635,
+      "request_count": 1,
+      "result_bytes": 91,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 0,
+      "ms": 6.596078,
+      "request_count": 1,
+      "result_bytes": 434,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 0,
+      "ms": 8.089711,
+      "request_count": 1,
+      "result_bytes": 3893,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 0,
+      "ms": 5.39417,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 0,
+      "ms": 6.6501,
+      "request_count": 1,
+      "result_bytes": 133,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 0,
+      "ms": 6.532223,
+      "request_count": 1,
+      "result_bytes": 184,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 0,
+      "ms": 5.080714,
+      "request_count": 1,
+      "result_bytes": 83,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 1,
+      "ms": 4.930032,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 1,
+      "ms": 4.86059,
+      "request_count": 1,
+      "result_bytes": 8046,
+      "row_count_validation": {
+        "actual": 44,
+        "bound": "exactly 44",
+        "check": "exact",
+        "expected": 44,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 44,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 1,
+      "ms": 12.13014,
+      "request_count": 1,
+      "result_bytes": 6205,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 1,
+      "ms": 6.420288,
+      "request_count": 1,
+      "result_bytes": 465,
+      "row_count_validation": {
+        "actual": 9,
+        "bound": "exactly 9",
+        "check": "exact",
+        "expected": 9,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 9,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 1,
+      "ms": 2.392823,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 1,
+      "ms": 5.030661,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 1,
+      "ms": 10.34634,
+      "request_count": 1,
+      "result_bytes": 336,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 1,
+      "ms": 6.661364,
+      "request_count": 1,
+      "result_bytes": 34,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 1,
+      "ms": 9.768747,
+      "request_count": 1,
+      "result_bytes": 1422,
+      "row_count_validation": {
+        "actual": 47,
+        "bound": "exactly 47",
+        "check": "exact",
+        "expected": 47,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 47,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 1,
+      "ms": 14.02503,
+      "request_count": 1,
+      "result_bytes": 602,
+      "row_count_validation": {
+        "actual": 37,
+        "bound": "exactly 37",
+        "check": "exact",
+        "expected": 37,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 37,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 1,
+      "ms": 7.607997,
+      "request_count": 1,
+      "result_bytes": 288,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 1,
+      "ms": 6.214684,
+      "request_count": 1,
+      "result_bytes": 213,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 1,
+      "ms": 5.439917,
+      "request_count": 1,
+      "result_bytes": 135440,
+      "row_count_validation": {
+        "actual": 2762,
+        "bound": "exactly 2762",
+        "check": "exact",
+        "expected": 2762,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2762,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 1,
+      "ms": 4.392767,
+      "request_count": 1,
+      "result_bytes": 104,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 1,
+      "ms": 3.361458,
+      "request_count": 1,
+      "result_bytes": 446,
+      "row_count_validation": {
+        "actual": 22,
+        "bound": "exactly 22",
+        "check": "exact",
+        "expected": 22,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 22,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 1,
+      "ms": 3.544411,
+      "request_count": 1,
+      "result_bytes": 91,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 1,
+      "ms": 6.435963,
+      "request_count": 1,
+      "result_bytes": 434,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 1,
+      "ms": 8.189228,
+      "request_count": 1,
+      "result_bytes": 3893,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 1,
+      "ms": 5.419507,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 1,
+      "ms": 6.227964,
+      "request_count": 1,
+      "result_bytes": 133,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 1,
+      "ms": 6.554979,
+      "request_count": 1,
+      "result_bytes": 184,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 1,
+      "ms": 4.983941,
+      "request_count": 1,
+      "result_bytes": 83,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 2,
+      "ms": 5.443531,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 2,
+      "ms": 6.34685,
+      "request_count": 1,
+      "result_bytes": 8046,
+      "row_count_validation": {
+        "actual": 44,
+        "bound": "exactly 44",
+        "check": "exact",
+        "expected": 44,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 44,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 2,
+      "ms": 14.21476,
+      "request_count": 1,
+      "result_bytes": 6205,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 2,
+      "ms": 6.629739,
+      "request_count": 1,
+      "result_bytes": 465,
+      "row_count_validation": {
+        "actual": 9,
+        "bound": "exactly 9",
+        "check": "exact",
+        "expected": 9,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 9,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 2,
+      "ms": 2.562434,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 2,
+      "ms": 5.938916,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 2,
+      "ms": 9.859433,
+      "request_count": 1,
+      "result_bytes": 336,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 2,
+      "ms": 7.735936,
+      "request_count": 1,
+      "result_bytes": 34,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 2,
+      "ms": 9.752184,
+      "request_count": 1,
+      "result_bytes": 1422,
+      "row_count_validation": {
+        "actual": 47,
+        "bound": "exactly 47",
+        "check": "exact",
+        "expected": 47,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 47,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 2,
+      "ms": 14.40845,
+      "request_count": 1,
+      "result_bytes": 602,
+      "row_count_validation": {
+        "actual": 37,
+        "bound": "exactly 37",
+        "check": "exact",
+        "expected": 37,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 37,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 2,
+      "ms": 5.450292,
+      "request_count": 1,
+      "result_bytes": 288,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 2,
+      "ms": 6.21893,
+      "request_count": 1,
+      "result_bytes": 213,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 2,
+      "ms": 4.86914,
+      "request_count": 1,
+      "result_bytes": 135440,
+      "row_count_validation": {
+        "actual": 2762,
+        "bound": "exactly 2762",
+        "check": "exact",
+        "expected": 2762,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2762,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 2,
+      "ms": 5.620434,
+      "request_count": 1,
+      "result_bytes": 104,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 2,
+      "ms": 3.154201,
+      "request_count": 1,
+      "result_bytes": 446,
+      "row_count_validation": {
+        "actual": 22,
+        "bound": "exactly 22",
+        "check": "exact",
+        "expected": 22,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 22,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 2,
+      "ms": 3.560995,
+      "request_count": 1,
+      "result_bytes": 91,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 2,
+      "ms": 6.490472,
+      "request_count": 1,
+      "result_bytes": 434,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 2,
+      "ms": 8.422734,
+      "request_count": 1,
+      "result_bytes": 3893,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 2,
+      "ms": 5.289795,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 2,
+      "ms": 9.415325,
+      "request_count": 1,
+      "result_bytes": 133,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 2,
+      "ms": 6.295804,
+      "request_count": 1,
+      "result_bytes": 184,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 2,
+      "ms": 4.924112,
+      "request_count": 1,
+      "result_bytes": 83,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 3,
+      "ms": 4.803954,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 3,
+      "ms": 6.296075,
+      "request_count": 1,
+      "result_bytes": 8046,
+      "row_count_validation": {
+        "actual": 44,
+        "bound": "exactly 44",
+        "check": "exact",
+        "expected": 44,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 44,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 3,
+      "ms": 12.19049,
+      "request_count": 1,
+      "result_bytes": 6205,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 3,
+      "ms": 6.439756,
+      "request_count": 1,
+      "result_bytes": 465,
+      "row_count_validation": {
+        "actual": 9,
+        "bound": "exactly 9",
+        "check": "exact",
+        "expected": 9,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 9,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 3,
+      "ms": 3.095936,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 3,
+      "ms": 5.407178,
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 3,
+      "ms": 10.24776,
+      "request_count": 1,
+      "result_bytes": 336,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 3,
+      "ms": 7.369565,
+      "request_count": 1,
+      "result_bytes": 34,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 3,
+      "ms": 11.56051,
+      "request_count": 1,
+      "result_bytes": 1422,
+      "row_count_validation": {
+        "actual": 47,
+        "bound": "exactly 47",
+        "check": "exact",
+        "expected": 47,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 47,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 3,
+      "ms": 13.64686,
+      "request_count": 1,
+      "result_bytes": 602,
+      "row_count_validation": {
+        "actual": 37,
+        "bound": "exactly 37",
+        "check": "exact",
+        "expected": 37,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 37,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 3,
+      "ms": 6.179323,
+      "request_count": 1,
+      "result_bytes": 288,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 3,
+      "ms": 6.507126,
+      "request_count": 1,
+      "result_bytes": 213,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 3,
+      "ms": 5.198418,
+      "request_count": 1,
+      "result_bytes": 135440,
+      "row_count_validation": {
+        "actual": 2762,
+        "bound": "exactly 2762",
+        "check": "exact",
+        "expected": 2762,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2762,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 3,
+      "ms": 4.450642,
+      "request_count": 1,
+      "result_bytes": 104,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 3,
+      "ms": 3.257824,
+      "request_count": 1,
+      "result_bytes": 446,
+      "row_count_validation": {
+        "actual": 22,
+        "bound": "exactly 22",
+        "check": "exact",
+        "expected": 22,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 22,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 3,
+      "ms": 3.783005,
+      "request_count": 1,
+      "result_bytes": 91,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 3,
+      "ms": 6.424987,
+      "request_count": 1,
+      "result_bytes": 434,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 3,
+      "ms": 7.836357,
+      "request_count": 1,
+      "result_bytes": 3893,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 3,
+      "ms": 5.310725,
+      "request_count": 1,
+      "result_bytes": 17,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 3,
+      "ms": 9.98701,
+      "request_count": 1,
+      "result_bytes": 133,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 3,
+      "ms": 6.890655,
+      "request_count": 1,
+      "result_bytes": 184,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 3,
+      "ms": 5.341701,
+      "request_count": 1,
+      "result_bytes": 83,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    }
+  ],
+  "result_schema_version": "2.7",
+  "run": {
+    "id": "faf98565",
+    "iterations": 3,
+    "net_estimate_status": "embedded",
+    "query_time_ms": 450,
+    "streams": 1,
+    "timestamp": "2026-12-02T04:21:18.645426",
+    "timing_method": 2,
+    "total_duration_ms": 4118
+  },
+  "summary": {
+    "data": {
+      "load_time_ms": 1870.0,
+      "rows_loaded": 866602
+    },
+    "queries": {
+      "failed": 0,
+      "passed": 66,
+      "total": 66
+    },
+    "timing": {
+      "avg_ms": 6.8,
+      "geometric_mean_ms": 6.3,
+      "max_ms": 14.4,
+      "min_ms": 2.4,
+      "p90_ms": 11.6,
+      "p95_ms": 13.6,
+      "p99_ms": 14.4,
+      "stdev_ms": 2.9,
+      "total_ms": 449.8
+    },
+    "tpc_metrics": {
+      "power_at_size": 56300.96246631,
+      "qphh_unavailable": [
+        "Power results are not official compliance (below the standard scale)",
+        "Throughput results are not official compliance (below the standard scale)",
+        "Power phase must contain successful RF1 and RF2 evidence for one update set",
+        "Throughput phase did not complete",
+        "QphH requires the scale's minimum number of successful throughput streams",
+        "Throughput phase must complete one successful RF1/RF2 pair per query stream"
+      ],
+      "reason": "compliance_class=unofficial_subscale",
+      "refresh_included": false,
+      "unofficial": true
+    },
+    "validation": "passed"
+  },
+  "tables": {
+    "customer": {
+      "rows": 15000
+    },
+    "lineitem": {
+      "rows": 600572
+    },
+    "nation": {
+      "rows": 25
+    },
+    "orders": {
+      "rows": 150000
+    },
+    "part": {
+      "rows": 20000
+    },
+    "partsupp": {
+      "rows": 80000
+    },
+    "region": {
+      "rows": 5
+    },
+    "supplier": {
+      "rows": 1000
+    }
+  },
+  "validation": {
+    "stream_checks": {
+      "checks": {
+        "exact": 88
+      },
+      "references": [
+        {
+          "benchmark": "tpch",
+          "data_stamp": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+          "file": "path_8396ef85acb8",
+          "query_generation_hash": "d607c9126851f4c0b48c2662677292ea84b3114d32912723186d4b0421b4beaf",
+          "sample_draws": 521,
+          "scale_factor": 0.1,
+          "sha256": "0e6b9e5da314e5611370619aa34c2328391d4640376b1ec4620fc0089f63cf49"
+        }
+      ]
+    }
+  },
+  "version": "2.7"
+}

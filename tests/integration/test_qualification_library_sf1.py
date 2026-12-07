@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from benchbox.core.equivalence.builders.base import _load_duckdb_cell
+from benchbox.core.equivalence.builders.tpcds import required_tpcds_tables
 from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
 from benchbox.core.qualification.execution import cursor_executor
 from benchbox.core.results.query_status import (
@@ -27,7 +28,9 @@ def tpcds_connection(tmp_path_factory):
     directory = tmp_path_factory.mktemp("tpcds_sf1")
     benchmark = TPCDS(scale_factor=1.0, output_dir=directory, compress_data=False)
     benchmark.generate_data()
-    connection = _load_duckdb_cell(benchmark, directory, [t.name for t in TABLES], label="TPC-DS qualification")
+    connection = _load_duckdb_cell(
+        benchmark, directory, required_tpcds_tables(directory, [t.name for t in TABLES]), label="TPC-DS qualification"
+    )
     yield connection
     connection.close()
 
@@ -59,6 +62,10 @@ def test_tpcds_qualifies_all_statements(tpcds_connection):
     assert receipt.status == PASSED
     assert len(receipt.statements) == 103
     assert receipt.identity["dialect"] == "duckdb"
+    from benchbox.utils.datagen_backend import resolve_effective_backend
+
+    expected = "benchbox-datagen" if resolve_effective_backend(None, "tpcds") == "native" else "legacy"
+    assert receipt.generator["backend"] == expected
 
 
 def test_tpcds_broken_translation_fails_receipt(tpcds_connection):

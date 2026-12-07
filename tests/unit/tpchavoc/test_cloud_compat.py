@@ -29,7 +29,13 @@ def test_bigquery_rewrites_all_filtered_aggregates_and_known_subqueries():
     assert "COUNTIF(" in queries["1_v6"]
     assert "COUNT(DISTINCT IF(" in queries["16_v7"]
     for query_id in ("7_v8", "12_v8", "13_v8", "18_v4"):
-        assert "FROM UNNEST([1])" in queries[query_id]
+        filtered_selects = [
+            select
+            for select in sqlglot.parse_one(queries[query_id], read="bigquery").find_all(sqlglot.exp.Select)
+            if select.args.get("where")
+        ]
+        assert filtered_selects
+        assert all(select.args.get("from_") for select in filtered_selects)
     assert "SUM(`combined`.`revenue`)" in queries["5_v4"]
     assert "SUM(`combined`.`value`)" in queries["11_v4"]
     assert "OVER (PARTITION BY `l_orderkey` ORDER BY `l_orderkey` NULLS LAST)" not in queries["3_v9"]

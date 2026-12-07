@@ -374,96 +374,18 @@ _CEDARDB_VECTOR_SEARCH_REASON = (
     "cedardb Vector Search SF{scale} aborts at setup: 'Failed to configure vector extension: CREATE EXTENSION not "
     "implemented yet', so CedarDB has no vector extension to configure (trunk UAT run 43154678095)."
 )
+_PRESTO_ENGINE_LIMIT_REPLAY = "replay on the pinned docker/presto stack (Presto 0.297), 2026-12-05"
 _TRINO_PRESTO_TRUNK_UAT_REASONS = {
-    ("trino", "tpcds"): (
-        "Trino TPC-DS SF0.01 fails queries 16, 32, 58, 72, 83, 92, 94 and 95 with TYPE_MISMATCH: date literals and "
-        "arithmetic reach Trino as varchar ('Cannot check if date is BETWEEN varchar(9) and date', 'Cannot apply "
-        "operator: date + integer', IN list of date and varchar(10)) (trunk UAT run 43229090202)."
-    ),
     ("presto", "tpcds"): (
-        "Presto TPC-DS SF0.01 fails queries 16, 32, 58, 72, 83, 92, 94 and 95 with SYNTAX_ERROR: date literals and "
-        "arithmetic reach Presto as varchar ('Cannot check if date is BETWEEN varchar(9) and date', ''+' cannot be "
-        "applied to date, integer'), and 14a fails with QUERY_HAS_TOO_MANY_STAGES (102 stages, maximum 100; trunk "
-        "UAT run 43229090202)."
-    ),
-    ("trino", "tpcds_obt"): (
-        "Trino TPC-DS OBT SF0.01 fails queries with TYPE_MISMATCH: 'Cannot check if date is BETWEEN varchar(9) "
-        "and date', 'Cannot apply operator: date = varchar(10)' and 'IN value and list items must be the same type "
-        "or coercible to a common type', plus 'Column 'ca_county' cannot be resolved' and 'Column 'd_year' cannot be "
-        "resolved' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "clickbench"): (
-        "Trino ClickBench SF0.01 fails queries: TYPE_MISMATCH 'Cannot apply operator: date <= varchar(10)' and "
-        "'Column 'k' cannot be resolved' / 'Column 'm' cannot be resolved' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "amplab"): (
-        "Trino AMPLab SF0.01 fails queries with TYPE_MISMATCH 'Cannot apply operator: date <= varchar(10)' (trunk "
-        "UAT run 43154678095)."
-    ),
-    ("trino", "read_primitives"): (
-        "Trino Read Primitives SF0.01 fails approx_top_k_lineitem with FUNCTION_NOT_FOUND: 'Unexpected parameters "
-        "(integer, char(10), integer) for function approx_most_frequent' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "coffeeshop"): (
-        "Trino CoffeeShop SF0.01 fails queries with COLUMN_NOT_FOUND: 'Column 'day_part' cannot be resolved', "
-        "'Column 'season' cannot be resolved', 'Column 'price_band' cannot be resolved' and 'Column 'year' cannot be "
-        "resolved' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "tsbs_devops"): (
-        "Trino TSBS DevOps SF0.01 fails queries with TYPE_MISMATCH 'Cannot apply operator: timestamp(3) <= "
-        "varchar(19)' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "nyctaxi"): (
-        "Trino NYC Taxi SF0.01 fails queries with TYPE_MISMATCH 'Cannot apply operator: timestamp(3) <= "
-        "varchar(10)' (trunk UAT run 43154678095)."
-    ),
-    ("trino", "flightdata"): (
-        "Trino Flight Data SF0.01 fails queries with TYPE_MISMATCH 'Cannot apply operator: date <= varchar(10)' "
-        "(trunk UAT run 43154678095)."
-    ),
-    ("trino", "vector_search"): (
-        "Trino Vector Search SF0.01 fails queries with FUNCTION_NOT_FOUND: Function 'array_distance' not "
-        "registered and Function 'array_cosine_similarity' not registered (trunk UAT run 43154678095)."
+        "Presto TPC-DS SF0.01 query 14a fails with QUERY_HAS_TOO_MANY_STAGES: its plan needs 102 stages and Presto "
+        "allows at most 100 (query.max-stage-count), an engine limit the gate does not raise "
+        f"({_PRESTO_ENGINE_LIMIT_REPLAY})."
     ),
     ("presto", "tpcds_obt"): (
-        "Presto TPC-DS OBT SF0.01 loads no data: the external-table load of tpcds_sales_returns_obt fails with "
-        "SYNTAX_ERROR 'Mismatch at column 1: 'channel' is of type...', leaving the table empty ('Required benchmark "
-        "tables are missing or empty'; trunk UAT run 43154678095)."
-    ),
-    ("presto", "clickbench"): (
-        "Presto ClickBench SF0.01 fails queries with SYNTAX_ERROR ''>=' cannot be applied to date, varchar(10)' "
-        "(trunk UAT run 43154678095)."
-    ),
-    ("presto", "amplab"): (
-        "Presto AMPLab SF0.01 fails queries with SYNTAX_ERROR ''>=' cannot be applied to date, varchar(10)' "
-        "(trunk UAT run 43154678095)."
-    ),
-    ("presto", "coffeeshop"): (
-        "Presto CoffeeShop SF0.01 loads empty tables: the dim_locations and dim_products loads fail with "
-        "SYNTAX_ERROR 'Mismatch at column 2: 'location_id' is...' and 'Mismatch at column 3: 'name' is of type...' "
-        "(trunk UAT run 43154678095)."
-    ),
-    ("presto", "tsbs_devops"): (
-        "Presto TSBS DevOps SF0.01 loads empty tables: the cpu, disk, mem, net and tags loads fail with SYNTAX_ERROR "
-        "'Mismatch at column 2: 'hostname' is of...' (trunk UAT run 43154678095)."
-    ),
-    ("presto", "nyctaxi"): (
-        "Presto NYC Taxi SF0.01 fails queries with SYNTAX_ERROR ''>=' cannot be applied to timestamp, "
-        "varchar(10)' (trunk UAT run 43154678095)."
-    ),
-    ("presto", "flightdata"): (
-        "Presto Flight Data SF0.01 fails queries with SYNTAX_ERROR ''>=' cannot be applied to date, "
-        "varchar(10)' (trunk UAT run 43154678095)."
-    ),
-    ("presto", "datavault"): (
-        "Presto Data Vault SF0.01 loads empty tables: the external-table bulk load is skipped because quoted CSV "
-        "fields cannot be read by a delimited-text external table, and the fallback loads fail with "
-        "MEMORY_LIMIT_EXCEEDED (Memory limit [134217728]; trunk UAT run 43154678095)."
-    ),
-    ("presto", "vector_search"): (
-        "Presto Vector Search SF0.01 loads empty tables: the external-table bulk load is skipped because column "
-        "type array(real) has no delimited-text representation, and the fallback loads of vectors and "
-        "vector_queries fail with MEMORY_LIMIT_EXCEEDED (Memory limit [134217728]; trunk UAT run 43154678095)."
+        "Presto TPC-DS OBT SF0.01 cannot load tpcds_sales_returns_obt: the table alone exceeds the memory "
+        "connector's per-node storage cap (MEMORY_LIMIT_EXCEEDED, Memory limit [134217728], the 128 MiB default of "
+        "memory.max-data-per-node), an engine limit the gate does not raise "
+        f"({_PRESTO_ENGINE_LIMIT_REPLAY})."
     ),
 }
 _TRUNK_UAT_PRUNES = {
@@ -524,7 +446,7 @@ _RELEASE_GATE_RUNTIME_ENVELOPE_EVIDENCE = (
     _SF1_TIMEOUT_RUNTIME_ENVELOPE_EVIDENCE
     | _LATER_SF1_TIMEOUT_CELL_EVIDENCE
     | dict.fromkeys(_TRUNK_UAT_PRUNES, _TRUNK_UAT_RUN)
-    | dict.fromkeys((("trino", "tpcds", 0.01), ("presto", "tpcds", 0.01)), "trunk UAT run 43229090202")
+    | dict.fromkeys((("presto", "tpcds", 0.01), ("presto", "tpcds_obt", 0.01)), _PRESTO_ENGINE_LIMIT_REPLAY)
     | dict.fromkeys(
         _PANDAS_DF_SF1_MEMORY_RUNTIME_ENVELOPES,
         "release UAT dry run 2 (run 41163626947) SF1 memory: UAT_MEMORY_LIMIT limit_gib=13 peak_gib=13.09 / 13.22",

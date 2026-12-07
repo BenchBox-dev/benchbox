@@ -21,6 +21,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
+    read_source_generator,
     require_manifest_files,
     resolve_compression_metadata,
 )
@@ -244,6 +245,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not table_paths:
             return
 
+        source_backend, source_backend_version = read_source_generator(self.source_dir)
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark=self._benchmark_name,
@@ -251,6 +253,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             compression=resolve_compression_metadata(self.tpch_generator),
             parallel=self.parallel,
             seed=getattr(self.tpch_generator, "seed", None),
+            generator_backend=source_backend,
+            generator_backend_version=source_backend_version,
         )
 
         file_count = 0

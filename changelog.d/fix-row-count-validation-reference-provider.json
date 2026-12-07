@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQL power runs of benchmarks that have no row-count reference answers, such as TPC-Havoc, ClickBench or NYC Taxi, no longer mark every query `UNVALIDATED`, so their result bundles validate without a warning again. Row counts are still checked by default for SSB, TPC-H and TPC-DS, which have reference answers."
+    }
+  ]
+}

@@ -109,6 +109,27 @@ class TestAuxiliaryBearingBenchmarks:
 
         assert Path(str(generator.source_dir)) == datagen / f"{SOURCE_FOLDER}__backend_native"
 
+    def test_derived_manifest_records_the_generator_of_the_source_folder(self, orchestrator, tmp_path, name):
+        generator = orchestrator._get_benchmark_instance(_config(name), None).data_generator
+        source = Path(str(generator.source_dir))
+        source.mkdir(parents=True)
+        orders = source / "orders.tbl"
+        orders.write_text("1|row|\n", encoding="utf-8")
+        DataGenerationManifest(
+            output_dir=source,
+            benchmark="tpch",
+            scale_factor=SCALE,
+            parallel=1,
+            generator_backend="native",
+            generator_backend_version="0.2.0",
+        ).write()
+        Path(str(generator.output_dir)).mkdir(parents=True)
+
+        generator._write_manifest({"orders": orders})
+
+        derived = json.loads((Path(str(generator.output_dir)) / "_datagen_manifest.json").read_text(encoding="utf-8"))
+        assert (derived["generator_backend"], derived["generator_backend_version"]) == ("native", "0.2.0")
+
     def test_output_path_keeps_auxiliary_folder_beside_source(self, orchestrator, tmp_path, name):
         orchestrator.set_custom_output_dir(normalize_output_root(str(tmp_path / "out"), name, SCALE))
 

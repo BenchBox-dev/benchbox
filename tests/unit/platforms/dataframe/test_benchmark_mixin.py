@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -906,3 +907,44 @@ def test_dataframe_hook_predicates_resolve_class_instance_mock_and_missing() -> 
     wraps_mock = MagicMock()
     wraps_mock.execute_dataframe_workload = MagicMock(wraps=list)
     assert _benchmark_supports_dataframe_workload(wraps_mock) is True
+
+
+class TestSharedExecutionHooks:
+    def _adapter(self) -> DummyAdapter:
+        adapter = DummyAdapter()
+        adapter._log_verbose = lambda *_a, **_k: None
+        return adapter
+
+    @pytest.mark.parametrize(
+        ("hint", "expected"),
+        [("parquet", "parquet"), ("tbl", "tbl"), ("csv", "csv")],
+    )
+    def test_resolve_load_format_honours_hint(self, hint, expected):
+        from pathlib import Path
+
+        assert self._adapter()._resolve_load_format("t", [Path("a.dat")], hint) == expected
+
+    def test_resolve_load_format_rejects_unknown_hint_and_empty_files(self):
+        from pathlib import Path
+
+        adapter = self._adapter()
+        with pytest.raises(ValueError, match="Unknown format_hint 'orc'"):
+            adapter._resolve_load_format("t", [Path("a.dat")], "orc")
+        with pytest.raises(ValueError, match="No files provided for table 't'"):
+            adapter._resolve_load_format("t", [], None)
+
+    def test_resolve_load_format_detects_from_first_file(self):
+        from pathlib import Path
+
+        assert self._adapter()._resolve_load_format("t", [Path("a.parquet"), Path("b.tbl")], None) == "parquet"
+
+    def test_build_dataframe_query_failure_shape(self):
+        result = BenchmarkExecutionMixin._build_dataframe_query_failure(
+            "q1", 1.5, RuntimeError("boom"), logging.getLogger("custom")
+        )
+        assert result == {
+            "query_id": "q1",
+            "status": "FAILED",
+            "execution_time_seconds": 1.5,
+            "error": "boom",
+        }

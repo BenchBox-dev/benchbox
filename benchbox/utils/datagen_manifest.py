@@ -405,6 +405,20 @@ def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
         return json.load(f)
 
 
+def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
+    manifest_path = Path(str(source_dir)) / MANIFEST_FILENAME
+    try:
+        manifest = load_manifest(manifest_path)
+    except (OSError, ValueError):
+        return None, None
+    backend = manifest.get("generator_backend")
+    version = manifest.get("generator_backend_version")
+    return (
+        str(backend).strip().lower() if isinstance(backend, str) and backend.strip() else None,
+        str(version).strip() if isinstance(version, str) and version.strip() else None,
+    )
+
+
 def get_table_files(
     manifest: dict[str, Any],
     table_name: str,

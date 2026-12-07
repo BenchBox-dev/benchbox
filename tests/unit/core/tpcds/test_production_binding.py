@@ -90,6 +90,7 @@ def stub_dsqgen(tmp_path, monkeypatch):
     import benchbox.core.tpcds.c_tools as c_tools
 
     monkeypatch.setattr(c_tools, "DSQGenBinary", lambda: stub)
+    monkeypatch.setattr("benchbox.utils.datagen_backend.get_default_datagen_backend", lambda *args, **kwargs: "legacy")
     return stub
 
 
@@ -372,6 +373,9 @@ class TestBackendAndGeneratorCacheIsolation:
                 self.calls.append((query_id, kwargs))
                 return SimpleNamespace(substitutions={"REASON.01": self.reason}, wrapped=self.wrapped)
 
+        monkeypatch.setattr(
+            "benchbox.utils.datagen_backend.get_default_datagen_backend", lambda *args, **kwargs: "native"
+        )
         legacy_gen = _BackendStub(legacy_bin, "legacy-reason", wrapped=False)
         native_gen = _BackendStub(native_bin, "native-reason", wrapped=True)
         monkeypatch.setattr(
@@ -381,14 +385,14 @@ class TestBackendAndGeneratorCacheIsolation:
 
         legacy_binding = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend="legacy")[93]
         native_binding = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend="native")[93]
-        legacy_default = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend=None)[93]
+        default_binding = bind_power_stream([93], scale_factor=10.0, seed=42, stream_id=0, backend=None)[93]
 
         assert legacy_binding.parameters == {"reason": "legacy-reason"}
         assert legacy_binding.wrapped is False
         assert native_binding.parameters == {"reason": "native-reason"}
         assert native_binding.wrapped is True
         assert legacy_binding.dsqgen_sha256 != native_binding.dsqgen_sha256
-        assert legacy_default == legacy_binding
+        assert default_binding == native_binding
         assert len(legacy_gen.calls) == 1
         assert len(native_gen.calls) == 1
 

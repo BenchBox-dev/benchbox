@@ -15,7 +15,7 @@ from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
 from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
 from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
@@ -116,6 +116,12 @@ class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenerat
 
         return {k: str(v) for k, v in result.items()}
 
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        if not self.uses_native_datagen:
+            return False
+        is_subset = tables is not None and set(tables) != set(SSB_TABLES)
+        return not (is_subset and resolve_bound_backend(self).is_default)
+
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         self.require_native_compatible_options()
         if tables is not None and set(tables) != set(SSB_TABLES):
@@ -148,7 +154,7 @@ class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenerat
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
 
-        if self.uses_native_datagen:
+        if self._native_applies(tables):
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir, tables)
 

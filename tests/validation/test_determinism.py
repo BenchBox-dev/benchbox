@@ -190,7 +190,7 @@ class TestTPCHDeterminism:
         tpch = TPCH()
         query_id = 3
 
-        boundary_seeds = [0, 1, 2**31 - 1, 2**32 - 1]
+        boundary_seeds = [0, 1, 2**31 - 2]
 
         for seed in boundary_seeds:
             sql1 = tpch.get_query(query_id, seed=seed)
@@ -199,3 +199,7 @@ class TestTPCHDeterminism:
             assert sql1 == sql2, f"Seed {seed} not deterministic"
             assert isinstance(sql1, str)
             assert len(sql1) > 50
+
+        for seed in (2**31 - 1, 2**32 - 1):
+            with pytest.raises(ValueError, match="outside the supported range"):
+                tpch.get_query(query_id, seed=seed)

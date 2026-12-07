@@ -218,13 +218,14 @@ class TestParameterGenerator:
             assert 60 <= delta <= 120, f"delta {delta} out of range [60,120]"
 
     def test_q2_region_valid(self):
-        from benchbox.core.datavault.queries import REGIONS, DataVaultParameterGenerator
+        from benchbox.core.datavault.queries import DataVaultParameterGenerator
 
+        regions = {"AFRICA", "AMERICA", "ASIA", "EUROPE", "MIDDLE EAST"}
         gen = DataVaultParameterGenerator(seed=0)
         for stream in range(10):
             params = gen.generate_parameters(2, stream_id=stream)
             region = params.as_dict()["region"]
-            assert region in REGIONS, f"Invalid region: {region}"
+            assert region in regions, f"Invalid region: {region}"
 
 
 def test_every_query_translates_to_sqlite_without_unsupported_interval() -> None:

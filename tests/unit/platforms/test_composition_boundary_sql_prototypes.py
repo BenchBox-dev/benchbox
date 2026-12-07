@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
+from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.platforms.base.sql_execution import execute_sql_query
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -51,6 +52,8 @@ class _CoreHooks:
 
     def log_very_verbose(self, message: str) -> None:
         self.messages.append(message)
+
+    _validate_row_count_and_log = ResultCaptureMixin._validate_row_count_and_log
 
     def _build_query_result_with_validation(self, **kwargs: Any) -> dict[str, Any]:
         return {"status": "SUCCESS", **kwargs}

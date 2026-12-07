@@ -97,6 +97,9 @@ def prune_database_dir(
     return bytes_total
 
 
+_MEMORY_CATALOG_PLATFORMS = frozenset({"presto", "trino"})
+
+
 def prune_server_database(
     *,
     platform: str,
@@ -104,6 +107,8 @@ def prune_server_database(
     scale: float,
     dry_run: bool = False,
 ) -> bool:
+    if platform in _MEMORY_CATALOG_PLATFORMS:
+        return _prune_memory_catalog_schemas(platform=platform, benchmark=benchmark, scale=scale, dry_run=dry_run)
     if platform != "singlestore":
         return False
     if dry_run:
@@ -128,5 +133,30 @@ def prune_server_database(
         )
         adapter.drop_database(database=db_name)
         return True
+    except Exception:
+        return False
+
+
+def _prune_memory_catalog_schemas(*, platform: str, benchmark: str, scale: float, dry_run: bool) -> bool:
+    if dry_run:
+        return True
+    try:
+        from benchbox.platforms import get_platform_adapter
+        from benchbox.utils.database_naming import generate_database_name
+        from tests.uat.docker_assets import resolve_published_host_port
+
+        prefix = generate_database_name(benchmark, scale, platform, template="{benchmark}_{scale}") + "_"
+        adapter = get_platform_adapter(
+            platform,
+            host="localhost",
+            port=resolve_published_host_port(platform),
+            catalog="memory",
+            benchmark=benchmark,
+            scale_factor=scale,
+        )
+        schemas = [schema for schema in adapter.list_schemas("memory") if schema.startswith(prefix)]
+        for schema in schemas:
+            adapter.drop_database(schema=schema, catalog="memory")
+        return bool(schemas)
     except Exception:
         return False

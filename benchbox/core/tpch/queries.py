@@ -96,7 +96,7 @@ class QGenBinary:
                 work_dir = tempfile.mkdtemp(prefix="benchbox_qgen_")
                 dists_src = self.templates_dir / "dists.dss"
                 if dists_src.exists():
-                    shutil.copy2(dists_src, Path(work_dir) / "dists.dss")
+                    shutil.copyfile(dists_src, Path(work_dir) / "dists.dss")
                 atexit.register(shutil.rmtree, work_dir, ignore_errors=True)
                 self._work_dir = work_dir
 
@@ -194,17 +194,23 @@ class QGenBinary:
         return templates_dir
 
 
+def qgen_for_backend(backend: Optional[str]) -> Any:
+    from benchbox.utils.datagen_backend import resolve_effective_backend
+
+    if resolve_effective_backend(backend, "tpch") == "native":
+        from benchbox.core.tpch.native_qgen import NativeQGen
+
+        return NativeQGen()
+    return QGenBinary()
+
+
 class TPCHQueries(QueryGeneratorHost):
     @property
     def qgen(self) -> Any:
         return self.selected_query_generator()
 
     def _build_query_generator(self, native: bool) -> Any:
-        if native:
-            from benchbox.core.tpch.native_qgen import NativeQGen
-
-            return NativeQGen()
-        return QGenBinary()
+        return qgen_for_backend("native" if native else "legacy")
 
     def get_query(self, query_id: int, *, seed: Optional[int] = None, scale_factor: float = 1.0) -> str:
         if not isinstance(query_id, int):

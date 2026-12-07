@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino, Presto and Athena queries now type date and timestamp literals compared with date and timestamp columns, expand `GROUP BY` references to `SELECT` aliases, rewrite `REGEXP_REPLACE` group references from `\\1` to `$1`, compute `PERCENTILE_CONT` and `PERCENTILE_DISC` exactly instead of approximately, lower `PIVOT`, and convert `EXTRACT(EPOCH FROM ...)` of a timestamp difference. Before, these queries failed with type or column errors, or returned wrong rows without an error (the dropped `PIVOT`, the literal `1` replacements and the approximate percentiles)."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Presto runs enable `OFFSET`, write Euclidean distance with `ZIP_WITH` and `REDUCE` (Presto has no `euclidean_distance`), and UAT drops each finished benchmark's Presto and Trino memory-catalog schemas, so later cells no longer fail to load when earlier ones filled Presto's 128 MiB memory-connector storage."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The SF 0.01 release gate runs all ten Trino cells and eight more Presto cells (ClickBench, AMPLab, CoffeeShop, TSBS DevOps, NYC Taxi, Flight Data, Data Vault and Vector Search). Presto TPC-DS stays excluded because query 14a needs 102 stages against Presto's maximum of 100, and Presto TPC-DS OBT because its one table exceeds the memory connector's 128 MiB per-node storage. The bundled SQLGlot fork moves to 30.38.0.3 on upstream v30.38.0."
+    }
+  ]
+}

@@ -11,11 +11,6 @@
       "reason": "The data generator writes the scale validation class of the generated data set into its manifest as text; no admission or ranking reads that manifest."
     },
     {
-      "path": "benchbox/utils/native_datagen.py",
-      "pattern": "str(getattr(compliance, \"value\", compliance)) == \"official\"",
-      "reason": "Before any data is generated, a run that requested official mode is refused the native generator; this reads the run's own requested mode, not a stored result, and decides no admission or ranking."
-    },
-    {
       "path": "benchbox/utils/run_deadline.py",
       "pattern": "getattr(result, \"compliance_class\", None) == OFFICIAL_COMPLIANCE_CLASS",
       "reason": "Before the result file is written, a run stopped by its deadline loses the official stamp it was given at start; this is the writer's information-only vocabulary, not a reader decision."

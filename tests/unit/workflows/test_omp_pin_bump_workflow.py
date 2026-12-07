@@ -29,6 +29,10 @@ def opener_job() -> dict[str, Any]:
     return load()["jobs"]["open-pr"]
 
 
+def tracker_job() -> dict[str, Any]:
+    return load()["jobs"]["track-red"]
+
+
 def steps() -> dict[str, dict[str, Any]]:
     return {step["name"]: step for step in job()["steps"]}
 
@@ -38,7 +42,7 @@ def opener_steps() -> dict[str, dict[str, Any]]:
 
 
 def all_steps() -> list[dict[str, Any]]:
-    return [*job()["steps"], *opener_job()["steps"]]
+    return [*job()["steps"], *opener_job()["steps"], *tracker_job()["steps"]]
 
 
 def run_text() -> str:
@@ -56,6 +60,7 @@ def test_the_opener_holds_only_actions_contents_and_pull_request_write_and_the_w
     assert load()["permissions"] == {"contents": "read"}
     assert job()["permissions"] == {"contents": "read"}
     assert opener_job()["permissions"] == {"actions": "write", "contents": "write", "pull-requests": "write"}
+    assert tracker_job()["permissions"] == {"issues": "write"}
 
 
 def test_every_action_is_pinned_to_a_commit_and_develop_is_what_gets_checked_out() -> None:
@@ -328,3 +333,121 @@ def test_no_write_token_is_present_while_the_candidate_build_runs() -> None:
 
 def run_text_of(target: dict[str, Any]) -> str:
     return "\n".join(str(step.get("run", "")) for step in target["steps"])
+
+
+TRACK_STEP = "Open, refresh or close the tracking issue"
+
+
+@pytest.fixture
+def tracker(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    skip_without_posix_shell()
+    bin_dir, detail_dir = tmp_path / "bin", tmp_path / "detail"
+    bin_dir.mkdir()
+    detail_dir.mkdir()
+    (detail_dir / "detail.txt").write_text(
+        "FAILED tests/review/test_candidate.py::test_gate\n~~~~\r\nnot a fence escape\n", encoding="utf-8", newline="\n"
+    )
+    state_path = tmp_path / "issues.json"
+    state_path.write_text(json.dumps({"issues": [], "next": 1, "labels": []}), encoding="utf-8", newline="\n")
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "path = Path(os.environ['GH_FIXTURE'])\n"
+        "state = json.loads(path.read_text())\n"
+        "args = sys.argv[1:]\n"
+        "def opt(name):\n"
+        "    return args[args.index(name) + 1]\n"
+        "def body():\n"
+        "    return Path(opt('--body-file')).read_text()\n"
+        "if args[:2] == ['issue', 'list']:\n"
+        "    assert opt('--label') == 'omp-pin-bump-red' and opt('--state') == 'open'\n"
+        "    assert opt('--author') == 'app/github-actions'\n"
+        "    opened = [i for i in state['issues'] if i['open']]\n"
+        "    print(opened[0]['number'] if opened else '')\n"
+        "elif args[:2] == ['label', 'create']:\n"
+        "    state['labels'].append(args[2])\n"
+        "elif args[:2] == ['issue', 'create']:\n"
+        "    state['issues'].append({'number': state['next'], 'open': True, 'title': opt('--title'), 'body': body(), 'label': opt('--label'), 'comments': []})\n"
+        "    state['next'] += 1\n"
+        "elif args[:2] == ['issue', 'edit']:\n"
+        "    issue = next(i for i in state['issues'] if i['number'] == int(args[2]))\n"
+        "    issue['title'], issue['body'] = opt('--title'), body()\n"
+        "elif args[:2] == ['issue', 'close']:\n"
+        "    issue = next(i for i in state['issues'] if i['number'] == int(args[2]))\n"
+        "    issue['open'] = False\n"
+        "    issue['comments'].append(opt('--comment'))\n"
+        "else:\n"
+        "    raise SystemExit('Unexpected gh call: ' + repr(args))\n"
+        "path.write_text(json.dumps(state))\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    gh.chmod(0o755)
+    environment = {
+        **os.environ,
+        "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+        "GH_FIXTURE": str(state_path),
+        "GITHUB_REPOSITORY": "BenchBox-dev/BenchBox",
+        "GH_TOKEN": "fixture-token",
+        "DETAIL_DIR": str(detail_dir),
+        "RUNNER_TEMP": str(tmp_path),
+        "RUN_URL": "https://github.com/BenchBox-dev/BenchBox/actions/runs/1",
+        "LABEL": "omp-pin-bump-red",
+    }
+    return tmp_path, state_path, environment
+
+
+def track(tracker: tuple[Path, Path, dict[str, str]], state: str, version: str = "19.4.0") -> None:
+    tmp_path, _, environment = tracker
+    result = run_posix_shell(
+        tracker_job()["steps"][-1]["run"],
+        cwd=tmp_path,
+        env={**environment, "STATE": state, "VERSION": version},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def issues(tracker: tuple[Path, Path, dict[str, str]]) -> list[dict[str, Any]]:
+    return json.loads(tracker[1].read_text(encoding="utf-8"))["issues"]
+
+
+def test_the_tracking_step_is_the_last_step_and_runs_even_when_the_bump_job_failed() -> None:
+    assert tracker_job()["steps"][-1]["name"] == TRACK_STEP
+    assert tracker_job()["needs"] == "bump"
+    assert tracker_job()["if"].startswith("always() && ")
+    assert "needs.bump.outputs.state != ''" in tracker_job()["if"]
+
+
+def test_repeated_red_runs_keep_one_issue_naming_the_candidate_the_run_and_the_failing_checks(tracker) -> None:
+    track(tracker, "red", "19.4.0")
+    track(tracker, "red", "19.4.1")
+    (issue,) = issues(tracker)
+    assert issue["open"] and issue["title"] == "omp pin bump candidate red" and issue["label"] == "omp-pin-bump-red"
+    assert "omp 19.4.1" in issue["body"] and "19.4.0" not in issue["body"]
+    assert "actions/runs/1" in issue["body"]
+    assert "FAILED tests/review/test_candidate.py::test_gate" in issue["body"]
+    assert issue["body"].count("~~~~") == 2
+
+
+@pytest.mark.parametrize("state", ["ready", "current"])
+def test_a_candidate_that_is_no_longer_red_closes_the_issue_and_later_red_opens_a_fresh_one(
+    tracker, state: str
+) -> None:
+    track(tracker, state)
+    assert issues(tracker) == []
+    track(tracker, "red")
+    track(tracker, state)
+    (issue,) = issues(tracker)
+    assert not issue["open"] and state in issue["comments"][0]
+    track(tracker, "red")
+    assert [i["open"] for i in issues(tracker)] == [False, True]
+
+
+def test_a_version_that_is_not_a_release_number_never_reaches_the_issue(tracker) -> None:
+    track(tracker, "red", "1.2.3`; rm -rf /")
+    assert "rm -rf" not in issues(tracker)[0]["body"]

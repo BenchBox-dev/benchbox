@@ -130,11 +130,10 @@ def find_divergences(
 
 def _generate_tpch(scale_factor: float, output_dir: Path) -> tuple[Path, TPCHavocBenchmark, TPCH]:
     from benchbox import TPCH
-    from benchbox.core.tpch.generator import TPCHDataGenerator
 
-    generated = TPCHDataGenerator(scale_factor=scale_factor, output_dir=output_dir).generate()
-    data_dir = next(Path(paths[0] if isinstance(paths, list) else paths).parent for paths in generated.values())
     tpchavoc = TPCHavocBenchmark(scale_factor=scale_factor, output_dir=output_dir)
+    generated = tpchavoc.generate_data()
+    data_dir = Path(generated[0][0] if isinstance(generated[0], list) else generated[0]).parent
     tpch = TPCH(scale_factor=scale_factor, output_dir=output_dir)
     return data_dir, tpchavoc, tpch
 
