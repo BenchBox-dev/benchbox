@@ -42986,7 +42986,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Review and land seed corpus PR #4702, then re-cut the ledger seed"
     },
     "landing-prompts-all-supported-platforms": {
