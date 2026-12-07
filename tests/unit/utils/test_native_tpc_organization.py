@@ -324,8 +324,9 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     foreign_orders.write_bytes(b"existing user file\n")
 
     def create(config):
-        benchmark = benchmark_type(scale_factor=0.01, output_dir=custom_root, data_organization=config)
+        benchmark = benchmark_type(scale_factor=0.01, output_dir=tmp_path / "initial", data_organization=config)
         bind_datagen_backend(benchmark, "native", wheel.__version__)
+        benchmark.output_dir = custom_root
         generator = benchmark.data_generator
         monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
         return benchmark, generator
@@ -343,6 +344,7 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     derived_manifest = read_source_manifest(custom_root)
     assert source_manifest["benchmark"] == "tpch"
     assert derived_manifest["benchmark"] == benchmark_name
+    assert not read_source_manifest(tmp_path / "initial")
     assert derived_manifest["source_provenance"]["generator_backend_version"] == wheel.__version__
     assert derived_manifest["source_provenance"]["data_organization"] == source_manifest["data_organization"]
     assert (custom_root / derived_manifest["tables"]["orders"]["formats"]["parquet"][0]["path"]) == paths["orders"]
