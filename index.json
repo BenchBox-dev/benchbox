@@ -60206,7 +60206,7 @@
         "theseus-bind-validated-review-proof"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Promote the proof-bound Theseus release in BenchBox"
     },
     "theseus-promotion-pr-review-scope-decision-20261202": {

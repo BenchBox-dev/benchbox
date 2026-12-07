@@ -2,7 +2,7 @@
   "acceptance": [
     "Source and wheel digests verified; both reusable workflows match the promoted pin; official exact-head promotion CI/review clears and develop carries the new release."
   ],
-  "context": "Pin the approved release by the normal lock-change path. Reviewer promotion reads lock only, no bypass. Record exact-head hosted positives/negatives on the promoted version and time the gate request for ordinary full reviews. The serial writer is opted in only by BenchBox; its implementation may add a narrow caller setting in the separate policy activation PR.",
+  "context": "Pin the approved release by the normal lock-change path. Reviewer promotion reads lock only, no bypass. Record exact-head hosted positives/negatives on the promoted version and time the gate request for ordinary full reviews. The serial writer is opted in only by BenchBox; its implementation may add a narrow caller setting in the separate policy activation PR.\n\n2026-12-07 owner choice dialog, answer hold_scoped_merge: “Hold scoped clearance (recommended). Keep ordinary full review, publish the approved results in capacity-sized slices, and finish the site work. Preserve #157 and its evidence. This delivers the corpus without broadening the merge system, but large scheduled seeds do not get reduced review yet.” Scope hold supersedes prior release/pin, serialized writer, and scheduled activation execution authority. No stand-in, replacement PR, pin, ruleset change, draft-first production activation, or owner manual-intake widening while held. Resume only after an explicit owner decision on enforceable PR/head/base/current-proof merge authority; retain hosted findings and future scheduled-positive proof gate. The Jan 1 date is an opportunity, not authorization or promised delivery.",
   "description": "Apply the existing tracked lock/reusable-workflow promotion method. Do not repin the branch to make a replay pass, suppress review, or bypass owner/ruleset gates.",
   "sessions": [
     {
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "09ea69bc5dcc4d128a6c9847ee66f1bf",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T18:03:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b6e3b92a9b3a48609356cb217ed88a35",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
