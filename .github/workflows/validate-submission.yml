@@ -172,8 +172,8 @@ jobs:
           EFFECTIVE_BASE="$BASE_SHA"
           rm -f "$CORPUS_CHANGED_PATHS_FILE.tmp"
           TMP="$CORPUS_CHANGED_PATHS_FILE.tmp"
-          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only --diff-filter=ACMRD "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**' || true)
-          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only --diff-filter=ACMRD "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**' || true)
+          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**')
+          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**')
           CHANGED_CORPUS=$(printf '%s\n%s\n' "$CHANGED_BUNDLES_CORPUS" "$CHANGED_CORPUS_SUBTREE" | sed '/^$/d' | sort -u || true)
           if [ -z "$CHANGED_CORPUS" ]; then
             : > "$TMP"
@@ -188,8 +188,25 @@ jobs:
           else
             echo "(empty - no corpus changes)"
           fi
-          test -f "$CORPUS_CHANGED_PATHS_FILE"
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_CHANGED_PATHS_FILE"
+
+      - name: Reject disallowed corpus paths
+        id: corpus-allowlist
+        run: |
+          set -euo pipefail
+          : "${BASE_SHA:?BASE_SHA required}"
+          : "${MERGE_SHA:?MERGE_SHA required}"
+          CORPUS_PAYLOAD=$(mktemp -d "$RUNNER_TEMP/corpus-payload.XXXXXX")
+          export CORPUS_PAYLOAD
+          echo "CORPUS_PAYLOAD=$CORPUS_PAYLOAD" >> "$GITHUB_ENV"
+          GIT_INDEX_FILE="$CORPUS_PAYLOAD.index" git --work-tree="$CORPUS_PAYLOAD" checkout "$MERGE_SHA" -- results-data/bundles results-data/corpus-inventory.json
+          test -d "$CORPUS_PAYLOAD/results-data/bundles" && test ! -L "$CORPUS_PAYLOAD/results-data/bundles" || exit 1
+          LIVE_PATHS="$CORPUS_PAYLOAD.live"
+          DELETED_PATHS="$CORPUS_PAYLOAD.deleted"
+          git diff --no-renames --name-only --diff-filter=d "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' > "$LIVE_PATHS"
+          git diff --no-renames --name-only --diff-filter=D "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' > "$DELETED_PATHS"
+          uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
+            scripts/validate_submission.py --corpus-changed-paths "$LIVE_PATHS"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$DELETED_PATHS"
 
       - name: Find changed bundles
         id: changed
@@ -340,21 +357,6 @@ jobs:
             mv /tmp/changed_bundles_payload.txt /tmp/changed_bundles.txt
           fi
 
-      - name: Reject disallowed corpus paths
-        id: corpus-allowlist
-        env:
-          CORPUS_CHANGED_PATHS_FILE: ${{ env.CORPUS_CHANGED_PATHS_FILE }}
-          MERGE_SHA: ${{ env.MERGE_SHA }}
-        run: |
-          set -euo pipefail
-          CORPUS_PATHS="${CORPUS_CHANGED_PATHS_FILE:-/tmp/corpus_changed_paths.txt}"
-          echo "Checking corpus allowlist via $CORPUS_PATHS (MERGE_SHA=$MERGE_SHA)"
-          if [ ! -f "$CORPUS_PATHS" ]; then
-            echo "::error::CORPUS_CHANGED_PATHS_FILE missing at $CORPUS_PATHS - failing closed"
-            exit 1
-          fi
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_PATHS"
-
       - name: Validate bundles
         if: steps.changed.outputs.has_bundles == 'true'
         id: validate
@@ -366,7 +368,6 @@ jobs:
           BASE_SHA: ${{ env.BASE_SHA }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CORPUS_CHANGED_PATHS_FILE: ${{ env.CORPUS_CHANGED_PATHS_FILE }}
           CORPUS_SUBTREE_PATHS_FILE: ${{ env.CORPUS_SUBTREE_PATHS_FILE }}
         run: |
           set -euo pipefail
@@ -383,12 +384,7 @@ jobs:
           _BASE_SHA="${BASE_SHA:-HEAD}"
           _MERGE_SHA="${MERGE_SHA:-HEAD}"
           _HEAD_SHA="${HEAD_SHA:-HEAD}"
-          _CORPUS_FILE="${CORPUS_CHANGED_PATHS_FILE:-/tmp/corpus_changed_paths.txt}"
-          CORPUS_ARG=""
-          if [ -f "$_CORPUS_FILE" ]; then
-            CORPUS_ARG="--corpus-changed-paths $_CORPUS_FILE"
-          fi
-          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
+          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
             | tee /tmp/validation_output.txt
           uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION
 
@@ -462,7 +458,10 @@ jobs:
           if [ -f "$CORPUS_CHANGED_PATHS_FILE" ] && [ -s "$CORPUS_CHANGED_PATHS_FILE" ]; then
             echo "Corpus files changed - running inventory check against MERGE_SHA payload"
           fi
-          uv run -- python scripts/generate_corpus_inventory.py --check
+          inventory="$CORPUS_PAYLOAD/results-data/corpus-inventory.json"
+          test -f "$inventory" && test ! -L "$inventory" || exit 1
+          uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
+            scripts/generate_corpus_inventory.py --check
 
       - name: Stage validation comment artifact
         if: steps.changed.outputs.has_bundles == 'true' && always()
