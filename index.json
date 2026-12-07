@@ -54122,6 +54122,13 @@
       "status": "dropped",
       "title": "Let reviews fall back to Anthropic API credits when the Claude subscription hits its limit"
     },
+    "review-carried-finding-dispute-budget-dead-end-20261207": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Explain and recover stuck carried findings after the review dispute budget is spent"
+    },
     "review-chains-gpt-6-2-20261205": {
       "claim": null,
       "needs": [

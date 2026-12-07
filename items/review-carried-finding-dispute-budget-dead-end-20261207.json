@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Cite exact head, review/verdict run IDs, eligibility, round counters or their available evidence, and the first step a maintainer can actually take.",
+    "Verify an exhausted budget with a non-escalated finding, a properly escalated owner ruling, and a new substantive patch; preserve the distinction and fail-closed protections.",
+    "Either show the current version already has accurate recovery, land a reviewed local surface fix, or link an upstream defect and a documented valid recovery."
+  ],
+  "description": "## Problem\nOn #4751 at ab1a721b4f, D4 stayed open even though the broad path filter had been restored. The verdict workflow skipped re-review in 47667916382 because the patch had used two dispute rounds; the owner ruling was ignored while D4 was not escalated. D3 was adjudicated on that head. A substantive test change at 56bb2486ad received a clean review and the PR merged; empty patches are not an appropriate recovery. The reported format error looked actionable but did not explain the exhausted/non-escalated state.\n\n## Decision gates\nReconstruct the stored verdict/dispute state and compare with the current pinned engine on BenchBox, using retained or synthetic fixtures. If expected by current policy, document the legitimate escape and improve diagnosis only if still misleading. If it is an engine defect, record a concrete reproduction and route to its owner; no external repository changes under this item without separate authorization. Do not expand owner adjudication authority or retry limits without approval.\n\n## Guardrails\nNever manufacture a live finding or dispute, repost an unauthorized owner ruling, use a stand-in to waive a finding, reset patch digests artificially, or bypass review. Consider the existing live observation and full-scope follow-up the owners of their broader sampling plans. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:17:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e2b2f2dced5840bd914fba194a50687d",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
+    }
+  ]
+}
