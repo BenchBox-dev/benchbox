@@ -50251,7 +50251,8 @@
         "pvm-p2-publish-ssb-clickbench",
         "pvm-p3-run-and-publish-tpch",
         "pvm-p4-run-and-publish-tpcds",
-        "site-embed-combined-metric-parity"
+        "site-embed-combined-metric-parity",
+        "site-summary-spec-sequence-parity"
       ],
       "priority": "medium",
       "status": "open",
