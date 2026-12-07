@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Released-wheel TPC-H and TPC-DS gzip/zstd decoded data equals native uncompressed/reference where comparable. Explicit codec and level are preserved. Changing codec, level, or no compression invalidates the right cache entries.",
+    "Derived TPC consumers load the result correctly. OBT content identity is not changed solely by source compression. Required CI and hosted review pass; PR merged."
+  ],
+  "description": "Resume scoped candidate b92a5a99c5; reuse BenchBox gzip/zstd codecs rather than adding a writer. Decision gate: stop for decoded or derived-data mismatch. No codec timing waiver or cache alias. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:52:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6bb77105c2ad495e8a5930d467ff7dc9",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}

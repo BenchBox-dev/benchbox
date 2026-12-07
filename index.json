@@ -34601,6 +34601,15 @@
       "status": "open",
       "title": "Remove the remaining legacy-default conditions for TPC-H and TPC-DS (data organization, compression, TPC-DS SF < 0.01)"
     },
+    "datagen-bb-native-tpc-compression": {
+      "claim": null,
+      "needs": [
+        "datagen-p3-tpc-default-cutover"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Generate native TPC data with explicit compression"
+    },
     "datagen-bb-nyctaxi-flightdata-native": {
       "claim": null,
       "needs": [
