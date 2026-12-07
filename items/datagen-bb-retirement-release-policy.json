@@ -3,6 +3,7 @@
     "ADR decisions 4 and 7 express evidence-gated retirement and the approved C compatibility limits consistently with both tracker records; no new release authorization.",
     "Docs reference and ownership checks, targeted shipped docs checks, hosted checks/review, and a merged BenchBox PR."
   ],
+  "context": "Owner decision, 2026-12-07 choice dialog: “Remove only the C-tool release wait (recommended for the two-day target).” Owner decision, 2026-12-07 choice dialog: “Keep Windows ARM64 and every verified working scale. Allow a tested, actionable error naming the last working BenchBox only on runtimes with no supported wheel, or below SF 0.01 if bounded probes on both backends find no working case. If a working legacy scale or supported runtime would be lost, hold C retirement (recommended).”",
   "description": "Record owner decisions removing Python and separately the bundled C-tool minor-release wait in the datagen ADR. Keep every parity, publish, capability, supported reproduction, and retirement prerequisite. Preserve existing DIGen gate. Use the earlier verified Python-only change 512996d9 where applicable; do not open overlapping PRs. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7091ecf3ea17446b84d719622c6bf4a4",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:54:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7b246c1402d4405b836b01828b122af",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
