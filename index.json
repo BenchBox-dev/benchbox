@@ -55939,7 +55939,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Step 1 (ADR): record develop:results-data/ as single accepted archive and Explorer source (freeze published-results post-release)"
     },
     "site-inputs-queue-max-live-verification-20261028": {
