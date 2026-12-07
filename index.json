@@ -29206,10 +29206,10 @@
     },
     "ci-short-checks-and-native-parity-trim": {
       "claim": {
-        "expires_at": "2026-12-07T05:28:20Z",
-        "generation": "eaf739f5b95e4f6f9985f3de06db9d92",
+        "expires_at": "2026-12-08T16:47:41Z",
+        "generation": "b8fd79209ca74c8db773ad5b701596ed",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:12aada1b9604629665da6b14"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5"
       },
       "needs": [
         "ci-fast-baseline-jobs-gate-at-ci-paths",
