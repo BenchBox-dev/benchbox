@@ -59786,6 +59786,15 @@
       "status": "dropped",
       "title": "Prove the pinned BenchBox consumer and rehearse first-cutover recovery before activation"
     },
+    "theseus-bind-validated-review-proof": {
+      "claim": null,
+      "needs": [
+        "theseus-validated-additions-release-20261202"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Bind reduced review verdicts to current verifier proof"
+    },
     "theseus-body-only-finding-cannot-be-adjudicated-20261106": {
       "claim": null,
       "needs": [],

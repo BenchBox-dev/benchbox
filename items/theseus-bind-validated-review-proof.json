@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "On the exact reviewed release commit, tests show the current reduced SHIP is accepted and a base move on the same head, missing/expired proof, or mismatched proof cannot authorize posting, reuse or merge; full review still clears. Use normal upstream CI, review and release, then verify the wheel and source pins."
+  ],
+  "description": "In joeharris76/theseus, extend the existing validated-additions receipt lookup and verdict binding; do not change full review or derived-baseline semantics. Decision (2026-12-07 owner choice dialog): \"fix_merge_release_promote\" authorizes the narrow upstream fix, reviewed merge, normal release, and BenchBox promotion. Do not change a ruleset, add a required status, widen trusted events, or treat a receipt as a verdict.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T14:36:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "de54c0e4dfb34c1685c31bd4e1492e00",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
