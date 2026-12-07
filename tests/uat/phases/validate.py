@@ -71,7 +71,11 @@ class _RollupRow:
 
 
 def _tsv_text(value: str) -> str:
-    return value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    return _bounded_text(value, 16_384).replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
+def _bounded_text(value: str, limit: int) -> str:
+    return value if len(value) <= limit else f"{value[: limit - 3]}..."
 
 
 def run_validate(
@@ -139,10 +143,14 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
         result = results[0]
         errors = list(result.errors)
         warnings = result.warnings
+        advisory = []
+        unexpected = warnings
         if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
-            unexpected = [warning for warning in warnings if not warning.startswith("nonstandard-scale: ")]
-        else:
-            unexpected = warnings
+            for index, warning in enumerate(warnings):
+                if warning.startswith("nonstandard-scale: "):
+                    advisory = [warning]
+                    unexpected = warnings[:index] + warnings[index + 1 :]
+                    break
         if refusal in _SCHEMA_VIOLATION_REFUSALS:
             errors.insert(0, _refusal_text(refusal))
         rows.append(
@@ -154,7 +162,7 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
                 validator_status=_classify(bool(errors), bool(unexpected), bool(warnings)),
                 error_count=len(errors),
                 warning_count=len(warnings),
-                first_error="; ".join([*errors[:1], *warnings]),
+                first_error="; ".join(_bounded_text(text, 4096) for text in (*errors[:1], *advisory, *unexpected[:1])),
             )
         )
     return rows

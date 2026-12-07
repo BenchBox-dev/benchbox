@@ -153,6 +153,7 @@ def test_run_validate_all_clean_passes_floor(tmp_path: Path):
         ("Presto", "median", "advisory_only"),
         ("DuckDB", None, "warning_only"),
         ("Trino", "warning", "warning_only"),
+        ("Trino", "long-warning", "warning_only"),
         ("Presto", "error", "error"),
     ],
 )
@@ -167,8 +168,8 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
     data["phases"]["validation"]["status"] = "NO_REFERENCE"
     data["summary"]["queries"] = {"total": 43, "passed": 43, "failed": 0}
     data["queries"] = [{"id": f"Q{i}", "ms": 1.0, "rows": 5} for i in range(1, 44)]
-    if extra_finding == "warning":
-        data["queries"][0]["id"] = "Q1\r"
+    if extra_finding in {"warning", "long-warning"}:
+        data["queries"][0]["id"] = "Q1\r" if extra_finding == "warning" else "Q1" + " " * 140_000
         data["queries"][0]["row_count_validation"] = {"status": "UNVALIDATED", "expected": None, "actual": 5}
     elif extra_finding == "median":
         data["export"] = {"aggregation": {"method": "median", "source_run_ids": ["one", "two"]}}
@@ -188,6 +189,9 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
     assert "# benchmark=clickbench: total=1 submittable=1 clean=0 advisory_only=" in text
     if extra_finding == "warning":
         assert "not counted as passed (Q1 )" in text
+    if extra_finding == "long-warning":
+        assert len(text) < 16_384
+        assert "not counted as passed (Q1" in text
     if extra_finding == "median":
         assert "Median of 2 runs" in text
     if extra_finding == "error":
