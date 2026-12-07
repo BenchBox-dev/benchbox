@@ -55225,7 +55225,9 @@
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "seed-corpus-validated-review-policy-20261202"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Seed intake: let a verified seed batch reach a review it can read"

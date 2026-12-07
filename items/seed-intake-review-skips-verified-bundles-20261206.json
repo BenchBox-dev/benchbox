@@ -3,6 +3,7 @@
     "A verified seed batch of #4753 size gets a reviewer verdict without a stand-in",
     "Unverified or non-bundle changes remain fully reviewed"
   ],
+  "context": "2026-12-07 owner choice dialog: \"owner_only\". After scheduled proof, allow initiating actor joeharris76 only for the canonical seed-corpus workflow_dispatch on develop. Update both producer lookup and validation; check same-repository metadata, exact workflow/ref, attempt 1, successful producer open job, bytes and current proof. The verifier remains pull_request_target. Wrong actor/ref/workflow/attempt fails to full review. #4753 has already merged; use its history as negative/replay evidence, not as an open candidate. Do not broaden trust or make scheduled proof optional.",
   "description": "## Problem\nSeed corpus PRs still hit `NOT REVIEWED · too large to review`. The verify-seed-intake route (#4634) does not help, for two reasons. (1) `Verify seed intake` accepts only `event == \"schedule\"` producer runs. Manual `gh workflow run seed-corpus.yml` runs, which docs/internal/corpus-refresh.md documents as the operator trigger, fail at that check with exit code 4, so `Seed intake handoff` never dispatches review (#4753, run 47621785838). (2) Even after a passing verification, the handoff dispatches the ordinary `review-verdict` workflow. Nothing in `.github/review.yml` or the inert or soundness path lists removes byte-verified `results-data/bundles/**` result and `.plans.json` files from what the reviewer reads. #4753 adds 187,624 lines, mostly 14 plans files. The last scheduled batch, #4601, was also too large and was merged without a review. #4753 landed on an owner stand-in.\n\n## Scope\nWhen the exact-head verifier receipt is present and current, the review reads the receipt and the non-bundle changes (ledger seed, compliance classes, corpus inventory) in place of the verified bundle bytes. Decide whether owner-dispatched producer runs from develop qualify for intake.\n\n## Decision gate\nOwner: whether owner-dispatched seed runs qualify for verified intake, and under what provenance check.\n\n## Verification rubric\nPass: a seed batch the size of #4753 is verified and receives a reviewer verdict with no stand-in. Fail: the reviewer skips files the verifier did not check byte for byte, or any non-bundle change is left unreviewed.\n\n## Guardrails\nLinked worktree; review-gate files are soundness or gate paths and need their review; never relax verifier checks.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4753",
@@ -17,6 +18,14 @@
       "op": "create",
       "op_id": "c862d6d8a0b2c151a6d623de5e455dde",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T14:36:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0194e1dd08384dcab5a380849998d476",
+      "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
 }
