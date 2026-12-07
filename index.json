@@ -50095,6 +50095,13 @@
       "status": "done",
       "title": "Published pseudonyms are guess-confirmable and the fields they protect have no reader"
     },
+    "published-results-attribution-check-missing-trusted-script-20261207": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "PR attribution check cannot run on slim published-results"
+    },
     "published-results-contributing-broken-link-20261124": {
       "claim": null,
       "needs": [],
