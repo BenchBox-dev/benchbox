@@ -62680,9 +62680,9 @@
     },
     "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202": {
       "claim": {
-        "expires_at": "2026-12-08T15:04:58Z",
-        "generation": "94de9376cc464fc39dadb7717c1eda3d",
-        "renewals": 0,
+        "expires_at": "2026-12-08T15:57:07Z",
+        "generation": "436b8118b03d458c98b1d256cf6a5b60",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6"
       },
       "needs": [],
