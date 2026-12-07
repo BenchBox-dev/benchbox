@@ -55954,9 +55954,9 @@
     },
     "site-embed-combined-metric-parity": {
       "claim": {
-        "expires_at": "2026-12-08T18:26:15Z",
-        "generation": "32f0d52963944320a070030bbdabd421",
-        "renewals": 0,
+        "expires_at": "2026-12-08T18:26:48Z",
+        "generation": "e82c41a543274112971dfeb4098b58e3",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
       },
       "needs": [],
