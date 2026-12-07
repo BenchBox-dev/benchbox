@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Known TPC-DI audit fields survive staged, submission and Explorer paths; unknown fields remain anonymized and malformed evidence is refused.",
+    "Public wording distinguishes consistency from attestation and describes admitted nonstandard scales without a scale floor.",
+    "Focused privacy, admission, Explorer and documentation checks pass; local preflight and required hosted checks pass; the feature PR merges."
+  ],
+  "description": "Deliver the three related pre-publication corrections in one isolated feature branch: preserve the audit evidence through anonymization, disclose what admission checks do and do not establish, and describe accepted non-whole scales without changing generation or ranking. No publication or schema widening.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T19:32:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "44c779ec3d9844f9a509d48c17991c0c",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    }
+  ]
+}
