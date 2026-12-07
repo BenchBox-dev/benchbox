@@ -128,10 +128,10 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
     assert "error.json\terror\t" in text
     assert "refused.json\trefused-by-cli\t0\t0\tcompliance_class=unofficial_subscale" in text
     assert "# overall: total=4 submittable=3 clean=1" in text
-    assert "# platform=duckdb: total=2 submittable=1 clean=1 validator_clean_rate=100.0%" in text
-    assert "# platform=MysteryDB: total=1 submittable=1 clean=0 validator_clean_rate=0.0%" in text
-    assert "# benchmark=tpch: total=2 submittable=2 clean=1 validator_clean_rate=50.0%" in text
-    assert "# benchmark=tpcds: total=1 submittable=0 clean=0 validator_clean_rate=n/a" in text
+    assert "# platform=duckdb: total=2 submittable=1 clean=1 advisory_only=0 validator_clean_rate=100.0%" in text
+    assert "# platform=MysteryDB: total=1 submittable=1 clean=0 advisory_only=0 validator_clean_rate=0.0%" in text
+    assert "# benchmark=tpch: total=2 submittable=2 clean=1 advisory_only=0 validator_clean_rate=50.0%" in text
+    assert "# benchmark=tpcds: total=1 submittable=0 clean=0 advisory_only=0 validator_clean_rate=n/a" in text
 
 
 def test_run_validate_all_clean_passes_floor(tmp_path: Path):
@@ -150,12 +150,17 @@ def test_run_validate_all_clean_passes_floor(tmp_path: Path):
     [
         ("Trino", None, "advisory_only"),
         ("Presto", None, "advisory_only"),
+        ("Presto", "median", "advisory_only"),
         ("DuckDB", None, "warning_only"),
         ("Trino", "warning", "warning_only"),
         ("Presto", "error", "error"),
     ],
 )
-def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(tmp_path, platform, extra_finding, expected):
+def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
+    tmp_path, capsys, platform, extra_finding, expected
+):
+    from tests.uat._cli import main
+
     data = _minimal_bundle(platform=platform, benchmark="clickbench", scale_factor=0.01)
     data["summary"]["validation"] = "no_reference"
     data["phases"]["validation"]["status"] = "NO_REFERENCE"
@@ -163,15 +168,24 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(tmp_pat
     data["queries"] = [{"id": f"Q{i}", "ms": 1.0, "rows": 5} for i in range(1, 44)]
     if extra_finding == "warning":
         data["queries"][0]["row_count_validation"] = {"status": "UNVALIDATED", "expected": None, "actual": 5}
+    elif extra_finding == "median":
+        data["export"] = {"aggregation": {"method": "median", "source_run_ids": ["one", "two"]}}
     elif extra_finding == "error":
         data["queries"][0]["ms"] = -1
     path = _write_bundle(tmp_path / "result.json", data)
-    out = validate.run_validate(path, output_tsv=tmp_path / "rollup.tsv", floor=1.0)
+    rollup = tmp_path / "rollup.tsv"
+    exit_code = main(["validate", "--results-dir", str(path), "--output-tsv", str(rollup), "--floor", "1.0"])
+    totals = json.loads(capsys.readouterr().out)
 
-    assert validate.parse_validator_status_by_path(out.rollup_tsv_path)[path] == expected
-    assert out.exit_code() == (0 if expected == "advisory_only" else 1)
-    if extra_finding != "error":
-        assert "the bundle is accepted and not ranked" in out.rollup_tsv_path.read_text(encoding="utf-8")
+    assert validate.parse_validator_status_by_path(rollup)[path] == expected
+    assert totals["advisory_only"] == (1 if expected == "advisory_only" else 0)
+    assert exit_code == (0 if expected == "advisory_only" else 1)
+    text = rollup.read_text(encoding="utf-8")
+    assert "the bundle is accepted and not ranked" in text
+    if extra_finding == "median":
+        assert "Median of 2 runs" in text
+    if extra_finding == "error":
+        assert "negative duration" in text
 
 
 def test_run_validate_excludes_refused_from_denominator(tmp_path: Path):

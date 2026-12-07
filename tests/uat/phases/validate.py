@@ -23,6 +23,7 @@ TSV_HEADER = "platform\tbenchmark\tscale\tresult_path\tvalidator_status\terror_c
 class ValidateResult(PhaseResult):
     rollup_tsv_path: Path
     clean_count: int
+    advisory_count: int
     warning_count: int
     error_count: int
     refused_count: int
@@ -131,7 +132,7 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
         errors = list(result.errors)
         warnings = result.warnings
         if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
-            unexpected = [warning for warning in warnings if warning not in _CLICKBENCH_SCALE_ADVISORIES]
+            unexpected = [warning for warning in warnings if not warning.startswith("nonstandard-scale: ")]
         else:
             unexpected = warnings
         if refusal in _SCHEMA_VIOLATION_REFUSALS:
@@ -145,18 +146,12 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
                 validator_status=_classify(bool(errors), bool(unexpected), bool(warnings)),
                 error_count=len(errors),
                 warning_count=len(warnings),
-                first_error=errors[0] if errors else "; ".join(warnings),
+                first_error="; ".join([*errors[:1], *warnings]),
             )
         )
     return rows
 
 
-_CLICKBENCH_SCALE_ADVISORIES = frozenset(
-    "nonstandard-scale: scale_factor=0.01 is not a standard scale for benchmark 'clickbench'; "
-    "the bundle is accepted and not ranked "
-    f"({corpus_rule.NONSTANDARD_SCALE_LABEL}; {corpus_rule.ROW_COUNTS_NOT_CHECKED_LABEL}{iteration_label})"
-    for iteration_label in ("", f"; {corpus_rule.SINGLE_ITERATION_LABEL}")
-)
 _GATE_PASS_STATUSES = frozenset({"clean", "advisory_only"})
 
 
@@ -242,6 +237,7 @@ def _result_from_rows(rollup_tsv: Path, rows: Sequence[_RollupRow], *, floor: fl
         phase="validate",
         rollup_tsv_path=rollup_tsv,
         clean_count=clean,
+        advisory_count=sum(row.validator_status == "advisory_only" for row in rows),
         warning_count=warning,
         error_count=error,
         refused_count=refused,
@@ -285,7 +281,7 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         platform_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
             f"# platform={platform}: total={len(platform_rows)} submittable={len(submittable_rows)} "
-            f"clean={platform_clean} "
+            f"clean={platform_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in platform_rows)} "
             f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
@@ -295,7 +291,7 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         benchmark_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
             f"# benchmark={benchmark}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
-            f"clean={benchmark_clean} "
+            f"clean={benchmark_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in benchmark_rows)} "
             f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
@@ -324,6 +320,7 @@ def _aborted_validate_result(
         abort_reason=reason,
         rollup_tsv_path=rollup_tsv,
         clean_count=0,
+        advisory_count=0,
         warning_count=0,
         error_count=0,
         refused_count=0,
