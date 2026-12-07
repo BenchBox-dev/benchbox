@@ -34655,12 +34655,17 @@
       "title": "Remove calendar waits from native generator retirement policy"
     },
     "datagen-bb-ssb-local-rebaseline": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T20:52:12Z",
+        "generation": "8ff5e32ee8c94071a6e83c54a74d305c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
+      },
       "needs": [
         "datagen-p3-ssb-cutover"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Rebaseline eligible local published SSB runs on native data"
     },
     "datagen-bb-ssb-native-options": {
