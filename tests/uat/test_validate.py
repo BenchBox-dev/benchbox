@@ -161,7 +161,7 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
 ):
     from tests.uat._cli import main
 
-    benchmark = "ClickBench" if platform == "Trino" and extra_finding is None else "clickbench"
+    benchmark = "ClickBench\r" if platform == "Trino" and extra_finding is None else "clickbench"
     data = _minimal_bundle(platform=platform, benchmark=benchmark, scale_factor=0.01)
     data["summary"]["validation"] = "no_reference"
     data["phases"]["validation"]["status"] = "NO_REFERENCE"
@@ -185,6 +185,7 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
     text = rollup.read_text(encoding="utf-8")
     assert "the bundle is accepted and not ranked" in text
     assert len([line for line in text.splitlines() if not line.startswith("#")]) == 2
+    assert "# benchmark=clickbench: total=1 submittable=1 clean=0 advisory_only=" in text
     if extra_finding == "warning":
         assert "not counted as passed (Q1 )" in text
     if extra_finding == "median":

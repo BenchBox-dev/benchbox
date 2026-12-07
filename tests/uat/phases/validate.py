@@ -54,16 +54,20 @@ class _RollupRow:
     def to_tsv(self) -> str:
         return "\t".join(
             [
-                self.platform,
-                self.benchmark,
-                self.scale,
+                _tsv_text(self.platform),
+                _tsv_text(self.benchmark),
+                _tsv_text(self.scale),
                 self.result_path,
                 self.validator_status,
                 str(self.error_count),
                 str(self.warning_count),
-                self.first_error.replace("\t", " ").replace("\r", " ").replace("\n", " "),
+                _tsv_text(self.first_error),
             ]
         )
+
+
+def _tsv_text(value: str) -> str:
+    return value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
 
 
 def run_validate(
@@ -131,11 +135,7 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
         result = results[0]
         errors = list(result.errors)
         warnings = result.warnings
-        if (
-            platform.lower() in {"trino", "presto"}
-            and corpus_rule.normalize_benchmark_id(benchmark) == "clickbench"
-            and scale == "0.01"
-        ):
+        if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
             unexpected = [warning for warning in warnings if not warning.startswith("nonstandard-scale: ")]
         else:
             unexpected = warnings
@@ -209,9 +209,7 @@ def _read_bundle_metadata(bundle_path: Path) -> tuple[str, str, str, str | None]
     refusal: str | None = None
     raw_benchmark = data.get("benchmark")
     if isinstance(raw_benchmark, dict):
-        benchmark_id = raw_benchmark.get("id")
-        if isinstance(benchmark_id, str) and benchmark_id:
-            benchmark = benchmark_id
+        benchmark = corpus_rule.normalize_benchmark_id(raw_benchmark.get("id")) or "-"
         scale_factor = raw_benchmark.get("scale_factor")
         if scale_factor is not None:
             scale = str(scale_factor)
@@ -284,7 +282,7 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         submittable_rows = [row for row in platform_rows if row.validator_status != "refused-by-cli"]
         platform_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
-            f"# platform={platform}: total={len(platform_rows)} submittable={len(submittable_rows)} "
+            f"# platform={_tsv_text(platform)}: total={len(platform_rows)} submittable={len(submittable_rows)} "
             f"clean={platform_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in platform_rows)} "
             f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
@@ -294,7 +292,7 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         submittable_rows = [row for row in benchmark_rows if row.validator_status != "refused-by-cli"]
         benchmark_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
-            f"# benchmark={benchmark}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
+            f"# benchmark={_tsv_text(benchmark)}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
             f"clean={benchmark_clean} advisory_only={sum(row.validator_status == 'advisory_only' for row in benchmark_rows)} "
             f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
