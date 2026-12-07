@@ -16,7 +16,6 @@ from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
-from benchbox.utils.datagen_manifest import load_manifest, manifest_matches_compression, resolve_compression_metadata
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -284,8 +283,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         expected_format = self._effective_output_format or self.output_format
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
             return False
-        if not self._source_compression_matches():
-            return False
         obt_manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
         return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
 
@@ -316,8 +313,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         bound_backend = resolve_bound_backend(self)
-        if not self._source_compression_matches():
-            return False
         return manifest_datagen_is_current(
             manifest,
             benchmark="tpcds_obt",
@@ -325,15 +320,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             expected_backend_version=bound_backend.version,
             expected_table_format=output_format,
         )
-
-    def _source_compression_matches(self) -> bool:
-        if not resolve_bound_backend(self).is_native:
-            return True
-        try:
-            manifest = load_manifest(self.tpcds_source_dir / "_datagen_manifest.json")
-        except (OSError, ValueError):
-            return False
-        return manifest_matches_compression(manifest, resolve_compression_metadata(self.data_generator))
 
     def _source_provenance(self) -> _SourceProvenance:
         manifest_path = self.tpcds_source_dir / "_datagen_manifest.json"
