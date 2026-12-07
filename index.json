@@ -25395,6 +25395,17 @@
       "status": "done",
       "title": "Decide the org's GitHub Actions runner capacity: free 20-job cap, paid plan, or self-hosted"
     },
+    "activate-proven-develop-merge-queue": {
+      "claim": null,
+      "needs": [
+        "adapt-required-checks-for-develop-queue",
+        "seed-verification-before-review",
+        "theseus-promote-validated-proof"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Activate the proven develop queue without enabling payload scoping"
+    },
     "adapt-benchbox-to-textcharts-neutral-defaults": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Owner accepts measured impact and the exact settings payload; verify live rules, drift checks, and a normal code or docs PR through canonical production queue with all required sources.",
+    "Verify failure recovery and that no held, unreviewed or wrong-subject candidate can land. If queue operation is unhealthy, disable scoping before restoring the prior queue-free rule; do not relax any existing required check or allow a gap."
+  ],
+  "description": "Owner-only ruleset write after the normal reviewed workflow delivery and rehearsal. Reconcile the October queue-retirement decision explicitly from benchmarked cost and new PR-local binding requirement; do not silently reactivate the old shared queue. Add only the tested queue rule to develop with scoping still off, no bypass and no changes to sources/checks/strict or trunk gates. Preserve an exact before capture and identify the atomic rollback with scoping off.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-07T22:28:51Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "190946c31f2c49cc9488d08d383b0b91",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}
