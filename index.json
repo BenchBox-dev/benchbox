@@ -55196,7 +55196,7 @@
         "seed-corpus-capture-query-plans-20261127"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Publish viewable query plans for the official SF 1 seed-corpus cells"
     },
     "seed-corpus-tpcdi-records-seed-and-engine-version-20261120": {
