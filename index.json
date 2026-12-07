@@ -35299,7 +35299,9 @@
         "datagen-decision-tpc-derived-code-licensing",
         "tpc-query-corpus-explicit-parameters-and-replay-rule",
         "datagen-bb-native-remaining-legacy-defaults",
-        "datagen-bb-tpcdi-digen-phaseout"
+        "datagen-bb-tpcdi-digen-phaseout",
+        "datagen-bb-retirement-release-policy",
+        "datagen-bb-legacy-only-options-native"
       ],
       "priority": "low",
       "status": "open",
