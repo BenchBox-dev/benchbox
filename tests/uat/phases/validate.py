@@ -129,6 +129,11 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
 
         result = results[0]
         errors = list(result.errors)
+        warnings = result.warnings
+        if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
+            unexpected = [warning for warning in warnings if warning not in _CLICKBENCH_SCALE_ADVISORIES]
+        else:
+            unexpected = warnings
         if refusal in _SCHEMA_VIOLATION_REFUSALS:
             errors.insert(0, _refusal_text(refusal))
         rows.append(
@@ -137,13 +142,22 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
                 benchmark=benchmark,
                 scale=scale,
                 result_path=str(bundle_path),
-                validator_status=_classify(len(errors), len(result.warnings)),
+                validator_status=_classify(bool(errors), bool(unexpected), bool(warnings)),
                 error_count=len(errors),
-                warning_count=len(result.warnings),
-                first_error=(errors or result.warnings or [""])[0],
+                warning_count=len(warnings),
+                first_error=errors[0] if errors else "; ".join(warnings),
             )
         )
     return rows
+
+
+_CLICKBENCH_SCALE_ADVISORIES = frozenset(
+    "nonstandard-scale: scale_factor=0.01 is not a standard scale for benchmark 'clickbench'; "
+    "the bundle is accepted and not ranked "
+    f"({corpus_rule.NONSTANDARD_SCALE_LABEL}; {corpus_rule.ROW_COUNTS_NOT_CHECKED_LABEL}{iteration_label})"
+    for iteration_label in ("", f"; {corpus_rule.SINGLE_ITERATION_LABEL}")
+)
+_GATE_PASS_STATUSES = frozenset({"clean", "advisory_only"})
 
 
 _UNOFFICIAL_REFUSALS = frozenset({corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE})
@@ -207,12 +221,12 @@ def _read_bundle_metadata(bundle_path: Path) -> tuple[str, str, str, str | None]
     return platform, benchmark, scale, refusal
 
 
-def _classify(error_count: int, warning_count: int) -> str:
-    if error_count > 0:
+def _classify(has_errors: bool, has_unexpected_warnings: bool, has_warnings: bool) -> str:
+    if has_errors:
         return "error"
-    if warning_count > 0:
+    if has_unexpected_warnings:
         return "warning_only"
-    return "clean"
+    return "advisory_only" if has_warnings else "clean"
 
 
 def _result_from_rows(rollup_tsv: Path, rows: Sequence[_RollupRow], *, floor: float) -> ValidateResult:
@@ -222,7 +236,8 @@ def _result_from_rows(rollup_tsv: Path, rows: Sequence[_RollupRow], *, floor: fl
     refused = sum(1 for row in rows if row.validator_status == "refused-by-cli")
     total = len(rows)
     denominator = total - refused
-    clean_rate = clean / denominator if denominator > 0 else 0.0
+    acceptable = _gate_passes(rows)
+    clean_rate = acceptable / denominator if denominator > 0 else 0.0
     return ValidateResult(
         phase="validate",
         rollup_tsv_path=rollup_tsv,
@@ -254,7 +269,8 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
     lines = [
         f"# overall: total={total} submittable={submittable} clean={clean} "
         f"warning_only={warning_only} error={error} refused-by-cli={refused} "
-        f"validator_clean_rate={_rate(clean, submittable)}"
+        f"advisory_only={sum(row.validator_status == 'advisory_only' for row in rows)} "
+        f"validator_clean_rate={_rate(_gate_passes(rows), submittable)}"
     ]
 
     by_platform: dict[str, list[_RollupRow]] = {}
@@ -269,7 +285,8 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         platform_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
             f"# platform={platform}: total={len(platform_rows)} submittable={len(submittable_rows)} "
-            f"clean={platform_clean} validator_clean_rate={_rate(platform_clean, len(submittable_rows))}"
+            f"clean={platform_clean} "
+            f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
     for benchmark in sorted(by_benchmark):
@@ -278,10 +295,15 @@ def _format_footer(rows: Sequence[_RollupRow]) -> list[str]:
         benchmark_clean = sum(1 for row in submittable_rows if row.validator_status == "clean")
         lines.append(
             f"# benchmark={benchmark}: total={len(benchmark_rows)} submittable={len(submittable_rows)} "
-            f"clean={benchmark_clean} validator_clean_rate={_rate(benchmark_clean, len(submittable_rows))}"
+            f"clean={benchmark_clean} "
+            f"validator_clean_rate={_rate(_gate_passes(submittable_rows), len(submittable_rows))}"
         )
 
     return lines
+
+
+def _gate_passes(rows: Sequence[_RollupRow]) -> int:
+    return sum(row.validator_status in _GATE_PASS_STATUSES for row in rows)
 
 
 def _rate(numerator: int, denominator: int) -> str:

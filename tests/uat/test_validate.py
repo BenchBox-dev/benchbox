@@ -145,6 +145,35 @@ def test_run_validate_all_clean_passes_floor(tmp_path: Path):
     assert out.exit_code() == 0
 
 
+@pytest.mark.parametrize(
+    ("platform", "extra_finding", "expected"),
+    [
+        ("Trino", None, "advisory_only"),
+        ("Presto", None, "advisory_only"),
+        ("DuckDB", None, "warning_only"),
+        ("Trino", "warning", "warning_only"),
+        ("Presto", "error", "error"),
+    ],
+)
+def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(tmp_path, platform, extra_finding, expected):
+    data = _minimal_bundle(platform=platform, benchmark="clickbench", scale_factor=0.01)
+    data["summary"]["validation"] = "no_reference"
+    data["phases"]["validation"]["status"] = "NO_REFERENCE"
+    data["summary"]["queries"] = {"total": 43, "passed": 43, "failed": 0}
+    data["queries"] = [{"id": f"Q{i}", "ms": 1.0, "rows": 5} for i in range(1, 44)]
+    if extra_finding == "warning":
+        data["queries"][0]["row_count_validation"] = {"status": "UNVALIDATED", "expected": None, "actual": 5}
+    elif extra_finding == "error":
+        data["queries"][0]["ms"] = -1
+    path = _write_bundle(tmp_path / "result.json", data)
+    out = validate.run_validate(path, output_tsv=tmp_path / "rollup.tsv", floor=1.0)
+
+    assert validate.parse_validator_status_by_path(out.rollup_tsv_path)[path] == expected
+    assert out.exit_code() == (0 if expected == "advisory_only" else 1)
+    if extra_finding != "error":
+        assert "the bundle is accepted and not ranked" in out.rollup_tsv_path.read_text(encoding="utf-8")
+
+
 def test_run_validate_excludes_refused_from_denominator(tmp_path: Path):
     clean = _write_bundle(tmp_path / "clean.json", _minimal_bundle())
     refused = _write_bundle(
