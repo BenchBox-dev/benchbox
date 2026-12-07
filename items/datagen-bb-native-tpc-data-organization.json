@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "TPC-H, TPC-DS, and affected derived callers preserve formats, options, sort/partition/cluster behavior and output row multisets; identity changes for materially different layout and cache reuse matches effective options.",
+    "Focused regressions cover each option and representative combinations including conversion. Required CI and hosted review pass; PR merged."
+  ],
+  "description": "Route data-organization options through the existing pipeline on native TPC output, preserving behavior and identity. Decision gate: no default flip for a losing capability or unexplained semantic difference. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-07T19:52:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c146066696eb41599dc241bcad073807",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
