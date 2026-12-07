@@ -55278,13 +55278,14 @@
     "seed-corpus-validated-review-policy-20261202": {
       "claim": null,
       "needs": [
-        "theseus-validated-additions-release-20261202",
+        "theseus-bind-validated-review-proof",
+        "seed-verification-before-review",
         "theseus-promote-validated-proof",
-        "seed-verification-before-review"
+        "seed-intake-scheduled-hosted-proof"
       ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Declare evidence.validated_additions for the verified seed corpus in BenchBox's review policy"
+      "status": "open",
+      "title": "Enable the proven passive-object review policy for scheduled BenchBox seeds"
     },
     "seed-corpus-workflow-fails-on-every-push": {
       "claim": null,
