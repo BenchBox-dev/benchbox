@@ -61,7 +61,7 @@ class _RollupRow:
                 self.validator_status,
                 str(self.error_count),
                 str(self.warning_count),
-                self.first_error.replace("\t", " ").replace("\n", " "),
+                self.first_error.replace("\t", " ").replace("\r", " ").replace("\n", " "),
             ]
         )
 
@@ -131,7 +131,11 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
         result = results[0]
         errors = list(result.errors)
         warnings = result.warnings
-        if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
+        if (
+            platform.lower() in {"trino", "presto"}
+            and corpus_rule.normalize_benchmark_id(benchmark) == "clickbench"
+            and scale == "0.01"
+        ):
             unexpected = [warning for warning in warnings if not warning.startswith("nonstandard-scale: ")]
         else:
             unexpected = warnings

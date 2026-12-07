@@ -161,12 +161,14 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
 ):
     from tests.uat._cli import main
 
-    data = _minimal_bundle(platform=platform, benchmark="clickbench", scale_factor=0.01)
+    benchmark = "ClickBench" if platform == "Trino" and extra_finding is None else "clickbench"
+    data = _minimal_bundle(platform=platform, benchmark=benchmark, scale_factor=0.01)
     data["summary"]["validation"] = "no_reference"
     data["phases"]["validation"]["status"] = "NO_REFERENCE"
     data["summary"]["queries"] = {"total": 43, "passed": 43, "failed": 0}
     data["queries"] = [{"id": f"Q{i}", "ms": 1.0, "rows": 5} for i in range(1, 44)]
     if extra_finding == "warning":
+        data["queries"][0]["id"] = "Q1\r"
         data["queries"][0]["row_count_validation"] = {"status": "UNVALIDATED", "expected": None, "actual": 5}
     elif extra_finding == "median":
         data["export"] = {"aggregation": {"method": "median", "source_run_ids": ["one", "two"]}}
@@ -182,6 +184,9 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
     assert exit_code == (0 if expected == "advisory_only" else 1)
     text = rollup.read_text(encoding="utf-8")
     assert "the bundle is accepted and not ranked" in text
+    assert len([line for line in text.splitlines() if not line.startswith("#")]) == 2
+    if extra_finding == "warning":
+        assert "not counted as passed (Q1 )" in text
     if extra_finding == "median":
         assert "Median of 2 runs" in text
     if extra_finding == "error":
