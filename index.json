@@ -50229,7 +50229,10 @@
     "pvm-p5-post-and-findings-from-published-runs": {
       "claim": null,
       "needs": [
-        "pvm-p2-publish-ssb-clickbench"
+        "pvm-p2-publish-ssb-clickbench",
+        "pvm-p3-run-and-publish-tpch",
+        "pvm-p4-run-and-publish-tpcds",
+        "site-embed-combined-metric-parity"
       ],
       "priority": "medium",
       "status": "open",
