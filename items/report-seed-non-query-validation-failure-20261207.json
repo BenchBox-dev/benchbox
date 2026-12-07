@@ -35,6 +35,15 @@
       "op": "update",
       "op_id": "81a16fb570e244cebbbf84da1ba6ed95",
       "session_id": "42d4047234254b45b99ba42fb95c5eed"
+    },
+    {
+      "actor": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74",
+      "at": "2026-12-07T17:35:44Z",
+      "client": "omp-coding-agent",
+      "generation": "42dd14d804cc4199af4bccfcc5440bc5",
+      "op": "release",
+      "op_id": "b252b32e862845939887bfe95b30a5f0",
+      "session_id": "42d4047234254b45b99ba42fb95c5eed"
     }
   ]
 }
