@@ -34872,7 +34872,12 @@
       "title": "Switch the SSB default backend to benchbox-datagen"
     },
     "datagen-p3-synthetic-cutover": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T14:15:38Z",
+        "generation": "392dd30ea5244ae5a38e017d3f24e436",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
+      },
       "needs": [
         "datagen-lib-synthetic-h2odb",
         "datagen-lib-synthetic-tsbs-devops",
@@ -34890,7 +34895,7 @@
         "datagen-bb-native-multipart-header-loader"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Switch each synthetic benchmark's default backend to benchbox-datagen after it passes its gates"
     },
     "datagen-p3-tpc-default-cutover": {
