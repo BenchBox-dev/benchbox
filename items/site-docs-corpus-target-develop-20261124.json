@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "BenchBox-dev/benchbox-site on next updates all six pages (docs/contributing-results.md, docs/reference/cli/submit.md, docs/guides/hosted-submission.md, docs/reference/hosted-results-contract.md, docs/operations/uat-framework.md, docs/operations/uat-methodology.md) so user-facing submission instructions target develop with manual review rather than published-results.",
-    "docs/development/adr/adr-published-identifier-field-set.md carries a brief dated note if its published-results reference would mislead readers, without rewriting historical text.",
-    "All site CI checks pass on next (npm run lint:docs, npm run docs:check, inventory:core-links, unit/browser suites) and the PR is squash-merged into next to ride the Step 3 core release PR into main."
+    "Reviewed site changes direct current contributors to develop without obsolete two-step instructions and preserve older historical version docs.",
+    "Docs lint, docs:check and site CI pass; verify live guidance and record reviewed PR and deployment, plus next sync if needed. No Python or internal core material copied to the site."
   ],
-  "context": "Step 4 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Tracked in core per benchbox-site/AGENTS.md (cross-repo work tracked in core with site paths listed). Edits go to benchbox-site next so they reach main with the core release that updates benchbox submit.",
-  "description": "## Problem\nSix published documentation pages in `BenchBox-dev/benchbox-site` describe the released `published-results` PR submission flow: `docs/contributing-results.md`, `docs/reference/cli/submit.md`, `docs/guides/hosted-submission.md`, `docs/reference/hosted-results-contract.md`, `docs/operations/uat-framework.md`, and `docs/operations/uat-methodology.md` (plus `docs/development/adr/adr-published-identifier-field-set.md`). Because these describe behavior that changes with the Step 3 CLI release, they must land on `benchbox-site`'s `next` branch so they reach `main` with that release.\n\n## Change\nIn a linked worktree of `BenchBox-dev/benchbox-site` branched from `origin/next`:\n1. Update the six user-facing pages above to target `develop` for bundle PRs, explain that external bundle PRs undergo manual review (never auto-merged) before entering the next `site-inputs` Explorer build, and remove obsolete two-step `published-results` archive guidance.\n2. Add a brief dated note on `docs/development/adr/adr-published-identifier-field-set.md` if needed without altering historical context.\n3. Verify no broken internal links, MyST constructs, or spelling errors; open a PR targeting `next` and squash-merge once `CI/ci` is green.\n\n## Decision gates\n- Target `next` ONLY, never `main`: updating `main` ahead of the Step 3 core release would contradict the released 0.5.x `benchbox submit` CLI.\n- Never copy core maintainer-only material (`docs/internal/`, `docs/agent/`) into `benchbox-site`, and never introduce Python or read core files outside `$SITE_INPUTS`.\n- If any relative core link changes, regenerate `inventory/core-linked-paths.json` via `npm run inventory:core-links -w website`.\n\n## Verification rubric\n- Pass: `npm run lint:docs` (markdownlint + cspell), `npm run docs:check`, and all `BenchBox-dev/benchbox-site` `CI/ci` jobs pass on the PR targeting `next`; grep for `published-results` across the six updated pages shows no remaining active instruction to open PRs against `published-results`; PR squash-merged into `next`.\n- Fail: PR targets `main` ahead of release, breaks `docs:check` / `llms.txt` / anchor links, or leaves stale `published-results` PR instructions in any of the six pages.\n\n## Guardrails\nFollow `benchbox-site/AGENTS.md`: work in a linked worktree of `/Users/joe/Developer/benchbox-site`, never the primary clone; zero Python in `benchbox-site`; stage files by explicit path; commit as `Joe Harris <joeharris76@gmail.com>` with no agent/co-author trailers or session/tracker IDs in committed prose; merge with `gh pr merge --squash` once `CI/ci` is green (auto-merge is off in `benchbox-site`).",
+  "context": "Step 4 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Tracked in core per benchbox-site/AGENTS.md (cross-repo work tracked in core with site paths listed). Edits go to benchbox-site next so they reach main with the core release that updates benchbox submit.\n\n2026-12-07 owner choice dialog: \"After the new develop route passes the fork probe, authorize reviewed BenchBox-dev/benchbox-site PRs to update the live contributor guidance and next as needed, without a core release. Keep older-version historical docs intact.\" \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"",
+  "description": "After fork proof and CLI PR, change active contributor-facing guidance on BenchBox-dev/benchbox-site to develop, manual review/no auto-merge and deployment after acceptance. Use reviewed site PRs for live source and next as needed, without changing historical docs or waiting for a tagged release. Cover submission guide, CLI reference, hosted contract and operational pages; fix internal references and regen the core link inventory if needed.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/contributing-results.md",
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/reference/cli/submit.md",
@@ -39,6 +38,14 @@
       "op": "update",
       "op_id": "d1e2f3a4b5061728394a5b6c7d8e9f03",
       "session_id": "d77b5d45d6b4456c9340aa3323553d0a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T15:03:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9affa18338094766a0a2b9c5ef13109c",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
