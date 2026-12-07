@@ -62459,6 +62459,15 @@
       "status": "done",
       "title": "TPC-DI step 14: ETL scaffolding and Batch 1 ingestion on DuckDB"
     },
+    "tpcdi-evidence-hardening-delivery": {
+      "claim": null,
+      "needs": [
+        "tpcdi-restore-standard-lanes-and-correct-record-20261205"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver TPC-DI evidence hardening"
+    },
     "tpcdi-evidence-limits-disclosure-20261204": {
       "claim": null,
       "needs": [

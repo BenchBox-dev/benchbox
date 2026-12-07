@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Production path-only classifier tests select results-data and the hosted inventory consumer runs its check.",
+    "Negative visibility cases are refused and fresh SF3/SF5 DuckDB exports and visibility audits pass; complete fixture payloads take validation from the phase model.",
+    "Required review and CI pass; a single feature PR merges before closing its three related items."
+  ],
+  "description": "Deliver the visibility schedule, production fixture validation and results-inventory routing corrections together. R1 is already closed without a report change. Keep these checks separate from the privacy/wording feature and do not edit pinned SQL or publish results.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T22:11:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "93683e6830324d3391cd43df8d3f4ef8",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    }
+  ]
+}
