@@ -56537,6 +56537,13 @@
       "status": "done",
       "title": "Add execution environment, tuning mode and trust label columns to the static result summaries"
     },
+    "site-summary-spec-sequence-parity": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Show official power-sequence cohorts in static result summaries"
+    },
     "site-todo-state-scheduled-validation-20261030": {
       "claim": null,
       "needs": [],
