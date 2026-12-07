@@ -62245,6 +62245,7 @@
     "tpcdi-anonymizer-keeps-audit-evidence-20261204": {
       "claim": null,
       "needs": [
+        "tpcdi-publication-evidence-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "medium",
