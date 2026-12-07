@@ -50207,8 +50207,9 @@
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e"
       },
       "needs": [
+        "crr-c2-row-count-references-tpc-and-ssb",
         "pvm-p1-run-ssb-clickbench",
-        "crr-c2-row-count-references-tpc-and-ssb"
+        "pvm-p2-publish-ssb-clickbench"
       ],
       "priority": "medium-high",
       "status": "active",
