@@ -65740,10 +65740,15 @@
       "title": "pull_request_target runs develop's copy of validate-submission.yml, so the published-results copy and its owner-merged sync step decide nothing"
     },
     "validate-submission-shallow-merge-fetch-fails-open-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T15:01:27Z",
+        "generation": "88660b0b4d664131bac0525956d1f58c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Validate Submission checks nothing on a PR: shallow merge fetch (no merge base) and stale merge refs make its diffs see no or old changes"
     },
     "validation-missing-count-unvalidated-status-20261111": {
