@@ -356,8 +356,6 @@ def parse_validator_status_by_path(rollup_tsv: Path) -> dict[Path, str]:
         except ValueError:
             return out
         for fields in reader:
-            if not fields or fields[0].startswith("#"):
-                continue
             if len(fields) <= max(status_idx, path_idx):
                 continue
             result_path = fields[path_idx]

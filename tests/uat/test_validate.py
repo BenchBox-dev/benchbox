@@ -198,6 +198,17 @@ def test_clickbench_scale_advisory_is_visible_and_does_not_mask_findings(
         assert "negative duration" in text
 
 
+def test_rollup_keeps_an_error_for_a_platform_starting_with_hash(tmp_path: Path):
+    data = _minimal_bundle(platform="#Trino")
+    data["queries"][0]["ms"] = -1
+    path = _write_bundle(tmp_path / "result.json", data)
+    rollup = tmp_path / "rollup.tsv"
+    out = validate.run_validate(path, output_tsv=rollup, floor=1.0)
+
+    assert out.exit_code() == 1
+    assert validate.parse_validator_status_by_path(rollup) == {path.resolve(): "error"}
+
+
 def test_run_validate_excludes_refused_from_denominator(tmp_path: Path):
     clean = _write_bundle(tmp_path / "clean.json", _minimal_bundle())
     refused = _write_bundle(
