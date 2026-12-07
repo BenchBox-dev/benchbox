@@ -10,8 +10,8 @@ retry:
     openai-codex/gpt-6-luna:
       - anthropic/claude-sonnet-5-5:medium
     anthropic/claude-sonnet-5-5:
-      - openai-codex/gpt-6.1-sol:medium
+      - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-5:
-      - openai-codex/gpt-6.1-sol:high
+      - openai-codex/gpt-6.2-sol:high
     anthropic/claude-fable-5-2:
-      - openai-codex/gpt-6-astra:high
+      - openai-codex/gpt-6.2-astra:high
