@@ -39677,6 +39677,16 @@
       "status": "done",
       "title": "Fail the scheduled refresh visibly when the previous refresh pull request is still open"
     },
+    "fast-baseline-reproduce-stale-pr-head-20261207": {
+      "claim": null,
+      "needs": [
+        "ci-fast-baseline-jobs-gate-at-ci-paths",
+        "fast-tier-ceiling-reset-schema2"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Prevent stale PR heads from being mistaken for fast-baseline refreshes"
+    },
     "fast-duration-baseline-scheduled-refresh-never-lands-20261119": {
       "claim": null,
       "needs": [],

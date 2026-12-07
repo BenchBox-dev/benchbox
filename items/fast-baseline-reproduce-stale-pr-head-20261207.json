@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Record the #4751 reproduction or explain unavailable evidence; show the exact diff/checkout that triggered it and why updating the branch cleared it.",
+    "Verify an unchanged baseline on a stale branch, a real refresh, a hand-edited baseline, and a ceiling-only edit against the trusted path/attestation contract. A legitimate refresh must reproduce; tampered input must fail.",
+    "If a change is needed, scoped workflow tests pass and the reviewed PR is merged; otherwise cite the live protection and normal refresh/rebase recovery."
+  ],
+  "description": "## Problem\nNative-parity PR #4751 did not intend to change the baseline. CI run 47681262089 nevertheless ran baseline reproduction and failed with changed bytes in SUMMARY.md and a ceiling-state mismatch. Merging develop into the PR at fffdad6bd1 cleared it and the PR merged. A concurrent refresh (#4759) and schema-2 ceiling change made this class of failure costly; the exact tree/diff classification should be reproduced before changing it.\n\n## Decision gates\nReconstruct the run’s exact head, event base, merge base, effective tested tree and baseline/ceiling versions from retained evidence. If the current workflow already makes the correct distinction, close with proof and documented recovery. If not, prefer a trusted path decision or early actionable stale-branch refusal. Changing attestation scope, required-check semantics or permissions requires owner approval.\n\n## Guardrails\nNever skip reproduction on actual baseline changes, accept a tampered baseline/ceiling or let PR code choose whether its baseline is checked. Preserve the trusted base script and base ceiling, fail closed on unavailable path evidence, and keep #4616’s saved job starts for unchanged paths. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-07T18:17:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0a789123e7e447f8aa52c96396434679",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
+    }
+  ]
+}
