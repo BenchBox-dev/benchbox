@@ -1,12 +1,11 @@
 {
   "acceptance": [
-    "Root cause of insufficient_query_coverage for clean TPC-DS SF 1 official runs is recorded in context.",
-    "A regression test admits a clean 4-stream full-spec TPC-DS payload and still refuses one with under half the queries timed; it fails on develop before the fix.",
-    "A real TPC-DS SF 1 official result stages with stage_seed_corpus_bundle.py after the fix.",
-    "After the next scheduled seed run, the three TPC-DS SF 1 cells are in the corpus PR."
+    "Record the exact root cause from official payload inputs; regression fails without the fix and admits clean multi-stream evidence while refusing under-half or incomplete results even with positive maintenance timings.",
+    "A real official TPC-DS SF 1 result stages by the normal stage_seed_corpus_bundle.py path; matching Explorer admission/coverage and unchanged scoring/qualification proved.",
+    "Scheduled three-engine production evidence is verified separately in verify-tpcds-sf1-scheduled-seed-20261207."
   ],
-  "context": "Found while checking post-run evidence for seed-corpus-capture-query-plans-20261127. Run log: gh run view 46807932282 --log (tpcds / duckdb / sf1 at 2026-12-02T04:18:53Z).",
-  "description": "## Problem\nIn scheduled seed run 46807932282 (2026-12-02), all three TPC-DS SF 1 official cells (DuckDB, ClickHouse Local, CedarDB; 4 streams, power, two throughput tests, maintenance) completed with every query successful: power 103/103, each of the 8 throughput streams 103/103, all 22 maintenance functions successful. `scripts/stage_seed_corpus_bundle.py` still skipped all three with \"Skipping ineligible bundle (insufficient_query_coverage)\" and exited 0, so corpus PR #4601 has no TPC-DS results. The last published TPC-DS seed bundles are from 2026-10-01 (before the cells switched to full-spec official runs).\n\nThe rejection comes from `_timing_exclusion` in `results-data/validate_corpus.py`: it returns `insufficient_query_coverage` when fewer than half of the logical queries have a valid display timing (`valid * 2 < logical`). `logical` comes from `_logical_query_count`, which falls back to `summary.queries.total` and only reduces it to the observed or known (`KNOWN_LOGICAL_QUERY_COUNTS`) count under divisibility conditions; `valid` comes from `_display_timings`, which keeps only rows whose `run_type` is in `EXECUTION_RUN_TYPES` and prefers `measurement` rows. Likely causes [inference, not yet confirmed against a payload]: (a) the summary total counts power + 8 throughput streams (about 927) and is not divisible by 99 or by the observed id count (TPC-DS variants such as 14a/14b, 23a/23b), so `logical` stays at the raw total; or (b) throughput-stream rows carry a `run_type` that `_query_timings` drops, or carry no per-query timing. The TPC-H SF 1 official cells (2 streams) pass the same rule.\n\n## Scope\nReproduce with a TPC-DS SF 1 (or smaller, with the same streams and phases) official result payload, confirm which input is wrong, and fix the admission rule or the result payload so a clean full-spec multi-stream TPC-DS run is admitted while partial runs are still rejected. Add a regression test using a minimal multi-stream TPC-DS payload. Keep `benchbox/core/results/corpus_rule.py` and the site's admission in agreement if the rule changes there too.\n\n## Guardrails\n- Do not weaken rejection of runs that really lack coverage; the test must also show a partial run is still refused.\n- `results-data/validate_corpus.py` is corpus admission; treat it as a soundness-adjacent path and get the PR reviewed accordingly.\n- Heavy reproduction runs go through `make heavy-run` or `make ci-linux`.\n\n## Verification rubric\n- Root cause recorded in context with the payload fields involved.\n- Regression test: a clean full-spec 4-stream TPC-DS payload is admitted; a payload with under half the queries timed is refused.\n- `stage_seed_corpus_bundle.py` stages a real TPC-DS SF 1 official result locally.\n- After the next scheduled seed run, the corpus PR includes the three TPC-DS SF 1 cells.",
+  "context": "Found while checking post-run evidence for seed-corpus-capture-query-plans-20261127. Run log: gh run view 46807932282 --log (tpcds / duckdb / sf1 at 2026-12-02T04:18:53Z).\n\nSeparate the coverage fix from engine errors and from the next scheduled proof. Follow soundness review and heavy-work lock rules.",
+  "description": "Fix the rejection of clean scheduled TPC-DS SF 1 four-stream full-spec results (run 46807932282, DuckDB/ClickHouse Local/CedarDB). Confirm the denominator and observed timing IDs from a real retained payload, or a matching local official run; scope the fix to the incorrect logical coverage calculation, not general qualification, ranking, or filtering. The statement-count/divisibility problem and maintenance credit are hypotheses until confirmed. Reconcile validator and Explorer decisions. Keep the existing coverage threshold and require complete split-statement evidence. No historical bundle rewrites.",
   "links": [
     "results-data/validate_corpus.py",
     "scripts/stage_seed_corpus_bundle.py",
@@ -21,6 +20,14 @@
       "op": "create",
       "op_id": "e5f1a3b4c6d74e8f9a0b1c2d3e4f5a61",
       "session_id": "fcabc717849d409bbc01a9206bfb26b3"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-07T15:02:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cf91ed3271014d04a48a44537cda9e08",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
