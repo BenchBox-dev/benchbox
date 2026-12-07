@@ -52556,7 +52556,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Report benchmark validation failures when benchmark queries succeed"
     },
     "reproduce-postgres-integration-needs-a-live-postgres-inside": {
