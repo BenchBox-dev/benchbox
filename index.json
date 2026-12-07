@@ -62137,10 +62137,10 @@
     },
     "tpcdi-notice-sourcing-sentence-20261205": {
       "claim": {
-        "expires_at": "2026-12-07T14:13:58Z",
-        "generation": "50a59e1c8eac4514a0ef1174b82c6561",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6"
+        "expires_at": "2026-12-08T18:45:25Z",
+        "generation": "ded6339f7b2f47cea3603740ec4625c1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
