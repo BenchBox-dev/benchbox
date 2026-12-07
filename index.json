@@ -34679,13 +34679,18 @@
       "title": "Remove DIGen, PDGF and Java discovery from BenchBox after the TPC-DI native switch, keeping stored DIGen results valid"
     },
     "datagen-bb-tpcdi-native-switch": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T19:56:35Z",
+        "generation": "8d6803f1dba74c56a04d00ede56b7668",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
+      },
       "needs": [
         "datagen-p3-tpc-default-cutover",
         "tpcdi-32-core-docs-and-adr-20261120"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Generate TPC-DI data with benchbox-datagen by default and remove the Java requirement"
     },
     "datagen-bb-tpcds-native-subfloor": {
