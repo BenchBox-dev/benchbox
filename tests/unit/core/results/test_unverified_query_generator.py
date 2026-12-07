@@ -43,7 +43,7 @@ def test_the_pinned_library_version_is_verified() -> None:
     assert pinned in VERIFIED_QUERY_GENERATOR_VERSIONS
 
 
-@pytest.mark.parametrize("version", ["0.3.0", "", None])
+@pytest.mark.parametrize("version", ["0.2.0", "", None])
 def test_unverified_native_generator_is_held_and_refused_publicly(version: str | None) -> None:
     result = _native_result(version)
 

@@ -447,7 +447,7 @@ def write_staging_manifest(
             format=_file_format(path.name),
             metadata={"batch": batch} if batch else None,
         )
-    return manifest.write(), manifest_hash, len(entries), size_bytes
+    return Path(manifest.write()), manifest_hash, len(entries), size_bytes
 
 
 def verify_staging(output_dir: Path | str) -> dict[str, Any]:
