@@ -60382,7 +60382,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Prove BenchBox required checks bind passive payload validation to the merge candidate"
     },
     "theseus-body-only-finding-cannot-be-adjudicated-20261106": {
