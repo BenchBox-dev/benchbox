@@ -3,6 +3,7 @@
     "Focused CLI tests prove a failed qualification and a failed non-query validation stage are named despite no failed measured query. Verify ordinary and quiet output still exit 1 and never publish.",
     "Historical bare status remains only if no structured failure is present. Do not change qualification, row-count, scoring, or corpus thresholds. Land with normal current-head CI/review."
   ],
+  "context": "Cloud handoff for clean commit d2544ca18e returned Error 3 after 90 minutes without a final report. Session: https://claude.ai/code/session_01XSrqkB4UddKiZ5rPknMqLL. Local verification: 227 focused CLI tests, Ruff lint/format and changelog checks passed. Cloud preflight and PR opening are unconfirmed. Stopped this branch without retrying or starting local preflight/open. Engine diagnosis still depends on landed diagnostics.",
   "description": "Seed run 47618991866 shows both TPC-DS SF 1 ClickHouse Local and CedarDB finished the second throughput and maintenance rounds, then printed only Benchmark failed: FAILED. Use structured validation evidence already present in BenchmarkResults to name qualification, failed validation stages or failed query validation in the direct CLI failure path. Do not change status or exit behavior, print arbitrary receipt content, publish failed results, or infer an engine diagnosis without a real reproduction.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/47618991866",
@@ -25,6 +26,14 @@
       "generation": "42dd14d804cc4199af4bccfcc5440bc5",
       "op": "take",
       "op_id": "c1fef3ecf49b48d88660eab820c039be",
+      "session_id": "42d4047234254b45b99ba42fb95c5eed"
+    },
+    {
+      "actor": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74",
+      "at": "2026-12-07T17:35:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "81a16fb570e244cebbbf84da1ba6ed95",
       "session_id": "42d4047234254b45b99ba42fb95c5eed"
     }
   ]
