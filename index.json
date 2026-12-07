@@ -55286,7 +55286,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Start scheduled seed review only after verification"
     },
     "seeded-dataframe-tpch-sf1-has-no-row-count-validation-20261117": {
