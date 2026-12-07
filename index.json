@@ -57678,10 +57678,15 @@
       "title": "An App-opened SQLGlot adoption PR cannot carry test-expectation updates, so intentional output changes need a manual adoption"
     },
     "sqlglot-annotated-translation-spike-20261126": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T16:49:22Z",
+        "generation": "ead183d6689042b3bffa1a0f2a068497",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b6623fc2c27d97643d8aa8d9"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Measure what translating with qualify and annotate_types would change and which fork workarounds it would retire"
     },
     "sqlglot-bundled-import-startup-cost": {
