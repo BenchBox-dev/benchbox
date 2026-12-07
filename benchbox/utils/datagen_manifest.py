@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -141,6 +142,16 @@ def resolve_compression_metadata(source: Any) -> dict[str, Any]:
         "type": compression_type,
         "level": compression_level,
     }
+
+
+def manifest_matches_compression(manifest: dict[str, Any], expected: dict[str, Any]) -> bool:
+    if "compression" in manifest:
+        return manifest["compression"] == expected
+    return not expected["enabled"] and all(
+        detect_compression(entry["path"]) is None
+        for table in manifest.get("tables", {})
+        for entry in get_table_files(manifest, table, "tbl")
+    )
 
 
 class DataGenerationManifest:

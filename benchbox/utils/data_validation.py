@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
+from benchbox.utils.datagen_manifest import manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 from benchbox.utils.file_format import detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
@@ -126,6 +127,7 @@ class BenchmarkDataValidator:
         *,
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
+        expected_compression: dict | None = None,
     ) -> DataValidationResult:
         data_path = Path(data_dir)
 
@@ -152,6 +154,18 @@ class BenchmarkDataValidator:
             )
 
         manifest = self._read_manifest(data_path)
+        if expected_compression is not None and (
+            not manifest or not manifest_matches_compression(manifest, expected_compression)
+        ):
+            return DataValidationResult(
+                valid=False,
+                tables_validated={},
+                missing_tables=[],
+                row_count_mismatches={},
+                file_size_info={},
+                validation_timestamp=datetime.now(),
+                issues=["Cached data does not match the requested compression settings"],
+            )
         if manifest and self._manifest_matches_config(manifest):
             if not manifest_datagen_is_current(
                 manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
@@ -359,6 +373,7 @@ class BenchmarkDataValidator:
         *,
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
+        expected_compression: dict | None = None,
     ) -> tuple[bool, DataValidationResult]:
         if force_regenerate:
             return True, DataValidationResult(
@@ -372,7 +387,10 @@ class BenchmarkDataValidator:
             )
 
         validation_result = self.validate_data_directory(
-            data_dir, expected_backend=expected_backend, expected_backend_version=expected_backend_version
+            data_dir,
+            expected_backend=expected_backend,
+            expected_backend_version=expected_backend_version,
+            expected_compression=expected_compression,
         )
         return not validation_result.valid, validation_result
 

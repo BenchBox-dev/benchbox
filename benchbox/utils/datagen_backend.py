@@ -29,6 +29,7 @@ class NativeBackendSpec:
     required_package: str | None = None
     min_scale_factor: float | None = None
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
+    supports_delimited_compression: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,7 @@ _TPCH_SPEC = NativeBackendSpec(
     required_module="benchbox_datagen",
     required_package="benchbox-datagen",
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
+    supports_delimited_compression=True,
 )
 
 _TPCDS_SPEC = NativeBackendSpec(
@@ -100,6 +102,7 @@ _TPCDS_SPEC = NativeBackendSpec(
     required_package="benchbox-datagen",
     min_scale_factor=0.01,
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
+    supports_delimited_compression=True,
 )
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
@@ -108,7 +111,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         "tpcds": _TPCDS_SPEC,
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
-        "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
+        "ssb": replace(_TPCH_SPEC, benchmark="ssb", supports_delimited_compression=False),
     }
 )
 
@@ -144,7 +147,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or compression:
+    if spec is None or data_organization or (compression and not spec.supports_delimited_compression):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"

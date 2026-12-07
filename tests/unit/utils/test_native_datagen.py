@@ -13,6 +13,7 @@ from benchbox import TPCDS, TPCH
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils.compression import CompressionError, GzipCompressor
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
@@ -160,12 +161,26 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
-    compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    compressed.datagen_binding = BoundDatagenBackend("native", None)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        compressed.generate()
+def test_failed_native_compression_does_not_publish_a_manifest(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _fake_library(monkeypatch, TPCH_ROWS)
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    generator.generate()
+    manifest = tmp_path / "_datagen_manifest.json"
+    assert manifest.exists()
+    generator.compress_data = True
+    generator.compression_type = "gzip"
 
+    def fail(self, path):
+        raise CompressionError(f"Failed to compress {path}")
+
+    monkeypatch.setattr(GzipCompressor, "compress_file", fail)
+    with pytest.raises(CompressionError):
+        generator.generate()
+    assert not manifest.exists()
+
+
+def test_tpch_native_rejects_data_organization(tmp_path: Path) -> None:
     organized = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path / "organized")
     organized.datagen_binding = BoundDatagenBackend("native", None)
     organized._data_organization_config = object()
@@ -173,18 +188,14 @@ def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -
         organized.generate()
 
 
-@pytest.mark.parametrize("unsupported", ["compression", "organization"])
-def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+def test_binding_native_refuses_organization_before_cache_reuse(tmp_path):
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
-        compress_data=unsupported == "compression",
-        compression_type="gzip",
     )
-    if unsupported == "organization":
-        generator._data_organization_config = object()
+    generator._data_organization_config = object()
     benchmark = SimpleNamespace(data_generator=generator)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+    with pytest.raises(DatagenBackendError, match="data organization"):
         bind_datagen_backend(benchmark, "native", "0.1.0")
     assert generator.datagen_binding is None
 

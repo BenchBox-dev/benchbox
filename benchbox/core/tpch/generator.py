@@ -113,6 +113,8 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
+    supports_native_delimited_compression = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -679,6 +681,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
+            expected_compression=resolve_compression_metadata(self) if bound_backend.is_native else None,
         )
 
         if not should_regenerate:
@@ -896,6 +899,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+            replace_all=self.uses_native_datagen,
         )
 
     def _get_sample_data_dir(self) -> Path | None:
@@ -1137,7 +1141,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
-        generation = write_native_tables("tpch", self.scale_factor, target_dir)
+        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        generation = self.compress_native_generation(write_native_tables("tpch", self.scale_factor, target_dir))
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",

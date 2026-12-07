@@ -49,7 +49,7 @@ def test_datagen_writes_native_output_with_the_default_compression_config(
     assert not list(manifests[0].parent.glob("*.zst")) and not list(manifests[0].parent.glob("*.gz"))
 
 
-def test_explicit_compression_with_native_still_fails_loudly(default_config_home: Path, tmp_path: Path) -> None:
+def test_run_uses_native_for_explicit_compression(default_config_home: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(
         cli,
         [
@@ -64,18 +64,39 @@ def test_explicit_compression_with_native_still_fails_loudly(default_config_home
             "generate",
             "--compression",
             "zstd",
-            "--datagen-backend",
-            "native",
             "--output",
             str(tmp_path / "out"),
             "--non-interactive",
             "--no-progress",
         ],
     )
-    assert result.exit_code != 0
-    output = " ".join(result.output.split())
-    assert "uncompressed delimited files" in output
-    assert "--datagen-backend legacy" in output
+    assert result.exit_code == 0, result.output
+    manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
+    assert json.loads(manifest.read_text(encoding="utf-8"))["generator_backend"] == "benchbox-datagen"
+    with (manifest.parent / "lineitem.tbl.zst").open("rb") as stream:
+        assert stream.read(4) == b"\x28\xb5\x2f\xfd"
+
+
+def test_datagen_uses_native_for_explicit_gzip(default_config_home: Path, tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        cli,
+        [
+            "datagen",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--compression",
+            "gzip",
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
+    assert json.loads(manifest.read_text(encoding="utf-8"))["generator_backend"] == "benchbox-datagen"
+    with (manifest.parent / "nation.tbl.gz").open("rb") as stream:
+        assert stream.read(2) == b"\x1f\x8b"
 
 
 _OFFICIAL_FULL_SPEC_ARGS = {

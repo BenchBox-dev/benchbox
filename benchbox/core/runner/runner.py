@@ -2480,6 +2480,42 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
     return False
 
 
+def _manifest_matches_effective_configuration(
+    benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any], *, native_backend: bool
+) -> bool:
+    identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
+    if callable(identity_matches) and not identity_matches(manifest):
+        return False
+    manifest_benchmark = manifest["benchmark"].lower()
+    if not native_backend or manifest_benchmark not in {
+        "tpch",
+        "tpcds",
+        "datavault",
+        "write_primitives",
+        "transaction_primitives",
+    }:
+        return True
+
+    from benchbox.utils.datagen_manifest import manifest_matches_compression, resolve_compression_metadata
+
+    implementation = getattr(benchmark, "_impl", benchmark)
+    generator = (
+        implementation.etl_transformer
+        if manifest_benchmark == "datavault"
+        else getattr(implementation, "data_generator", None)
+    )
+    if generator is not None:
+        expected_compression = resolve_compression_metadata(generator)
+    else:
+        enabled = getattr(config, "compress_data", False)
+        expected_compression = {
+            "enabled": enabled,
+            "type": config.compression_type if enabled else None,
+            "level": config.compression_level if enabled else None,
+        }
+    return manifest_matches_compression(manifest, expected_compression)
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2544,8 +2580,9 @@ def _validate_manifest_if_present(
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
             return False, None, "present"
 
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_matches_effective_configuration(
+            benchmark, config, manifest, native_backend=bound_backend.is_native
+        ):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -98,8 +98,10 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    supports_native_delimited_compression = False
+
     def require_native_compatible_options(self) -> None:
-        if self.should_use_compression():
+        if not self.supports_native_delimited_compression and self.should_use_compression():
             raise DatagenBackendError(
                 "--datagen-backend native writes uncompressed delimited files; "
                 "remove the compression setting or pass --datagen-backend legacy."
@@ -109,6 +111,17 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 "--datagen-backend native does not support data organization (sorting, partitioning, clustering); "
                 "remove it or pass --datagen-backend legacy."
             )
+
+    def compress_native_generation(self, generation: NativeGeneration) -> NativeGeneration:
+        if not self.should_use_compression():
+            return generation
+        compressor = self.get_compressor()
+        files = {}
+        for table, raw in generation.files.items():
+            path = compressor.compress_file(raw.path)
+            raw.path.unlink()
+            files[table] = NativeTableFile(path, raw.rows, path.stat().st_size)
+        return replace(generation, files=files)
 
 
 _BINDING_COMPONENTS = (

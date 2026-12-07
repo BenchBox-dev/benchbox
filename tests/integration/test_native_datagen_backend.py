@@ -20,10 +20,12 @@ duckdb = pytest.importorskip("duckdb", reason="DuckDB not installed")
 from benchbox import TPCDS, TPCH
 from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.runner.runner import _validate_manifest_if_present, get_table_schemas_from_benchmark
+from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcds.refresh_data import SOURCE_TABLES, generate_refresh_sets
 from benchbox.core.tpch.refresh import generate_refresh_update_sets
 from benchbox.core.validation.engines import DataValidationEngine
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
@@ -89,6 +91,69 @@ def _table_hashes(directory: Path, manifest: dict) -> dict[str, list[tuple[str, 
         table: [(Path(entry["path"]).name, _sha256(directory / entry["path"])) for entry in entries]
         for table, entries in _manifest_files(manifest).items()
     }
+
+
+@pytest.mark.parametrize(("cls", "name", "suffix"), [(TPCH, "tpch", ".tbl"), (TPCDS, "tpcds", ".dat")])
+def test_native_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_path):
+    config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.01)
+    codecs = CompressionManager()
+    reference = _generate(cls, config.scale_factor, tmp_path, native=True)
+    reference_files = _manifest_files(_manifest(tmp_path))
+    reference_hashes = _table_hashes(tmp_path, _manifest(tmp_path))
+    assert _validate_manifest_if_present(reference, config, quiet=True)[0]
+
+    for codec, level, extension, magic in (
+        ("gzip", 1, ".gz", b"\x1f\x8b"),
+        ("gzip", 9, ".gz", b"\x1f\x8b"),
+        ("zstd", 3, ".zst", b"\x28\xb5\x2f\xfd"),
+        ("none", None, "", b""),
+    ):
+        benchmark = cls(
+            scale_factor=config.scale_factor,
+            output_dir=tmp_path,
+            compress_data=codec != "none",
+            compression_type=codec,
+            compression_level=level,
+        )
+        assert not _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+        benchmark.generate_data()
+        manifest = _manifest(tmp_path)
+        assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+        assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+        assert manifest["row_counts_source"] == "measured"
+        assert manifest["compression"] == {
+            "enabled": codec != "none",
+            "type": codec if codec != "none" else None,
+            "level": level,
+        }
+        files = _manifest_files(manifest)
+        assert files.keys() == reference_files.keys()
+        expected_paths = set()
+        for table, entries in files.items():
+            (entry,) = entries
+            path = tmp_path / entry["path"]
+            expected_paths.add(path)
+            assert path.name.endswith(suffix + extension)
+            assert entry["size_bytes"] == path.stat().st_size
+            assert entry["row_count"] == reference_files[table][0]["row_count"]
+            with path.open("rb") as stream:
+                assert stream.read(len(magic)) == magic
+            with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
+                assert hashlib.file_digest(stream, "sha256").hexdigest() == reference_hashes[table][0][1]
+        assert set(tmp_path.glob(f"*{suffix}*")) == expected_paths
+        fact = "lineitem" if name == "tpch" else "store_sales"
+        (fact_entry,) = files[fact]
+        with duckdb.connect() as con:
+            count = con.execute(
+                "SELECT count(*) FROM read_csv(?, delim='|', header=false, all_varchar=true)",
+                [str(tmp_path / fact_entry["path"])],
+            ).fetchone()
+        assert count == (fact_entry["row_count"],)
+        assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+
+        before = {path: path.stat().st_mtime_ns for path in expected_paths}
+        benchmark.generate_data()
+        assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
 
 
 def _row_counts(manifest: dict) -> dict[str, int]:

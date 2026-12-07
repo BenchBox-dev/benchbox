@@ -3,6 +3,7 @@ from __future__ import annotations
 import click
 
 from benchbox.cli.commands.run import run
+from benchbox.cli.composite_params import COMPRESSION
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
 from benchbox.core.run_service import resolve_lifecycle_phases
@@ -89,9 +90,10 @@ from benchbox.core.run_service import resolve_lifecycle_phases
     metavar="SECONDS",
     help="Stop data generation after this many seconds (exit code 124). 0 means no limit. Default: no limit.",
 )
+@click.option("--compression", type=COMPRESSION, default=None, help="Compression: zstd, zstd:9, gzip:6, none")
 @click.pass_context
 @host_guarded("datagen")
-def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout):
+def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout, compression):
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")
 
@@ -133,7 +135,7 @@ def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datag
         normalize_plan_literals=False,
         stats_reset=None,
         stats_per_table_timing=False,
-        compression=None,
+        compression=compression,
         table_format=None,
         presort=None,
         validation=None,

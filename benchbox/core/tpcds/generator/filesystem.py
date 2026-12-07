@@ -28,6 +28,7 @@ class FileArtifactMixin:
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+            replace_all=self.uses_native_datagen,
         )
 
     def _copy_distribution_files(self, output_dir: Path) -> None:
