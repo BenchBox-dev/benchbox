@@ -69,6 +69,15 @@
       "op": "update",
       "op_id": "caaf5684223a4ec4884c6b5f39ec71ef",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "at": "2026-12-07T15:55:47Z",
+      "client": "omp-coding-agent",
+      "generation": "0d3fd5bec7664815aaa50862cba12d61",
+      "op": "take",
+      "op_id": "5255371469a24ab3ac5a98321e492342",
+      "session_id": "4a4c209013d24a76b6eae7b65deff926"
     }
   ]
 }

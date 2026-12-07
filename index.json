@@ -55938,10 +55938,15 @@
       "title": "Let a site-inputs bundle be built or kept for a release tag"
     },
     "site-inputs-published-results-corpus-gap-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T15:55:47Z",
+        "generation": "0d3fd5bec7664815aaa50862cba12d61",
+        "renewals": 0,
+        "worker": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Step 1 (ADR): record develop:results-data/ as single accepted archive and Explorer source (freeze published-results post-release)"
     },
     "site-inputs-queue-max-live-verification-20261028": {
