@@ -50218,9 +50218,10 @@
     "pvm-p4-run-and-publish-tpcds": {
       "claim": null,
       "needs": [
-        "pvm-p1-run-ssb-clickbench",
         "crr-c2-row-count-references-tpc-and-ssb",
         "crr-v2-measured-stream-integrity-checks",
+        "pvm-p1-run-ssb-clickbench",
+        "pvm-p3-run-and-publish-tpch",
         "tpcds-expression-q41-row-count-differs-from-sql"
       ],
       "priority": "medium-high",
