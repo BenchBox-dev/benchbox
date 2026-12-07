@@ -26721,7 +26721,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Triage CH-benCHmark scope: full concurrent HTAP vs analytical-only workload (#4499)"
     },
     "ballista-distributed-adapter": {
