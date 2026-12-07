@@ -62259,18 +62259,13 @@
       "title": "Keep the TPC-DI appendix SQL out of the 0.6.0 wheel and sdist until its source is settled"
     },
     "tpcdi-appendix-sql-excluded-from-distributions-20261124-deferral-1": {
-      "claim": {
-        "expires_at": "2026-12-08T19:21:28Z",
-        "generation": "1c6132ad60cc424b91748375922ab117",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-settle-appendix-sql-source-20261121",
         "tpcdi-notice-sourcing-sentence-20261205"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Bundled TPC-DI NOTICE still says the appendix SQL ships in distributions"
     },
     "tpcdi-audit-spec-parser-misses-tests-20261204": {
