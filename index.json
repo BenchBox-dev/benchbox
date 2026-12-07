@@ -34830,7 +34830,7 @@
         "datagen-lib-release-030"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Constrain the benchbox-datagen PyPI Trusted Publisher to the pypi environment"
     },
     "datagen-lib-pypi-publishing": {
