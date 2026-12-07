@@ -42987,13 +42987,18 @@
       "title": "Land the contributor's own #4518 (ClickHouse 26.8) and close maintainer copy #4640 unmerged"
     },
     "land-seed-corpus-pr-4702-and-recut-ledger-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T15:01:09Z",
+        "generation": "d1629803cd684a429d68a7497d448433",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61cbb2cfe29f88ac9407ccc5"
+      },
       "needs": [
         "ssb-results-not-validated-seed-skip-20261127",
         "clickhouse-local-qualification-result-description-20261205"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Review and land seed corpus PR #4702, then re-cut the ledger seed"
     },
     "landing-prompts-all-supported-platforms": {
