@@ -62672,9 +62672,9 @@
     },
     "tpcdi-publication-evidence-delivery": {
       "claim": {
-        "expires_at": "2026-12-08T19:32:37Z",
-        "generation": "c7fd126c9b324bda9014e8a6f49ec408",
-        "renewals": 0,
+        "expires_at": "2026-12-08T21:50:28Z",
+        "generation": "4502a1e15dab43b3aa2edda64c89e956",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [
