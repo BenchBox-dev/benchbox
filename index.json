@@ -65735,7 +65735,7 @@
     "validate-submission-parity-rejects-bundle-paths-20261117": {
       "claim": null,
       "needs": [
-        "validate-submission-shallow-merge-fetch-fails-open-20261204"
+        "verify-fork-submission-on-develop-20261124"
       ],
       "priority": "medium-high",
       "status": "open",
