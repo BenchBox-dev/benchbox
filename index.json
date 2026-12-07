@@ -59871,7 +59871,7 @@
         "theseus-validated-additions-release-20261202"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Bind reduced review verdicts to current verifier proof"
     },
     "theseus-body-only-finding-cannot-be-adjudicated-20261106": {
