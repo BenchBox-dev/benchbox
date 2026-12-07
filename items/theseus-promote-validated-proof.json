@@ -4,7 +4,7 @@
     "develop serves the audited lock and both callers match it; current non-opt-in and existing fast-tier derived baseline are unchanged; record merge SHA and release URLs for pilot."
   ],
   "context": "Pin the approved release by the normal lock-change path. Reviewer promotion reads lock only, no bypass. Record exact-head hosted positives/negatives on the promoted version and time the gate request for ordinary full reviews. The serial writer is opted in only by BenchBox; its implementation may add a narrow caller setting in the separate policy activation PR.\n\n2026-12-07 owner choice dialog, answer hold_scoped_merge: “Hold scoped clearance (recommended). Keep ordinary full review, publish the approved results in capacity-sized slices, and finish the site work. Preserve #157 and its evidence. This delivers the corpus without broadening the merge system, but large scheduled seeds do not get reduced review yet.” Scope hold supersedes prior release/pin, serialized writer, and scheduled activation execution authority. No stand-in, replacement PR, pin, ruleset change, draft-first production activation, or owner manual-intake widening while held. Resume only after an explicit owner decision on enforceable PR/head/base/current-proof merge authority; retain hosted findings and future scheduled-positive proof gate. The Jan 1 date is an opportunity, not authorization or promised delivery.\n\n\nReplaces promotion of the serialized proof-coupled design. Cross-store release: release-passive-payload-review.",
-  "description": "Cross-store hold: unblock only after joeharris76/theseus release-passive-payload-review is done and exact released assets and reviewed gate evidence are verifiable. Use existing BenchBox promotion for lock and both reusable workflow callers. No policy activation, pin fork, gate bypass, ad hoc build or Datagen promotion. No weakening or bypass of status/review/hold rules; no new secrets; no stand-in as a verifier; no global strict-mode or merge queue; no change to manual producer trust. Exact evidence, not a green lookalike or a same-head assumption. Use the repository worktree, identity, PR and gate runbooks; report final verified head and merge.",
+  "description": "Cross-store hold: unblock only after joeharris76/theseus release-passive-payload-review is done and exact released assets and reviewed gate evidence are verifiable. Use existing BenchBox promotion for lock and both reusable workflow callers. No policy activation, pin fork, gate bypass, ad hoc build or Datagen promotion. No weakening or bypass of status/review/hold rules; no new secrets; no stand-in as a verifier; no global strict-mode; queue integration only through the owner-authorized and separately gated develop queue work; no change to manual producer trust. Exact evidence, not a green lookalike or a same-head assumption. Use the repository worktree, identity, PR and gate runbooks; report final verified head and merge.",
   "links": [
     "https://github.com/joeharris76/theseus/pull/157",
     ".github/theseus-lock.json",
@@ -42,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b9f957c1e4e7404b9e4ef92f7574e8ef",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-07T22:29:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd5119f582b947a6803799ad488443d1",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
