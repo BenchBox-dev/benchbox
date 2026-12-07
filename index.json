@@ -55788,7 +55788,8 @@
       "claim": null,
       "needs": [
         "seed-verification-before-review",
-        "theseus-promote-validated-proof"
+        "theseus-promote-validated-proof",
+        "activate-proven-develop-merge-queue"
       ],
       "priority": "high",
       "status": "open",
