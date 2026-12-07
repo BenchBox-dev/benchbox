@@ -3,6 +3,7 @@
     "Every listed rewrite and dialect fix is merged in the fork with tests and equivalence evidence, and adopted into BenchBox develop.",
     "All TPC-DI ETL and appendix statements render for the target dialects with unsupported-is-an-error and no warning."
   ],
+  "closing_note": "Fork #212 and #213 merged. #212 records clean rendering of 81 ETL statements and engine tests. #213 records comparison of all 130 audit branches plus validation and visibility on DuckDB and DataFusion, on both the retained SF3 warehouse and a perturbed warehouse. BenchBox #4746 adopted version 30.38.0.3.",
   "context": "Created 2026-12-05 from the platform batch 1 seam plan (sqlglot fork is the critical path for tpcdi-19/20/21).",
   "description": "## Problem\nTPC-DI's canonical DuckDB-dialect ETL and the appendix audit do not render to runnable, meaning-preserving SQL for DataFusion (and need shared rewrites for every non-DuckDB platform). Probes on 2026-12-05 (DataFusion 55.0.0): 21 of 53 TPC-DI statements render with 'unsupported' warnings that strict mode ignores; IGNORE NULLS is silently dropped (wrong results); read_csv/XML table functions pass through untranslated; 38 of 130 audit tests fail to plan.\n\n## Change (BenchBox-dev/benchbox-sqlglot, one or more fork PRs, then the fork's delivery workflow adopts the wheel into BenchBox)\nShared: S1 replace_table_function (read_csv -> staging relation), S2 replace_cte, S3 retarget_tables, S4 update_to_rebuild (UPDATE with/without FROM -> CREATE OR REPLACE ... AS SELECT, no IN-subquery in the select list), S5 flag_comparisons_to_boolean also for <> and !=, S6 aggregate_correlated_scalar_subqueries (audit; syntax-only, equivalence proven). DataFusion: D1 keep IGNORE NULLS, D2 allow * EXCEPT/EXCLUDE and TRY_CAST, D3 %Y%m%d-style formats, D4 $name placeholders, D5 drop TEMPORARY, D6 regexp_extract -> regexp_match(...)[n], D7 arg_max/arg_min -> max/min(named_struct(...))['x'] with a NULL guard. Details and probe renders: the seam plan section 2.\n\n## Decision gates\n- A construct with no rewrite proven equivalent on a fixture stops tpcdi-19 and is reported.\n- Any audit rewrite that changes what a test checks (not syntax-only) stops for the owner.\n\n## Verification rubric\nPass: fork unit tests for every item; equivalence probes recorded; fork CI green; fork PR merged; adoption PR merged into BenchBox develop with re-recorded goldens only where expected; all TPC-DI statements render for DataFusion with no unsupported warning.\n\nDesign: the 2026-12-05 seam plan saved at /Users/joe/.cache/tpcdi-leader/platforms-1-seam-plan.md (copied from the planner output), section 2 'Fork items'.\n\n## Guardrails\n- Fork work only in a linked worktree of /Users/joe/Developer/sqlglot under ~/Developer/worktrees (sqlglot.wt-<slug>); follow the fork's AGENTS.md and CONTRIBUTING.md; never push to main, never retag, never force-push.\n- Each rewrite or dialect change has unit tests in the fork showing the exact output and, where execution is possible locally (DataFusion 55, chDB 26.11, DuckDB), an equivalence probe on a small fixture recorded in the PR.\n- A change that alters the meaning of SQL for any other dialect or benchmark is a stop; golden re-renders in BenchBox belong to the adoption PR.\n- Human identity Joe Harris <joeharris76@gmail.com>; no attribution trailers; durable text carries no tracker ids or process words. No stand-in reviews, --no-verify, closing/reopening PRs, or lifting holds.\n",
   "sessions": [
@@ -21,6 +22,15 @@
       "generation": "115bfc7a36664d0cad95c7cbc2f2e7de",
       "op": "take",
       "op_id": "fa53b5a5206a4780b887f0535b7e9709",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-07T18:40:10Z",
+      "client": "omp-coding-agent",
+      "generation": "115bfc7a36664d0cad95c7cbc2f2e7de",
+      "op": "finish",
+      "op_id": "15f08d2403e54d44bbcfa06d82ba2e1a",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
