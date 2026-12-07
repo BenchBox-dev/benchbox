@@ -2,7 +2,7 @@
   "acceptance": [
     "Focused tests and a replay show draft waits, verified current PR alone becomes ready, failed or changed PR stays draft, and moved-base recovery gets fresh verifier and review without new measurements. A first live scheduled run proves actual event delivery in the activation item."
   ],
-  "context": "Dec 7 replay: original #4601 candidate 2df2aab0ad4f2a16c3271b3562c71eb1838135c7 with scheduled run 46807932282 retained artifacts was refused with 26 expected legacy-shape errors. Its producer uploaded the entire existing cell directory, including tracked files and unsupported old companions. The current producer stages into a fresh isolated directory; do not filter historical artifacts or treat them as positive evidence. Local replay covers exact matches, empty GitHub attachments, wrong/expired/missing proof, draft readiness, and current head/base/hold; recovery succeeds on an unrelated base advance and refuses if newer corpus inputs changed. The first live run remains a separate acceptance gate.\n\nVerified commit 85cbd73c71fcf84082eafdf456a55acadd312975: 123 focused tests, Ruff and comment-policy passed; shell replay passed scheduled/draft versus manual/ready creation and 10 readiness/proof cases. Cloud handoff https://claude.ai/code/session_01XSrqkCPzfP1DEgdyba2GZH is required for normal preflight and PR creation. No hosted success asserted yet.",
+  "context": "Dec 7 replay: original #4601 candidate 2df2aab0ad4f2a16c3271b3562c71eb1838135c7 with scheduled run 46807932282 retained artifacts was refused with 26 expected legacy-shape errors. Its producer uploaded the entire existing cell directory, including tracked files and unsupported old companions. The current producer stages into a fresh isolated directory; do not filter historical artifacts or treat them as positive evidence. Local replay covers exact matches, empty GitHub attachments, wrong/expired/missing proof, draft readiness, and current head/base/hold; recovery succeeds on an unrelated base advance and refuses if newer corpus inputs changed. The first live run remains a separate acceptance gate.\n\nVerified commit 85cbd73c71fcf84082eafdf456a55acadd312975: 123 focused tests, Ruff and comment-policy passed; shell replay passed scheduled/draft versus manual/ready creation and 10 readiness/proof cases. Cloud handoff https://claude.ai/code/session_01XSrqkCPzfP1DEgdyba2GZH is required for normal preflight and PR creation. No hosted success asserted yet.\n\nNormal cloud handoff reached its timeout without a final report or an open PR: https://claude.ai/code/session_01XSrqkCPzfP1DEgdyba2GZH . Branch remains committed and pushed. Local heavy-work admission refused at pressure level 2 (host policy admits only normal pressure); no local heavy preflight or bypass was run.",
   "description": "Extend seed-corpus.yml, verify-seed-intake.yml and seed-intake-handoff.yml from #4634. Start eligible seeds as drafts; validate the current receipt and live draft head/base before one ready event; replace duplicate dispatch. Verify recovery on a moved base from the same retained producer artifacts and document the maintainer action. Protect verifier workflow and script with gate paths; preserve owner holds. No broad exemptions or new credential unless existing authorized permissions demonstrably cannot meet the contract.",
   "sessions": [
     {
@@ -27,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ada16c9d0a10434cac994b064b1077a3",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T16:49:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f90b7a7a833d43238b22ef866f69eece",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
