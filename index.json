@@ -65920,7 +65920,7 @@
         "corpus-intake-on-develop-20261124"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Step 6: prove fork bundle submission flow into develop end to end"
     },
     "verify-fresh-install-first-command-20261113": {
