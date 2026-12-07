@@ -4,7 +4,7 @@
     "The post explains the single-version limit and links to the published Explorer results instead of showing a version comparison.",
     "No post section silently relies on superseded 2026-11-20 figures; the same owner-held draft records the old-to-new changes."
   ],
-  "context": "Step of the corpus rule remediation plan (crr-00-corpus-rule-remediation-plan). Plan written 2026-11-22 and reviewed twice by an independent adversarial reviewer; counts marked (R) were measured by that reviewer and must be re-measured, not trusted. Owner decisions were given by choice dialog on 2026-11-22 and are quoted in crr-00.\n\nOwner decision 2026-12-03 (choice dialog): if a headline claim or the query 4 explanation no longer holds with the published figures, update the figures and wording to match, list every old-to-new change in the PR body, and leave the PR for owner review instead of stopping. This replaces the stop-and-report gates for those cases.",
+  "context": "Step of the corpus rule remediation plan (crr-00-corpus-rule-remediation-plan). Plan written 2026-11-22 and reviewed twice by an independent adversarial reviewer; counts marked (R) were measured by that reviewer and must be re-measured, not trusted. Owner decisions were given by choice dialog on 2026-11-22 and are quoted in crr-00.\n\nOwner decision 2026-12-03 (choice dialog): if a headline claim or the query 4 explanation no longer holds with the published figures, update the figures and wording to match, list every old-to-new change in the PR body, and leave the PR for owner review instead of stopping. This replaces the stop-and-report gates for those cases.\n\nDependency on pvm-p5 is for downstream evidence verification of the unified owner-held draft, not permission for a second edit or PR. pvm-p5 performs all draft changes together; this item records the exact final head, figures, and the applicable capture or documented single-version limit. Do not merge or publish the draft to close these items.",
   "description": "In the unified post draft, replace the TPC-DS numbers, query 4 explanation and memory discussion with evidence from pvm-p4. Cite exact published result IDs. All retained TPC-DS runs use Polars 2.0.0, so do not capture another cohort, imply a comparison, or generate a version chart. Explain the absence and link to the Explorer results. Retain approved post owner-review and no-publication guards.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "80f0db58574b469888248aeaadde8145",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-07T18:05:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "949a48d407d94d9694d61127a00002c5",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
