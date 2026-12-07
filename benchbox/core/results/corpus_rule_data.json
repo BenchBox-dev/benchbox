@@ -298,7 +298,18 @@
   },
   "tpcdi_audit": {
     "approved_modifications": [],
+    "roles_by_mode": {
+      "dataframe": "duckdb-export",
+      "sql": "sut"
+    },
     "sql_sha256": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
+    "substitutions": [
+      {
+        "occurrences": 103,
+        "replacement": "",
+        "token": "FROM DUMMY TABLE"
+      }
+    ],
     "tests": {
       "Audit table batches": [
         null

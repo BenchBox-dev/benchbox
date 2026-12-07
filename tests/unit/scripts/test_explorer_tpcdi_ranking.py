@@ -13,7 +13,8 @@ from _project.scripts.explorer_pipeline.pipeline import (
     _public_bundle_data,
 )
 from _project.scripts.explorer_pipeline.transformer import _tpc_di_rps
-from benchbox.core.results.anonymization import AnonymizationManager
+from benchbox.core.results.anonymization import PUBLIC_REDACTED_VALUE, AnonymizationConfig, AnonymizationManager
+from benchbox.core.results.corpus_rule import tpcdi_evidence_problems
 from benchbox.core.tpcdi.metric import compute_metric
 from tests.fixtures.tpcdi_result import build_complete_payload, complete_payload, open_tpcdi_status
 
@@ -92,13 +93,13 @@ def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first
     ]
 
 
-def test_a_complete_tpcdi_bundle_passes_the_public_anonymizer_with_its_audit_role() -> None:
-    payload = complete_payload()
-    role = payload["benchmark"]["tpcdi"]["audit"]["engine"]
+def test_explorer_bundle_keeps_complete_tpcdi_audit_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _tpcdi_database(tmp_path, monkeypatch, {"tpcdi": complete_payload()})
 
-    public, _ = _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())
+    (artifact,) = (database.parent / "bundles").glob("*.json")
+    public = json.loads(artifact.read_text(encoding="utf-8"))
 
-    assert public["benchmark"]["tpcdi"]["audit"]["engine"] == role
+    assert tpcdi_evidence_problems(public) == ()
 
 
 def test_an_engine_key_anywhere_else_is_still_refused() -> None:
@@ -120,3 +121,28 @@ def test_an_audit_engine_that_is_not_a_known_role_is_refused() -> None:
 
     with pytest.raises(PrivacyRejectionError):
         _public_bundle_data(Path("bundle.json"), payload, AnonymizationManager.for_public_only_bundles())
+
+
+@pytest.mark.parametrize("role", ["sut", "duckdb-export"])
+def test_anonymization_keeps_known_values_only_at_exact_audit_paths(role: str) -> None:
+    token = "FROM DUMMY TABLE"
+    payload = complete_payload()
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    audit["engine"] = role
+    audit["substitutions"].extend([{"token": "private-token"}, [{"token": token}]])
+    audit["tests"][0].update(engine=role, token=token)
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt="tpcdi-test-salt"))
+
+    public = manager.anonymize_result_payload(payload)["benchmark"]["tpcdi"]["audit"]
+    assert public["engine"] == role
+    assert public["substitutions"][0]["token"] == token
+    assert public["substitutions"][1]["token"] == PUBLIC_REDACTED_VALUE
+    assert public["substitutions"][2][0]["token"] == PUBLIC_REDACTED_VALUE
+    assert public["tests"][0]["engine"].startswith("engine_")
+    assert public["tests"][0]["token"] == PUBLIC_REDACTED_VALUE
+
+    audit["engine"] = "private-engine"
+    audit["substitutions"] = {"token": token}
+    public = manager.anonymize_result_payload(payload)["benchmark"]["tpcdi"]["audit"]
+    assert public["engine"].startswith("engine_")
+    assert public["substitutions"]["token"] == PUBLIC_REDACTED_VALUE

@@ -44,7 +44,7 @@ from benchbox.core.results.schema_policy import (
     two_run_field_problem,
 )
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
-from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id, mark_legacy_tpcdi_result
 from benchbox.validation.bundle import COMPANION_SUFFIXES
 
 logger = logging.getLogger(__name__)
@@ -233,6 +233,12 @@ def reconstruct_benchmark_results(
             (platform_section.get("name"),), config_section.get("mode") or platform_info.get("execution_mode")
         )
     execution_metadata = _extract_execution_metadata(execution_section)
+    execution_context = None
+    if is_tpcdi_id(benchmark_section.get("id") or benchmark_section.get("name")):
+        if (mode := execution_section.get("mode")) is not None:
+            execution_context = {"mode": mode}
+        if (mode := config_section.get("mode")) is not None:
+            execution_metadata = {**(execution_metadata or {}), "mode": mode}
     if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
         execution_metadata = execution_metadata or {}
         execution_metadata["run_config"] = {
@@ -292,6 +298,7 @@ def reconstruct_benchmark_results(
         test_execution_type=benchmark_section.get("mode", "standard"),
         validation_status=summary_section.get("validation", "NOT_RUN"),
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
         platform_deployment=platform_section.get("deployment"),

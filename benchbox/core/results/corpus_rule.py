@@ -480,6 +480,30 @@ def _named_sample(keys: Sequence[tuple[str, int | None]]) -> str:
     return shown + (f" and {len(keys) - 5} more" if len(keys) > 5 else "")
 
 
+def _tpcdi_audit_receipt_problems(
+    data: Mapping[str, Any], audit: Mapping[str, Any], inventory: Mapping[str, Any]
+) -> list[str]:
+    problems: list[str] = []
+    roles = _mapping(inventory.get("roles_by_mode"))
+    role = audit.get("engine")
+    if role not in roles.values():
+        problems.append("The audit engine is not a known TPC-DI audit role.")
+    else:
+        mode = _mapping(data.get("execution")).get("mode")
+        config_mode = _mapping(data.get("config")).get("mode")
+        modes = [value for value in (mode, config_mode) if value is not None] or ["sql"]
+        if any(not isinstance(value, str) or roles.get(value) != role for value in modes):
+            problems.append("The audit engine role does not match the run mode.")
+    substitutions = audit.get("substitutions")
+    if (
+        not isinstance(substitutions, list)
+        or substitutions != inventory.get("substitutions")
+        or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
+    ):
+        problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
+    return problems
+
+
 def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[str, Any]) -> list[str]:
     expected_tests = inventory.get("tests")
     if not isinstance(expected_tests, Mapping) or not isinstance(inventory.get("sql_sha256"), str):
@@ -814,6 +838,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)
     problems.extend(_tpcdi_approved_modification_problems(audit, inventory))
+    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))
     problems.extend(_tpcdi_visibility_problems(visibility))

@@ -35,6 +35,8 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
     if corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":
         view = tpcdi_bundle_view(vars(result))
         data["benchmark"] = {**view["benchmark"], "id": benchmark}
+        data["execution"] = view["execution"]
+        data["config"].update(view["config"])
         data["summary"] = {**data["summary"], **view["summary"]}
         data["result_schema_version"] = view["result_schema_version"]
     facts = corpus_rule.facts_from_result(data, failed_queries=result_failed_query_count(result))
