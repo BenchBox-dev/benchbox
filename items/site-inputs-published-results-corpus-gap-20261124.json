@@ -95,6 +95,14 @@
       "op": "release",
       "op_id": "a85c834c79bc46269b8a7fa0f7b5adf7",
       "session_id": "4a4c209013d24a76b6eae7b65deff926"
+    },
+    {
+      "actor": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "at": "2026-12-07T17:29:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0c325461f4624ddda5c8b841674337c0",
+      "session_id": "4a4c209013d24a76b6eae7b65deff926"
     }
   ]
 }
