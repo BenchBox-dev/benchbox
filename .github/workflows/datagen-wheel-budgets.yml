@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       benchmarks:
-        description: "Space-separated benchmarks to measure on the released wheel"
+        description: "Space-separated benchmarks to measure on the released wheel, or none to skip them"
         type: string
         required: false
         default: "tpch tpcds"
@@ -18,6 +18,19 @@ on:
         type: boolean
         required: false
         default: false
+      library_version:
+        description: "Released benchbox-datagen version to measure"
+        type: choice
+        options:
+          - "0.1.0"
+          - "0.3.0"
+        required: false
+        default: "0.1.0"
+      option_groups:
+        description: "Space-separated option groups to measure on the released wheel: nyctaxi flightdata tpch_skew vector_search tsbs_devops"
+        type: string
+        required: false
+        default: ""
   pull_request:
     paths:
       - .github/workflows/datagen-wheel-budgets.yml
@@ -30,9 +43,9 @@ permissions:
   contents: read
 
 env:
-  LIBRARY_VERSION: "0.1.0"
-  LIBRARY_TAG_COMMIT: 12f681bec0aa4b248001804d84bf0b1ad908eda3
-  WHEEL_SHA256: bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8
+  LIBRARY_VERSION: ${{ inputs.library_version || '0.1.0' }}
+  LIBRARY_TAG_COMMIT: ${{ inputs.library_version == '0.3.0' && '9299dc33874c1986b4db19ca329942337e087b3d' || '12f681bec0aa4b248001804d84bf0b1ad908eda3' }}
+  WHEEL_SHA256: ${{ inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
   HOST_CLASS: github-hosted ubuntu-latest x86_64
 
 defaults:
@@ -42,6 +55,7 @@ defaults:
 jobs:
   wheel:
     name: Released wheel budgets
+    if: ${{ inputs.benchmarks != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -120,6 +134,102 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: datagen-wheel-budgets-${{ github.run_id }}
+          path: out/
+          retention-days: 90
+
+  options-plan:
+    name: Plan option groups
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - name: Validate and list the option groups
+        id: plan
+        env:
+          OPTION_GROUPS: ${{ inputs.option_groups }}
+        run: |
+          for g in $OPTION_GROUPS; do
+            case "$g" in
+              nyctaxi|flightdata|tpch_skew|vector_search|tsbs_devops) ;;
+              *) echo "unknown option group: $g" >&2; exit 2 ;;
+            esac
+          done
+          echo "groups=$(jq -cn --arg g "$OPTION_GROUPS" '$g | split(" ") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+
+  options:
+    name: Released wheel option budgets (${{ matrix.group }})
+    needs: options-plan
+    if: ${{ needs.options-plan.outputs.groups != '[]' && needs.options-plan.outputs.groups != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.options-plan.outputs.groups) }}
+    steps:
+      - name: Check out the measurement script
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install the hash-pinned released wheel
+        run: |
+          uv venv --python 3.11 "$RUNNER_TEMP/venv"
+          printf 'benchbox-datagen==%s --hash=sha256:%s\n' "$LIBRARY_VERSION" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
+          uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
+            --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
+      - name: Record the runner
+        run: |
+          mkdir -p out
+          {
+            echo "host_class: ${HOST_CLASS}"
+            echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
+            echo "cpus: $(nproc)"
+            echo "memory_kib: $(sed -n 's/^MemTotal:[[:space:]]*//p' /proc/meminfo)"
+            echo "disk_free: $(df -h "$RUNNER_TEMP" | tail -1)"
+            echo "load_before: $(cat /proc/loadavg)"
+            "$RUNNER_TEMP/venv/bin/python" -c 'import sys, benchbox_datagen as d; print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
+          } | tee out/host.txt
+      - name: Measure
+        env:
+          PYTHONNOUSERSITE: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/scratch"
+          rc=0
+          "$RUNNER_TEMP/venv/bin/python" _project/scripts/measure_datagen_wheel_options.py --group "${{ matrix.group }}" \
+            --workdir "$RUNNER_TEMP/scratch" --scales 1 10 --formats tbl parquet --threads default --runs 3 --disk-floor-gib 2 \
+            > "out/${{ matrix.group }}.json" 2> "out/${{ matrix.group }}.stderr" || rc=$?
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+          [ -s "out/${{ matrix.group }}.json" ] || exit 1
+          exit "$rc"
+      - name: Summarise
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          print("| Case | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Wall met | RSS met |")
+          print("|---|---|---|---|---|---|---|---|")
+          for path in sorted(pathlib.Path("out").glob("*.json")):
+              for r in json.loads(path.read_text())["results"]:
+                  budget = f"{r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g}"
+                  if "skipped" in r:
+                      print(f"| {r['case']} | {r['scale']:g} | {r['format']} | skipped | {r['skipped']} | {budget} | | |")
+                      continue
+                  rss = ", ".join(f"{v:g}" for v in r["runs_peak_rss_mib"])
+                  print(f"| {r['case']} | {r['scale']:g} | {r['format']} | {r['median_wall_s']} | {rss} | {budget} | {r['wall_met']} | {r['rss_met']} |")
+          EOF
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-wheel-options-${{ matrix.group }}-${{ github.run_id }}
           path: out/
           retention-days: 90
 
