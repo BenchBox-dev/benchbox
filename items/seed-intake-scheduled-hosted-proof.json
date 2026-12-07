@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Record genuine schedule run, authenticated first attempt, verifier and required aggregate run IDs, current PR/head/validator base/merge binding and exact proof of byte and metadata outcome; reject #4753/dispatch as a positive fixture.",
+    "Same real scheduled candidate produced bounded projected metadata review without payload bytes, local and hosted/faithful non-posting shadow paths, normal finding semantics and independent validation. Record classifier/brief size, elapsed time and observed check results. No stand-in, gate weakening, or early activation.",
+    "If schedule slips, no eligible output or the verifier fails, leave open and fix only authorized path; observe a subsequent genuine scheduled candidate. Do not label a synthetic run or a scheduled producer alone as end-to-end proof."
+  ],
+  "context": "Owner approved a scheduled append-only BenchBox core pilot; isolated synthetic-only private GitHub proof and smallest proven additive consumer protection if required; reviewed Theseus GitHub release and BenchBox-only promotion, scope off until genuine scheduled proof; separate whole-diff review waived for the new Theseus implementation/release preparation only. Keep independent exact-head review, bot SHIP, and all required checks. Leave Datagen and the Theseus self-lock unchanged. #157 stays draft and is closed as superseded only after the distinct replacement lands.",
+  "description": "Before policy enablement, observe a genuine scheduled seed candidate under the merged canonical byte verifier, not workflow_dispatch, replay, or owner stand-in. Use a non-posting shadow review for that exact candidate from trusted config/workflow; required production check and scope opt-in remain unchanged in the shadow. Do not create deployment-worthy statuses from the shadow. Earliest regular slot after December is 2027-01-01 07:00 UTC, subject to GitHub queue; use an ordinary time hold once readiness is established, release claim while waiting. No weakening or bypass of status/review/hold rules; no new secrets; no stand-in as a verifier; no global strict-mode or merge queue; no change to manual producer trust. Exact evidence, not a green lookalike or a same-head assumption. Use the repository worktree, identity, PR and gate runbooks; report final verified head and merge.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4753",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47621785838",
+    ".github/workflows/seed-corpus.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-07T18:37:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3974c29a653f43c9b318e0c257468265",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}

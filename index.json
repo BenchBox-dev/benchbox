@@ -55302,6 +55302,16 @@
       "status": "blocked",
       "title": "Seed intake: let a verified seed batch reach a review it can read"
     },
+    "seed-intake-scheduled-hosted-proof": {
+      "claim": null,
+      "needs": [
+        "seed-verification-before-review",
+        "theseus-promote-validated-proof"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove a genuine scheduled seed through the bounded review and verification paths"
+    },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
       "needs": [],
