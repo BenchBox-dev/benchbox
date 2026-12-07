@@ -57658,7 +57658,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure what translating with qualify and annotate_types would change and which fork workarounds it would retire"
     },
     "sqlglot-bundled-import-startup-cost": {
