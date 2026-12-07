@@ -72,6 +72,19 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
+_NATIVE_ORGANIZATION_BENCHMARKS = frozenset(
+    {"tpch", "tpcds", "tpchavoc", "read_primitives", "ai_primitives", "tpcds_obt"}
+)
+
+
+def require_native_organization_support(benchmark: str) -> None:
+    if benchmark in NATIVE_BACKEND_SPECS and benchmark not in _NATIVE_ORGANIZATION_BENCHMARKS:
+        raise DatagenBackendError(
+            f"--datagen-backend native does not support data organization for {benchmark}; "
+            "remove the organization options or use --datagen-backend legacy."
+        )
+
+
 NATIVE_WHEEL_PLATFORMS: frozenset[tuple[str, str]] = frozenset(
     {
         ("darwin", "arm64"),
@@ -144,11 +157,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if (
-        spec is None
-        or compression
-        or (data_organization and key not in {"tpch", "tpcds", "tpchavoc", "read_primitives"})
-    ):
+    if spec is None or compression or (data_organization and key not in _NATIVE_ORGANIZATION_BENCHMARKS):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -352,6 +361,8 @@ def resolve_datagen_backend(
         raise DatagenBackendError(
             "--datagen-backend native requires a benchmark name. Specify --benchmark or use --datagen-backend legacy."
         )
+    if data_organization:
+        require_native_organization_support(benchmark_key)
 
     spec, version = _validate_native_request(
         benchmark_key,

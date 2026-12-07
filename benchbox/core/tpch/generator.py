@@ -1149,7 +1149,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
         paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
         if layout_metadata:
-            paths = self._apply_data_organization(self._native_organization_dir(target_dir, formats[0]), paths)
+            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
+                paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",

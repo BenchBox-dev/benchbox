@@ -8,14 +8,18 @@ from types import SimpleNamespace
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _manifest_identity_matches
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
+from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
 from benchbox.core.tpch.generator import TPCHDataGenerator
-from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -179,3 +183,123 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
     )
     assert generator.generate()["region"] == output
     assert len(writes) == 1
+    with pytest.raises(DatagenBackendError, match=f"Cannot convert organized {output_format} tables to parquet"):
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            tmp_path / "_datagen_manifest.json", tmp_path, "parquet", {}
+        )
+
+
+def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeypatch):
+    _install_input(monkeypatch, "region")
+    organized = {"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}}
+
+    ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organized)
+    bind_datagen_backend(ai, "native", "0.3.0")
+    ai.generate_data()
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert ai.manifest_matches_datagen_identity(manifest)
+    assert pq.read_table(ai.tables["region"]).column("r_regionkey").to_pylist() == [3, 2, 2, 1]
+
+    unorganized = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(unorganized, "native", "0.3.0")
+    assert not unorganized.manifest_matches_datagen_identity(manifest)
+    unorganized.generate_data()
+    assert unorganized.tables["region"].read_text(encoding="utf-8").splitlines() == ROWS
+
+
+def test_obt_reader_consumes_same_rows_and_raw_identity_across_source_layouts(tmp_path, monkeypatch):
+    import duckdb
+
+    _install_input(monkeypatch, "reason")
+    source_dir = tmp_path / "source"
+    output_dir = tmp_path / "obt"
+    config = {"table_configs": {"reason": [{"name": "r_reason_sk", "order": "desc"}]}}
+
+    def create_obt(organization):
+        obt = TPCDSOBTBenchmark(
+            scale_factor=0.01, output_dir=output_dir, tpcds_source_dir=source_dir, data_organization=organization
+        )
+        bind_datagen_backend(obt, "native", "0.3.0")
+        obt.data_generator.validator.table_expectations.clear()
+        return obt
+
+    def load_rows(obt):
+        transformer = obt.obt_transformer
+        source = transformer._resolve_source_path(source_dir, "reason")
+        with duckdb.connect() as conn:
+            conn.execute(transformer._read_csv_sql(source, "reason", ["key", "reason_id", "description"]))
+            return conn.execute("SELECT key, reason_id, description FROM reason ORDER BY key").fetchall()
+
+    plain = create_obt(None)
+    plain.data_generator.generate()
+    plain_identity = plain._current_source_identity(plain._source_provenance())
+    expected = [(1, "B", "first"), (2, "A", "second"), (2, "A", "second"), (3, "B", None)]
+    assert load_rows(plain) == expected
+
+    sorted_obt = create_obt(config)
+    assert not sorted_obt._source_layout_is_current()
+    (organized,) = sorted_obt.data_generator.generate()["reason"]
+    assert sorted_obt._source_layout_is_current()
+    assert pq.read_table(organized).column("r_reason_sk").to_pylist() == [3, 2, 2, 1]
+    assert load_rows(sorted_obt) == expected
+    assert sorted_obt._current_source_identity(sorted_obt._source_provenance()) == plain_identity
+    assert not plain._source_layout_is_current()
+
+    direct = create_obt({"table_configs": {OBT_TABLE_NAME: [{"name": "sold_date_sk"}]}})
+    with pytest.raises(DatagenBackendError, match="derived OBT output is not supported"):
+        direct.generate_data()
+
+
+def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):
+    import duckdb
+
+    from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
+
+    raw = tmp_path / "region.tbl"
+    raw.write_text("\n".join(ROWS) + "\n", encoding="utf-8")
+    generator = TPCHDataGenerator(
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]}),
+    )
+    paths = generator._apply_data_organization(tmp_path, {"region": raw})
+    assert pq.read_table(paths["region"]).column("r_regionkey").to_pylist() == [3, 2, 2, 1]
+    with duckdb.connect() as conn:
+        DataVaultETLTransformer()._load_tpch_tables(conn, tmp_path, ["hub_region"])
+        assert conn.execute("SELECT r_regionkey, r_name FROM region ORDER BY r_regionkey").fetchall() == [
+            (1, "B"),
+            (2, "A"),
+            (2, "A"),
+            (3, "B"),
+        ]
+
+
+def test_legacy_staging_uses_delimited_source_not_organized_peer(tmp_path):
+    import pyarrow as pa
+
+    from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+
+    source = tmp_path / "orders.tbl"
+    source.write_bytes(b"2|second|\n1|first|\n")
+    pq.write_table(pa.table({"o_orderkey": [1, 2]}), tmp_path / "orders.parquet")
+    generator = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    staged = generator._generate_staging_table_files()["orders_stage"]
+    assert staged.read_bytes() == b"2|second\n1|first\n"
+
+
+def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, monkeypatch):
+    _install_input(monkeypatch, "region")
+    sibling = tmp_path / "organized" / "iceberg" / "user"
+    sibling.mkdir(parents=True)
+    (sibling / "notes.txt").write_bytes(b"keep")
+    generator = TPCHDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(
+            output_format="iceberg", table_configs={"region": [SortColumn("invalid_key")]}
+        ),
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    with pytest.raises(ValueError, match="invalid_key"):
+        generator.generate()
+    assert list(sibling.parent.iterdir()) == [sibling]
+    assert (sibling / "notes.txt").read_bytes() == b"keep"

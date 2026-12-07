@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+import shutil
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
@@ -14,6 +16,7 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
     manifest_backend_name,
+    require_native_organization_support,
     resolve_bound_backend,
     resolve_installed_package_version,
     validate_native_scale,
@@ -159,14 +162,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     @staticmethod
-    def _native_organization_dir(target_dir: Path, output_format: str) -> Path:
+    @contextmanager
+    def _native_organization_dir(target_dir: Path, output_format: str) -> Iterator[Path]:
         if output_format == "parquet":
-            return target_dir
+            yield target_dir
+            return
         output_dir = target_dir / "organized" / output_format
         if output_format == "iceberg":
             output_dir.mkdir(parents=True, exist_ok=True)
-            return Path(mkdtemp(dir=output_dir))
-        return output_dir
+            generation_dir = Path(mkdtemp(dir=output_dir))
+            try:
+                yield generation_dir
+            except BaseException:
+                shutil.rmtree(generation_dir)
+                raise
+        else:
+            yield output_dir
 
     @staticmethod
     def _add_native_manifest_entry(
@@ -215,6 +226,9 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
     implementation = benchmark.__dict__.get("_impl")
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
+            benchmark_name = getattr(target, "_get_benchmark_name", None)
+            if callable(benchmark_name) and _data_organization_in_effect(target):
+                require_native_organization_support(benchmark_name())
             generator = _instance_component(target, "data_generator")
             check_options = getattr(generator, "require_native_compatible_options", None)
             if callable(check_options):
@@ -235,6 +249,7 @@ def _environment_data_organization_in_effect() -> bool:
 def _data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
+        benchmark,
         generator,
         _instance_component(generator, "tpch_generator"),
         _instance_component(benchmark, "_tpch_generator"),

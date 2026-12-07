@@ -71,11 +71,17 @@ class FormatConversionOrchestrator:
             manifest = upgrade_v1_to_v2(manifest)
 
         converter = self._get_converter(target_format)
+        layout = manifest.extra_fields.get("data_organization")
+        if layout and target_format.lower() != layout["format"]:
+            raise DatagenBackendError(
+                f"Cannot convert organized {layout['format']} tables to {target_format} and preserve their layout. "
+                "Generate the organized data directly in the requested format."
+            )
 
         if (
             target_format.lower() == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
-            and not manifest.extra_fields.get("data_organization")
+            and not layout
         ):
             native_options = options or ConversionOptions()
             native_results = self._convert_native_parquet(manifest, output_dir, native_options)

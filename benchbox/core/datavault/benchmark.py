@@ -59,6 +59,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         compression_type: str = kwargs.pop("compression_type", "none")
         compression_level: Optional[int] = kwargs.pop("compression_level", None)
+        self._data_organization_config = kwargs.get("data_organization")
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._name = "Data Vault Benchmark"
@@ -124,6 +125,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 compress_data=self.compress_data,
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
+                data_organization=self._data_organization_config,
             )
             inherit_datagen_binding(self._tpch_generator, self)
         return self._tpch_generator
