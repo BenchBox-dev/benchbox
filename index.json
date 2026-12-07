@@ -65778,7 +65778,9 @@
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
       },
-      "needs": [],
+      "needs": [
+        "published-results-attribution-check-missing-trusted-script-20261207"
+      ],
       "priority": "high",
       "status": "active",
       "title": "Validate Submission checks nothing on a PR: shallow merge fetch (no merge base) and stale merge refs make its diffs see no or old changes"
