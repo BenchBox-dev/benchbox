@@ -62239,17 +62239,12 @@
       "title": "TPC-DI still differs from the specification in brokers, date and time dimensions, reference tables, accounts and two fact-table meanings"
     },
     "tpcdi-restore-standard-lanes-and-correct-record-20261205": {
-      "claim": {
-        "expires_at": "2026-12-08T18:38:58Z",
-        "generation": "3d0be8b9df76499fad21f15bdec35a8c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Rank TPC-DI at every standard scale again and correct the decision record and README"
     },
     "tpcdi-scale5-qualification-with-tpc-comparison-tool-20261121": {
