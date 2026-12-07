@@ -1,10 +1,9 @@
 {
   "acceptance": [
-    "Every changed-path git command in validate-submission.yml fails the run on a git error, shown by a workflow test that feeds an unknown MERGE_SHA to each step.",
-    "An empty match still passes (existing tests green).",
-    "Both copies in sync, develop PR merged, run ids recorded."
+    "Every active Git changed-path scan fails closed on Git errors and distinguishes an empty successful result, verified through focused tests.",
+    "The existing allowlist, vendor, and parity checks retain coverage. Cite merged intake evidence or a narrowly scoped hardening PR; no retired workflow writes."
   ],
-  "description": "## Problem\nThe fix in #4659 makes the resolve step fail when the base and merge commits share no merge base, which removes the cause seen on #4655. The later steps still wrap every changed-path `git diff` in `$(... || true)` (Reject validator or workflow changes, Reject non-maintainer vendor/ additions, Collect corpus changed paths, Find changed bundles, the override and companion lists: about 12 sites in .github/workflows/validate-submission.yml). `|| true` is there to tolerate grep finding no lines, but it also hides a failing git command (bad object, missing ref, corrupt fetch), which then reads as an empty change list and passes the guard. That is the same fail-open shape that hid the shallow fetch for three months.\n\n## Expected outcome\nA git failure in any changed-path step fails the run; an empty grep result still means \"no changes\".\n\n## Decision gate\n1. Choose one pattern for all sites (for example: run git into a variable or temp file with its own status check, then filter with grep allowed to find nothing) and apply it to every site; do not mix patterns.\n2. If a site's git command can legitimately fail (for example a path that may not exist at the base), record why and handle that case explicitly instead of masking it.\n\n## Verification rubric\nPass: a workflow test runs each changed-path step with a deliberately broken MERGE_SHA (unknown object) and sees the step fail; the existing guard and allowlist tests pass; scripts/check_submission_validator_sync.py reports both copies in sync. Fail: any guard that still passes on a git error, or a guard relaxed to make a test pass.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only.\n- Change both copies: published-results first (workflow-only PR, owner merge; commits need PRE_COMMIT_ALLOW_NO_CONFIG=1), then develop. pull_request_target runs the develop copy, so the develop PR is what takes effect.\n- Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Land develop through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm; never bypass a check; raw gh pr merge only when the owner names the PR.\n- Never skip, xfail or weaken a test; register new script-running test files in tests/fixtures/coverage_always_select.txt.\n- Report only observed results with run ids and heads.",
+  "description": "## Problem\nThe legacy validator confused failed Git commands with empty change lists, hiding the no-merge-base failure in #4655. The develop intake replacement must distinguish Git and extraction errors from a genuinely empty result. Residual paths can still fail open if a guard suppresses a command error.\n\n## Decision gate\nAfter corpus-intake-on-develop-20261124 lands, enumerate active changed-path commands and verify the fail-closed behavior. If the replacement already covers every path, close with evidence rather than duplicating it. Otherwise isolate Git status from empty filtering results and patch only the active paths. Never patch the retiring workflow solely to obtain green legacy evidence.\n\n## Verification rubric\nEach active path fails on missing or unreadable Git objects and accepts a valid empty match. Existing allowlist, vendor, and parity tests stay green. Record the code that enforces each invariant and the exact-head tests or run proving it.\n\n## Guardrails\nTrusted code and candidate data must stay separate. Preserve required check names, policy and hold. No ignored Git errors, skipped checks, synthetic publication, or writes to published-results. Use normal linked-worktree, CI and review procedures.",
   "links": [
     ".github/workflows/validate-submission.yml",
     "#4659",
@@ -18,6 +17,14 @@
       "op": "create",
       "op_id": "7b3817f8a8ae554ecdda708e65923451",
       "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-07T16:59:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13941fe601281a08f34cfcd3733d7877",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
 }

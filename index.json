@@ -65755,7 +65755,7 @@
     "validate-submission-diff-steps-mask-git-failures-20261205": {
       "claim": null,
       "needs": [
-        "validate-submission-shallow-merge-fetch-fails-open-20261204"
+        "corpus-intake-on-develop-20261124"
       ],
       "priority": "medium-high",
       "status": "open",
