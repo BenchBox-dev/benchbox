@@ -398,6 +398,33 @@ class TestRenderPostRunCharts:
 
 
 class TestDirectHandleResult:
+    @pytest.mark.parametrize("quiet", [False, True])
+    @pytest.mark.parametrize(
+        ("details", "expected"),
+        [
+            ({"qualification": {"status": "failed"}}, "Benchmark failed: FAILED: qualification failed"),
+            (
+                {"stages": [{"stage": "pre_run", "status": "PASSED"}, {"stage": "post_load", "status": "FAILED"}]},
+                "Benchmark failed: FAILED: post load validation failed",
+            ),
+            ({}, "Benchmark failed: FAILED"),
+        ],
+    )
+    def test_failed_validation_reports_its_cause_without_publishing(self, quiet, details, expected, capsys):
+        ctx = MagicMock()
+        ctx.exit.side_effect = SystemExit
+        settings = SimpleNamespace(ctx=ctx, quiet=quiet, publish=True)
+        result = SimpleNamespace(validation_status="FAILED", validation_details=details, failed_queries=0)
+
+        with patch.object(_run_module, "_export_orchestrated_result") as export, pytest.raises(SystemExit):
+            _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
+
+        ctx.exit.assert_called_once_with(1)
+        export.assert_not_called()
+        output = capsys.readouterr()
+        stream = output.err if quiet else output.out
+        assert stream.strip().removeprefix("❌ ") == expected
+
     def test_partial_query_failure_exports_but_exits_and_skips_publish(self):
         from benchbox.cli.commands.run import _direct_handle_result
 

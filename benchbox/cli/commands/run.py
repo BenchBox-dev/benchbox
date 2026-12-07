@@ -94,6 +94,7 @@ from benchbox.core.constants import (
     VALID_PHASES,
 )
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
+from benchbox.core.results.query_status import has_failed_query_validation, qualification_failed
 from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
@@ -1531,15 +1532,30 @@ def _direct_handle_result(
             s.ctx.exit(1)
     else:
         _emit_load_failure_marker(result)
-        console.print(f"\n[red]❌ Benchmark failed: {result.validation_status}[/red]")
+        summary = _failure_summary(result)
         if s.quiet:
-            fatal(_failure_summary(result))
+            fatal(summary)
+        else:
+            console.print(f"\n[red]❌ {escape(summary)}[/red]")
         s.ctx.exit(1)
 
 
 def _failure_summary(result: Any) -> str:
     details = getattr(result, "validation_details", None)
     cause = details.get("error") if isinstance(details, dict) else None
+    if not cause and qualification_failed(details):
+        cause = "qualification failed"
+    if not cause and isinstance(details, dict):
+        cause = next(
+            (
+                f"{stage['stage'].replace('_', ' ')} validation failed"
+                for stage in details.get("stages") or ()
+                if isinstance(stage, dict) and stage.get("status") == "FAILED" and isinstance(stage.get("stage"), str)
+            ),
+            None,
+        )
+    if not cause and has_failed_query_validation(getattr(result, "query_results", None)):
+        cause = "query validation failed"
     summary = f"Benchmark failed: {result.validation_status}"
     return f"{summary}: {cause}" if cause else summary
 
