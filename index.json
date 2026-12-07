@@ -62507,9 +62507,9 @@
     },
     "tpcdi-notice-sourcing-sentence-20261205": {
       "claim": {
-        "expires_at": "2026-12-08T18:45:25Z",
-        "generation": "ded6339f7b2f47cea3603740ec4625c1",
-        "renewals": 0,
+        "expires_at": "2026-12-08T19:21:10Z",
+        "generation": "de332943023d4e948035197f2100f22d",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [
