@@ -29703,12 +29703,17 @@
       "title": "Trace when and how BenchBox ClickBench Q43 diverged from upstream and report it on #4502"
     },
     "clickhouse-26-8-live-write-primitives-and-tpchavoc-audit-20261203": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-08T15:24:53Z",
+        "generation": "ef8a9da6bf0f4706aad782668bbdb15a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61cbb2cfe29f88ac9407ccc5"
+      },
       "needs": [
         "land-fork-pr-4518-as-contributor-pr-20261204"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Run fresh-DB ClickHouse 26.8 Write Primitives CLI smoke and re-audit TPC-Havoc skips on 26.8 LTS"
     },
     "clickhouse-alias-removal-post-deprecation": {
