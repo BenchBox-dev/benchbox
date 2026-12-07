@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "Owner decision recorded on this item.",
-    "No supported DuckDB version yields a Q78 cross-surface divergence, or the docs name the affected versions (per the decision).",
-    "Evidence (test or run id) recorded for the chosen option."
+    "The docs distinguish the locked DuckDB reference from supported older installs and name only verified affected versions.",
+    "Exact tie-case output from 2.0.0 and 2.0.1 is recorded; no dependency, rounding, or parity-gate change."
   ],
   "context": "Owner decision: keep the dependency range and document the verified Q78 parity exception. No version-conditional code, higher minimum, or gate tolerance change. Name only versions verified, distinguish the locked reference from supported installs, and cite the exact tie examples. Separate from current delivery.",
-  "description": "## Problem\n#4646 made the DataFrame TPC-DS Q78 ratio round like DuckDB 2.0.1, which rounds a DOUBLE by its stored binary value (19/40 -> 0.47; DuckDB 2.0.0 gives 0.48). uv.lock pins 2.0.1, but pyproject.toml still declares duckdb>=1.5.0,<3.0.0 (core, duckdb and ducklake extras). A user or CI lane on DuckDB 1.5.x-2.0.0 gets SQL-versus-DataFrame Q78 ordering differences on exact-half ratios, as tpcds-parity-draws did in trunk run 47129384020 (with the roles reversed). The closing note of duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203 records this only as a known limit.\n\n## Expected outcome\nA supported DuckDB version never produces a Q78 cross-surface divergence, or the supported range says which versions do.\n\n## Decision gate (owner)\nChoose through the blocking question tool, and record the answer here:\n1. raise the floor to duckdb>=2.0.1 in every declaration (users on older DuckDB must upgrade);\n2. make the DataFrame rounding follow the installed DuckDB's semantics (version check at the comparison site);\n3. keep the range and document the known difference where cross-surface parity is described.\nCheck first which lanes run DuckDB below 2.0.1 (version-matrix, isolation tests) and include that in the question.\n\n## Verification rubric\nPass: the decision is recorded; for option 1, uv lock and the version-matrix/isolation tests still pass and no lane installs DuckDB below 2.0.1; for option 2, a test runs the Q78 tie cases (19/40, 107/40, 43/40) against DuckDB 2.0.0 and 2.0.1 and matches each; for option 3, the parity docs name the affected versions. Fail: a change made before the decision, or a parity gate loosened.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Dependency changes go through `uv add`/`uv lock`, never hand edits of uv.lock. A user-facing change adds a changelog.d fragment.\n- Do not loosen tpcds-parity-draws or the cross-surface comparator tolerance.\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm; heavy runs only through make heavy-run.\n- Report only observed results with run ids and heads.",
+  "description": "## Problem\n#4646 made the DataFrame TPC-DS Q78 ratio round like DuckDB 2.0.1, which rounds a DOUBLE by its stored binary value (19/40 -> 0.47; DuckDB 2.0.0 gives 0.48). uv.lock pins 2.0.1, but pyproject.toml still declares duckdb>=1.5.0,<3.0.0 (core, duckdb and ducklake extras). A supported install using DuckDB 2.0.0 can see Q78 ordering differences on exact-half ratios, as tpcds-parity-draws did in trunk run 47129384020 (with the roles reversed). The closing note of duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203 records this only as a known limit.\n\n## Expected outcome\nA supported DuckDB version never produces a Q78 cross-surface divergence, or the supported range says which versions do.\n\n## Decision gate\nThe owner chose to keep the dependency range and document the verified Q78 parity exception. Reproduce the tie examples against DuckDB 2.0.0 and 2.0.1 before naming affected versions. Do not infer results for untested versions or change implementation or dependencies.\n\n## Verification rubric\nThe relevant parity documentation separates the locked reference from other supported installs and gives the verified tie behavior. Cite the command and observed output for each named version and verify documentation checks. Do not loosen comparison tolerances or suppress parity failures.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Dependency changes go through `uv add`/`uv lock`, never hand edits of uv.lock. A user-facing change adds a changelog.d fragment.\n- Do not loosen tpcds-parity-draws or the cross-surface comparator tolerance.\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm; heavy runs only through make heavy-run.\n- Report only observed results with run ids and heads.",
   "links": [
     "pyproject.toml",
     "benchbox/core/tpcds/dataframe_queries/queries.py",
@@ -27,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6d7ae404432f8e477692aad5fbbb2c8c",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-07T16:59:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bf5c7fa0577b5df9b105fe5832e2e180",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
