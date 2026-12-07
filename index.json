@@ -44477,7 +44477,9 @@
     },
     "measurement-workflow-offers-duckdb-sf10-cells-that-cannot-finish-20261119": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "validate-submission-parity-rejects-bundle-paths-20261117"
+      ],
       "priority": "low",
       "status": "open",
       "title": "The measurement workflow still offers DuckDB SF10 cells that cannot finish on its runner"

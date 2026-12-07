@@ -3,7 +3,7 @@
     "measurement.yml choices and matrix, the doc's cell table and tests/unit/test_measurement_workflow.py no longer offer the three DuckDB SF10 cells, and nothing else changed.",
     "tests/unit/test_measurement_workflow.py passes and the PR merges with CI green."
   ],
-  "context": "Filed 2026-11-19 from the remediation of 2026-11-17 to 2026-11-19.\n\nOwner decision 2026-11-21 (choice dialog): remove the three DuckDB SF10 cells (duckdb-tpch-sf10, duckdb-ssb-sf10, duckdb-tpcds-sf10). The decision gate is settled; implement removal from .github/workflows/measurement.yml, docs/internal/measurement-workflow.md and tests/unit/test_measurement_workflow.py. Re-checked 2026-11-24: the cells are still offered on develop.\n\nRe-checked 2026-12-05: develop's .github/workflows/measurement.yml still names sf10 cells (5 matches). The owner decision of 2026-11-21 stands; unclaimed and ready.",
+  "context": "Filed 2026-11-19 from the remediation of 2026-11-17 to 2026-11-19.\n\nOwner decision 2026-11-21 (choice dialog): remove the three DuckDB SF10 cells (duckdb-tpch-sf10, duckdb-ssb-sf10, duckdb-tpcds-sf10). The decision gate is settled; implement removal from .github/workflows/measurement.yml, docs/internal/measurement-workflow.md and tests/unit/test_measurement_workflow.py. Re-checked 2026-11-24: the cells are still offered on develop.\n\nRe-checked 2026-12-05: develop's .github/workflows/measurement.yml still names sf10 cells (5 matches). The owner decision of 2026-11-21 stands; unclaimed and ready.\n\nOwner confirmed closeout scope and prior removal decision: remove only the three DuckDB SF10 dispatch options and their now-unreachable workflow/docs/test paths, with no replacement. After submission proof, verify the remaining options still route correctly without dispatching costly benchmark jobs.",
   "description": "Problem. `.github/workflows/measurement.yml` offers `duckdb-tpch-sf10`, `duckdb-ssb-sf10` and `duckdb-tpcds-sf10`. All three failed on `ubuntu-latest` (16 GB) on 2026-11-18 (runs 44348383365, 44348387772, 44348393835), and the owner dropped DuckDB SF10 evidence on 2026-11-18 (duckdb-tuned-template-ablation-20261008, closed). The cells now invite runs that cannot succeed.\nExpected outcome. The workflow and `docs/internal/measurement-workflow.md` offer only cells that can finish.\n\n## Decision gate\nSettled by the owner on 2026-11-21: remove the three cells (see context). Re-open the question only if a larger runner class becomes available in this repository; record any such change here before editing.\n\n## Verification rubric\nPass: `duckdb-tpch-sf10`, `duckdb-ssb-sf10` and `duckdb-tpcds-sf10` no longer appear in measurement.yml's choices or matrix, in the doc's cell table, or in tests/unit/test_measurement_workflow.py expectations; the remaining DuckDB and ClickHouse cells are unchanged (diff shows only the three removals plus their doc rows); tests/unit/test_measurement_workflow.py passes; the PR merges with CI green. Fail: any other cell changed, or a test weakened rather than updated to the new cell list.\n\n## Guardrails\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- No skip, xfail, rerun marker, raised timeout or weakened assertion to turn a check green.\n- Heavy work only through `make heavy-run` or a lock-taking entry point; no admission or watchdog override.\n- No live vendor cloud without owner approval in the task; do not dispatch the measurement workflow to prove the removal.\n- No explanatory comments or docstrings (`make comment-policy-check`); user-facing changes add a `changelog.d/` fragment (an internal workflow change does not).\n- Anchors (file:line, run ids) are orientation from 2026-11-19; re-read before editing and stop to update the item on a mismatch.\n- Do not change the ClickHouse cells.\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm.",
   "sessions": [
     {
@@ -37,6 +37,14 @@
       "op": "update",
       "op_id": "2cf534ae545f270063595b0be4081f30",
       "session_id": "24fe27a8f9384d83a636612dd19e01de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-07T15:00:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7151efe36c6dc755a615fdd02eabeb99",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
 }
