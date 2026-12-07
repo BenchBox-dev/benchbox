@@ -29217,7 +29217,7 @@
       ],
       "priority": "medium",
       "status": "active",
-      "title": "Narrow the native datagen parity job and drop its Rust toolchain"
+      "title": "Drop the Rust toolchain and consolidate native datagen parity tests"
     },
     "ci-short-checks-contract-tests-parallel": {
       "claim": null,
