@@ -3,6 +3,7 @@
     "The attribution checker runs from trusted code and passes on a clean published-results PR.",
     "Prohibited attribution still fails; develop PR coverage is intact."
   ],
+  "context": "The owner moved proof to develop and disallowed legacy-only patching. #4784 is still open but no longer needed to deliver the submission fix. Do not merge, bypass or re-run it as a prerequisite. Reassess only if an authorized legacy maintenance PR is genuinely required before freeze; otherwise record the disposition once the inert archive is verified. Keep attribution checks on the active develop route.",
   "description": "## Problem\nWorkflow-only sync PR #4784 failed attribution job 146778640037: the job checked out published-results base 02a21b80a5, which does not contain scripts/check_pr_attribution.py. It failed before checking attribution.\n\n## Decision gate\nKeep attribution enforcement on published-results. Determine how the job selects a trusted revision containing the checker; prefer the trusted revision that supplies the workflow over vendoring another script. If the existing workflow or token cannot fetch that revision, record why and obtain a repository decision before changing coverage.\n\n## Verification rubric\nA published-results PR with clean attribution passes on its exact head. A local fixture with prohibited attribution is rejected using the same checker. A normal develop PR still runs the check. Record the corrected workflow and run IDs.\n\n## Guardrails\nDo not skip attribution, run PR-provided code, add a bypass, change protections, or merge a trial corpus PR. Use a linked worktree and normal CI, review and landing gates. Do not add the checker to slim publication content without a recorded decision.",
   "links": [
     "#4784",
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7f07827ab04b53bac0768dd292802739",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-07T16:59:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e917b43edb0bd0fbc566aa50f06e05d2",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
