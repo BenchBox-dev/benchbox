@@ -130,3 +130,48 @@ class TestDuckDBRealConnection:
 
         assert (stats_mode_1, tables_analyzed_1) == (stats_mode_2, tables_analyzed_2) == ("explicit", 1)
         assert plan_1 == plan_2
+
+
+class _SSBQueries:
+    scale_factor = 0.01
+
+    def get_queries(self, dialect=None, base_dialect=None):
+        return {"1.1": "SELECT 1 AS revenue", "2.1": "SELECT range FROM range(86)"}
+
+
+class TestDuckDBGenericPowerRowCounts:
+    def test_ssb_power_rows_validate_against_reference_without_postload_flag(self, adapter, connection):
+        from benchbox.core.results.query_status import PASSED_VALIDATION_STATUS, row_evidence_roll_up
+
+        rows = adapter._execute_all_queries(_SSBQueries(), connection, {"benchmark_name": "ssb"})
+
+        assert [row["row_count_validation"]["status"] for row in rows] == ["PASSED", "PASSED"]
+        assert row_evidence_roll_up(rows, reference_exists=True) == (PASSED_VALIDATION_STATUS, "row counts validated")
+
+    def test_disabled_validation_mode_leaves_ssb_rows_unchecked(self, adapter, connection):
+        from benchbox.core.results.query_status import NOT_VALIDATED_VALIDATION_STATUS, row_evidence_roll_up
+
+        rows = adapter._execute_all_queries(
+            _SSBQueries(), connection, {"benchmark_name": "ssb", "validation_mode": "disabled"}
+        )
+
+        assert all("row_count_validation" not in row for row in rows)
+        assert row_evidence_roll_up(rows, reference_exists=True)[0] == NOT_VALIDATED_VALIDATION_STATUS
+
+    def test_benchmark_without_a_reference_provider_leaves_rows_unchecked(self, adapter, connection):
+        from benchbox.core.results.query_status import NO_REFERENCE_VALIDATION_STATUS, row_evidence_roll_up
+
+        rows = adapter._execute_all_queries(_SSBQueries(), connection, {"benchmark_name": "tpchavoc"})
+
+        assert all("row_count_validation" not in row for row in rows)
+        assert row_evidence_roll_up(rows, reference_exists=False)[0] == NO_REFERENCE_VALIDATION_STATUS
+
+    @pytest.mark.parametrize(
+        ("benchmark_name", "requested"), [("TPC-H", True), ("tpc-ds", True), ("ssb", True), ("tpchavoc", False)]
+    )
+    def test_power_row_checks_follow_the_reference_provider_under_any_supported_spelling(
+        self, benchmark_name, requested
+    ):
+        from benchbox.platforms.base.execution import _power_row_count_validation_requested
+
+        assert _power_row_count_validation_requested({"benchmark_name": benchmark_name}) is requested

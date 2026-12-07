@@ -10,6 +10,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+
 from . import corpus_rule
 from .benchmark_specs import get_spec
 from .schema import SchemaV2ValidationError, SchemaV2Validator
@@ -178,6 +180,9 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
         return None
     if spec is None or spec.sf1_row_counts is None or scale_factor != 1.0:
         return None
+    recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
+    if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
+        return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "dbgen_version"}
     return spec.sf1_row_counts
 
 

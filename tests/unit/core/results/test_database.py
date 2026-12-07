@@ -30,7 +30,7 @@ from benchbox.core.results.models import (
     QueryExecution,
     SetupPhase,
 )
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_from_stored_facts
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
 
 pytestmark = [
@@ -695,10 +695,10 @@ CLASS_CASES = [
     pytest.param(
         "TPC-H",
         1.0,
-        _facts("tpch", 1.0, "power", native_query_generator=True),
+        _facts("tpch", 1.0, "power", unverified_native_query_generator=True),
         False,
         False,
-        id="native_query_generator",
+        id="unverified_native_query_generator",
     ),
 ]
 
@@ -859,15 +859,24 @@ def test_public_validation_refusal_survives_fact_persistence_and_reimport(tmp_pa
     assert db.get_result("refusal").outcome.public_admission is False
 
 
-def test_native_query_generator_fact_survives_persistence_and_reads_false_when_absent():
+def test_unverified_native_query_generator_fact_survives_persistence_and_reads_false_when_absent():
     facts = corpus_rule.Facts(
-        benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}), native_query_generator=True
+        benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}), unverified_native_query_generator=True
     )
     assert facts_from_json(facts_to_json(facts)) == facts
     stored = json.loads(facts_to_json(facts))
-    stored.pop("native_query_generator")
-    assert facts_from_json(json.dumps(stored)).native_query_generator is False
-    assert corpus_rule.derive_outcome(facts).held_reason == corpus_rule.HELD_NATIVE_QUERY_GENERATOR
+    stored.pop("unverified_native_query_generator")
+    assert facts_from_json(json.dumps(stored)).unverified_native_query_generator is False
+    assert corpus_rule.derive_outcome(facts).held_reason == corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR
+
+
+def test_stored_legacy_native_query_generator_key_stays_held():
+    facts = corpus_rule.Facts(benchmark="tpch", scale_factor=1.0, phases=frozenset({"power"}))
+    payload = json.loads(facts_to_json(facts))
+    payload.pop("unverified_native_query_generator")
+    payload["native_query_generator"] = True
+    outcome = outcome_from_stored_facts(json.dumps(payload))
+    assert outcome.held_reason == corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR
 
 
 @pytest.mark.parametrize(

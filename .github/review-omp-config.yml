@@ -9,15 +9,9 @@ retry:
   fallbackChains:
     openai-codex/gpt-6-luna:
       - anthropic/claude-sonnet-5-5:medium
-      - google-antigravity/gemini-3.8-flash:medium
     anthropic/claude-sonnet-5-5:
-      - google-antigravity/claude-sonnet-5-5:high
-      - openai-codex/gpt-6.1-sol:medium
-      - google-antigravity/gemini-3.8-flash:high
+      - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-5:
-      - google-antigravity/claude-opus-5-5:high
-      - openai-codex/gpt-6.1-sol:high
-      - google-antigravity/gemini-4-argon:medium
+      - openai-codex/gpt-6.2-sol:high
     anthropic/claude-fable-5-2:
-      - openai-codex/gpt-6-astra:high
-      - google-antigravity/gemini-4-argon:xhigh
+      - openai-codex/gpt-6.2-astra:high

@@ -197,7 +197,7 @@ def test_overlapping_runs_keep_seed_and_scale_bindings_isolated() -> None:
         return {3: {"segment": str(seed)}}
 
     def run(seed, scale_factor):
-        with dq.seeded_parameter_overrides(seed, scale_factor, 0):
+        with dq.seeded_parameter_overrides(seed, scale_factor, 0, "legacy"):
             entered.wait(timeout=10)
             segment = dq.get_tpch_parameters(3)["segment"]
             fraction = dq.get_tpch_parameters(11)["fraction"]
@@ -224,11 +224,11 @@ def test_nested_unseeded_run_restores_outer_seed_and_scale_after_failure() -> No
         "benchbox.core.tpch.parameter_extractor.get_tpch_extracted_parameters",
         return_value={3: {"segment": "OUTER"}},
     ):
-        with dq.seeded_parameter_overrides(101, 0.1, 0):
+        with dq.seeded_parameter_overrides(101, 0.1, 0, "legacy"):
             assert dq.get_tpch_parameters(3)["segment"] == "OUTER"
             assert dq.get_tpch_parameters(11)["fraction"] == 0.001
             with pytest.raises(RuntimeError, match="inner failure"):
-                with dq.seeded_parameter_overrides(None, 0.01, 0):
+                with dq.seeded_parameter_overrides(None, 0.01, 0, "legacy"):
                     assert dq.get_tpch_parameters(3)["segment"] == "BUILDING"
                     assert dq.get_tpch_parameters(11)["fraction"] == 0.01
                     raise RuntimeError("inner failure")
@@ -239,12 +239,12 @@ def test_nested_unseeded_run_restores_outer_seed_and_scale_after_failure() -> No
 
 
 def test_failed_parameter_extraction_preserves_outer_bindings() -> None:
-    with dq.seeded_parameter_overrides(None, 0.1, 0):
+    with dq.seeded_parameter_overrides(None, 0.1, 0, "legacy"):
         with patch(
             "benchbox.core.tpch.parameter_extractor.get_tpch_extracted_parameters",
             side_effect=RuntimeError("extraction"),
         ):
-            with pytest.raises(RuntimeError, match="extraction"), dq.seeded_parameter_overrides(101, 0.01, 0):
+            with pytest.raises(RuntimeError, match="extraction"), dq.seeded_parameter_overrides(101, 0.01, 0, "legacy"):
                 pytest.fail("failed extraction entered the run")
         assert dq.get_tpch_parameters(3)["segment"] == "BUILDING"
         assert dq.get_tpch_parameters(11)["fraction"] == 0.001

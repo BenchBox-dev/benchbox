@@ -117,9 +117,13 @@ def qualify_tpch(
     database: dict[str, Any],
     identity: dict[str, Any],
     answers_dir: Path | None = None,
+    backend: str | None = None,
+    backend_version: str | None = None,
 ) -> QualificationReceipt:
     from benchbox.core.tpch.benchmark import TPCHBenchmark
     from benchbox.core.tpch.queries import QGenBinary
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name, resolve_bound_backend
+    from benchbox.utils.native_datagen import bind_datagen_backend
 
     started_at = utc_now()
     pinned = json.loads(_INPUTS.read_text(encoding="utf-8"))
@@ -129,11 +133,24 @@ def qualify_tpch(
         if sha256_file(directory / name) != digest:
             raise ValueError(f"TPC-H answer hash differs: {name}")
         answers[name] = parse_tpch_answer_values(directory / name)
-    qgen = QGenBinary()
-    for name, digest in pinned["templates"].items():
-        if sha256_file(qgen.templates_dir / name) != digest:
-            raise ValueError(f"TPC-H template hash differs: {name}")
     benchmark = TPCHBenchmark(scale_factor=1.0)
+    if backend is not None:
+        bind_datagen_backend(benchmark, backend, backend_version)
+    if manifest_backend_name(resolve_bound_backend(benchmark).name) == NATIVE_BACKEND_NAME:
+        from benchbox.core.tpch.native_qgen import NativeQGen
+        from benchbox.utils.native_datagen import load_benchbox_datagen
+
+        templates_dir = NativeQGen().templates_dir
+        generator = {"backend": NATIVE_BACKEND_NAME, "version": str(load_benchbox_datagen().__version__)}
+        parameter_source = f"{NATIVE_BACKEND_NAME} default substitution parameters"
+    else:
+        qgen = QGenBinary()
+        templates_dir = qgen.templates_dir
+        generator = {"backend": "legacy", "qgen": sha256_file(Path(qgen.qgen_path))}
+        parameter_source = "qgen -d"
+    for name, digest in pinned["templates"].items():
+        if sha256_file(templates_dir / name) != digest:
+            raise ValueError(f"TPC-H template hash differs: {name}")
     results = []
     for statement in STATEMENTS:
         number = int(statement)
@@ -165,11 +182,11 @@ def qualify_tpch(
         )
     return QualificationReceipt(
         benchmark="tpch",
-        specification={**pinned["specification"], "parameters": "qgen -d"},
-        parameters={"source": "qgen -d", "scale_factor": 1.0},
+        specification={**pinned["specification"], "parameters": parameter_source},
+        parameters={"source": parameter_source, "scale_factor": 1.0},
         answers={"manifest_sha256": sha256_file(_INPUTS), "files": pinned["answers"]},
         templates=pinned["templates"],
-        generator={"qgen": sha256_file(Path(qgen.qgen_path))},
+        generator=generator,
         database=database,
         identity={"dialect": dialect, **identity},
         expected_statements=STATEMENTS,

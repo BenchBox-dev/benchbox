@@ -164,6 +164,14 @@ committed branch to a Claude cloud session, which runs `make pr-preflight` and
 `make pr-open` there. The receipt and the local review then live in the cloud
 session, which is where `make pr-open` reads them.
 
+Hand off an update to an existing pull request the same way; never open a
+replacement. If the pull request already has a review from the review App, the
+cloud session cannot confirm that no review was edited after posting, because
+that check needs GitHub GraphQL and the session cannot use it. `make pr-open`
+then reports the local review as unavailable, pushes the update to the same pull
+request and marks it. `make pr-arm` waits until the hosted review-gate passes
+for the new head, and that gate still checks the edit state.
+
 ```bash
 make cloud-handoff
 make cloud-handoff ACTION=wait SHA=<the SHA it printed>
@@ -171,7 +179,9 @@ make cloud-handoff ACTION=wait SHA=<the SHA it printed>
 
 `make cloud-handoff` refuses a detached HEAD, a protected or batch member
 branch, and uncommitted or untracked files, because only pushed commits reach
-the cloud. It pushes the current branch, checks the pushed SHA, and starts the
+the cloud. It pushes the current branch, sets the local branch to track
+`origin/<branch>` (so `make pr-arm` sees the work as published), checks the
+pushed SHA, and starts the
 session with `claude --cloud` from an ordinary clone under
 `~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
 CLI cannot attach the repository from a linked worktree. Creating a session is
@@ -193,11 +203,22 @@ preflight fails, `make pr-open` refuses, or the review reports findings, and
 `error` for an environment blocker; the rest of a final message is the
 session's full report. It uses a branch because the session's GitHub proxy
 refuses commit-status writes, while pushes work; no workflow runs on these
-branches. `make cloud-handoff ACTION=wait` polls the branch, prints the final report,
-deletes the branch, and exits 0, 1, or 3 when no final report arrives within
-`TIMEOUT` minutes (default 90); then open the linked session. Do not use
-`claude --teleport` to read the result: it moves the session to the local
-machine.
+branches.
+
+Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
+It polls the report branch, prints the final report, deletes the report branch,
+and exits 0 for success, 1 for failure, or 3 when no final report arrives
+within `TIMEOUT` minutes (default 90). On `success`, it reads the reported pull
+request and exits 1 if its branch or commit does not match, or if its title
+or body carries agent or service attribution. The cloud session must not edit
+the title or body after `make pr-open`.
+
+`make pr-arm`, `make pr-arm-remote` and `make pr-landing-ready ARM=1` refuse to
+arm a pull request whose live title or body carries attribution. The
+`pr-attribution` workflow runs only trusted base-branch code with read-only
+permissions. It reports late edits but does not stop an already-armed or manual
+merge. To inspect a timed-out handoff, open the linked cloud session. Do not use
+`claude --teleport`: it moves the session to the local machine.
 
 The cloud environment needs the same network allowlist and `TS_AUTHKEY` as any
 cloud builder (Environment setup, above); a session that cannot install `omp`

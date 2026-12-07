@@ -323,10 +323,7 @@ def reconstruct_benchmark_results(
         _benchmark_id_override=benchmark_section.get("id"),
         compliance_class=benchmark_section.get("compliance_class"),
         dataset_version=benchmark_section.get("dataset_version"),
-        data_generation_version=_coerce_datagen_version(benchmark_section.get("data_generation_version")),
-        data_generation_hash=_coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
-        data_generation_seed=_coerce_datagen_version(benchmark_section.get("data_generation_seed")),
-        power_stream_policy=_coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
+        **_datagen_fields(benchmark_section),
         query_revisions=normalize_query_revisions(
             benchmark_section.get("query_revisions"),
             benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
@@ -370,6 +367,17 @@ def _coerce_datagen_hash(value: object) -> str | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return None
+
+
+def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
+        "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
+        "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
+        "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
+        "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
+        "power_stream_policy": _coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
+    }
 
 
 def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, Any] | None:

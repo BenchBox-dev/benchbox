@@ -75,6 +75,14 @@ jobs:
             ${{ runner.temp }}/omp-bump/pr-body.md
           if-no-files-found: error
 
+      - name: Hand the candidate check output to the tracking job
+        if: always() && steps.prepare.outputs.state == 'red'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: omp-bump-detail
+          path: ${{ runner.temp }}/omp-bump/detail.txt
+          if-no-files-found: error
+
   open-pr:
     name: Open the omp pin bump pull request
     needs: bump
@@ -193,3 +201,65 @@ jobs:
             exit 0
           fi
           gh workflow run review-verdict.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR" -f head="$HEAD_SHA"
+
+  track-red:
+    name: Track a red omp pin candidate
+    needs: bump
+    if: always() && github.repository == 'BenchBox-dev/BenchBox' && needs.bump.outputs.state != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+
+    steps:
+      - name: Fetch the candidate check output
+        if: needs.bump.outputs.state == 'red'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: omp-bump-detail
+          path: ${{ runner.temp }}/omp-bump-detail
+
+      - name: Open, refresh or close the tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DETAIL_DIR: ${{ runner.temp }}/omp-bump-detail
+          STATE: ${{ needs.bump.outputs.state }}
+          VERSION: ${{ needs.bump.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LABEL: omp-pin-bump-red
+        shell: bash
+        run: |
+          set -euo pipefail
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --author "app/github-actions" --state open --json number --jq '.[0].number // empty')"
+          if [ "$STATE" = ready ] || [ "$STATE" = current ]; then
+            [ -z "$number" ] || gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+              --comment "The omp pin bump candidate is no longer red (${STATE}): ${RUN_URL}"
+            exit 0
+          fi
+          if [ "$STATE" != red ]; then
+            echo "unexpected state: ${STATE}" >&2
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9._-]+)?$ ]]; then
+            VERSION="(unknown version)"
+          fi
+          body_file="${RUNNER_TEMP}/omp-pin-bump-issue.md"
+          {
+            echo "The daily omp pin bump check found omp ${VERSION} red against the review suite."
+            echo
+            echo "Run: ${RUN_URL}"
+            echo
+            echo "Failing check output:"
+            echo
+            echo '~~~~text'
+            head -n 80 "$DETAIL_DIR/detail.txt" | cut -c1-400 | tr -d '\r~`'
+            echo '~~~~'
+          } > "$body_file"
+          title="omp pin bump candidate red"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body_file"
+          else
+            gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --color B60205 \
+              --description "The latest stable omp build fails the review suite" --force > /dev/null
+            gh issue create --repo "$GITHUB_REPOSITORY" --label "$LABEL" --title "$title" --body-file "$body_file" > /dev/null
+          fi

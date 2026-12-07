@@ -8,128 +8,160 @@ match the committed files byte for byte.
 
 | measure | previous | refreshed | change |
 | --- | ---: | ---: | ---: |
-| sum of p50 seconds | 1408.631 | 1586.968 | +12.7% |
-| sum over tests in both | 1403.683 | 1393.523 | -0.7% |
-| tests | 40426 | 42425 | +2190 / -191 |
-| reference calibration seconds | 1.229605 | 1.234890 | |
+| sum of p50 seconds | 2029.720 | 2046.610 | +0.8% |
+| sum over tests in both | 2027.773 | 2041.929 | +0.7% |
+| tests | 43397 | 43414 | +58 / -41 |
+| reference calibration seconds | 1.171165 | 1.294244 | |
+| calibration exponent | 1.0000 | 1.0000 | |
+| speed units | anchor model amd epyc 7763 64-core processor | anchor model amd epyc 7763 64-core processor | |
+
+## Runner speed model
+
+Factors are relative to the anchor model amd epyc 7763 64-core processor; a run on a model not listed falls back to the calibration power law (exponent 1.0000, intercept -0.2223).
+
+| cpu model | runs | factor |
+| --- | ---: | ---: |
+| `amd epyc 7763 64-core processor` | 6 | 1.0000 |
+| `amd epyc 9v45 96-core processor` | 6 | 0.5793 |
+| `amd epyc 9v74 80-core processor` | 2 | 0.7257 |
+| `intel(r) xeon(r) 6975p-c` | 2 | 0.5691 |
+| `intel(r) xeon(r) platinum 8573c` | 2 | 0.8301 |
 
 ## Change by area (tests in both)
 
 | area | tests | previous | refreshed | change |
 | --- | ---: | ---: | ---: | ---: |
-| `tests/unit/platforms` | 12093 | 371.748 | 362.906 | -2.4% |
-| `tests/unit/scripts` | 3919 | 194.520 | 200.277 | +3.0% |
-| `tests/unit/core` | 14815 | 407.267 | 402.164 | -1.3% |
-| `tests/unit/sql_compat` | 595 | 45.113 | 42.736 | -5.3% |
-| `tests/unit/workflows` | 861 | 84.635 | 86.802 | +2.6% |
-| `tests/unit/cli` | 2423 | 60.565 | 59.226 | -2.2% |
-| `tests/unit/utils` | 1976 | 59.284 | 58.313 | -1.6% |
-| `tests/unit/mcp` | 613 | 21.772 | 22.489 | +3.3% |
-| `tests/unit` | 1136 | 93.318 | 93.890 | +0.6% |
-| `tests/unit/publication` | 52 | 7.919 | 8.270 | +4.4% |
-| `tests/unit/benchmarks` | 398 | 19.291 | 18.960 | -1.7% |
-| `tests/unit/visualization` | 147 | 3.398 | 3.185 | -6.3% |
-| `tests/unit/landing` | 49 | 3.291 | 3.094 | -6.0% |
-| `tests/unit/monitoring` | 141 | 2.227 | 2.056 | -7.7% |
-| `tests/unit/tpchavoc` | 5 | 4.065 | 3.930 | -3.3% |
+| `tests/unit/core` | 16327 | 642.079 | 647.389 | +0.8% |
+| `tests/unit/workflows` | 939 | 135.152 | 137.485 | +1.7% |
+| `tests/unit/platforms` | 12476 | 484.247 | 486.481 | +0.5% |
+| `tests/unit/benchmarks` | 396 | 20.866 | 22.716 | +8.9% |
+| `tests/unit/utils` | 2159 | 92.875 | 93.729 | +0.9% |
+| `tests/unit` | 1284 | 89.394 | 90.178 | +0.9% |
+| `tests/unit/cli` | 2485 | 81.456 | 82.107 | +0.8% |
+| `tests/unit/scripts` | 4662 | 342.168 | 342.633 | +0.1% |
+| `tests/unit/mcp` | 616 | 30.636 | 30.290 | -1.1% |
+| `tests/unit/generators` | 153 | 7.612 | 7.499 | -1.5% |
+| `tests/unit/publication` | 65 | 17.747 | 17.633 | -0.6% |
+| `tests/unit/query_plans` | 489 | 12.294 | 12.362 | +0.6% |
+| `tests/unit/visualization` | 147 | 4.708 | 4.775 | +1.4% |
+| `tests/unit/security` | 51 | 2.305 | 2.370 | +2.8% |
+| `tests/integration` | 13 | 2.337 | 2.377 | +1.7% |
 
 ## Largest increases
 
 | test | previous | refreshed | change |
 | --- | ---: | ---: | ---: |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_committed_corpus_matches_the_snapshot` | 0.550 | 8.683 | +1480.0% |
-| `tests/unit/platforms/cloud_spark/test_spark_ddl_mixin.py::TestMixinCreateTableDDL::test_delta_create_table` | 0.017 | 1.240 | +7074.1% |
-| `tests/unit/core/transaction_primitives/test_doris_transaction_primitives.py::test_begin_transaction_is_rewritten_to_begin_on_doris` | 0.051 | 1.271 | +2407.9% |
-| `tests/unit/mcp/test_benchmark_tools.py::TestDryRunTool::test_dry_run_returns_execution_plan` | 0.204 | 1.390 | +580.3% |
-| `tests/unit/core/tpcds/test_maintenance_non_transactional.py::test_other_dialects_keep_the_exists_form` | 0.010 | 1.126 | +11164.3% |
-| `tests/unit/core/tuning/test_platform_identity_keys.py::TestMetadataPersistsCanonicalKey::test_create_table_sql_dispatches_on_canonical_key` | 0.011 | 1.035 | +8994.9% |
-| `tests/unit/platforms/test_athena_spark_session_request.py::test_documented_cli_options_start_a_session_the_athena_api_accepts` | 0.607 | 1.584 | +161.1% |
-| `tests/unit/core/tuning/test_ledger_execute_verbs.py::TestAdapterCreateSchema::test_spark_tuned_schema_ddl_reaches_the_ledger` | 0.693 | 1.418 | +104.5% |
-| `tests/unit/platforms/test_spark_helpers.py::TestSparkSchemaStatements::test_v1_formats_strip_constraints[CREATE TABLE t (id INT, c INT, CONSTRAINT pk PRIMARY KEY (id))]` | 0.051 | 0.623 | +1121.7% |
-| `tests/unit/platforms/test_doris_adapter.py::TestDorisSchemaOperations::test_create_schema` | 0.119 | 0.684 | +474.1% |
-| `tests/unit/platforms/test_databend_adapter.py::TestDatabendSchemaOperations::test_translate_schema_ddl_removes_foreign_key` | 0.020 | 0.568 | +2706.2% |
-| `tests/unit/platforms/test_athena_sql_generation.py::TestAthenaExternalTableDdlStagingPath::test_staging_true_generates_textfile_format` | 0.830 | 1.370 | +65.0% |
-| `tests/unit/cli/commands/test_cli_report.py::TestReportStats::test_stats_with_data` | 0.183 | 0.719 | +292.6% |
-| `tests/unit/core/tuning/test_tuning_metadata.py::test_metadata_ddl_parses_for_target_dialect[cedardb]` | 0.019 | 0.550 | +2758.2% |
-| `tests/unit/core/datavault/test_datavault_queries.py::test_every_query_translates_to_sqlite_without_unsupported_interval` | 0.437 | 0.963 | +120.3% |
+| `tests/unit/benchmarks/test_tpch_core.py::TestTPCHInterface::test_get_query` | 1.884 | 3.367 | +78.8% |
+| `tests/unit/core/results/test_anonymization_compute_resource.py::test_public_export_keeps_applied_execution_engine_readable` | 2.187 | 3.613 | +65.2% |
+| `tests/unit/platforms/test_physical_identifier_resolution_synapse_clickhouse.py::TestClickHousePhysicalIdentifiers::test_resolver_matches_the_identifiers_create_schema_emits[local]` | 0.307 | 1.009 | +228.3% |
+| `tests/unit/platforms/test_databricks_adapter.py::TestUnityCatalogNaming::test_create_schema_without_catalog_creation` | 0.164 | 0.853 | +421.3% |
+| `tests/unit/platforms/test_doris_adapter.py::TestDorisSchemaOperations::test_create_schema` | 1.101 | 1.595 | +44.8% |
+| `tests/unit/utils/test_duckdb_lambda.py::test_arrow_lambdas_become_python_lambdas_and_json_arrows_are_untouched[SELECT doc -> 'k', list_transform(a, x -> x[1])-SELECT doc -> 'k', list_transform(a, lambda x: x[1])]` | 0.049 | 0.474 | +869.7% |
+| `tests/unit/sql_compat/test_core_sql_text_rewrite.py::test_core_has_no_unreviewed_sql_text_rewrite` | 9.578 | 9.927 | +3.6% |
+| `tests/unit/utils/test_apply_rewrite.py::test_moved_rewrites_produce_their_documented_output[order_list_aggregates-SELECT ARRAY_AGG(x) FROM t-presto-args9-SELECT ARRAY_AGG(x ORDER BY a, b) FROM t]` | 0.102 | 0.440 | +331.5% |
+| `tests/unit/utils/test_qualify_order_by_rewrite.py::test_tpchavoc_1_v8_keeps_the_sort_keys_on_the_outermost_select[athena]` | 0.632 | 0.937 | +48.1% |
+| `tests/unit/utils/test_duckdb_lambda.py::test_older_runtimes_keep_the_arrow_form` | 0.039 | 0.322 | +721.3% |
+| `tests/unit/platforms/test_post_load_seam.py::TestDatabricksLoadPathOptimizesOnce::test_a_tuned_table_is_optimized_once_after_load` | 0.059 | 0.266 | +351.1% |
+| `tests/unit/test_module_state_guard.py::test_module_fixture_leaking_state_fails_its_module_and_its_restored_twin_passes[transport-security-filter]` | 9.065 | 9.256 | +2.1% |
+| `tests/unit/platforms/test_questdb_subquery_rewrites.py::test_inequality_exists_lowering_preserves_results[\nSELECT l1.l_orderkey, l1.l_linenumber FROM lineitem l1\nWHERE l1.l_receiptdate > l1.l_commitdate\nAND NOT EXISTS (SELECT * FROM lineitem l3 WHERE l3.l_orderkey = l1.l_orderkey\n                AND l3.l_suppkey <> l1.l_suppkey AND l3.l_receiptdate > l3.l_commitdate)\n]` | 0.743 | 0.924 | +24.4% |
+| `tests/unit/core/nyctaxi/test_nyctaxi_dataframe_queries.py::TestNYCTaxiParameters::test_day_type_classifies_weekends_on_polars` | 0.044 | 0.214 | +388.4% |
+| `tests/unit/platforms/test_duckdb_adapter.py::TestDuckDBAdapter::test_create_schema_with_constraints` | 0.051 | 0.215 | +322.3% |
 
 ## Largest decreases
 
 | test | previous | refreshed | change |
 | --- | ---: | ---: | ---: |
-| `tests/unit/core/tpcdi/test_schema_spec.py::test_generated_ddl_has_no_floating_point_column[duckdb]` | 1.558 | 0.136 | -91.3% |
-| `tests/unit/sql_compat/test_core_sql_text_rewrite.py::test_core_allowlists_have_no_stale_entries` | 7.935 | 6.716 | -15.4% |
-| `tests/unit/platforms/test_duckdb_adapter.py::TestDuckDBAdapter::test_create_schema_with_constraints` | 1.104 | 0.073 | -93.4% |
-| `tests/unit/platforms/test_singlestore_adapter.py::TestSingleStoreDDLTransformation::test_drop_statement_is_kept` | 1.039 | 0.019 | -98.2% |
-| `tests/unit/platforms/test_clickhouse_adapter.py::TestClickHouseAdapter::test_create_schema` | 1.270 | 0.382 | -69.9% |
-| `tests/unit/core/nyctaxi/test_nyctaxi_clickhouse_overrides.py::test_trips_by_dow_clickhouse_uses_todayofweek` | 2.572 | 1.728 | -32.8% |
-| `tests/unit/core/tpch/test_dataframe_refresh_throughput.py::TestStreamParameterParity::test_dataframe_stream_parameters_appear_in_the_sql_stream_queries` | 1.258 | 0.520 | -58.7% |
-| `tests/unit/platforms/test_questdb_window_interval_frame.py::test_window_moving_frame_questdb_variant_orders_outside_the_range_window` | 1.710 | 1.008 | -41.0% |
-| `tests/unit/core/read_primitives/test_doris_variants.py::test_doris_variants_keep_the_declared_result_columns` | 2.704 | 2.091 | -22.6% |
-| `tests/unit/utils/test_apply_rewrite.py::test_translate_sql_query_runs_a_rewrite_under_its_own_dialect_when_the_rewrite_names_one` | 0.674 | 0.062 | -90.7% |
-| `tests/unit/platforms/test_clickhouse_introspection.py::TestTunedSortKeyFold::test_schema_phase_tuning_exports_hash_without_duplicate_ddl` | 0.729 | 0.120 | -83.5% |
-| `tests/unit/platforms/test_physical_identifier_resolution_synapse_clickhouse.py::TestClickHousePhysicalIdentifiers::test_resolver_matches_the_identifiers_create_schema_emits[local]` | 0.890 | 0.288 | -67.6% |
-| `tests/unit/core/tuning/test_renderer_snapshot_starrocks.py::TestStarRocksEngineMandatoryBaselineUnchanged::test_untuned_output_is_byte_identical` | 0.916 | 0.329 | -64.1% |
-| `tests/unit/core/transactional/test_questdb_sql.py::test_current_timestamp_becomes_now` | 0.863 | 0.280 | -67.6% |
-| `tests/unit/platforms/test_pg_mooncake_adapter.py::TestPgMooncakeHeapDDL::test_create_schema_fk_strip_retry_preserves_heap_table` | 0.600 | 0.018 | -97.0% |
+| `tests/unit/core/clickbench/test_clickbench_csv_dialect.py::TestClickBenchSnowflakeQ29Rewrite::test_other_dialects_keep_source_spelling` | 4.941 | 2.860 | -42.1% |
+| `tests/unit/platforms/test_platform_adapter_init_and_loading.py::TestAthenaAdditionalCoverage::test_external_table_ddl_modes` | 1.463 | 0.217 | -85.2% |
+| `tests/unit/core/tuning/test_ledger_execute_verbs.py::TestAdapterCreateSchema::test_spark_tuned_schema_ddl_with_lazy_frames_reaches_the_ledger` | 1.998 | 1.049 | -47.5% |
+| `tests/unit/utils/test_apply_rewrite.py::test_moved_rewrites_produce_their_documented_output[decorrelate_subqueries-SELECT a FROM t WHERE b > (SELECT AVG(y) FROM u WHERE u.k = t.k)-datafusion-args12-SELECT t.a AS a FROM t AS t LEFT JOIN (SELECT AVG(u.y) AS _col_0, u.k AS _u_1 FROM u AS u WHERE TRUE GROUP BY u.k) AS _u_0 ON _u_0._u_1 = t.k WHERE t.b > _u_0._col_0]` | 0.824 | 0.128 | -84.4% |
+| `tests/unit/core/test_tpc_notices.py::test_query_catalog_resolves_templates_beside_notices` | 4.480 | 3.860 | -13.8% |
+| `tests/unit/platforms/test_questdb_rewrite_null_inequality.py::test_quantified_subquery_operand_gets_no_guard[ANY]` | 0.576 | 0.026 | -95.5% |
+| `tests/unit/platforms/test_clickhouse_adapter.py::TestClickHouseWorkloadCoverage::test_execute_query_returns_failure_payload_on_exceptions` | 3.160 | 2.637 | -16.6% |
+| `tests/unit/platforms/test_clickhouse_local.py::TestClickHouseEmbeddedIntegration::test_unparseable_query_fails_before_reaching_the_engine` | 3.140 | 2.636 | -16.1% |
+| `tests/unit/sql_compat/test_fork_golden_corpus.py::test_recorded_differences_name_existing_cases[area_engines]` | 0.744 | 0.284 | -61.8% |
+| `tests/unit/platforms/dataframe/test_tuning_ledger_parity.py::TestRunBenchmarkCarriesLedger::test_tuned_run_result_carries_ledger_and_applied_unverified` | 0.752 | 0.377 | -49.9% |
+| `tests/unit/core/qualification/test_execution.py::test_clickhouse_prepares_tpch_q6_with_exact_discount_bounds` | 4.533 | 4.200 | -7.3% |
+| `tests/unit/core/test_datagen_hash_paths.py::test_fresh_spark_run_exports_non_null_data_generation_hash` | 2.492 | 2.162 | -13.2% |
+| `tests/unit/core/tpch/test_dataframe_refresh_throughput.py::TestStreamParameterParity::test_dataframe_stream_parameters_appear_in_the_sql_stream_queries` | 0.738 | 0.470 | -36.3% |
+| `tests/unit/core/nyctaxi/test_nyctaxi_dataframe_queries.py::TestNYCTaxiParameters::test_production_date_bounds_filter_polars_timestamp_column` | 0.272 | 0.017 | -93.8% |
+| `tests/unit/core/tpchavoc/test_tpchavoc_vacuity_guard.py::test_find_q16_cardinality_divergences_verifies_zero_and_multi_complaints_and_restores_comments` | 0.718 | 0.511 | -28.8% |
 
 ## Slowest added tests
 
 | test | p50 seconds |
 | --- | ---: |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_committed_identity_medians_match_the_snapshot` | 10.546 |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_a_pipeline_misranking_shows_as_a_difference_from_the_rule` | 10.393 |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_dropping_unrecorded_version_identities_from_the_leaderboard_is_caught` | 10.202 |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_a_changed_median_ranking_shows_as_a_difference_from_the_rule` | 10.074 |
-| `tests/unit/core/results/test_corpus_rule.py::test_single_iteration_is_a_label_only_for_every_combination` | 8.695 |
-| `tests/unit/scripts/test_corpus_compliance_snapshot.py::test_changing_the_rule_table_moves_the_snapshot` | 7.821 |
-| `tests/unit/core/expected_results/test_structural_bounds.py::test_the_table_matches_the_generated_sql_of_every_template[tpcds]` | 6.315 |
-| `tests/unit/utils/test_exact_decimal_quotients.py::test_exact_decimal_quotients_matches_decimal_half_up_on_random_pairs` | 5.902 |
-| `tests/unit/core/tpcdi/test_appendix.py::test_loading_leaves_the_stored_files_untouched` | 2.751 |
-| `tests/unit/core/test_tpc_query_corpus.py::test_corpus_file_hashes_and_record_counts_match_manifest` | 2.343 |
-| `tests/unit/core/test_tpc_query_corpus.py::test_no_call_in_the_repository_passes_a_literal_dialect_to_dsqgen` | 2.181 |
-| `tests/unit/core/tpcdi/test_etl_historical.py::test_steps_report_the_rows_they_insert` | 2.102 |
-| `tests/unit/platforms/test_influxdb_arrow_load.py::TestAbandonedTsbsReader::test_closing_the_generator_early_never_reads_a_closed_stream` | 1.662 |
-| `tests/unit/core/tpcdi/test_digen_source.py::test_a_deadline_that_expires_after_the_child_ends_the_run_and_keeps_the_marker` | 1.326 |
-| `tests/unit/core/tpcdi/test_digen_source.py::test_java_probe_is_bound_by_the_run_deadline` | 1.219 |
+| `tests/unit/core/write_primitives/test_clickhouse_write_primitives.py::test_mutations_supported_since_clickhouse_26_8_run_on_clickhouse[update_conditional_multi_column]` | 1.643 |
+| `tests/unit/utils/test_native_datagen.py::test_native_parity_trigger_covers_every_file_of_the_native_default_benchmarks` | 0.338 |
+| `tests/unit/utils/test_native_datagen.py::test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain` | 0.286 |
+| `tests/unit/core/ssb/test_ssb_native_default.py::test_default_binding_falls_back_to_legacy_for_table_subsets_but_explicit_native_rejects_them` | 0.165 |
+| `tests/unit/workflows/test_docker_integration_workflow.py::test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes[8 passed in 3.10s-0-0]` | 0.110 |
+| `tests/unit/workflows/test_docker_integration_workflow.py::test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes[8 skipped in 0.20s-0-1]` | 0.108 |
+| `tests/unit/workflows/test_docker_integration_workflow.py::test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes[1 failed, 7 passed in 3.10s-1-1]` | 0.102 |
+| `tests/unit/core/ssb/test_ssb_native_default.py::test_default_run_validates_against_the_native_references[0.01]` | 0.100 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[schedule-workflow_run0-True-readiness]` | 0.063 |
+| `tests/unit/core/ssb/test_ssb_native_default.py::test_python_api_default_matches_the_cli_default_and_official_does_not_change_it` | 0.062 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[workflow_dispatch-workflow_run1-True-readiness]` | 0.062 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[workflow_run-workflow_run7-False-readiness]` | 0.062 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[workflow_run-workflow_run5-False-prepare]` | 0.061 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[workflow_run-workflow_run7-False-prepare]` | 0.061 |
+| `tests/unit/workflows/test_sqlglot_delivery_workflow.py::test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions[workflow_run-workflow_run6-False-readiness]` | 0.060 |
 
 ## Slowest removed tests
 
 | test | p50 seconds |
 | --- | ---: |
-| `tests/unit/core/test_database_config_deployment_selector.py::TestDryRunRecordsDeployment::test_selector_form_records_mode_without_deprecation_notice` | 0.402 |
-| `tests/unit/platforms/dataframe/test_benchmark_mixin_memory_policy.py::test_run_benchmark_cached_data_skips_generation_estimate` | 0.272 |
-| `tests/unit/platforms/test_athena_spark_session_request.py::test_deprecated_engine_version_option_is_recorded_and_never_sent` | 0.260 |
-| `tests/unit/platforms/test_polars_adapter.py::TestPolarsAdapterFromConfig::test_factory_built_adapter_with_streaming_records_the_default_receipt_in_the_bundle` | 0.172 |
-| `tests/unit/platforms/dataframe/test_dask_df_coverage.py::test_factory_points_legacy_use_distributed_false_with_scheduler_address_at_distributed` | 0.166 |
-| `tests/unit/core/test_compute_resource_unification.py::TestRedshiftComputeUnification::test_canonical_workgroup_from_config` | 0.164 |
-| `tests/unit/workflows/test_fast_tier_junit_emit.py::test_junit_artifact_uploaded_with_fourteen_day_retention[pr]` | 0.157 |
-| `tests/unit/scripts/test_check_sqlglot_repro_retirement.py::test_unsupported_case_becoming_executable_requires_review` | 0.136 |
-| `tests/unit/core/test_deployment_selection.py::TestSavedConfigAndCredentialCompat::test_credential_alias_marks_explicit_and_warns` | 0.136 |
-| `tests/unit/platforms/dataframe/test_benchmark_mixin_memory_policy.py::test_run_benchmark_force_regenerate_counts_generation_even_with_cached_data` | 0.122 |
-| `tests/unit/platforms/dataframe/test_benchmark_mixin_memory_policy.py::test_run_benchmark_refuses_uncached_run_whose_generation_exceeds_free_memory` | 0.114 |
-| `tests/unit/workflows/test_fast_tier_junit_emit.py::test_junit_artifact_uploaded_with_fourteen_day_retention[trunk]` | 0.056 |
-| `tests/unit/core/test_deployment_selection.py::TestSavedConfigAndCredentialCompat::test_mcp_clickhouse_alias_stays_allowlisted` | 0.055 |
-| `tests/unit/cli/test_execution_engine_prompt.py::test_polars_streaming_cli_alias_adds_the_legacy_streaming_option` | 0.050 |
-| `tests/unit/core/transaction_primitives/test_singlestore_transaction_primitives.py::test_ansi_date_literals_are_rewritten_to_quoted_strings_on_singlestore` | 0.048 |
+| `tests/unit/workflows/test_fast_duration_baseline_refresh.py::test_refresh_pr_is_gated_on_the_ceiling_output` | 0.274 |
+| `tests/unit/workflows/test_fast_duration_baseline_refresh.py::test_over_ceiling_opens_or_updates_one_issue_then_fails` | 0.155 |
+| `tests/unit/scripts/test_build_fast_duration_baseline.py::test_reproduce_enforces_the_ceiling_against_the_rebuilt_baseline` | 0.109 |
+| `tests/unit/workflows/test_fast_duration_baseline_refresh.py::test_refresh_only_keeps_runs_that_are_the_final_head_of_a_merged_same_repository_pull_request` | 0.061 |
+| `tests/unit/workflows/test_fast_duration_baseline_refresh.py::test_refresh_mirrors_the_merge_time_and_head_repository_rules_of_the_reproduction` | 0.059 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_fast_junit_metrics_are_added_when_the_prior_window_has_them` | 0.058 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_normalized_fast_time_catches_creep_hidden_by_a_faster_runner` | 0.056 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_a_late_scheduler_does_not_shift_the_windows` | 0.049 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_a_normal_run_stays_inside_the_api_budget_with_many_runs` | 0.046 |
+| `tests/unit/scripts/test_polars_version_matrix.py::test_a_resumed_matrix_runs_only_the_configurations_it_has_not_recorded` | 0.044 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_fast_junit_metrics_are_skipped_when_the_prior_window_lacks_artifacts` | 0.042 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_pin_failure_is_reported_without_failing_the_run` | 0.041 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_fires_for_a_step_change_and_opens_one_assigned_issue` | 0.041 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_unrelated_issues_and_pull_requests_are_never_touched` | 0.040 |
+| `tests/unit/scripts/test_trunk_duration_trend.py::test_a_risen_job_still_alarms_when_another_metric_is_unevaluated` | 0.040 |
 
 ## Source runs
 
 | run | pr | sha | speed factor | tests |
 | ---: | ---: | --- | ---: | ---: |
-| 45928645598 | 4557 | `86b78c4b4606a794098a2e8623e53f96cb1e015b` | 1.112 | 41213 |
-| 45952691254 | 4558 | `b2d594018e134de5601859a993e0ba1f607b3093` | 1.002 | 41219 |
-| 45990581512 | 4521 | `fec5c5a28fb3df4a8885a1fdcd302b27589ae17c` | 1.538 | 41688 |
-| 46047878596 | 4538 | `608022b2eb92548d67943eaa502006a595f08141` | 0.812 | 41815 |
-| 46094554120 | 4562 | `1ea17f291199edb3bac5e91d3578589a76787917` | 0.854 | 41794 |
-| 46096315995 | 4564 | `fbf986e0386f63805c8ec124de114543aa443d62` | 0.811 | 41815 |
-| 46097397946 | 4563 | `d574ffd98764075b0b9c8b1fd7d7a996db6e0c42` | 1.174 | 41797 |
-| 46100297635 | 4566 | `00e9bb1113ca34fadf8a44a025c015076ca63fd7` | 1.164 | 41797 |
-| 46100875563 | 4567 | `8da2cd47b398bd9d744e4992c5071ea9f8143c05` | 1.161 | 41797 |
-| 46170192068 | 4572 | `45937d0161ea02117d3c4bf8eef8bfb6eddf7a00` | 0.992 | 41797 |
-| 46172020374 | 4571 | `2bc79e35066e62884176f97c2fa7ae2e9bbeb74e` | 0.848 | 41923 |
-| 46280103776 | 4568 | `7024baa3c11a9eb936f2cd8aba1992cc052e46d8` | 0.998 | 42014 |
-| 46325953567 | 4570 | `a791d194716310e1ac033a07c0b194ccb0465cce` | 1.166 | 42169 |
-| 46353185423 | 4577 | `d5bcb881444c24cd3670a96f3040011b4dab28f5` | 0.991 | 42173 |
+| 47574543993 | 4733 | `9434d5d335c8f18a71b5277bdfd9885278ffec91` | 1.757 | 43117 |
+| 47581678045 | 4725 | `9b3bb1305ee748b1b49520e955206fcc2d3bbb49` | 1.726 | 43112 |
+| 47590330021 | 4710 | `99e22e7ebbbb04f34fc80466371506ebd1be331f` | 1.726 | 43128 |
+| 47590366201 | 4739 | `ec4292ff09b64c6d117af36364f20ac991923191` | 1.205 | 43122 |
+| 47593697900 | 4736 | `6c19455ea360926840d663de151f696bbf410bbe` | 1.000 | 43168 |
+| 47598695646 | 4743 | `169c191fe0b813afe200aeed06cf14c5f5e74d21` | 1.757 | 43174 |
+| 47598842227 | 4745 | `abfb01be76587ff24ca4c1fc360edeae5323b6f1` | 1.660 | 43174 |
+| 47609255718 | 4747 | `781cf5a6d850a238ec3e452a6c7a54c3c5a07211` | 1.000 | 43287 |
+| 47613341961 | 4746 | `cb0acbf6e31621f6d1b951b3b9cf81a1a6a69473` | 1.726 | 43288 |
+| 47616852559 | 4750 | `39ef8aaf55f1e677b8e1bc8d90e606816b4a29d5` | 1.378 | 43290 |
+| 47617354946 | 4749 | `13b9a98224d2581e29bb643b4e6e4557b371062b` | 1.726 | 43308 |
+| 47622044275 | 4735 | `0a15e6ad675cff0bcf2f9aa5163c7c37cc3f567e` | 1.378 | 43174 |
+| 47658896787 | 4755 | `41859226abe0dfcdd08eb89aaf70176860830cdf` | 1.205 | 43320 |
+| 47662670632 | 4761 | `dd13a739bd3f91b5095de919cb812ef98a153e78` | 1.000 | 43350 |
+| 47662974428 | 4766 | `a6bdf163f159d347f9ea13cee875572cef56167d` | 1.000 | 43345 |
+| 47664475391 | 4759 | `80c32537b788f2e505f56d0207894a198c358e1e` | 1.726 | 43345 |
+| 47667362599 | 4758 | `f69e1aa9b96d720310b49f1c0cb52afeeaaccee3` | 1.106 | 43350 |
+| 47673794668 | 4716 | `fbcce09af851ca6ce75b46fc880906b00fe2b825` | 1.726 | 43361 |
+| 47684954967 | 4751 | `fffdad6bd13f3c49c095c685a54012e0bb79a7fc` | 1.000 | 43363 |
+| 47686090758 | 4771 | `76f1136eb4ac8c7e8a0dc294f2fa351856b5243f` | 1.000 | 43361 |
+
+## Runner CPU models
+
+| cpu model | runs |
+| --- | ---: |
+| `amd epyc 7763 64-core processor` | 6 |
+| `amd epyc 9v45 96-core processor` | 6 |
+| `amd epyc 9v74 80-core processor` | 2 |
+| `intel(r) xeon(r) 6973p-c` | 1 |
+| `intel(r) xeon(r) 6975p-c` | 2 |
+| `intel(r) xeon(r) platinum 8370c cpu @ 2.80ghz` | 1 |
+| `intel(r) xeon(r) platinum 8573c` | 2 |
 
 Rejected source runs: 0.

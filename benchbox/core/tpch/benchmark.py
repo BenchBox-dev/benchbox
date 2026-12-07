@@ -22,6 +22,7 @@ from benchbox.core.tpch.maintenance_test import TPCHMaintenanceTest
 from benchbox.core.tpch.queries import TPCHQueries
 from benchbox.core.tpch.schema import TABLES
 from benchbox.core.tpch.streams import TPCHStreams
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 
 TPCH_ANSWER_SET_SCALE_FACTOR = 1.0
 
@@ -175,6 +176,8 @@ def _expand_named_column_aliases(query: str) -> str:
 
 
 class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
+    DATAGEN_BENCHMARK_KEY = "tpch"
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -216,7 +219,7 @@ class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self.parallel = parallel
         self.tpch_refresh_functions = tpch_refresh_functions
         self.tpch_refresh_first_set = tpch_refresh_first_set
-        self.query_manager = TPCHQueries()
+        self.query_manager = self._new_query_manager()
         self.data_generator = TPCHDataGenerator(
             scale_factor=scale_factor,
             parallel=parallel,
@@ -227,10 +230,14 @@ class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         )
         self.tables: dict[str, Path | list[Path]] = {}
+        bind_default_datagen_backend(self, self.DATAGEN_BENCHMARK_KEY)
 
         self.streams_manager: TPCHStreams | None = None
 
         self.maintenance_test: TPCHMaintenanceTest | None = None
+
+    def _new_query_manager(self) -> TPCHQueries:
+        return TPCHQueries()
 
     def generate_data(self) -> list[Union[str, Path]]:
         self.output_dir.mkdir(parents=True, exist_ok=True)

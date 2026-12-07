@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino runs no longer log `INVALID_SESSION_PROPERTY` when applying OLAP session settings. BenchBox sent `optimizer_hash_generation_enabled`, a name Trino never defined; it now sends Trino's `optimize_hash_generation` only to servers older than Trino 470, which removed that property, and skips it on Trino 470 and later, including the pinned Trino 484 stack.",
+      "platforms": ["trino"]
+    }
+  ]
+}

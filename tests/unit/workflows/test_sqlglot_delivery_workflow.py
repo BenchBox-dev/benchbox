@@ -42,6 +42,7 @@ def test_the_workflow_runs_on_a_schedule_on_demand_and_after_ci_and_review_with_
     assert inputs["dry_run"]["default"] is True
     assert inputs["retry"]["default"] is False
     assert triggers["workflow_run"]["types"] == ["completed"]
+    assert set(triggers["workflow_run"]["workflows"]) == {"Trunk", "CI", "review-verdict", "review-gate"}
 
 
 def cron_field(field: str, low: int, high: int) -> set[int]:
@@ -86,14 +87,46 @@ def test_every_job_runs_only_in_the_main_repository_on_develop(name: str) -> Non
     assert "github.ref == 'refs/heads/develop'" in condition
 
 
+TRUNK_PUSH = {
+    "name": "Trunk",
+    "event": "push",
+    "head_branch": "develop",
+    "head_repository": {"full_name": "BenchBox-dev/BenchBox"},
+}
+
+
+@pytest.mark.parametrize("name", ["readiness", "prepare"])
 @pytest.mark.parametrize(
-    ("event", "expected"), [("schedule", True), ("workflow_dispatch", True), ("workflow_run", False)]
+    ("event", "workflow_run", "expected"),
+    [
+        ("schedule", {}, True),
+        ("workflow_dispatch", {}, True),
+        ("workflow_run", TRUNK_PUSH, True),
+        (
+            "workflow_run",
+            {**TRUNK_PUSH, "name": "CI", "event": "pull_request", "head_branch": "chore/sqlglot-1"},
+            False,
+        ),
+        ("workflow_run", {**TRUNK_PUSH, "name": "review-gate", "head_branch": "chore/sqlglot-1"}, False),
+        ("workflow_run", {**TRUNK_PUSH, "event": "workflow_dispatch"}, False),
+        ("workflow_run", {**TRUNK_PUSH, "head_branch": "chore/sqlglot-1"}, False),
+        ("workflow_run", {**TRUNK_PUSH, "head_repository": {"full_name": "someone/BenchBox"}}, False),
+    ],
 )
-def test_app_readiness_runs_on_the_schedule_and_dispatch_never_on_completion_events(event: str, expected: bool) -> None:
+def test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_never_on_arming_completions(
+    name: str, event: str, workflow_run: dict[str, Any], expected: bool
+) -> None:
     from tests.unit.workflows.workflow_expressions import evaluate
 
-    context = {"github": {"repository": "BenchBox-dev/BenchBox", "ref": "refs/heads/develop", "event_name": event}}
-    assert bool(evaluate(job("readiness")["if"], context)) is expected
+    context = {
+        "github": {
+            "repository": "BenchBox-dev/BenchBox",
+            "ref": "refs/heads/develop",
+            "event_name": event,
+            "event": {"workflow_run": workflow_run},
+        }
+    }
+    assert bool(evaluate(job(name)["if"], context)) is expected
 
 
 def test_runs_are_serialized_and_queued_rather_than_cancelled() -> None:
@@ -314,14 +347,15 @@ def _branch_filter_matches(patterns: list[str], branch: str) -> bool:
     return False
 
 
-def test_the_workflow_run_trigger_only_fires_for_branches_with_the_trust_root_branch_prefix() -> None:
+def test_the_workflow_run_trigger_fires_only_for_develop_and_the_trust_root_branch_prefix() -> None:
     trust_root = json.loads((WORKFLOWS.parent / "sqlglot-delivery.json").read_text(encoding="utf-8"))
     prefix = trust_root["consumer"]["branchPrefix"]
     patterns = load()[True]["workflow_run"]["branches"]
     assert _branch_filter_matches(patterns, f"{prefix}1.2.3")
     assert _branch_filter_matches(patterns, f"{prefix}nested/branch")
+    assert _branch_filter_matches(patterns, "develop")
     assert not _branch_filter_matches(patterns, prefix.rstrip("-"))
-    assert not _branch_filter_matches(patterns, "develop")
+    assert not _branch_filter_matches(patterns, "develop-next")
     assert not _branch_filter_matches(patterns, f"feature/{prefix}1.2.3")
 
 

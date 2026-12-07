@@ -3,33 +3,16 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import logging
-import random
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, timedelta
-from pathlib import Path
+from datetime import date
 from typing import Any, Optional, Union
 
-import yaml
+from benchbox.core.tpch.parameter_extractor import get_tpch_query_extracted_parameters
+from benchbox.utils.datagen_backend import resolve_bound_backend, resolve_effective_backend
+from benchbox.utils.native_datagen import DatagenBackendBinding
 
 logger = logging.getLogger(__name__)
-
-
-def _load_query_parameter_specs() -> dict[str, list[str]]:
-    with (Path(__file__).with_name("query_parameter_specs.yaml")).open(encoding="utf-8") as handle:
-        return yaml.safe_load(handle) or {}
-
-
-_QUERY_PARAMETER_SPECS = _load_query_parameter_specs()
-REGIONS = _QUERY_PARAMETER_SPECS["regions"]
-NATIONS = _QUERY_PARAMETER_SPECS["nations"]
-SEGMENTS = _QUERY_PARAMETER_SPECS["segments"]
-TYPES_SYLLABLE1 = _QUERY_PARAMETER_SPECS["types_syllable1"]
-TYPES_SYLLABLE2 = _QUERY_PARAMETER_SPECS["types_syllable2"]
-TYPES_SYLLABLE3 = _QUERY_PARAMETER_SPECS["types_syllable3"]
-CONTAINERS = _QUERY_PARAMETER_SPECS["containers"]
-SHIPMODES = _QUERY_PARAMETER_SPECS["shipmodes"]
-COLORS = _QUERY_PARAMETER_SPECS["colors"]
-BRAND_NUMBERS = _QUERY_PARAMETER_SPECS["brand_numbers"]
 
 
 @dataclass
@@ -43,178 +26,66 @@ class QueryParameters:
         return self.params.copy()
 
 
-class DataVaultParameterGenerator:
+def _iso(value: date) -> str:
+    return value.isoformat()
+
+
+_PARAMETER_MAPPERS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    1: lambda p: {"delta": p["delta"]},
+    2: lambda p: {"size": p["size"], "type_suffix": p["type_suffix"], "region": p["region_name"]},
+    3: lambda p: {"segment": p["segment"], "date": _iso(p["order_date"])},
+    4: lambda p: {"date": _iso(p["start_date"])},
+    5: lambda p: {"region": p["region_name"], "date": _iso(p["start_date"])},
+    6: lambda p: {"date": _iso(p["start_date"]), "discount": p["discount"], "quantity": p["quantity_limit"]},
+    7: lambda p: {"nation1": p["nation1"], "nation2": p["nation2"]},
+    8: lambda p: {"nation": p["target_nation"], "region": p["target_region"], "type": p["target_type"]},
+    9: lambda p: {"color": p["color"]},
+    10: lambda p: {"date": _iso(p["start_date"])},
+    11: lambda p: {"nation": p["nation_name"], "fraction": p["fraction"]},
+    12: lambda p: {"shipmode1": p["shipmode1"], "shipmode2": p["shipmode2"], "date": _iso(p["start_date"])},
+    13: lambda p: {"word1": p["word1"], "word2": p["word2"]},
+    14: lambda p: {"date": _iso(p["start_date"])},
+    15: lambda p: {"date": _iso(p["start_date"])},
+    16: lambda p: {"brand": p["brand"], "type_prefix": p["type_prefix"], "sizes": list(p["sizes"])},
+    17: lambda p: {"brand": p["brand"], "container": p["container"]},
+    18: lambda p: {"quantity": p["quantity_threshold"]},
+    19: lambda p: {key: p[key] for key in ("brand1", "brand2", "brand3", "quantity1", "quantity2", "quantity3")},
+    20: lambda p: {"color": p["color_prefix"], "date": _iso(p["start_date"]), "nation": p["nation_name"]},
+    21: lambda p: {"nation": p["nation_name"]},
+    22: lambda p: {"country_codes": list(p["country_codes"])},
+}
+
+
+class DataVaultParameterGenerator(DatagenBackendBinding):
     def __init__(self, seed: Optional[int] = None, scale_factor: float = 1.0) -> None:
         self.scale_factor = scale_factor
-        self._seed = seed if seed is not None else int(random.random() * 100000)
-        self._rng = random.Random(self._seed)
+        self._seed = seed
 
     @property
-    def seed(self) -> int:
+    def seed(self) -> Optional[int]:
         return self._seed
 
-    def _reset_rng(self, query_id: int, stream_id: int = 0) -> None:
-        combined_seed = (self._seed * 7919 + query_id * 3037 + stream_id * 1009) % 2147483647
-        self._rng.seed(combined_seed)
+    def _stream_seed(self, stream_id: int) -> Optional[int]:
+        if self._seed is None and stream_id == 0:
+            return None
+        return (self._seed or 0) + stream_id
 
     def generate_parameters(self, query_id: int, stream_id: int = 0) -> QueryParameters:
-        self._reset_rng(query_id, stream_id)
-        params = self._generate_query_params(query_id)
-        return QueryParameters(query_id=query_id, params=params, seed=self._seed, scale_factor=self.scale_factor)
-
-    def _generate_query_params(self, query_id: int) -> dict[str, Any]:
-        generators = {
-            1: self._q1_params,
-            2: self._q2_params,
-            3: self._q3_params,
-            4: self._q4_params,
-            5: self._q5_params,
-            6: self._q6_params,
-            7: self._q7_params,
-            8: self._q8_params,
-            9: self._q9_params,
-            10: self._q10_params,
-            11: self._q11_params,
-            12: self._q12_params,
-            13: self._q13_params,
-            14: self._q14_params,
-            15: self._q15_params,
-            16: self._q16_params,
-            17: self._q17_params,
-            18: self._q18_params,
-            19: self._q19_params,
-            20: self._q20_params,
-            21: self._q21_params,
-            22: self._q22_params,
-        }
-        return generators.get(query_id, dict)()
-
-    def _random_date(self, start_year: int, end_year: int) -> date:
-        start = date(start_year, 1, 1)
-        end = date(end_year, 12, 31)
-        delta = (end - start).days
-        return start + timedelta(days=self._rng.randint(0, delta))
-
-    def _q1_params(self) -> dict[str, Any]:
-        delta = self._rng.randint(60, 120)
-        return {"delta": delta}
-
-    def _q2_params(self) -> dict[str, Any]:
-        size = self._rng.randint(1, 50)
-        type_suffix = self._rng.choice(TYPES_SYLLABLE3)
-        region = self._rng.choice(REGIONS)
-        return {"size": size, "type_suffix": type_suffix, "region": region}
-
-    def _q3_params(self) -> dict[str, Any]:
-        segment = self._rng.choice(SEGMENTS)
-        dt = date(1995, self._rng.randint(1, 3), self._rng.randint(1, 28))
-        return {"segment": segment, "date": dt.isoformat()}
-
-    def _q4_params(self) -> dict[str, Any]:
-        year = self._rng.randint(1993, 1997)
-        month = self._rng.randint(1, 10)
-        dt = date(year, month, 1)
-        return {"date": dt.isoformat()}
-
-    def _q5_params(self) -> dict[str, Any]:
-        region = self._rng.choice(REGIONS)
-        year = self._rng.randint(1993, 1997)
-        return {"region": region, "date": date(year, 1, 1).isoformat()}
-
-    def _q6_params(self) -> dict[str, Any]:
-        year = self._rng.randint(1993, 1997)
-        discount = round(self._rng.uniform(0.02, 0.09), 2)
-        quantity = self._rng.randint(24, 25)
-        return {"date": date(year, 1, 1).isoformat(), "discount": discount, "quantity": quantity}
-
-    def _q7_params(self) -> dict[str, Any]:
-        nations = self._rng.sample(NATIONS, 2)
-        return {"nation1": nations[0], "nation2": nations[1]}
-
-    def _q8_params(self) -> dict[str, Any]:
-        nation = self._rng.choice(NATIONS)
-        region = self._rng.choice(REGIONS)
-        part_type = f"{self._rng.choice(TYPES_SYLLABLE1)} {self._rng.choice(TYPES_SYLLABLE2)} {self._rng.choice(TYPES_SYLLABLE3)}"
-        return {"nation": nation, "region": region, "type": part_type}
-
-    def _q9_params(self) -> dict[str, Any]:
-        color = self._rng.choice(COLORS)
-        return {"color": color}
-
-    def _q10_params(self) -> dict[str, Any]:
-        year = self._rng.randint(1993, 1995)
-        month = self._rng.randint(1, 10)
-        return {"date": date(year, month, 1).isoformat()}
-
-    def _q11_params(self) -> dict[str, Any]:
-        nation = self._rng.choice(NATIONS)
-        fraction = 0.0001 / self.scale_factor
-        return {"nation": nation, "fraction": fraction}
-
-    def _q12_params(self) -> dict[str, Any]:
-        modes = self._rng.sample(SHIPMODES, 2)
-        year = self._rng.randint(1993, 1997)
-        return {"shipmode1": modes[0], "shipmode2": modes[1], "date": date(year, 1, 1).isoformat()}
-
-    def _q13_params(self) -> dict[str, Any]:
-        words = ["special", "pending", "unusual", "express", "furious", "sly", "careful", "unusual"]
-        word1 = self._rng.choice(words)
-        word2 = self._rng.choice(["requests", "packages", "accounts", "deposits"])
-        return {"word1": word1, "word2": word2}
-
-    def _q14_params(self) -> dict[str, Any]:
-        year = self._rng.randint(1993, 1997)
-        month = self._rng.randint(1, 12)
-        return {"date": date(year, month, 1).isoformat()}
-
-    def _q15_params(self) -> dict[str, Any]:
-        year = self._rng.randint(1993, 1997)
-        month = self._rng.randint(1, 10)
-        return {"date": date(year, month, 1).isoformat()}
-
-    def _q16_params(self) -> dict[str, Any]:
-        brand = self._rng.choice(BRAND_NUMBERS)
-        type_prefix = f"{self._rng.choice(TYPES_SYLLABLE2[:3])} {self._rng.choice(TYPES_SYLLABLE2)}"
-        sizes = sorted(self._rng.sample(range(1, 51), 8))
-        return {"brand": brand, "type_prefix": type_prefix, "sizes": sizes}
-
-    def _q17_params(self) -> dict[str, Any]:
-        brand = self._rng.choice(BRAND_NUMBERS)
-        container = self._rng.choice(CONTAINERS)
-        return {"brand": brand, "container": container}
-
-    def _q18_params(self) -> dict[str, Any]:
-        quantity = self._rng.randint(312, 315)
-        return {"quantity": quantity}
-
-    def _q19_params(self) -> dict[str, Any]:
-        brands = self._rng.sample(BRAND_NUMBERS, 3)
-        quantities = [self._rng.randint(1, 10), self._rng.randint(10, 20), self._rng.randint(20, 30)]
-        return {
-            "brand1": brands[0],
-            "brand2": brands[1],
-            "brand3": brands[2],
-            "quantity1": quantities[0],
-            "quantity2": quantities[1],
-            "quantity3": quantities[2],
-        }
-
-    def _q20_params(self) -> dict[str, Any]:
-        color = self._rng.choice(COLORS)
-        year = self._rng.randint(1993, 1997)
-        nation = self._rng.choice(NATIONS)
-        return {"color": color, "date": date(year, 1, 1).isoformat(), "nation": nation}
-
-    def _q21_params(self) -> dict[str, Any]:
-        nation = self._rng.choice(NATIONS)
-        return {"nation": nation}
-
-    def _q22_params(self) -> dict[str, Any]:
-        codes = sorted(self._rng.sample(range(10, 35), 7))
-        return {"country_codes": [str(c) for c in codes]}
+        mapper = _PARAMETER_MAPPERS.get(query_id)
+        if mapper is None:
+            raise ValueError(f"Invalid query ID: {query_id}. Valid IDs: 1-22")
+        backend = resolve_effective_backend(
+            resolve_bound_backend(self).name, "datavault", scale_factor=self.scale_factor
+        )
+        extracted = get_tpch_query_extracted_parameters(
+            query_id, self._stream_seed(stream_id), self.scale_factor, backend
+        )
+        return QueryParameters(
+            query_id=query_id, params=mapper(extracted), seed=self._seed, scale_factor=self.scale_factor
+        )
 
 
-class DataVaultQueryManager:
+class DataVaultQueryManager(DatagenBackendBinding):
     QUERY_TEMPLATES: dict[int, str] = {
         1: """
 SELECT

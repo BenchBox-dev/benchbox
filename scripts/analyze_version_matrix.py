@@ -263,11 +263,11 @@ def load_qualification(path: Path, spec: MatrixSpec) -> dict[str, Any]:
     }
 
 
-def _recorded_revisions(root: Path, record: dict[str, Any]) -> dict[str, str]:
+def _result_payload(root: Path, record: dict[str, Any]) -> dict[str, Any]:
     path = root / str(record.get("result_path"))
     if record.get("result_path") is None or not path.is_file():
         raise ValueError(f"missing result file for {record['benchmark']}/{record['version']}/{record['setup']}: {path}")
-    return query_revisions(json.loads(path.read_text(encoding="utf-8")))
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _query_revision(revisions: dict[str, str], benchmark: str, key: str) -> str | None:
@@ -285,7 +285,9 @@ def revised_reference(rows: int | None, revision: str) -> int | None:
     return max(0, min(limit, rows - offset))
 
 
-def load_manifests(paths: list[Path], spec: MatrixSpec) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def load_manifests(
+    paths: list[Path], spec: MatrixSpec, reference: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     manifests = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
     if not manifests:
         raise ValueError("no manifests given")
@@ -298,11 +300,12 @@ def load_manifests(paths: list[Path], spec: MatrixSpec) -> tuple[list[dict[str, 
             raise ValueError(f"{path} used a workload seed")
         if any(manifest["pins"].get(key) != manifests[0]["pins"].get(key) for key in PINNED_KEYS):
             raise ValueError(f"{path} has different pinned values from {paths[0]}")
+    records = []
     for path, manifest in zip(paths, manifests, strict=True):
         for record in manifest["records"]:
             if record.get("outcome") == "completed" and "query_revisions" not in record:
-                record["query_revisions"] = _recorded_revisions(path.parent, record)
-    records = [record for manifest in manifests for record in manifest["records"]]
+                record["query_revisions"] = query_revisions(_result_payload(path.parent, record))
+            records.append(align_to_reference_stream(path.parent, record, reference))
     return manifests, records
 
 
@@ -358,20 +361,29 @@ def assess_record(spec: MatrixSpec, qualification: dict[str, Any], record: dict[
     expected_keys = {key for key in reference if key.split(":", 1)[0] in streams}
     if set(queries) != expected_keys:
         reasons.append("measured query set differs from the reference query set")
+    return reasons + _row_count_reasons(qualification, record)
+
+
+def _row_count_reasons(qualification: dict[str, Any], record: dict[str, Any]) -> list[str]:
+    benchmark = record["benchmark"]
+    reference = qualification["reference"].get(benchmark, {})
     divergences = qualification["divergences"].get(benchmark, {})
-    differing = []
     revisions = record.get("query_revisions") or {}
+    differing = []
     underived = []
-    for key, query in queries.items():
-        accepted = divergences[key]["observed"] if key in divergences else reference.get(key)
+    for key, query in record.get("queries", {}).items():
+        accepted = {reference.get(key)}
+        if key in divergences:
+            accepted.add(divergences[key]["observed"])
         revision = _query_revision(revisions, benchmark, key)
         if revision is not None:
-            accepted = revised_reference(accepted, revision)
-            if accepted is None:
+            accepted = {revised_reference(rows, revision) for rows in accepted}
+            if None in accepted:
                 underived.append(f"{key} ({revision})")
                 continue
-        if query.get("rows") != accepted:
+        if query.get("rows") not in accepted:
             differing.append(key)
+    reasons = []
     if underived:
         reasons.append(f"no reference can be derived for revised queries: {', '.join(sorted(underived)[:5])}")
     if differing:
@@ -396,6 +408,10 @@ def timing_stats(records: list[dict[str, Any]], excluded: set[str]) -> dict[str,
     except (KeyError, TypeError, ValueError):
         return None
     return {"full_ms": _stats([full for full, _ in totals]), "common_ms": _stats([common for _, common in totals])}
+
+
+def _largest(records: list[dict[str, Any]], field: str) -> float | None:
+    return max((record[field] for record in records if record.get(field) is not None), default=None)
 
 
 def assess_cells(
@@ -428,8 +444,8 @@ def assess_cells(
                 "qualified": qualified,
                 "reasons": reasons,
                 "common_query_exclusions": sorted(excluded),
-                "peak_rss_gib": max(record["peak_rss_gib"] for record in records),
-                "swap_out_growth_gib": max(record["swap_out_growth_gib"] for record in records),
+                "peak_rss_gib": _largest(records, "peak_rss_gib"),
+                "swap_out_growth_gib": _largest(records, "swap_out_growth_gib"),
                 "headline": stats if qualified else None,
                 "reported_separately": stats if completed and not qualified else None,
             }
@@ -476,7 +492,15 @@ def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[st
     return comparisons
 
 
-def align_to_reference_stream(record: dict[str, Any], reference: dict[str, Any]) -> dict[str, Any]:
+def _stream_rows(payload: dict[str, Any], stream: str) -> dict[str, Any]:
+    return {
+        f"{stream}:{query.get('id')}": query.get("rows")
+        for query in payload.get("queries", [])
+        if isinstance(query, dict) and query.get("run_type") == "measurement" and str(query.get("stream")) == stream
+    }
+
+
+def align_to_reference_stream(root: Path, record: dict[str, Any], reference: dict[str, Any]) -> dict[str, Any]:
     reference_streams = {key.split(":", 1)[0] for key in reference.get(record["benchmark"], {})}
     queries = record.get("queries") or {}
     measured_streams = {key.split(":", 1)[0] for key in queries}
@@ -484,13 +508,15 @@ def align_to_reference_stream(record: dict[str, Any], reference: dict[str, Any])
         return record
     (stream,) = reference_streams
     aligned = {f"{stream}:{key.split(':', 1)[1]}": query for key, query in queries.items()}
+    reference_rows = _stream_rows(_result_payload(root, record), stream)
+    if reference_rows:
+        aligned = {key: {**query, "rows": reference_rows.get(key)} for key, query in aligned.items()}
     return {**record, "queries": aligned}
 
 
 def analyze_polars(spec: MatrixSpec, manifest_paths: list[Path], qualification_path: Path) -> dict[str, Any]:
     qualification = load_qualification(qualification_path, spec)
-    manifests, records = load_manifests(manifest_paths, spec)
-    records = [align_to_reference_stream(record, qualification["reference"]) for record in records]
+    manifests, records = load_manifests(manifest_paths, spec, qualification["reference"])
     cells = assess_cells(spec, qualification, group_records(records, spec))
     comparisons = compare_cells(spec, cells)
     return {

@@ -51,6 +51,14 @@ CLI_DESCRIPTION = (
     "supersede cancellation. Only jobs named by a cancelled entry of ``needs`` are\n"
     "considered; ``--job-name NEED=DISPLAY`` gives the display name of a job whose\n"
     "``name:`` differs from its id (matrix suffixes in parentheses are ignored).\n"
+    "\n"
+    "``--warn-unacquired JOB`` names one exact job (matrix suffix included) whose\n"
+    '"not acquired by Runner" cancellation is a warning instead of a failure, but\n'
+    "only when the job never ran: no runner id or name and no started step, so\n"
+    "code on a leg that did run cannot claim it. A need counts as passed when at\n"
+    "least one leg is such a warning, at least one leg succeeded, and every leg is\n"
+    "one or the other. Any other cause on that job, and that cause on any other\n"
+    "job, still fails the unit.\n"
     ""
 )
 
@@ -181,15 +189,40 @@ def _job_is_named(job_name: str, display: str) -> bool:
     return job_name == display or job_name.startswith((f"{display} (", f"{display} / "))
 
 
+def _named_jobs(jobs: list[dict] | None, displays: list[str]) -> list[dict]:
+    return [job for job in jobs or [] if any(_job_is_named(str(job.get("name", "")), display) for display in displays)]
+
+
+def _cancelled_named_jobs(jobs: list[dict] | None, displays: list[str]) -> list[dict]:
+    return [job for job in _named_jobs(jobs, displays) if job.get("conclusion") == "cancelled"]
+
+
+def _cleared_by_warnings(jobs: list[dict] | None, display: str, warned: list[dict]) -> bool:
+    own = _named_jobs(jobs, [display])
+    succeeded = [job for job in own if job.get("conclusion") == "success"]
+    return (
+        any(job in warned for job in own) and bool(succeeded) and all(job in warned or job in succeeded for job in own)
+    )
+
+
 def cancellation_causes(jobs: list[dict] | None, displays: list[str]) -> list[tuple[str, str]]:
-    if not jobs:
-        return []
-    return [
-        classify_cancelled_job(job)
-        for job in jobs
-        if job.get("conclusion") == "cancelled"
-        and any(_job_is_named(str(job.get("name", "")), display) for display in displays)
-    ]
+    return [classify_cancelled_job(job) for job in _cancelled_named_jobs(jobs, displays)]
+
+
+def _never_ran(job: dict) -> bool:
+    return (
+        not job.get("runner_id")
+        and not job.get("runner_name")
+        and not any(step.get("started_at") for step in job.get("steps") or [])
+    )
+
+
+def is_warned_unacquired(job: dict, warn_unacquired: list[str]) -> bool:
+    return (
+        str(job.get("name", "")) in warn_unacquired
+        and _never_ran(job)
+        and classify_cancelled_job(job)[0] == "runner-never-acquired"
+    )
 
 
 def parse_job_name(text: str) -> tuple[str, str]:
@@ -253,6 +286,7 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
     parser.add_argument("--expect", action="append", default=[], type=parse_expectation, metavar="NAME=BOOL")
     parser.add_argument("--always", action="append", default=[], metavar="NAME")
     parser.add_argument("--job-name", action="append", default=[], type=parse_job_name, metavar="NEED=DISPLAY")
+    parser.add_argument("--warn-unacquired", action="append", default=[], metavar="JOB")
     args = parser.parse_args(argv)
 
     try:
@@ -271,8 +305,18 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
     needs = split_checks(needs, names)
     problems, cancelled = evaluate(needs, dict(args.expect), list(args.always))
     if cancelled and not problems:
-        causes = cancellation_causes(jobs_source(), displays)
-        problems.extend(detail for kind, detail in causes if kind != "superseded")
+        jobs = jobs_source()
+        named = _cancelled_named_jobs(jobs, displays)
+        warned = [job for job in named if is_warned_unacquired(job, args.warn_unacquired)]
+        cleared = {need for need in cancelled_needs if _cleared_by_warnings(jobs, aliases.get(need, need), warned)}
+        waived = _named_jobs(warned, [aliases.get(need, need) for need in cleared])
+        blocking = [job for job in named if job not in waived]
+        superseded = any(classify_cancelled_job(job)[0] == "superseded" for job in blocking)
+        held = [job for job in blocking if not (superseded and job in warned)]
+        problems.extend(detail for kind, detail in map(classify_cancelled_job, held) if kind != "superseded")
+        for job in waived:
+            print(f"::warning::{classify_cancelled_job(job)[1]}; non-blocking for this job")
+        cancelled = [entry for entry in cancelled if entry.partition("=")[0] not in cleared]
     if problems:
         print(f"{args.unit}: FAILED")
         for problem in problems:

@@ -339,7 +339,12 @@ def _start_docker_platform_if_needed(
     except docker_assets.DockerAssetError as exc:
         return _DockerPlatformState(spec=spec, project_name=project_name), str(exc)
 
-    if mocker_launch.applies(spec):
+    service_failure = docker_assets.ensure_container_service(
+        docker_runner, dry_run=config.dry_run, cwd=docker_assets.REPO_ROOT, env=compose_env
+    )
+    if service_failure is not None:
+        up_result = service_failure
+    elif mocker_launch.applies(spec):
         try:
             up_result = mocker_launch.launch_stack(
                 spec,

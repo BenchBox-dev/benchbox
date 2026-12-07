@@ -81,6 +81,50 @@ def test_evidence_reruns_required_members_at_the_final_head_and_writes_the_contr
     }
 
 
+def test_finish_payload_retains_branch_edits_from_a_develop_merge(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "empty-uv-cache"))
+    integration = _ready_for_evidence(world)
+    start = world.tracker.log[0]["head"]
+    before_fix = world.head()
+    (integration / "src" / "a.py").write_text(git(integration, "show", f"{start}:src/a.py") + "\n")
+    git(integration, "commit", "-qam", "restore a member path to the batch start")
+    world.tracker.advance(
+        {"expected_head": before_fix, "head": world.head(), "reason": "fix", "changed_files": ["src/a.py"]}
+    )
+    before = world.head()
+    _develop_commit(world, "upstream changes", add={"src/resolved.py": "upstream", "src/upstream_only.py": "upstream"})
+    git(integration, "fetch", "-q", "origin", "develop")
+    git(integration, "merge", "--no-ff", "--no-commit", "origin/develop")
+    (integration / "src" / "resolved.py").write_text("branch resolution")
+    git(integration, "add", "src/resolved.py")
+    git(integration, "commit", "-qm", "merge develop with a branch edit")
+    world.tracker.advance(
+        {
+            "expected_head": before,
+            "head": world.head(),
+            "reason": "develop-merge",
+            "changed_files": ["src/resolved.py", "src/upstream_only.py"],
+        }
+    )
+    world.tracker.bind(world.head())
+
+    built = bi.build_evidence(integration)
+    expected = ["config/app.yaml", "src/resolved.py"]
+    assert built["evidence"]["changed_files"] == expected
+    assert all(
+        payload["arguments"]["final_evidence"]["changed_files"] == expected for payload in built["finish_payloads"]
+    )
+    tracker = _tracker_view(world)
+    assert (
+        pr_landing._check_evidence_changed_files(
+            integration, built["evidence"], world.head(), tracker, tracker["receipts"]
+        )
+        == []
+    )
+
+
 def test_evidence_refuses_when_a_required_rerun_fails_even_if_an_older_run_passed(world: World) -> None:
     integration = _ready_for_evidence(world)
     ledger = _ledger(integration)
@@ -298,7 +342,8 @@ def test_a_deleted_path_outside_the_trailing_test_run_is_never_dropped(world: Wo
     _develop_commit(world, "develop retires the legacy test", remove=[LEGACY_TEST])
     _merge_develop(world, integration)
     tracker = bi.read_tracker(integration, BATCH)
-    excluded = bi._excluded_paths(integration, world.head(), tracker)
+    excluded, problems = pr_landing.develop_exclusions(integration, world.head(), tracker, tracker["receipts"])
+    assert not problems
     command = ["uv", "run", "--", "python", "-m", "pytest", "-q", "--ignore", LEGACY_TEST, "tests/test_zeta.py"]
     kept, removed = bi._drop_develop_deleted_targets(integration, world.head(), command, excluded, tracker)
     assert kept == command

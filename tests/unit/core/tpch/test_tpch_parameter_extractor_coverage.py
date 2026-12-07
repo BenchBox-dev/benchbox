@@ -84,7 +84,7 @@ def test_extract_tpch_parameters_raises_on_any_failure(monkeypatch: pytest.Monke
     monkeypatch.setattr(pe, "_query_qgen", None)
 
     with pytest.raises(pe.ParameterExtractionError, match="Q2"):
-        pe.extract_tpch_parameters(seed=11, scale_factor=0.01)
+        pe.extract_tpch_parameters(seed=11, scale_factor=0.01, backend="legacy")
 
 
 def test_get_tpch_extracted_parameters_cache(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,3 +103,26 @@ def test_get_tpch_extracted_parameters_cache(monkeypatch: pytest.MonkeyPatch) ->
 
     assert first == second == third
     assert calls == [(123, 0.1), (123, 0.1)]
+
+
+@pytest.mark.parametrize(("scale_factor", "expected"), [(0.01, 0.01), (0.1, 0.001), (1.0, 0.0001), (10.0, 0.00001)])
+def test_unseeded_native_q11_fraction_follows_the_scale_factor(scale_factor: float, expected: float) -> None:
+    from types import SimpleNamespace
+
+    class FakeNativeQGen:
+        def generate_with_parameters(self, query_id: int, *, seed: int | None, scale_factor: float) -> SimpleNamespace:
+            return SimpleNamespace(parameters=("GERMANY", "0.0001"), text="")
+
+    params = pe._query_parameters(11, None, scale_factor, "native", qgen=FakeNativeQGen())
+    assert params == {"nation_name": "GERMANY", "fraction": expected}
+
+
+def test_seeded_native_q11_fraction_is_the_drawn_value() -> None:
+    from types import SimpleNamespace
+
+    class FakeNativeQGen:
+        def generate_with_parameters(self, query_id: int, *, seed: int | None, scale_factor: float) -> SimpleNamespace:
+            return SimpleNamespace(parameters=("GERMANY", "0.0100000000"), text="")
+
+    params = pe._query_parameters(11, 5, 0.01, "native", qgen=FakeNativeQGen())
+    assert params["fraction"] == 0.01
