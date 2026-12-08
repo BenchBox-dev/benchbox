@@ -38,7 +38,7 @@ def test_python_api_official_default_is_native_like_the_cli(benchmark_class, nam
 
 
 @pytest.mark.parametrize(("benchmark_class", "name"), [(TPCH, "tpch"), (TPCDS, "tpcds")])
-def test_python_api_default_stays_legacy_where_the_cli_default_does(benchmark_class, name: str) -> None:
+def test_python_api_stays_legacy_with_compression(benchmark_class, name: str) -> None:
     compressed = benchmark_class(scale_factor=1.0, compress_data=True, compression_type="zstd")
     assert not resolve_bound_backend(compressed).is_native
     assert resolve_datagen_backend(name, requested=None, scale_factor=1.0, compression=True).backend == "legacy"
