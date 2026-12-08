@@ -53545,19 +53545,14 @@
       "title": "Make bundle JSON emission byte-stable so manifest hashes survive normalizers"
     },
     "results-data-ci-unit-appendix-paths-20261204": {
-      "claim": {
-        "expires_at": "2026-12-09T04:34:42Z",
-        "generation": "314d6040ad60402f9bdd8f1117173a90",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-evidence-hardening-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Run the corpus rule data check when the TPC-DI appendix SQL or audit parser changes"
     },
     "results-db-validation-status-case-20261014": {
