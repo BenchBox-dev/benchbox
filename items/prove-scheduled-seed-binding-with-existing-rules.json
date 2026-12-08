@@ -5,6 +5,7 @@
   ],
   "context": "Owner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.\n\nVerification guardrail: use documented GitHub guarantees, read-only effective-rule inspection and ordinary defensive contract fixtures. Do not build a bypass, trigger an unsafe live merge, reproduce an intrusion or automate offensive trials on any repository. A benign fixture can disprove an assumption but cannot establish platform enforcement. If those sources do not establish both requirements for the unchanged settings, record exactly which guarantee is missing and leave activation blocked.",
   "description": "Production activation only. First compare the eight live source-bound contexts and existing PR-local enforcement with the two required facts: independent trusted byte validation and review of this PR and applicable integration contents. Do not repeat rejected queue, strict, mutable test-merge SHA or head-only experiments. Identify a distinct supported path or record the precise unsupported invariant. No production rule changes, queue, strict mode, new secrets, stand-ins, bypasses, unbounded retries or increased model limits. Use normal protected PRs. Manual input is never scheduled proof.",
+  "drop_reason": "Superseded 2026-12-08 by the owner-approved updated plan after an adversarial review: large seed payloads are trusted through the consumer's required results-data check named as attested_by (Theseus decision 0001 rule 5), not producer receipts or scheduled proof. Theseus #159/#157 closed as superseded; branches kept.",
   "links": [
     "docs/agent/merge-authority.md",
     "https://github.com/BenchBox-dev/BenchBox/rules/15611785"
@@ -24,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "92dbb0c85a9b4c7bae70ea596ea60dcc",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:35:30Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "1304ad24223c404da492b8dc3ad0c4e2",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]

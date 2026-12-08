@@ -50485,7 +50485,7 @@
         "seed-verification-before-review"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Prove both scheduled-seed obligations with unchanged BenchBox merge rules"
     },
     "provenance-vocabulary-and-labels": {
