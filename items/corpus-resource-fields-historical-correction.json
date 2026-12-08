@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Owner decision recorded",
+    "Chosen correction applied to every affected bundle with digests preserved or traced"
+  ],
+  "description": "## Problem\n157+ stored bundles (all platforms, including the Polars December slices) record platform.raw_config.thread_limit and memory_limit defaults that the engine never applied. Owner 2026-12-08: keep files unchanged now; correct later.\n\n## Decision gate (owner)\nChoose the correction: a derivative export with applied settings, a per-bundle companion, or a reader-side annotation. Editing stored bytes in place is not an option.\n\n## Guardrails\nNo stored-bundle edits until decided; preserve published digests.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:39:20Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2527351f70d2436bba0294fd0a765465",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}

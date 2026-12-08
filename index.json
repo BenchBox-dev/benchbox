@@ -32961,6 +32961,15 @@
       "status": "done",
       "title": "Add a continuous whole-corpus privacy gate, not just a changed-files scan"
     },
+    "corpus-resource-fields-historical-correction": {
+      "claim": null,
+      "needs": [
+        "platform-config-records-unapplied-defaults"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide how to correct unapplied thread and memory fields in stored bundles"
+    },
     "corpus-rule-fast-tier-test-cost-20261126": {
       "claim": null,
       "needs": [
