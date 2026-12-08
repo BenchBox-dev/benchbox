@@ -3,7 +3,7 @@
     "Record evidence of trusted legacy checker repair if legacy writes are explicitly required, or verify retirement and record the owner disposition.",
     "Active develop attribution still rejects prohibited attribution; no check is bypassed."
   ],
-  "context": "The owner moved proof to develop and disallowed legacy-only patching. #4784 is still open but no longer needed to deliver the submission fix. Do not merge, bypass or re-run it as a prerequisite. Reassess only if an authorized legacy maintenance PR is genuinely required before freeze; otherwise record the disposition once the inert archive is verified. Keep attribution checks on the active develop route.",
+  "context": "The owner moved proof to develop and disallowed legacy-only patching. #4784 is still open but no longer needed to deliver the submission fix. Do not merge, bypass or re-run it as a prerequisite. Reassess only if an authorized legacy maintenance PR is genuinely required before freeze; otherwise record the disposition once the inert archive is verified. Keep attribution checks on the active develop route.\n\nOwner decisions 2026-12-08 (blocking dialog): workstream ends at SF10 removal, narrowed develop intake, green fork proof, closing proven items, and the DuckDB-docs and SSB PRs; site docs and retirement stay follow-on. Trigger validate-submission.yml on [develop, published-results] until retirement. No fork auto-merge guard: the owner asked what evidence shows it is a risk; none exists (no incident, GitHub requires write access to enable auto-merge, pr-arm is run only by maintainers on their own PRs), so it is not built. Probe fork joeharris76/benchbox-submission-probe is created, used for the positive and mixed-path negative probes, then deleted. Delete scripts/tuning_evidence/duckdb_arms.py and its test with the SF10 cells. Close the legacy attribution-check item as moot when #4784 closes. Do not track the cloud PR-body attribution line; revisit when upstream makes it fixable.",
   "description": "## Problem\nAttribution job 146778640037 on legacy sync PR #4784 checked out published-results base 02a21b80a5, where scripts/check_pr_attribution.py is absent. The job failed before inspecting attribution. This defect is real but no longer blocks the owner-approved develop intake and hosted proof.\n\n## Decision gate\nBlocked: no legacy maintenance PR is currently authorized for this purpose. Reopen only if a named legacy maintenance PR must land before freeze. If no such route is needed, record the verified retirement and obtain an explicit disposition instead of patching the historical branch or claiming the legacy check was repaired. Do not bypass the red check or merge #4784 to make the old proof green.\n\n## Verification rubric\nIf legacy enforcement is still required, use a trusted source that contains the checker; show a clean legacy PR passes at its exact head and prohibited attribution still fails. If retired, cite evidence that legacy intake is inactive, why this no longer needs repair, and that active develop attribution still runs. Use the corresponding evidence for closeout, not a green no-op.\n\n## Guardrails\nNo trust-boundary changes that run PR code, no skipped attribution, no direct protected-branch writes or ruleset changes, no vendored checker merely to make the old trial green, and no probe publication. Preserve the historical ref and apply standard worktree, review and CI gates.",
   "links": [
     "#4784",
@@ -32,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6738d2348ce7650d486a89e95fccd359",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-08T19:39:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fb4ff47ba10360b57b159622ef72269c",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
