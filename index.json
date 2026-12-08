@@ -62654,7 +62654,8 @@
         "tpcdi-evidence-limits-disclosure-20261204",
         "tpcdi-nonwhole-scale-wording-20261204",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205",
-        "tpcdi-visibility-label-and-boundary-checks-20261204"
+        "tpcdi-visibility-label-and-boundary-checks-20261204",
+        "tpcdi-public-answer-key-targets-20261208"
       ],
       "priority": "medium",
       "status": "open",
