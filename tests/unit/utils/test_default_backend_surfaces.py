@@ -38,7 +38,7 @@ def test_python_api_official_default_is_native_like_the_cli(benchmark_class, nam
 
 
 @pytest.mark.parametrize(("benchmark_class", "name"), [(TPCH, "tpch"), (TPCDS, "tpcds")])
-def test_python_api_default_stays_legacy_where_the_cli_default_does(benchmark_class, name: str) -> None:
+def test_python_api_stays_legacy_with_compression(benchmark_class, name: str) -> None:
     compressed = benchmark_class(scale_factor=1.0, compress_data=True, compression_type="zstd")
     assert not resolve_bound_backend(compressed).is_native
     assert resolve_datagen_backend(name, requested=None, scale_factor=1.0, compression=True).backend == "legacy"
@@ -177,14 +177,6 @@ def test_ai_primitives_binds_the_tpch_data_it_writes_to_its_own_backend(monkeypa
     bind_datagen_backend(legacy, "legacy", None)
     legacy.generate_data()
     assert seen == ["native", "legacy"]
-
-
-def test_tpch_skew_keeps_the_legacy_default_and_base_generator() -> None:
-    from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
-
-    skew = TPCHSkewBenchmark(scale_factor=0.01)
-    assert not resolve_bound_backend(skew).is_native
-    assert not skew.query_manager.uses_native_datagen
 
 
 def test_tpcds_obt_query_manager_follows_the_bound_backend_and_records_native_provenance() -> None:

@@ -19,8 +19,8 @@ RUN set -eux; \
     SC_BASE_URL="https://repo1.maven.org/maven2/org/apache/spark/spark-connect_2.13/${SPARK_VER}"; \
     SC_JAR="spark-connect_2.13-${SPARK_VER}.jar"; \
     cd /opt/spark/jars; \
-    curl -fsSL "${SC_BASE_URL}/${SC_JAR}" -o "${SC_JAR}"; \
-    curl -fsSL "${SC_BASE_URL}/${SC_JAR}.sha1" -o "${SC_JAR}.sha1"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "${SC_BASE_URL}/${SC_JAR}" -o "${SC_JAR}"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "${SC_BASE_URL}/${SC_JAR}.sha1" -o "${SC_JAR}.sha1"; \
     echo "$(cat "${SC_JAR}.sha1")  ${SC_JAR}" | sha1sum -c -; \
     rm -f "${SC_JAR}.sha1"
 
@@ -35,8 +35,8 @@ RUN set -eux; \
     RELEASE_TARBALL="apache-gluten-${GLUTEN_VERSION}-bin-spark-4.0.tar.gz"; \
     MIRROR="https://downloads.apache.org/gluten/${GLUTEN_VERSION}"; \
     cd /tmp; \
-    curl -fsSLO "${MIRROR}/${RELEASE_TARBALL}"; \
-    curl -fsSLO "${MIRROR}/${RELEASE_TARBALL}.sha512"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -O "${MIRROR}/${RELEASE_TARBALL}"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -O "${MIRROR}/${RELEASE_TARBALL}.sha512"; \
     sha512sum -c "${RELEASE_TARBALL}.sha512"; \
     tar -xOf "${RELEASE_TARBALL}" "${JAR_NAME}" > /opt/gluten.jar; \
     rm -f "${RELEASE_TARBALL}" "${RELEASE_TARBALL}.sha512"; \

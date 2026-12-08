@@ -94,6 +94,14 @@ def test_prompt_names_the_exact_commit_and_report_branch() -> None:
     assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
 
 
+def test_prompt_opens_the_pull_request_with_the_variables_pr_open_reads() -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
+    assert 'make pr-open TITLE="<title>" PR_BODY_FILE=/tmp/cloud-handoff-pr-body.md' in prompt
+    assert "gh api repos/BenchBox-dev/benchbox/pulls/<number> --jq .body" in prompt
+    assert "failure: PR body does not match the written body file" in prompt
+    assert "BODY_FILE=" not in prompt.replace("PR_BODY_FILE=", "")
+
+
 def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
     assert handoff.cloud_command("publish", "sonnet", "low") == [
         "claude",

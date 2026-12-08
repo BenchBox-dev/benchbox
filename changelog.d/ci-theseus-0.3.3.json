@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.3.3: a validated_additions entry may name a consumer check that attests the added data (attested_by), so a change that fits it is reviewed on its metadata with the payload left out and the status says the data was attested, not read."}

@@ -175,6 +175,7 @@ class DuckLakeAdapter(DuckDBAdapter):
     operation_platform_fallback_key = "duckdb"
 
     plan_capture_phase_eligible = True
+    applied_system_defaults = frozenset({"memory_limit"})
     index_ddl_unsupported_reason = "ducklake: CREATE INDEX unsupported"
 
     @property

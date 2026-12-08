@@ -25,6 +25,7 @@ from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.native_datagen import bind_datagen_backend
 
@@ -42,7 +43,7 @@ UNCOMPARED_FILES = {"dbgen_version.dat"}
 @dataclass(frozen=True)
 class Consumer:
     name: str
-    build: Callable[[Path], Any]
+    build: Callable[..., Any]
     source_directory: str
     manifest_benchmarks: frozenset[str]
 
@@ -50,44 +51,46 @@ class Consumer:
 CONSUMERS = [
     Consumer(
         "tpchavoc",
-        lambda root: TPCHavocBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001"),
+        lambda root, **kwargs: TPCHavocBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001", **kwargs),
         "tpch_sf001",
         frozenset({"tpch"}),
     ),
     Consumer(
         "read_primitives",
-        lambda root: ReadPrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001"),
+        lambda root, **kwargs: ReadPrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001", **kwargs),
         "tpch_sf001",
         frozenset({"tpch"}),
     ),
     Consumer(
         "write_primitives",
-        lambda root: WritePrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001"),
+        lambda root, **kwargs: WritePrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001", **kwargs),
         "tpch_sf001",
         frozenset({"write_primitives"}),
     ),
     Consumer(
         "transaction_primitives",
-        lambda root: TransactionPrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001"),
+        lambda root, **kwargs: TransactionPrimitivesBenchmark(
+            scale_factor=SCALE, output_dir=root / "tpch_sf001", **kwargs
+        ),
         "tpch_sf001",
         frozenset({"transaction_primitives"}),
     ),
     Consumer(
         "ai_primitives",
-        lambda root: AIPrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001"),
+        lambda root, **kwargs: AIPrimitivesBenchmark(scale_factor=SCALE, output_dir=root / "tpch_sf001", **kwargs),
         "tpch_sf001",
         frozenset({"tpch"}),
     ),
     Consumer(
         "datavault",
-        lambda root: DataVaultBenchmark(scale_factor=SCALE, output_dir=root / "datavault_sf001"),
+        lambda root, **kwargs: DataVaultBenchmark(scale_factor=SCALE, output_dir=root / "datavault_sf001", **kwargs),
         "tpch_sf001",
         frozenset({"tpch", "datavault"}),
     ),
     Consumer(
         "tpcds_obt",
-        lambda root: TPCDSOBTBenchmark(
-            scale_factor=SCALE, output_dir=root / "tpcds_obt_sf001", tpcds_source_dir=root / "tpcds_sf001"
+        lambda root, **kwargs: TPCDSOBTBenchmark(
+            scale_factor=SCALE, output_dir=root / "tpcds_obt_sf001", tpcds_source_dir=root / "tpcds_sf001", **kwargs
         ),
         "tpcds_sf001",
         frozenset({"tpcds", "tpcds_obt"}),
@@ -145,6 +148,49 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
     legacy_data = source_digests(legacy_root / consumer.source_directory)
     assert native_data
     assert native_data == legacy_data
+
+
+@pytest.mark.parametrize("consumer", CONSUMERS, ids=lambda consumer: consumer.name)
+def test_derived_consumer_generates_and_reads_legacy_compressed_sources(consumer: Consumer, tmp_path: Path) -> None:
+    benchmark = consumer.build(tmp_path, compress_data=True, compression_type="zstd")
+    benchmark.generate_data()
+    assert benchmark.tables
+    source = tmp_path / consumer.source_directory
+    manifest = json.loads((source / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest.get("generator_backend") in (None, "legacy")
+    assert manifest["compression"]["type"] == "zstd"
+
+    compressor = CompressionManager().get_compressor("zstd")
+    fact = "store_sales.dat" if consumer.name == "tpcds_obt" else "lineitem.tbl"
+    with compressor.open_for_read(source / f"{fact}.zst", "rt") as stream:
+        assert "|" in stream.readline()
+    assert not (source / fact).exists()
+
+
+def test_obt_reuses_materialized_output_after_source_compression_changes(tmp_path: Path) -> None:
+    output_dir = tmp_path / "obt"
+    source_dir = tmp_path / "source"
+    zstd = TPCDSOBTBenchmark(
+        scale_factor=SCALE,
+        output_dir=output_dir,
+        tpcds_source_dir=source_dir,
+        compress_data=True,
+        compression_type="zstd",
+    )
+    table_path = Path(zstd.generate_data()["table"])
+    before = table_path.stat().st_mtime_ns
+    source_dir.rename(tmp_path / "moved-source")
+
+    gzip = TPCDSOBTBenchmark(
+        scale_factor=SCALE,
+        output_dir=output_dir,
+        tpcds_source_dir=source_dir,
+        compress_data=True,
+        compression_type="gzip",
+    )
+    assert gzip.generate_data()["table"] == table_path
+    assert table_path.stat().st_mtime_ns == before
+    assert not source_dir.exists()
 
 
 def test_tpchavoc_queries_match_legacy_qgen(tmp_path: Path) -> None:

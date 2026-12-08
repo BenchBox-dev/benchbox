@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Count timed workload queries, not maintenance operations or repeated executions, when checking coverage for full-spec TPC-DS results."
+    }
+  ]
+}

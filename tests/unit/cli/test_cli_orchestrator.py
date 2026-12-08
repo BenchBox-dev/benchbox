@@ -584,12 +584,12 @@ class TestBenchmarkOrchestratorErrorHandling:
     def test_platform_config_without_options(self):
 
         database_config = Mock()
-        database_config.type = "sqlite"
+        database_config.type = "duckdb"
         database_config.name = "test"
         database_config.connection_params = {}
         database_config.options = None
         database_config.model_dump.return_value = {
-            "type": "sqlite",
+            "type": "duckdb",
             "name": "test",
             "connection_params": {},
             "options": None,
