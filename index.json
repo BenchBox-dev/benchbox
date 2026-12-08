@@ -30614,6 +30614,13 @@
       "status": "done",
       "title": "Restore atomicity for multi-statement Snowflake operations"
     },
+    "cloud-gateway-prints-unredacted-tailscaled-log-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "cloud_gateway.sh prints 20 unredacted tailscaled.log lines on a failed bring-up"
+    },
     "cloud-gateway-status-reports-stale-marker-20261208": {
       "claim": null,
       "needs": [],

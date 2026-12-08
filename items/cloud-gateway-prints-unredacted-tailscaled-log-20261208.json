@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A failed bring-up prints no tailnet host, address or key material.",
+    "A test with representative log lines pins the redaction.",
+    "The failure reason stays useful for diagnosis."
+  ],
+  "description": "## Problem\nWhen tailscaled fails to start, `scripts/cloud_gateway.sh` runs `tail -n 20 \"$state_dir/tailscaled.log\"` and prints it (origin/develop line ~218). Those lines can carry tailnet host names and addresses, which the hand-off prompt forbids sessions from reporting. The output lands in session transcripts and PR receipts.\n\n## Change\nReplace host names, tailnet and IP addresses and any key material with placeholders (for example `<host>`, `<addr>`) before printing, or print only a fixed failure category. Reuse an existing redaction helper if one exists.\n\n## Verification rubric\nPass: a test feeds a log with a tailnet host, a 100.x address, an IPv6 address and a `tskey-` string and asserts none appear in the output while the failure reason remains. Fail: any raw line printed.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:16:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "464b70cc42e0cd3deedc5c08c3a557e1",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    }
+  ]
+}
