@@ -3,6 +3,7 @@
     "Renamed gap label, missing Visibility_2 and a boundary query inside update 1 are each refused by the evidence rule, bundle validator and publish admission.",
     "Genuine SF3/SF5 producer bundles still pass; merged PR."
   ],
+  "closing_note": "Merged #4795 (e0d2004505b1), hosted SHIP. Results-data check: https://github.com/BenchBox-dev/benchbox/actions/runs/47982929844/job/147199481984 . All 79 classifier tests passed. Combined focused suites: 979 passed including negative visibility schedules and production fixture verdicts. Fresh DuckDB SF3/SF5 from original verified DIGen staging: six real audit, visibility and export checks passed. Comparison copies with split XML were rejected before execution. No result published.",
   "context": "2026-12-05 OWNER DECISION 5: keep. Land tpcdi-visibility-label-and-boundary-checks-20261204, results-data-ci-unit-appendix-paths-20261204, tpcdi-fixture-status-override-removal-20261204 and tpcdi-r1-performance-trends-check-20261204 as ONE hardening PR, in parallel with the Explorer and the evidence PR. tpcdi-visibility-label-and-boundary-checks-20261204 is a need of tpcdi-first-publication-20261121; the others gate nothing in the TPC-DI sequence.\n\n2026-12-05: needs tpcdi-restore-standard-lanes-and-correct-record-20261205 (same corpus_rule.py and rule data files).\n\nAdditional rubric: negative final gap with unchanged total duration and a 50-second interval after a boundary must fail. Measured in-window starts and nonnegative endpoint gaps; use the real 60-second timer reset rather than trusting trigger labels. Preserve real schedules and prior refusal cases; covered by hardening delivery.",
   "description": "## Problem\nThe evidence rule checks visibility limits, gap arithmetic, the phase span and audit-query placement, but not: gap labels matching the executions (V4), at least one Visibility_2 and exactly one phase_start Visibility_1 (V7), or the boundary query starting after update 1 ends (V9). Design and reasoning: agent://TimingProof (2026-12-04 research) — re-derive if unavailable.\n\n## Change\nAdd those three consistency checks to benchbox/core/results/corpus_rule.py (stdlib only, rule-data driven), each with a single-field negative fixture and the positive interval/retry schedules kept passing.\n\n## Decision gates\nAny check that refuses a genuine producer bundle (retained SF3/SF5 runs or a fresh run) is dropped, not loosened by tolerance tuning, and reported.\n\n## Verification rubric\nPass: negative fixtures (renamed gap label, no Visibility_2, boundary moved into update 1) refused by tpcdi_evidence_problems, validate_bundles and publish_admission; retained and fresh SF3/SF5 bundles produce no new problem; make pr-preflight passes; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
@@ -53,6 +54,15 @@
       "generation": "9a1474bde911479ca5cd1b2e39660030",
       "op": "take",
       "op_id": "130d8f87a2264bb3a4845ee25d132bf7",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T04:34:38Z",
+      "client": "omp-coding-agent",
+      "generation": "9a1474bde911479ca5cd1b2e39660030",
+      "op": "finish",
+      "op_id": "519db626b02d4108b43340426794c9a9",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]

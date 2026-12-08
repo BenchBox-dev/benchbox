@@ -62986,19 +62986,14 @@
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
-      "claim": {
-        "expires_at": "2026-12-09T04:34:34Z",
-        "generation": "9a1474bde911479ca5cd1b2e39660030",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-evidence-hardening-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Check TPC-DI visibility gap labels, query mix and boundary position in admission"
     },
     "tpcds-below-floor-error-type-and-wording-20261120": {
