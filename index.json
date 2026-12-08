@@ -30834,6 +30834,15 @@
       "status": "blocked",
       "title": "Prove the primary-clone guard in Codex once apply_patch calls PreToolUse hooks"
     },
+    "codex-cloud-builder-push-access-20261208": {
+      "claim": null,
+      "needs": [
+        "cloud-builder-review-gateway-access-20261119"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Codex Cloud builder tasks cannot push: choose and prove a publication path through make pr-open"
+    },
     "codex-memory-provenance-cursor-and-summary-treatment": {
       "claim": null,
       "needs": [
