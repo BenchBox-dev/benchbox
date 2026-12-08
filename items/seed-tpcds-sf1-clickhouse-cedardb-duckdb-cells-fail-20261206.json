@@ -4,7 +4,7 @@
     "The seed/CLI log identifies a non-query check failure instead of only FAILED; no qualification, stream, cohort, or coverage checks relaxed.",
     "Scheduled production verification of all three cells is in verify-tpcds-sf1-scheduled-seed-20261207."
   ],
-  "context": "Coverage and execution have separate verification. Keep the scheduled production milestone open until all three covered cells are seen.\n\nTODO review refinement: ship reporting separately before running expensive reproductions. Run 47618991866, jobs 145985560312 and 145985560368, shows both engines completed round-two throughput (4×103 statements) and maintenance (22/22) before the bare failure. The withheld qualification/row validation result is still unknown; no loosening either contract.\n\nDecision gate (2026-12-08): if the SF 0.01 repro shows the same cause as uat-tpcds-cells-fail-without-failed-query-20261208, the fix lands under the UAT item and this item closes citing that PR plus a local SF 1 or scheduled confirmation; if the causes differ, keep this item and fix it separately. Do not merge the items before the repro.",
+  "context": "Coverage and execution have separate verification. Keep the scheduled production milestone open until all three covered cells are seen.\n\nTODO review refinement: ship reporting separately before running expensive reproductions. Run 47618991866, jobs 145985560312 and 145985560368, shows both engines completed round-two throughput (4×103 statements) and maintenance (22/22) before the bare failure. The withheld qualification/row validation result is still unknown; no loosening either contract.\n\nDecision gate (2026-12-08): if the SF 0.01 repro shows the same cause as uat-tpcds-cells-fail-without-failed-query-20261208, the fix lands under the UAT item and this item closes citing that PR plus a local SF 1 or scheduled confirmation; if the causes differ, keep this item and fix it separately. Do not merge the items before the repro.\n\n2026-12-08 decision-gate check: the UAT TPC-DS cell cause does NOT match this item, so it stays open for a separate fix. The UAT cause (recorded on uat-tpcds-cells-fail-without-failed-query-20261208) is q18 returning the empty-input ROLLUP grand-total row at SF0.01, measured stream 1. That cannot occur at SF1, where the q18 reference is 100 rows in every stream, and the UAT SF1 clickhouse-local load,power cell passed in run 47805536934. The seed cell (job 145985560312, run 47618991866) is an official combined run: power stream 0, two throughput runs of streams 1-4 and 5-8, and two maintenance runs. Every stream reports 103/103 and maintenance 22/22, followed by a bare \"Benchmark failed: FAILED\". The failing check is unnamed: possibly SF1 qualification, a throughput stream row check (references 4-12), or another hidden stage. Next step: rerun SF1 official clickhouse-local once #4825 (validation cause formatter) merges, which names the failing check.",
   "description": "Diagnose ClickHouse Local and CedarDB official seed execution and report the failing qualification, validation or stream check when no query is marked failed. DuckDB admission is owned exclusively by tpcds-sf1-seed-cells-insufficient-query-coverage-20261202. A genuine engine answer mismatch stays ineligible without relaxing checks; record it and continue independent work. Run local or approved Linux under heavy-work lock; no cloud spend.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47618991866",
@@ -43,6 +43,14 @@
       "op": "update",
       "op_id": "70683f284aea4054a0714279e52fd10b",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T17:37:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "179afa3c17f922011708bf6a9912160c",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
 }
