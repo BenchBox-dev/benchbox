@@ -27,6 +27,8 @@ from benchbox.utils.datagen_version import compute_datagen_identity_hash
 DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl"}
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
+NATIVE_ORGANIZATION_VERSION = 2
+ORGANIZED_PARQUET_WRITER = "pyarrow-organized-v2"
 PARQUET_ROW_GROUP_ROWS = 122_880
 
 
@@ -131,6 +133,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not layout:
             return None
         return {
+            "version": NATIVE_ORGANIZATION_VERSION,
             "tables": layout,
             "format": config.output_format,
             "compression": config.compression,
@@ -158,7 +161,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return [output_format], {
             "data_organization": layout,
             "data_generation_identity_hash": identity,
-            **({"parquet_data_generation_identity_hash": identity} if output_format == "parquet" else {}),
+            **(
+                {
+                    "parquet_writer": ORGANIZED_PARQUET_WRITER,
+                    "parquet_data_generation_identity_hash": compute_datagen_identity_hash(
+                        benchmark,
+                        scale_factor=scale,
+                        backend=NATIVE_BACKEND_NAME,
+                        backend_version=generation.version,
+                        configuration={"data_organization": layout},
+                        parquet_writer=ORGANIZED_PARQUET_WRITER,
+                        parquet_row_group_size=layout["row_group_size"],
+                    ),
+                }
+                if output_format == "parquet"
+                else {}
+            ),
         }
 
     @staticmethod
@@ -179,15 +197,32 @@ class NativeDatagenMixin(DatagenBackendBinding):
         else:
             yield output_dir
 
-    @staticmethod
     def _add_native_manifest_entry(
-        manifest: DataGenerationManifest, table: str, file: NativeTableFile, output: Path, output_format: str
+        self, manifest: DataGenerationManifest, table: str, file: NativeTableFile, output: Path, output_format: str
     ) -> None:
         if output == file.path:
             manifest.add_entry(table, output, row_count=file.rows, size_bytes=file.size_bytes)
         else:
+            metadata = None
+            if output_format == "parquet":
+                import pyarrow.parquet as pq
+
+                parquet = pq.read_metadata(output)
+                config = getattr(self, "_data_organization_config", None)
+                assert config is not None
+                metadata = {
+                    "parquet_writer": (parquet.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
+                    "row_group_size": config.row_group_size,
+                    "row_groups": parquet.num_row_groups,
+                    "compression": config.compression,
+                }
             manifest.add_entry(
-                table, output, row_count=file.rows, size_bytes=compute_entry_size(output), format=output_format
+                table,
+                output,
+                row_count=file.rows,
+                size_bytes=compute_entry_size(output),
+                format=output_format,
+                metadata=metadata,
             )
 
 

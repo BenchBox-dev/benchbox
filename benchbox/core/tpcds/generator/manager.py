@@ -325,7 +325,7 @@ class TPCDSDataGenerator(
             formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
-            parquet_writer="pyarrow-organized-v1" if formats[0] == "parquet" else None,
+            parquet_writer=layout_metadata.get("parquet_writer"),
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():

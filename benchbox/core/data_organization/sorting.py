@@ -18,6 +18,8 @@ from benchbox.core.data_organization.config import (
     SortOrder,
 )
 from benchbox.utils.file_format import has_trailing_delimiter
+from benchbox.utils.format_converters.base import ArrowTypeMapper
+from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +53,17 @@ class SortedParquetWriter:
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
         column_names = self._get_column_names(table_name)
+        columns = self.schema_registry.get(table_name, {}).get("columns", [])
+        column_types = {
+            col["name"]: ArrowTypeMapper.map_sql_type_to_arrow(col["type"], strict=True)
+            for col in columns
+            if "type" in col
+        }
 
         self._validate_input_size_for_in_memory_ops(
             source_files, bool(sort_columns or partition_columns or cluster_columns)
         )
-        arrow_table = self._read_tbl_files(source_files, column_names)
+        arrow_table = self._read_tbl_files(source_files, column_names, column_types)
 
         if sort_columns or partition_columns:
             arrow_table = self._sort_table(arrow_table, sort_columns, partition_columns)
@@ -116,6 +124,9 @@ class SortedParquetWriter:
         }
         compression = compression_map.get(self.config.compression)
 
+        arrow_table = arrow_table.replace_schema_metadata(
+            {**(arrow_table.schema.metadata or {}), PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
+        )
         pq.write_table(
             arrow_table,
             output_path,
@@ -231,6 +242,7 @@ class SortedParquetWriter:
         self,
         source_files: list[Path],
         column_names: list[str] | None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> pa.Table:
         read_column_names = column_names
         if column_names is not None and _source_has_trailing_delimiter(source_files, column_names):
@@ -241,7 +253,7 @@ class SortedParquetWriter:
             column_names=read_column_names,
         )
         parse_options = csv.ParseOptions(delimiter="|")
-        convert_options = csv.ConvertOptions(null_values=[""], strings_can_be_null=True)
+        convert_options = csv.ConvertOptions(column_types=column_types, null_values=[""], strings_can_be_null=True)
 
         tables = []
         for source_file in source_files:

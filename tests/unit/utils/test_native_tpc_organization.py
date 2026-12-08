@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -18,27 +21,28 @@ from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen_backend, read_parquet_writer
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None):
+def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
         writes.append(benchmark)
-        inputs = {table: ROWS}
+        inputs = {table: rows}
         if extra_table is not None:
-            inputs[extra_table] = ["7|"]
+            inputs[extra_table] = ["7|", "8|", "7|", "9|"]
         stats = []
-        for name, rows in inputs.items():
+        for name, table_rows in inputs.items():
             path = output_dir / f"{name}.tbl"
-            path.write_text("\n".join(rows) + "\n", encoding="utf-8")
-            stats.append(SimpleNamespace(table=name, path=path, rows=len(rows), bytes=path.stat().st_size))
+            path.write_text("\n".join(table_rows) + "\n", encoding="utf-8")
+            stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
         return stats
 
     monkeypatch.setitem(
@@ -83,7 +87,7 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     organized = generate(config.to_dict())
     first_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     result = pq.read_table(organized)
-    assert first_manifest["parquet_data_generation_identity_hash"] == first_manifest["data_generation_identity_hash"]
+    assert first_manifest["parquet_data_generation_identity_hash"] != first_manifest["data_generation_identity_hash"]
     assert result.column(key).to_pylist() == [2, 2, 3, 1]
     assert result.column(group).to_pylist() == ["A", "A", "B", "B"]
     assert result.column(2).to_pylist() == ["second", "second", None, "first"]
@@ -97,17 +101,52 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert len(writes) == 2
     assert json.loads(manifest_path.read_text(encoding="utf-8")) == first_manifest
 
-    converted = FormatConversionOrchestrator().convert_benchmark_tables(
-        manifest_path,
-        tmp_path,
-        "parquet",
-        {untreated: {"name": untreated, "columns": [{"name": "key", "type": "INTEGER"}]}},
-        ConversionOptions(validate_row_count=True),
-    )
-    assert pq.read_table(converted[untreated].output_files[0]).column("key").to_pylist() == [7]
+    raw_bytes = {path: path.read_bytes() for path in (raw, raw.with_name(untreated + raw.suffix))}
+    converter = FormatConversionOrchestrator()
+    schemas = {untreated: {"name": untreated, "columns": [{"name": "key", "type": "INTEGER"}]}}
+    options = ConversionOptions(compression="gzip", row_group_size=3, validate_row_count=True)
+    converted = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    converted_path = converted[untreated].output_files[0]
+    assert Counter(pq.read_table(converted_path).column("key").to_pylist()) == Counter([7, 8, 7, 9])
     assert table not in converted
     assert pq.read_table(organized).equals(result)
     assert len(writes) == 2
+    mixed_bytes = manifest_path.read_bytes()
+    mixed = json.loads(mixed_bytes)
+    assert mixed["data_generation_identity_hash"] == first_manifest["data_generation_identity_hash"]
+    assert mixed["parquet_data_generation_identity_hash"] != first_manifest["parquet_data_generation_identity_hash"]
+    assert mixed["parquet_writer"] == "+".join(sorted([ORGANIZED_PARQUET_WRITER, PARQUET_WRITER]))
+    assert "parquet_row_group_size" not in mixed
+    assert manifest_datagen_is_current(mixed, expected_backend="native", expected_table_format="parquet")
+    for name, path, writer, group_size, codec in [
+        (table, organized, ORGANIZED_PARQUET_WRITER, 2, "UNCOMPRESSED"),
+        (untreated, converted_path, PARQUET_WRITER, 3, "GZIP"),
+    ]:
+        entry = mixed["tables"][name]["formats"]["parquet"][0]
+        footer = pq.read_metadata(path)
+        recorded = mixed["parquet_table_layouts"][name]
+        assert recorded["writer"] == entry["metadata"]["parquet_writer"] == read_parquet_writer(path) == writer
+        assert recorded["row_group_size"] == entry["metadata"]["row_group_size"] == footer.row_group(0).num_rows
+        assert entry["metadata"]["row_groups"] == footer.num_row_groups
+        assert footer.row_group(0).num_rows == group_size
+        recorded_codec = recorded["compression"]
+        assert recorded_codec == entry["metadata"]["compression"]
+        assert ("UNCOMPRESSED" if recorded_codec == "none" else recorded_codec.upper()) == codec
+        assert footer.row_group(0).column(0).compression == codec
+
+    mtimes = {path: path.stat().st_mtime_ns for path in (organized, converted_path)}
+    assert not converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    assert {path: path.stat().st_mtime_ns for path in mtimes} == mtimes
+    assert manifest_path.read_bytes() == mixed_bytes
+    assert {path: path.read_bytes() for path in raw_bytes} == raw_bytes
+
+    changed = ConversionOptions(compression="snappy", row_group_size=2)
+    assert set(converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, changed)) == {untreated}
+    updated = json.loads(manifest_path.read_bytes())
+    assert updated["parquet_row_group_size"] == 2
+    assert updated["parquet_data_generation_identity_hash"] != mixed["parquet_data_generation_identity_hash"]
+    assert organized.stat().st_mtime_ns == mtimes[organized]
+    assert {path: path.read_bytes() for path in raw_bytes} == raw_bytes
 
     config.table_cluster_configs[table] = [key]
     benchmark = SimpleNamespace(_impl=SimpleNamespace(data_generator=generator_for(config)))
@@ -119,6 +158,35 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert len(writes) == 3
     assert generate(None) == raw
     assert len(writes) == 4
+
+
+def test_native_customer_address_organization_preserves_declared_values(tmp_path, monkeypatch):
+    table = "customer_address"
+    rows = [
+        "1|00001|001|First|ST||City|County|WA|01234|US|-5.25|House|",
+        "2|00002|002|Second|RD|01|City|County|WA|1234|US||House|",
+        "3|00003||Third|RD|||County|WA||US|0.10||",
+    ]
+    rows.append(rows[0])
+    _install_input(monkeypatch, table, rows=rows)
+    config = DataOrganizationConfig(table_configs={table: [SortColumn("ca_zip", SortOrder.DESC)]})
+    generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    generator.validator.table_expectations.clear()
+    organized = pq.read_table(generator.generate()[table][0])
+
+    assert organized.schema.field("ca_zip").type == pa.string()
+    assert pa.types.is_decimal(organized.schema.field("ca_gmt_offset").type)
+    assert organized.column("ca_zip").to_pylist() == ["1234", "01234", "01234", None]
+    expected = [
+        tuple(
+            None if not value else int(value) if index == 0 else Decimal(value) if index == 11 else value
+            for index, value in enumerate(row[:-1].split("|"))
+        )
+        for row in rows
+    ]
+    assert Counter(tuple(row.values()) for row in organized.to_pylist()) == Counter(expected)
+    assert (tmp_path / f"{table}.dat").read_bytes() == ("\n".join(rows) + "\n").encode()
 
 
 def test_read_primitives_native_organization_keeps_delimited_inputs(monkeypatch, tmp_path: Path):
