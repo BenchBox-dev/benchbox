@@ -62465,18 +62465,13 @@
       "title": "TPC-DI step 31: Results Explorer shows TPC_DI_RPS and phase throughputs (benchbox-site, with the core read-model check)"
     },
     "tpcdi-anonymizer-keeps-audit-evidence-20261204": {
-      "claim": {
-        "expires_at": "2026-12-09T09:20:07Z",
-        "generation": "004649293ec044978c44bbf02e0f09fc",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-publication-evidence-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Keep TPC-DI audit role and substitution evidence through anonymization"
     },
     "tpcdi-appendix-sql-excluded-from-distributions-20261124": {
