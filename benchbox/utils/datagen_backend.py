@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
+NATIVE_MAX_VECTOR_DIMENSIONS = 65_536
+
 DatagenBackend = Literal["legacy", "native"]
 
 VALID_DATAGEN_BACKENDS: tuple[DatagenBackend, ...] = ("legacy", "native")
@@ -140,6 +142,7 @@ def get_default_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -150,7 +153,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or compression:
+    if spec is None or data_organization or compression or not native_options_supported:
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -321,6 +324,7 @@ def resolve_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -334,6 +338,7 @@ def resolve_datagen_backend(
             scale_factor=scale_factor,
             data_organization=data_organization,
             compression=compression,
+            native_options_supported=native_options_supported,
             platform_system=platform_system,
             platform_machine=platform_machine,
         )

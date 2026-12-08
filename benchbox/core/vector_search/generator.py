@@ -13,7 +13,12 @@ import numpy as np
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    NATIVE_MAX_VECTOR_DIMENSIONS,
+    DatagenBackendError,
+    resolve_bound_backend,
+)
 from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
 from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
 
@@ -33,8 +38,6 @@ NUM_CATEGORIES = 10
 _SEED = 42
 
 VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
-
-NATIVE_MAX_DIMENSIONS = 65_536
 
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
@@ -97,9 +100,9 @@ class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStora
         return not (is_subset and resolve_bound_backend(self).is_default)
 
     def require_native_compatible_options(self) -> None:
-        if self.dimensions > NATIVE_MAX_DIMENSIONS:
+        if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
             raise DatagenBackendError(
-                f"--datagen-backend native supports at most {NATIVE_MAX_DIMENSIONS} vector dimensions "
+                f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
                 f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
             )
         super().require_native_compatible_options()

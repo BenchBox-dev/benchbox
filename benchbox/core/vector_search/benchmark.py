@@ -12,12 +12,12 @@ from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.benchmark_mixins import DataGenerationMixin
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
 from benchbox.core.utils.tuning import extract_constraint_flags
-from benchbox.core.vector_search.generator import NATIVE_MAX_DIMENSIONS, VectorSearchDataGenerator
+from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 from benchbox.core.vector_search.metrics import validate_search_result
 from benchbox.core.vector_search.queries import VectorSearchQueryManager
 from benchbox.core.vector_search.schema import TABLES, get_all_create_table_sql
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, resolve_datagen_backend
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     bind_default_datagen_backend,
@@ -67,7 +67,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         self.tables: dict[str, Path] = {}
         self._csv_delimiter: str = "|"
         self.csv_has_header: bool = True
-        if dimensions <= NATIVE_MAX_DIMENSIONS:
+        if dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS:
             bind_default_datagen_backend(self, "vector_search")
         if datagen_backend is not None:
             selection = resolve_datagen_backend("vector_search", datagen_backend, scale_factor=scale_factor)
