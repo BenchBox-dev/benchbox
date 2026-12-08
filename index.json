@@ -50896,10 +50896,15 @@
       "title": "Measure Polars performance across 1.x and 2.0 with a reproducible version matrix"
     },
     "pvm-replay-december-sanitized-evidence": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T02:05:26Z",
+        "generation": "29ad0cd963eb4dffbc503510c96466d0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Publish a privacy-safe replay of the December SSB and ClickBench measurement evidence"
     },
     "pvm-s0a-polars2-compat-fixes": {
