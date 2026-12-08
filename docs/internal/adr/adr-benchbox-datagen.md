@@ -32,8 +32,11 @@ revision records the owner decision that `--official` runs use
 `benchbox-datagen` like every run, superseding the earlier rejection rule
 (decisions 4 and 8), the cutover of the derived TPC consumers (decision 4),
 the owner decision to port TPC-DI's DIGen to the library (decision 1), and a
-rewrite of the retirement scope (decision 7). The TPC-DI cutover (decision 1)
-uses the `benchbox-datagen` 0.3.0 pin.
+rewrite of the retirement scope (decision 7).
+The 2026-12-07 revision removes the release waits for legacy Python and the
+bundled TPC tools. Retirement depends on the evidence and compatibility
+requirements in decision 7.
+The TPC-DI cutover (decision 1) uses the `benchbox-datagen` 0.3.0 pin.
 
 ## Context
 
@@ -485,9 +488,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      exactly like the same run on `legacy`: native data or query generation
      lowers no compliance class and holds no result. After C toolchain
      retirement (decision 7) nothing changes for official runs.
-   - `--datagen-backend legacy` keeps the bundled C binaries and legacy Python
-     generators for at least one minor release after each cutover
-     (decision 7).
+   - `--datagen-backend legacy` remains available until the selected
+     benchmark's legacy generator is retired under decision 7.
 5. **Per-benchmark versioning, folder identity, and Parquet layout provenance.**
    - **Never bump global `DATA_GENERATION_VERSION`** in
      `benchbox/utils/datagen_version.py` for individual generator changes,
@@ -541,17 +543,30 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Non-moderate or custom `tpch_skew` configurations are rejected on `native`
      and preserved on explicit `--datagen-backend legacy` (decision 4).
 7. **Retire the generators after validation, and keep everything the library reads.**
-   Keep the bundled C binaries, DIGen and the legacy Python generators
-   untouched during the library buildout and for at least one minor release
-   after the last TPC cutover (data and queries). Then remove every generator
-   and its discovery:
+   Keep existing generators available during the library buildout. Retire
+   each group when its own requirements are met:
    - the C tools `dbgen`, `dsdgen`, `qgen` and `dsqgen`, the compile scripts
      and Dockerfiles, the binary identity workflow, the patch stack and the
-     binaries under `benchbox/_binaries/`;
-   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend),
-     once the follow-up DIGen removal lands;
-   - the legacy Python generators (the synthetic generators and the skew
-     path's `dbgen` base).
+     binaries under `benchbox/_binaries/`, after the native replacements
+     preserve supported operations, qualification and published query replay
+     pass without the C tools, and refresh parity is recorded. Keep Windows
+     ARM64 and every verified working scale. Sorting, partitioning, clustering,
+     and compression remain supported. A tested error may name the last
+     compatible BenchBox release on a runtime with no supported native wheel,
+     or for TPC-DS below SF 0.01 only if bounded probes on both generators find
+     no working case. Losing a supported runtime or a verified working scale
+     blocks retirement;
+   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend), once
+     the follow-up DIGen removal lands;
+   - the legacy Python generators for SSB, the eight synthetic benchmarks,
+     nyctaxi and flightdata, including the skew path's `dbgen` base, after
+     their native replacements preserve supported options, pass validation,
+     and the affected published results are rebaselined. Keep any legacy
+     generator needed to reproduce a result within the supported window
+     until the owner decides.
+
+   Neither the bundled TPC tools nor the legacy Python generators need a
+   minor release after cutover before retirement.
 
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
