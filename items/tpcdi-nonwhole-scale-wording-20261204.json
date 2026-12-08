@@ -2,6 +2,7 @@
   "acceptance": [
     "README and decision record match admission for non-whole scales; no behaviour change; merged PR."
   ],
+  "closing_note": "Merged #4797 as 9f607d4223f2. Staging, submission and Explorer share receipt checks; documented provenance is consistency evidence, not attestation; nonstandard scale wording corrected. Real SF3/SF5 replay passed, hosted review and required gates including verify-fast-duration passed. No result publication implied.",
   "context": "2026-12-05 OWNER DECISION 4 \"before-publication\": land tpcdi-anonymizer-keeps-audit-evidence-20261204, tpcdi-evidence-limits-disclosure-20261204 and tpcdi-nonwhole-scale-wording-20261204 as ONE PR, next, in parallel with the Explorer; hard needs of tpcdi-first-publication-20261121, not of the platforms. The disclosure must also say that at 10 and 100 ranking rests on internal consistency only (owner decision 1 \"restore-lane\"). Starts after tpcdi-restore-standard-lanes-and-correct-record-20261205 merges (same README and decision record sections).",
   "description": "## Problem\nREADME says any other \"whole-number\" scale DIGen accepts is non-standard; admission accepts a non-whole scale such as 3.5 as non-standard too (no scale floor, owner 2026-12-01). The text and behaviour disagree.\n\n## Change\nChange the wording, not the admission rule: non-standard covers any scale other than the standard and subscale ones, generated scales are DIGen's or native's own range. Keep the no-floor decision.\n\n## Decision gates\nNo change to admission, ranking or generation ranges.\n\n## Verification rubric\nPass: README and decision record describe accepted scales consistently with corpus_rule tests (3.5 non-standard, unranked); docs checks pass; merged.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
@@ -36,6 +37,15 @@
       "generation": "3c5244dc05a740d2aefc01498c11c6bc",
       "op": "take",
       "op_id": "509dbde068744b5b9c61fd226065a6a4",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T09:20:26Z",
+      "client": "omp-coding-agent",
+      "generation": "3c5244dc05a740d2aefc01498c11c6bc",
+      "op": "finish",
+      "op_id": "9e08b52719d0415393fb1d6831b98a74",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]

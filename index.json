@@ -62740,18 +62740,13 @@
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
-      "claim": {
-        "expires_at": "2026-12-09T09:20:22Z",
-        "generation": "3c5244dc05a740d2aefc01498c11c6bc",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-publication-evidence-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Make the TPC-DI scale wording match what admission accepts"
     },
     "tpcdi-notice-sourcing-sentence-20261205": {
