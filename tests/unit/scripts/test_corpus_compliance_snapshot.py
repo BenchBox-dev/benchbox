@@ -290,8 +290,8 @@ def test_a_drifted_median_rank_fails_and_names_the_identity(recorded_medians, co
 def test_a_changed_median_ranking_shows_as_a_difference_from_the_rule(recorded_medians, monkeypatch) -> None:
     original = pipeline_medians.rank_leaderboard_versions
 
-    def inverted(medians, *, higher_is_better):
-        return original(medians, higher_is_better=not higher_is_better)
+    def inverted(medians, *, higher_is_better, reference_only):
+        return original(medians, higher_is_better=not higher_is_better, reference_only=reference_only)
 
     monkeypatch.setattr("_project.scripts.explorer_pipeline.medians.rank_leaderboard_versions", inverted)
     skewed = script.compute_identity_medians(BUNDLES)
