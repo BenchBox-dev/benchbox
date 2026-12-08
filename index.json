@@ -45732,6 +45732,17 @@
       "status": "done",
       "title": "Migrate the hosted tracker DB to the todo-db >= 0.3 schema"
     },
+    "migrate-ledger-seed-source-to-develop-20261208": {
+      "claim": null,
+      "needs": [
+        "verify-tpcds-sf1-scheduled-seed-20261207",
+        "retire-published-results-mirror-and-freeze-20261124",
+        "seed-corpus-validated-review-policy-20261202"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Move the publication ledger and seed source of truth from published-results to develop"
+    },
     "migrate-local-sql-rewrites-into-sqlglot-fork-20261120": {
       "claim": null,
       "needs": [
