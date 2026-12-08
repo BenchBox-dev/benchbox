@@ -497,6 +497,28 @@ def _scale_independent_decision(
     )
 
 
+def _empty_rollup_skip(
+    statement: str, benchmark: str, actual: int, expected: int, generation: QueryGeneration, bound: StructuralBound
+) -> ValidationResult | None:
+    if not (
+        actual == 0
+        and expected == 1
+        and benchmark == "tpcds"
+        and statement == TPCDS_EMPTY_ROLLUP_QUERY_ID
+        and _engine_omits_empty_rollup_row()
+    ):
+        return None
+    return _skip(
+        statement,
+        actual,
+        generation,
+        bound,
+        EMPTY_ROLLUP_REASON,
+        f"query {statement!r} groups by ROLLUP over no input rows here; the reference count {expected} is the "
+        "grand-total row that SQL-standard engines return, and this engine returns no row for an empty ROLLUP.",
+    )
+
+
 def _decide_against_reference(
     benchmark: str,
     statement: str,
@@ -516,24 +538,8 @@ def _decide_against_reference(
     )
     if entry is not None:
         expected = entry.row_counts[statement]
-        if (
-            actual == 0
-            and expected == 1
-            and benchmark == "tpcds"
-            and statement == TPCDS_EMPTY_ROLLUP_QUERY_ID
-            and _engine_omits_empty_rollup_row()
-        ):
-            return _skip(
-                statement,
-                actual,
-                generation,
-                bound,
-                EMPTY_ROLLUP_REASON,
-                f"query {statement!r} groups by ROLLUP over no input rows here; the reference count {expected} is the "
-                "grand-total row that SQL-standard engines return, and this engine returns no row for an empty ROLLUP.",
-            )
         if actual != expected:
-            return _failure(
+            return _empty_rollup_skip(statement, benchmark, actual, expected, generation, bound) or _failure(
                 statement,
                 benchmark,
                 actual,
