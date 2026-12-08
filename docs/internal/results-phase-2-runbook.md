@@ -30,7 +30,7 @@ not live deployment. Only an attested live receipt proves publication.
 1. Contributor runs `benchbox run ...` and `benchbox submit --output ./submission`.
 2. Contributor copies the bundle files plus the generated `<result>.manifest.json` into `results-data/bundles/`.
 3. Contributor regenerates `results-data/corpus-inventory.json`.
-4. Contributor opens a PR against `published-results`.
+4. Contributor opens a PR against `develop`.
 5. `Validate Submission` checks schema, hash integrity, timing sanity, and inventory drift.
 6. Maintainer reviews, requests fixes if needed, and merges.
 
