@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -122,10 +123,59 @@ def test_fork_guard_refuses_mixed_paths(repo: Path, capsys: pytest.CaptureFixtur
     assert NEW_BUNDLE not in err
 
 
-def test_fork_guard_refuses_paths_outside_the_bundle_tree_such_as_the_inventory(repo: Path) -> None:
-    base, head = _candidate(repo, extra={"results-data/corpus-inventory.json": '{"x": 1}\n'})
+def test_fork_guard_refuses_other_corpus_files_next_to_the_inventory(repo: Path) -> None:
+    base, head = _candidate(repo, extra={"results-data/corpus/index.json": "{}\n"})
 
     assert intake.main(["fork-guard", "--base-sha", base, "--merge-sha", head]) == 1
+
+
+def test_fork_pr_with_a_new_bundle_and_the_regenerated_inventory_passes_from_the_candidate_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import generate_corpus_inventory as inventory_script
+
+    work = tmp_path / "fork"
+    work.mkdir()
+    _git(work, "init", "-q", "-b", "develop")
+    _git(work, "config", "user.email", "t@example.invalid")
+    _git(work, "config", "user.name", "t")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "base")
+    base = _git(work, "rev-parse", "HEAD")
+    bundle_path = work / "results-data/bundles/tpch_new.json"
+    bundle_path.parent.mkdir(parents=True)
+    bundle_path.write_text(
+        json.dumps(
+            {
+                "version": "2.1",
+                "run": {"id": "r", "timestamp": "2026-04-12T12:00:00+00:00", "total_duration_ms": 1},
+                "benchmark": {"id": "tpch", "name": "TPC-H", "scale_factor": 0.01, "test_type": "power"},
+                "platform": {"name": "DuckDB", "version": "1.0.0"},
+                "summary": {"queries": {"total": 1, "passed": 1, "failed": 0}},
+                "queries": [{"id": "Q1", "ms": 1, "status": "pass"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(work)
+    assert inventory_script.main(["--write", "--root", str(work)]) == 0
+    _git(work, "add", "results-data")
+    _git(work, "commit", "-q", "-m", "bundle and inventory")
+    head = _git(work, "rev-parse", "HEAD")
+    dest = tmp_path / "candidate"
+
+    assert intake.main(["fork-guard", "--base-sha", base, "--merge-sha", head]) == 0
+    assert _extract(base, head, dest) == 0
+    assert (dest / "results-data/corpus-inventory.json").is_file()
+    assert inventory_script.main(["--check", "--root", str(dest)]) == 0
+
+
+def test_an_executable_or_symlinked_inventory_is_refused(repo: Path, tmp_path: Path) -> None:
+    base = _git(repo, "rev-parse", "HEAD")
+    _stage(repo, "120000", "results-data/corpus-inventory.json", "elsewhere")
+    _git(repo, "commit", "-q", "-m", "link")
+    head = _git(repo, "rev-parse", "HEAD")
+
+    assert _extract(base, head, tmp_path / "candidate") == 1
 
 
 def test_fork_guard_accepts_bundle_only_changes(repo: Path) -> None:

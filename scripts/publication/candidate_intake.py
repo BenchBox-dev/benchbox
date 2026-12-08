@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BUNDLE_PREFIX = "results-data/bundles/"
+INVENTORY_PATH = "results-data/corpus-inventory.json"
 CORPUS_ROOTS = ("results-data/bundles", "results-data/corpus", "results-data/corpus-inventory.json")
 REGULAR_MODE = "100644"
 _SHA = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
@@ -56,8 +57,8 @@ def fork_path_rejections(entries: list[tuple[str, str]]) -> list[str]:
     for _, path in entries:
         if _CONTROL.search(path):
             rejections.append(f"{path!r}: control characters are not allowed in paths")
-        elif not path.startswith(BUNDLE_PREFIX):
-            rejections.append(f"{path}: fork submissions may change only files under {BUNDLE_PREFIX}")
+        elif not (path.startswith(BUNDLE_PREFIX) or path == INVENTORY_PATH):
+            rejections.append(f"{path}: fork submissions may change only {BUNDLE_PREFIX} files and {INVENTORY_PATH}")
     return rejections
 
 

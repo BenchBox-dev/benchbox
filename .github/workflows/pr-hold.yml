@@ -5,6 +5,8 @@ run-name: pr-hold (${{ github.event.action }} pr=${{ github.event.pull_request.n
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   pull-requests: read
@@ -25,6 +27,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HOLD_LABEL: no-auto-merge
         run: |
           set -eu
@@ -34,21 +37,20 @@ jobs:
             exit 1
           fi
           if [ "$HEAD_REPO" != "$REPO" ]; then
-            last="$(gh api "repos/$REPO/issues/$PR/events" --paginate \
-              --jq '.[] | select(.event == "labeled" or .event == "unlabeled") | select((.label.name | ascii_downcase) == ($ENV.HOLD_LABEL | ascii_downcase)) | "\(.event) \(.actor.login)"' \
-              | tail -n 1)"
-            case "$last" in
-              "unlabeled github-actions[bot]" | "unlabeled " | "" | labeled*)
-                echo "::error::Fork PR has no owner release of '$HOLD_LABEL'. The automatic label may not have landed yet; only the owner releases the hold."
-                exit 1
-                ;;
-              unlabeled*)
-                echo "Owner removed the hold label from this fork PR."
-                ;;
-              *)
-                echo "::error::Unrecognised hold label history: $last"
-                exit 1
-                ;;
-            esac
+            approvers="$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate \
+              --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state) \(.commit_id)"' \
+              | awk '{ latest[$1] = $2 " " $3 } END { for (user in latest) if (latest[user] == "APPROVED " ENVIRON["HEAD_SHA"]) print user }')"
+            released=no
+            for login in $approvers; do
+              permission="$(gh api "repos/$REPO/collaborators/$login/permission" --jq '.permission')"
+              if [ "$permission" = "admin" ]; then
+                released=yes
+              fi
+            done
+            if [ "$released" != "yes" ]; then
+              echo "::error::Fork PR needs an admin approval of the current head before the hold passes."
+              exit 1
+            fi
+            echo "Admin approval covers the current head of this fork PR."
           fi
           echo "No durable hold label."

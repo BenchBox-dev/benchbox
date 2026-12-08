@@ -75,7 +75,9 @@ while [ "$#" -gt 0 ]; do
 done
 printf '%s\\n' "$endpoint" > "$GH_ENDPOINT_FILE"
 case "$endpoint" in
-  */events) printf '%s' "$EVENTS_JSON" | jq -r "$filter" ;;
+  */reviews) printf '%s' "$REVIEWS_JSON" | jq -r "$filter" ;;
+  */permission) login="${endpoint#*/collaborators/}"; login="${login%/permission}"
+    printf '%s' "$PERMS_JSON" | jq -r --arg u "$login" '{permission: .[$u]}' | jq -r "$filter" ;;
   *) printf '%s' "$PR_JSON" | jq -r "$filter" ;;
 esac
 """
@@ -86,13 +88,18 @@ needs_posix_shell_and_jq = pytest.mark.skipif(
 )
 
 
+HEAD = "h" * 40
+OLD = "o" * 40
+
+
 def _hold_step(
     tmp_path: Path,
     gh_body: str,
     labels: list[str],
     *,
     head_repo: str = "owner/repo",
-    events: list[dict[str, Any]] | None = None,
+    reviews: list[dict[str, Any]] | None = None,
+    permissions: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(parents=True)
@@ -112,7 +119,9 @@ def _hold_step(
             "REPO": "owner/repo",
             "PR": "7",
             "HEAD_REPO": head_repo,
-            "EVENTS_JSON": json.dumps(events or []),
+            "HEAD_SHA": HEAD,
+            "REVIEWS_JSON": json.dumps(reviews or []),
+            "PERMS_JSON": json.dumps(permissions or {}),
             "HOLD_LABEL": _hold_label(),
             "PR_JSON": pr_json,
             "GH_ENDPOINT_FILE": str(endpoint),
@@ -161,55 +170,74 @@ def test_hold_step_fails_closed_when_the_label_lookup_fails(tmp_path: Path) -> N
     assert "No durable hold label." not in result.stdout
 
 
-def _label_event(event: str, actor: str) -> dict[str, Any]:
-    return {"event": event, "actor": {"login": actor}, "label": {"name": _hold_label()}}
+def _review(login: str, state: str, commit: str) -> dict[str, Any]:
+    return {"user": {"login": login}, "state": state, "commit_id": commit}
+
+
+FORK = "someone/fork"
+
+
+def _fork_hold(tmp_path: Path, labels: list[str], reviews: list[dict[str, Any]], permissions: dict[str, str]):
+    return _hold_step(
+        tmp_path, _GH_SERVES_THE_PR_JSON, labels, head_repo=FORK, reviews=reviews, permissions=permissions
+    )
 
 
 @needs_posix_shell_and_jq
-def test_fork_pr_without_the_label_fails_the_hold(tmp_path: Path) -> None:
-    result, _ = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork")
+def test_fork_pr_without_any_approval_fails_the_hold(tmp_path: Path) -> None:
+    result, _ = _fork_hold(tmp_path, [], [], {})
     assert result.returncode == 1
     assert "No durable hold label." not in result.stdout
 
 
 @needs_posix_shell_and_jq
-def test_fork_pr_whose_label_the_bot_removed_or_added_still_fails(tmp_path: Path) -> None:
-    for index, events in enumerate(
-        [
-            [_label_event("labeled", "github-actions[bot]")],
-            [_label_event("labeled", "owner"), _label_event("unlabeled", "github-actions[bot]")],
-            [_label_event("unlabeled", "owner"), _label_event("labeled", "github-actions[bot]")],
-        ]
-    ):
-        result, _ = _hold_step(
-            tmp_path / str(index), _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork", events=events
-        )
-        assert result.returncode == 1, events
-
-
-@needs_posix_shell_and_jq
-def test_fork_pr_whose_label_an_owner_removed_passes(tmp_path: Path) -> None:
-    events = [_label_event("labeled", "github-actions[bot]"), _label_event("unlabeled", "owner")]
-    result, endpoint = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork", events=events)
-    assert result.returncode == 0
-    assert endpoint.read_text(encoding="utf-8").strip() == "repos/owner/repo/issues/7/events"
-
-
-@needs_posix_shell_and_jq
-def test_fork_pr_still_fails_while_the_label_is_present_even_after_an_owner_release(tmp_path: Path) -> None:
-    events = [_label_event("unlabeled", "owner")]
-    result, _ = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [_hold_label()], head_repo="someone/fork", events=events)
+def test_fork_pr_with_an_admin_approval_of_an_older_head_fails(tmp_path: Path) -> None:
+    result, _ = _fork_hold(tmp_path, [], [_review("owner", "APPROVED", OLD)], {"owner": "admin"})
     assert result.returncode == 1
 
 
 @needs_posix_shell_and_jq
-def test_same_repo_pr_without_the_label_passes_without_reading_events(tmp_path: Path) -> None:
+def test_fork_pr_with_a_non_admin_approval_of_the_head_fails(tmp_path: Path) -> None:
+    result, _ = _fork_hold(tmp_path, [], [_review("writer", "APPROVED", HEAD)], {"writer": "write"})
+    assert result.returncode == 1
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_with_an_admin_approval_of_the_head_still_fails_while_labelled(tmp_path: Path) -> None:
+    result, _ = _fork_hold(tmp_path, [_hold_label()], [_review("owner", "APPROVED", HEAD)], {"owner": "admin"})
+    assert result.returncode == 1
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_with_an_admin_approval_of_the_head_and_no_label_passes(tmp_path: Path) -> None:
+    reviews = [_review("writer", "APPROVED", HEAD), _review("owner", "APPROVED", HEAD)]
+    result, _ = _fork_hold(tmp_path, [], reviews, {"writer": "write", "owner": "admin"})
+    assert result.returncode == 0, result.stderr
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_approval_that_was_later_withdrawn_fails(tmp_path: Path) -> None:
+    for state in ("CHANGES_REQUESTED", "DISMISSED"):
+        reviews = [_review("owner", "APPROVED", HEAD), _review("owner", state, HEAD)]
+        result, _ = _fork_hold(tmp_path / state, [], reviews, {"owner": "admin"})
+        assert result.returncode == 1, state
+
+
+@needs_posix_shell_and_jq
+def test_same_repo_pr_without_the_label_passes_without_reading_reviews(tmp_path: Path) -> None:
     result, endpoint = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [])
     assert result.returncode == 0
     assert endpoint.read_text(encoding="utf-8").strip() == "repos/owner/repo/pulls/7"
 
 
+def test_hold_reevaluates_when_a_review_is_submitted_or_dismissed() -> None:
+    workflow = _load()
+    triggers = workflow.get("on", workflow.get(True))
+    assert set(triggers["pull_request_review"]["types"]) == {"submitted", "dismissed"}
+
+
 def test_hold_step_takes_pull_request_fields_through_env_only() -> None:
     step = _load()["jobs"]["hold"]["steps"][0]
+    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     assert step["env"]["HEAD_REPO"] == "${{ github.event.pull_request.head.repo.full_name }}"
     assert "${{" not in step["run"]

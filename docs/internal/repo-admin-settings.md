@@ -85,7 +85,9 @@ it passes at once for a change confined to inert paths (see Inert-path
 manifest in `docs/internal/review-v2.md`). `hold` comes from
 `.github/workflows/pr-hold.yml` and fails while the PR carries the
 `no-auto-merge` label, read live from the API on every run including a re-run;
-it re-runs when a label is added or removed.
+it re-runs when a label is added or removed. A fork PR also fails until a
+repository admin has approved its current head commit with the label absent;
+the check re-runs when a review is submitted or dismissed.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.

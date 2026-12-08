@@ -39,8 +39,8 @@ community submission. The ordinary hold and required checks still apply.
 
 1. Enable trusted fork intake on `develop` with the existing merge hold and
    corpus CI. One `pull_request_target` workflow runs trusted base code only. A
-   fork PR may change bundle paths only; any other changed path is refused
-   before the payload is read. Candidate file modes come from `git ls-tree` on
+   fork PR may change bundle paths and the regenerated corpus inventory only;
+   any other changed path is refused before the payload is read. Candidate file modes come from `git ls-tree` on
    the exact candidate commit, and only `100644` regular blobs are extracted to
    a separate candidate root that existence, inventory and parity validation
    read. Symlinks, gitlinks and executable modes fail closed. Fork bundle PRs
