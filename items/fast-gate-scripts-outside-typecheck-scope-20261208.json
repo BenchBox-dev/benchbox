@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "scripts.typecheck reports zero diagnostics on the four fast-gate scripts without suppressions or casts.",
+    "Existing unit tests for those scripts pass unchanged.",
+    "The diagnostic count for all of scripts/ and the owner decision on ty scope are recorded."
+  ],
+  "description": "## Problem\n`pyproject.toml` `[tool.ty.src] include = [\"benchbox\", \"tests\"]`, so `scripts/` is not type-checked by the gate. On develop bc4bc6ddd2, `uv run -- python -m scripts.typecheck` on `scripts/fast_tier_calibration.py`, `scripts/build_fast_duration_baseline.py`, `scripts/ci_unit_result.py` and `scripts/path_filter_decision.py` reports 14 diagnostics: 11 `not-iterable` errors (e.g. fast_tier_calibration.py:188, build_fast_duration_baseline.py:1468, 2031, 2066, 2070, 2103, 2143, 2152, 2160, 2167) and 3 `invalid-return-type` warnings (build_fast_duration_baseline.py:1266, 1557, 2286). These scripts decide merge-blocking CI verdicts.\n\n## Change\n1. Fix the diagnostics with precise types (TypedDict or narrowed parsing), not casts or ignores.\n2. Measure the diagnostic count for all of `scripts/` and bring the scope question to the owner.\n\n## Decision gates\n- Owner decision required before adding `scripts/` (or a subset) to the ty gate scope or changing rule severities.\n- No `# type: ignore`, `cast` to silence, or rule downgrades.\n- Behaviour must not change: existing tests for these scripts pass unchanged.\n\n## Verification rubric\nPass: zero diagnostics on the four files; their unit tests pass unchanged; the whole-`scripts/` count and the owner's scope decision are recorded. Fail: suppressions, behaviour changes, or a scope change without a decision.\n\n## Guardrails\n- Follow BenchBox AGENTS.md/CLAUDE.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through lock-taking entry points or `make heavy-run`; use `make cloud-handoff` when the host lock or memory is held; never bypass or signal the lock.\n- Commit as the configured human identity (checked with its config origin); stage paths explicitly; never `git add -A`; no agent attribution in commits, PR text or comments.\n- Land through the normal PR flow (pr-preflight receipt, pr-open, hosted review, CI, pr-arm); no CI waivers, stand-in reviews, `--no-verify`, force pushes, skipped/xfailed tests, threshold changes or forced dispatches.\n- Report only observed results; name anything not run.",
+  "links": [
+    "pyproject.toml",
+    "scripts/build_fast_duration_baseline.py",
+    "scripts/fast_tier_calibration.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:02:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6bba69995a3b422a88327ed2b18bee17",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    }
+  ]
+}

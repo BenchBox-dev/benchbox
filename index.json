@@ -40391,6 +40391,13 @@
       "status": "dropped",
       "title": "Remove the legacy fast-duration normalizer after the replacement baseline lands"
     },
+    "fast-gate-scripts-outside-typecheck-scope-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Fast-gate scripts are outside the ty scope and carry 14 type diagnostics"
+    },
     "fast-gate-validate-cpu-model-metadata-20261208": {
       "claim": null,
       "needs": [],
