@@ -103,6 +103,20 @@ ephemeral and tagged so it reaches only the gateway, and the TypeSafe key
 classifies only. No other sensitive value, such as a GitHub token, may be
 readable there.
 
+The local review's process-isolation check (Yama `ptrace_scope` 1–3, one
+non-root UID, no `CAP_SYS_PTRACE`) fails in cloud sessions: they run as root
+and have no Yama. `make pr-open` then prints `review-local: isolation
+prerequisite not met, the review runs without it` and reviews anyway, as it
+does on a workstation. As root, the reviewer can read the memory and
+environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
+`REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
+and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
+grounds as above, and because the provider's sandbox isolates the session from
+other sessions and holds the GitHub credential outside it. The way a value
+could leave is the review's findings text, so redact findings before copying
+them into a report, branch or pull request. The hosted review keeps its
+fail-closed isolation check.
+
 The daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
 link or is owned by another user, so another local user cannot pre-create it
