@@ -55999,6 +55999,15 @@
       "status": "done",
       "title": "Seed a richer QA fixture corpus (multi-tier trust, tuned/notuned pairs, ≥4 platforms in one cohort)"
     },
+    "seed-attested-proof-run-20261208": {
+      "claim": null,
+      "needs": [
+        "seed-corpus-validated-review-policy-20261202"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove a real seed PR gets metadata-only review attested by results-data"
+    },
     "seed-corpus-capture-query-plans-20261127": {
       "claim": null,
       "needs": [],

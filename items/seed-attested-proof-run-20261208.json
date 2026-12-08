@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Record run ID, PR, verdict URL, brief size and model usage.",
+    "If the review cannot clear it, record why and leave the policy in place only if ordinary review still works for other PRs."
+  ],
+  "description": "After the policy entry lands, dispatch seed-corpus.yml for one benchmark. The opened PR must receive a metadata-only verdict with payload diffs omitted, results-data green, and no stand-in. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:36:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "770d42008f1444bd9458d48becc27304",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}
