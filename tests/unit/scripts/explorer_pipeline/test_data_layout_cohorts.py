@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from _project.scripts.explorer_pipeline.contract import (
+    EXPLORER_LAYOUT_READ_MODEL_VERSION,
+    EXPLORER_WORKLOAD_READ_MODEL_VERSION,
+)
+from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
+from benchbox.utils.datagen_version import compute_base_constants_hash, compute_datagen_identity_hash
+from scripts import corpus_compliance_snapshot as snapshot_script
+from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+HISTORICAL_KEY = "tpch/sf1/power"
+
+
+def _identity(row_group_size: int) -> str:
+    return compute_datagen_identity_hash(
+        "tpch",
+        backend="benchbox-datagen",
+        backend_version="0.3.0",
+        parquet_writer="native-test-writer",
+        parquet_row_group_size=row_group_size,
+        scale_factor=1.0,
+    )
+
+
+def _run(bundles: Path, name: str, platform: str, score: float, *, stamp: str | None = None) -> None:
+    payload = scored_minimal_bundle(score)
+    payload["run"]["id"] = name
+    payload["platform"] = {"name": platform, "version": "1.2.3"}
+    if stamp is not None:
+        payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generation_hash=stamp)
+        payload["config"] = {"table_format": "parquet"}
+    (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_native_layout_depth_does_not_change_historical_outcomes(tmp_path: Path) -> None:
+    bundles = tmp_path / "data" / "bundles"
+    bundles.mkdir(parents=True)
+    _run(bundles, "nohash", "duckdb", 500.0)
+    _run(bundles, "neutral", "datafusion", 1000.0, stamp=compute_base_constants_hash("tpch"))
+    baseline = snapshot_script.compute_snapshot(bundles)
+    baseline_medians = snapshot_script.compute_identity_medians(bundles)
+    assert len(baseline_medians["today"]) == 2
+    assert all(row["cohort_key"] == HISTORICAL_KEY for row in baseline_medians["today"])
+
+    stamp, distinct = _identity(128), _identity(256)
+    _run(bundles, "pilot1", "datafusion", 2000.0, stamp=stamp)
+    _run(bundles, "pilot2", "datafusion", 3000.0, stamp=stamp)
+    _run(bundles, "otherlayout", "duckdb", 1500.0, stamp=distinct)
+    cohort = f"{HISTORICAL_KEY}/native-parquet-{stamp}"
+    other_cohort = f"{HISTORICAL_KEY}/native-parquet-{distinct}"
+    mixed = snapshot_script.compute_snapshot(bundles)
+    medians = snapshot_script.compute_identity_medians(bundles)
+    assert {name: mixed[name] for name in baseline} == baseline
+    for producer in ("today", "rule"):
+        assert [row for row in medians[producer] if row["cohort_key"] == HISTORICAL_KEY] == baseline_medians[producer]
+        for name, expected_cohort in (("pilot1", cohort), ("pilot2", cohort), ("otherlayout", other_cohort)):
+            (record,) = mixed[f"{name}.json"][producer]["ranks"].values()
+            assert (record["cohort"], record["rank"], record["total"], record["exclusion_reason"]) == (
+                expected_cohort,
+                None,
+                0,
+                "below_cohort_minimum",
+            )
+        (median,) = [row for row in medians[producer] if row["cohort_key"] == cohort]
+        assert (median["run_count"], median["rank"], median["comparison_version"]) == (2, None, "1.2.3")
+        assert median["median_score"] > 0
+
+    (bundles / "pilot2.json").unlink()
+    _run(bundles, "pilot2", "duckdb", 3000.0, stamp=stamp)
+    deep = snapshot_script.compute_snapshot(bundles)
+    for producer in ("today", "rule"):
+        (first,) = deep["pilot1.json"][producer]["ranks"].values()
+        (second,) = deep["pilot2.json"][producer]["ranks"].values()
+        assert (first["rank"], second["rank"], first["total"], second["total"]) == (2, 1, 2, 2)
+        (other,) = deep["otherlayout.json"][producer]["ranks"].values()
+        assert other["rank"] is None
+
+
+def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohort(tmp_path: Path) -> None:
+    source = tmp_path / "data"
+    bundles = source / "bundles"
+    bundles.mkdir(parents=True)
+    _run(bundles, "duckdb", "duckdb", 500.0)
+    _run(bundles, "datafusion", "datafusion", 1000.0)
+    stamp = _identity(128)
+    layout = f"native-parquet-{stamp}"
+    _run(bundles, "pilot", "datafusion", 2000.0, stamp=stamp)
+    out = tmp_path / "out"
+    ExplorerPipeline().run(source, out, read_model_version=EXPLORER_LAYOUT_READ_MODEL_VERSION)
+    with duckdb.connect(str(out / "results.duckdb"), read_only=True) as con:
+        rows = con.execute(
+            "SELECT DISTINCT data_layout, cohort_key, cohort_href, cohort_ranked_count, "
+            "cohort_ranking_exclusion_reason FROM cohort_metadata ORDER BY data_layout NULLS FIRST"
+        ).fetchall()
+        href = "/results/tpch/?sf=1.0&phase=power"
+        assert rows == [
+            (None, "tpch-sf1-power", href, 2, None),
+            (layout, f"tpch-sf1-power-{layout}", f"{href}&layout={layout}", 0, "below_cohort_minimum"),
+        ]
+        for relation in ("results", "result_detail_metrics", "benchmark_matrix_cells", "benchmark_rankings"):
+            assert con.execute(
+                f"SELECT count(DISTINCT result_id) FROM {relation} WHERE data_layout = ?", [layout]
+            ).fetchone() == (1,)
+        assert con.execute(
+            "SELECT rank, speedup_vs_best, power_score FROM benchmark_rankings WHERE data_layout = ?", [layout]
+        ).fetchone() == (None, None, pytest.approx(2000.0))
+        assert con.execute(
+            "SELECT br.rank, m.rank, m.run_count FROM benchmark_rankings br JOIN identity_medians m "
+            "USING (cohort_key, lane, variant_id, tuning_mode, comparison_version) WHERE br.data_layout = ?",
+            [layout],
+        ).fetchone() == (None, None, 1)
+        assert con.execute("SELECT DISTINCT n_cohorts FROM meta_leaderboard").fetchall() == [(1,)]
+
+    older = tmp_path / "older"
+    ExplorerPipeline().run(source, older, read_model_version=EXPLORER_WORKLOAD_READ_MODEL_VERSION)
+    with duckdb.connect(str(older / "results.duckdb"), read_only=True) as con:
+        assert con.execute("SELECT DISTINCT cohort_key, total_in_cohort FROM benchmark_rankings").fetchall() == [
+            (HISTORICAL_KEY, 2)
+        ]

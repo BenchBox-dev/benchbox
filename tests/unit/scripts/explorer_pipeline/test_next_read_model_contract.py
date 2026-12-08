@@ -213,7 +213,7 @@ def test_fixture_median_ranks_are_the_ones_the_pipeline_ranker_gives(contract) -
     assert all(row["cohort_key"] == rows[0]["cohort_key"] for row in rows)
     medians = [
         IdentityMedian(
-            key=(benchmark, 1.0, phase, None, None),
+            key=(benchmark, 1.0, phase, None, None, None, None),
             **{name: row[name] for name in row if name not in {"rank", "total_in_cohort", "ranking_exclusion_reason"}},
         )
         for row in rows

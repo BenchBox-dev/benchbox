@@ -12,6 +12,7 @@ from _project.scripts.explorer_pipeline.contract import (
     CORPUS_RESULT_COLUMNS,
     EXPLORER_CORPUS_READ_MODEL_VERSION,
     EXPLORER_HARDWARE_READ_MODEL_VERSION,
+    EXPLORER_LAYOUT_READ_MODEL_VERSION,
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
     EXPLORER_SEQUENCE_READ_MODEL_VERSION,
@@ -19,6 +20,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
     IDENTITY_MEDIAN_COLUMNS,
+    LAYOUT_COHORT_COLUMNS,
     QPH_RESULT_COLUMNS,
     RESULT_LANE_SCORE_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS,
@@ -26,7 +28,7 @@ from _project.scripts.explorer_pipeline.contract import (
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
 )
-from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, cohort_key_text
+from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, SummaryKey, cohort_key_text
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
     DetailResult,
@@ -43,8 +45,6 @@ from _project.scripts.explorer_pipeline.ranking import rank_platforms
 from _project.scripts.explorer_pipeline.transformer import normalize_cpu_family
 
 logger = logging.getLogger(__name__)
-
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
 
 _SNAPSHOT_CONFIG = {"storage_compatibility_version": "v0.10.0"}
 
@@ -269,7 +269,7 @@ class DuckDBSnapshotBuilder:
         self,
         entries: list[ManifestEntry],
         details_map: dict[str, DetailResult],
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[SummaryKey, BenchmarkSummary]],
         short_id_map: dict[str, str],
         full_to_short: dict[str, str],
         meta: dict[str, Any],
@@ -307,7 +307,7 @@ class DuckDBSnapshotBuilder:
                 self._populate_benchmark_matrix_cells(con, summaries, read_model_version)
                 entries_by_result = {entry.result_id: entry for entry in entries}
                 self._populate_benchmark_rankings(con, summaries, full_to_short, entries_by_result, read_model_version)
-                self._populate_cohort_metadata(con, meta, summaries, entries_by_result)
+                self._populate_cohort_metadata(con, meta, summaries, entries_by_result, read_model_version)
                 self._populate_meta_leaderboard(con, meta)
                 self._populate_short_ids(con, short_id_map)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
@@ -320,7 +320,7 @@ class DuckDBSnapshotBuilder:
         logger.info("Built full DuckDB browser store (%d results) at %s", len(entries), output_path)
 
     @staticmethod
-    def _result_ranking_reasons(summaries: list[tuple[_SummaryKey, BenchmarkSummary]]) -> dict[str, str]:
+    def _result_ranking_reasons(summaries: list[tuple[SummaryKey, BenchmarkSummary]]) -> dict[str, str]:
         rows_by_result: dict[str, list[str | None]] = {}
         for _, summary in summaries:
             for row in summary.platforms:
@@ -468,6 +468,7 @@ class DuckDBSnapshotBuilder:
             + self._hardware_ddl(read_model_version)
             + self._corpus_ddl(read_model_version)
             + self._workload_ddl(read_model_version)
+            + self._layout_ddl(read_model_version)
             + """
             )
         """
@@ -553,7 +554,7 @@ class DuckDBSnapshotBuilder:
                 r.benchmark_support_status,
                 r.throughput_at_size,
                 r.stream_count,
-                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}
+                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}{self._layout_view_columns(read_model_version)}
                 e.os,
                 e.arch,
                 e.cpu_count,
@@ -608,6 +609,7 @@ class DuckDBSnapshotBuilder:
                 stream_count INTEGER"""
             + self._sequence_ddl(read_model_version)
             + self._workload_ddl(read_model_version)
+            + self._layout_ddl(read_model_version)
             + """,
                 PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
             )
@@ -665,6 +667,7 @@ class DuckDBSnapshotBuilder:
             + self._corpus_ranking_ddl(read_model_version)
             + self._sequence_ddl(read_model_version)
             + self._workload_ddl(read_model_version)
+            + self._layout_ddl(read_model_version)
             + """,
                 PRIMARY KEY (benchmark, scale_factor, phase, result_id)
             )
@@ -734,7 +737,8 @@ class DuckDBSnapshotBuilder:
             FROM results
         """
         )
-        con.execute("""
+        con.execute(
+            """
             CREATE TABLE cohort_metadata (
                 cohort_key       VARCHAR  NOT NULL,
                 benchmark        VARCHAR  NOT NULL,
@@ -766,10 +770,13 @@ class DuckDBSnapshotBuilder:
                 rank             INTEGER,
                 metric_value     DOUBLE,
                 speedup_vs_best  DOUBLE,
-                stream_count     INTEGER,
+                stream_count     INTEGER"""
+            + self._layout_ddl(read_model_version)
+            + """,
                 PRIMARY KEY (cohort_key, result_id)
             )
-        """)
+            """
+        )
         con.execute("CREATE INDEX idx_cohort_metadata_key ON cohort_metadata (cohort_key)")
         con.execute("CREATE INDEX idx_cohort_metadata_platform ON cohort_metadata (cohort_key, platform_id)")
         con.execute("""
@@ -895,7 +902,7 @@ class DuckDBSnapshotBuilder:
         return "".join(f",\n                {name:<20} {dtype}" for name, dtype in SEQUENCE_COHORT_COLUMNS)
 
     @staticmethod
-    def _sequence_values(key: _SummaryKey, read_model_version: int) -> tuple:
+    def _sequence_values(key: SummaryKey, read_model_version: int) -> tuple:
         if read_model_version < EXPLORER_SEQUENCE_READ_MODEL_VERSION:
             return ()
         return (key[4],)
@@ -913,7 +920,7 @@ class DuckDBSnapshotBuilder:
         return "".join(f"\n                r.{name}," for name, _ in WORKLOAD_COHORT_COLUMNS)
 
     @staticmethod
-    def _workload_values(key: _SummaryKey, read_model_version: int) -> tuple:
+    def _workload_values(key: SummaryKey, read_model_version: int) -> tuple:
         if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
             return ()
         return (key[5],)
@@ -925,13 +932,29 @@ class DuckDBSnapshotBuilder:
         return (entry.workload_revision,)
 
     @staticmethod
+    def _layout_ddl(read_model_version: int) -> str:
+        if read_model_version < EXPLORER_LAYOUT_READ_MODEL_VERSION:
+            return ""
+        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in LAYOUT_COHORT_COLUMNS)
+
+    @staticmethod
+    def _layout_view_columns(read_model_version: int) -> str:
+        if read_model_version < EXPLORER_LAYOUT_READ_MODEL_VERSION:
+            return ""
+        return "".join(f"\n                r.{name}," for name, _ in LAYOUT_COHORT_COLUMNS)
+
+    @staticmethod
+    def _layout_values(layout: str | None, read_model_version: int) -> tuple:
+        return (layout,) if read_model_version >= EXPLORER_LAYOUT_READ_MODEL_VERSION else ()
+
+    @staticmethod
     def _ranking_tuning_mode(row: PlatformRow, read_model_version: int) -> str | None:
         if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
             return row.tuning_mode
         return row.tuning_mode or UNTUNED
 
     @staticmethod
-    def _corpus_ranking_values(key: _SummaryKey, row: PlatformRow, read_model_version: int) -> tuple:
+    def _corpus_ranking_values(key: SummaryKey, row: PlatformRow, read_model_version: int) -> tuple:
         if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
             return ()
         return (cohort_key_text(key), row.lane, row.comparison_version)
@@ -1158,6 +1181,7 @@ class DuckDBSnapshotBuilder:
                     *self._hardware_values(entry, read_model_version),
                     *self._corpus_values(entry, read_model_version),
                     *self._workload_result_values(entry, read_model_version),
+                    *self._layout_values(entry.data_layout, read_model_version),
                 )
             )
         if rows:
@@ -1253,12 +1277,12 @@ class DuckDBSnapshotBuilder:
     def _populate_benchmark_matrix_cells(
         self,
         con: Any,
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[SummaryKey, BenchmarkSummary]],
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
         for key, summary in summaries:
-            benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
+            benchmark, scale_factor, phase, stream_count, _, _, data_layout = key
             for platform_row in summary.platforms:
                 for query_id, display_ms in platform_row.timings.items():
                     rows.append(
@@ -1275,6 +1299,7 @@ class DuckDBSnapshotBuilder:
                             stream_count,
                             *self._sequence_values(key, read_model_version),
                             *self._workload_values(key, read_model_version),
+                            *self._layout_values(data_layout, read_model_version),
                         )
                     )
         if rows:
@@ -1284,14 +1309,14 @@ class DuckDBSnapshotBuilder:
     def _populate_benchmark_rankings(
         self,
         con: Any,
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[SummaryKey, BenchmarkSummary]],
         full_to_short: dict[str, str],
         entries_by_result: dict[str, ManifestEntry],
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
         for key, summary in summaries:
-            benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
+            benchmark, scale_factor, phase, stream_count, _, _, data_layout = key
             ranked = rank_platforms(summary)
 
             for ranked_row in ranked.rows:
@@ -1342,7 +1367,7 @@ class DuckDBSnapshotBuilder:
                         ranked_row.rank,
                         ranked_row.total_ranked,
                         ranked.total_ranked,
-                        "no_rankable_results" if ranked.total_ranked == 0 else None,
+                        ranked.ranking_exclusion_reason,
                         ps.p50 if ps else None,
                         ps.p90 if ps else None,
                         ps.p95 if ps else None,
@@ -1356,6 +1381,7 @@ class DuckDBSnapshotBuilder:
                         *self._corpus_ranking_values(key, platform_row, read_model_version),
                         *self._sequence_values(key, read_model_version),
                         *self._workload_values(key, read_model_version),
+                        *self._layout_values(data_layout, read_model_version),
                     )
                 )
         if rows:
@@ -1366,14 +1392,15 @@ class DuckDBSnapshotBuilder:
         self,
         con: Any,
         meta: dict[str, Any],
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[SummaryKey, BenchmarkSummary]],
         entries_by_result: dict[str, ManifestEntry],
+        read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
         ranking_context_by_result: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
         for _, summary in summaries:
             ranked = rank_platforms(summary)
-            cohort_reason = "no_rankable_results" if ranked.total_ranked == 0 else None
+            cohort_reason = ranked.ranking_exclusion_reason
             for ranked_row in ranked.rows:
                 entry = entries_by_result.get(ranked_row.row.result_id)
                 timing_contract = (
@@ -1423,6 +1450,10 @@ class DuckDBSnapshotBuilder:
                         cohort_ranking_exclusion_reason,
                     ),
                 )
+                if cohort.get("data_layout") is not None:
+                    row_ranking_reason = p["ranking_exclusion_reason"]
+                    ranked_count = cohort_ranked_count
+                    cohort_reason = cohort_ranking_exclusion_reason
                 missing = _COHORT_PLATFORM_REQUIRED_KEYS - p.keys()
                 if missing:
                     raise ValueError(
@@ -1462,6 +1493,7 @@ class DuckDBSnapshotBuilder:
                         p.get("metric_value"),
                         p.get("speedup_vs_best"),
                         stream_count,
+                        *self._layout_values(cohort.get("data_layout"), read_model_version),
                     )
                 )
 

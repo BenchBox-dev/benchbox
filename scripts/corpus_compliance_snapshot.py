@@ -24,14 +24,18 @@ if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
 from _project.scripts.explorer_pipeline import pipeline as explorer_pipeline, transformer as explorer_transformer
-from _project.scripts.explorer_pipeline.medians import build_identity_medians
+from _project.scripts.explorer_pipeline.medians import (
+    SummaryKey as CohortKey,
+    build_identity_medians,
+    cohort_key_text as cohort_label,
+)
 from _project.scripts.explorer_pipeline.models import (
     ManifestEntry,
     canonical_benchmark_slug,
     canonical_phase,
     ranking_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
+from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms, ranking_identity
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
@@ -59,19 +63,10 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None, str | None, str | None]
 
 
 def _round(value: float | None) -> float | None:
     return None if value is None else round(float(value), SCORE_DECIMALS)
-
-
-def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
-    label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    label = label if streams is None else f"{label}/streams={streams}"
-    label = label if power_sequence is None else f"{label}/{power_sequence}"
-    return label if workload_revision is None else f"{label}/{workload_revision}"
 
 
 class _Loaded:
@@ -146,6 +141,7 @@ def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
         streams,
         cohort_power_sequence(item.data),
         bundle_query_workload_tag(item.data),
+        item.entry.data_layout,
     )
 
 
@@ -178,8 +174,14 @@ def _rule_ranks(
     cohorts: dict[CohortKey, list[tuple[str, float | None, str | None, frozenset[str]]]] = defaultdict(list)
     lower_is_better: dict[CohortKey, bool] = {}
     keys: dict[str, dict[str, CohortKey]] = {}
+    layout_identities: dict[str, tuple[str, str, str]] = {}
     for item in loaded:
         keys[item.name] = {}
+        entry = item.entry
+        if entry.data_layout is not None:
+            layout_identities[entry.result_id] = ranking_identity(
+                entry.platform_id, entry.variant_id, entry.tuning_mode
+            )
         for lane in outcomes[item.name].lanes:
             key = _rule_lane_key(item, lane)
             keys[item.name][lane] = key
@@ -201,7 +203,16 @@ def _rule_ranks(
             for result_id, score, reason, query_set in members
         ]
         scored = [score for _, score, reason, _ in members if reason is None and score is not None]
+        below_minimum = (
+            key[-1] is not None
+            and len({layout_identities[result_id] for result_id, _, reason, _ in members if reason is None})
+            < MINIMUM_RANKED_COHORT
+        )
+        if below_minimum:
+            scored.clear()
         for result_id, score, reason, _ in members:
+            if reason is None and below_minimum:
+                reason = "below_cohort_minimum"
             ranked = reason is None and score is not None
             ranks[(key, result_id)] = {
                 "cohort": cohort_label(key),
@@ -470,7 +481,7 @@ def _rule_medians(
     for item in loaded:
         version = comparison_identity.resolve_comparison_version(item.data)
         for lane, key in rule_keys[item.name].items():
-            ranked = rule_ranks[(key, item.entry.result_id)]["rank"] is not None
+            ranked = rule_ranks[(key, item.entry.result_id)]["exclusion_reason"] in (None, "below_cohort_minimum")
             group = (
                 key,
                 lane,

@@ -3,13 +3,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import corpus_compliance_snapshot as snapshot_script
 import duckdb
 import pytest
 
 from _project.scripts.explorer_pipeline.contract import EXPLORER_CORPUS_READ_MODEL_VERSION
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
+from scripts import corpus_compliance_snapshot as snapshot_script
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -113,9 +113,9 @@ def test_the_sequence_column_is_absent_before_its_read_model(tmp_path: Path) -> 
 
 
 def test_cohort_key_text_and_snapshot_label_append_the_sequence_only_when_set() -> None:
-    warm = ("tpch", 1.0, "power", None, None, None)
-    cold = ("tpch", 1.0, "power", None, SEQUENCE, None)
-    throughput = ("tpch", 1.0, "throughput", 2, SEQUENCE, None)
+    warm = ("tpch", 1.0, "power", None, None, None, None)
+    cold = ("tpch", 1.0, "power", None, SEQUENCE, None, None)
+    throughput = ("tpch", 1.0, "throughput", 2, SEQUENCE, None, None)
 
     assert cohort_key_text(warm) == "tpch/sf1/power"
     assert cohort_key_text(cold) == "tpch/sf1/power/spec-sequence"

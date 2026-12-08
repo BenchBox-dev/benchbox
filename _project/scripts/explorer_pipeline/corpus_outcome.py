@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,30 @@ from benchbox.core.results import comparison_identity, corpus_rule
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.core.results.schema import recorded_compliance_class
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+from benchbox.utils.datagen_version import compute_base_constants_hash
+
+_DATAGEN_HASH = re.compile(r"[0-9a-f]{64}")
+
+
+def data_layout(data: Mapping[str, Any]) -> str | None:
+    benchmark = data.get("benchmark")
+    config = data.get("config")
+    if not isinstance(benchmark, Mapping) or not isinstance(config, Mapping):
+        return None
+    benchmark_id = benchmark.get("id")
+    if benchmark_id not in ("tpch", "tpcds") or config.get("table_format") != "parquet":
+        return None
+    if manifest_backend_name(benchmark.get("data_generator_backend")) != NATIVE_BACKEND_NAME:
+        return None
+    recorded = benchmark.get("data_generation_hash")
+    if not isinstance(recorded, str) or not _DATAGEN_HASH.fullmatch(recorded):
+        return None
+    historical_base_hash = compute_base_constants_hash(benchmark_id)
+    if recorded == historical_base_hash:
+        return None
+    return f"native-parquet-{recorded}"
+
 
 LANE_PHASES = {
     corpus_rule.LANE_COMBINED: "combined",
@@ -105,4 +130,5 @@ def corpus_columns(
         ),
         "power_sequence": cohort_power_sequence(data),
         "workload_revision": bundle_query_workload_tag(data),
+        "data_layout": data_layout(data),
     }

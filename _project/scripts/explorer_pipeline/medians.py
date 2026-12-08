@@ -26,12 +26,12 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
+SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
 
 
 @dataclass(frozen=True)
 class IdentityMedian:
-    key: _SummaryKey
+    key: SummaryKey
     cohort_key: str
     lane: str
     platform_id: str
@@ -48,12 +48,13 @@ class IdentityMedian:
     ranking_exclusion_reason: str | None = None
 
 
-def cohort_key_text(key: _SummaryKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
+def cohort_key_text(key: SummaryKey) -> str:
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, data_layout = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
     label = label if power_sequence is None else f"{label}/{power_sequence}"
-    return label if workload_revision is None else f"{label}/{workload_revision}"
+    label = label if workload_revision is None else f"{label}/{workload_revision}"
+    return label if data_layout is None else f"{label}/{data_layout}"
 
 
 def version_order(version: str) -> tuple[tuple[int, int, str], ...]:
@@ -156,7 +157,7 @@ def _own_lane_score(details: Sequence[DetailResult]) -> float | None:
 
 def _median_score(
     lane: str,
-    key: _SummaryKey,
+    key: SummaryKey,
     rows: Sequence[PlatformRow],
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
@@ -176,7 +177,7 @@ def _spread(scores: Sequence[float], median_score: float | None) -> float | None
 
 
 def build_identity_medians(
-    summaries: Sequence[tuple[_SummaryKey, BenchmarkSummary]],
+    summaries: Sequence[tuple[SummaryKey, BenchmarkSummary]],
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
 ) -> list[IdentityMedian]:

@@ -17,11 +17,12 @@ from typing import Any
 
 from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best
 from _project.scripts.explorer_pipeline.contract import (
+    EXPLORER_LAYOUT_READ_MODEL_VERSION,
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
-from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
+from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, SummaryKey, build_identity_medians
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
     DetailResult,
@@ -284,8 +285,15 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
-_SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
+def _unsupported_read_model_reason(entry: ManifestEntry, detail: DetailResult, read_model_version: int) -> str | None:
+    if read_model_version < EXPLORER_LAYOUT_READ_MODEL_VERSION and entry.data_layout is not None:
+        return "no native-layout discriminator"
+    if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION and canonical_phase(detail.test_type) == "combined":
+        return "no composite columns"
+    return None
+
+
+_SummaryAccum = dict[SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
 def _sf_str(scale_factor: float) -> str:
@@ -321,7 +329,7 @@ def _platform_row_sort_key(benchmark: str, phase: str) -> Callable[[PlatformRow]
     return _key
 
 
-def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
+def summary_key(entry: ManifestEntry, detail: DetailResult) -> SummaryKey:
     in_lane = entry.ranking_lane is not None
     return (
         canonical_benchmark_slug(entry.benchmark),
@@ -330,18 +338,19 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         entry.stream_count if in_lane else detail.stream_count,
         entry.power_sequence,
         entry.workload_revision,
+        entry.data_layout,
     )
 
 
 def _build_benchmark_summaries(
     accum: _SummaryAccum,
     full_to_short: dict[str, str],
-) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
+) -> list[tuple[SummaryKey, BenchmarkSummary]]:
     summaries = []
     for key, pairs in sorted(
-        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "")
+        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, *(part or "" for part in item[0][4:]))
     ):
-        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
+        benchmark, scale_factor, phase, stream_count, _, _, data_layout = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -412,6 +421,7 @@ def _build_benchmark_summaries(
             scale_factor=scale_factor,
             phase=phase,
             stream_count=stream_count,
+            data_layout=data_layout,
             query_ids=all_query_ids,
             platforms=platform_rows,
             ranking=get_ranking_config(benchmark, phase),
@@ -511,6 +521,11 @@ def _rank_platforms_in_cohort(
                 "total": ranked_row.total_ranked,
                 "metric_value": ranked_row.metric_value,
                 "speedup_vs_best": ranked_row.speedup_vs_best,
+                **(
+                    {"ranking_exclusion_reason": ranked_row.ranking_exclusion_reason}
+                    if summary.data_layout is not None
+                    else {}
+                ),
             }
         )
     return entries, ranked.primary_metric, ranked.higher_is_better
@@ -537,7 +552,7 @@ def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict
 
 
 def _leaderboard_ranks(
-    key: _SummaryKey, medians: list[IdentityMedian], higher_is_better: bool
+    key: SummaryKey, medians: list[IdentityMedian], higher_is_better: bool
 ) -> dict[str, dict[str, Any]]:
     standing = [median for median in medians if median.key == key and median.rank is not None]
     scores = [median.median_score for median in standing if median.median_score is not None]
@@ -559,7 +574,7 @@ def _leaderboard_ranks(
 
 
 def _build_meta_leaderboard(
-    summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+    summaries: list[tuple[SummaryKey, BenchmarkSummary]],
     generated_at: str,
     full_to_short: dict[str, str] | None = None,
     medians: list[IdentityMedian] | None = None,
@@ -568,28 +583,43 @@ def _build_meta_leaderboard(
         full_to_short = {}
     medians = medians or []
     ranked_summaries = [(key, s, rank_platforms(s)) for key, s in summaries]
-    eligible = [(key, s, ranked) for key, s, ranked in ranked_summaries if ranked.total_ranked >= MINIMUM_RANKED_COHORT]
+    eligible = [
+        (key, summary, ranked)
+        for key, summary, ranked in ranked_summaries
+        if summary.data_layout is not None or ranked.total_ranked >= MINIMUM_RANKED_COHORT
+    ]
     if not eligible:
         return {"generated_at": generated_at, "cohorts": [], "platforms": []}
 
     cohort_records: list[dict[str, Any]] = []
     platform_agg: dict[str, dict[str, Any]] = {}
-    identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
+    identities = {
+        row.variant_id or row.platform_id: row
+        for _, summary in summaries
+        if summary.data_layout is None
+        for row in summary.platforms
+    }
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, data_layout = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
         sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
         workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
         cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}"
         label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision)
+        href = _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision)
+        if data_layout is not None:
+            cohort_key = f"{cohort_key}-{data_layout}"
+            label = f"{label} (Native Parquet {data_layout.removeprefix('native-parquet-')[:12]})"
+            href = f"{href}&layout={data_layout}"
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
         )
 
-        for variant_id, standing in _leaderboard_ranks(key, medians, higher_is_better).items():
+        standings = _leaderboard_ranks(key, medians, higher_is_better) if data_layout is None else {}
+        for variant_id, standing in standings.items():
             identity = identities[variant_id]
             platform_agg.setdefault(
                 variant_id,
@@ -611,8 +641,17 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
-                "href": _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision),
-                "platform_count": ranked.total_ranked,
+                "href": href,
+                "platform_count": len(platform_entries) if data_layout is not None else ranked.total_ranked,
+                **(
+                    {
+                        "data_layout": data_layout,
+                        "cohort_ranked_count": ranked.total_ranked,
+                        "cohort_ranking_exclusion_reason": ranked.ranking_exclusion_reason,
+                    }
+                    if data_layout is not None
+                    else {}
+                ),
                 "primary_metric": primary_metric,
                 "primary_order": "desc" if higher_is_better else "asc",
                 "platforms": cohort_platforms,
@@ -739,15 +778,10 @@ class ExplorerPipeline:
                         }
                     )
 
-                    if (
-                        read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
-                        and canonical_phase(detail.test_type) == "combined"
-                    ):
+                    if unsupported := _unsupported_read_model_reason(entry, detail, read_model_version):
                         skipped_bundles += 1
                         logger.info(
-                            "Skipping combined bundle %s: read model %d has no composite columns",
-                            bundle_path,
-                            read_model_version,
+                            "Skipping bundle %s: read model %d has %s", bundle_path, read_model_version, unsupported
                         )
                         continue
 

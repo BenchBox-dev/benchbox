@@ -215,6 +215,7 @@ class ManifestEntry(BaseModel):
     ranking_lane: str | None = None
     power_sequence: str | None = None
     workload_revision: str | None = None
+    data_layout: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:
@@ -709,6 +710,7 @@ class BenchmarkSummary(BaseModel):
     scale_factor: float
     phase: str
     stream_count: int | None = None
+    data_layout: str | None = None
     query_ids: list[str]
     platforms: list[PlatformRow]
     cell_reduction: str = "median_successful_measurement_ms"
