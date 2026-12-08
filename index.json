@@ -34749,7 +34749,7 @@
         "datagen-bb-pin-030"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Generate TPC-DS OBT with benchbox-datagen in BenchBox and delete the join-based build"
     },
     "datagen-bb-tpcds-refresh-wiring": {
