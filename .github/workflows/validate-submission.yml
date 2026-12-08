@@ -175,8 +175,8 @@ jobs:
           EFFECTIVE_BASE="$BASE_SHA"
           rm -f "$CORPUS_CHANGED_PATHS_FILE.tmp"
           TMP="$CORPUS_CHANGED_PATHS_FILE.tmp"
-          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**')
-          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**')
+          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only -z "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**' | tr '\0' '\n')
+          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only -z "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**' | tr '\0' '\n')
           CHANGED_CORPUS=$(printf '%s\n%s\n' "$CHANGED_BUNDLES_CORPUS" "$CHANGED_CORPUS_SUBTREE" | sed '/^$/d' | sort -u || true)
           if [ -z "$CHANGED_CORPUS" ]; then
             : > "$TMP"
@@ -205,8 +205,13 @@ jobs:
           test -d "$CORPUS_PAYLOAD/results-data/bundles" && test ! -L "$CORPUS_PAYLOAD/results-data/bundles" || exit 1
           LIVE_PATHS="$CORPUS_PAYLOAD.live"
           DELETED_PATHS="$CORPUS_PAYLOAD.deleted"
-          git diff --no-renames --name-only --diff-filter=d "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' > "$LIVE_PATHS"
-          git diff --no-renames --name-only --diff-filter=D "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' > "$DELETED_PATHS"
+          git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' 'results-data/corpus/**' > "$CORPUS_PAYLOAD.names"
+          if LC_ALL=C grep -qaz '[[:cntrl:]]' "$CORPUS_PAYLOAD.names"; then
+            echo "::error::A changed corpus path contains a control character"
+            exit 1
+          fi
+          git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$LIVE_PATHS"
+          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$DELETED_PATHS"
           uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
             scripts/validate_submission.py --corpus-changed-paths "$LIVE_PATHS"
           uv run -- python scripts/validate_submission.py --corpus-changed-paths "$DELETED_PATHS"

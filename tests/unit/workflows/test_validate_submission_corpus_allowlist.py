@@ -83,3 +83,19 @@ def test_corpus_allowlist_checks_file_types_in_the_pr_tree(tmp_path: Path, stage
 
     assert run.returncode == 1, run.stdout + run.stderr
     assert reason in run.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires POSIX file names")
+@pytest.mark.parametrize(
+    "stage_change",
+    [
+        "printf '{}' > \"results-data/bundles/accent$(printf '\\303\\251').sh\"",
+        'printf \'{}\' > "results-data/bundles/quote\\"d.sh"',
+        "printf '{}' > \"results-data/bundles/new$(printf '\\nline').json\"",
+    ],
+    ids=["non-ascii", "double-quote", "newline"],
+)
+def test_corpus_allowlist_refuses_paths_git_would_quote(tmp_path: Path, stage_change: str) -> None:
+    run = _run_allowlist(tmp_path, stage_change)
+
+    assert run.returncode != 0, f"allowlist gate failed open; output:\n{run.stdout}\n{run.stderr}"
