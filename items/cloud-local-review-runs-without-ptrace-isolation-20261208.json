@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Where the cloud local review checks ptrace isolation, and what it does when absent, is recorded with file references.",
+    "Secrets reachable by the review process in the cloud session are listed.",
+    "The owner decision is recorded and implemented; one cloud handoff after merge shows the chosen behaviour."
+  ],
+  "description": "## Problem\nCloud handoffs for #4799 and #4806 reported \"review isolation prerequisite (ptrace_scope) absent in sandbox; review ran without it\" and still returned SHIP. `docs/internal/review-v2.md` treats Yama `ptrace_scope` 1-3, a non-root UID and no `CAP_SYS_PTRACE` as a permanent prerequisite that keeps the review loop from reading secrets in ancestor process memory. It is unknown whether the cloud local review holds secrets this control protects, and whether running without it is an accepted degradation or a fail-open.\n\n## Change\n1. Find where the local review checks the prerequisite and what it does when absent (warn vs refuse), and which secrets (gateway key, tokens) are live in the cloud session during review.\n2. Present the owner with the evidence and options: fail closed in cloud sessions, provide the control in the cloud environment, or accept and document the degradation with its risk.\n3. Implement the chosen option.\n\n## Decision gates\n- Owner decision required (choice dialog) before changing review fail-open/fail-closed behaviour or accepting the degradation in docs.\n- Never weaken the hosted review loop's existing prerequisite.\n\n## Verification rubric\nPass: the decision is recorded with evidence of which secrets are reachable; for fail-closed, a test shows the review refuses without the prerequisite and one cloud handoff shows the outcome; for provisioning, one cloud handoff reports the prerequisite present; for acceptance, the documented risk names the reachable secrets. Fail: silent continuation without a recorded decision.\n\n## Guardrails\n- Follow BenchBox AGENTS.md/CLAUDE.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through lock-taking entry points or `make heavy-run`; use `make cloud-handoff` when the host lock or memory is held; never bypass or signal the lock.\n- Commit as the configured human identity (checked with its config origin); stage paths explicitly; never `git add -A`; no agent attribution in commits, PR text or comments.\n- Land through the normal PR flow (pr-preflight receipt, pr-open, hosted review, CI, pr-arm); no CI waivers, stand-in reviews, `--no-verify`, force pushes, skipped/xfailed tests, threshold changes or forced dispatches.\n- Report only observed results; name anything not run.",
+  "links": [
+    "docs/internal/review-v2.md",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4799",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4806"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:02:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bc4b310521ba45b09d036d3d266ab63f",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    }
+  ]
+}

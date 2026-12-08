@@ -30670,6 +30670,13 @@
       "status": "done",
       "title": "Cloud Platform Integration Test Infrastructure - Deferred Live Tests"
     },
+    "cloud-local-review-runs-without-ptrace-isolation-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Cloud-handoff local review runs without its ptrace isolation prerequisite"
+    },
     "cloud-path-scheme-aliases-raise-in-create-path-handler": {
       "claim": null,
       "needs": [],
