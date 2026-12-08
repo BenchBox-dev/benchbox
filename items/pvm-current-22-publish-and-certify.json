@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "List accepted and excluded IDs and reasons; recompute result/manifest hashes on develop and published-results, prove the old 106 remain unchanged, check ranking consequences and byte parity in each normal reviewed slice. No modified eligibility, fabricated rows, stand-ins or review exceptions.",
+    "Verify online certification/deployment and actual IDs, versions, engines, counts, score directions, cohorts and limits. Report elapsed-time medians separately from Explorer scores. An unsupported comparison must say so, never substitute a different cohort. Provide site owner the exact snapshot and core revision; absence of eligible evidence is documented, never a fabricated publication."
+  ],
+  "context": "2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.",
+  "description": "Publish eligible completed 2.2-study results by the normal maintainer path, after the original five slices. Review-capacity-size each current diff, refresh inventory/compliance/ledger against accepted refs and wait for each mirror. Preserve all original 106 pairs. Supply certified inputs and a reproducible evidence crosswalk for the site.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/polars-22-upgrade-evidence-draft.json"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T00:47:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dd1a6a6f5ea34d279145cef63a1dd9df",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}

@@ -50723,6 +50723,15 @@
       "status": "dropped",
       "title": "Find and correct durable copies of the stale 'git config user.email noreply@anthropic.com' instruction"
     },
+    "pvm-current-22-publish-and-certify": {
+      "claim": null,
+      "needs": [
+        "pvm-current-22-qualify-and-measure"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Publish eligible matched runs separately and certify the Explorer inputs"
+    },
     "pvm-current-22-qualify-and-measure": {
       "claim": null,
       "needs": [
