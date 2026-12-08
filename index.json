@@ -25419,7 +25419,7 @@
         "theseus-bind-validated-review-proof"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Adapt all eight required checks to exact develop queue candidates"
     },
     "adapter-capability-protocols-20260808": {
