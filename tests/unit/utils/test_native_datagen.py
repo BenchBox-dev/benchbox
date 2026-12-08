@@ -485,8 +485,8 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.3.0")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.3.0")]
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.0")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.0")]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:
@@ -558,7 +558,6 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
     from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
     from benchbox.core.datavault.benchmark import DataVaultBenchmark
     from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
     from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
     from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 
@@ -567,7 +566,6 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
         "write_primitives": WritePrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "write"),
         "transaction_primitives": TransactionPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "txn"),
         "datavault": DataVaultBenchmark(scale_factor=1.0, output_dir=tmp_path / "vault"),
-        "tpcds_obt": TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "obt"),
         "ai_primitives": AIPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "ai"),
     }
 

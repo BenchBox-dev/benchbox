@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29 and 2026-12-01. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01 and 2026-12-08. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -36,6 +36,8 @@ rewrite of the retirement scope (decision 7).
 The 2026-12-07 revision removes the release waits for legacy Python and the
 bundled TPC tools. Retirement depends on the evidence and compatibility
 requirements in decision 7.
+The 2026-12-08 revision makes `benchbox-datagen` the generator of `tpcds_obt`
+(decision 9) and removes the join-based build.
 
 ## Context
 
@@ -440,8 +442,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - **Derived TPC consumers (2026-12-02): on the native default.**
      `tpchavoc`, `read_primitives`, `write_primitives`,
      `transaction_primitives`, `datavault` and `ai_primitives` resolve the
-     TPC-H default, and `tpcds_obt` resolves the TPC-DS default, through the
-     same `get_default_datagen_backend` with the same legacy conditions.
+     TPC-H default, through the same `get_default_datagen_backend` with the
+     same legacy conditions. `tpcds_obt` is no longer a derived consumer of
+     TPC-DS data: decision 9 replaces its TPC-DS default.
      `--datagen-backend legacy|native` is accepted for them on the CLI, and an
      explicit `legacy` binding (`bind_datagen_backend`) reaches every nested
      generator, so a run never reports `legacy` while writing native data. Their
@@ -577,9 +580,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    `dsqgen_for_backend` and `qgen_for_backend`), `benchbox/core/tpchavoc/equivalence.py`
    and `benchbox/core/tpch_skew/generator.py` (unbound `TPCHDataGenerator`),
    and the data generators of `tpchavoc`, `read_primitives`,
-   `write_primitives`, `transaction_primitives`, `datavault`, `ai_primitives`
-   and `tpcds_obt`, which reach `dbgen` and `dsdgen` only through an explicit
-   `legacy` binding. Historical results stay reproducible by installing an
+   `write_primitives`, `transaction_primitives`, `datavault` and
+   `ai_primitives`, which reach `dbgen` only through an explicit `legacy`
+   binding (`tpcds_obt` has no legacy path after decision 9). Historical results stay reproducible by installing an
    older BenchBox. Before removal the TPC-DS qualification runner generates
    data through the library, TPC-DS refresh sets come from the library
    (done), and every published bundle's recorded query parameters replay
@@ -613,6 +616,38 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      data and query parameter domains come from the same lineage as
      `tpcds.idx`.
 
+9. **`tpcds_obt` is generated natively by `benchbox-datagen`.**
+   - The library generates the `tpcds_sales_returns_obt` table (715 columns in
+     `full` mode, 424 in `minimal`) in Parquet and delimited form, with the same
+     columns, types, dimension modes and channel subsets as the BenchBox build
+     it replaces. Each OBT row is computed from the TPC-DS generation
+     algorithms: a sales line, its return paired by merging the sales and
+     returns generators over the same source-row range, and dimension attributes
+     looked up by surrogate key in dimension tables that the library generates
+     once in memory in the same run. No generated file is read back and no
+     database or join engine is used.
+   - BenchBox keeps no join-based OBT build. The DuckDB build in
+     `benchbox/core/tpcds_obt/etl/transformer.py` and its scratch and spill
+     handling are deleted, `tpcds_obt` generates no TPC-DS tables, and an
+     explicit `tpcds_source_dir` is rejected with a migration error. A run
+     that cannot use the library (no wheel for the platform, delimited
+     compression, data organization, TPC-DS scale below 0.01, or an explicit
+     `legacy` backend) fails with an actionable error instead of falling back.
+     Historical OBT results stay reproducible by installing the last BenchBox
+     release that has the build.
+   - The specification is `crates/benchbox-datagen-core/src/tpcds_obt/spec.json`
+     in the library, tested against a column and type snapshot of `schema.py`
+     taken at a recorded BenchBox commit; BenchBox tests its own column and type
+     list against the library output. The generator does not change the output of
+     any existing TPC-DS table.
+   - The data generation hash of an OBT comes from content inputs only: scale
+     factor, dimension mode, channels, output format, the OBT schema version and,
+     where the library version's output is not verified identical, that version.
+     It does not include the library version otherwise, so a verified library
+     upgrade reuses the cache.
+   - Published OBT bundles are re-baselined once, after the native switch; cloud
+     OBT bundles stay, marked as produced before the change.
+
 ## Performance Budgets and Validation Gates
 
 ### Per-Benchmark Target Budgets (`N=3` Quiet-Host Medians, macOS arm64 / Linux x86_64)
@@ -625,6 +660,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
 | `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
 | `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
+| `tpcds_obt` (`benchbox-datagen` Parquet / delimited) | <= 30 s (macOS arm64), <= 75 s (Linux x86_64) | <= 300 s (macOS arm64), <= 750 s (Linux x86_64) | <= 1,536 MiB | <= 1,536 MiB | Cells-per-second model from the `tpcds` row; bounded row-group writer. Approved rows of the library design note; a miss is reported, never adjusted. |
 
 ### Mandatory Validation Gates
 
@@ -637,6 +673,12 @@ every supported platform:
   matches exact row counts (SF 0.01 and 0.1 on pull requests; SF 1 and 10 on
   library-version bumps), and recovers cleanly from an interrupted
   `_generation_in_progress` marker.
+- **OBT parity gate (`tpcds_obt`):** two-way `EXCEPT ALL` between the native
+  OBT and the BenchBox DuckDB build (the `transformer.py` blob
+  `54ea28c0a6dc9e689d9c45d68fb3be927f0f3467`) is 0 rows, with identical column
+  types, at SF 0.01, 1 and 10, in both dimension modes and for every channel
+  subset, in Parquet and delimited form. Parquet and delimited bytes are
+  identical at 1, 4 and default threads on macOS arm64 and Linux x86_64.
 - **Exact parity gate (TPC-H and TPC-DS):**
   - **PR required check** (path-filtered to the TPC generators, the backend
     integration, or the `benchbox-datagen` pin): SHA-256 delimited byte
@@ -646,7 +688,7 @@ every supported platform:
     24 tables, including `--compat c` NULL vs empty-string and UTF-8
     parity), plus validation of all 7 derived TPC consumers (`tpchavoc`,
     `read_primitives`, `write_primitives`, `transaction_primitives`,
-    `datavault`, `tpcds_obt` smoke suites and `ai_primitives` datagen/dry-run).
+    `datavault` smoke suites and `ai_primitives` datagen/dry-run).
   - **Refresh-set parity:** TPC-H `RF1`/`RF2` output is byte-identical to
     `dbgen -U` at SF 0.01 and 1.0 before the TPC cutover. TPC-DS `-update`
     output (refresh set 1 and 2, default and explicit seed) is byte-identical
@@ -744,5 +786,8 @@ every supported platform:
 - Until retirement, the C compile pipeline, its manual TPC-DS source copy and
   the Windows `dsqgen` retry workaround stay; afterwards BenchBox ships no
   native TPC binaries and no per-OS build.
+- `tpcds_obt` leaves the list of derived TPC consumers whose smoke suites run
+  against `dsdgen` output; it is validated by the OBT parity gate instead, and
+  generating it needs the library wheel.
 - BenchBox's TPC runs stop using the TPC-supplied query generators; the
   conformance corpus is the evidence of equivalence.

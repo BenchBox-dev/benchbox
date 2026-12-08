@@ -149,7 +149,7 @@ def build_engines(root: Path, scale_factor: float):
     import pytest
 
     from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
-    from benchbox.core.tpcds_obt.etl.transformer import TPCDSOBTTransformer
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
     from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
     from benchbox.platforms.duckdb import DuckDBAdapter
     from benchbox.tpcds import TPCDS
@@ -163,11 +163,10 @@ def build_engines(root: Path, scale_factor: float):
         pytest.skip("dsdgen is not available")
     generator.generate()
 
-    outputs = TPCDSOBTTransformer().transform(root / "tpcds", root / "obt", scale_factor=scale_factor)
+    outputs = TPCDSOBTBenchmark(scale_factor=scale_factor, output_dir=root / "obt").generate_data()
+    files = ", ".join(f"'{Path(path).as_posix()}'" for path in outputs["output_files"])
     obt = duckdb.connect()
-    obt.execute(
-        f"CREATE VIEW tpcds_sales_returns_obt AS SELECT * FROM read_parquet('{Path(outputs['table']).as_posix()}')"
-    )
+    obt.execute(f"CREATE VIEW tpcds_sales_returns_obt AS SELECT * FROM read_parquet([{files}])")
 
     benchmark = TPCDS(scale_factor=scale_factor, output_dir=root / "tpcds")
     adapter = DuckDBAdapter(database_path=":memory:")

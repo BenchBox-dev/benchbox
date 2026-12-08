@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,8 @@ from benchbox.utils.datagen_backend import (
 )
 
 DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl"}
+
+OBT_TABLE = "tpcds_sales_returns_obt"
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 PARQUET_ROW_GROUP_ROWS = 122_880
@@ -78,6 +81,41 @@ def write_native_tables(
                 path = path.replace(target)
         files[stat.table] = NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes)
     return NativeGeneration(version=str(module.__version__), files=files)
+
+
+@dataclass(frozen=True)
+class NativeObtGeneration:
+    version: str
+    files: list[NativeTableFile]
+    manifest: Path
+
+
+def write_native_obt(
+    scale_factor: float,
+    output_dir: Path,
+    *,
+    dimension_mode: str,
+    channels: list[str],
+    table_format: str,
+    threads: int | None = None,
+) -> NativeObtGeneration:
+    validate_native_scale("tpcds_obt", scale_factor)
+    module = load_benchbox_datagen()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stats = module.write_source_files(
+        "tpcds_obt",
+        float(scale_factor),
+        output_dir,
+        threads,
+        {"dimension_mode": dimension_mode, "channels": channels, "format": table_format},
+    )
+    manifest_path = next(Path(stat.path) for stat in stats if stat.table == f"{OBT_TABLE}_manifest")
+    listed = json.loads(manifest_path.read_text(encoding="utf-8"))["output_files"]
+    files = [
+        NativeTableFile(path=output_dir / entry["file"], rows=int(entry["rows"]), size_bytes=int(entry["bytes"]))
+        for entry in listed
+    ]
+    return NativeObtGeneration(version=str(module.__version__), files=files, manifest=manifest_path)
 
 
 def read_parquet_writer(path: Path) -> str:
@@ -163,7 +201,7 @@ def _environment_data_organization_in_effect() -> bool:
     return bool(os.getenv(DATA_ORGANIZATION_ENV))
 
 
-def _data_organization_in_effect(benchmark: Any) -> bool:
+def data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
         generator,
@@ -181,7 +219,7 @@ def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compress
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
-        data_organization=_data_organization_in_effect(benchmark),
+        data_organization=data_organization_in_effect(benchmark),
         compression=(
             compression
             if compression is not None
@@ -201,14 +239,17 @@ __all__ = [
     "DatagenBackendBinding",
     "bind_datagen_backend",
     "bind_default_datagen_backend",
+    "data_organization_in_effect",
     "inherit_datagen_binding",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",
     "NativeDatagenMixin",
     "NativeGeneration",
+    "NativeObtGeneration",
     "NativeTableFile",
     "load_benchbox_datagen",
     "read_parquet_writer",
+    "write_native_obt",
     "write_native_tables",
 ]

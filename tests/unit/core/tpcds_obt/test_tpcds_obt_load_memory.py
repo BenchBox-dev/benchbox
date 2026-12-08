@@ -1,41 +1,30 @@
 from __future__ import annotations
 
-import re
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.dataframe_queries import get_dataframe_queries, get_load_columns
-from benchbox.core.tpcds_obt.etl.transformer import TPCDSOBTTransformer
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_UNITS = {"B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3}
 MAX_LOAD_COLUMNS = 16
-MAX_TRANSFORM_MEMORY_BYTES = 7 * 1000**3
-MAX_TRANSFORM_THREADS = 2
+APPROVED_OBT_PEAK_RSS_MIB = 1536
 
 
-def _to_bytes(text: str) -> int:
-    value, unit = re.fullmatch(r"([\d.]+)\s*(\w+)", text.strip()).groups()
-    return int(float(value) * _UNITS[unit.upper()])
+@pytest.mark.skipif(sys.platform == "win32", reason="peak RSS needs the resource module")
+def test_native_obt_generation_stays_inside_the_approved_peak_rss_row(tmp_path: Path) -> None:
+    child = Path(__file__).with_name("_peak_rss_child.py")
+    completed = subprocess.run(
+        [sys.executable, str(child), "0.01", str(tmp_path)], capture_output=True, text=True, check=True, timeout=300
+    )
 
-
-def test_transform_connection_caps_duckdb_memory(tmp_path: Path) -> None:
-    pytest.importorskip("duckdb")
-    conn = TPCDSOBTTransformer()._connect(tmp_path / "obt.duckdb", len(get_obt_columns("full")))
-    try:
-        limit = conn.execute("SELECT current_setting('memory_limit')").fetchone()[0]
-        temp_directory = conn.execute("SELECT current_setting('temp_directory')").fetchone()[0]
-        threads = conn.execute("SELECT current_setting('threads')").fetchone()[0]
-    finally:
-        conn.close()
-
-    assert _to_bytes(limit) <= MAX_TRANSFORM_MEMORY_BYTES
-    assert int(threads) <= MAX_TRANSFORM_THREADS
-    assert Path(temp_directory).parent == tmp_path
+    assert json.loads(completed.stdout.strip().splitlines()[-1]) <= APPROVED_OBT_PEAK_RSS_MIB * 1024**2
 
 
 def test_dataframe_load_columns_are_a_small_obt_subset() -> None:
