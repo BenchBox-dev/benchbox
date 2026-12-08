@@ -35,6 +35,17 @@ both the SUM and ratio limits, and exact numeric fields are not rounded.
 A passing library receipt is not by itself a claim that a benchmark run is
 officially compliant.
 
+TPC-DS Q78 DataFrame-to-SQL parity assumes the DuckDB version locked in
+`uv.lock` (2.0.1). It rounds a `DOUBLE` by its stored binary value, so
+`round(19::double/40, 2)` returns 0.47. DuckDB 2.0.0 and 1.5.0 return 0.48
+for the same expression; both versions satisfy the core, `duckdb` and
+`ducklake` requirement `duckdb>=1.5.0,<3.0.0`, and the `explorer` extra allows
+`duckdb>=1.0.0,<3.0.0`. On those older installs, Q78 can report a parity
+difference when a ratio falls exactly halfway between two rounded values.
+Treat that difference as this known version exception, not as a translation
+defect. It does not occur on the locked version. Other versions in the ranges
+have not been checked.
+
 ## 1. Locate the failure
 
 On a failed run:
