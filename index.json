@@ -60760,9 +60760,7 @@
     },
     "theseus-promote-validated-proof": {
       "claim": null,
-      "needs": [
-        "theseus-bind-validated-review-proof"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "blocked",
       "title": "Promote the bounded passive-data review release in BenchBox core"
