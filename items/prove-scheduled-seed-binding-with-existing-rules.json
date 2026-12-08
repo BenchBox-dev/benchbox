@@ -3,7 +3,7 @@
     "In the isolated synthetic environment with production-equivalent rules and sources, a legitimate exact candidate can land; mismatched bytes, missing/cancelled verifier, changed base or scope, another PR sharing a head, open threadless finding and held PR cannot clear. No unsafe production trial. Record exact runs, SHA/source, PR IDs and live rule comparison.",
     "If confirmed, integrate with the existing required check via a reviewed BenchBox PR with scoping still off; verify the live effective enforcement after merge. A replay, earlier queue experiment, transient artifact or new head-only status cannot close this item. If unavailable, keep blocked and preserve the non-posting trial."
   ],
-  "context": "Owner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.",
+  "context": "Owner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.\n\nVerification guardrail: use documented GitHub guarantees, read-only effective-rule inspection and ordinary defensive contract fixtures. Do not build a bypass, trigger an unsafe live merge, reproduce an intrusion or automate offensive trials on any repository. A benign fixture can disprove an assumption but cannot establish platform enforcement. If those sources do not establish both requirements for the unchanged settings, record exactly which guarantee is missing and leave activation blocked.",
   "description": "Production activation only. First compare the eight live source-bound contexts and existing PR-local enforcement with the two required facts: independent trusted byte validation and review of this PR and applicable integration contents. Do not repeat rejected queue, strict, mutable test-merge SHA or head-only experiments. Identify a distinct supported path or record the precise unsupported invariant. No production rule changes, queue, strict mode, new secrets, stand-ins, bypasses, unbounded retries or increased model limits. Use normal protected PRs. Manual input is never scheduled proof.",
   "links": [
     "docs/agent/merge-authority.md",
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "da6a4222538e4762a997ddfd558ad832",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T01:42:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92dbb0c85a9b4c7bae70ea596ea60dcc",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
