@@ -13,6 +13,9 @@ import numpy as np
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
+from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
+from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
 
 try:
     from cloudpathlib import CloudPath
@@ -29,6 +32,10 @@ NUM_CATEGORIES = 10
 
 _SEED = 42
 
+VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
+
+NATIVE_MAX_DIMENSIONS = 65_536
+
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
     vecs = rng.standard_normal((n, dim)).astype(np.float32)
@@ -42,7 +49,7 @@ def _array_to_csv(arr: np.ndarray) -> str:
     return f"[{vals}]"
 
 
-class VectorSearchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -79,16 +86,82 @@ class VectorSearchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
+
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        if not self.uses_native_datagen:
+            return False
+        is_subset = tables is not None and set(tables) != set(VECTOR_SEARCH_TABLES)
+        return not (is_subset and resolve_bound_backend(self).is_default)
+
+    def require_native_compatible_options(self) -> None:
+        if self.dimensions > NATIVE_MAX_DIMENSIONS:
+            raise DatagenBackendError(
+                f"--datagen-backend native supports at most {NATIVE_MAX_DIMENSIONS} vector dimensions "
+                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
+            )
+        super().require_native_compatible_options()
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        self.require_native_compatible_options()
+        if tables is not None and set(tables) != set(VECTOR_SEARCH_TABLES):
+            raise DatagenBackendError(
+                "--datagen-backend native generates all Vector Search tables together; "
+                "remove the table selection or pass --datagen-backend legacy."
+            )
+        options = {"dimensions": self.dimensions}
+        generation = write_native_tables("vector_search", self.scale_factor, output_dir, options=options)
+        manifest = DataGenerationManifest(
+            output_dir=output_dir,
+            benchmark="vector_search",
+            scale_factor=self.scale_factor,
+            compression=resolve_compression_metadata(self),
+            extra_metadata={"row_counts_source": "measured", "native_options": options},
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=generation.version,
+        )
+        entry_metadata = {
+            "csv_delimiter": "|",
+            "csv_has_header": True,
+            "csv_null_marker": None,
+            "csv_normalize_booleans": False,
+            "csv_quote": None,
+        }
+        for table, table_file in generation.files.items():
+            manifest.add_entry(
+                table,
+                table_file.path,
+                row_count=table_file.rows,
+                size_bytes=table_file.size_bytes,
+                metadata=entry_metadata,
+            )
+        require_manifest_files(manifest.file_counts()[1], label="Vector Search", output_dir=output_dir)
+        expected = {
+            "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
+            "vector_queries": NUM_QUERY_VECTORS,
+        }
+        generated = {table: table_file.rows for table, table_file in generation.files.items()}
+        if generated != expected:
+            raise DatagenBackendError(
+                f"benchbox-datagen produced Vector Search row counts {generated} but the benchmark requires "
+                f"{expected} at scale factor {self.scale_factor:g}"
+            )
+        manifest.write()
+        return {table: table_file.path for table, table_file in generation.files.items()}
 
     def _generate_local(
         self,
         output_dir: Path,
         tables: list[str] | None = None,
     ) -> dict[str, str]:
+        if self._native_applies(tables):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
+
         if tables is None:
-            tables = ["vectors", "vector_queries"]
+            tables = list(VECTOR_SEARCH_TABLES)
 
         original_dir = self.output_dir
         self.output_dir = output_dir

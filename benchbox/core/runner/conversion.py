@@ -194,6 +194,7 @@ class FormatConversionOrchestrator:
             options.output_dir or output_dir,
             table_format="parquet",
             compression=options.compression or "none",
+            options=manifest.extra_fields.get("native_options"),
         )
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():

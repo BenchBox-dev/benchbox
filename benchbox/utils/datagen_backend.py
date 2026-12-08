@@ -68,6 +68,8 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
         "tpcds": "native",
         "ssb": "native",
         "tpch_skew": "native",
+        "h2odb": "native",
+        "vector_search": "native",
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
@@ -111,6 +113,8 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
         "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
         "tpch_skew": replace(_TPCH_SPEC, benchmark="tpch_skew"),
+        "h2odb": replace(_TPCH_SPEC, benchmark="h2odb"),
+        "vector_search": replace(_TPCH_SPEC, benchmark="vector_search"),
     }
 )
 
