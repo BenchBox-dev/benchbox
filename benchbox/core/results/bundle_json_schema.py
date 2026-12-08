@@ -362,6 +362,16 @@ def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, An
     return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
+def _tpcdi_version_gates() -> list[dict[str, Any]]:
+    digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+    return [
+        *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
+        *_unsupported_gate(
+            supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
+        ),
+    ]
+
+
 def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
@@ -437,19 +447,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}})
-    gates += _unsupported_gate(
-        supports_native_tpcdi_source,
-        {
-            "properties": {
-                "benchmark": {
-                    "properties": {
-                        "tpcdi": {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
-                    }
-                }
-            }
-        },
-    )
+    gates += _tpcdi_version_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
