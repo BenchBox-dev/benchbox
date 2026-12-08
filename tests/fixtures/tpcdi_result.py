@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from pytest import MonkeyPatch
+
 from benchbox.core.results import corpus_rule, subscale_policy
 from benchbox.core.results.models import ExecutionPhases, SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
@@ -229,7 +231,9 @@ _COMPLETE: dict[str, dict[str, Any]] = {}
 def complete_payload(scale_factor: float = 3) -> dict[str, Any]:
     key = repr(scale_factor)
     if key not in _COMPLETE:
-        _COMPLETE[key] = build_complete_payload(scale_factor)
+        with MonkeyPatch.context() as producer:
+            open_tpcdi_status(producer)
+            _COMPLETE[key] = build_complete_payload(scale_factor)
     return copy.deepcopy(_COMPLETE[key])
 
 
