@@ -85,7 +85,7 @@ Claude Code cloud sessions reach GitHub through a network proxy that appends a
 (sometimes with a `/session_<id>` link) to every pull request body the session
 writes, including edits. It is added after the request leaves the session, so
 neither the session nor the `attribution` setting can stop it, and no setting
-turns it off ([anthropics/claude-code#111636](https://github.com/anthropics/claude-code/issues/111636)).
+turns it off (Claude Code issue 111636 on GitHub).
 Removing it by hand after every cloud hand-off cost a retry and a manual edit
 each time.
 
@@ -96,3 +96,6 @@ Everything else is still refused: the footer anywhere but the end, a second
 copy, another wording, or any attribution in the title. `make pr-open` still
 refuses a body file that contains the footer, because a session never needs to
 write it. Remove the exception once the proxy can be told not to add it.
+The footer's text is the same whoever adds it, so the exception does not try
+to prove that the proxy added it: an identical line typed by hand carries no
+more attribution than the one the proxy appends.
