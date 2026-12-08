@@ -50231,7 +50231,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Primary clone .agents/skills is again behind the skill-sync.conf pins (third recurrence)"
     },
     "primary-clone-agents-skills-materialization-stale-20261115": {

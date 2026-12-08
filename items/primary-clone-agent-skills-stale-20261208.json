@@ -4,6 +4,7 @@
     "The owner decision on a recurrence mechanism is recorded.",
     "The primary clone untracked lefthook.yml is unchanged."
   ],
+  "context": "Blocked on owner action: agents may not write to the primary clone.",
   "description": "## Problem\nEvery `make agent-write-preflight` and cloud handoff on 2026-12-08 printed: \"the primary clone's .agents/skills copy is not at the catalog revisions this branch pins in skill-sync.conf ... Owner: run 'make skill-sync' in /Users/joe/Developer/BenchBox.\" Codex, Gemini and Antigravity sessions started in the primary clone read outdated skills. The same condition was closed by an owner-authorized sync in primary-clone-agents-skills-materialization-stale-20261115 and primary-clone-agent-skills-stale-20261122; it recurs whenever develop advances the pins and the primary clone's copy is not refreshed. The primary clone also holds an untracked lefthook.yml, which must be preserved.\n\n## Change\n1. Owner fast-forwards the primary clone if needed and runs `make skill-sync` there (or authorizes exactly one `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 make skill-sync`).\n2. Owner decides whether recurrence needs a durable mechanism (for example a post-merge or scheduled refresh owned by the owner) or stays a manual chore.\n\n## Decision gates\n- Owner-only: agents make no change in the primary clone without an explicit one-command authorization in the current task.\n- Any automated refresh mechanism needs an owner decision through the choice dialog before implementation.\n\n## Verification rubric\nPass: `make agent-write-preflight` in a fresh worktree no longer prints the stale-skills warning; the owner's recurrence decision is recorded. Fail: an agent write to the primary clone without authorization, or loss of the untracked lefthook.yml.\n\n## Guardrails\n- Preserve untracked and dirty files in the primary clone; no destructive Git commands there.\n- Never hand-edit a generated skills mirror; regenerate only with `make skill-sync`.",
   "links": [
     "primary-clone-agent-skills-stale-20261122",
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6eed60bb8ced4ca0ab69a3496d79b843",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:04:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "049dba0571fc4627adb9bb9a5614e741",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
