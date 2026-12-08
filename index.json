@@ -50835,7 +50835,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Move the Polars 2.x post's TPC-H figures to the published run and add its Results Explorer graph"
+      "title": "Verify corpus-to-site TPC-H evidence"
     },
     "pvm-p7-post-tpcds-from-published-run": {
       "claim": null,
