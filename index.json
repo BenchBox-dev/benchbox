@@ -30868,7 +30868,7 @@
         "cloud-builder-review-gateway-access-20261119"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Codex Cloud builder tasks cannot push: choose and prove a publication path through make pr-open"
     },
     "codex-memory-provenance-cursor-and-summary-treatment": {
