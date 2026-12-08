@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Layer at fault identified by diffing emitted SQL on 263a0cae and e14ebcb4.",
+    "Fixed in that layer keeping numeric meaning; merged; QuestDB tpcds passes in trunk UAT."
+  ],
+  "description": "Trunk UAT since 46998765403 (e14ebcb4, 12-02/03): QuestDB tpcds SF0.01 Q23a/Q23b/Q44 fail 'no matching operator * with argument types DOUBLE * CURSOR' on SQL with a derived scalar aggregate (qdb_having ... > 0.95 * (SELECT ...)). Passed 12-01 (263a0cae) at the same QuestDB image digest; the SQLGlot pin moved 30.35.0.7 -> 30.36.0.2 in that range.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T14:57:55Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "232f7c51795c4a74a12e975082862566",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}
