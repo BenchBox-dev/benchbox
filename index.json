@@ -45170,15 +45170,10 @@
       "title": "Measure runner demand and decide on GitHub Team"
     },
     "measurement-workflow-offers-duckdb-sf10-cells-that-cannot-finish-20261119": {
-      "claim": {
-        "expires_at": "2026-12-09T19:44:49Z",
-        "generation": "f275aabe04f242e2854b603eb60fa5a6",
-        "renewals": 3,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "The measurement workflow still offers DuckDB SF10 cells that cannot finish on its runner"
     },
     "medium-datagen-tests-build-full-scale-factor-data": {
