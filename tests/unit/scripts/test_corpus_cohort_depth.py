@@ -940,7 +940,12 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
     source.mkdir()
 
     def write(
-        engine: str, streams: int, sequence: str | None, errors: bool = False, second_round: bool = False
+        engine: str,
+        streams: int,
+        sequence: str | None,
+        errors: bool = False,
+        second_round: bool = False,
+        name: str | None = None,
     ) -> None:
         payload = throughput_bundle(engine, benchmark="tpcds", streams=streams)
         payload["queries"] = [
@@ -972,11 +977,11 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
             data_generation_layout=verified_parquet_receipt(stamp, benchmark="tpcds"),
             power_stream_policy=sequence,
         )
-        payload["run"]["id"] = engine
+        payload["run"]["id"] = name or engine
         if errors:
             phase = "throughput_test_2" if second_round else "throughput_test"
             payload["phases"][phase]["errors"] = ["recorded failure"]
-        (source / f"{engine}.json").write_text(json.dumps(payload), encoding="utf-8")
+        (source / f"{name or engine}.json").write_text(json.dumps(payload), encoding="utf-8")
 
     for engine, streams, sequence in (("duckdb", 2, None), ("datafusion", 3, None), ("spark", 2, "spec-sequence")):
         write(engine, streams, sequence)
@@ -999,12 +1004,34 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
     for producer in ("today", "rule"):
         snapshot = corpus_compliance_snapshot.compute_snapshot(source)
         assert all(rank["rank"] is None for run in snapshot.values() for rank in run[producer]["ranks"].values())
+    import duckdb
+
+    from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
+
+    out = tmp_path / "out"
+    ExplorerPipeline().run(tmp_path, out)
+    with duckdb.connect(str(out / "results.duckdb"), read_only=True) as db:
+        for relation in ("results", "result_detail_metrics"):
+            assert db.execute(f"SELECT throughput_at_size FROM {relation} WHERE platform_id = 'spark'").fetchall() == [
+                (None,)
+            ]
     write("spark", 2, None, second_round=True)
     settings = validator.cohort_platforms(validator.discover_bundles(source))
     assert {"duckdb", "datafusion", "spark"} in settings.values()
     snapshot = corpus_compliance_snapshot.compute_snapshot(source)
     for producer in ("today", "rule"):
         assert all(rank["rank"] is not None for run in snapshot.values() for rank in run[producer]["ranks"].values())
+
+    write("spark", 2, None, name="aaa-repeat")
+    first = corpus_compliance_snapshot.compute_identity_medians(source)
+    (source / "aaa-repeat.json").rename(source / "zzz-repeat.json")
+    second = corpus_compliance_snapshot.compute_identity_medians(source)
+    assert second == first
+    for rows in second.values():
+        spark = [row for row in rows if row["variant_id"] == "spark"]
+        assert [(row["run_count"], row["median_score"], row["rank"]) for row in spark] == [
+            (2, pytest.approx(3741.26), 1)
+        ]
 
 
 def test_declared_phase_cannot_grant_native_reference_admission() -> None:

@@ -104,7 +104,8 @@ def _required_column_errors(con: Any) -> list[str]:
 def _required_nonempty_scan_errors(con: Any) -> list[str]:
     errors: list[str] = []
     archive_only = (
-        _count(
+        _count(con, "SELECT COUNT(*) FROM metadata WHERE read_model_version < 24") == 1
+        and _count(
             con,
             "SELECT COUNT(*) FROM results WHERE ranking_exclusion_reason "
             "IS DISTINCT FROM 'native_layout_requires_newer_read_model'",
@@ -113,6 +114,7 @@ def _required_nonempty_scan_errors(con: Any) -> list[str]:
     )
     for label, sql in REQUIRED_NONEMPTY_SCANS:
         if archive_only and label in ("benchmark_rankings", "benchmark_matrix_cells"):
+            con.execute(sql)
             continue
         count = _count(con, sql)
         if count < 1:

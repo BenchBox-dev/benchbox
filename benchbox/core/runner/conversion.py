@@ -19,6 +19,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.manifest.input_observation import parquet_column_codecs
 from benchbox.core.results.comparison_identity import native_layout_digest
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.format_converters import (
@@ -462,18 +463,13 @@ class FormatConversionOrchestrator:
                 return
             files = []
             for path in result.output_files:
-                footer = pq.read_metadata(path)
-                codecs = set()
-                for index in range(footer.num_row_groups):
-                    group = footer.row_group(index)
-                    for column_index in range(group.num_columns):
-                        column = group.column(column_index)
-                        codecs.add((column.path_in_schema, column.compression))
-                if not codecs:
-                    return
-                files.append(sorted(codecs))
                 with path.open("rb") as stream:
-                    checksums[str(path.resolve())] = hashlib.file_digest(stream, "sha256").hexdigest()
+                    codecs = parquet_column_codecs(stream)
+                    if not codecs:
+                        return
+                    files.append(codecs)
+                    stream.seek(0)
+                    checksums[path] = hashlib.file_digest(stream, "sha256").hexdigest()
             tables[table] = {
                 "format": "parquet",
                 "writer": result.metadata.get("parquet_writer"),
@@ -489,9 +485,9 @@ class FormatConversionOrchestrator:
             "digest": native_layout_digest(source, tables),
         }
         manifest.extra_fields["native_parquet_file_checksums"] = {
-            entry.path: checksums[str((result.output_files[index]).resolve())]
+            entry.path: checksums[path]
             for table, result in results.items()
-            for index, entry in enumerate(manifest.tables[table].formats["parquet"])
+            for entry, path in zip(manifest.tables[table].formats["parquet"], result.output_files, strict=True)
         }
 
     def _validate_existing_same_format_files(

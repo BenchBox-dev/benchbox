@@ -30,6 +30,7 @@ from benchbox.core.contracts import (
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.manifest.input_observation import LoadedInput, read_input_manifest
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.driver_metadata import apply_driver_metadata
@@ -526,8 +527,7 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
 
 
 def _resolve_effective_table_format(
-    manifest: Mapping[str, Any],
-    manifest_path: Any,
+    manifest: dict[str, Any],
     config_options: Mapping[str, Any],
     *,
     platform_name: str | None = None,
@@ -541,12 +541,13 @@ def _resolve_effective_table_format(
     if not normalized_platform or normalized_platform == "data_only":
         return requested
     tables = manifest.get("tables")
-    if not isinstance(tables, Mapping) or not tables or manifest_path is None:
+    if not isinstance(tables, Mapping) or not tables:
         return requested
     try:
-        from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
+        from benchbox.core.manifest import ManifestV2, get_preferred_format
+        from benchbox.core.manifest.io import parse_manifest
 
-        loaded_manifest = load_manifest(manifest_path)
+        loaded_manifest = parse_manifest(manifest)
         if not isinstance(loaded_manifest, ManifestV2):
             return requested
         table_mode = str(config_options.get("table_mode") or "native").strip().lower()
@@ -576,61 +577,12 @@ def _resolve_effective_table_format(
     return None
 
 
-def _observed_manifest_input(
-    manifest: Mapping[str, Any], output_dir: Any, loaded_paths: Mapping[str, Any] | None
-) -> str | None:
-    tables = manifest.get("tables")
-    if not isinstance(tables, Mapping) or not loaded_paths or tables.keys() != loaded_paths.keys():
-        return None
-    formats = set()
-    for table, paths in loaded_paths.items():
-        entries = tables[table].get("formats", {})
-        selected = {Path(path).resolve() for path in (paths if isinstance(paths, list) else [paths])}
-        matches = [
-            fmt
-            for fmt, files in entries.items()
-            if selected == {(Path(output_dir) / file["path"]).resolve() for file in files}
-        ]
-        if len(matches) != 1:
-            return None
-        formats.add(matches[0])
-    if len(formats) == 1:
-        return next(iter(formats))
-    return "mixed-parquet" if "parquet" in formats else "mixed"
-
-
-def _loaded_parquet_receipt(
-    manifest: Mapping[str, Any], output_dir: Path, loaded_paths: Mapping[str, Any] | None
-) -> dict[str, Any] | None:
-    from hashlib import file_digest
-
-    from benchbox.core.results.comparison_identity import NATIVE_PARQUET_TABLES, native_parquet_benchmark
-
-    layout, checksums = manifest.get("native_parquet_layout_v2"), manifest.get("native_parquet_file_checksums")
-    if not isinstance(layout, dict) or not isinstance(checksums, dict) or not loaded_paths:
-        return None
-    tables = layout.get("tables")
-    workload = native_parquet_benchmark(manifest.get("benchmark"))
-    if (
-        workload is None
-        or not isinstance(tables, dict)
-        or tables.keys() != NATIVE_PARQUET_TABLES[workload]
-        or tables.keys() != loaded_paths.keys()
-    ):
-        return None
-    selected = {
-        Path(path).resolve()
-        for paths in loaded_paths.values()
-        for path in (paths if isinstance(paths, list) else [paths])
-    }
-    expected = {(output_dir / path).resolve(): sha for path, sha in checksums.items()}
-    if selected != expected.keys():
-        return None
-    for path, sha in expected.items():
-        with path.open("rb") as stream:
-            if file_digest(stream, "sha256").hexdigest() != sha:
-                return None
-    return layout
+def _begin_load_observation(adapter: Any, benchmark: Any) -> LoadedInput:
+    if adapter is not None:
+        adapter.loaded_input = None
+    output_dir = getattr(benchmark, "output_dir", None)
+    manifest = read_input_manifest(output_dir) if isinstance(output_dir, Path) else None
+    return LoadedInput(manifest or {}, None)
 
 
 def _attach_datagen_version(
@@ -639,7 +591,7 @@ def _attach_datagen_version(
     *,
     config: Any = None,
     platform_config: Mapping[str, Any] | None = None,
-    loaded_paths: Mapping[str, Any] | None = None,
+    loaded_input: LoadedInput | None = None,
     dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
@@ -651,22 +603,22 @@ def _attach_datagen_version(
         if output_dir is None:
             return result
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
-        if not hasattr(manifest_path, "exists") or not manifest_path.exists():
+        if loaded_input is None and (not hasattr(manifest_path, "exists") or not manifest_path.exists()):
             return result
         import json as _json
 
-        with manifest_path.open("r", encoding="utf-8") as handle:
-            manifest = _json.load(handle)
+        if loaded_input is None:
+            with manifest_path.open("r", encoding="utf-8") as handle:
+                manifest = _json.load(handle)
+        else:
+            manifest = loaded_input.manifest
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        observed = (
-            _observed_manifest_input(manifest, output_dir, loaded_paths) if dataset_identity_established else None
-        )
+        observed = loaded_input.format if loaded_input is not None and dataset_identity_established else None
         hash_format = observed
         if hash_format is None:
             hash_format = _resolve_effective_table_format(
                 manifest,
-                manifest_path,
                 config_options,
                 platform_name=getattr(result, "platform", None),
                 platform_config=platform_config,
@@ -702,8 +654,8 @@ def _attach_datagen_version(
             table_format=hash_format,
         )
         result.data_generation_format = observed or result.data_generation_format
-        if observed == "parquet":
-            result.data_generation_layout = _loaded_parquet_receipt(manifest, Path(output_dir), loaded_paths)
+        if observed == "parquet" and loaded_input is not None:
+            result.data_generation_layout = loaded_input.layout
         base_hash = manifest.get("base_constants_hash")
         result.data_generation_base_hash = base_hash if isinstance(base_hash, str) else None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
@@ -2058,6 +2010,7 @@ def run_benchmark_lifecycle(
         dataset_identity_established,
         table_format,
     )
+    initial_input = _begin_load_observation(adapter, benchmark)
 
     try:
         with (
@@ -2114,12 +2067,13 @@ def run_benchmark_lifecycle(
     finalized = _attach_variant_comparability_metadata(finalized, benchmark)
     finalized = _attach_power_stream_policy(finalized, official=benchmark_config.official)
     finalized = _attach_query_revisions(finalized)
+    loaded_input = getattr(adapter, "loaded_input", None) or initial_input
     return _attach_datagen_version(
         finalized,
         benchmark,
         config=benchmark_config,
         platform_config=platform_config,
-        loaded_paths=getattr(adapter, "loaded_data_paths", None),
+        loaded_input=loaded_input,
         dataset_identity_established=identity_established(),
     )
 
@@ -2601,7 +2555,6 @@ def _validate_manifest_if_present(
         bound_backend = resolve_bound_backend(benchmark, config_options)
         expected_table_format = _resolve_effective_table_format(
             manifest,
-            manifest_path,
             config_options,
             platform_name=platform_name,
             platform_config=platform_config,

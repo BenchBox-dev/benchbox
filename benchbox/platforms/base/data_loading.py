@@ -2004,6 +2004,7 @@ class DataLoader:
         data_dir: Path,
         handler_factory: Any | None = None,
         tuning_config: Any | None = None,
+        observe_materialized_input: bool = False,
     ):
         self.adapter = adapter
         self.benchmark = benchmark
@@ -2017,10 +2018,17 @@ class DataLoader:
         )
         self.handler_factory = handler_factory
         self.tuning_config = tuning_config
+        self.observe_materialized_input = observe_materialized_input
 
     def load(self) -> tuple[dict[str, int], float]:
         start_time = mono_time()
-        self.adapter.loaded_data_paths = None
+        from benchbox.core.manifest.input_observation import (
+            finish_materialized_input,
+            prepare_materialized_input,
+            read_input_manifest,
+        )
+
+        self.adapter.loaded_input = None
         self.adapter.log_operation_start("Data loading", f"benchmark: {self.benchmark.__class__.__name__}")
         self.adapter.log_very_verbose(f"Data directory: {self.data_dir}")
 
@@ -2034,11 +2042,15 @@ class DataLoader:
                 return table_stats, elapsed_seconds(start_time)
             raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
 
+        manifest = read_input_manifest(self.data_dir) if self.observe_materialized_input else None
+        prepared = prepare_materialized_input(manifest, self.data_dir, tables) if manifest is not None else None
+
         table_stats = self._load_file_based_data(data_source)
 
         if hasattr(self.connection, "commit"):
             self.connection.commit()
-        self.adapter.loaded_data_paths = {name: tables[name] for name in table_stats}
+        if prepared is not None:
+            self.adapter.loaded_input = finish_materialized_input(*prepared, len(table_stats))
 
         duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())

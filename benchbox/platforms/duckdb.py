@@ -1030,6 +1030,7 @@ class DuckDBAdapter(PlatformAdapter):
             data_dir=data_dir,
             handler_factory=_duckdb_handler_factory,
             tuning_config=self.unified_tuning_configuration if self.tuning_enabled else None,
+            observe_materialized_input=True,
         )
         table_stats, loading_time = loader.load()
         return table_stats, loading_time, None

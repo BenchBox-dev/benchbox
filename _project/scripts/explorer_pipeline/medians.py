@@ -211,7 +211,11 @@ def build_identity_medians(
                 continue
             ranked = [row for row in rows if row.is_ranking_eligible]
             scores = [value for row in ranked if (value := primary_metric_value(row, metric)) is not None]
-            median_score = _median_score(lane, key, ranked, data_by_result, details_by_result) if ranked else None
+            if summary.data_layout is not None and lane == corpus_rule.LANE_THROUGHPUT:
+                native_scores = [row.throughput_at_size for row in ranked if row.throughput_at_size is not None]
+                median_score = statistics.median(native_scores) if native_scores else None
+            else:
+                median_score = _median_score(lane, key, ranked, data_by_result, details_by_result) if ranked else None
             cohort_medians.append(
                 IdentityMedian(
                     key=key,

@@ -80,6 +80,19 @@ def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -
     damaged = data_layout(bundle)
     assert damaged is not None and not damaged.proven
     assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "unknown"
+    benchmark["data_generation_version"] = 1
+    alternate["benchmark"]["data_generation_version"] = 2
+    assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "incompatible"
+    cached = {
+        "benchmark": {
+            "id": "tpch",
+            "data_generator_backend": "benchbox-datagen",
+            "data_generation_hash": physical,
+        }
+    }
+    cached_layout = data_layout(cached)
+    assert cached_layout is not None and not cached_layout.proven
+    assert cached_layout.selector == f"native-parquet-{physical}"
     benchmark["data_generation_format"] = "tbl"
     bundle["config"]["table_format"] = "parquet"
     assert data_layout(bundle) is None
@@ -194,10 +207,10 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
             "CREATE OR REPLACE VIEW result_detail_metrics AS "
             "SELECT * REPLACE (NULL::VARCHAR AS data_layout) FROM results"
         )
-        for relation in ("benchmark_rankings", "benchmark_matrix_cells"):
+        for relation in ("benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata"):
             con.execute(f"UPDATE {relation} SET data_layout = NULL WHERE result_id = ?", [native_id])
         errors = validate_database_queries(con, 24)
-        for relation in ("result_detail_metrics", "benchmark_rankings", "benchmark_matrix_cells"):
+        for relation in ("result_detail_metrics", "benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata"):
             assert f"{relation} data_layout differs from results" in errors
 
     older = tmp_path / "older"
@@ -217,6 +230,12 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
     from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
 
     assert check_snapshot(archive / "results.duckdb") == []
+    with duckdb.connect(str(archive / "results.duckdb")) as con:
+        con.execute("UPDATE metadata SET read_model_version = 24")
+    assert check_snapshot(archive / "results.duckdb") == [
+        "required browser scan benchmark_rankings must be non-empty: 0 row(s)",
+        "required browser scan benchmark_matrix_cells must be non-empty: 0 row(s)",
+    ]
     assert (older / "bundles" / f"{native_id}.json").is_file()
 
 

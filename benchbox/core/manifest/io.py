@@ -33,6 +33,10 @@ def detect_version(manifest_dict: dict[str, Any]) -> int:
 def load_manifest(manifest_path: Path) -> ManifestV1 | ManifestV2:
     with open(manifest_path, encoding="utf-8") as f:
         data = json.load(f)
+    return parse_manifest(data)
+
+
+def parse_manifest(data: dict[str, Any]) -> ManifestV1 | ManifestV2:
 
     version = detect_version(data)
 

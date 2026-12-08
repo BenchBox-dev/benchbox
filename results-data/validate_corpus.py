@@ -864,16 +864,20 @@ def _declares_execution_class(payload: dict, bundle: pathlib.Path) -> bool:
 
 
 def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
+    layout = COMPARISON_IDENTITY.data_layout(payload)
     benchmark_id, scale = _cohort_key(payload)
     scale = scale.split("#", 1)[0]
     if lane == CORPUS_RULE.LANE_COMBINED:
         scale = f"{scale}#{COMBINED_PHASE}"
     elif lane == CORPUS_RULE.LANE_THROUGHPUT:
-        streams = _stream_count(payload)
+        streams = (
+            CORPUS_RULE.throughput_stream_count(payload, CORPUS_SCORE.reported_run(payload))
+            if layout is not None
+            else _stream_count(payload)
+        )
         scale += f"#{THROUGHPUT_PHASE}" + ("" if streams is None else f"#{streams}streams")
     elif lane == CORPUS_RULE.LANE_OWN:
         _, scale = _cohort_key(payload)
-    layout = COMPARISON_IDENTITY.data_layout(payload)
     if layout is None:
         return benchmark_id, scale
     benchmark_id = COMPARISON_IDENTITY.native_parquet_benchmark(benchmark_id)

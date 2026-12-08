@@ -228,6 +228,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from benchbox.core.manifest.input_observation import prepare_materialized_input
     from benchbox.core.runner.runner import _populate_tables_from_manifest
     from benchbox.platforms.duckdb import DuckDBAdapter
     from tests.unit.scripts.explorer_pipeline.conftest import verified_parquet_receipt
@@ -242,7 +243,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     receipt = verified_parquet_receipt("b" * 64)
     for name in receipt["tables"]:
         path = tmp_path / f"{name}.parquet"
-        pq.write_table(pa.table({"n_nationkey": [1]}), path, compression="snappy")
+        pq.write_table(pa.table({"key": [1]}), path, compression="snappy")
         with path.open("rb") as stream:
             checksums[path.name] = file_digest(stream, "sha256").hexdigest()
     stamp = "b" * 64
@@ -276,10 +277,34 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     if platform == "DuckDB":
         adapter = DuckDBAdapter()
         with duckdb.connect() as con:
+
+            def replace_input(row: int) -> int:
+                from benchbox.core.results.comparison_identity import native_layout_digest
+
+                replacement = parquet.with_suffix(".replacement")
+                pq.write_table(pa.table({"key": [2]}), replacement, compression="zstd")
+                replacement.replace(parquet)
+                with parquet.open("rb") as stream:
+                    checksums[parquet.name] = file_digest(stream, "sha256").hexdigest()
+                new_tables = {
+                    **receipt["tables"],
+                    "nation": verified_parquet_receipt(stamp, "ZSTD")["tables"]["nation"],
+                }
+                replacement_receipt = {
+                    **receipt,
+                    "tables": new_tables,
+                    "digest": native_layout_digest(stamp, new_tables),
+                }
+                (tmp_path / "_datagen_manifest.json").write_text(
+                    json.dumps({**manifest, "native_parquet_layout_v2": replacement_receipt}), encoding="utf-8"
+                )
+                return row
+
+            con.create_function("replace_input", replace_input, side_effects=True)
             for name in receipt["tables"]:
-                con.execute(f"CREATE TABLE {name}(n_nationkey BIGINT)")
+                con.execute(f'CREATE TABLE {name}("key" BIGINT)')
             adapter.load_data(benchmark, con, tmp_path)
-            assert con.execute("SELECT n_nationkey FROM nation").fetchall() == [(1,)]
+            assert con.execute('SELECT replace_input("key") FROM nation').fetchall() == [(1,)]
     else:
         datafusion = pytest.importorskip("datafusion")
         from benchbox.platforms.datafusion import DataFusionAdapter
@@ -287,28 +312,24 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
         adapter = DataFusionAdapter(working_dir=tmp_path / "datafusion")
         context = datafusion.SessionContext()
         adapter.load_data(benchmark, context, tmp_path)
-        assert context.sql("SELECT n_nationkey FROM nation").collect()[0].column(0).to_pylist() == [1]
+        assert context.sql('SELECT "key" FROM nation').collect()[0].column(0).to_pylist() == [1]
     result = benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[])
-    attached = _attach_datagen_version(result, benchmark, config=config, loaded_paths=adapter.loaded_data_paths)
+    attached = _attach_datagen_version(result, benchmark, config=config, loaded_input=adapter.loaded_input)
     payload = build_result_payload(attached)
     assert not payload.get("config", {}).get("table_format")
     assert payload["benchmark"]["data_generation_hash"] == stamp
     assert payload["benchmark"]["data_generation_format"] == "parquet"
-    assert payload["benchmark"]["data_generation_layout"] == manifest["native_parquet_layout_v2"]
-
-    pq.write_table(pa.table({"n_nationkey": [2]}), parquet, compression="zstd")
-    replaced = _attach_datagen_version(
-        benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[]),
-        benchmark,
-        config=config,
-        loaded_paths=adapter.loaded_data_paths,
-    )
-    assert "data_generation_layout" not in build_result_payload(replaced)["benchmark"]
+    if platform == "DuckDB":
+        assert payload["benchmark"]["data_generation_layout"] == receipt
+        stale, _ = prepare_materialized_input(manifest, tmp_path, benchmark.tables)
+        assert stale.format == "parquet" and stale.layout is None
+    else:
+        assert "data_generation_layout" not in payload["benchmark"]
     reused = _attach_datagen_version(
         benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[]),
         benchmark,
         config=config,
-        loaded_paths=adapter.loaded_data_paths,
+        loaded_input=adapter.loaded_input,
         dataset_identity_established=False,
     )
     reused_provenance = build_result_payload(reused)["benchmark"]
@@ -318,11 +339,14 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     (tmp_path / "region.tbl").write_text("0|AFRICA|comment|\n")
     manifest["tables"]["region"] = {"formats": {"tbl": [{"path": "region.tbl", "size_bytes": 18, "row_count": 1}]}}
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    observation, _ = prepare_materialized_input(
+        manifest, tmp_path, {**benchmark.tables, "region": tmp_path / "region.tbl"}
+    )
     mixed = _attach_datagen_version(
         benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[]),
         benchmark,
         config=config,
-        loaded_paths={**adapter.loaded_data_paths, "region": tmp_path / "region.tbl"},
+        loaded_input=observation,
     )
     mixed_provenance = build_result_payload(mixed)["benchmark"]
     assert mixed_provenance["data_generation_format"] == "mixed-parquet"

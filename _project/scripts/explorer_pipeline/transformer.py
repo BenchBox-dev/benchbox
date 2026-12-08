@@ -50,7 +50,7 @@ from benchbox.core.cost.pricing import (
     resolve_snowflake_credit_price,
     resolve_snowflake_warehouse_credits_per_hour,
 )
-from benchbox.core.results import corpus_rule, corpus_score
+from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.anonymization import AnonymizationManager, find_public_path_leaks
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.execution_variant import (
@@ -517,6 +517,8 @@ def _throughput_phase_clean(bundle: BundleDocument, bundle_data: Mapping[str, An
 
 
 def _throughput_at_size(bundle: BundleDocument, bundle_data: Mapping[str, Any]) -> float | None:
+    if comparison_identity.data_layout(bundle_data) is not None:
+        return corpus_score.throughput_at_size(bundle_data) if native_throughput_clean(dict(bundle_data)) else None
     if not _throughput_phase_clean(bundle, bundle_data):
         return None
     return corpus_score.throughput_at_size(bundle_data)
@@ -1984,13 +1986,13 @@ class BundleTransformer:
         slug = canonical_benchmark_slug(entry.benchmark)
         updates: dict[str, Any] = {"test_type": phase, "ranking_lane": lane, "stream_count": None}
         if phase == THROUGHPUT_PHASE:
+            updates["throughput_at_size"] = entry.throughput_at_size
             if entry.data_layout is not None:
-                updates["throughput_at_size"] = (
-                    corpus_score.throughput_at_size(bundle_data) if native_throughput_clean(dict(bundle_data)) else None
+                updates["stream_count"] = corpus_rule.throughput_stream_count(
+                    bundle_data, corpus_score.reported_run(bundle_data)
                 )
             else:
-                updates["throughput_at_size"] = _throughput_at_size(_parse_bundle(bundle_data), bundle_data)
-            updates["stream_count"] = corpus_rule.throughput_stream_count(bundle_data)
+                updates["stream_count"] = corpus_rule.executed_stream_count(bundle_data)
         if phase == COMBINED_PHASE:
             updates.update(_qph_columns(bundle_data, phase, slug))
         candidate = entry.model_copy(update=updates)

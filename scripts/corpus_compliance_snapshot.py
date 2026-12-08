@@ -135,7 +135,10 @@ def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
 
 def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
     phase = RULE_LANE_PHASES[lane]
-    streams = corpus_rule.throughput_stream_count(item.data) if lane == corpus_rule.LANE_THROUGHPUT else None
+    streams = None
+    if lane == corpus_rule.LANE_THROUGHPUT:
+        run = corpus_score.reported_run(item.data) if item.entry.data_layout is not None else 1
+        streams = corpus_rule.throughput_stream_count(item.data, run)
     return (
         item.slug,
         item.entry.scale_factor,
@@ -460,6 +463,9 @@ def _own_lane_median(items: list[_Loaded]) -> float | None:
 def _rule_median_score(lane: str, items: list[_Loaded]) -> float | None:
     if lane == corpus_rule.LANE_OWN:
         return _own_lane_median(items)
+    if lane == corpus_rule.LANE_THROUGHPUT and items[0].entry.data_layout is not None:
+        scores = [score for item in items if (score := _rule_lane_score(item, lane)) is not None]
+        return statistics.median(scores) if scores else None
     merged = _median_data([item.data for item in items])
     return _rule_lane_score(_Loaded(items[0].path, items[0].name, merged, items[0].entry, items[0].detail), lane)
 

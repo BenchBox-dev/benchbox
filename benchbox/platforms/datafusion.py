@@ -706,10 +706,13 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def load_data(
         self, benchmark, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        from benchbox.core.manifest.input_observation import LoadedInput, observed_format, read_input_manifest
         from benchbox.platforms.base.data_loading import DataSourceResolver
 
         start_time = mono_time()
         self.loaded_data_paths = {}
+        self.loaded_input = None
+        manifest = read_input_manifest(data_dir)
         self.log_operation_start("Data loading", f"format: {self.data_format}")
 
         resolver = DataSourceResolver(
@@ -780,6 +783,8 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             self.log_verbose(f"Loaded table {table_name_lower}: {row_count:,} rows in {table_duration:.2f}s")
 
         self._create_empty_schema_tables(connection, skip=set(table_stats))
+        if manifest is not None:
+            self.loaded_input = LoadedInput(manifest, observed_format(manifest, data_dir, self.loaded_data_paths))
 
         total_duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())

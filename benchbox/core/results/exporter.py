@@ -670,21 +670,32 @@ class ResultExporter:
         outcome["baseline"] = baseline_prov
         outcome["current"] = current_prov
         baseline_layout, current_layout = data_layout(baseline_data), data_layout(current_data)
-        if baseline_layout is not None or current_layout is not None:
-            if any(layout is not None and not layout.proven for layout in (baseline_layout, current_layout)):
-                outcome.update(
-                    status="unknown", compatible=None, warning="Native Parquet layout provenance is incomplete."
-                )
-                return outcome
-            if baseline_layout != current_layout:
-                outcome.update(
-                    status="incompatible", compatible=False, warning="Results use different verified data layouts."
-                )
-                return outcome
+        incomplete_layout = any(
+            layout is not None and not layout.proven for layout in (baseline_layout, current_layout)
+        )
+        if not incomplete_layout and baseline_layout != current_layout:
+            outcome.update(
+                status="incompatible", compatible=False, warning="Results use different verified data layouts."
+            )
+            return outcome
         baseline_version = baseline_prov["data_generation_version"]
         current_version = current_prov["data_generation_version"]
         baseline_hash = baseline_prov["data_generation_hash"]
         current_hash = current_prov["data_generation_hash"]
+        if incomplete_layout:
+            mismatch = any(
+                left is not None and right is not None and left != right
+                for left, right in ((baseline_version, current_version), (baseline_hash, current_hash))
+            )
+            if mismatch:
+                outcome.update(
+                    status="incompatible", compatible=False, warning="Results use different recorded data generations."
+                )
+            else:
+                outcome.update(
+                    status="unknown", compatible=None, warning="Native Parquet layout provenance is incomplete."
+                )
+            return outcome
         if baseline_version is None or current_version is None:
             outcome["status"] = "unknown"
             outcome["compatible"] = None

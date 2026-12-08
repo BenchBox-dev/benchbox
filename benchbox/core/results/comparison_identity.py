@@ -161,7 +161,7 @@ def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
         return None
     effective_format = benchmark.get("data_generation_format")
     table_format = effective_format or _mapping(bundle.get("config")).get("table_format")
-    if table_format not in ("parquet", "mixed-parquet", "unverified-parquet"):
+    if table_format not in (None, "parquet", "mixed-parquet", "unverified-parquet"):
         return None
     if effective_format == "parquet":
         digest = _layout_receipt_digest(benchmark, benchmark_id)
