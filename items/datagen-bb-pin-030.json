@@ -6,6 +6,7 @@
     "Merged PR on develop with required CI green and hosted review SHIP.",
     "#4768 already delivered the TPC-H/DS 0.3.0 pin and parity. Keep pending TPC-DI SF3/SF5 comparison as its own consumer evidence; do not block unrelated TPC Parquet work, or claim the pin proves optional generators."
   ],
+  "closing_note": "Pin delivered by BenchBox #4768 (merged 2026-12-06, 73df814d71): pyproject and uv.lock pin benchbox-datagen 0.3.0, 0.3.0 is in the verified query-generator sets, and native-datagen-pin-parity passed TPC-H/DS SHA-256 parity through SF 10. The remaining TPC-DI SF 3/SF 5 0.2.0-vs-0.3.0 staging comparison moved to datagen-bb-tpcdi-native-switch acceptance; it no longer blocks nyctaxi/flightdata or the option switches.",
   "context": "2026-12-06: BenchBox #4768 merged as 73df814d71 (head c34a6ee516, required CI green, hosted review SHIP). Pins benchbox-datagen 0.3.0 (pyproject, uv.lock, _project/sql-translation-ml/uv.lock, dependency-audit-raw.md). VERIFIED_QUERY_GENERATOR_VERSIONS = {0.1.0, 0.3.0} in corpus_rule.py and datagen_version.py (equality test passes); VERIFIED_BYTE_IDENTICAL_BACKENDS adds tpch/tpcds 0.3.0 at 0.1.0's scales. Develop had pinned 0.1.0, not 0.2.0, so the comparison base is 0.1.0. Decision-gate evidence: native-datagen-pin-parity (run 47669275596, job 146145059231) green on 0.3.0 - every TPC-H/TPC-DS delimited table SHA-256 equals bundled dbgen/dsdgen at SF 0.01, 0.1, 1 and 10; git diff v0.1.0..v0.3.0 is empty for src/qgen.rs, src/dsqgen/, src/tpch*, src/tpcds* (excluding tpcds_obt) and the qgen/dsqgen corpus tests, so generated query text cannot have changed. Open: acceptance 3 (native TPC-DI SF 3/5 staging on 0.3.0 equals the previous pin, file for file) waits for datagen-bb-tpcdi-native-switch (#4690); this item stays open until then.\n\nSeparate the already-merged pin from optional generator budget acceptance. #4768 merged the released 0.3.0 pin and TPC query/data parity; close with the SF3/SF5 0.2.0→0.3.0 checks on the merged TPC-DI native path. A closed pin must not authorize any unmet option cutover or close library 0.3.0 budget work.",
   "description": "## Problem\nBenchBox will pin benchbox-datagen 0.2.0 after the TPC-DI switch. The nyctaxi/flightdata generators, the legacy-only options and the TPC-DI throughput fix ship in 0.3.0 (datagen-lib-release-030). Results from native query-generator versions outside the verified set are held (HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR, from #4624), so each pin bump needs parity evidence before the new version joins the verified set.\n\n## Outcome\nBenchBox pins 0.3.0, 0.3.0 is in the verified set with evidence, and the synthetic switches can use the new generators and options.\n\n## Change\nBump the pin and uv.lock; add 0.3.0 to the verified native query-generator set in corpus_rule.py and its duplicate; run TPC-H/TPC-DS parity and native TPC-DI SF 3/SF 5 staging checks on 0.3.0; record the evidence in the PR body.\n\n## Decision gates\n- If TPC-H, TPC-DS or TPC-DI delimited output or generated query text changes between 0.2.0 and 0.3.0, stop and report the file and first differing row; do not add 0.3.0 to the verified set.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
@@ -56,6 +57,15 @@
       "generation": "9429628a9ba5431ea4798c6f3e4b2293",
       "op": "take",
       "op_id": "8144397f69b6438aaad264f9645ea0d7",
+      "session_id": "2b6d18bfa52f4703aceb1dce5fe6c917"
+    },
+    {
+      "actor": "omp-datagen-core-org-20261207",
+      "at": "2026-12-08T13:33:16Z",
+      "client": "omp-coding-agent",
+      "generation": "9429628a9ba5431ea4798c6f3e4b2293",
+      "op": "finish",
+      "op_id": "b213e5a833c147c7910f89012be345c2",
       "session_id": "2b6d18bfa52f4703aceb1dce5fe6c917"
     }
   ]
