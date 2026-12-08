@@ -4,7 +4,7 @@
     "A completed successful preflight still permits the same reviewed head; an applicable failed or unfinished test does not. Cover a signal while waiting for a test leaf and normal success, failure and legitimate no-test cases using a deterministic fixture.",
     "Use existing receipt format/validator where possible; do not change hosted protection, authorize overrides, or widen heavy-run admission. Normal review, exact head and CI required."
   ],
-  "context": "Clarified from the stored local receipt: writer recorded status passed with zero exit status and 11 completed steps, but no selected pytest leaf. The existing verifier rejects missing pytest for nonzero test_files. This is a misleading producer status/diagnostic with a functioning consumer safeguard in the observed case; no demonstrated publication bypass and no reason to hold unrelated PRs. Prefer a small producer-side fix and preserve the existing verifier.\n\nImplementing the local producer repair separately from the generator and site branches (fix/preflight-interrupted-status). The recipe now assigns conventional signal exit statuses instead of finalizing on the previous successful shell command; beginning a clean rerun invalidates the old passing receipt for that tree. Existing publication verifier remains unchanged. Deterministic selected/empty/failed/interrupted and stale-success regressions are queued under ordinary admission. This diagnostic does not block corpus work.",
+  "context": "Clarified from the stored local receipt: writer recorded status passed with zero exit status and 11 completed steps, but no selected pytest leaf. The existing verifier rejects missing pytest for nonzero test_files. This is a misleading producer status/diagnostic with a functioning consumer safeguard in the observed case; no demonstrated publication bypass and no reason to hold unrelated PRs. Prefer a small producer-side fix and preserve the existing verifier.\n\nImplementing the local producer repair separately from the generator and site branches (fix/preflight-interrupted-status). The recipe now assigns conventional signal exit statuses instead of finalizing on the previous successful shell command; beginning a clean rerun invalidates the old passing receipt for that tree. Existing publication verifier remains unchanged. Deterministic selected/empty/failed/interrupted and stale-success regressions are queued under ordinary admission. This diagnostic does not block corpus work.\n\nCommit 9866e8605b75547f636941108125a42c48b8f68f: 87 focused tests passed under host lock. Real recipe tests covered a selected success, no mapped tests, ordinary failure, and a TERM delivered during the selected test leaf (persisted failed, exit 143). The stale-pass test proves verify stops accepting the previous pass at the start of a same-tree rerun. Ruff, formatting and comment policy passed. Normal exact-tree full mapped preflight started; not yet merged.",
   "description": "A local BenchBox preflight timed out waiting to run changed tests, but its exit cleanup printed that a passing receipt was written. A successful result must reflect all applicable checks finishing, not just the shell status observed during cleanup. Investigate the actual persisted receipt and gate verification; scope the repair to local verification.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4f1242d3671d486ab2d8ac0aa21c4ec0",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:44:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6349d43675484151a41d11aa6d7fda12",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
