@@ -6,6 +6,7 @@
   ],
   "context": "\nRead-only integration assessment identified the current CI adapter boundary: one normalizer for the authenticated merge_group identity and event base/PR/head/SHA; re-run existing path-selected gates in ci.yml; adapt native hold and release probe reporting; use a develop-only workflow_run bridge and existing review App for the authoritative group result. Late holds, review withdrawal, and red-trunk disarm must handle actual queue entries. Prior live queue retirement recorded 38 of 40 recent failures attributed to queue machinery and 94 runs for 37 merges (_project/decisions/merge-queue-retirement-2026-10-03.md); do not restore those old gate checks or group assumptions. Rehearse and measure on the current workflows before proceeding to owner activation.\n\n\nLive sandbox token rehearsal PR #7 / https://github.com/BenchBox-dev/passive-payload-queue-probe/actions/runs/47938702366 showed the runner token cannot read MergeQueue GraphQL. Resolved the hold adapter using native merge_group event + reserved ref, current target, squash parent and live PR via REST instead. Exact hold adapter commit f7a15ca0b571a45b0ece3a334ad042ab3f68d17e passed Ruff, actionlint and 26 focused tests. Local prescribed full preflight refused normal host memory admission, so used the repository cloud handoff, not a fabricated receipt or bypass. This slice is not authoritative PR-head/tree or late hold replay enforcement.\n\n\nThe standard GitHub Actions token passed exact-candidate REST validation in synthetic PR #8 (run 47942490653). PR #10 / run 47945198397 dispatched on the exact managed ref and returned run 47945220436, which completed on merged candidate d52910f052294a6e421595e46a18c7222eae4569. CI routing, release probe and App gate adapters have focused evidence; none is activated. Hold adapter publication passed its targeted checks but local PR preflight timed out on the shared test lock and the governed cloud handoff gave no final report. Preserve scope and required checks; do not bypass preflight.\n\n\nNative hold no-go: sandbox PR #11 was labeled no-auto-merge after the candidate checks took a snapshot and before they completed (run 47949137083). The PR-head review check failed on labeling, but GitHub merged candidate 55f6f401a3d6a46131592d56572e1e9b14ff6d1e after both queue checks passed. A successful candidate status is only a snapshot. Label-triggered reruns are not atomic queue revocation. Do not publish/activate this candidate-only hold design as adequate. Sandbox #12 is checking explicit dequeue as a possible alternative; production still has no merge queue, non-strict checks, eight required sources.\n\n\nBenchBox develop does not use a merge queue. The sandbox exercise did not authorize a production cutover. Stop the queue branches and leave all production checks, holds, and rules unchanged. Sandbox #12 proved explicit dequeue before a label only in the sandbox; it is not a BenchBox adoption decision. Do not remove these gates from the passive seed pilot until a reviewed no-queue path preserves PR-local review and byte-verification protection.",
   "description": "Prepare a single-entry ALLGREEN squash merge queue with production scoping and rules unchanged while the code lands. Cover all eight current source-bound checks, including the App-authenticated review-gate, holds and release-v2 probe. Integrate with the existing unit result workflow and arming tools; do not restore the obsolete shared-group assumptions. When group base moves, evaluate the actual integration tree or fail closed; neither a PR head check nor an unrelated queue run is sufficient.",
+  "drop_reason": "Owner chose unchanged BenchBox merge rules and retirement of queue rollout tasks. Keep synthetic evidence only; production clearance is separately gated by prove-scheduled-seed-binding-with-existing-rules. Do not publish queue adapters or alter held branches.",
   "links": [
     "https://github.com/BenchBox-dev/passive-payload-queue-probe/pull/2",
     "_project/decisions/merge-queue-retirement-2026-10-03.md",
@@ -85,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8f2896cddb47424195e4e698cbb021c4",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T00:44:21Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "1a9da18f68154cb7b1d4e8b1dff6dd8a",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
