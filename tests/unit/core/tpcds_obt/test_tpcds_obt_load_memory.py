@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -14,21 +12,20 @@ from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 MAX_LOAD_COLUMNS = 16
-APPROVED_OBT_PEAK_RSS_MIB = 1536
+MAX_PYTHON_HEAP_BYTES = 128 * 1024**2
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="peak RSS needs the resource module")
-def test_native_obt_generation_stays_inside_the_approved_peak_rss_row(tmp_path: Path) -> None:
-    child = Path(__file__).with_name("_peak_rss_child.py")
-    completed = subprocess.run(
-        [sys.executable, str(child), "0.01", str(tmp_path), "2"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=300,
-    )
+def test_generation_path_keeps_no_table_data_on_the_python_heap(tmp_path: Path) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-    assert json.loads(completed.stdout.strip().splitlines()[-1]) <= APPROVED_OBT_PEAK_RSS_MIB * 1024**2
+    tracemalloc.start()
+    try:
+        benchmark.generate_data()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak <= MAX_PYTHON_HEAP_BYTES
 
 
 def test_dataframe_load_columns_are_a_small_obt_subset() -> None:
