@@ -677,6 +677,23 @@ def test_failed_validation_phase_prevents_admission(tmp_path: Path) -> None:
     assert _load(tmp_path, payload).validation_status == "NOT_VALIDATED"
 
 
+@pytest.mark.parametrize("status", ["FAILED", "NOT_RUN", None])
+def test_incomplete_power_phase_cannot_rank(tmp_path: Path, status: str | None) -> None:
+    payload = complete_payload()
+    payload["phases"]["power_test"]["status"] = status
+    facts = corpus_rule.facts_from_result(payload)
+    assert facts.validation_failed
+    assert not corpus_rule.derive_outcome(facts).public_admission
+    assert not validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)[0].ok
+
+
+def test_mirror_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    checked = validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)
+    assert "result admission is refused: failed_validation" in checked[0].errors
+
+
 @pytest.mark.parametrize("verdict", [None, "unknown verdict"])
 def test_unrecorded_pass_cannot_clear_failed_phase(verdict: Any) -> None:
     payload = complete_payload()

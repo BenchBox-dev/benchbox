@@ -1437,7 +1437,10 @@ def facts_from_result(
         known_defect=any(isinstance(item, str) and item for item in known_defects),
         validation_failed=(
             status in NON_CLEAN_VALIDATION_STATUSES
-            or (benchmark_id == "tpcdi" and status != "passed")
+            or (
+                benchmark_id == "tpcdi"
+                and (status != "passed" or not _status_completed(_phase_block(data, "power_test")))
+            )
             or failed > 0
             or _QUERY_STATUS.has_failed_query_validation(data.get("queries"))
             or _QUERY_STATUS.qualification_failed(data.get("validation"))

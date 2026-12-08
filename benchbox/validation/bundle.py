@@ -1866,6 +1866,9 @@ def _validate_compliance_section(
     if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
+        if facts.benchmark == TPCDI_BENCHMARK_ID:
+            vr.error(f"result admission is refused: {refusal}")
+            return
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:
                 return
