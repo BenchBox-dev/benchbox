@@ -670,12 +670,15 @@ class AnonymizationManager:
         targets = load_data()["tpcdi_answer_key"]
         result = []
         for row in rows:
-            public = self._anonymize_public_value(row, path, exact_path=False)
             if isinstance(row, dict) and type(row.get("batch")) is int and isinstance(row.get("attribute"), str):
                 clause = targets["clauses"].get(str(row["batch"]), {}).get(row["attribute"])
                 if clause is not None and row.get("clause") == clause and row.get("data_set") == targets["data_set"]:
+                    remaining = {k: v for k, v in row.items() if k not in ("clause", "data_set")}
+                    public = self._anonymize_public_value(remaining, path, exact_path=False)
                     public.update(clause=clause, data_set=targets["data_set"])
-            result.append(public)
+                    result.append(public)
+                    continue
+            result.append(self._anonymize_public_value(row, path, exact_path=False))
         return result
 
     def _anonymize_public_value(

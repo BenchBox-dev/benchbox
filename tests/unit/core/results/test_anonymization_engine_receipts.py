@@ -49,6 +49,8 @@ def test_only_registered_answer_key_targets_survive_public_export(collection: st
     assert bad_clause["clause"] != rows[1]["clause"]
     assert bad_dataset["data_set"] != rows[2]["data_set"]
     assert _anonymize(public)["benchmark"]["tpcdi"]["answer_key"][collection][0] == target
+    public_only = AnonymizationManager.for_public_only_bundles()
+    assert public_only.anonymize_result_payload(public) == public
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "postgres"])
