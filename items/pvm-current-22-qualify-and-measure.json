@@ -4,7 +4,7 @@
     "Produce immutable original result/manifest digests for each eligible completed run, alongside failed/stopped/unsupported cell reasons and machine-readable analysis. Report scope, median/range and denominator; use three comparable qualified rounds for timing claims. Current means 2.2.0 on the assessment date, not an evergreen claim. No inference from censored cells or upgrades to runtime versions mid-study.",
     "Use supported local admission only; store run outputs under the governed benchmark root, reuse shared datagen, record bounded command/log/stop conditions. Do not edit old bundles, silently skip data, disable safety gates or rerun failed cells with relaxed settings."
   ],
-  "context": "2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.\n\n2026-12-08 owner choice dialog “separate”: keep the original five slices and bytes; publish any eligible extra successful runs separately after those slices, before the matched 2.2 study. Document per-attempt source outcomes, source hashes and staged hashes, including non-admissions. Matrix qualification remains separate from corpus admission.",
+  "context": "2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.\n\n2026-12-08 owner choice dialog “separate”: keep the original five slices and bytes; publish any eligible extra successful runs separately after those slices, before the matched 2.2 study. Document per-attempt source outcomes, source hashes and staged hashes, including non-admissions. Matrix qualification remains separate from corpus admission.\n\nOwner decision 6 (2026-12-08): runs after the 1.44/2.0/2.1 post PR is open; order unchanged after pvm-historical-swap-results-supplement.",
   "description": "After the original 106-pair series, extend the existing version-matrix runner/spec and qualification path if necessary, not a parallel framework. Compare exactly 1.44.2, 2.1.0, and 2.2.0, all applicable default/in-memory/streaming settings, SSB, paginated ClickBench, TPC-H and TPC-DS. Use one pinned BenchBox revision, same M4, dataset, queries, threads and engine receipts. Run actual-revision cross-surface value checks before timed runs. Use the approved resource policy and host lock, three measured iterations and three interleaved rounds; record non-completions without looser reruns. Preserve historical data and analysis as a separate cohort.",
   "links": [
     "https://github.com/pola-rs/polars/releases/tag/py-2.2.0",
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "31fc7de0bf3e47dca1b9441a95d4ebce",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:39:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b8a77b5f770040278cf77c5a46004ea4",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
