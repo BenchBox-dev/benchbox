@@ -16,7 +16,7 @@ These runs replace the 2026-11-20 run as the analysis of record; the earlier out
 - Streaming against streaming (setup C), 2.x is faster than 1.44.2 on TPC-H, SSB and ClickBench: -12.3% to -12.6% for 2.0.0 and -14.9% to -25.7% for 2.1.0. Five of the six are candidate movers; 2.0.0 on TPC-H is not, because its range overlaps 1.44.2's.
 - Forced to the in-memory engine (setup B), 2.x is not faster than 1.44.2's default: -0.0% to +19.5% where both qualified, and none is a candidate mover.
 - 2.1.0 against 2.0.0 (computed): on TPC-H 2.1.0 is faster on the default engine (-12.2%) and on streaming (-15.0%), and both are candidate movers. On SSB and ClickBench the medians differ by -3.0% to -10.1%, and none is a candidate mover.
-- TPC-DS at scale factor 10 is decided by memory on this 16 GiB host. Only 2.0.0 on the default engine qualified (39.35 s). Every other TPC-DS cell had at least one round stopped at the memory limit, stopped by a host guard, or crashed, so TPC-DS has no version comparison.
+- TPC-DS at scale factor 10 is decided by memory on this 16 GiB host. Only 2.0.0 on the default engine qualified (39.35 s). Every other TPC-DS cell had at least one round stopped at the memory limit, stopped from outside the runner without a recorded cause, or crashed, so TPC-DS has no version comparison.
 
 ## Headline comparisons
 
