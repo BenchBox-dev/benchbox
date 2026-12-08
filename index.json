@@ -34873,13 +34873,18 @@
       "title": "Prove TPC-DS fractional scales below 0.01 or surface an actionable limit"
     },
     "datagen-bb-tpcds-obt-native-switch": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T19:55:59Z",
+        "generation": "2e5d517a16f74d1dbfeb041f2b534c26",
+        "renewals": 0,
+        "worker": "omp-datagen-core-org-20261207"
+      },
       "needs": [
         "datagen-lib-release-040",
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Generate TPC-DS OBT with benchbox-datagen in BenchBox and delete the join-based build"
     },
     "datagen-bb-tpcds-refresh-wiring": {
