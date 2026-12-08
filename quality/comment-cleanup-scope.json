@@ -1866,9 +1866,6 @@
           "path": "scripts/release_flow.py"
         },
         {
-          "path": "scripts/check_submission_validator_sync.py"
-        },
-        {
           "path": "scripts/update_version.py"
         }
       ]

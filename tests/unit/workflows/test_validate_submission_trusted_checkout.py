@@ -21,10 +21,18 @@ def test_trigger_is_pull_request_target_not_pull_request():
     assert "pull_request_target" in on, "must use pull_request_target for trusted execution"
     assert "pull_request" not in on, "must replace pull_request to avoid double-run"
     trg = on["pull_request_target"]
-    assert trg["branches"] == ["published-results"]
+    assert trg["branches"] == ["develop", "published-results"]
     assert "results-data/bundles/**" in trg["paths"]
     assert "results-data/corpus/**" in trg["paths"]
     assert trg["types"] == ["opened", "synchronize", "reopened"]
+
+
+def test_same_repo_develop_prs_are_left_to_ci():
+    job = _load()["jobs"]["validate"]
+    assert job["if"] == (
+        "${{ github.event.pull_request.base.ref == 'published-results' "
+        "|| github.event.pull_request.head.repo.full_name != github.repository }}"
+    )
 
 
 def test_permissions_are_read_and_pr_write():

@@ -3,6 +3,7 @@ name: Validate Submission
 on:
   pull_request_target:
     branches:
+      - develop
       - published-results
     paths:
       - "results-data/bundles/**"
@@ -17,6 +18,7 @@ jobs:
   validate:
     name: Validate result bundles
     runs-on: ubuntu-latest
+    if: ${{ github.event.pull_request.base.ref == 'published-results' || github.event.pull_request.head.repo.full_name != github.repository }}
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -76,6 +78,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -euo pipefail
           CHANGED_GUARD=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
             scripts/validate_submission.py \
             scripts/publication/validator_parity.py \
@@ -91,8 +94,7 @@ jobs:
             benchbox/core/results/timing_fields.py \
             results-data/validate_corpus.py \
             scripts/generate_corpus_inventory.py \
-            .github/workflows/validate-submission.yml \
-            || true)
+            .github/workflows/validate-submission.yml)
           if [ -n "$CHANGED_GUARD" ]; then
             TRUSTED_MIRROR="false"
             if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
@@ -123,8 +125,9 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -euo pipefail
           VENDOR_CHANGES=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
-            'results-data/bundles/vendor/**' || true)
+            'results-data/bundles/vendor/**')
           if [ -n "$VENDOR_CHANGES" ]; then
             TRUSTED_MIRROR="false"
             if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
@@ -218,7 +221,12 @@ jobs:
           set -euo pipefail
           : "${BASE_SHA:?BASE_SHA required}"
           EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"
-          CHANGED=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          BUNDLE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMRD "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          LIVE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          DELETED_DIFF_FILE=$(mktemp)
+          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$EFFECTIVE_MERGE" -- \
+            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' > "$DELETED_DIFF_FILE"
+          CHANGED=$(printf '%s\n' "$LIVE_DIFF" \
             | grep -vi '\.plans\.json$' \
             | grep -vi '\.tuning\.json$' \
             | grep -vi '\.applied\.json$' \
@@ -245,28 +253,25 @@ jobs:
               deleted_dir="${deleted_bundle%/*}"
               deleted_name="${deleted_bundle##*/}"
               expected_manifest_lower=$(printf '%s' "$deleted_dir/submission-manifest.json" | tr 'A-Z' 'a-z')
+              legacy_listing=$(mktemp)
+              git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- "$deleted_dir" > "$legacy_listing"
               while IFS= read -r -d '' legacy_manifest; do
                 if [ "$(printf '%s' "$legacy_manifest" | tr 'A-Z' 'a-z')" != "$expected_manifest_lower" ]; then
                   continue
                 fi
-                referenced_bundle=$(git cat-file -p "$EFFECTIVE_MERGE:${legacy_manifest}" | python3 -c "import json, sys; data = json.load(sys.stdin); print(data.get('bundle_file', '') if isinstance(data, dict) else '')" 2>/dev/null || true)
+                legacy_manifest_text=$(git cat-file -p "$EFFECTIVE_MERGE:${legacy_manifest}")
+                referenced_bundle=$(printf '%s' "$legacy_manifest_text" | python3 -c "import json, sys; data = json.load(sys.stdin); print(data.get('bundle_file', '') if isinstance(data, dict) else '')" 2>/dev/null || true)
                 if [ "$referenced_bundle" = "$deleted_name" ]; then
                   echo "::error file=${legacy_manifest}::Deleting ${deleted_bundle} also requires deleting its referencing legacy manifest"
                   exit 1
                 fi
-              done < <(git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- "$deleted_dir" \
-                | grep -zi 'submission-manifest\.json$' || true)
-          done < <(git diff --no-renames --name-only -z --diff-filter=D \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
-            | grep -vizE '\.(manifest|plans|tuning|applied|override)\.json$' \
+              done < <(grep -zi 'submission-manifest\.json$' "$legacy_listing" || true)
+          done < <(grep -vizE '\.(manifest|plans|tuning|applied|override)\.json$' "$DELETED_DIFF_FILE" \
             | grep -viz 'corpus-inventory\.json$' \
             | grep -viz 'submission-manifest\.json$' \
             || true)
 
-          CHANGED_MANIFESTS=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_MANIFESTS=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -i '\.manifest\.json$' \
             || true)
           if [ -n "$CHANGED_MANIFESTS" ]; then
@@ -281,9 +286,7 @@ jobs:
             done <<< "$CHANGED_MANIFESTS"
           fi
 
-          CHANGED_APPLIED=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_APPLIED=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -i '\.applied\.json$' \
             || true)
           if [ -n "$CHANGED_APPLIED" ]; then
@@ -298,9 +301,7 @@ jobs:
             done <<< "$CHANGED_APPLIED"
           fi
 
-          CHANGED_COMPANIONS=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_COMPANIONS=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -iE '\.(plans|tuning|override)\.json$' \
             | grep -ivE '(corpus-inventory|submission-manifest)\.json$' \
             || true)
@@ -344,12 +345,12 @@ jobs:
             while IFS= read -r bundle; do
               dir=$(dirname "$bundle")
               mkdir -p "/tmp/payload/$dir"
-              git show "$EFFECTIVE_MERGE:$bundle" > "/tmp/payload/$bundle" 2>/dev/null || echo "Warning: cannot extract $bundle at $EFFECTIVE_MERGE" >&2
+              git show "$EFFECTIVE_MERGE:$bundle" > "/tmp/payload/$bundle"
               stem="${bundle%.json}"
               for suffix in ".manifest.json" ".applied.json" ".plans.json" ".tuning.json" ".override.json"; do
                 companion="${stem}${suffix}"
                 if git cat-file -e "$EFFECTIVE_MERGE:$companion" 2>/dev/null; then
-                  git show "$EFFECTIVE_MERGE:$companion" > "/tmp/payload/$companion" 2>/dev/null || true
+                  git show "$EFFECTIVE_MERGE:$companion" > "/tmp/payload/$companion"
                 fi
               done
             done <<< "$CHANGED"
@@ -401,10 +402,10 @@ jobs:
           set -euo pipefail
           EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"
           OVERRIDES=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.override.json' ':(icase,glob)results-data/bundles/**/*.override.json' \
-            || true)
-          CHANGED_BUNDLES=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+            ':(icase,glob)results-data/bundles/*.override.json' ':(icase,glob)results-data/bundles/**/*.override.json')
+          LIVE_BUNDLE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
+            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          CHANGED_BUNDLES=$(printf '%s\n' "$LIVE_BUNDLE_DIFF" \
             | grep -viE '\.(manifest|plans|tuning|applied|override)\.json$' \
             | grep -vi 'corpus-inventory\.json$' \
             | grep -vi 'submission-manifest\.json$' \

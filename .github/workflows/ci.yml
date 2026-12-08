@@ -37,7 +37,7 @@ jobs:
       comment-policy: ${{ steps.comment-policy.conclusion == 'success' && steps.notice-drift.conclusion == 'success' && 'success' || 'failure' }}
       copy-guard: ${{ steps.copy-guard.conclusion == 'success' && 'success' || 'failure' }}
       spellcheck: ${{ steps.spellcheck.conclusion || 'skipped' }}
-      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5} {6}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-mirror-parity.conclusion, steps.results-validator.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
+      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-mirror-parity.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
       example-validation: ${{ contains(format('{0} {1} {2} {3} {4}', steps.docs-python.conclusion, steps.docs-install.conclusion, steps.docs-validate.conclusion, steps.docs-urls.conclusion, steps.docs-generate.conclusion), 'failure') && 'failure' || steps.docs-generate.conclusion == 'success' && 'success' || 'skipped' }}
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -175,21 +175,9 @@ jobs:
         run: |
           uv python install 3.11
           uv run -- python scripts/check_mirror_validator_parity.py --mirror-python "$(uv python find 3.11)"
-      - name: Submission validator stays in sync
-        id: results-validator
-        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' && needs.ci-paths.outputs.submission-validator-changed == 'true' }}
-        env:
-          UV_PYTHON: "3.12"
-        run: |
-          git fetch --no-tags --depth=1 origin published-results
-          git show FETCH_HEAD:.github/workflows/validate-submission.yml \
-            > /tmp/published-validate-submission.yml
-          uv run -- python scripts/check_submission_validator_sync.py \
-            --develop .github/workflows/validate-submission.yml \
-            --published /tmp/published-validate-submission.yml
       - name: Corpus, submission, and explorer-pipeline contract tests
         id: results-tests
-        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' && steps.results-validator.conclusion != 'failure' }}
+        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
         run: |
@@ -255,7 +243,6 @@ jobs:
       skill-integrity-needed: ${{ steps.classify.outputs.skill-integrity-needed }}
       skill-integrity-only: ${{ steps.classify.outputs.skill-integrity-only }}
       audit-paths-changed: ${{ steps.path-flags.outputs.audit-paths-changed }}
-      submission-validator-changed: ${{ steps.path-flags.outputs.submission-validator-changed }}
       api-contract-changed: ${{ steps.path-flags.outputs.api-contract-changed }}
       tuning-paths-changed: ${{ steps.path-flags.outputs.tuning-paths-changed }}
       generator-volume-needed: ${{ steps.path-flags.outputs.generator-volume-needed }}
@@ -429,15 +416,12 @@ jobs:
           set -euo pipefail
           test -f .ci-paths/changed.txt
           audit=false
-          validator=false
           api=false
           tuning=false
           sql_evidence=false
           if grep -qE '^_project/audits/' .ci-paths/changed.txt; then audit=true; fi
-          if grep -qxE '\.github/workflows/validate-submission\.yml|scripts/check_submission_validator_sync\.py' .ci-paths/changed.txt; then validator=true; fi
           if grep -qxE '_project/design/api-public-symbols\.json|scripts/check_api_contract_symbols\.py|scripts/api_contract_probe\.py' .ci-paths/changed.txt; then api=true; fi
           echo "audit-paths-changed=$audit" >> "$GITHUB_OUTPUT"
-          echo "submission-validator-changed=$validator" >> "$GITHUB_OUTPUT"
           echo "api-contract-changed=$api" >> "$GITHUB_OUTPUT"
           if grep -qE '^(benchbox/core/tuning/|benchbox/cli/tuning|benchbox/platforms/base/(adapter|ddl_helpers|sorted_ingestion|tuning|tuning_config|tuning_trust)\.py|benchbox/platforms/(duckdb|sqlite|datafusion|polars)|benchbox/platforms/clickhouse/|benchbox/platforms/dataframe/polars|tests/integration/tuning/|tests/fixtures/tuning/|examples/tunings/)' .ci-paths/changed.txt; then tuning=true; fi
           echo "tuning-paths-changed=$tuning" >> "$GITHUB_OUTPUT"

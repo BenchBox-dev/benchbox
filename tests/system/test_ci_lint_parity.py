@@ -330,9 +330,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "short-checks", "Mirror and develop validators agree on the stored corpus"): (
         "Covered by the local unit test that compares both validators across the stored corpus."
     ),
-    ("ci.yml", "short-checks", "Submission validator stays in sync"): (
-        "Hosted branch-copy comparison against published-results; the checker logic is covered by its unit tests."
-    ),
     ("ci.yml", "short-checks", "Corpus, submission, and explorer-pipeline contract tests"): (
         "Covered by the local unit test lane running the same test files."
     ),
