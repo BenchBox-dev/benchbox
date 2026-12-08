@@ -541,6 +541,8 @@ def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any])
         verifier.check_plans(primary, plans)
     plans["queries"] = {key: entry for key, entry in plans["queries"].items() if "fingerprint_variants" not in entry}
     plans["plans_captured"] = len({key.partition("#")[0] for key in plans["queries"]})
+    selected = {verifier.normalize_query_id(key.partition("#")[0]) for key in plans["queries"]}
+    primary["queries"] = [row for row in primary["queries"] if verifier.normalize_query_id(row["id"]) in selected]
     verifier.check_plans(primary, plans)
     next(iter(plans["queries"].values()))["plan"].update(invalid)
     with pytest.raises(verifier.Refusal, match="not a supported text plan"):
@@ -570,7 +572,13 @@ def test_inconsistent_plan_cannot_be_certified(target: str, change: dict[str, An
 def test_diagnostics_only_companion_can_qualify_without_claiming_a_captured_plan(tmp_path: Path) -> None:
     def capture_failed(files: dict[str, bytes]) -> None:
         plans = json.loads(files[NEW_PLANS])
-        plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "Q1", "error": "timeout"}])
+        ids = sorted({key.partition("#")[0] for key in plans["queries"]})
+        plans.update(
+            queries={},
+            plans_captured=0,
+            capture_failures=len(ids),
+            errors=[{"query_id": q, "error": "timeout"} for q in ids],
+        )
         files[NEW_PLANS] = canon(plans)
 
     world = World(tmp_path)
@@ -687,3 +695,59 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
     files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert errors == []
     assert files == {cell.prefix + path.name: cell.files[path.name]}
+
+
+def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    with pytest.raises(verifier.Refusal, match="21 eligible queries"):
+        verifier.check_plans(primary, plans)
+
+
+def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    key, entry = next(iter(plans["queries"].items()))
+    qid = verifier.normalize_query_id(key.partition("#")[0])
+    row = next(
+        row
+        for row in primary["queries"]
+        if verifier.normalize_query_id(row["id"]) == qid
+        and row["iter"] == entry["iteration"]
+        and row["run_type"] == entry["run_type"]
+    )
+    primary["queries"] = [{**row, "stream": 0}, {**row, "stream": 1}]
+    plans.update(queries={f"Q{qid}#0": entry, f"{qid}#1": {**entry}}, plans_captured=1)
+    verifier.check_plans(primary, plans)
+    plans["plans_captured"] = 2
+    with pytest.raises(verifier.Refusal, match="distinct queries"):
+        verifier.check_plans(primary, plans)
+    plans.update(queries={qid: entry}, plans_captured=1)
+    with pytest.raises(verifier.Refusal, match="ambiguous"):
+        verifier.check_plans(primary, plans)
+    entry["stream_id"] = 0
+    with pytest.raises(verifier.Refusal, match="in its key"):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("value", [-1, "1", True, float("inf")])
+@pytest.mark.parametrize("text", [False, True])
+def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, text: bool) -> None:
+    path = FIXTURE
+    if text:
+        path = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+    primary = json.loads(path.read_bytes())
+    plans = json.loads(path.with_suffix(".plans.json").read_bytes())
+    next(iter(plans["queries"].values()))["capture_time_ms"] = value
+    with pytest.raises(verifier.Refusal, match="invalid capture duration"):
+        verifier.check_plans(primary, plans)
+
+
+def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
+    path = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+    primary = json.loads(path.read_bytes())
+    plans = json.loads(path.with_suffix(".plans.json").read_bytes())
+    next(iter(plans["queries"].values()))["fingerprint_normalized"] = "0" * 64
+    with pytest.raises(verifier.Refusal, match="unsupported text fingerprint"):
+        verifier.check_plans(primary, plans)
