@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "A valid unranked result with recorded RPS displays its value without acquiring a lane or rank; genuinely absent remains Not recorded; standard ranked display is unchanged. Verify actual preview and focused checks; reviewed PR merged to next, no promotion."
+  ],
+  "description": "Cross-repository consumer follow-up to existing core-tracked tpcdi-34 Explorer delivery. On benchbox-site next, use the recorded metric as the unranked detail-page fallback, not a ranking input. Compare the hosted detail and local preview; do not promote the site or release a pin. Independent of the standard SF5 publication.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T00:38:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "433a9d72df714d26a4f505e53750fcb0",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    }
+  ]
+}
