@@ -6,6 +6,7 @@
   ],
   "context": "Owner approved a scheduled append-only BenchBox core pilot; isolated synthetic-only private GitHub proof and smallest proven additive consumer protection if required; reviewed Theseus GitHub release and BenchBox-only promotion, scope off until genuine scheduled proof; separate whole-diff review waived for the new Theseus implementation/release preparation only. Keep independent exact-head review, bot SHIP, and all required checks. Leave Datagen and the Theseus self-lock unchanged. #157 stays draft and is closed as superseded only after the distinct replacement lands.\n\n\nTODO quality review: enforce production calendar gate separately from the two code needs. Earlier synthetic or manual events cannot clear the hold.\n\n\nKeep the 2027-01-01 07:00 UTC not-before. Validate the first genuine scheduled producer under the canonical required verifier before opt-in, then retain the exact verified artifacts for the production scoped proof. An earlier synthetic queue result cannot satisfy this gate.\n\nOwner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.",
   "description": "On the next genuine successful first-attempt scheduled seed, run the reviewed local and hosted-equivalent shadow on the same trusted input; no status, comments, readiness, arming or deployment from the observer. Observe during the artifact retention window. The January 1 07:00 UTC slot is an opportunity, not evidence. No production rule changes, queue, strict mode, new secrets, stand-ins, bypasses, unbounded retries or increased model limits. Use normal protected PRs. Manual input is never scheduled proof.",
+  "drop_reason": "Superseded 2026-12-08 by the owner-approved updated plan after an adversarial review: large seed payloads are trusted through the consumer's required results-data check named as attested_by (Theseus decision 0001 rule 5), not producer receipts or scheduled proof. Theseus #159/#157 closed as superseded; branches kept.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4753",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47621785838",
@@ -51,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ddf9f2b21a3e4f629f099b0f7061cf0d",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:35:26Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "7fa7dfa4d21343b0a0bb1504832615a5",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]

@@ -56085,7 +56085,7 @@
         "theseus-promote-validated-proof"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Prove a genuine scheduled seed through the bounded review and verification paths"
     },
     "seed-staging-strips-tuning-statements-20261016": {
