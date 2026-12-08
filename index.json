@@ -62582,9 +62582,9 @@
     },
     "tpcdi-explorer-display-unranked-recorded-rps": {
       "claim": {
-        "expires_at": "2026-12-09T01:05:07Z",
-        "generation": "1a0b790cb6cc44bfbf023592eafda851",
-        "renewals": 0,
+        "expires_at": "2026-12-09T01:05:23Z",
+        "generation": "a031c2b3550d47e7b302e204a42d5380",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [
