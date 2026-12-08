@@ -34663,7 +34663,8 @@
       "needs": [
         "datagen-lib-nyctaxi-flightdata-synthetic",
         "datagen-bb-native-multipart-header-loader",
-        "datagen-bb-pin-030"
+        "datagen-bb-pin-030",
+        "datagen-lib-release-040"
       ],
       "priority": "medium",
       "status": "open",
