@@ -41,7 +41,7 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
         stats = []
         for name, table_rows in inputs.items():
             path = output_dir / f"{name}.tbl"
-            path.write_text("\n".join(table_rows) + "\n", encoding="utf-8")
+            path.write_bytes(("\n".join(table_rows) + "\n").encode())
             stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
         return stats
 
@@ -324,7 +324,7 @@ def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):
     from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
 
     raw = tmp_path / "region.tbl"
-    raw.write_text("\n".join(ROWS) + "\n", encoding="utf-8")
+    raw.write_bytes(("\n".join(ROWS) + "\n").encode())
     generator = TPCHDataGenerator(
         output_dir=tmp_path,
         data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]}),
@@ -494,3 +494,14 @@ def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_p
 
     cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
     assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1]
+
+
+def test_wrapper_identity_defers_to_the_implementation_before_its_generator():
+    rejecting = SimpleNamespace(manifest_matches_datagen_identity=lambda manifest: False)
+    accepting = SimpleNamespace(manifest_matches_datagen_identity=lambda manifest: True)
+    wrapper = SimpleNamespace(
+        _impl=SimpleNamespace(manifest_matches_datagen_identity=lambda m: False, data_generator=accepting)
+    )
+    assert not _manifest_identity_matches(wrapper, {})
+    assert not _manifest_identity_matches(SimpleNamespace(_impl=SimpleNamespace(data_generator=rejecting)), {})
+    assert _manifest_identity_matches(SimpleNamespace(_impl=SimpleNamespace(data_generator=object())), {})

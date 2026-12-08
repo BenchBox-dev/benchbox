@@ -226,7 +226,7 @@ class SortedParquetWriter:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         columns = [table.column(name).to_pylist() for name in table.column_names]
 
-        with output_path.open("w", encoding="utf-8") as f:
+        with output_path.open("w", encoding="utf-8", newline="") as f:
             for row_idx in range(table.num_rows):
                 values = [columns[col_idx][row_idx] for col_idx in range(len(columns))]
                 rendered = ["" if value is None else str(value) for value in values]

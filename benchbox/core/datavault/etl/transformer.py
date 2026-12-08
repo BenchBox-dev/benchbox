@@ -9,27 +9,26 @@ from benchbox.core.datavault.etl.hash_functions import (
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import read_source_manifest
+from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 
 logger = logging.getLogger(__name__)
 
 
+_SOURCE_PROVENANCE_KEYS = (
+    "benchmark",
+    "scale_factor",
+    "seed",
+    "base_constants_hash",
+    "benchmark_datagen_version",
+    "generator_backend",
+    "generator_backend_version",
+    "generator_binary_sha256",
+)
+
+
 def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: source[key]
-        for key in (
-            "benchmark",
-            "scale_factor",
-            "seed",
-            "base_constants_hash",
-            "benchmark_datagen_version",
-            "generator_backend",
-            "generator_backend_version",
-            "generator_binary_sha256",
-        )
-        if key in source
-    }
+    return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
 
 
 class DataVaultETLTransformer(CompressionMixin):

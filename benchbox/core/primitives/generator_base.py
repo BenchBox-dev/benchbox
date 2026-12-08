@@ -27,12 +27,21 @@ from benchbox.utils.datagen_manifest import (
     read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
+    select_source_provenance,
 )
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
+
+_SOURCE_PROVENANCE_KEYS = (
+    "generator_backend",
+    "generator_backend_version",
+    "data_generation_identity_hash",
+    "base_constants_hash",
+    "data_organization",
+)
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -131,17 +140,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     @staticmethod
     def _source_provenance(source: dict[str, Any]) -> dict[str, Any]:
-        return {
-            key: source[key]
-            for key in (
-                "generator_backend",
-                "generator_backend_version",
-                "data_generation_identity_hash",
-                "base_constants_hash",
-                "data_organization",
-            )
-            if key in source
-        }
+        return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
 
     def generate(self) -> dict[str, Path]:
         with interprocess_lock(self._generation_lock_target()):
@@ -276,77 +275,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not table_paths:
             return
 
-        native = resolve_bound_backend(self.tpch_generator).is_native
-        source = read_source_manifest(self.source_dir) if native else {}
-        if native and source.get("benchmark") != self.get_data_source_benchmark():
-            raise RuntimeError("Native staging requires a current TPC-H source manifest")
-        source_backend, source_backend_version = (
-            (source.get("generator_backend"), source.get("generator_backend_version"))
-            if native
-            else read_source_generator(self.source_dir)
-        )
-        metadata = {"source_provenance": self._source_provenance(source)} if native else {}
-        if layout := source.get("data_organization"):
-            metadata.update(
-                data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
-            )
-            if identity := source.get("parquet_data_generation_identity_hash"):
-                metadata["parquet_data_generation_identity_hash"] = identity
-        manifest = DataGenerationManifest(
-            output_dir=self.output_dir,
-            benchmark=self._benchmark_name,
-            scale_factor=self.scale_factor,
-            compression=resolve_compression_metadata(self.tpch_generator),
-            parallel=self.parallel,
-            seed=getattr(self.tpch_generator, "seed", None),
-            generator_backend=source_backend,
-            generator_backend_version=source_backend_version,
-            extra_metadata=metadata,
-            formats=list(source["formats"]) if "formats" in source else None,
-            parquet_writer=source.get("parquet_writer"),
-            parquet_row_group_size=source.get("parquet_row_group_size"),
-        )
+        source = read_source_manifest(self.source_dir) if resolve_bound_backend(self.tpch_generator).is_native else {}
+        manifest = self._new_staging_manifest(source)
 
         file_count = 0
         for table_name, file_path in table_paths.items():
             source_entries = get_table_files(source, table_name) if source else []
             if source_entries:
-                table_formats = source["tables"][table_name]
-                source_format = (
-                    next(
-                        (key for key, entries in table_formats.get("formats", {}).items() if entries is source_entries),
-                        "tbl",
-                    )
-                    if isinstance(table_formats, dict)
-                    else "tbl"
-                )
-                for entry in source_entries:
-                    path = self.source_dir / entry["path"]
-                    if is_cloud_path(self.output_dir):
-                        manifest.add_entry(
-                            table_name,
-                            path,
-                            row_count=entry["row_count"],
-                            size_bytes=entry["size_bytes"],
-                            format=source_format,
-                            metadata=entry.get("metadata"),
-                        )
-                    else:
-                        relative = Path(os.path.relpath(path, self.output_dir)).as_posix()
-                        manifest.extend(
-                            table_name,
-                            [
-                                ManifestTableEntry(
-                                    path=relative,
-                                    size_bytes=entry["size_bytes"],
-                                    row_count=entry["row_count"],
-                                    format=source_format,
-                                    metadata=entry.get("metadata"),
-                                    is_directory=entry.get("is_directory"),
-                                )
-                            ],
-                            format=source_format,
-                        )
+                self._copy_source_entries(manifest, table_name, source, source_entries)
                 file_count += len(source_entries)
                 continue
             if table_name in ["orders_stage", "orders"]:
@@ -380,6 +316,77 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         require_manifest_files(file_count, label=self._display_name, output_dir=self.output_dir)
         manifest.write()
         self.log_verbose(f"Wrote manifest with {len(table_paths)} tables")
+
+    def _new_staging_manifest(self, source: dict[str, Any]) -> DataGenerationManifest:
+        native = resolve_bound_backend(self.tpch_generator).is_native
+        if native and source.get("benchmark") != self.get_data_source_benchmark():
+            raise RuntimeError("Native staging requires a current TPC-H source manifest")
+        source_backend, source_backend_version = (
+            (source.get("generator_backend"), source.get("generator_backend_version"))
+            if native
+            else read_source_generator(self.source_dir)
+        )
+        metadata = {"source_provenance": self._source_provenance(source)} if native else {}
+        if layout := source.get("data_organization"):
+            metadata.update(
+                data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
+            )
+            if identity := source.get("parquet_data_generation_identity_hash"):
+                metadata["parquet_data_generation_identity_hash"] = identity
+        return DataGenerationManifest(
+            output_dir=self.output_dir,
+            benchmark=self._benchmark_name,
+            scale_factor=self.scale_factor,
+            compression=resolve_compression_metadata(self.tpch_generator),
+            parallel=self.parallel,
+            seed=getattr(self.tpch_generator, "seed", None),
+            generator_backend=source_backend,
+            generator_backend_version=source_backend_version,
+            extra_metadata=metadata,
+            formats=list(source["formats"]) if "formats" in source else None,
+            parquet_writer=source.get("parquet_writer"),
+            parquet_row_group_size=source.get("parquet_row_group_size"),
+        )
+
+    def _copy_source_entries(
+        self,
+        manifest: DataGenerationManifest,
+        table_name: str,
+        source: dict[str, Any],
+        source_entries: list[dict[str, Any]],
+    ) -> None:
+        table_formats = source["tables"][table_name]
+        source_format = (
+            next((key for key, entries in table_formats.get("formats", {}).items() if entries is source_entries), "tbl")
+            if isinstance(table_formats, dict)
+            else "tbl"
+        )
+        for entry in source_entries:
+            path = self.source_dir / entry["path"]
+            if is_cloud_path(self.output_dir):
+                manifest.add_entry(
+                    table_name,
+                    path,
+                    row_count=entry["row_count"],
+                    size_bytes=entry["size_bytes"],
+                    format=source_format,
+                    metadata=entry.get("metadata"),
+                )
+            else:
+                manifest.extend(
+                    table_name,
+                    [
+                        ManifestTableEntry(
+                            path=Path(os.path.relpath(path, self.output_dir)).as_posix(),
+                            size_bytes=entry["size_bytes"],
+                            row_count=entry["row_count"],
+                            format=source_format,
+                            metadata=entry.get("metadata"),
+                            is_directory=entry.get("is_directory"),
+                        )
+                    ],
+                    format=source_format,
+                )
 
     def _add_manifest_entry(
         self, manifest: DataGenerationManifest, table_name: str, file_path: PathLike, row_count: int

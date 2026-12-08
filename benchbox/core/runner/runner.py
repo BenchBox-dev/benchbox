@@ -576,13 +576,13 @@ def _resolve_effective_table_format(
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
-    check = getattr(benchmark, "manifest_matches_datagen_identity", None)
-    if callable(check):
-        return bool(check(manifest))
     implementation = getattr(benchmark, "_impl", benchmark)
     generator = getattr(implementation, "data_generator", None)
-    check = getattr(generator, "manifest_matches_datagen_identity", None)
-    return not callable(check) or bool(check(manifest))
+    for owner in (benchmark, implementation, generator):
+        check = getattr(owner, "manifest_matches_datagen_identity", None)
+        if callable(check):
+            return bool(check(manifest))
+    return True
 
 
 def _attach_datagen_version(

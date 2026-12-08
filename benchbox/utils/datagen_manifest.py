@@ -407,6 +407,10 @@ def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
         return json.load(f)
 
 
+def select_source_provenance(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    return {key: source[key] for key in keys if key in source}
+
+
 def read_source_manifest(source_dir: PathLike) -> dict[str, Any]:
     try:
         manifest = load_manifest(Path(str(source_dir)) / MANIFEST_FILENAME)

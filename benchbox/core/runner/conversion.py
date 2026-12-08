@@ -151,32 +151,16 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
-            if table_options.expected_row_count is None:
-                source_row_count = self._get_source_row_count(manifest, table_name)
-                if source_row_count is not None:
-                    table_options = replace(table_options, expected_row_count=source_row_count)
-
-            try:
-                result = converter.convert(
-                    source_files=source_files,
-                    table_name=table_name,
-                    schema=schema,
-                    options=table_options,
-                )
-                if physical_options is not None:
-                    result.conversion_options["physical_options"] = physical_options
-                results[table_name] = result
-
-                compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
-                logger.info(
-                    f"[{idx}/{total_tables}] ✓ Converted {table_name}: "
-                    f"{result.row_count:,} rows, "
-                    f"compression: {compression_info}"
-                )
-
-            except Exception as e:
-                logger.error(f"[{idx}/{total_tables}] ✗ Failed to convert {table_name}: {e}")
-                raise RuntimeError(f"Conversion failed for table {table_name}") from e
+            results[table_name] = self._convert_table(
+                converter,
+                manifest,
+                table_name,
+                source_files,
+                schema,
+                table_options,
+                physical_options,
+                f"{idx}/{total_tables}",
+            )
 
         if results:
             logger.info("Updating manifest with conversion results")
@@ -186,6 +170,34 @@ class FormatConversionOrchestrator:
             logger.info(f"Updated manifest: {manifest_path}")
 
         return results
+
+    def _convert_table(
+        self,
+        converter: Any,
+        manifest: ManifestV2,
+        table_name: str,
+        source_files: list[Path],
+        schema: dict[str, Any],
+        options: ConversionOptions,
+        physical_options: dict[str, Any] | None,
+        position: str,
+    ) -> ConversionResult:
+        if options.expected_row_count is None:
+            source_row_count = self._get_source_row_count(manifest, table_name)
+            if source_row_count is not None:
+                options = replace(options, expected_row_count=source_row_count)
+        try:
+            result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
+        except Exception as e:
+            logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
+            raise RuntimeError(f"Conversion failed for table {table_name}") from e
+        if physical_options is not None:
+            result.conversion_options["physical_options"] = physical_options
+        compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
+        logger.info(
+            f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
+        )
+        return result
 
     @staticmethod
     def _require_compatible_layout(layout: dict[str, Any] | None, target_format: str) -> None:
