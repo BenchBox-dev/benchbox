@@ -219,6 +219,15 @@
       "op": "update",
       "op_id": "0b1001ff6ba84522b2086065ccd14d63",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "at": "2026-12-08T17:40:16Z",
+      "client": "omp-coding-agent",
+      "generation": "a0b172dbd2794748b6ecaf9894135343",
+      "op": "take",
+      "op_id": "9ce4db178b01496d8eef5779e3b7c17d",
+      "session_id": "4a4c209013d24a76b6eae7b65deff926"
     }
   ]
 }
