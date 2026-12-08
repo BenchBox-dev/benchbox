@@ -50915,7 +50915,7 @@
         "pvm-p5-post-and-findings-from-published-runs"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Verify corpus-to-site TPC-DS evidence"
     },
     "pvm-polars-2-version-matrix": {
