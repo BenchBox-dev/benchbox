@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "Regression tests cover abandoned plus exact job and attempt, empty runner identity, no started steps, explicit runner-acquisition annotation, unchanged framing inputs, and successful siblings. Started/ambiguous jobs, changed inputs, failure and missing evidence still fail. Cancelled behavior is unchanged.",
-    "Required CI and hosted review pass and the fix merges. Record the merge SHA on #4690 if it needs the fix.",
-    "Do not use this resilience improvement as a dependency of #4690: its Mac/Windows framing and core passed on run 47860309494 attempt 3. No changes to failed-job handling or required CI."
+    "Exact same-attempt Mac acquisition annotation, no runner or started steps, successful required sibling and explicit unchanged flag warn; missing/ambiguous evidence, missing sibling, Windows, step timeout, and changed inputs fail closed. Preserve normal cancellation semantics.",
+    "Test protected source renamed out and destination renamed in, ordinary unaffected paths and absent flag through actual classification and workflow contract. Cite #4690 attempt 2 versus successful attempt 3; distinguish the later +6.25 s net-budget failure.",
+    "Scoped check(s), hosted review and required CI pass on final head and PR merges."
   ],
-  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.",
-  "description": "The #4690 required core check misclassified a hosted macOS framing job that had no runner and no steps. Reuse the warning contract from #4757 and candidate 71f88e5ef8. Do not put the CI fix in the dependency chain of a healthy hosted rerun. Decision gate: do not relax the required framing check or a started/missing/failed sibling. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.\n\n2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.",
+  "description": "Core saw abandoned while the REST leg said cancelled on #4690 attempt 2 and #4762 attempt 1. Reuse candidate 71f88e5ef8 only after checking current downstream consumer. In addition, protect both sides of renames when classifying changed inputs. Enable waiver only on explicit proof that framing inputs are unchanged. This is core CI only; do not attach it to #4690, loosen Windows/started/failure handling, remove Intel/nightly checks, or change the 5 s net-addition budget.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4757",
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/47860309494/job/146817820347"
@@ -34,6 +34,14 @@
       "op": "update",
       "op_id": "0a2d795d614d4dd3afef754f85984fe8",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T02:53:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a800827fdcf4355a94dae3c5932d88f",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
 }
