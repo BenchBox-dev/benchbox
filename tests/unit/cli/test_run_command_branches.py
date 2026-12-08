@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.run_resolution import ResolvedRunPlan, RunRequest
+from benchbox.core.results.status import validation_failure_summary
 
 __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
@@ -443,7 +444,7 @@ class TestDirectHandleResult:
             ],
         )
 
-        assert _run_module._failure_summary(result) == (
+        assert validation_failure_summary(result) == (
             "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
         )
 
