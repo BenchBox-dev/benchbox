@@ -62526,9 +62526,9 @@
     },
     "tpcdi-compliance-snapshot-rps-20261208": {
       "claim": {
-        "expires_at": "2026-12-09T10:21:29Z",
-        "generation": "18023b0fb44c417697a72541a34f0be7",
-        "renewals": 0,
+        "expires_at": "2026-12-09T11:11:19Z",
+        "generation": "58fe08520af343f78ffd14f8b1af38ef",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [],
