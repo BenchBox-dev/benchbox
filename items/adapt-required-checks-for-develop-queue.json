@@ -69,6 +69,15 @@
       "op": "take",
       "op_id": "4a7f0ffce7d34ee0b5cff3262320fd70",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T00:23:36Z",
+      "client": "omp-coding-agent",
+      "generation": "0036cb9e371349258ee9c8de8ad746cb",
+      "op": "release",
+      "op_id": "35f89d1e41bb42a5b6e9f475cd20975d",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
 }

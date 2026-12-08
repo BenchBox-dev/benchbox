@@ -25414,17 +25414,12 @@
       "title": "Adapt BenchBox to textcharts neutralized defaults and new APIs"
     },
     "adapt-required-checks-for-develop-queue": {
-      "claim": {
-        "expires_at": "2026-12-09T00:23:33Z",
-        "generation": "0036cb9e371349258ee9c8de8ad746cb",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9"
-      },
+      "claim": null,
       "needs": [
         "theseus-bind-validated-review-proof"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Adapt all eight required checks to exact develop queue candidates"
     },
     "adapter-capability-protocols-20260808": {
