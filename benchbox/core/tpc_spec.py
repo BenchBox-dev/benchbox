@@ -38,6 +38,7 @@ _OFFICIAL_POWER_OPTION_VIOLATIONS = {
 }
 
 SEED_SOURCE_LOAD_END_TIME = "load_end_time"
+TPCDS_LOAD_END_SEED_MODULUS = 2_000_000_000
 
 OFFICIAL_SEED_REFUSAL = (
     "--seed cannot be used: official runs derive the seed from the load end time and record it as execution.seed"
@@ -172,7 +173,7 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
 def load_end_seed(benchmark: str, load_end: datetime) -> int:
     stamp = load_end.strftime("%m%d%H%M%S")
     if benchmark.lower() == "tpcds":
-        stamp += str(load_end.microsecond // 100_000)
+        return int(stamp + str(load_end.microsecond // 100_000)) % TPCDS_LOAD_END_SEED_MODULUS
     return int(stamp)
 
 

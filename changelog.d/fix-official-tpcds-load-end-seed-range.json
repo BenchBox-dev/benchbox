@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Official TPC-DS runs no longer fail on the default generator: the load-end-time query seed exceeded the 31-bit range it accepts, so it is now taken modulo 2,000,000,000."
+    }
+  ]
+}

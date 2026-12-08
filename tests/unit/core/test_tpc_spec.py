@@ -241,8 +241,15 @@ class TestLoadEndSeed:
     def test_tpch_seed_is_mmddhhmmss(self):
         assert load_end_seed("tpch", self.LOAD_END) == 1202090507
 
-    def test_tpcds_seed_is_mmddhhmmsss_with_tenths(self):
-        assert load_end_seed("tpcds", self.LOAD_END) == 12020905073
+    def test_tpcds_seed_is_mmddhhmmsss_with_tenths_folded_into_the_generator_range(self):
+        assert load_end_seed("tpcds", self.LOAD_END) == 12020905073 % 2_000_000_000
+
+    @pytest.mark.parametrize("month", range(1, 13))
+    def test_every_tpcds_load_end_seed_is_accepted_by_the_native_generator(self, month):
+        from benchbox.core.seed_limits import max_seed_for_backend
+
+        seed = load_end_seed("tpcds", datetime(2026, month, 28, 23, 59, 59, 999999))
+        assert 0 <= seed <= max_seed_for_backend("native", "tpcds", streams=9)
 
     @pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
     def test_an_official_tpc_run_gets_a_recorded_load_end_seed(self, benchmark_name):
