@@ -4,6 +4,7 @@
     "Negative visibility cases are refused and fresh SF3/SF5 DuckDB exports and visibility audits pass; complete fixture payloads take validation from the phase model.",
     "Required review and CI pass; a single feature PR merges before closing its three related items."
   ],
+  "context": "Owner chose local-only serial admission for the two safeguard preflights after missing cloud reports. Before PR: reject negative endpoint gaps and any successful counted start outside the reconstructed window, and reject interval queries earlier than 60 seconds after the preceding query start (including a boundary reset). Preserve allowed lateness and legitimate delayed queries/retries. Demonstrate both bad schedules fail; authentic SF3/SF5 producer evidence still passes; no fake waiting or edited appendix SQL.",
   "description": "Deliver the visibility schedule, production fixture validation and results-inventory routing corrections together. R1 is already closed without a report change. Keep these checks separate from the privacy/wording feature and do not edit pinned SQL or publish results.",
   "sessions": [
     {
@@ -21,6 +22,14 @@
       "generation": "d69031f220234df2a95f0ec5b156ebc7",
       "op": "take",
       "op_id": "77763c6e92044c2f88fe29ae8bc9ee0a",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T00:38:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1fdeedfc5c0f4ff2a64fe59dc9d6e26a",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
