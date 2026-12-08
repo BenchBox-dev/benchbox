@@ -5,6 +5,7 @@
   ],
   "context": "Pin the approved release by the normal lock-change path. Reviewer promotion reads lock only, no bypass. Record exact-head hosted positives/negatives on the promoted version and time the gate request for ordinary full reviews. The serial writer is opted in only by BenchBox; its implementation may add a narrow caller setting in the separate policy activation PR.\n\n2026-12-07 owner choice dialog, answer hold_scoped_merge: “Hold scoped clearance (recommended). Keep ordinary full review, publish the approved results in capacity-sized slices, and finish the site work. Preserve #157 and its evidence. This delivers the corpus without broadening the merge system, but large scheduled seeds do not get reduced review yet.” Scope hold supersedes prior release/pin, serialized writer, and scheduled activation execution authority. No stand-in, replacement PR, pin, ruleset change, draft-first production activation, or owner manual-intake widening while held. Resume only after an explicit owner decision on enforceable PR/head/base/current-proof merge authority; retain hosted findings and future scheduled-positive proof gate. The Jan 1 date is an opportunity, not authorization or promised delivery.\n\n\nReplaces promotion of the serialized proof-coupled design. Cross-store release: release-passive-payload-review.\n\nOwner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.",
   "description": "Cross-store BLOCKED until Theseus release-passive-payload-review is done and its official assets and exact reviewed release source are verified. Promote lock and both callers in BenchBox core only, without opt-in. No self-lock or Datagen changes. No production rule changes, queue, strict mode, new secrets, stand-ins, bypasses, unbounded retries or increased model limits. Use normal protected PRs. Manual input is never scheduled proof.",
+  "drop_reason": "Superseded 2026-12-08 by the owner-approved updated plan after an adversarial review: large seed payloads are trusted through the consumer's required results-data check named as attested_by (Theseus decision 0001 rule 5), not producer receipts or scheduled proof. Theseus #159/#157 closed as superseded; branches kept.",
   "links": [
     "https://github.com/joeharris76/theseus/pull/157",
     ".github/theseus-lock.json",
@@ -58,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "19139706ff4c4f4390666437c0e6d72a",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:35:19Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b4ba9cccac0848ed887087ac2d4ce4cd",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]

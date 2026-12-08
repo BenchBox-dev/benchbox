@@ -61040,7 +61040,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Promote the bounded passive-data review release in BenchBox core"
     },
     "theseus-promotion-pr-review-scope-decision-20261202": {
