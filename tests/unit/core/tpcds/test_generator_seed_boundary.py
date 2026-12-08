@@ -32,6 +32,7 @@ def test_folding_keeps_in_range_seeds_and_brings_the_december_stamp_into_range()
     assert generator_seed(None) is None
     assert generator_seed(42) == 42
     assert generator_seed(2**31 - 2) == 2**31 - 2
+    assert generator_seed(2**31 - 1) == 2**31 - 1
     folded = generator_seed(DECEMBER_STAMP)
     assert _in_range(folded)
     assert folded == generator_seed(DECEMBER_STAMP)

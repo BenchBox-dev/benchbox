@@ -171,7 +171,10 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
 
 
 def generator_seed(seed: int | None) -> int | None:
-    return None if seed is None else int(seed) % GENERATOR_SEED_MODULUS
+    if seed is None:
+        return None
+    value = int(seed)
+    return value if value < GENERATOR_SEED_MODULUS + 1 else value % GENERATOR_SEED_MODULUS
 
 
 def load_end_seed(benchmark: str, load_end: datetime) -> int:
