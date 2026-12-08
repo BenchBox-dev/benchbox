@@ -45171,9 +45171,9 @@
     },
     "measurement-workflow-offers-duckdb-sf10-cells-that-cannot-finish-20261119": {
       "claim": {
-        "expires_at": "2026-12-09T19:44:27Z",
-        "generation": "14a2483f2e664d64a27407c39edfc3ac",
-        "renewals": 2,
+        "expires_at": "2026-12-09T19:44:49Z",
+        "generation": "f275aabe04f242e2854b603eb60fa5a6",
+        "renewals": 3,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
       },
       "needs": [],
