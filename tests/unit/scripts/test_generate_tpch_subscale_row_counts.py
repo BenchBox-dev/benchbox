@@ -115,13 +115,17 @@ def _manifest(directory: Path, shards: dict[str, list[tuple[str, bytes]]], extra
 
 
 @pytest.mark.parametrize("native", [False, True])
-@pytest.mark.parametrize("stale", ["backend", "scale", "generator-version", "engine-version", "data"])
-def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, stale) -> None:
+@pytest.mark.parametrize(
+    ("stale", "platform"),
+    [(stale, "duckdb") for stale in ("backend", "scale", "generator-version", "engine-version", "data", "inventory")]
+    + [("database", "duckdb"), ("database", "datafusion")],
+)
+def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, stale, platform) -> None:
     backend = "native" if native else "legacy"
     manifest_backend = manifest_backend_name(backend) if native else None
     engine_version = "1"
     generator_version = "1" if native else None
-    monkeypatch.setattr(gen, "engine_versions", lambda: {"duckdb": engine_version})
+    monkeypatch.setattr(gen, "engine_versions", lambda: {platform: engine_version})
     monkeypatch.setattr(
         gen,
         "resolve_datagen_backend",
@@ -134,9 +138,9 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         option = command.index("--datagen-backend")
         assert command[option + 1] == backend
         assert env["BENCHBOX_OUTPUT_DIR"] == str(root)
-        database = root / "databases" / "ssb" / "ssb.duckdb"
-        database.parent.mkdir(parents=True)
-        database.touch()
+        artifact = database_file(root)
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(b"loaded date\n")
         datagen = root / "datagen" / "ssb"
         datagen.mkdir(parents=True)
         _manifest(
@@ -150,9 +154,13 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         )
         return SimpleNamespace(returncode=0)
 
+    def database_file(root):
+        database = root / "databases" / "ssb" / f"ssb.{platform}"
+        return database / "date.parquet" if platform == "datafusion" else database
+
     monkeypatch.setattr(gen, "_run_load", run)
-    original = gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend)
-    assert gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend) == original
+    original = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
+    assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == original
 
     datagen = gen.datagen_directory(original)
     manifest_path = datagen / gen.MANIFEST_NAME
@@ -168,13 +176,17 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
             manifest["data_generation_version"] -= 1
     elif stale == "engine-version":
         engine_version = "2"
+    elif stale == "inventory":
+        del manifest["tables"]
+    elif stale == "database":
+        database_file(original).write_bytes(b"stale loaded date\n")
     else:
         (datagen / "date.tbl").write_bytes(b"stale|\n")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    rebuilt = gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend)
+    rebuilt = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
     assert rebuilt != original
-    assert gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend) == rebuilt
+    assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == rebuilt
 
 
 def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_generation_time(tmp_path) -> None:

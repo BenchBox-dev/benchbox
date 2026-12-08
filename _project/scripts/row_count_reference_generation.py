@@ -44,9 +44,9 @@ def engine_versions() -> dict[str, str]:
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
 
 
-def _loaded_data_sha256(
+def _load_checksums(
     root: Path, platform: str, benchmark: str, scale_factor: float, backend: str, backend_version: str | None
-) -> str | None:
+) -> dict[str, Any] | None:
     databases = list((root / "databases").glob(f"*/*.{platform}"))
     manifests = list((root / "datagen").glob(f"*/{MANIFEST_NAME}"))
     if len(databases) != 1 or len(manifests) != 1:
@@ -63,8 +63,16 @@ def _loaded_data_sha256(
                 manifest, benchmark, expected_backend=backend, expected_backend_version=backend_version
             )
         ):
-            return data_checksum(manifest_path.parent)["sha256"]
-    except (OSError, json.JSONDecodeError):
+            database = databases[0]
+            files = sorted(database.glob("*.parquet")) if platform == "datafusion" else [database]
+            if not files or not manifest.get("tables"):
+                return None
+            engine_files = {}
+            for path in files:
+                with path.open("rb") as stream:
+                    engine_files[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+            return {"source": data_checksum(manifest_path.parent)["sha256"], "engine_files": engine_files}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
     return None
 
@@ -108,10 +116,10 @@ def load_engine(
             receipt = {}
         if isinstance(receipt, dict) and receipt.get("inputs") == inputs and isinstance(receipt.get("directory"), str):
             root = cache_dir / Path(receipt["directory"]).name
-            checksum = _loaded_data_sha256(
+            checksums = _load_checksums(
                 root, platform, benchmark, scale_factor, selection.backend, selection.backend_version
             )
-            if checksum is not None and checksum == receipt.get("data_sha256"):
+            if checksums is not None and checksums == receipt.get("checksums"):
                 return root
 
     root = Path(tempfile.mkdtemp(prefix="load-", dir=cache_dir))
@@ -122,16 +130,14 @@ def load_engine(
         sys.stderr.write(proc.stdout[-4000:])
         sys.stderr.write(proc.stderr[-4000:])
         raise SystemExit(f"{platform} {benchmark} SF {scale_factor} load failed (exit {proc.returncode})")
-    checksum = _loaded_data_sha256(
-        root, platform, benchmark, scale_factor, selection.backend, selection.backend_version
-    )
-    if checksum is None:
+    checksums = _load_checksums(root, platform, benchmark, scale_factor, selection.backend, selection.backend_version)
+    if checksums is None:
         raise SystemExit(
             f"{platform} {benchmark} SF {scale_factor:g}: load did not produce current {selection.backend} data"
         )
     pending_receipt = root / receipt_path.name
     pending_receipt.write_text(
-        json.dumps({"inputs": inputs, "directory": root.name, "data_sha256": checksum}), encoding="utf-8"
+        json.dumps({"inputs": inputs, "directory": root.name, "checksums": checksums}), encoding="utf-8"
     )
     pending_receipt.replace(receipt_path)
     return root
