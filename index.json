@@ -32967,7 +32967,7 @@
         "platform-config-records-unapplied-defaults"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide how to correct unapplied thread and memory fields in stored bundles"
     },
     "corpus-rule-fast-tier-test-cost-20261126": {
