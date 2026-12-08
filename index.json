@@ -34729,7 +34729,7 @@
         "tpcdi-32-core-docs-and-adr-20261120"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Generate TPC-DI data with benchbox-datagen by default and remove the Java requirement"
     },
     "datagen-bb-tpcds-native-subfloor": {
