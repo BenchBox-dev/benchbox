@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +19,7 @@ from benchbox.core.expected_results.row_count_references import (
     write_reference,
 )
 from benchbox.utils.datagen_backend import manifest_backend_name, resolve_datagen_backend
-from benchbox.utils.datagen_version import manifest_datagen_is_current
+from benchbox.utils.datagen_version import generator_binary_digest, manifest_datagen_is_current
 
 REFERENCE_ENGINES = ("duckdb", "datafusion")
 MANIFEST_NAME = "_datagen_manifest.json"
@@ -45,14 +44,13 @@ def engine_versions() -> dict[str, str]:
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
 
 
-@cache
 def _loader_revision() -> str:
     import benchbox
 
     assert benchbox.__file__ is not None
     package = Path(benchbox.__file__).resolve().parent
     digest = hashlib.sha256()
-    for path in sorted(package.rglob("*.py")):
+    for path in sorted(path for path in package.rglob("*") if path.suffix in {".py", ".yaml", ".yml", ".sql", ".json"}):
         digest.update(path.relative_to(package).as_posix().encode())
         digest.update(b"\0")
         with path.open("rb") as source:
@@ -83,6 +81,7 @@ def _load_checksums(
             and manifest_datagen_is_current(
                 manifest, benchmark, expected_backend=backend, expected_backend_version=backend_version
             )
+            and (backend != "legacy" or manifest.get("generator_binary_sha256") == generator_binary_digest(benchmark))
         ):
             database = databases[0]
             if platform == "duckdb" and database.with_suffix(".duckdb.wal").exists():

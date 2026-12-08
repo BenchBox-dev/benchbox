@@ -133,8 +133,15 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
     manifest_backend = manifest_backend_name(backend) if native else None
     engine_version = "1"
     generator_version = "1" if native else None
-    loader_revision = "a"
-    monkeypatch.setattr(gen, "_loader_revision", lambda: loader_revision)
+    binary_digest = None if native else "a" * 64
+    monkeypatch.setattr(gen, "generator_binary_digest", lambda benchmark: binary_digest)
+    import benchbox
+
+    package = tmp_path / "package"
+    package.mkdir()
+    schema = package / "schema_specs.yaml"
+    schema.write_text("columns: [original]", encoding="utf-8")
+    monkeypatch.setattr(benchbox, "__file__", str(package / "__init__.py"))
     shard = "date.tbl.zst" if stale == "zstd" else "date.tbl"
     source = b"date|\n"
     if stale == "zstd":
@@ -164,6 +171,7 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
                 "benchmark": "ssb",
                 "scale_factor": 0.01,
                 **current_datagen_stamp("ssb", backend=manifest_backend, backend_version=generator_version),
+                "generator_binary_sha256": binary_digest,
             },
         )
         return SimpleNamespace(returncode=0)
@@ -187,7 +195,7 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         if native:
             generator_version = "2"
         else:
-            manifest["data_generation_version"] -= 1
+            binary_digest = "b" * 64
     elif stale == "engine-version":
         engine_version = "2"
     elif stale == "inventory":
@@ -199,7 +207,7 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
     elif stale == "receipt":
         (original.parent / "reference-load.json").write_bytes(b"\xff")
     elif stale == "loader":
-        loader_revision = "b"
+        schema.write_text("columns: [replacement]", encoding="utf-8")
     else:
         (datagen / shard).write_bytes(b"stale|\n")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
