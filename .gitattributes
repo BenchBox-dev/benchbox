@@ -17,5 +17,7 @@
 /_project/scripts/theseus_bootstrap.py -text
 /.github/theseus-lock.json -text
 /_project/analysis/polars-version-matrix/qualification.json -text
+/_project/analysis/polars-version-matrix/2026-12-04/matrix-manifest.json -text
+/_project/analysis/polars-version-matrix/2026-12-04/results/*.json -text
 /benchbox/core/tpcds/dataframe_queries/qualification_values.json -text
 /_sources/tpc-h/dbgen/answers/** -text

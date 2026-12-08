@@ -4,6 +4,8 @@ This directory contains measurement evidence, not corpus submissions. It does no
 
 From the repository root, verify the measurement evidence before calculating the analysis. The verifier checks every public projection against its digest, requires all three complete measured streams, compares the reference-stream row counts to the pinned qualification (including paginated Q43), and compares the final iteration's timings, rows and statuses to the runner's cached values. Use CPython 3.12.15 to reproduce the byte-exact output digests:
 
+Run the commands in a POSIX shell on macOS or Linux (including WSL). Native Windows Python may write the output JSON with CRLF line endings; the output digests below identify LF output.
+
 ```sh
 study=_project/analysis/polars-version-matrix/2026-12-04
 out=$(mktemp -d)

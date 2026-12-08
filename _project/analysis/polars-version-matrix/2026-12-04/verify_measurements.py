@@ -13,7 +13,7 @@ def verify_record(record: dict, projection: dict, reference: dict[str, int], ite
     expected_benchmark = {"id": benchmark}
     if benchmark == "clickbench":
         expected_benchmark["query_revisions"] = {"Q43": "limit-10-offset-1000"}
-    if projection["benchmark"] != expected_benchmark:
+    if set(projection) != {"benchmark", "queries"} or projection["benchmark"] != expected_benchmark:
         raise ValueError("unexpected benchmark or query revision")
     expected = {(i, key.split(":")[1]) for i in range(1, iterations + 1) for key in reference}
     final = {}
@@ -21,11 +21,16 @@ def verify_record(record: dict, projection: dict, reference: dict[str, int], ite
     if len(rows) != len(expected) or len(rows) != record["query_total"] or iterations != record["measured_iterations"]:
         raise ValueError("incomplete measurement iterations")
     for row in rows:
+        if set(row) != {"iter", "stream", "id", "run_type", "ms", "rows", "status"}:
+            raise ValueError("measurement fields differ from the public projection")
         i, stream, query = row["iter"], row["stream"], row["id"]
+        if type(i) is not int or type(stream) is not int or type(row["rows"]) is not int or row["rows"] < 0:
+            raise ValueError("iteration, stream and row count must be nonnegative integers")
         if i != stream or (i, query) not in expected or row["run_type"] != "measurement":
             raise ValueError("duplicate, missing or unexpected stream/query")
         expected.remove((i, query))
-        if row["status"] != "SUCCESS" or not math.isfinite(row["ms"]) or row["ms"] < 0:
+        ms = row["ms"]
+        if row["status"] != "SUCCESS" or type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0:
             raise ValueError("unsuccessful measurement or invalid duration")
         key = f"{stream}:{query}"
         if key in reference:
@@ -49,7 +54,7 @@ def verify_study(study: Path) -> None:
     if hashlib.sha256(raw).hexdigest() != manifest["spec"]["qualification_sha256"]:
         raise ValueError("qualification digest mismatch")
     references = json.loads(raw)["reference"]["row_counts"]
-    with (study / "result-digests.tsv").open() as file:
+    with (study / "result-digests.tsv").open(encoding="utf-8", newline="") as file:
         inventory = list(csv.DictReader(file, delimiter="\t"))
     digests = {r["result_file"]: r for r in inventory}
     filenames = {Path(r["result_path"]).name for r in manifest["records"]}
