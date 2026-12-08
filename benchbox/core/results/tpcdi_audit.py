@@ -51,8 +51,6 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
     config_mode = metadata.get("mode") if isinstance(metadata, Mapping) else None
     platform_mode = platform.get("execution_mode") if isinstance(platform, Mapping) else None
     context_mode = context.get("mode") if isinstance(context, Mapping) else None
-    if context_mode is None and config_mode is None and platform_mode is None:
-        config_mode = "sql"
     return {
         "result_schema_version": CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,

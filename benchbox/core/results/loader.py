@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import tpcdi_execution_mode
+from benchbox.core.results.corpus_rule import carries_tpcdi_evidence, tpcdi_evidence_problems, tpcdi_execution_mode
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -46,7 +46,7 @@ from benchbox.core.results.schema_policy import (
 )
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
-from benchbox.core.results.tpcdi_audit import is_tpcdi_id, mark_legacy_tpcdi_result
+from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
 from benchbox.validation.bundle import COMPANION_SUFFIXES
 
 logger = logging.getLogger(__name__)
@@ -237,12 +237,12 @@ def reconstruct_benchmark_results(
     execution_metadata = _extract_execution_metadata(execution_section)
     execution_context = None
     validation_status = summary_section.get("validation", "NOT_RUN")
-    if is_tpcdi_id(benchmark_section.get("id") or benchmark_section.get("name")):
+    if carries_tpcdi_evidence(benchmark_section):
         mode = tpcdi_execution_mode(data)
         if mode is not None:
             execution_context = {"mode": mode}
             execution_metadata = {**(execution_metadata or {}), "mode": mode}
-        elif normalize_validation_status(validation_status) == "passed":
+        if normalize_validation_status(validation_status) == "passed" and tpcdi_evidence_problems(data):
             validation_status = "NOT_VALIDATED"
     if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
         execution_metadata = execution_metadata or {}

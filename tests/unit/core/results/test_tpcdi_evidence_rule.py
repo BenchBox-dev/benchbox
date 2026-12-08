@@ -569,6 +569,7 @@ def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkey
     assert publish_admission(result, "community").allowed
     result.platform_info = {**result.platform_info, "execution_mode": "sql"}
     assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
 
 
 @pytest.mark.parametrize("status", ["passed", " passed ", {"status": "passed"}])
@@ -591,11 +592,34 @@ def test_missing_mode_cannot_establish_a_sql_audit_role() -> None:
     assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
 
 
-def test_failed_validation_phase_prevents_admission() -> None:
+def test_failed_validation_phase_prevents_admission(tmp_path: Path) -> None:
     payload = complete_payload()
     payload["phases"]["validation"]["status"] = "FAILED"
     problems = corpus_rule.tpcdi_evidence_problems(payload)
     assert "summary.validation='passed' contradicts phases.validation.status='failed'" in problems
+    assert _load(tmp_path, payload).validation_status == "NOT_VALIDATED"
+
+
+@pytest.mark.parametrize("verdict", [None, "unknown verdict"])
+def test_unrecorded_pass_cannot_clear_failed_phase(verdict: Any) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = verdict
+    payload["phases"]["validation"]["status"] = "FAILED"
+    assert corpus_rule.facts_from_result(payload).validation_failed
+
+
+@pytest.mark.parametrize("scale", [0, -4, float("nan"), float("inf")])
+def test_invalid_scale_is_not_an_unranked_result(scale: float) -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = scale
+    assert "The scale factor must be finite and positive." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+@pytest.mark.parametrize("digest", [None, "x" * 64])
+def test_unreferenced_scale_still_requires_a_report_hash(digest: Any) -> None:
+    payload = complete_payload(10)
+    _block(payload)["source"]["report_sha256"] = digest
+    assert "The DIGen report SHA-256 digest is missing or malformed." in corpus_rule.tpcdi_evidence_problems(payload)
 
 
 def test_seed_and_submission_bundles_retain_complete_audit_evidence(

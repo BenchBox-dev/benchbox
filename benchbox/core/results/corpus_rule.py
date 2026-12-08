@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -417,10 +418,20 @@ def _undetermined(missing: tuple[str, ...], row: str | None = None) -> Outcome:
     return Outcome(CLASS_UNDETERMINED, False, False, (), None, (), None, missing, row)
 
 
+def carries_tpcdi_evidence(benchmark: Any) -> bool:
+    return isinstance(benchmark, Mapping) and (
+        "tpcdi" in benchmark
+        or normalize_benchmark_id(benchmark.get("id")) == "tpcdi"
+        or normalize_benchmark_id(benchmark.get("name")) == "tpcdi"
+    )
+
+
 def _tpcdi_scale_problem(data: Mapping[str, Any]) -> str | None:
     benchmark = data.get("benchmark")
     scale = _scale_value(benchmark.get("scale_factor")) if isinstance(benchmark, Mapping) else None
-    return TPCDI_SCALE_MISSING if scale is None else None
+    if scale is None:
+        return TPCDI_SCALE_MISSING
+    return None if math.isfinite(scale) and scale > 0 else "The scale factor must be finite and positive."
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -753,6 +764,9 @@ def _tpcdi_source_problems(
     if source.get("provider") != tools.get("provider"):
         return []
     problems: list[str] = []
+    digest = source.get("report_sha256")
+    if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
+        problems.append("The DIGen report SHA-256 digest is missing or malformed.")
     if (source.get("tools_sha256"), source.get("digen_version"), source.get("pdgf_version")) != (
         tools.get("sha256"),
         tools.get("digen_version"),
@@ -841,6 +855,8 @@ def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
 
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
+    if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":
+        problems.append("The benchmark ID does not identify the TPC-DI evidence.")
     if problem := validation_phase_problem(data):
         problems.append(problem)
     scale = _tpcdi_scale_problem(data)
@@ -1323,7 +1339,7 @@ def facts_from_result(
 ) -> Facts:
     benchmark = data.get("benchmark")
     benchmark = benchmark if isinstance(benchmark, Mapping) else {}
-    benchmark_id = benchmark.get("id")
+    benchmark_id = "tpcdi" if carries_tpcdi_evidence(benchmark) else benchmark.get("id")
     status = _status_text(validation_status) if validation_status is not None else _recorded_validation_status(data)
     failed = failed_queries if failed_queries is not None else _QUERY_STATUS.bundle_failed_query_count(data)
     return Facts(
@@ -1336,6 +1352,7 @@ def facts_from_result(
         known_defect=any(isinstance(item, str) and item for item in known_defects),
         validation_failed=(
             status in NON_CLEAN_VALIDATION_STATUSES
+            or (benchmark_id == "tpcdi" and status != "passed")
             or failed > 0
             or _QUERY_STATUS.has_failed_query_validation(data.get("queries"))
             or _QUERY_STATUS.qualification_failed(data.get("validation"))

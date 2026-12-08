@@ -17,7 +17,10 @@ from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 def facts_for_result(result: Any) -> corpus_rule.Facts:
     data = getattr(result, "_corpus_rule_data", None)
     if data is not None:
-        return corpus_rule.facts_from_result(data)
+        facts = corpus_rule.facts_from_result(data)
+        if facts.benchmark == "tpcdi" and result_non_clean_reason(result):
+            return replace(facts, validation_failed=True)
+        return facts
     benchmark = getattr(result, "benchmark_id", None)
     if not benchmark:
         name = getattr(result, "benchmark_name", None)

@@ -79,6 +79,7 @@ def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first
         name: _platform_run(name, factor)
         for name, factor in {"engine-a": 4.0, "engine-b": 25.0, "engine-c": 9.0, "engine-d": 1.0}.items()
     }
+    runs["engine-a"]["benchmark"]["id"] = "tpc_di"
     rates = {name: payload["summary"]["tpc_metrics"]["tpc_di_rps"] for name, payload in runs.items()}
     db = _tpcdi_database(tmp_path, monkeypatch, runs)
 
@@ -109,6 +110,7 @@ def test_explorer_only_publishes_the_admitted_unranked_bundle(tmp_path: Path, mo
     invalid["benchmark"]["id"] = "tpc_di"
     private = complete_payload()
     private["benchmark"]["tpcdi"]["audit"]["substitutions"][0]["path"] = "/tmp/private"
+    private["benchmark"]["id"] = "h2odb"
     database = _tpcdi_database(tmp_path, monkeypatch, {"valid": valid, "invalid": invalid, "private": private})
     (artifact,) = (database.parent / "bundles").glob("*.json")
     assert json.loads(artifact.read_bytes())["benchmark"]["scale_factor"] == 4
