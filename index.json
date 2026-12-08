@@ -34684,10 +34684,15 @@
       "title": "Pin benchbox-datagen 0.3.0 in BenchBox with TPC parity evidence"
     },
     "datagen-bb-retirement-release-policy": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T12:03:44Z",
+        "generation": "2a9c3eefd44948eb8d0d12b2c31ca344",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Remove calendar waits from native generator retirement policy"
     },
     "datagen-bb-separate-native-parquet-ranking-cohorts": {
