@@ -2,14 +2,15 @@
 
 This directory contains measurement evidence, not corpus submissions. It does not add any runs to the rankings. The original runner interleaved SSB and ClickBench, so both benchmarks are needed to replay this manifest. It recorded 78 invocations on BenchBox `864f95afb3bcc14e6262dede957b750f54f172ae`. Its SHA-256 is `5fff651e50b819258ae4cd4db70545446a565c1399ac420685ad5406faf9a2b5`.
 
-From the repository root, use CPython 3.12.15 to reproduce the byte-exact output digests:
+From the repository root, verify the measurement evidence before calculating the analysis. The verifier checks every public projection against its digest, requires all three complete measured streams, compares the reference-stream row counts to the pinned qualification (including paginated Q43), and compares the final iteration's timings, rows and statuses to the runner's cached values. Use CPython 3.12.15 to reproduce the byte-exact output digests:
 
 ```sh
 study=_project/analysis/polars-version-matrix/2026-12-04
 out=$(mktemp -d)
+uv run --python cpython@3.12.15 -- python "$study/verify_measurements.py" &&
 uv run --python cpython@3.12.15 -- python scripts/analyze_version_matrix.py --engine polars \
   --benchmark ssb --benchmark clickbench "$study/matrix-manifest.json" \
-  --qualification "$study/../qualification.json" --output-dir "$out"
+  --qualification "$study/../qualification.json" --output-dir "$out" &&
 shasum -a 256 "$out/polars-version-matrix-analysis.json" "$out/polars-version-matrix-comparisons.csv"
 ```
 
