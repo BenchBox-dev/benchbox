@@ -62836,9 +62836,9 @@
     },
     "tpcdi-public-answer-key-targets-20261208": {
       "claim": {
-        "expires_at": "2026-12-09T09:23:46Z",
-        "generation": "cbf950b34c334b9c83fabe9c7f39f8e7",
-        "renewals": 0,
+        "expires_at": "2026-12-09T10:18:05Z",
+        "generation": "1dcb4023c3fd45bbbd95066ee741bc1e",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [],
