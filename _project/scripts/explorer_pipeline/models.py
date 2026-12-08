@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
+from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.status import validation_status_is_non_clean
 
 _COST_MODEL_SOURCE = "benchbox.core.cost.pricing"
@@ -752,6 +753,11 @@ class BundleBenchmarkBlock(_BundleBlock):
     scale_factor: float = 0.0
     test_type: str | None = None
     compliance_class: str | None = None
+
+    @field_validator("id")
+    @classmethod
+    def _canonical_tpcdi(cls, value: str) -> str:
+        return "tpcdi" if normalize_benchmark_id(value) == "tpcdi" else value
 
     @field_validator("test_type", mode="before")
     @classmethod

@@ -11,7 +11,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from pytest import MonkeyPatch
+
 from benchbox.core.results import corpus_rule, subscale_policy
+from benchbox.core.results.models import SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
@@ -76,7 +79,9 @@ def _corpus_rule_copies() -> list[Any]:
     for module in list(sys.modules.values()):
         namespace = vars(module) if module is not None else {}
         for candidate in (module, namespace.get("_corpus_rule")):
-            path = vars(candidate).get("__file__") if candidate is not None else None
+            if candidate is None or id(candidate) in found or "load_data" not in vars(candidate):
+                continue
+            path = vars(candidate).get("__file__")
             if path and Path(path).resolve() == source:
                 found[id(candidate)] = candidate
     return list(found.values())
@@ -124,7 +129,7 @@ def interval_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecut
         visibility_execution("Visibility_2", "interval", iu1_start + 60.5),
         visibility_execution("Visibility_2", "interval", iu1_start + 120.5),
         visibility_execution("Visibility_2", "boundary", iu1_start + 130.2),
-        visibility_execution("Visibility_2", "interval", iu1_start + 180.2),
+        visibility_execution("Visibility_2", "interval", iu1_start + 190.2),
         visibility_execution("Visibility_1", "audit", iu2_end + 1),
     ]
 
@@ -213,11 +218,13 @@ def build_complete_payload(
                 zip(TIMED_ROWS, (initialization, *measured), measured), start=1
             )
         ]
-        result = benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
-        payload = build_result_payload(result)
-    payload["summary"]["validation"] = "passed"
-    payload["phases"]["validation"] = {"status": "PASSED"}
-    return payload
+        result = benchmark.create_enhanced_benchmark_result(
+            "DuckDB",
+            rows,
+            test_execution_type="power",
+        )
+        result.execution_phases.setup = SetupPhase(validation=ValidationPhase(0, "PASSED", "PASSED", "PASSED"))
+        return build_result_payload(result)
 
 
 _COMPLETE: dict[str, dict[str, Any]] = {}
@@ -226,7 +233,9 @@ _COMPLETE: dict[str, dict[str, Any]] = {}
 def complete_payload(scale_factor: float = 3) -> dict[str, Any]:
     key = repr(scale_factor)
     if key not in _COMPLETE:
-        _COMPLETE[key] = build_complete_payload(scale_factor)
+        with MonkeyPatch.context() as producer:
+            open_tpcdi_status(producer)
+            _COMPLETE[key] = build_complete_payload(scale_factor)
     return copy.deepcopy(_COMPLETE[key])
 
 
