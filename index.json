@@ -25403,7 +25403,7 @@
         "theseus-promote-validated-proof"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Activate the proven develop queue without enabling payload scoping"
     },
     "adapt-benchbox-to-textcharts-neutral-defaults": {

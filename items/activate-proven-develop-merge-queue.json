@@ -3,6 +3,7 @@
     "Owner accepts measured impact and the exact settings payload; verify live rules, drift checks, and a normal code or docs PR through canonical production queue with all required sources.",
     "Verify failure recovery and that no held, unreviewed or wrong-subject candidate can land. If queue operation is unhealthy, disable scoping before restoring the prior queue-free rule; do not relax any existing required check or allow a gap."
   ],
+  "context": "\nBenchBox develop does not use a merge queue. The sandbox exercise did not authorize a production cutover. Stop the queue branches and leave all production checks, holds, and rules unchanged. Sandbox #12 proved explicit dequeue before a label only in the sandbox; it is not a BenchBox adoption decision. Do not remove these gates from the passive seed pilot until a reviewed no-queue path preserves PR-local review and byte-verification protection.",
   "description": "Owner-only ruleset write after the normal reviewed workflow delivery and rehearsal. Reconcile the October queue-retirement decision explicitly from benchmarked cost and new PR-local binding requirement; do not silently reactivate the old shared queue. Add only the tested queue rule to develop with scoping still off, no bypass and no changes to sources/checks/strict or trunk gates. Preserve an exact before capture and identify the atomic rollback with scoping off.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "190946c31f2c49cc9488d08d383b0b91",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T00:23:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84f1d531de44443c8ae6983d025a0746",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
