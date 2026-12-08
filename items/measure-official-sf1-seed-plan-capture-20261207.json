@@ -2,9 +2,10 @@
   "acceptance": [
     "Record matched Linux runs, inputs, versions, phases, and output refs, including power-only size and error counts, and compare capture wall time with the no-capture baseline.",
     "Use existing viewer limits: at most 2,000,000 bytes and within entry, node and depth limits. Treat over 10% added wall time as a no-ship result for that cell; threshold is the prior capture escalation limit, not a claim about query timing. Record which measured cells qualify and which fail.",
-    "No change to production or official timing, qualification, phase semantics, format, or viewer cap. Heavy work through make heavy-run or approved Linux entry point; no live-cloud work."
+    "Run on GitHub-hosted runners by workflow_dispatch (owner decision 2026-12-08). seed-corpus.yml dispatch currently always runs create-pr, so add a measurement-only path that never opens, updates or labels a PR and never uploads seed-bundle artifacts for intake; the scheduled path stays byte-for-byte unchanged in behavior. Land that change by review first, then dispatch it.",
+    "Guardrails: no publication, no production timing or qualification change, no live-cloud (non-GitHub) spend. Record run ids, per-cell sizes and capture-on/off wall times on this item."
   ],
-  "context": "This host refused heavy-work admission at memory pressure level 2 (limit 1). No benchmark or measurement was run and no admission override was used. Leave ready for an approved Linux host with headroom; do not treat estimates or local focused tests as size or overhead evidence.",
+  "context": "This host refused heavy-work admission at memory pressure level 2 (limit 1). No benchmark or measurement was run and no admission override was used. Leave ready for an approved Linux host with headroom; do not treat estimates or local focused tests as size or overhead evidence.\n\nOwner decisions 2026-12-08 (choice dialog, after adversarial workstream review): (1) keep the preflight receipt gate; when local preflight waits on lock or memory, use make cloud-handoff; (2) queue the SF 0.01 repro locally via make heavy-run; run SF 1 plan measurement as a non-publishing hosted workflow_dispatch on GitHub runners; (3) close #4784 unmerged; (4) split retirement into (a) automation removal after fork probe + CLI and (b) ledger/seed-source migration after the January proof; (5) cloud-handoff heartbeat tracked separately, not in this workstream.",
   "description": "Measure one TPC-H and one TPC-DS SF 1 official cell under the seed workflow phases and streams. Compare capture off with estimated, non-strict capture; record staged and served bytes, serialized entries, fingerprint duplicate and variation rates, and added wall time separately from query timing. Reuse the existing deferred capture and companion format. Source: owner choice dialog on 2026-12-07: \"Measure both official benchmarks, then publish clearly labeled power-test plans only if every target companion fits the existing 2 MB cap and measured overhead is acceptable; otherwise leave the failing cells off and record why.\"",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -27,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "07108aaad28b4a18818f84bff2612c9d",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:31:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c733b39e76794232b01e9f04581bdb86",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
