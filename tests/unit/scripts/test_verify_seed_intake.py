@@ -11,13 +11,13 @@ from zipfile import ZipFile
 
 import pytest
 
-from scripts import verify_seed_intake as verifier
+from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CELL_REL = "tpch/duckdb/sf0.01/"
 CELL_PREFIX = verifier.BUNDLES_PREFIX + CELL_REL
-LEGACY = "tpch_sf001_duckdb_sql_20260101_000000_aaaaaaaa.json"
+LEGACY = "tpch_sf001_duckdb_sql_20261202_041649_ba3331c2.json"
 NEW = "tpch_sf001_duckdb_sql_20260201_000000_bbbbbbbb.json"
 NEW_PLANS = NEW[: -len(".json")] + ".plans.json"
 SUFFIX = "tpch--duckdb--sf0.01"
@@ -25,6 +25,12 @@ CELL_LABEL = "tpch / duckdb / sf0.01"
 FIXTURE = (
     Path(verifier.__file__).resolve().parents[1] / CELL_PREFIX / "tpch_sf001_duckdb_sql_20261206_070322_85470527.json"
 )
+REFERENCE_BUNDLES = (
+    CELL_REL + LEGACY,
+    "tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.json",
+    "tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.json",
+)
+LEGACY_MANIFEST = CELL_PREFIX + LEGACY.replace(".json", ".manifest.json")
 BUNDLE_ARTIFACT = f"seed-bundle--{SUFFIX}"
 STATUS_ARTIFACT = f"seed-status--{SUFFIX}"
 STATUS_FILE = f"{SUFFIX}.txt"
@@ -49,33 +55,6 @@ def new_files() -> dict[str, bytes]:
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
     plans["run_id"] = "bbbbbbbb"
     return {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon(plans)}
-
-
-def ranks(total: int) -> dict[str, Any]:
-    return {"own": {"cohort": "tpch/sf1/power", "rank": 1, "total": total, "score": 1.0, "exclusion_reason": None}}
-
-
-def compliance_doc(rels: list[str]) -> dict[str, Any]:
-    results = {
-        rel: {
-            "identity": {"result_id": rel},
-            "today": {"class": "none", "ranks": ranks(len(rels))},
-            "rule": {"class": "none", "labels": [], "ranks": ranks(len(rels))},
-        }
-        for rel in rels
-    }
-    return {"schema_version": 3, "results": results, "identity_medians": {"today": [], "rule": []}}
-
-
-def inventory_doc(rels: list[str]) -> dict[str, Any]:
-    bundles = [{"file": rel, "trust_label": "maintainer-run", "bundle_sha256": sha(rel.encode())} for rel in rels]
-    return {
-        "schema_version": "2.4",
-        "generated_at": "2026-02-01T00:00:00+00:00",
-        "bundles": bundles,
-        "cohorts": {},
-        "summary": {"total_bundles": len(bundles)},
-    }
 
 
 def git(repo: Path, *args: str) -> str:
@@ -123,14 +102,26 @@ class World:
         git(self.repo, "branch", "-f", "pub", tip)
         return tip
 
-    def docs(self, rels: list[str], main_commit: str) -> dict[str, Any]:
+    def docs(self, main_commit: str) -> dict[str, Any]:
         seed = self.ledger_module.build_seed("pub", repo_root=self.repo, main_ref=main_commit)
         seed["main_source"] = verifier.LEDGER_MAIN_SOURCE
-        return {"inventory": inventory_doc(rels), "compliance": compliance_doc(rels), "ledger": seed}
+        bundles = self.repo / verifier.BUNDLES_PREFIX
+        snapshot, medians = corpus_compliance_snapshot._compute(bundles)
+        return {
+            "inventory": generate_corpus_inventory.generate_inventory(bundles),
+            "compliance": json.loads(corpus_compliance_snapshot.render(snapshot, medians)),
+            "ledger": seed,
+        }
 
     def write_docs(self, docs: dict[str, Any]) -> None:
         for key, path in DERIVED.items():
-            write(self.repo, path, (json.dumps(docs[key], indent=2) + "\n").encode())
+            doc = docs[key]
+            representation = (
+                corpus_compliance_snapshot.render(doc["results"], doc["identity_medians"])
+                if key == "compliance"
+                else json.dumps(doc, indent=2) + "\n"
+            )
+            write(self.repo, path, representation.encode())
 
     def build(
         self,
@@ -142,12 +133,16 @@ class World:
         status: str = "eligible",
         base_after_advance: bool = False,
         precut_ledger: bool = False,
+        reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
         write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
-        write(self.repo, CELL_PREFIX + LEGACY, primary_bytes("aaaaaaaa"))
+        for rel in reference_bundles:
+            path = verifier.BUNDLES_PREFIX + rel
+            write(self.repo, path, (workflow.parents[2] / path).read_bytes())
+        write(self.repo, LEGACY_MANIFEST, canon({"result_source": "internal", "funding": "personal"}))
         seed_commit = commit_all(self.repo, "legacy")
         git(self.repo, "branch", "pub", seed_commit)
         self.first_pub = seed_commit
@@ -156,7 +151,7 @@ class World:
         added = new_files()
         if files_tweak:
             files_tweak(added)
-        base_docs = self.docs([CELL_REL + LEGACY], seed_commit)
+        base_docs = self.docs(seed_commit)
         if precut_ledger:
             write(self.repo, CELL_PREFIX + NEW, added[NEW])
             base_docs["ledger"] = self.ledger_module.build_seed("pub", repo_root=self.repo)
@@ -167,9 +162,7 @@ class World:
         for name, data in added.items():
             write(self.repo, CELL_PREFIX + name, data)
         stage = commit_all(self.repo, "stage")
-        docs = self.docs(
-            sorted([CELL_REL + LEGACY, *(CELL_REL + n for n in added if verifier.file_role(n) == "primary")]), stage
-        )
+        docs = self.docs(stage)
         if precut_ledger:
             for field in verifier.LEDGER_FREE_FIELDS:
                 docs["ledger"][field] = base_docs["ledger"][field]
@@ -226,6 +219,8 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
     world.build()
     monkeypatch.chdir(tmp_path)
     (tmp_path / NEW.replace(".json", ".manifest.json")).write_text('{"sql_translator_version":"invalid"}')
+    write(world.repo, LEGACY_MANIFEST, canon({"result_source": "internal", "funding": "grant"}))
+    write(world.repo, CELL_PREFIX + NEW, b"not the committed primary")
     code, report = world.run()
     assert report["errors"] == []
     assert code == 0
@@ -240,7 +235,7 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
         verifier.COMPLIANCE_PATH: "compliance",
         verifier.LEDGER_PATH: "ledger",
     }
-    assert report["compliance"]["results_reranked"] == 1
+    assert report["compliance"]["results_reranked"] == 3
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
     assert report["ledger"]["source_advanced"] is False
     assert len(json.dumps(report)) < 4000
@@ -383,7 +378,7 @@ def test_ranking_withdrawal_or_score_change_is_refused(tmp_path: Path, field: st
     value = "withdrawn" if field == "exclusion_reason" else 2.0
     world = World(tmp_path)
     world.build(
-        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["own"].update(
+        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["subscale"].update(
             {field: value}
         )
     )
@@ -393,7 +388,7 @@ def test_ranking_withdrawal_or_score_change_is_refused(tmp_path: Path, field: st
 def test_losing_a_rank_is_refused(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build(
-        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["own"].update(
+        docs_tweak=lambda docs: docs["compliance"]["results"][CELL_REL + LEGACY]["today"]["ranks"]["subscale"].update(
             rank=None
         )
     )
@@ -412,6 +407,78 @@ def test_compliance_added_results_must_be_new_primaries(tmp_path: Path) -> None:
     failing(world, "added results differ")
 
 
+@pytest.mark.parametrize("field", ["bundle_sha256", "cohorts", "summary"])
+def test_candidate_inventory_requires_regenerated_values(tmp_path: Path, field: str) -> None:
+    def tweak(docs: dict[str, Any]) -> None:
+        inventory = docs["inventory"]
+        if field == "bundle_sha256":
+            entry = next(entry for entry in inventory["bundles"] if entry["file"] == CELL_REL + NEW)
+            entry[field] = "f" * 64
+        elif field == "cohorts":
+            inventory[field][next(iter(inventory[field]))].pop()
+        else:
+            inventory[field]["total_bundles"] += 1
+
+    world = World(tmp_path)
+    world.build(docs_tweak=tweak)
+    assert "roles" not in failing(world, "differs from the regenerated candidate inventory")
+
+
+@pytest.mark.parametrize("change", ["classification", "stale_rank", "median"])
+def test_candidate_compliance_requires_regenerated_values(tmp_path: Path, change: str) -> None:
+    def tweak(docs: dict[str, Any]) -> None:
+        compliance = docs["compliance"]
+        if change == "classification":
+            compliance["results"][CELL_REL + NEW]["rule"]["class"] = "power_only"
+        elif change == "stale_rank":
+            rank = compliance["results"][CELL_REL + LEGACY]["today"]["ranks"]["subscale"]
+            rank["rank"] -= 1
+        else:
+            compliance["identity_medians"]["today"].clear()
+
+    world = World(tmp_path)
+    world.build(docs_tweak=tweak)
+    assert "roles" not in failing(world, "differs from the regenerated candidate compliance snapshot")
+
+
+def test_candidate_compliance_requires_canonical_representation(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    path = world.repo / verifier.COMPLIANCE_PATH
+    path.write_bytes(canon(json.loads(path.read_bytes())))
+    world.head = commit_all(world.repo, "reformat compliance")
+    assert "roles" not in failing(world, "differs from the regenerated candidate compliance snapshot")
+
+
+def test_candidate_can_leave_an_existing_ordinal_rank_unchanged(tmp_path: Path) -> None:
+    def slower_candidate(files: dict[str, bytes]) -> None:
+        payload = json.loads(files[NEW])
+        for query in payload["queries"]:
+            query["ms"] *= 3
+        files[NEW] = canon(payload)
+
+    world = World(tmp_path)
+    world.build(files_tweak=slower_candidate)
+    git_reader = verifier.Git(world.repo)
+    before, after = (
+        json.loads(git_reader.blob(commit, verifier.COMPLIANCE_PATH))["results"][CELL_REL + LEGACY]["today"]["ranks"][
+            "subscale"
+        ]
+        for commit in (world.base, world.head)
+    )
+    assert before["rank"] == after["rank"] == 1
+    assert after["total"] == before["total"] + 1
+    code, report = world.run()
+    assert code == 0, report["errors"]
+    assert report["roles"][CELL_PREFIX + NEW] == "primary"
+
+
+def test_matching_metadata_does_not_bypass_corpus_validation(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(reference_bundles=REFERENCE_BUNDLES[:2])
+    assert "roles" not in failing(world, "candidate bundle data fails corpus validation")
+
+
 def test_accepted_ref_may_advance_after_seed_generation(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()
@@ -424,7 +491,7 @@ def test_accepted_ref_may_advance_after_seed_generation(tmp_path: Path) -> None:
 def test_head_ledger_may_claim_a_newer_reachable_source(tmp_path: Path) -> None:
     def tweak(docs: dict[str, Any]) -> None:
         world.advance_pub()
-        docs["ledger"] = world.docs([CELL_REL + LEGACY, CELL_REL + NEW], git(world.repo, "rev-parse", "HEAD"))["ledger"]
+        docs["ledger"] = world.docs(git(world.repo, "rev-parse", "HEAD"))["ledger"]
 
     world = World(tmp_path)
     world.build(docs_tweak=tweak)

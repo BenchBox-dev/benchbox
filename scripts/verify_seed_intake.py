@@ -54,6 +54,10 @@ REGULAR_MODE = "100644"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 RUN_ID_RE = re.compile(r"[a-f0-9]{8}")
 SEGMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+BUNDLE_DATA_PATH = re.compile(rf"(?:{SEGMENT_RE.pattern}/)*{SEGMENT_RE.pattern}\.json")
+MAX_CORPUS_FILES = 10_000
+MAX_CORPUS_BLOB_BYTES = 16 * 1024**2
+MAX_CORPUS_BYTES = 256 * 1024**2
 ARTIFACT_RE = re.compile(r"seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*")
 ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
@@ -127,6 +131,49 @@ class Git:
 
     def blob(self, commit: str, path: str) -> bytes:
         return self.run("cat-file", "blob", f"{commit}:{path}").stdout
+
+    def project_bundle_data(self, commit: str, destination: Path) -> None:
+        tree = self.run("ls-tree", "-rlz", commit, "--", BUNDLES_PREFIX).stdout
+        blobs: dict[str, tuple[str, int, str]] = {}
+        total_size = 0
+        for entry in tree.split(b"\0")[:-1]:
+            metadata, raw_path = entry.split(b"\t", 1)
+            mode, kind, oid, raw_size = metadata.decode().split()
+            path = raw_path.decode().removeprefix(BUNDLES_PREFIX)
+            if mode != REGULAR_MODE or kind != "blob":
+                raise Refusal(f"non-regular corpus input: {path!r}")
+            if path == ".gitkeep":
+                continue
+            if len(path) > 512 or not BUNDLE_DATA_PATH.fullmatch(path) or path.casefold() in blobs:
+                raise Refusal(f"unexpected or ambiguous corpus input: {path!r}")
+            size = int(raw_size)
+            total_size += size
+            if size > MAX_CORPUS_BLOB_BYTES or total_size > MAX_CORPUS_BYTES or len(blobs) >= MAX_CORPUS_FILES:
+                raise Refusal("candidate bundle data exceeds the projection limits")
+            blobs[path.casefold()] = (oid, size, path)
+
+        with tempfile.TemporaryFile() as requests:
+            requests.write("".join(f"{oid}\n" for oid, _, _ in blobs.values()).encode())
+            requests.seek(0)
+            with subprocess.Popen(
+                ["git", "--no-replace-objects", "-C", str(self.repo), "cat-file", "--batch"],
+                stdin=requests,
+                stdout=subprocess.PIPE,
+                env=self.env,
+            ) as proc:
+                assert proc.stdout is not None
+                for oid, size, path in blobs.values():
+                    if proc.stdout.readline() != f"{oid} blob {size}\n".encode():
+                        raise Refusal(f"unexpected Git object for {path}")
+                    data = proc.stdout.read(size)
+                    if len(data) != size or proc.stdout.read(1) != b"\n":
+                        raise Refusal(f"incomplete Git blob for {path}")
+                    target = destination / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with target.open("xb") as output:
+                        output.write(data)
+                if proc.wait() != 0:
+                    raise Refusal("could not read candidate bundle blobs")
 
     def diff(self, base: str, head: str) -> list[tuple[str, str, str, str]]:
         out = self.run("diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", base, head).stdout
@@ -667,6 +714,29 @@ def check_ledger(
     return {"source": source, "source_advanced": source != base_source, "count": expected["count"]}
 
 
+def check_regenerated_metadata(
+    git: Git, head: str, inventory: dict[str, Any], compliance_bytes: bytes, errors: list[str]
+) -> None:
+    inventory_module = load_repo_module("scripts/generate_corpus_inventory.py")
+    compliance_module = load_repo_module("scripts/corpus_compliance_snapshot.py")
+    corpus_module = load_repo_module("results-data/validate_corpus.py")
+    with tempfile.TemporaryDirectory(prefix="seed-intake-") as directory:
+        bundles = Path(directory)
+        git.project_bundle_data(head, bundles)
+        computed_inventory = inventory_module.generate_inventory(bundles)
+        inventory.pop("generated_at")
+        computed_inventory.pop("generated_at")
+        if digest_of(inventory) != digest_of(computed_inventory):
+            errors.append(f"{INVENTORY_PATH}: differs from the regenerated candidate inventory")
+        snapshot, medians = compliance_module._compute(bundles)
+        if compliance_bytes != compliance_module.render(snapshot, medians).encode("utf-8"):
+            errors.append(f"{COMPLIANCE_PATH}: differs from the regenerated candidate compliance snapshot")
+        if unreferenced := compliance_module.unreferenced_ranked_cohorts(snapshot):
+            errors.append(f"{COMPLIANCE_PATH}: ranked cohorts have no row-count reference: {unreferenced}")
+        if not errors and corpus_module.main(bundles) != 0:
+            errors.append("candidate bundle data fails corpus validation")
+
+
 def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) -> None:
     git = Git(Path(args.repo).resolve())
     if git.run("replace", "-l").stdout:
@@ -691,19 +761,23 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     new_primaries = {
         path[len(BUNDLES_PREFIX) :] for path in new_files if file_role(path.rpartition("/")[2]) == "primary"
     }
+    inventory = json_object(git.blob(args.head, INVENTORY_PATH), f"head {INVENTORY_PATH}")
+    compliance_bytes = git.blob(args.head, COMPLIANCE_PATH)
     check_inventory(
         json_object(git.blob(args.base, INVENTORY_PATH), f"base {INVENTORY_PATH}"),
-        json_object(git.blob(args.head, INVENTORY_PATH), f"head {INVENTORY_PATH}"),
+        inventory,
         new_primaries,
         errors,
     )
     report["compliance"] = check_compliance(
         json_object(git.blob(args.base, COMPLIANCE_PATH), f"base {COMPLIANCE_PATH}"),
-        json_object(git.blob(args.head, COMPLIANCE_PATH), f"head {COMPLIANCE_PATH}"),
+        json_object(compliance_bytes, f"head {COMPLIANCE_PATH}"),
         new_primaries,
         errors,
     )
     report["ledger"] = check_ledger(git, args.base, args.head, args.accepted_ref, accepted_sha, errors)
+    if not errors:
+        check_regenerated_metadata(git, args.head, inventory, compliance_bytes, errors)
     if not errors:
         report["roles"] = roles
 

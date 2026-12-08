@@ -100,14 +100,6 @@ jobs:
           uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
             --expect-accepted-source "$ACCEPTED_SHA" --archives \
             --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
-          git restore --source="$HEAD_SHA" --worktree -- results-data/bundles results-data/corpus-inventory.json results-data/compliance-classes.json
-          git show "$HEAD_SHA:results-data/corpus-inventory.json" | jq -eSc 'del(.generated_at)' > "$RUNNER_TEMP/inventory.json"
-          uv run --locked -- python scripts/generate_corpus_inventory.py --write
-          jq -eSc 'del(.generated_at)' results-data/corpus-inventory.json | cmp - "$RUNNER_TEMP/inventory.json"
-          uv run --locked -- python scripts/corpus_compliance_snapshot.py --check
-          uv run --locked -- python scripts/corpus_compliance_snapshot.py --write
-          git show "$HEAD_SHA:results-data/compliance-classes.json" | cmp - results-data/compliance-classes.json
-          uv run --locked -- python results-data/validate_corpus.py
           added=$(jq -er '.roles | to_entries | map(select(.value == "primary" or .value == "plans") | .key) | sort | .[]' \
             "$RUNNER_TEMP/evidence.json" | sha256sum | cut -d' ' -f1)
           jq -cn --arg repo "$GITHUB_REPOSITORY" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg producer "$SOURCE_PARENT" --arg added "$added" \
