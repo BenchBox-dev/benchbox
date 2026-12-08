@@ -102,7 +102,7 @@ def tpcds_full_spec_timing_coverage(data: Mapping[str, Any]) -> list[tuple[str, 
         run_type = row.get("run_type")
         if row.get("test_type") not in ("power", "throughput") or run_type not in (None, "measurement"):
             continue
-        if str(row.get("status") or "").upper() not in _PASSING_STATUSES:
+        if str(row.get("status", "PASS") or "").upper() not in _PASSING_STATUSES:
             continue
         query_id = normalize_query_id(row.get("id", row.get("query_id")))
         duration = _duration_ms(row)

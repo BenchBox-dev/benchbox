@@ -22,6 +22,7 @@ from _project.scripts.explorer_pipeline.models import (
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.transformer import BundleTransformer
+from benchbox.core.results.corpus_score import tpcds_full_spec_timing_coverage
 from benchbox.core.results.status import NON_CLEAN_TRANSLATION_STATUSES, NON_CLEAN_VALIDATION_STATUSES
 from benchbox.core.tuning.modes import MODES
 
@@ -1883,6 +1884,20 @@ def test_tpcds_full_spec_coverage_excludes_maintenance_and_counts_variant_pairs(
         assert reason is None
     else:
         assert (reason == "insufficient_query_coverage") == (expected_count < 50)
+
+
+def test_tpcds_full_spec_coverage_treats_absent_status_as_passing_and_null_status_as_failed() -> None:
+    payload = combined_bundle(benchmark="tpcds")
+    for query in payload["queries"]:
+        if query["id"] == "1":
+            query.pop("status", None)
+        elif query["id"] == "2":
+            query["status"] = None
+
+    timings = {query: samples for query, _, samples in tpcds_full_spec_timing_coverage(payload)}
+
+    assert timings["1"] > 0
+    assert timings["2"] == 0
 
 
 @pytest.mark.parametrize(
