@@ -62835,10 +62835,15 @@
       "title": "TPC-DI step 6: record the source and licence of the Databricks project, and guard against copying forbidden files"
     },
     "tpcdi-public-answer-key-targets-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T09:23:46Z",
+        "generation": "cbf950b34c334b9c83fabe9c7f39f8e7",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Preserve approved public correction targets during SF5 anonymization"
     },
     "tpcdi-publication-evidence-delivery": {
