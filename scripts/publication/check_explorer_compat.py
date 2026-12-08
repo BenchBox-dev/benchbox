@@ -977,6 +977,16 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
             con.execute(sql).fetchall()
         except Exception as exc:
             errors.append(f"query '{label}' failed under v{version}: {exc}")
+    if version >= 24:
+        try:
+            mismatch = con.execute(
+                "SELECT 1 FROM results r FULL JOIN result_detail_metrics d USING (result_id) "
+                "WHERE r.result_id IS NULL OR d.result_id IS NULL OR r.data_layout IS DISTINCT FROM d.data_layout LIMIT 1"
+            ).fetchone()
+            if mismatch:
+                errors.append("result_detail_metrics data_layout differs from results")
+        except Exception as exc:
+            errors.append(f"data layout projection parity query failed: {exc}")
     return errors
 
 

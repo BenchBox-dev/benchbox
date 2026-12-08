@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -74,6 +75,47 @@ class NativeParquetLayout:
     proven: bool
 
 
+def native_layout_digest(source: str, tables: Mapping[str, Any]) -> str:
+    payload = json.dumps(["benchbox-native-parquet-v2", source, tables], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _layout_receipt_digest(benchmark: Mapping[str, Any]) -> str | None:
+    receipt = _mapping(benchmark.get("data_generation_layout"))
+    source, digest = receipt.get("source"), receipt.get("digest")
+    tables = _mapping(receipt.get("tables"))
+    if receipt.get("version") != 2 or not isinstance(source, str) or not _DATAGEN_HASH.fullmatch(source):
+        return None
+    if not tables or not all(_parquet_table_evidence(_mapping(table)) for table in tables.values()):
+        return None
+    computed = native_layout_digest(source, tables)
+    return computed if digest == computed and source == benchmark.get("data_generation_hash") else None
+
+
+def _parquet_table_evidence(table: Mapping[str, Any]) -> bool:
+    writer, rows, files = table.get("writer"), table.get("row_group_size"), table.get("files")
+    return (
+        table.get("format") == "parquet"
+        and isinstance(writer, str)
+        and bool(writer)
+        and type(rows) is int
+        and rows > 0
+        and isinstance(files, list)
+        and bool(files)
+        and all(
+            isinstance(columns, list)
+            and bool(columns)
+            and all(
+                isinstance(pair, (list, tuple))
+                and len(pair) == 2
+                and all(isinstance(part, str) and part for part in pair)
+                for pair in columns
+            )
+            for columns in files
+        )
+    )
+
+
 def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     benchmark = _mapping(bundle.get("benchmark"))
     benchmark_id = native_parquet_benchmark(benchmark.get("id"))
@@ -82,24 +124,21 @@ def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     backend = str(benchmark.get("data_generator_backend") or "").strip().lower()
     if backend not in {"benchbox-datagen", "native"}:
         return None
-    table_format = benchmark.get("data_generation_format")
-    if table_format is None:
-        table_format = _mapping(bundle.get("config")).get("table_format")
-    physical = benchmark.get("data_generation_layout_hash")
-    if (
-        benchmark.get("data_generation_format") == "parquet"
-        and isinstance(physical, str)
-        and _DATAGEN_HASH.fullmatch(physical)
-    ):
-        return NativeParquetLayout(f"native-parquet-{physical}", proven=True)
-    if table_format not in ("parquet", "mixed-parquet"):
+    effective_format = benchmark.get("data_generation_format")
+    table_format = effective_format or _mapping(bundle.get("config")).get("table_format")
+    if table_format not in ("parquet", "mixed-parquet", "unverified-parquet"):
         return None
+    if effective_format == "parquet":
+        digest = _layout_receipt_digest(benchmark)
+        if digest is not None:
+            return NativeParquetLayout(f"native-parquet-v2-{digest}", proven=True)
     recorded = benchmark.get("data_generation_hash")
-    if not isinstance(recorded, str) or not _DATAGEN_HASH.fullmatch(recorded):
-        return None
-    if recorded in (_HISTORICAL_BASE_HASH[benchmark_id], benchmark.get("data_generation_base_hash")):
-        return None
-    return NativeParquetLayout(f"native-parquet-{recorded}", proven=False)
+    if isinstance(recorded, str) and _DATAGEN_HASH.fullmatch(recorded):
+        if recorded not in (_HISTORICAL_BASE_HASH[benchmark_id], benchmark.get("data_generation_base_hash")):
+            return NativeParquetLayout(f"native-parquet-{recorded}", proven=False)
+        if effective_format is None:
+            return None
+    return NativeParquetLayout("native-parquet-unverified", proven=False)
 
 
 def native_layout_setting(variant_id: str, tuning_mode: str | None) -> str:

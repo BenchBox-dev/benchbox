@@ -576,12 +576,36 @@ def _resolve_effective_table_format(
     return None
 
 
+def _observed_manifest_input(
+    manifest: Mapping[str, Any], output_dir: Any, loaded_paths: Mapping[str, Any] | None
+) -> str | None:
+    tables = manifest.get("tables")
+    if not isinstance(tables, Mapping) or not loaded_paths or tables.keys() != loaded_paths.keys():
+        return None
+    formats = set()
+    for table, paths in loaded_paths.items():
+        entries = tables[table].get("formats", {})
+        selected = {Path(path).resolve() for path in (paths if isinstance(paths, list) else [paths])}
+        matches = [
+            fmt
+            for fmt, files in entries.items()
+            if selected == {(Path(output_dir) / file["path"]).resolve() for file in files}
+        ]
+        if len(matches) != 1:
+            return None
+        formats.add(matches[0])
+    if len(formats) == 1:
+        return next(iter(formats))
+    return "mixed-parquet" if "parquet" in formats else "mixed"
+
+
 def _attach_datagen_version(
     result: BenchmarkResults,
     benchmark: Any = None,
     *,
     config: Any = None,
     platform_config: Mapping[str, Any] | None = None,
+    loaded_paths: Mapping[str, Any] | None = None,
     dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
@@ -610,11 +634,19 @@ def _attach_datagen_version(
             platform_name=getattr(result, "platform", None),
             platform_config=platform_config,
         )
+        backend = manifest.get("generator_backend")
+        observed = _observed_manifest_input(manifest, output_dir, loaded_paths)
+        hash_format = observed or effective_table_format
+        if hash_format == "mixed-parquet":
+            hash_format = "parquet"
+        if backend == "benchbox-datagen" and hash_format == "parquet":
+            result.data_generation_format = "unverified-parquet"
+            result.data_generator_backend = backend
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
-            expected_table_format=effective_table_format,
+            expected_table_format=hash_format,
         ):
             return result
         if not _manifest_matches_result(manifest, result, benchmark, config=config):
@@ -625,12 +657,12 @@ def _attach_datagen_version(
         result.data_generation_version = manifest.get("data_generation_version")
         result.data_generation_hash = resolve_manifest_datagen_hash(
             manifest,
-            table_format="parquet" if effective_table_format == "mixed-parquet" else effective_table_format,
+            table_format=hash_format,
         )
-        result.data_generation_format = effective_table_format
-        layout_hash = manifest.get("native_parquet_layout_v2")
-        if effective_table_format == "parquet" and isinstance(layout_hash, str):
-            result.data_generation_layout_hash = layout_hash
+        result.data_generation_format = observed or result.data_generation_format
+        layout = manifest.get("native_parquet_layout_v2")
+        if observed == "parquet" and isinstance(layout, dict):
+            result.data_generation_layout = layout
         base_hash = manifest.get("base_constants_hash")
         result.data_generation_base_hash = base_hash if isinstance(base_hash, str) else None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
@@ -2046,6 +2078,7 @@ def run_benchmark_lifecycle(
         benchmark,
         config=benchmark_config,
         platform_config=platform_config,
+        loaded_paths=getattr(adapter, "loaded_data_paths", None),
         dataset_identity_established=identity_established(),
     )
 
@@ -2532,6 +2565,8 @@ def _validate_manifest_if_present(
             platform_name=platform_name,
             platform_config=platform_config,
         )
+        if expected_table_format == "mixed-parquet":
+            expected_table_format = "parquet"
         if not manifest_datagen_is_current(
             manifest,
             benchmark=manifest_benchmark,

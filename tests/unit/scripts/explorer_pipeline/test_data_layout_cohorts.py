@@ -12,9 +12,11 @@ from _project.scripts.explorer_pipeline.contract import (
 )
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
 from benchbox.core.results.comparison_identity import data_layout
+from benchbox.core.results.exporter import ResultExporter
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from scripts import corpus_compliance_snapshot as snapshot_script
-from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
+from scripts.publication.check_explorer_compat import validate_database_queries
+from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle, verified_parquet_receipt
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -41,7 +43,9 @@ def _run(
     if stamp is not None:
         payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generation_hash=stamp)
         if proven:
-            payload["benchmark"].update(data_generation_format="parquet", data_generation_layout_hash=stamp)
+            payload["benchmark"].update(
+                data_generation_format="parquet", data_generation_layout=verified_parquet_receipt(stamp)
+            )
         payload["config"] = {"table_format": "parquet"}
     (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
 
@@ -56,10 +60,19 @@ def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -
         "data_generation_base_hash": base,
     }
     bundle = {"benchmark": benchmark, "config": {"table_format": "tbl"}}
-    assert data_layout(bundle) is None
-    benchmark["data_generation_layout_hash"] = physical
+    unknown = data_layout(bundle)
+    assert unknown is not None and unknown.selector == "native-parquet-unverified"
+    receipt = verified_parquet_receipt(base)
+    benchmark["data_generation_layout"] = receipt
     layout = data_layout(bundle)
-    assert layout is not None and layout.proven and layout.selector == f"native-parquet-{physical}"
+    assert layout is not None and layout.proven and layout.selector == f"native-parquet-v2-{receipt['digest']}"
+    other = verified_parquet_receipt(base, "ZSTD")
+    alternate = {"benchmark": {**benchmark, "data_generation_layout": other}}
+    assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "incompatible"
+    receipt["digest"] = physical
+    damaged = data_layout(bundle)
+    assert damaged is not None and not damaged.proven
+    assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "unknown"
     benchmark["data_generation_format"] = "tbl"
     bundle["config"]["table_format"] = "parquet"
     assert data_layout(bundle) is None
@@ -86,8 +99,8 @@ def test_native_layout_depth_does_not_change_historical_outcomes(tmp_path: Path)
     _run(bundles, "pilot1", "datafusion", 2000.0, stamp=stamp)
     _run(bundles, "pilot2", "datafusion", 3000.0, stamp=stamp)
     _run(bundles, "otherlayout", "duckdb", 1500.0, stamp=distinct)
-    cohort = f"{HISTORICAL_KEY}/native-parquet-{stamp}"
-    other_cohort = f"{HISTORICAL_KEY}/native-parquet-{distinct}"
+    cohort = f"{HISTORICAL_KEY}/native-parquet-v2-{verified_parquet_receipt(stamp)['digest']}"
+    other_cohort = f"{HISTORICAL_KEY}/native-parquet-v2-{verified_parquet_receipt(distinct)['digest']}"
     mixed = snapshot_script.compute_snapshot(bundles)
     medians = snapshot_script.compute_identity_medians(bundles)
     assert {name: mixed[name] for name in baseline} == baseline
@@ -140,7 +153,7 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
     _run(bundles, "duckdb", "duckdb", 500.0)
     _run(bundles, "datafusion", "datafusion", 1000.0)
     stamp = _identity(128)
-    layout = f"native-parquet-{stamp}"
+    layout = f"native-parquet-v2-{verified_parquet_receipt(stamp)['digest']}"
     _run(bundles, "pilot", "datafusion", 2000.0, stamp=stamp)
     out = tmp_path / "out"
     ExplorerPipeline().run(source, out, read_model_version=EXPLORER_LAYOUT_READ_MODEL_VERSION)
@@ -167,6 +180,14 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
             [layout],
         ).fetchone() == (None, None, 1)
         assert con.execute("SELECT DISTINCT n_cohorts FROM meta_leaderboard").fetchall() == [(1,)]
+        native_id = con.execute("SELECT result_id FROM results WHERE data_layout = ?", [layout]).fetchone()[0]
+
+    with duckdb.connect(str(out / "results.duckdb")) as con:
+        con.execute(
+            "CREATE OR REPLACE VIEW result_detail_metrics AS "
+            "SELECT * REPLACE (NULL::VARCHAR AS data_layout) FROM results"
+        )
+        assert "result_detail_metrics data_layout differs from results" in validate_database_queries(con, 24)
 
     older = tmp_path / "older"
     ExplorerPipeline().run(source, older, read_model_version=EXPLORER_WORKLOAD_READ_MODEL_VERSION)
@@ -174,6 +195,11 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
         assert con.execute("SELECT DISTINCT cohort_key, total_in_cohort FROM benchmark_rankings").fetchall() == [
             (HISTORICAL_KEY, 2)
         ]
+        assert con.execute("SELECT is_ranking_eligible FROM results WHERE result_id = ?", [native_id]).fetchone() == (
+            False,
+        )
+        assert con.execute("SELECT count(*) FROM short_ids WHERE result_id = ?", [native_id]).fetchone() == (1,)
+    assert (older / "bundles" / f"{native_id}.json").is_file()
 
 
 def test_legacy_native_layout_does_not_rank_even_with_three_settings(tmp_path: Path) -> None:
@@ -199,3 +225,21 @@ def test_legacy_native_layout_does_not_rank_even_with_three_settings(tmp_path: P
         ).fetchall() == [(None, 0, reason)]
     for rows in snapshot_script.compute_identity_medians(bundles).values():
         assert [(row["rank"], row["ranking_exclusion_reason"]) for row in rows] == [(None, reason)] * 3
+
+
+def test_explicit_native_parquet_without_fingerprint_keeps_runs_without_pooling(tmp_path: Path) -> None:
+    fixtures = tmp_path / "bundles"
+    fixtures.mkdir()
+    for name, score in (("first", 1000.0), ("second", 2000.0)):
+        payload = scored_minimal_bundle(score)
+        payload["run"]["id"] = name
+        payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generation_format="parquet")
+        (fixtures / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+    snapshot, medians = snapshot_script._compute(fixtures)
+    assert medians == {"today": [], "rule": []}
+    for producer in ("today", "rule"):
+        ranks = [next(iter(row[producer]["ranks"].values())) for row in snapshot.values()]
+        assert [(r["rank"], r["score"], r["exclusion_reason"]) for r in ranks] == [
+            (None, 1000.0, "native_layout_provenance_incomplete"),
+            (None, 2000.0, "native_layout_provenance_incomplete"),
+        ]

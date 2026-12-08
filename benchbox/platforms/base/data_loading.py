@@ -2020,6 +2020,7 @@ class DataLoader:
 
     def load(self) -> tuple[dict[str, int], float]:
         start_time = mono_time()
+        self.adapter.loaded_data_paths = None
         self.adapter.log_operation_start("Data loading", f"benchmark: {self.benchmark.__class__.__name__}")
         self.adapter.log_very_verbose(f"Data directory: {self.data_dir}")
 
@@ -2037,6 +2038,7 @@ class DataLoader:
 
         if hasattr(self.connection, "commit"):
             self.connection.commit()
+        self.adapter.loaded_data_paths = {name: tables[name] for name in table_stats}
 
         duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())

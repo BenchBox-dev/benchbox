@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 import re
 from dataclasses import replace
@@ -20,6 +18,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.results.comparison_identity import native_layout_digest
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -470,20 +469,20 @@ class FormatConversionOrchestrator:
                 if not codecs:
                     return
                 files.append(sorted(codecs))
-            tables[table] = (
-                result.metadata.get("parquet_writer"),
-                result.conversion_options.get("row_group_size"),
-                result.conversion_options.get("partition_cols"),
-                sorted(files),
-            )
-        evidence = (
-            "benchbox-native-parquet-v2",
-            manifest.extra_fields["parquet_data_generation_identity_hash"],
-            tables,
-        )
-        manifest.extra_fields["native_parquet_layout_v2"] = hashlib.sha256(
-            json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
+            tables[table] = {
+                "format": "parquet",
+                "writer": result.metadata.get("parquet_writer"),
+                "row_group_size": result.conversion_options.get("row_group_size", row_group_size),
+                "partition_columns": result.conversion_options.get("partition_cols", []),
+                "files": sorted(files),
+            }
+        source = manifest.extra_fields["parquet_data_generation_identity_hash"]
+        manifest.extra_fields["native_parquet_layout_v2"] = {
+            "version": 2,
+            "source": source,
+            "tables": tables,
+            "digest": native_layout_digest(source, tables),
+        }
 
     def _validate_existing_same_format_files(
         self,

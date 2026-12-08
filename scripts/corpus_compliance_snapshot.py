@@ -123,6 +123,10 @@ def _rank_cohorts(summaries: list[tuple[CohortKey, Any]]) -> dict[tuple[CohortKe
 
 def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
     if lane == corpus_rule.LANE_THROUGHPUT:
+        if item.entry.data_layout is not None and not explorer_transformer._throughput_phase_clean(
+            explorer_transformer._parse_bundle(item.data), item.data
+        ):
+            return None
         return corpus_score.throughput_at_size(item.data)
     if lane == corpus_rule.LANE_COMBINED:
         return corpus_score.combined_score(item.data)
@@ -492,6 +496,8 @@ def _rule_medians(
     for item in loaded:
         version = comparison_identity.resolve_comparison_version(item.data)
         for lane, key in rule_keys[item.name].items():
+            if key[-1] == "native-parquet-unverified":
+                continue
             if item.entry.data_layout_reference_only:
                 reference_keys.add(key)
             ranked = rule_ranks[(key, item.entry.result_id)]["exclusion_reason"] in (

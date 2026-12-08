@@ -221,11 +221,18 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
 
 
 def test_cached_native_parquet_exports_selected_format_without_request(tmp_path: Path) -> None:
+    import duckdb
+
+    from benchbox.core.runner.runner import _populate_tables_from_manifest
+    from benchbox.platforms.duckdb import DuckDBAdapter
+    from tests.unit.scripts.explorer_pipeline.conftest import verified_parquet_receipt
+
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
     benchmark = get_benchmark_instance(config, None)
     benchmark.output_dir = tmp_path
     bind_datagen_backend(benchmark, "benchbox-datagen", "0.3.0")
-    (tmp_path / "nation.parquet").write_bytes(b"PAR1")
+    parquet = tmp_path / "nation.parquet"
+    (tmp_path / "nation.tbl").write_text("99|OTHER|0|not selected|\n")
     stamp = "b" * 64
     manifest = {
         "version": 2,
@@ -233,31 +240,48 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
         "scale_factor": 0.01,
         "formats": ["parquet"],
         "format_preference": ["parquet"],
-        "tables": {"nation": {"formats": {"parquet": [{"path": "nation.parquet", "size_bytes": 4, "row_count": 1}]}}},
+        "tables": {
+            "nation": {
+                "formats": {
+                    "parquet": [{"path": "nation.parquet", "size_bytes": 4, "row_count": 1}],
+                    "tbl": [{"path": "nation.tbl", "size_bytes": 24, "row_count": 1}],
+                }
+            }
+        },
         **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.3.0"),
         "parquet_writer": "native-test-writer",
         "parquet_row_group_size": 128,
         "parquet_data_generation_identity_hash": stamp,
-        "native_parquet_layout_v2": "c" * 64,
+        "native_parquet_layout_v2": verified_parquet_receipt(stamp),
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    adapter = DuckDBAdapter()
+    with duckdb.connect() as con:
+        con.execute("CREATE TABLE nation(n_nationkey INTEGER, n_name VARCHAR, n_regionkey INTEGER, n_comment VARCHAR)")
+        con.execute(f"COPY (SELECT 1, 'parquet', 0, 'observed') TO '{parquet}' (FORMAT PARQUET, COMPRESSION SNAPPY)")
+        assert _populate_tables_from_manifest(benchmark) is not None
+        adapter.load_data(benchmark, con, tmp_path)
+        assert con.execute("SELECT n_nationkey FROM nation").fetchall() == [(1,)]
     result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
-    attached = _attach_datagen_version(result, benchmark, config=config)
+    attached = _attach_datagen_version(result, benchmark, config=config, loaded_paths=adapter.loaded_data_paths)
     payload = build_result_payload(attached)
     assert not payload.get("config", {}).get("table_format")
     assert payload["benchmark"]["data_generation_hash"] == stamp
     assert payload["benchmark"]["data_generation_format"] == "parquet"
-    assert payload["benchmark"]["data_generation_layout_hash"] == "c" * 64
+    assert payload["benchmark"]["data_generation_layout"] == manifest["native_parquet_layout_v2"]
 
     (tmp_path / "region.tbl").write_text("0|AFRICA|comment|\n")
     manifest["tables"]["region"] = {"formats": {"tbl": [{"path": "region.tbl", "size_bytes": 18, "row_count": 1}]}}
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     mixed = _attach_datagen_version(
-        benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[]), benchmark, config=config
+        benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[]),
+        benchmark,
+        config=config,
+        loaded_paths={"nation": parquet, "region": tmp_path / "region.tbl"},
     )
     mixed_provenance = build_result_payload(mixed)["benchmark"]
     assert mixed_provenance["data_generation_format"] == "mixed-parquet"
-    assert "data_generation_layout_hash" not in mixed_provenance
+    assert "data_generation_layout" not in mixed_provenance
 
 
 def test_native_parquet_layout_uses_actual_footer_codec(tmp_path: Path) -> None:
@@ -296,7 +320,7 @@ def test_native_parquet_layout_uses_actual_footer_codec(tmp_path: Path) -> None:
             effective_options=ConversionOptions(row_group_size=128),
         )
         return str(manifest.extra_fields["parquet_data_generation_identity_hash"]), str(
-            manifest.extra_fields["native_parquet_layout_v2"]
+            manifest.extra_fields["native_parquet_layout_v2"]["digest"]
         )
 
     snappy_old, snappy = stamp("snappy")

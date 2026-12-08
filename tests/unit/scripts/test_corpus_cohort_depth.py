@@ -31,6 +31,7 @@ try:
         combined_bundle,
         scored_minimal_bundle,
         throughput_bundle,
+        verified_parquet_receipt,
     )
 
     _EXPLORER_FIXTURES_PRESENT = True
@@ -894,14 +895,18 @@ def test_native_reference_depth_never_borrows_other_layouts_or_invalid_runs(tmp_
                 "data_generator_backend": "benchbox-datagen",
                 "data_generation_format": "parquet",
                 "data_generation_hash": stamp,
-                "data_generation_layout_hash": stamp,
+                "data_generation_layout": verified_parquet_receipt(stamp),
             },
             **(UNRANKABLE_OVERRIDES["failed-validation"] if failed else {}),
         )
 
     a, b = "a" * 64, "b" * 64
-    key_a = validator.NativeLayoutCohortKey("tpch", "1.0", f"native-parquet-{a}", "", True)
-    key_b = validator.NativeLayoutCohortKey("tpch", "1.0", f"native-parquet-{b}", "", True)
+    key_a = validator.NativeLayoutCohortKey(
+        "tpch", "1.0", f"native-parquet-v2-{verified_parquet_receipt(a)['digest']}", "", True
+    )
+    key_b = validator.NativeLayoutCohortKey(
+        "tpch", "1.0", f"native-parquet-v2-{verified_parquet_receipt(b)['digest']}", "", True
+    )
     write_native("a.json", "DuckDB", a)
     write_native("repeat.json", "DuckDB", a)
     write_native("bad.json", "PostgreSQL", a, failed=True)
@@ -933,7 +938,8 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
     stamp = "d" * 64
     source = tmp_path / "bundles"
     source.mkdir()
-    for engine, streams, sequence in (("duckdb", 2, None), ("datafusion", 3, None), ("spark", 2, "spec-sequence")):
+
+    def write(engine: str, streams: int, sequence: str | None, errors: bool = False) -> None:
         payload = throughput_bundle(engine, benchmark="tpcds", streams=streams)
         payload["queries"] = [
             {**payload["queries"][0], "id": query_id, "stream": stream}
@@ -946,11 +952,17 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
             id="TPC-DS",
             data_generator_backend="benchbox-datagen",
             data_generation_format="parquet",
-            data_generation_layout_hash=stamp,
+            data_generation_hash=stamp,
+            data_generation_layout=verified_parquet_receipt(stamp),
             power_stream_policy=sequence,
         )
         payload["run"]["id"] = engine
+        if errors:
+            payload["phases"]["throughput_test"]["errors"] = ["recorded failure"]
         (source / f"{engine}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    for engine, streams, sequence in (("duckdb", 2, None), ("datafusion", 3, None), ("spark", 2, "spec-sequence")):
+        write(engine, streams, sequence)
     cohorts = validator.cohort_platforms(validator.discover_bundles(source))
     assert set(map(frozenset, validator.native_reference_cohorts(cohorts).values())) == {
         frozenset({"duckdb"}),
@@ -962,6 +974,16 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
         ranks = [next(iter(run[producer]["ranks"].values())) for run in snapshot.values()]
         assert len({rank["cohort"] for rank in ranks}) == 3
         assert {rank["exclusion_reason"] for rank in ranks} == {"below_native_layout_minimum"}
+
+    write("datafusion", 2, None)
+    write("spark", 2, None, errors=True)
+    for producer in ("today", "rule"):
+        snapshot = corpus_compliance_snapshot.compute_snapshot(source)
+        assert all(rank["rank"] is None for run in snapshot.values() for rank in run[producer]["ranks"].values())
+    write("spark", 2, None)
+    snapshot = corpus_compliance_snapshot.compute_snapshot(source)
+    for producer in ("today", "rule"):
+        assert all(rank["rank"] is not None for run in snapshot.values() for rank in run[producer]["ranks"].values())
 
 
 def test_declared_phase_cannot_grant_native_reference_admission() -> None:

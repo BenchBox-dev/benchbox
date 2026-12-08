@@ -188,6 +188,8 @@ def build_identity_medians(
 ) -> list[IdentityMedian]:
     medians: list[IdentityMedian] = []
     for key, summary in summaries:
+        if summary.data_layout == "native-parquet-unverified":
+            continue
         ranking = get_ranking_config(summary.benchmark, summary.phase)
         metric = ranking.primary_metric
         groups: dict[tuple[str, str, str, str, str, bool], list[PlatformRow]] = defaultdict(list)

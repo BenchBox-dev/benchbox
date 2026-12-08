@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.results.comparison_identity import native_layout_digest
+
 MINIMAL_BUNDLE: dict = {
     "version": "2.1",
     "run": {
@@ -131,6 +133,19 @@ def with_power(data: dict, power: float) -> dict:
 
 def scored_minimal_bundle(power: float = 1234.56) -> dict:
     return with_power(copy.deepcopy(MINIMAL_BUNDLE), power)
+
+
+def verified_parquet_receipt(source: str, codec: str = "SNAPPY") -> dict:
+    tables = {
+        "nation": {
+            "format": "parquet",
+            "writer": "native-test-writer",
+            "row_group_size": 128,
+            "partition_columns": [],
+            "files": [[["n_nationkey", codec]]],
+        }
+    }
+    return {"version": 2, "source": source, "tables": tables, "digest": native_layout_digest(source, tables)}
 
 
 def throughput_phase_ms(throughput: float, executed: int, scale_factor: float = 1.0) -> float:

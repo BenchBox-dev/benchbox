@@ -433,7 +433,7 @@ class BenchmarkResults:
     data_generation_hash: str | None = None
     data_generation_base_hash: str | None = None
     data_generation_format: str | None = None
-    data_generation_layout_hash: str | None = None
+    data_generation_layout: dict[str, Any] | None = None
     data_generation_seed: int | None = None
     data_generator_backend: str | None = None
     data_generator_backend_version: str | None = None

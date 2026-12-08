@@ -285,12 +285,16 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-def _unsupported_read_model_reason(entry: ManifestEntry, detail: DetailResult, read_model_version: int) -> str | None:
-    if read_model_version < EXPLORER_LAYOUT_READ_MODEL_VERSION and entry.data_layout is not None:
-        return "no native-layout discriminator"
+def _unsupported_read_model_reason(detail: DetailResult, read_model_version: int) -> str | None:
     if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION and canonical_phase(detail.test_type) == "combined":
         return "no composite columns"
     return None
+
+
+def _entry_for_read_model(entry: ManifestEntry, version: int) -> tuple[ManifestEntry, bool]:
+    if version >= EXPLORER_LAYOUT_READ_MODEL_VERSION or entry.data_layout is None:
+        return entry, True
+    return entry.model_copy(update={"ranking_exclusion_reason": "native_layout_requires_newer_read_model"}), False
 
 
 _SummaryAccum = dict[SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
@@ -779,12 +783,13 @@ class ExplorerPipeline:
                         }
                     )
 
-                    if unsupported := _unsupported_read_model_reason(entry, detail, read_model_version):
+                    if unsupported := _unsupported_read_model_reason(detail, read_model_version):
                         skipped_bundles += 1
                         logger.info(
                             "Skipping bundle %s: read model %d has %s", bundle_path, read_model_version, unsupported
                         )
                         continue
+                    entry, include_in_cohorts = _entry_for_read_model(entry, read_model_version)
 
                     dest_bundle = (out_bundles_dir / f"{result_id}.json").resolve()
                     if not dest_bundle.is_relative_to(out_bundles_dir.resolve()):
@@ -837,7 +842,8 @@ class ExplorerPipeline:
 
                     manifest_entries.append(entry)
 
-                    for lane_entry in self._transformer.lane_entries(entry, public_bundle):
+                    lane_entries = self._transformer.lane_entries(entry, public_bundle) if include_in_cohorts else ()
+                    for lane_entry in lane_entries:
                         summary_accum[summary_key(lane_entry, detail)].append((lane_entry, detail))
                     details_map[entry.result_id] = detail
                     data_by_result[entry.result_id] = public_bundle

@@ -871,6 +871,8 @@ def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     if layout is None:
         return benchmark_id, scale
     benchmark_id = COMPARISON_IDENTITY.native_parquet_benchmark(benchmark_id)
+    number, separator, phase = scale.partition("#")
+    scale = f"{float(number)}{separator}{phase}"
     sequence = (
         "spec-sequence" if _mapping(payload.get("benchmark")).get("power_stream_policy") == "spec-sequence" else ""
     )
