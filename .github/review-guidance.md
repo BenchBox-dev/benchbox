@@ -15,7 +15,7 @@ BenchBox conventions for the automated reviewer. They add to the review template
 
 ## Omp pin-only pull requests
 
-A pull request whose only change is the omp version and build pin in `.github/review.yml` (the `omp.version` value and each build's URL and SHA-256) is judged on that diff and on the recorded candidate-check result this repository requires for a pin change. Judge whether the URLs and digests are well-formed and consistent with the version, and whether the required candidate-check result is recorded for them. The bump process, the bump workflow design, release provenance, gateway authorization and rollout ordering are out of scope for such a pull request and are not findings against it. This does not relax any check: a pull request that changes anything beyond the pin is reviewed in full.
+A pull request whose only change is the omp version and build pin in `.github/review.yml` (the `omp.version` value and each build's URL and SHA-256) is judged on that diff alone. Check that every build URL is https and uses the same build directory, that each platform key matches its file name suffix, and that each SHA-256 is 64 lowercase hexadecimal characters. The owner's `Omp candidate check:` evidence for the head is enforced by the repository's arming checks, not by this review; its presence or absence is not a finding. The bump process, the bump workflow design, release provenance, gateway authorization and rollout ordering are out of scope for such a pull request and are not findings against it. This does not relax any check: a pull request that changes anything beyond the pin is reviewed in full.
 
 ## Do not flag
 
