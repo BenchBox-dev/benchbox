@@ -329,6 +329,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                             row_count=entry["row_count"],
                             size_bytes=entry["size_bytes"],
                             format=source_format,
+                            metadata=entry.get("metadata"),
                         )
                     else:
                         relative = Path(os.path.relpath(path, self.output_dir)).as_posix()
@@ -340,6 +341,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                                     size_bytes=entry["size_bytes"],
                                     row_count=entry["row_count"],
                                     format=source_format,
+                                    metadata=entry.get("metadata"),
                                     is_directory=entry.get("is_directory"),
                                 )
                             ],

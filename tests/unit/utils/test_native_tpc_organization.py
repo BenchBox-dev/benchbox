@@ -416,6 +416,10 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     assert derived_manifest["source_provenance"]["generator_backend_version"] == wheel.__version__
     assert derived_manifest["source_provenance"]["data_organization"] == source_manifest["data_organization"]
     assert (custom_root / derived_manifest["tables"]["orders"]["formats"]["parquet"][0]["path"]) == paths["orders"]
+    source_entry = source_manifest["tables"]["orders"]["formats"]["parquet"][0]
+    derived_entry = derived_manifest["tables"]["orders"]["formats"]["parquet"][0]
+    assert derived_entry["metadata"] == source_entry["metadata"]
+    assert derived_entry["metadata"]["parquet_writer"] == ORGANIZED_PARQUET_WRITER
     raw = (source_dir / "orders.tbl").read_bytes()
     staged = paths["orders_stage"].read_bytes()
     assert staged == b"".join(row.rstrip(b"|") + b"\n" for row in raw.splitlines())
@@ -476,3 +480,17 @@ def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp
     assert next_manifest["load_timestamp"] == vault_manifest["load_timestamp"]
     assert plain.manifest_matches_datagen_identity(next_manifest)
     assert resolve_manifest_datagen_hash(next_manifest) == resolve_manifest_datagen_hash(vault_manifest)
+
+
+def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_path):
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+    from benchbox.utils.scale_factor import format_scale_factor
+
+    source = tmp_path / f"tpch_{format_scale_factor(0.01)}"
+    source.mkdir()
+    row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
+    (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+
+    cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1]
