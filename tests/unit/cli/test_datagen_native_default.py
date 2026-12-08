@@ -49,7 +49,7 @@ def test_datagen_writes_native_output_with_the_default_compression_config(
     assert not list(manifests[0].parent.glob("*.zst")) and not list(manifests[0].parent.glob("*.gz"))
 
 
-def test_run_uses_native_for_explicit_compression(default_config_home: Path, tmp_path: Path) -> None:
+def test_run_uses_legacy_for_explicit_compression(default_config_home: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(
         cli,
         [
@@ -72,12 +72,17 @@ def test_run_uses_native_for_explicit_compression(default_config_home: Path, tmp
     )
     assert result.exit_code == 0, result.output
     manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
-    assert json.loads(manifest.read_text(encoding="utf-8"))["generator_backend"] == "benchbox-datagen"
-    with (manifest.parent / "lineitem.tbl.zst").open("rb") as stream:
-        assert stream.read(4) == b"\x28\xb5\x2f\xfd"
+    metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    assert metadata.get("generator_backend") in (None, "legacy")
+    for entry in metadata["tables"]["lineitem"]["formats"]["tbl"]:
+        with (manifest.parent / entry["path"]).open("rb") as stream:
+            assert stream.read(4) == b"\x28\xb5\x2f\xfd"
 
 
-def test_datagen_uses_native_for_explicit_gzip(default_config_home: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("backend_args", [[], ["--datagen-backend", "native"]])
+def test_datagen_uses_legacy_for_explicit_gzip(
+    default_config_home: Path, tmp_path: Path, backend_args: list[str]
+) -> None:
     result = CliRunner().invoke(
         cli,
         [
@@ -90,11 +95,17 @@ def test_datagen_uses_native_for_explicit_gzip(default_config_home: Path, tmp_pa
             "gzip",
             "--output",
             str(tmp_path / "out"),
+            *backend_args,
         ],
     )
+    if backend_args:
+        assert result.exit_code != 0
+        assert "does not support delimited compression" in result.output
+        assert not list((tmp_path / "out").rglob("*.tbl*"))
+        return
     assert result.exit_code == 0, result.output
     manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
-    assert json.loads(manifest.read_text(encoding="utf-8"))["generator_backend"] == "benchbox-datagen"
+    assert json.loads(manifest.read_text(encoding="utf-8")).get("generator_backend") in (None, "legacy")
     with (manifest.parent / "nation.tbl.gz").open("rb") as stream:
         assert stream.read(2) == b"\x1f\x8b"
 

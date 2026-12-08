@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Explicit gzip and Zstandard compression now use the native TPC-H and TPC-DS data generator on supported platforms. Cached data is regenerated when the requested compression changes."
+      "text": "The datagen command now accepts explicit gzip and Zstandard compression levels. Compressed TPC-H and TPC-DS generation uses the legacy toolkit, and cached source data is regenerated when the requested compression changes."
     }
   ]
 }

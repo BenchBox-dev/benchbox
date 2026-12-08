@@ -91,7 +91,6 @@ _TPCH_SPEC = NativeBackendSpec(
     required_module="benchbox_datagen",
     required_package="benchbox-datagen",
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
-    supports_delimited_compression=True,
 )
 
 _TPCDS_SPEC = NativeBackendSpec(
@@ -102,7 +101,6 @@ _TPCDS_SPEC = NativeBackendSpec(
     required_package="benchbox-datagen",
     min_scale_factor=0.01,
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
-    supports_delimited_compression=True,
 )
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
@@ -360,6 +358,11 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
+    if compression and not spec.supports_delimited_compression:
+        raise DatagenBackendError(
+            "--datagen-backend native does not support delimited compression; "
+            "remove the compression setting or pass --datagen-backend legacy."
+        )
     return DatagenBackendSelection(
         benchmark=benchmark_key,
         backend="native",

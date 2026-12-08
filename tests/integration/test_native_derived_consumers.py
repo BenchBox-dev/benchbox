@@ -151,13 +151,13 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
 
 
 @pytest.mark.parametrize("consumer", CONSUMERS, ids=lambda consumer: consumer.name)
-def test_derived_consumer_generates_and_reads_native_compressed_sources(consumer: Consumer, tmp_path: Path) -> None:
+def test_derived_consumer_generates_and_reads_legacy_compressed_sources(consumer: Consumer, tmp_path: Path) -> None:
     benchmark = consumer.build(tmp_path, compress_data=True, compression_type="zstd")
     benchmark.generate_data()
     assert benchmark.tables
     source = tmp_path / consumer.source_directory
     manifest = json.loads((source / "_datagen_manifest.json").read_text(encoding="utf-8"))
-    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest.get("generator_backend") in (None, "legacy")
     assert manifest["compression"]["type"] == "zstd"
 
     compressor = CompressionManager().get_compressor("zstd")
@@ -165,6 +165,32 @@ def test_derived_consumer_generates_and_reads_native_compressed_sources(consumer
     with compressor.open_for_read(source / f"{fact}.zst", "rt") as stream:
         assert "|" in stream.readline()
     assert not (source / fact).exists()
+
+
+def test_obt_reuses_materialized_output_after_source_compression_changes(tmp_path: Path) -> None:
+    output_dir = tmp_path / "obt"
+    source_dir = tmp_path / "source"
+    zstd = TPCDSOBTBenchmark(
+        scale_factor=SCALE,
+        output_dir=output_dir,
+        tpcds_source_dir=source_dir,
+        compress_data=True,
+        compression_type="zstd",
+    )
+    table_path = Path(zstd.generate_data()["table"])
+    before = table_path.stat().st_mtime_ns
+    source_dir.rename(tmp_path / "moved-source")
+
+    gzip = TPCDSOBTBenchmark(
+        scale_factor=SCALE,
+        output_dir=output_dir,
+        tpcds_source_dir=source_dir,
+        compress_data=True,
+        compression_type="gzip",
+    )
+    assert gzip.generate_data()["table"] == table_path
+    assert table_path.stat().st_mtime_ns == before
+    assert not source_dir.exists()
 
 
 def test_tpchavoc_queries_match_legacy_qgen(tmp_path: Path) -> None:

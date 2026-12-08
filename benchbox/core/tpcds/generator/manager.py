@@ -38,8 +38,6 @@ class TPCDSDataGenerator(
     StreamingGenerationMixin,
     FileArtifactMixin,
 ):
-    supports_native_delimited_compression = True
-
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -162,7 +160,7 @@ class TPCDSDataGenerator(
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
-            expected_compression=resolve_compression_metadata(self) if bound_backend.is_native else None,
+            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
         if not should_regenerate:
@@ -183,7 +181,13 @@ class TPCDSDataGenerator(
         self._log_regeneration_reason(validation_result)
 
         with track_generation(target_dir):
-            return self._regenerate(target_dir)
+            try:
+                return self._regenerate(target_dir)
+            except BaseException:
+                if self.should_use_compression() and self._data_organization_config is None:
+                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+                    self._prune_stale_table_artifacts(target_dir)
+                raise
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         removed_stale = self._prune_stale_table_artifacts(target_dir)
@@ -302,7 +306,7 @@ class TPCDSDataGenerator(
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = self.compress_native_generation(write_native_tables("tpcds", self.scale_factor, target_dir))
+        generation = write_native_tables("tpcds", self.scale_factor, target_dir)
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         manifest = DataGenerationManifest(
             output_dir=target_dir,

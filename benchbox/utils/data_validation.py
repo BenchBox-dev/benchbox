@@ -154,8 +154,10 @@ class BenchmarkDataValidator:
             )
 
         manifest = self._read_manifest(data_path)
-        if expected_compression is not None and (
-            not manifest or not manifest_matches_compression(manifest, expected_compression)
+        if (
+            expected_compression is not None
+            and (manifest or expected_compression["enabled"])
+            and not manifest_matches_compression(manifest or {}, expected_compression)
         ):
             return DataValidationResult(
                 valid=False,

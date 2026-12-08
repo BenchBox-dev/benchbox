@@ -94,7 +94,7 @@ def _table_hashes(directory: Path, manifest: dict) -> dict[str, list[tuple[str, 
 
 
 @pytest.mark.parametrize(("cls", "name", "suffix"), [(TPCH, "tpch", ".tbl"), (TPCDS, "tpcds", ".dat")])
-def test_native_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_path):
+def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_path):
     config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.01)
     codecs = CompressionManager()
     reference = _generate(cls, config.scale_factor, tmp_path, native=True)
@@ -102,11 +102,12 @@ def test_native_compression_transitions_preserve_delimited_data(cls, name, suffi
     reference_hashes = _table_hashes(tmp_path, _manifest(tmp_path))
     assert _validate_manifest_if_present(reference, config, quiet=True)[0]
 
-    for codec, level, extension, magic in (
-        ("gzip", 1, ".gz", b"\x1f\x8b"),
-        ("gzip", 9, ".gz", b"\x1f\x8b"),
-        ("zstd", 3, ".zst", b"\x28\xb5\x2f\xfd"),
-        ("none", None, "", b""),
+    for codec, level, extension, magic, reuse in (
+        ("gzip", 1, ".gz", b"\x1f\x8b", False),
+        ("gzip", 5, ".gz", b"\x1f\x8b", False),
+        ("gzip", 5, ".gz", b"\x1f\x8b", True),
+        ("zstd", 3, ".zst", b"\x28\xb5\x2f\xfd", False),
+        ("none", None, "", b"", False),
     ):
         benchmark = cls(
             scale_factor=config.scale_factor,
@@ -115,19 +116,22 @@ def test_native_compression_transitions_preserve_delimited_data(cls, name, suffi
             compression_type=codec,
             compression_level=level,
         )
-        assert not _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+        assert _validate_manifest_if_present(benchmark, config, quiet=True)[0] is reuse
+        before = {path: path.stat().st_mtime_ns for path in tmp_path.glob(f"*{suffix}*")}
         benchmark.generate_data()
         manifest = _manifest(tmp_path)
-        assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-        assert manifest["generator_backend_version"] == benchbox_datagen.__version__
-        assert manifest["row_counts_source"] == "measured"
+        if codec == "none":
+            assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+            assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+        else:
+            assert manifest.get("generator_backend") in (None, "legacy")
         assert manifest["compression"] == {
             "enabled": codec != "none",
             "type": codec if codec != "none" else None,
             "level": level,
         }
         files = _manifest_files(manifest)
-        assert files.keys() == reference_files.keys()
+        assert files.keys() - {"dbgen_version"} == reference_files.keys()
         expected_paths = set()
         for table, entries in files.items():
             (entry,) = entries
@@ -135,11 +139,13 @@ def test_native_compression_transitions_preserve_delimited_data(cls, name, suffi
             expected_paths.add(path)
             assert path.name.endswith(suffix + extension)
             assert entry["size_bytes"] == path.stat().st_size
-            assert entry["row_count"] == reference_files[table][0]["row_count"]
+            if table in reference_files:
+                assert entry["row_count"] == reference_files[table][0]["row_count"]
             with path.open("rb") as stream:
                 assert stream.read(len(magic)) == magic
-            with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
-                assert hashlib.file_digest(stream, "sha256").hexdigest() == reference_hashes[table][0][1]
+            if table in reference_hashes:
+                with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
+                    assert hashlib.file_digest(stream, "sha256").hexdigest() == reference_hashes[table][0][1]
         assert set(tmp_path.glob(f"*{suffix}*")) == expected_paths
         fact = "lineitem" if name == "tpch" else "store_sales"
         (fact_entry,) = files[fact]
@@ -151,9 +157,37 @@ def test_native_compression_transitions_preserve_delimited_data(cls, name, suffi
         assert count == (fact_entry["row_count"],)
         assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
 
-        before = {path: path.stat().st_mtime_ns for path in expected_paths}
+        if reuse:
+            assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
+
+
+def test_tpcds_compression_bounds_raw_staging_and_cleans_failed_run(tmp_path, monkeypatch):
+    benchmark = TPCDS(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
+    generator = benchmark._impl.data_generator
+    open_output = generator.open_output_file
+    observed_raw: list[set[str]] = []
+
+    def fail_after_writing(path, mode):
+        with open_output(path, mode) as stream:
+            stream.write("partial")
+        raise OSError("stream write failed")
+
+    def observe(path, mode):
+        observed_raw.append({raw.name for raw in tmp_path.glob("*.dat")})
+        if Path(path).name == "store_sales.dat.gz":
+            return fail_after_writing(path, mode)
+        return open_output(path, mode)
+
+    monkeypatch.setattr(generator, "open_output_file", observe)
+    unrelated = tmp_path / "keep.dat"
+    unrelated.touch()
+    with pytest.raises(RuntimeError, match="stream write failed"):
         benchmark.generate_data()
-        assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
+
+    assert {"store_sales.dat", "store_returns.dat", "keep.dat"} in observed_raw
+    assert all(len(files - {"keep.dat"}) <= 2 for files in observed_raw)
+    assert list(tmp_path.glob("*.dat*")) == [unrelated]
+    assert not (tmp_path / "_datagen_manifest.json").exists()
 
 
 def _row_counts(manifest: dict) -> dict[str, int]:

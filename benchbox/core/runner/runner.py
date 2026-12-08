@@ -2481,13 +2481,13 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
 
 
 def _manifest_matches_effective_configuration(
-    benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any], *, native_backend: bool
+    benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any]
 ) -> bool:
     identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
     if callable(identity_matches) and not identity_matches(manifest):
         return False
     manifest_benchmark = manifest["benchmark"].lower()
-    if not native_backend or manifest_benchmark not in {
+    if manifest_benchmark not in {
         "tpch",
         "tpcds",
         "datavault",
@@ -2580,9 +2580,7 @@ def _validate_manifest_if_present(
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
             return False, None, "present"
 
-        if not _manifest_matches_effective_configuration(
-            benchmark, config, manifest, native_backend=bound_backend.is_native
-        ):
+        if not _manifest_matches_effective_configuration(benchmark, config, manifest):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")

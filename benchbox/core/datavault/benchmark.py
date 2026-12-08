@@ -160,6 +160,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             MANIFEST_FILENAME,
             get_table_files,
             load_manifest,
+            manifest_matches_compression,
             resolve_compression_metadata,
         )
 
@@ -181,9 +182,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             from benchbox.utils.datagen_version import manifest_datagen_is_current
 
             bound_backend = resolve_bound_backend(self)
-            if bound_backend.is_native and manifest.get("compression") != resolve_compression_metadata(
-                self.etl_transformer
-            ):
+            if not manifest_matches_compression(manifest, resolve_compression_metadata(self.etl_transformer)):
                 return None
             if not manifest_datagen_is_current(
                 manifest,

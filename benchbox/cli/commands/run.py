@@ -910,7 +910,7 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         manager = CompressionManager()
         available = manager.get_available_compressors()
         if s.compression_type not in available:
-            if s.compression_cli_set and s.resolved_datagen_backend.backend == "native":
+            if s.compression_cli_set:
                 raise DatagenBackendError(f"Compression type '{s.compression_type}' is not available.")
             warning = (
                 f"[yellow]⚠️ Compression type '{s.compression_type}' is not available. "
