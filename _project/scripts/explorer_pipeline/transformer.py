@@ -696,6 +696,14 @@ def _translator_columns(bundle_data: Any, bundle_path: Path, execution_mode: str
 
 
 def _execution_mode(bundle: BundleDocument) -> str | None:
+    if corpus_rule.normalize_benchmark_id(bundle.benchmark.id) == "tpcdi":
+        return corpus_rule.consistent_tpcdi_mode(
+            bundle.config.mode,
+            bundle.execution.mode,
+            bundle.config.execution_mode,
+            bundle.execution.execution_mode,
+            bundle.platform.config.execution_mode,
+        )
     candidates: list[Any] = [
         bundle.config.execution_mode,
         bundle.platform.config.execution_mode,

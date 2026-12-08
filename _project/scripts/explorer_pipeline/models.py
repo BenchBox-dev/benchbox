@@ -761,6 +761,11 @@ class BundleBenchmarkBlock(_BundleBlock):
     test_type: str | None = None
     compliance_class: str | None = None
 
+    @field_validator("id")
+    @classmethod
+    def _canonical_tpcdi(cls, value: str) -> str:
+        return "tpcdi" if normalize_benchmark_id(value) == "tpcdi" else value
+
     @field_validator("test_type", mode="before")
     @classmethod
     def _coerce_test_type(cls, value: Any) -> Any:

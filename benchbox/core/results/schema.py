@@ -79,6 +79,7 @@ from benchbox.core.results.timing_fields import (
     required_timing_problems,
     run_timing_problems,
 )
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -1979,7 +1980,7 @@ def _build_tpc_metrics(
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 
     tpcdi_metrics = getattr(result, "tpcdi_metrics", None)
-    if getattr(result, "benchmark_id", None) == "tpcdi" and tpcdi_metrics is not None:
+    if tpcdi_metrics is not None and is_tpcdi_id(getattr(result, "benchmark_id", None)):
         metrics.update(tpcdi_metrics)
 
     if getattr(result, "test_execution_type", None) == "combined":
