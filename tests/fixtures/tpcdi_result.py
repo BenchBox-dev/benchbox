@@ -79,7 +79,9 @@ def _corpus_rule_copies() -> list[Any]:
     for module in list(sys.modules.values()):
         namespace = vars(module) if module is not None else {}
         for candidate in (module, namespace.get("_corpus_rule")):
-            path = vars(candidate).get("__file__") if candidate is not None else None
+            if candidate is None or id(candidate) in found or "load_data" not in vars(candidate):
+                continue
+            path = vars(candidate).get("__file__")
             if path and Path(path).resolve() == source:
                 found[id(candidate)] = candidate
     return list(found.values())
