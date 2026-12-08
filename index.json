@@ -55840,12 +55840,10 @@
     },
     "seed-verification-before-review": {
       "claim": null,
-      "needs": [
-        "theseus-bind-validated-review-proof"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "Require trusted byte and metadata verification for scheduled seed intake"
+      "title": "Verify scheduled producer bytes and regenerated outputs without changing merge authority"
     },
     "seeded-dataframe-tpch-sf1-has-no-row-count-validation-20261117": {
       "claim": null,
