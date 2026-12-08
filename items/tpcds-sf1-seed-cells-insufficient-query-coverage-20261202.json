@@ -105,6 +105,15 @@
       "op": "update",
       "op_id": "962a4bff41a749a6848aa0c277f25fa4",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74",
+      "at": "2026-12-08T20:58:44Z",
+      "client": "omp-coding-agent",
+      "generation": "c0f7eaa3f9a946b1960942007dfb53e4",
+      "op": "take",
+      "op_id": "7170ecc75ae04b219f141f665b17541d",
+      "session_id": "42d4047234254b45b99ba42fb95c5eed"
     }
   ]
 }

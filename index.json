@@ -63645,10 +63645,15 @@
       "title": "Restore the 100000 maximum and the full official scale-point list for tpcds and tpcds_obt"
     },
     "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T20:58:44Z",
+        "generation": "c0f7eaa3f9a946b1960942007dfb53e4",
+        "renewals": 0,
+        "worker": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Corpus admission rejects clean TPC-DS SF 1 full-spec seed runs as insufficient_query_coverage"
     },
     "tpcds-stdout-fix-integrate-stdout-datagen": {
