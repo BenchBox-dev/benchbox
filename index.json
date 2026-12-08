@@ -51007,7 +51007,12 @@
       "title": "Run the Polars version matrix for SSB and ClickBench with three measured iterations"
     },
     "pvm-p2-publish-ssb-clickbench": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T21:56:32Z",
+        "generation": "4ed5e12fdf7f4ddca31a54381de47297",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+      },
       "needs": [
         "pvm-p1-run-ssb-clickbench",
         "crr-a5-published-results-mirror",
@@ -51015,7 +51020,7 @@
         "pvm-replay-december-sanitized-evidence"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Publish the Polars SSB and ClickBench results to the corpus by the maintainer path"
     },
     "pvm-p3-run-and-publish-tpch": {
