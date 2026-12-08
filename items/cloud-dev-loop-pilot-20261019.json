@@ -53,7 +53,9 @@
       "from_item": "cloud-dev-loop-pilot-20261019",
       "id": 5,
       "reason": "Owner-approved pilot follow-up; hosts and addresses should be replaced with <host> before printing, as the hand-off prompt already asks sessions to do.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-08T15:16:59Z",
+      "resolved_item": "cloud-gateway-prints-unredacted-tailscaled-log-20261208",
       "summary": "cloud_gateway.sh prints the last 20 tailscaled.log lines unredacted on a failed bring-up; they can carry tailnet hosts and addresses"
     },
     {
@@ -233,6 +235,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "9c3ceaf5816db5b63ae9ab6021a46bd7",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:17:00Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "ba45e4c1a202d3d0fe97d2c26eb98129",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
