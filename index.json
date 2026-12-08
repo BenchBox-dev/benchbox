@@ -66711,8 +66711,7 @@
     "validate-submission-published-results-copy-never-runs-20261205": {
       "claim": null,
       "needs": [
-        "corpus-intake-on-develop-20261124",
-        "verify-fork-submission-on-develop-20261124"
+        "corpus-intake-on-develop-20261124"
       ],
       "priority": "medium-high",
       "status": "open",
