@@ -878,3 +878,23 @@ def test_a_valid_structural_hash_does_not_establish_dag_metadata(field: str, val
         entry[field] = value
     with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("token", [b"1e400", b"-1e400", b"NaN", b"Infinity", b"-Infinity"])
+def test_numeric_input_must_decode_to_a_finite_value(token: bytes) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    primary["run"]["total_duration_ms"] = "duration-token"
+    public_bytes = canon(primary).replace(b'"duration-token"', token)
+    with pytest.raises(verifier.Refusal, match="not valid JSON"):
+        verifier.json_object(public_bytes, "primary")
+    assert verifier.json_object(b'{"n":1.5e2,"i":15}', "primary") == {"n": 150.0, "i": 15}
+
+
+def test_companion_requires_the_effective_primary_schema_version() -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    primary["result_schema_version"] = primary.pop("version")
+    verifier.check_plans(primary, plans)
+    del plans["version"]
+    with pytest.raises(verifier.Refusal, match="plans version"):
+        verifier.check_plans(primary, plans)

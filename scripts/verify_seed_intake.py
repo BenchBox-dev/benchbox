@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
@@ -106,6 +107,13 @@ def refuse_constant(value: str) -> Any:
     raise ValueError(f"non-finite JSON constant {value!r}")
 
 
+def finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("JSON number exceeds the finite floating-point range")
+    return value
+
+
 class Git:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
@@ -187,7 +195,12 @@ class Git:
 
 def json_object(data: bytes, label: str) -> dict[str, Any]:
     try:
-        payload = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=refuse_constant)
+        payload = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=unique_object,
+            parse_constant=refuse_constant,
+            parse_float=finite_float,
+        )
     except ValueError as exc:
         raise Refusal(f"{label} is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict):
@@ -331,7 +344,8 @@ def _check_capture_metadata(key: str, entry: dict[str, Any]) -> None:
 def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
     if payload.get("run_id") != primary["run"]["id"]:
         raise Refusal("run_id does not match primary run")
-    if payload.get("version") != primary.get("version"):
+    version = payload.get("version")
+    if not isinstance(version, str) or version != result_schema_version_value(primary):
         raise Refusal("plans version does not match primary result")
     findings = unanonymized_plans_findings(payload)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
