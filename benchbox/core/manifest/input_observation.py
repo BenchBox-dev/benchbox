@@ -18,9 +18,9 @@ class LoadedInput:
     layout: dict[str, Any] | None = None
 
 
-def read_input_manifest(data_dir: Path) -> dict[str, Any] | None:
+def read_input_manifest(data_dir: str | Path) -> dict[str, Any] | None:
     try:
-        with (data_dir / "_datagen_manifest.json").open(encoding="utf-8") as stream:
+        with (Path(data_dir) / "_datagen_manifest.json").open(encoding="utf-8") as stream:
             data = json.load(stream)
     except (OSError, ValueError):
         return None
@@ -31,17 +31,18 @@ def _paths(paths: Any) -> set[Path]:
     return {Path(path).absolute() for path in (paths if isinstance(paths, list) else [paths])}
 
 
-def observed_format(manifest: Mapping[str, Any], data_dir: Path, tables: Mapping[str, Any]) -> str | None:
+def observed_format(manifest: Mapping[str, Any], data_dir: str | Path, tables: Mapping[str, Any]) -> str | None:
     expected = manifest.get("tables")
     if not isinstance(expected, Mapping) or not tables or expected.keys() != tables.keys():
         return None
+    root = Path(data_dir)
     formats = set()
     for table, paths in tables.items():
         selected = _paths(paths)
         matches = [
             fmt
             for fmt, files in expected[table].get("formats", {}).items()
-            if selected == {(data_dir / file["path"]).absolute() for file in files}
+            if selected == {(root / file["path"]).absolute() for file in files}
         ]
         if len(matches) != 1:
             return None
@@ -69,7 +70,7 @@ def _file_identity(st: os.stat_result) -> tuple[int, int, int, int, int]:
 
 
 def prepare_materialized_input(
-    manifest: dict[str, Any], data_dir: Path, loaded_tables: Mapping[str, Any]
+    manifest: dict[str, Any], data_dir: str | Path, loaded_tables: Mapping[str, Any]
 ) -> tuple[LoadedInput, dict[Path, tuple[int, int, int, int, int]]]:
     fmt = observed_format(manifest, data_dir, loaded_tables)
     unverified = LoadedInput(manifest, fmt)
@@ -82,6 +83,7 @@ def prepare_materialized_input(
         return unverified, {}
     if tables.keys() != loaded_tables.keys():
         return unverified, {}
+    root = Path(data_dir).absolute()
     identities = {}
     try:
         for table, paths in loaded_tables.items():
@@ -93,7 +95,7 @@ def prepare_materialized_input(
                     actual_files.append(parquet_column_codecs(stream))
                     stream.seek(0)
                     digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                    if digest != checksums.get(str(path.relative_to(data_dir.absolute()))):
+                    if digest != checksums.get(str(path.relative_to(root))):
                         return unverified, {}
                     if identity != _file_identity(os.fstat(stream.fileno())):
                         return unverified, {}

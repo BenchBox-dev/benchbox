@@ -303,7 +303,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
             con.create_function("replace_input", replace_input, side_effects=True)
             for name in receipt["tables"]:
                 con.execute(f'CREATE TABLE {name}("key" BIGINT)')
-            adapter.load_data(benchmark, con, tmp_path)
+            adapter.load_data(benchmark, con, str(tmp_path))
             assert con.execute('SELECT replace_input("key") FROM nation').fetchall() == [(1,)]
     else:
         datafusion = pytest.importorskip("datafusion")
