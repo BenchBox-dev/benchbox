@@ -21,7 +21,6 @@ NATIVE_REGENERATE = (
     "make row-count-references-regen BENCHMARK=ssb SCALE=<scale factor> WORK_DIR=<durable directory> "
     "DATAGEN_BACKEND=native"
 )
-NATIVE_LOAD_ARGS = ("--datagen-backend", "native", "--compression", "none")
 
 
 def _normalise(value: object) -> str:
@@ -72,7 +71,7 @@ def generate(scale_factor: float, work_dir: Path, *, native: bool = False) -> Pa
     work_dir.mkdir(parents=True, exist_ok=True)
 
     roots = {
-        engine: gen.load_engine(work_dir, engine, BENCHMARK, scale_factor, NATIVE_LOAD_ARGS if native else ())
+        engine: gen.load_engine(work_dir, engine, BENCHMARK, scale_factor, backend="native" if native else "legacy")
         for engine in gen.REFERENCE_ENGINES
     }
     checksums = {engine: gen.data_checksum(gen.datagen_directory(root)) for engine, root in roots.items()}
