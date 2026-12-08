@@ -4,6 +4,7 @@
     "Each candidate maps to one of the nine existing tickets, C-02/C-13 combined; C-05 protects table and column order, C-12 only common driver/verbosity keys. No new tickets for existing extractions.",
     "Record #4709 as docs exemption, not hosted SHIP; reviewed docs PR merges."
   ],
+  "closing_note": "Merged PR #4809 (https://github.com/BenchBox-dev/BenchBox/pull/4809) as 326c3e7fbd88e24f90c12cbd3337a608a64defce at 2026-12-08T13:35:38Z from head ce0390e005. Re-measured on e7a89ebde4: 40 pylint R0801 pairs (largest 99 lines), meeting the <=50 target; AST 1,758 duplicated lines in 91 groups, 104 instances. All nine dup-c* tickets linked from docs/internal/duplication-residuals.md. docs-reference-inventory-check and docs-validate passed locally; cloud preflight receipt for tree 97d7ebbe93, local review SHIP; fast-duration verdict not-applicable (no test changes).",
   "context": "2026-12-08 owner choice dialog: duplicates=\"measure\". 2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\nMeasured clean develop e7a89ebde4d9f1e0ea705b3ade89627416b3816d under heavy admission on CPython 3.12.15: pylint 4.1.5 / astroid 4.4.0 reports 40 two-file R0801 pairs (largest 99 lines), meeting the ≤50 stretch. AST: 1,758 duplicated lines, 91 groups, 104 duplicate instances. Local docs commit ce0390e00597d2769cee3dfd53e7e397684da1b9 on docs/duplication-inventory-refresh; both docs checks passed and all nine item links resolved on BenchBox todo-state. #4709 was exempt docs-only, not hosted SHIP. No extractions delivered or required here. Await publication after owner hold.",
   "description": "No new extractions. Run the documented pinned pylint R0801 and AST inventories on an exact clean develop commit under heavy-work admission. Keep metrics separate; compare measured pair count with ≤50 stretch goal and explain limits. Change the residual document to reference nine existing dup-c tickets rather than refiling. Preserve DataVault mapping traversal/column order and GizmoSQL’s distinct tuning keys. No change to thresholds, exclusions, adapter semantics or initial measurement history.",
   "links": [
@@ -53,6 +54,15 @@
       "generation": "16a650aac1ac4be6950bedd75cc04091",
       "op": "take",
       "op_id": "ff761ddaff2545bbafee085488556b01",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T13:35:57Z",
+      "client": "omp-coding-agent",
+      "generation": "16a650aac1ac4be6950bedd75cc04091",
+      "op": "finish",
+      "op_id": "a98fa74b5a0846e188140aed2a88d665",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
