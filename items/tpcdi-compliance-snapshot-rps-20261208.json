@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Use canonical TPC-DI primary metric and direction for per-run and version standings, including medians; prove with differing latencies, at least two scores and invalid/missing values. Non-TPC-DI own lanes retain latency semantics.",
+    "Regenerate without hand editing; exact SF5 artifact hash unchanged, today/rule report 4280, class none, cohort shallowness unchanged. Focused snapshot and corpus tests, reviewed merge before intake."
+  ],
+  "description": "The first SF5 candidate has TPC_DI_RPS=4280. Corpus validation and all 120 ledger tests passed. Nevertheless, compliance-classes.json says score_source=tpc_di_rps but reports 1529.26 in the rule rank: _rule_lane_score uses display_geomean_ms for every own lane and direction and median do likewise. Fix the projection, not the genuine measured bundle.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T10:21:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "08ef00af77ce4415b13a9f2e3e720a65",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    }
+  ]
+}

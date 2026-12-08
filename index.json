@@ -62524,6 +62524,13 @@
       "status": "done",
       "title": "TPC-DI step 8: a route for owner-approved TPC files through the comment policy"
     },
+    "tpcdi-compliance-snapshot-rps-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Use the recorded TPC-DI rate in the compliance snapshot"
+    },
     "tpcdi-controls-empty-query-and-all-zero-validator-20261121": {
       "claim": null,
       "needs": [
