@@ -40286,7 +40286,8 @@
     "fast-duration-gate-calibration-skew-20261028": {
       "claim": null,
       "needs": [
-        "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
+        "fast-gate-would-block-on-changes-that-touch-no-tests-20261204",
+        "fast-gate-4791-ratio-block-artifact-investigation-20261208"
       ],
       "priority": "medium",
       "status": "blocked",
