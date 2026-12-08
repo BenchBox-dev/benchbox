@@ -139,7 +139,7 @@ def test_summary_does_not_extend_a_qualified_diagnostic_to_another_stream() -> N
     rows = [dict(row, stream=0), dict(row, stream=1)]
     summary = {"query_id": 1, "error": "timed out"}
     diagnostics = [summary, dict(summary, stream_id=0)]
-    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+    with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
         verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
     diagnostics.append(dict(summary, stream_id=1))
     verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
@@ -191,7 +191,7 @@ def test_rejects_invalid_deep_physical_estimates(field: str, value: Any, reason:
 def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
-    primary["version"] = plans["version"] = version
+    primary["result_schema_version"] = primary["version"] = plans["version"] = version
     primary["queries"].append({"id": "Q99", "ms": 1, "status": "SUCCESS"})
     if version == "2.4":
         verifier.check_plans(primary, plans)
