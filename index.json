@@ -48964,15 +48964,10 @@
       "title": "platform.config extraction and raw_config fallbacks have no secret filtering (structural)"
     },
     "platform-config-records-unapplied-defaults": {
-      "claim": {
-        "expires_at": "2026-12-09T21:56:21Z",
-        "generation": "3fbcea00b88c43b4b3f247b6a527d69e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Record only the platform options an adapter applies, plus the thread count it used"
     },
     "platform-config-required-field-contract": {
