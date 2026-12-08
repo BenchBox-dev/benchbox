@@ -2049,10 +2049,10 @@ class DataLoader:
 
         if hasattr(self.connection, "commit"):
             self.connection.commit()
+        duration = elapsed_seconds(start_time)
         if prepared is not None:
             self.adapter.loaded_input = finish_materialized_input(*prepared, len(table_stats))
 
-        duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())
         self.adapter.log_operation_complete(
             "Data loading", duration, f"{total_rows:,} total rows, {len(table_stats)} tables"

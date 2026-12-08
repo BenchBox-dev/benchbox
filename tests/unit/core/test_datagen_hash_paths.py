@@ -220,15 +220,43 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     assert attached.data_generation_hash == compute_base_constants_hash("tpch")
 
 
+@pytest.mark.parametrize("path_kind", ["local", "cloud", "databricks"])
+def test_staged_manifest_observation_keeps_generation_provenance(tmp_path: Path, path_kind: str) -> None:
+    from benchbox.core.runner.runner import _begin_load_observation
+    from benchbox.utils.cloud_storage import CloudStagingPath, DatabricksPath
+
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = {
+        "local": tmp_path,
+        "cloud": CloudStagingPath(str(tmp_path), "s3://bucket/cache"),
+        "databricks": DatabricksPath(str(tmp_path), "dbfs:/Volumes/catalog/schema/volume"),
+    }[path_kind]
+    bind_datagen_backend(benchmark, "legacy", None)
+    file = tmp_path / "_datagen_manifest.json"
+    assert _begin_load_observation(None, benchmark).manifest == {}
+    file.write_text(
+        json.dumps({"benchmark": "tpch", "scale_factor": 0.01, **current_datagen_stamp("tpch", backend="legacy")})
+    )
+    observed = _begin_load_observation(None, benchmark)
+    file.unlink()
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, benchmark, config=config, loaded_input=observed)
+    assert attached.data_generation_hash == compute_base_constants_hash("tpch")
+    assert attached.data_generation_layout is None
+
+
 @pytest.mark.parametrize("platform", ["DuckDB", "DataFusion"])
-def test_cached_native_parquet_exports_selected_format_without_request(tmp_path: Path, platform: str) -> None:
+def test_cached_native_parquet_exports_selected_format_without_request(
+    tmp_path: Path, platform: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from hashlib import file_digest
 
     import duckdb
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    from benchbox.core.manifest.input_observation import prepare_materialized_input
+    from benchbox.core.manifest.input_observation import finish_materialized_input, prepare_materialized_input
     from benchbox.core.runner.runner import _populate_tables_from_manifest
     from benchbox.platforms.duckdb import DuckDBAdapter
     from tests.unit.scripts.explorer_pipeline.conftest import verified_parquet_receipt
@@ -303,8 +331,35 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
             con.create_function("replace_input", replace_input, side_effects=True)
             for name in receipt["tables"]:
                 con.execute(f'CREATE TABLE {name}("key" BIGINT)')
-            adapter.load_data(benchmark, con, str(tmp_path))
+            from benchbox.platforms.base.data_loading import DataLoader
+            from benchbox.utils import clock
+
+            now = 0.0
+            finished_loading = False
+            load_files = DataLoader._load_file_based_data
+
+            def timed_load(loader, source):
+                nonlocal now, finished_loading
+                rows = load_files(loader, source)
+                now += 2
+                finished_loading = True
+                return rows
+
+            def slow_digest(*args, **kwargs):
+                nonlocal now
+                assert finished_loading
+                now += 10
+                return file_digest(*args, **kwargs)
+
+            with monkeypatch.context() as ctx:
+                ctx.setattr(clock, "perf_counter", lambda: now)
+                ctx.setattr(DataLoader, "_load_file_based_data", timed_load)
+                ctx.setattr("hashlib.file_digest", slow_digest)
+                _, load_seconds, _ = adapter.load_data(benchmark, con, str(tmp_path))
+            assert load_seconds == 2.0
+            captured_before_swap = prepare_materialized_input(manifest, tmp_path, benchmark.tables)
             assert con.execute('SELECT replace_input("key") FROM nation').fetchall() == [(1,)]
+            assert finish_materialized_input(*captured_before_swap, len(benchmark.tables)).layout is None
     else:
         datafusion = pytest.importorskip("datafusion")
         from benchbox.platforms.datafusion import DataFusionAdapter
@@ -321,7 +376,9 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     assert payload["benchmark"]["data_generation_format"] == "parquet"
     if platform == "DuckDB":
         assert payload["benchmark"]["data_generation_layout"] == receipt
-        stale, _ = prepare_materialized_input(manifest, tmp_path, benchmark.tables)
+        stale = finish_materialized_input(
+            *prepare_materialized_input(manifest, tmp_path, benchmark.tables), len(benchmark.tables)
+        )
         assert stale.format == "parquet" and stale.layout is None
     else:
         assert "data_generation_layout" not in payload["benchmark"]

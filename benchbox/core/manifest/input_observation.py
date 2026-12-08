@@ -18,9 +18,12 @@ class LoadedInput:
     layout: dict[str, Any] | None = None
 
 
-def read_input_manifest(data_dir: str | Path) -> dict[str, Any] | None:
+def read_input_manifest(data_dir: Any) -> dict[str, Any] | None:
+    root = Path(data_dir) if isinstance(data_dir, str) else data_dir
+    if not hasattr(root, "joinpath"):
+        return None
     try:
-        with (Path(data_dir) / "_datagen_manifest.json").open(encoding="utf-8") as stream:
+        with root.joinpath("_datagen_manifest.json").open(encoding="utf-8") as stream:
             data = json.load(stream)
     except (OSError, ValueError):
         return None
@@ -65,13 +68,23 @@ def parquet_column_codecs(stream: BinaryIO) -> list[list[str]]:
     return [list(pair) for pair in sorted(codecs)]
 
 
-def _file_identity(st: os.stat_result) -> tuple[int, int, int, int, int]:
+FileIdentity = tuple[int, int, int, int, int]
+
+
+@dataclass(frozen=True)
+class CapturedFile:
+    path: Path
+    identity: FileIdentity
+    sha256: str
+
+
+def _file_identity(st: os.stat_result) -> FileIdentity:
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
 def prepare_materialized_input(
     manifest: dict[str, Any], data_dir: str | Path, loaded_tables: Mapping[str, Any]
-) -> tuple[LoadedInput, dict[Path, tuple[int, int, int, int, int]]]:
+) -> tuple[LoadedInput, dict[str, list[CapturedFile]]]:
     fmt = observed_format(manifest, data_dir, loaded_tables)
     unverified = LoadedInput(manifest, fmt)
     layout, checksums = manifest.get("native_parquet_layout_v2"), manifest.get("native_parquet_file_checksums")
@@ -84,37 +97,40 @@ def prepare_materialized_input(
     if tables.keys() != loaded_tables.keys():
         return unverified, {}
     root = Path(data_dir).absolute()
-    identities = {}
     try:
-        for table, paths in loaded_tables.items():
-            actual_files = []
-            expected_files = tables[table]["files"]
-            for path in _paths(paths):
-                with path.open("rb") as stream:
-                    identity = _file_identity(os.fstat(stream.fileno()))
-                    actual_files.append(parquet_column_codecs(stream))
-                    stream.seek(0)
-                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                    if digest != checksums.get(str(path.relative_to(root))):
-                        return unverified, {}
-                    if identity != _file_identity(os.fstat(stream.fileno())):
-                        return unverified, {}
-                identities[path] = identity
-            if sorted(actual_files) != sorted(expected_files):
-                return unverified, {}
+        captured = {
+            table: [
+                CapturedFile(path, _file_identity(path.stat()), checksums[str(path.relative_to(root))])
+                for path in _paths(paths)
+            ]
+            for table, paths in loaded_tables.items()
+        }
     except (OSError, ValueError, KeyError, TypeError):
         return unverified, {}
-    return LoadedInput(manifest, fmt, layout), identities
+    return unverified, captured
 
 
 def finish_materialized_input(
-    observation: LoadedInput, identities: Mapping[Path, tuple[int, int, int, int, int]], table_count: int
+    observation: LoadedInput, captured: Mapping[str, list[CapturedFile]], table_count: int
 ) -> LoadedInput:
+    if not captured or table_count != len(captured):
+        return observation
+    layout = observation.manifest["native_parquet_layout_v2"]
     try:
-        if table_count == len(observation.manifest.get("tables", {})) and all(
-            _file_identity(path.stat()) == identity for path, identity in identities.items()
-        ):
-            return observation
-    except OSError:
-        pass
-    return LoadedInput(observation.manifest, observation.format)
+        for table, files in captured.items():
+            actual_files = []
+            for file in files:
+                with file.path.open("rb") as stream:
+                    if _file_identity(os.fstat(stream.fileno())) != file.identity:
+                        return observation
+                    actual_files.append(parquet_column_codecs(stream))
+                    stream.seek(0)
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != file.sha256:
+                        return observation
+                    if _file_identity(os.fstat(stream.fileno())) != file.identity:
+                        return observation
+            if sorted(actual_files) != sorted(layout["tables"][table]["files"]):
+                return observation
+    except (OSError, ValueError, KeyError, TypeError):
+        return observation
+    return LoadedInput(observation.manifest, observation.format, layout)

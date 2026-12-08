@@ -581,7 +581,7 @@ def _begin_load_observation(adapter: Any, benchmark: Any) -> LoadedInput:
     if adapter is not None:
         adapter.loaded_input = None
     output_dir = getattr(benchmark, "output_dir", None)
-    manifest = read_input_manifest(output_dir) if isinstance(output_dir, Path) else None
+    manifest = read_input_manifest(output_dir)
     return LoadedInput(manifest or {}, None)
 
 
