@@ -24,6 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HOLD_LABEL: no-auto-merge
         run: |
           set -eu
@@ -31,5 +32,23 @@ jobs:
           if printf '%s\n' "$labels" | grep -Fxiq "$HOLD_LABEL"; then
             echo "::error::PR carries the durable hold label '$HOLD_LABEL'. Only the owner releases it, by naming this PR in a current request."
             exit 1
+          fi
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            last="$(gh api "repos/$REPO/issues/$PR/events" --paginate \
+              --jq '.[] | select(.event == "labeled" or .event == "unlabeled") | select((.label.name | ascii_downcase) == ($ENV.HOLD_LABEL | ascii_downcase)) | "\(.event) \(.actor.login)"' \
+              | tail -n 1)"
+            case "$last" in
+              "unlabeled github-actions[bot]" | "unlabeled " | "" | labeled*)
+                echo "::error::Fork PR has no owner release of '$HOLD_LABEL'. The automatic label may not have landed yet; only the owner releases the hold."
+                exit 1
+                ;;
+              unlabeled*)
+                echo "Owner removed the hold label from this fork PR."
+                ;;
+              *)
+                echo "::error::Unrecognised hold label history: $last"
+                exit 1
+                ;;
+            esac
           fi
           echo "No durable hold label."

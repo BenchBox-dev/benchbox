@@ -74,7 +74,10 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 printf '%s\\n' "$endpoint" > "$GH_ENDPOINT_FILE"
-printf '%s' "$PR_JSON" | jq -r "$filter"
+case "$endpoint" in
+  */events) printf '%s' "$EVENTS_JSON" | jq -r "$filter" ;;
+  *) printf '%s' "$PR_JSON" | jq -r "$filter" ;;
+esac
 """
 
 needs_posix_shell_and_jq = pytest.mark.skipif(
@@ -83,7 +86,14 @@ needs_posix_shell_and_jq = pytest.mark.skipif(
 )
 
 
-def _hold_step(tmp_path: Path, gh_body: str, labels: list[str]) -> tuple[subprocess.CompletedProcess[str], Path]:
+def _hold_step(
+    tmp_path: Path,
+    gh_body: str,
+    labels: list[str],
+    *,
+    head_repo: str = "owner/repo",
+    events: list[dict[str, Any]] | None = None,
+) -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(parents=True)
     gh = bin_dir / "gh"
@@ -101,6 +111,8 @@ def _hold_step(tmp_path: Path, gh_body: str, labels: list[str]) -> tuple[subproc
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "REPO": "owner/repo",
             "PR": "7",
+            "HEAD_REPO": head_repo,
+            "EVENTS_JSON": json.dumps(events or []),
             "HOLD_LABEL": _hold_label(),
             "PR_JSON": pr_json,
             "GH_ENDPOINT_FILE": str(endpoint),
@@ -147,3 +159,57 @@ def test_hold_step_fails_closed_when_the_label_lookup_fails(tmp_path: Path) -> N
     result, _ = _hold_step(tmp_path, "echo boom >&2\nexit 1\n", [])
     assert result.returncode != 0
     assert "No durable hold label." not in result.stdout
+
+
+def _label_event(event: str, actor: str) -> dict[str, Any]:
+    return {"event": event, "actor": {"login": actor}, "label": {"name": _hold_label()}}
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_without_the_label_fails_the_hold(tmp_path: Path) -> None:
+    result, _ = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork")
+    assert result.returncode == 1
+    assert "No durable hold label." not in result.stdout
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_whose_label_the_bot_removed_or_added_still_fails(tmp_path: Path) -> None:
+    for index, events in enumerate(
+        [
+            [_label_event("labeled", "github-actions[bot]")],
+            [_label_event("labeled", "owner"), _label_event("unlabeled", "github-actions[bot]")],
+            [_label_event("unlabeled", "owner"), _label_event("labeled", "github-actions[bot]")],
+        ]
+    ):
+        result, _ = _hold_step(
+            tmp_path / str(index), _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork", events=events
+        )
+        assert result.returncode == 1, events
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_whose_label_an_owner_removed_passes(tmp_path: Path) -> None:
+    events = [_label_event("labeled", "github-actions[bot]"), _label_event("unlabeled", "owner")]
+    result, endpoint = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [], head_repo="someone/fork", events=events)
+    assert result.returncode == 0
+    assert endpoint.read_text(encoding="utf-8").strip() == "repos/owner/repo/issues/7/events"
+
+
+@needs_posix_shell_and_jq
+def test_fork_pr_still_fails_while_the_label_is_present_even_after_an_owner_release(tmp_path: Path) -> None:
+    events = [_label_event("unlabeled", "owner")]
+    result, _ = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [_hold_label()], head_repo="someone/fork", events=events)
+    assert result.returncode == 1
+
+
+@needs_posix_shell_and_jq
+def test_same_repo_pr_without_the_label_passes_without_reading_events(tmp_path: Path) -> None:
+    result, endpoint = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [])
+    assert result.returncode == 0
+    assert endpoint.read_text(encoding="utf-8").strip() == "repos/owner/repo/pulls/7"
+
+
+def test_hold_step_takes_pull_request_fields_through_env_only() -> None:
+    step = _load()["jobs"]["hold"]["steps"][0]
+    assert step["env"]["HEAD_REPO"] == "${{ github.event.pull_request.head.repo.full_name }}"
+    assert "${{" not in step["run"]

@@ -42,6 +42,11 @@ git update-ref refs/pull/9/head HEAD
 git update-ref refs/pull/9/merge refs/pull/7/merge
 NEWER_SHA=$(git rev-parse HEAD)
 git checkout -q published-results
+git checkout -q --detach published-results~1
+git merge -q --no-ff -m stale-first-parent "$HEAD_SHA"
+git update-ref refs/pull/10/head "$HEAD_SHA"
+git update-ref refs/pull/10/merge HEAD
+git checkout -q published-results
 git checkout -q --orphan unrelated
 git rm -rqf .
 printf '{}' > orphan.json && git add -A && git commit -q -m orphan
@@ -62,7 +67,7 @@ def _resolve_step() -> str:
     return next(step for step in workflow["jobs"]["validate"]["steps"] if step.get("id") == "shas")["run"]
 
 
-_HEAD_VARIABLE = {"7": "HEAD_SHA", "8": "ORPHAN_SHA", "9": "NEWER_SHA"}
+_HEAD_VARIABLE = {"7": "HEAD_SHA", "8": "ORPHAN_SHA", "9": "NEWER_SHA", "10": "HEAD_SHA"}
 
 
 def _changed_bundles_after_resolve() -> str:
@@ -134,4 +139,14 @@ def test_a_stale_merge_ref_supplies_the_head_commit_as_the_candidate(tmp_path: P
     assert returncode == 0, output
     assert "does not merge head" in output
     assert (dest / "results-data/bundles/later.json").is_file()
+    assert (dest / "results-data/bundles/added.json").is_file()
+
+
+def test_a_merge_ref_built_on_an_older_base_falls_back_to_the_head(tmp_path: Path) -> None:
+    dest = tmp_path / "candidate"
+
+    returncode, output = _run(tmp_path, "10", then=_extract_candidate_after_resolve(dest))
+
+    assert returncode == 0, output
+    assert "does not merge head" in output
     assert (dest / "results-data/bundles/added.json").is_file()
