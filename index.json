@@ -65674,10 +65674,15 @@
       "title": "UAT boundary reset: land the UAT charter (or a pointer) on main so gate and charter ship together"
     },
     "uat-clickbench-sf001-advisory-all-platforms-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T18:44:34Z",
+        "generation": "401b979e3da74fe58abf6a68a2771768",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Count the exact ClickBench SF0.01 nonstandard-scale advisory as advisory on every platform in release UAT"
     },
     "uat-clickhouse-loader-empty-value-nullability": {
