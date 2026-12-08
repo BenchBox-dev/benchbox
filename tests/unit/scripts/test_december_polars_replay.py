@@ -50,12 +50,14 @@ def test_committed_measurements_reproduce_published_comparisons(tmp_path):
     baseline = next(r for r in rows if (r["benchmark"], r["version"], r["setup"], r["baseline_frame"]) == target)
     assert float(baseline["median_ms"]) == pytest.approx(5374.917741, abs=1e-6)
     assert float(baseline["baseline_median_ms"]) == pytest.approx(4533.710657, abs=1e-6)
-    if sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 12, 15):
-        digest = hashlib.sha256(analysis.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        assert digest == "98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e"
-        assert hashlib.sha256(comparisons.read_bytes()).hexdigest() == (
-            "0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e"
-        )
+    if sys.version_info < (3, 12):
+        expected_analysis = "43fd550e7d7fef3061b6ef5672733737e64b0614aa6c5537e0c9b69ace094a98"
+        expected_comparisons = "5a905b8d499c020fc2a97915de0542cf9d877c0363f56d18e4181311c16ab87f"
+    else:
+        expected_analysis = "98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e"
+        expected_comparisons = "0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e"
+    assert hashlib.sha256(analysis.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected_analysis
+    assert hashlib.sha256(comparisons.read_bytes()).hexdigest() == expected_comparisons
 
 
 @pytest.mark.parametrize(
