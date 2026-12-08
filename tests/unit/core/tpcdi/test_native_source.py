@@ -342,3 +342,31 @@ def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenanc
     assert source["java_major"] == 8
     assert source["pdgf_version"] == "PDGF v2.5_#1343_b4177"
     assert "library_version" not in source
+
+
+def test_the_run_lifecycle_generates_and_verifies_native_staging(
+    tmp_path: Path, writer: NativeWriter, no_java: None
+) -> None:
+    from benchbox.core.runner.runner import _ensure_data_generated
+    from benchbox.core.schemas import BenchmarkConfig
+
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
+    config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3, options={})
+
+    assert _ensure_data_generated(benchmark, config) == (True, False)
+    assert phases.check_staging(benchmark.digen_staging_dir, scale_factor=3)["source"]["provider"] == "benchbox-datagen"
+    assert len(writer.calls) == 1
+
+
+def test_the_run_lifecycle_refuses_native_staging_at_another_scale(
+    tmp_path: Path, writer: NativeWriter, no_java: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.runner.runner import _ensure_data_generated
+    from benchbox.core.schemas import BenchmarkConfig
+
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
+    config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=5, options={})
+    monkeypatch.setattr(benchmark, "generate_data", lambda *args, **kwargs: benchmark.generate_digen_source_data())
+
+    with pytest.raises(phases.StagingScaleError, match="scale factor 3.*scale factor 5"):
+        _ensure_data_generated(benchmark, config)
