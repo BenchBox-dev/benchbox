@@ -44339,7 +44339,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Verify consolidated Polars analysis reproduces published outputs byte-for-byte"
     },
     "mcp-adversarial-review-runtime-remediation-20260813": {
