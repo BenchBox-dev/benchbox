@@ -42,6 +42,8 @@ branch is incomplete.
 - A fork PR is held differently: the `hold` check also fails until a repository
   admin has approved its current head commit with the label absent. Removing
   the label alone does not release it, and a new push needs a new approval.
+  The check runs on `pull_request_target` (develop's copy, never the fork's)
+  and a review starts no run, so after approving run `make pr-rerun PR=<n>`.
 - Releasing needs no new head. The `unlabeled` event starts a new `hold` run
   that passes. If `make pr-arm` still refuses a failed `hold` suite left from
   the labelled event, run `make pr-rerun PR=<n>`: that run re-checks the live

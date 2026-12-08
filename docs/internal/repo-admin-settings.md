@@ -87,7 +87,9 @@ manifest in `docs/internal/review-v2.md`). `hold` comes from
 `no-auto-merge` label, read live from the API on every run including a re-run;
 it re-runs when a label is added or removed. A fork PR also fails until a
 repository admin has approved its current head commit with the label absent;
-the check re-runs when a review is submitted or dismissed.
+the workflow runs on `pull_request_target`, so develop's copy always runs, and
+a review does not start it: after approving a fork PR the owner re-evaluates the
+hold with `make pr-rerun PR=<n>`.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.

@@ -35,9 +35,19 @@ def _hold_label() -> str:
 def test_hold_check_reevaluates_on_label_changes_and_new_heads() -> None:
     workflow = _load()
     triggers = workflow.get("on", workflow.get(True))
-    types = set(triggers["pull_request"]["types"])
+    types = set(triggers["pull_request_target"]["types"])
     assert {"labeled", "unlabeled", "synchronize", "opened", "reopened"} <= types
-    assert "branches" not in triggers["pull_request"], "a branch filter would leave some PRs without a hold result"
+    assert "branches" not in triggers["pull_request_target"], (
+        "a branch filter would leave some PRs without a hold result"
+    )
+
+
+def test_hold_runs_only_the_base_copy_and_never_checks_out_pr_code() -> None:
+    workflow = _load()
+    triggers = workflow.get("on", workflow.get(True))
+    assert set(triggers) == {"pull_request_target"}
+    for step in workflow["jobs"]["hold"]["steps"]:
+        assert "uses" not in step
 
 
 def test_hold_job_reports_under_the_required_context_name() -> None:
@@ -228,12 +238,6 @@ def test_same_repo_pr_without_the_label_passes_without_reading_reviews(tmp_path:
     result, endpoint = _hold_step(tmp_path, _GH_SERVES_THE_PR_JSON, [])
     assert result.returncode == 0
     assert endpoint.read_text(encoding="utf-8").strip() == "repos/owner/repo/pulls/7"
-
-
-def test_hold_reevaluates_when_a_review_is_submitted_or_dismissed() -> None:
-    workflow = _load()
-    triggers = workflow.get("on", workflow.get(True))
-    assert set(triggers["pull_request_review"]["types"]) == {"submitted", "dismissed"}
 
 
 def test_hold_step_takes_pull_request_fields_through_env_only() -> None:
