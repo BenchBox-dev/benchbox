@@ -28,6 +28,7 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
+    ignores_compression: bool = False
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -103,7 +104,7 @@ _TPCDS_SPEC = NativeBackendSpec(
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
 
-_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi")
+_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi", ignores_compression=True)
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
@@ -148,7 +149,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or compression:
+    if spec is None or data_organization or (compression and not spec.ignores_compression):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
