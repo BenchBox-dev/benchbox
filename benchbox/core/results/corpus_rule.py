@@ -89,6 +89,7 @@ TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens T
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
+TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0"})
 TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
 TPCDI_TENTHS_PER_SECOND = 10
 TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")
@@ -720,6 +721,16 @@ def _tpcdi_source_problems(
         tools.get("pdgf_version"),
     ):
         problems.append("The DIGen tools hash and versions do not match the reference.")
+    if not legacy:
+        benchmark = _mapping(data.get("benchmark"))
+        version = source.get("library_version")
+        if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
+            problems.append("The native TPC-DI library version has no verified source evidence.")
+        if (
+            benchmark.get("data_generator_backend") != provider
+            or benchmark.get("data_generator_backend_version") != version
+        ):
+            problems.append("The benchmark generator does not match the native TPC-DI source provider and version.")
     counts = _mapping(block.get("row_counts"))
     shown = {key: counts.get(key) for key in TPCDI_ROW_COUNT_KEYS}
     scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))

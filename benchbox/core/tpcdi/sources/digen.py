@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -456,6 +457,13 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
     if not manifest_path.is_file():
         raise StagingTamperedError(f"{root} has no {MANIFEST_FILENAME}")
     manifest = load_manifest(manifest_path)
+    source = manifest.get("source", {})
+    if source.get("provider") == NATIVE_PROVIDER and (
+        manifest.get("generator_backend") != NATIVE_PROVIDER
+        or not source.get("library_version")
+        or manifest.get("generator_backend_version") != source["library_version"]
+    ):
+        raise StagingTamperedError(f"{manifest_path} has inconsistent native generator provenance")
     expected: dict[str, tuple[int, str, int]] = {}
     for table in manifest.get("tables", {}).values():
         for entries in table.get("formats", {}).values():
@@ -482,7 +490,6 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
         (name, 0 if name == REPORT_NAME else size, checksum, records)
         for name, (size, checksum, records) in expected.items()
     )
-    source = manifest.get("source", {})
     row_counts = source.get("row_counts", {})
     provenance = _provenance(str(source.get("provider")), source.get("library_version"))
     if _identity(int(manifest["scale_factor"]), listed, row_counts, provenance) != manifest.get("manifest_hash"):
@@ -628,7 +635,32 @@ def _generate_native(scale: int, output: Path, started: float) -> DigenResult:
     with track_generation(output):
         _prepare_output_dir(output)
         _check_deadline()
-        module.write_source_files(BENCHMARK_ID, scale, str(output), threads=None)
+        deadline = current_run_deadline()
+        if deadline is None:
+            module.write_source_files(BENCHMARK_ID, scale, str(output), threads=None)
+        else:
+            completed = run_child(
+                [
+                    sys.executable,
+                    "-c",
+                    "import sys, benchbox_datagen as datagen\n"
+                    "benchmark, scale, output, version = sys.argv[1:]\n"
+                    "if str(datagen.__version__) != version:\n"
+                    "    sys.exit('The native generator version in the child does not match the parent')\n"
+                    "datagen.write_source_files(benchmark, int(scale), output, threads=None)",
+                    BENCHMARK_ID,
+                    str(scale),
+                    str(output),
+                    library_version,
+                ],
+                tool=NATIVE_PROVIDER,
+                deadline=deadline,
+                capture_output=True,
+                text=True,
+            )
+            if completed.returncode != 0:
+                tail = f"{completed.stdout or ''}{completed.stderr or ''}"[-OUTPUT_TAIL_CHARACTERS:]
+                raise DigenRunError(f"{NATIVE_PROVIDER} exited with status {completed.returncode}: {tail}")
         _check_deadline()
         report = _read_report(output, scale, require_pdgf=False, producer=NATIVE_PROVIDER)
         manifest_path, manifest_hash, file_count, size_bytes = write_staging_manifest(

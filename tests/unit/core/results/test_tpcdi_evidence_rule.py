@@ -619,7 +619,32 @@ def _native_carrying_the_digen_report_hash(payload: dict[str, Any]) -> None:
     ]
 
 
+def _native_mismatched_version(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["data_generator_backend_version"] = "9.9.9"
+
+
+def _native_unverified_version(payload: dict[str, Any]) -> None:
+    _native_mismatched_version(payload)
+    _block(payload)["source"]["library_version"] = "9.9.9"
+
+
+def _native_mismatched_backend(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["data_generator_backend"] = "legacy"
+
+
 NATIVE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "mismatched version": (
+        _native_mismatched_version,
+        "The benchmark generator does not match the native TPC-DI source provider and version.",
+    ),
+    "unverified version": (
+        _native_unverified_version,
+        "The native TPC-DI library version has no verified source evidence.",
+    ),
+    "mismatched backend": (
+        _native_mismatched_backend,
+        "The benchmark generator does not match the native TPC-DI source provider and version.",
+    ),
     "edited report hash": (
         _native_edited_report_hash,
         "The native report hash does not match the reference for scale factor 3.0.",
@@ -635,12 +660,15 @@ NATIVE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
 }
 
 
-@pytest.mark.parametrize("scale", [3, 5])
+@pytest.mark.parametrize("scale", [3, 5, 10, 100])
 def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
     payload = complete_payload(scale, native=True)
 
     assert _block(payload)["source"]["provider"] == "benchbox-datagen"
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+    assert outcome.public_admission
+    assert outcome.lanes == (corpus_rule.LANE_OWN,)
 
 
 @pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))

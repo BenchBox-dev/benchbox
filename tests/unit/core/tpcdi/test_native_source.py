@@ -12,6 +12,7 @@ from benchbox.core.tpcdi.sources import digen
 from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.datagen_manifest import load_manifest
 from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.run_deadline import RunTimeoutError, own_run_deadline
 from tests.unit.core.tpcdi.test_digen_source import REPORT, fake_digen_output
 from tests.unit.core.tpcdi.test_phases_and_audit import measured_records, outcome_with, record, validity_with
 
@@ -100,6 +101,40 @@ def test_a_default_run_generates_with_the_library_and_needs_no_java(
     assert not result.licence_notice_shown
 
 
+def test_a_native_generation_timeout_leaves_no_reusable_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: NativeWriter
+) -> None:
+    out = tmp_path / "staging"
+    (tmp_path / "benchbox_datagen.py").write_text(
+        "from pathlib import Path\n"
+        "from time import sleep\n"
+        f"__version__ = {writer.__version__!r}\n"
+        "def write_source_files(benchmark, scale, output, threads):\n"
+        "    (Path(output) / 'Batch1').mkdir()\n"
+        "    (Path(output) / 'Batch1' / 'partial').touch()\n"
+        "    sleep(60)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
+
+    with own_run_deadline(2), pytest.raises(RunTimeoutError, match="stopped benchbox-datagen"):
+        digen.generate(3, out, backend="native")
+
+    partial = out / "Batch1" / "partial"
+    assert partial.is_file()
+    assert not (out / digen.MANIFEST_FILENAME).exists()
+    assert not writer.calls
+
+    retry = digen.generate(3, out, backend="native")
+
+    assert not retry.reused
+    assert not partial.exists()
+    assert digen.verify_staging(out)["manifest_hash"] == retry.manifest_hash
+
+
 def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_fields(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
@@ -164,6 +199,22 @@ def test_tampered_native_staging_is_refused(tmp_path: Path, writer: NativeWriter
 
     with pytest.raises(digen.StagingTamperedError, match="changed Batch2/DailyMarket.txt"):
         digen.verify_staging(out)
+
+
+def test_native_staging_rejects_a_conflicting_generator_version(
+    tmp_path: Path, writer: NativeWriter, no_java: None
+) -> None:
+    result = digen.generate(3, tmp_path / "out", backend="native")
+    manifest = read_manifest(result)
+    manifest["generator_backend_version"] = "9.9.9"
+    result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(digen.StagingTamperedError, match="inconsistent native generator provenance"):
+        digen.verify_staging(result.output_dir)
+
+    regenerated = digen.generate(3, result.output_dir, backend="native")
+    assert not regenerated.reused
+    assert read_manifest(regenerated)["generator_backend_version"] == writer.__version__
 
 
 def test_a_native_manifest_is_never_reused_by_the_explicit_legacy_backend(
