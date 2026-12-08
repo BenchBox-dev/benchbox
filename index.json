@@ -38635,10 +38635,15 @@
       "title": "Hoist shared execute_query, load_table and profiling blocks into BenchmarkExecutionMixin hooks (residual R-09)"
     },
     "dup-remeasure-and-link-classified-residuals-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T03:04:30Z",
+        "generation": "49d95cf0fda64eff8eb40849a020b3a1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Remeasure duplication on a pinned tree and link existing extraction tickets"
     },
     "duplicate-code-followup-triage-centralization": {
