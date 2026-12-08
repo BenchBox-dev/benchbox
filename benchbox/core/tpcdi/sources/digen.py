@@ -62,7 +62,7 @@ _REPORT_DIGEN_VERSION = re.compile(r"^DIGen Version: (\S+)\s*$", re.MULTILINE)
 _REPORT_PDGF_VERSION = re.compile(r"^PDGF Version: (.+?)\s*$", re.MULTILINE)
 _REPORT_VOLATILE_LINE = re.compile(r"^(Start Time|End Time|Command options used|Java version):")
 _NATIVE_GENERATOR_LINE = re.compile(
-    r"Generator: benchbox-datagen \d+\.\d+\.\d+ \(reproduces DIGen 1\.1\.0 with PDGF v2\.5_#1343_b4177\)"
+    r"Generator: benchbox-datagen (\d+\.\d+\.\d+) \(reproduces DIGen 1\.1\.0 with PDGF v2\.5_#1343_b4177\)"
 )
 _REPORT_THROUGHPUT = re.compile(r"(TotalRecords all Batches: \d+) .*$")
 _JAVA_VERSION = re.compile(r'version "(\d+)(?:\.(\d+))?')
@@ -464,6 +464,14 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
         or manifest.get("generator_backend_version") != source["library_version"]
     ):
         raise StagingTamperedError(f"{manifest_path} has inconsistent native generator provenance")
+    if source.get("provider") == NATIVE_PROVIDER and (root / REPORT_NAME).is_file():
+        versions = [
+            match.group(1)
+            for line in (root / REPORT_NAME).read_text(encoding="utf-8").splitlines()
+            if (match := _NATIVE_GENERATOR_LINE.fullmatch(line))
+        ]
+        if versions != [source["library_version"]]:
+            raise StagingTamperedError(f"{REPORT_NAME} does not match the native generator version in {manifest_path}")
     expected: dict[str, tuple[int, str, int]] = {}
     for table in manifest.get("tables", {}).values():
         for entries in table.get("formats", {}).values():
@@ -639,15 +647,22 @@ def _generate_native(scale: int, output: Path, started: float) -> DigenResult:
         if deadline is None:
             module.write_source_files(BENCHMARK_ID, scale, str(output), threads=None)
         else:
+            assert module.__file__ is not None
             completed = run_child(
                 [
                     sys.executable,
+                    "-I",
                     "-c",
-                    "import sys, benchbox_datagen as datagen\n"
-                    "benchmark, scale, output, version = sys.argv[1:]\n"
+                    "import importlib.util, sys\n"
+                    "module_path, benchmark, scale, output, version = sys.argv[1:]\n"
+                    "spec = importlib.util.spec_from_file_location('benchbox_datagen', module_path)\n"
+                    "datagen = importlib.util.module_from_spec(spec)\n"
+                    "sys.modules[spec.name] = datagen\n"
+                    "spec.loader.exec_module(datagen)\n"
                     "if str(datagen.__version__) != version:\n"
                     "    sys.exit('The native generator version in the child does not match the parent')\n"
                     "datagen.write_source_files(benchmark, int(scale), output, threads=None)",
+                    str(Path(module.__file__).resolve()),
                     BENCHMARK_ID,
                     str(scale),
                     str(output),

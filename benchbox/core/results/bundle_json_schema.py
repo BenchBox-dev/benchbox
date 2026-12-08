@@ -32,6 +32,7 @@ from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_native_tpcdi_source,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
@@ -437,6 +438,18 @@ def _version_gates() -> list[dict[str, Any]]:
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
     gates += _unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}})
+    gates += _unsupported_gate(
+        supports_native_tpcdi_source,
+        {
+            "properties": {
+                "benchmark": {
+                    "properties": {
+                        "tpcdi": {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+                    }
+                }
+            }
+        },
+    )
     if with_timing:
         networked_request_fields = {
             "if": {

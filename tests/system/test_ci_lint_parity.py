@@ -157,8 +157,12 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "pytest -m slow -n 0 tests/integration/test_native_datagen_backend.py "
         "tests/integration/test_native_ssb_backend.py tests/integration/test_native_query_generation.py'."
     ),
-    ("ci.yml", "native-datagen-parity", "Verify the released native TPC-DI source without Java"): (
-        "Generates TPC-DI staging data at SF 3 and 5 using the locked wheel and checks the recorded source evidence. "
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Compare released native TPC-DI files against pinned DIGen hashes without Java",
+    ): (
+        "Generates TPC-DI staging at SF 3 and 5 and checks source counts, the report, and pinned DIGen file hashes. "
         "Run locally with make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
         "tests/integration/core/test_tpcdi_native_staging_parity.py -k released_native_staging'."
     ),

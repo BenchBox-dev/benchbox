@@ -218,6 +218,7 @@ def build_complete_payload(
         mock.patch.object(phases, "verify_staging", lambda _path: manifest),
         mock.patch.object(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None),
         mock.patch.object(benchmark_module, "run_initialization", lambda *_args, **_kwargs: initialization),
+        mock.patch.object(corpus_rule, "tpcdi_open", return_value=True),
         tempfile.TemporaryDirectory() as output,
     ):
         benchmark = TPCDIBenchmark(scale_factor=scale_factor, output_dir=Path(output))
@@ -231,7 +232,8 @@ def build_complete_payload(
         ]
         result = benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
         payload = build_result_payload(result)
-    payload["summary"]["validation"] = "passed"
+    if not native:
+        payload["summary"]["validation"] = "passed"
     payload["phases"]["validation"] = {"status": "PASSED"}
     return payload
 

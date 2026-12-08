@@ -1804,7 +1804,7 @@ jobs:
           tests/integration/test_native_ssb_backend.py
           tests/integration/test_native_query_generation.py
 
-      - name: Verify the released native TPC-DI source without Java
+      - name: Compare released native TPC-DI files against pinned DIGen hashes without Java
         run: >
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
           tests/integration/core/test_tpcdi_native_staging_parity.py

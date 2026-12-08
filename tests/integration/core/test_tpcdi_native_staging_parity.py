@@ -22,6 +22,7 @@ pytestmark = [
 REFERENCE_ENV = "BENCHBOX_TPCDI_DIGEN_REFERENCE_DIR"
 REFERENCE_SUMMARY = "tpcdi_digen_sha256.json"
 REFERENCE_RUN_DIRECTORY = "sf{scale}-w10"
+DIGEST_ORACLE = Path(__file__).with_name("tpcdi_digen_file_sha256.json")
 SCALES = (3, 5, 10)
 NATIVE_ONLY_REPORT_PREFIXES = ("Generator:",)
 DIGEN_ONLY_REPORT_PREFIXES = ("PDGF Version:",)
@@ -70,6 +71,15 @@ def test_released_native_staging_matches_the_recorded_source(
     }
     report = (result.output_dir / digen.REPORT_NAME).read_text(encoding="utf-8")
     assert hashlib.sha256(digen.normalise_report(report).encode("utf-8")).hexdigest() == reference["report_sha256"]
+
+    oracle = json.loads(DIGEST_ORACLE.read_text(encoding="utf-8"))["scale_factors"][str(scale)]
+    files = {
+        path.relative_to(result.output_dir).as_posix(): path
+        for path in result.output_dir.rglob("*")
+        if path.is_file() and path.name not in {digen.REPORT_NAME, MANIFEST_FILENAME}
+    }
+    assert files.keys() == oracle.keys()
+    assert [name for name, path in files.items() if sha256(path) != oracle[name]] == []
 
 
 @pytest.mark.parametrize("scale", SCALES)

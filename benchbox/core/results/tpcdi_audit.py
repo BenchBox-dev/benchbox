@@ -41,6 +41,9 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
         "id": TPCDI_BENCHMARK_ID,
         "scale_factor": state.get("scale_factor"),
         "data_generation_hash": state.get("data_generation_hash"),
+        "data_generator_backend": state.get("data_generator_backend"),
+        "data_generator_backend_version": state.get("data_generator_backend_version"),
+        "manifest_hash": state.get("manifest_hash"),
     }
     if state.get("tpcdi") is not None:
         benchmark["tpcdi"] = state["tpcdi"]

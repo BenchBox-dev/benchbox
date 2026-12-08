@@ -105,7 +105,8 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: NativeWriter
 ) -> None:
     out = tmp_path / "staging"
-    (tmp_path / "benchbox_datagen.py").write_text(
+    trusted_worker = tmp_path / "trusted_worker.py"
+    trusted_worker.write_text(
         "from pathlib import Path\n"
         "from time import sleep\n"
         f"__version__ = {writer.__version__!r}\n"
@@ -115,6 +116,9 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
         "    sleep(60)\n",
         encoding="utf-8",
     )
+    monkeypatch.setattr(writer, "__file__", str(trusted_worker), raising=False)
+    (tmp_path / "benchbox_datagen.py").write_text("raise AssertionError('ambient import')\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.delenv("JAVA_HOME", raising=False)
@@ -133,6 +137,21 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
     assert not retry.reused
     assert not partial.exists()
     assert digen.verify_staging(out)["manifest_hash"] == retry.manifest_hash
+
+
+def test_native_report_cannot_claim_a_different_generator_version(
+    tmp_path: Path, writer: NativeWriter, no_java: None
+) -> None:
+    result = digen.generate(3, tmp_path / "out", backend="native")
+    report_path = result.output_dir / digen.REPORT_NAME
+    report = report_path.read_text(encoding="utf-8")
+    report_path.write_text(
+        report.replace(f"Generator: benchbox-datagen {writer.__version__}", "Generator: benchbox-datagen 0.9.0"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(digen.StagingTamperedError, match="does not match the native generator version"):
+        digen.verify_staging(result.output_dir)
 
 
 def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_fields(

@@ -476,7 +476,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.10"
+    assert payload["result_schema_version"] == "2.11"
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {

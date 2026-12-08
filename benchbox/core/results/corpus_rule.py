@@ -712,6 +712,7 @@ def _tpcdi_source_problems(
     provider_references = _mapping(references.get(provider))
     if not provider_references:
         return ["The expected TPC-DI source references are missing from the rule data."]
+    benchmark = _mapping(data.get("benchmark"))
     legacy = provider == tools.get("provider")
     label = "DIGen" if legacy else "native"
     problems: list[str] = []
@@ -721,8 +722,13 @@ def _tpcdi_source_problems(
         tools.get("pdgf_version"),
     ):
         problems.append("The DIGen tools hash and versions do not match the reference.")
-    if not legacy:
-        benchmark = _mapping(data.get("benchmark"))
+    if legacy:
+        if (
+            benchmark.get("data_generator_backend") not in (None, "legacy")
+            or benchmark.get("data_generator_backend_version") is not None
+        ):
+            problems.append("The benchmark generator does not match the DIGen source provider.")
+    else:
         version = source.get("library_version")
         if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
             problems.append("The native TPC-DI library version has no verified source evidence.")
@@ -733,7 +739,7 @@ def _tpcdi_source_problems(
             problems.append("The benchmark generator does not match the native TPC-DI source provider and version.")
     counts = _mapping(block.get("row_counts"))
     shown = {key: counts.get(key) for key in TPCDI_ROW_COUNT_KEYS}
-    scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))
+    scale = _scale_value(benchmark.get("scale_factor"))
     own = repr(float(scale)) if scale is not None else None
     for key, entry in provider_references.items():
         expected = _mapping(entry)
@@ -823,6 +829,11 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
+    source_problem = _SCHEMA_POLICY.tpcdi_source_version_problem(
+        benchmark, _SCHEMA_POLICY.result_schema_version_value(data)
+    )
+    if source_problem:
+        problems.append(source_problem)
     audit = _mapping(block.get("audit"))
     rule = rule_data if rule_data is not None else load_data()
     inventory = _mapping(rule.get("tpcdi_audit"))
@@ -841,6 +852,16 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     generation_hash = benchmark.get("data_generation_hash")
     if not isinstance(generation_hash, str) or not generation_hash:
         problems.append("The data generation hash is missing.")
+    if _mapping(block.get("source")).get("provider") == "benchbox-datagen":
+        if (
+            isinstance(generation_hash, str)
+            and generation_hash
+            and (len(generation_hash) != 64 or any(char not in "0123456789abcdef" for char in generation_hash))
+        ):
+            problems.append("The native data generation hash is not a SHA-256 digest.")
+        manifest_hash = benchmark.get("manifest_hash")
+        if manifest_hash is not None and manifest_hash != generation_hash:
+            problems.append("The staging manifest hash does not match the data generation hash.")
     validity = _mapping(block.get("validity"))
     run_valid = validity.get("valid") is True and validity.get("reasons") == []
     if not run_valid:

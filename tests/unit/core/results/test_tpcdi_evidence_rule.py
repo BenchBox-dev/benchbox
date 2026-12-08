@@ -13,8 +13,9 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
-from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
@@ -632,7 +633,21 @@ def _native_mismatched_backend(payload: dict[str, Any]) -> None:
     payload["benchmark"]["data_generator_backend"] = "legacy"
 
 
+def _native_mismatched_digest(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["manifest_hash"] = "1" * 64
+
+
+def _native_invalid_digest(payload: dict[str, Any]) -> None:
+    for key in ("manifest_hash", "data_generation_hash"):
+        payload["benchmark"][key] = "not-a-sha256"
+
+
 NATIVE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "mismatched digest": (
+        _native_mismatched_digest,
+        "The staging manifest hash does not match the data generation hash.",
+    ),
+    "invalid digest": (_native_invalid_digest, "The native data generation hash is not a SHA-256 digest."),
     "mismatched version": (
         _native_mismatched_version,
         "The benchmark generator does not match the native TPC-DI source provider and version.",
@@ -669,6 +684,44 @@ def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
     outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
     assert outcome.public_admission
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
+
+
+def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload(native=True)
+
+    assert payload["summary"]["validation"] == "passed"
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert reloaded.validation_status == "passed"
+
+
+def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jsonschema import Draft202012Validator
+
+    open_tpcdi_status(monkeypatch)
+    validator = Draft202012Validator(build_result_bundle_schema())
+    historical = complete_payload()
+    historical["result_schema_version"] = historical["version"] = "2.10"
+    historical["benchmark"].pop("data_generator_backend", None)
+    assert validator.is_valid(historical)
+    reloaded, _ = load_result_file(_write(tmp_path, historical))
+    assert reloaded.validation_status == "passed"
+
+    native = complete_payload(native=True)
+    assert validator.is_valid(native)
+    native["result_schema_version"] = native["version"] = "2.10"
+    assert not validator.is_valid(native)
+    with pytest.raises(ResultLoadError, match="native TPC-DI source requires result schema version 2.11"):
+        load_result_file(_write(tmp_path, native))
+
+
+def test_legacy_digen_cannot_claim_a_native_backend() -> None:
+    payload = complete_payload()
+    payload["benchmark"]["data_generator_backend"] = "benchbox-datagen"
+    payload["benchmark"]["data_generator_backend_version"] = "0.2.0"
+    assert "The benchmark generator does not match the DIGen source provider." in corpus_rule.tpcdi_evidence_problems(
+        payload
+    )
 
 
 @pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
