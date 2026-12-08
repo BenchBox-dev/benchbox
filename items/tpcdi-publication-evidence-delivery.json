@@ -4,7 +4,7 @@
     "Public wording distinguishes consistency from attestation and describes admitted nonstandard scales without a scale floor.",
     "Focused privacy, admission, Explorer and documentation checks pass; local preflight and required hosted checks pass; the feature PR merges."
   ],
-  "context": "Resume this committed branch locally by owner decision; wait for normal admission, never in parallel with the hardening preflight. Verify exact input SQL hash wording (not a hash of translated/executed statements); production staging preserves allowed audit metadata only. CI/review and merge, not the local commit, close this gate.\n\nLocal preflight on 18935bd1f8 passed 6368 tests, 14 skipped. pr-open refused before opening a PR: local reviewer identified inconsistent raw/model/Explorer mode resolution and invalid bundles still emitted despite removal of rank; also stale persisted verdicts and CI/process isolation in the staging test. No gate bypass or substitution of this receipt for a corrected tree. Verify stored and direct-pipeline refusal, nonstandard valid unranked publication, conflicting modes and staging isolation before fresh preflight.",
+  "context": "Resume this committed branch locally by owner decision; wait for normal admission, never in parallel with the hardening preflight. Verify exact input SQL hash wording (not a hash of translated/executed statements); production staging preserves allowed audit metadata only. CI/review and merge, not the local commit, close this gate.\n\nLocal preflight on 18935bd1f8 passed 6368 tests, 14 skipped. pr-open refused before opening a PR: local reviewer identified inconsistent raw/model/Explorer mode resolution and invalid bundles still emitted despite removal of rank; also stale persisted verdicts and CI/process isolation in the staging test. No gate bypass or substitution of this receipt for a corrected tree. Verify stored and direct-pipeline refusal, nonstandard valid unranked publication, conflicting modes and staging isolation before fresh preflight.\n\nCorrected both High and all three other local findings on commit 2a0912f103: shared mode agreement, direct Explorer publication refusal, fail-closed legacy persisted facts, isolated seed process and workflow outputs. 531 focused DB, mode, evidence and pipeline tests passed; commit hooks, Ruff and comment policy passed. Earlier receipt cannot be reused. New local preflight follows the currently queued hardening branch; no concurrent pr-open/preflight.",
   "description": "Deliver the three related pre-publication corrections in one isolated feature branch: preserve the audit evidence through anonymization, disclose what admission checks do and do not establish, and describe accepted non-whole scales without changing generation or ranking. No publication or schema widening.",
   "sessions": [
     {
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "edbcb418066d44b2bbc86925c448b3f3",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T01:21:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f1401a546ec44c58c2ac0f6fb61c1c4",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
