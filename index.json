@@ -40314,7 +40314,7 @@
         "fast-gate-parallel-probe-measurement-20261205"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Find why verify-fast-duration reports would-block for PRs that cannot change test timing"
     },
     "fast-lane-budget-doc-copy-stale-until-removal-20261028": {
