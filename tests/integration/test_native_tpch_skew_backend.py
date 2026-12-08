@@ -177,7 +177,7 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
     for backend_args in ([], ["--datagen-backend", "native"]):
         rejected = runner.invoke(cli, [*run_args, *backend_args], catch_exceptions=False)
         assert rejected.exit_code != 0, rejected.output
-        assert "only the unmodified moderate preset" in rejected.output
+        assert "only the unmodified moderate preset" in " ".join(rejected.output.split())
         assert "--datagen-backend legacy" in rejected.output
 
     legacy = runner.invoke(cli, [*run_args, "--datagen-backend", "legacy"], catch_exceptions=False)

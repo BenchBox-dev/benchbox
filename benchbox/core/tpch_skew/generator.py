@@ -59,9 +59,6 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
         quiet: bool = False,
         parallel: int = 1,
         force_regenerate: bool = False,
-        *,
-        native_compression_conflict: bool = False,
-        native_organization_conflict: bool = False,
         **kwargs,
     ) -> None:
         self.scale_factor = scale_factor
@@ -78,8 +75,8 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
 
         self.skew_config = skew_config or get_preset_config(SkewPreset.MODERATE)
         self._moderate_config_hash = self.skew_config.datagen_identity_hash() if skew_config is None else None
-        self._native_compression_conflict = native_compression_conflict
-        self._data_organization_config = True if native_organization_conflict else None
+        self._native_compression_conflict = kwargs.pop("native_compression_conflict", False)
+        self._data_organization_config = True if kwargs.pop("native_organization_conflict", False) else None
 
         self.rng = np.random.default_rng(self.skew_config.seed)
 
