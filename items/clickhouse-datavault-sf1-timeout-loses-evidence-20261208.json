@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A timed-out run exports its partial timing evidence (phase and query) as designed; test covers the failing export path.",
+    "Slow phase identified from the next timeout or a local run; cause recorded; no timeout raised."
+  ],
+  "description": "Trunk UAT 47805536934: clickhouse-server datavault SF1 first attempt hit 1200 s and could not export partial timing evidence; retry passed at 1177 s. Both 12-05 attempts timed out with the same export error. Slow phase/query unknown.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T14:58:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a301f07bc21f4090b0298483fa6d47db",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}
