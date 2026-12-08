@@ -55785,11 +55785,10 @@
     "seed-corpus-validated-review-policy-20261202": {
       "claim": null,
       "needs": [
-        "theseus-bind-validated-review-proof",
+        "prove-scheduled-seed-binding-with-existing-rules",
         "seed-verification-before-review",
         "theseus-promote-validated-proof",
-        "seed-intake-scheduled-hosted-proof",
-        "activate-proven-develop-merge-queue"
+        "seed-intake-scheduled-hosted-proof"
       ],
       "priority": "high",
       "status": "open",
