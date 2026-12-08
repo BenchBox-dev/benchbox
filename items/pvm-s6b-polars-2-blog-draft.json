@@ -4,6 +4,7 @@
   ],
   "context": "2026-10-09: pvm-s5 is done. A draft exists uncommitted in worktree ../BenchBox.wt-polars-blog (branch docs/polars-2-matrix-blog-draft): _blog/platform-deep-dives/drafts/polars-2-version-matrix.md and research/polars-2-version-matrix-figures-2026-10-09.md. Held until core-exec-polars-matrix-docs-refresh lands, because the Polars `engine` option the draft describes is being replaced by the core --execution-engine setting (ADR docs/development/adr/adr-core-execution-variants.md). Before committing: change the reproduce commands and the setup descriptions to --execution-engine, re-run the blog skill critique and voice checks, and fix the 1.35.2 wording (the probe did not attribute its streaming divergence to Polars). Draft goes in _blog/platform-deep-dives/drafts/ and is not published (D5).\n\nRevalidated 2026-11-11: no unmet needs remain (core-exec-polars-matrix-docs-refresh is done), so the blocked status was stale; moved back to open. PR #3142 was closed and superseded by benchbox-site#51 (merged 2026-10-19), which holds an outline and research notes only, not a full draft.\n\n2026-11-22: the draft is merged in benchbox-site (drafts/platform-deep-dives/drafts/polars-2-version-matrix.md) on the 2026-11-20 run. Owner: \"I want to use Results Explorer graphs for the blog post not the Textcharts CLI graphs\". Graphs and the move to published figures are tracked in pvm-p5-post-and-findings-from-published-runs, pvm-p3 and pvm-p4.\n\n2026-12-04 check of the draft on benchbox-site main and next (d206af5b, drafts/platform-deep-dives/drafts/polars-2-version-matrix.md): the setup descriptions and reproduce commands already use --execution-engine (default, in-memory, streaming); the remaining engine=\"...\" mentions are Polars' own collect() API in reader-facing code, which is correct. 1.35.2 no longer appears, so the 1.35.2 wording fix is no longer needed. Remaining work waits on pvm-p5 to pvm-p7 (published-run figures and Results Explorer graphs), then the critique, voice and style checks.\n\n2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.",
   "description": "Cross-repository acceptance receipt only. Site owns draft implementation and checks. Confirm the site item completed at the owner-held draft PR, not publication; verify all three core evidence receipts and use their links. Do not re-author, merge, or publish the draft in core.",
+  "drop_reason": "Merged into pvm-p5-post-and-findings-from-published-runs (one core receipt for all four benchmarks); the article itself is the site item polars-2-version-matrix-post-pr. Owner tracker re-evaluation 2026-12-08.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/polars-22-upgrade-evidence-draft.json"
   ],
@@ -102,6 +103,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e0eeaca8e51347288ddcaf6fb9adb42e",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:39:43Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "d102359e422f4f2593df4acba362a69a",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
