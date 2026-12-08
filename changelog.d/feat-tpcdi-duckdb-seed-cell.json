@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "The monthly seed corpus run now produces a TPC-DI result on DuckDB at scale factor 5."
+    }
+  ]
+}
