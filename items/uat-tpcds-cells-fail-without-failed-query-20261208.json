@@ -4,7 +4,7 @@
     "Fix in BenchBox at the cause; reference counts change only with evidence they are wrong; no cell pruned unless the cause is outside BenchBox (owner rule 2026-11-24, reconfirmed 2026-12-08).",
     "Merged PR(s); a later trunk UAT shows the TPC-DS cells passing."
   ],
-  "context": "Related: seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206 (seed run 47618991866, same symptom at SF 1). The SF 0.01 clickhouse-local repro from PR #4825 is recorded here.",
+  "context": "Related: seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206 (seed run 47618991866, same symptom at SF 1). The SF 0.01 clickhouse-local repro from PR #4825 is recorded here.\n\n2026-12-08 named cause (reproduced: clickhouse-local SF0.01 TPC-DS load,power via make heavy-run, fresh data): \"FAILED: query validation failed\" is TPC-DS q18, measured stream 1 (RNGSEED 1002). The reference row count is 1, the grand-total row that GROUP BY ROLLUP returns over empty input (DuckDB and DataFusion do this). ClickHouse returns 0 rows; a chdb micro-check confirms it: GROUP BY ROLLUP(a) over empty input gives 0 rows in chdb and 1 in DuckDB. q18 in streams 2 and 3 returns 100 and 25 rows and passes, which is why only the first measured stream reports 102/103. Old Spark and StarRocks SF0.01 results show the same q18 0-vs-1 mismatch (not rerun). Velox is untested. Fix in PR #4828 (open, CI queued). Separately, the pandas-df SF1 cell is caused by pandas q17 matching NULL customer keys in a merge, giving 1 row in stream 2 against a reference of 0; fix in PR #4829. Still unresolved: starrocks SF0.1, and pyspark-df at SF0.01 and SF0.1.",
   "description": "Scheduled trunk UAT 47805536934 (a019d5e6) and 48063797785 (800ffb4f): TPC-DS load,power cells exit 1 with no result JSON on clickhouse-local/clickhouse-server/spark/starrocks (SF0.01; StarRocks also 0.1) and velox (12-08), where the first measured stream reports 102/103 then 103/103 twice, and on pandas-df SF1 and pyspark-df SF0.01/0.1 where all three measured streams report 103/103. Pattern starts around 11-30, alongside the per-stream row checks of #4570. Cause unproven.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -25,6 +25,14 @@
       "op": "update",
       "op_id": "52e8fe41c61e47a28ab3d0c0d0d5b392",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T17:37:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c6cc361e80aa55b776be0f3828f1bb60",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
 }
