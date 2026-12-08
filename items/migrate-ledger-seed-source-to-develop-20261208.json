@@ -2,8 +2,10 @@
   "acceptance": [
     "Producer, verifier and ledger agree on accepted and withdrawn entries from develop; a replay of the latest seed receipt passes, and a mismatched replay fails closed.",
     "No remaining reference to published-results in seed-corpus.yml, verify_seed_intake.py or the ledger scripts, except historical docs.",
-    "Guardrails: no accepted or withdrawn bytes dropped; no change to receipt rules, review policy or the seed schedule. Exact-head hosted review and make pr-arm."
+    "Guardrails: no accepted or withdrawn bytes dropped; no change to receipt rules, review policy or the seed schedule. Exact-head hosted review and make pr-arm.",
+    "Decision gate: if the January proof slips to a later schedule, wait for it; any accepted/withdrawn mismatch at the migration base stops the change. If the held seed review-policy work is editing verify_seed_intake.py at that time, coordinate with its owner before changing the same file."
   ],
+  "context": "2026-12-08: removed the need on seed-corpus-validated-review-policy-20261202 (owner hold). The owner placed (b) after the January proof only; the hold must not block it.",
   "description": "Second half of the retirement split (owner decision 2026-12-08). After the scheduled TPC-DS SF 1 proof and retirement of the mirror automation, move the ledger generator, checkers, checked-in ledger, and the seed producer/verifier references from published-results to develop accepted/withdrawn authority in one change. Done after the January proof so receipt inputs do not change under it.",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -19,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b0fbf7d6d9d94d308209150469de8603",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:44:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d364339394cd487f8280e61a068fa2e9",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]

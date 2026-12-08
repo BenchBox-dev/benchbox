@@ -45743,8 +45743,7 @@
       "claim": null,
       "needs": [
         "verify-tpcds-sf1-scheduled-seed-20261207",
-        "retire-published-results-mirror-and-freeze-20261124",
-        "seed-corpus-validated-review-policy-20261202"
+        "retire-published-results-mirror-and-freeze-20261124"
       ],
       "priority": "medium",
       "status": "open",
