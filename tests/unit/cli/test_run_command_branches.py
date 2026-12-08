@@ -407,6 +407,10 @@ class TestDirectHandleResult:
                 {"stages": [{"stage": "pre_run", "status": "PASSED"}, {"stage": "post_load", "status": "FAILED"}]},
                 "Benchmark failed: FAILED: post load validation failed",
             ),
+            (
+                {"stages": [{"stage": "post_load", "status": "FAILED", "errors": ["store_sales is empty"]}]},
+                "Benchmark failed: FAILED: post load validation failed: store_sales is empty",
+            ),
             ({}, "Benchmark failed: FAILED"),
         ],
     )
@@ -424,6 +428,24 @@ class TestDirectHandleResult:
         output = capsys.readouterr()
         stream = output.err if quiet else output.out
         assert stream.strip().removeprefix("❌ ") == expected
+
+    def test_failed_query_row_validation_names_stream_query_and_counts(self):
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "1", "stream_id": 0, "row_count_validation": {"status": "PASSED"}},
+                {
+                    "query_id": "42",
+                    "stream_id": 3,
+                    "row_count_validation": {"status": "FAILED", "expected": 100, "actual": 7},
+                },
+            ],
+        )
+
+        assert _run_module._failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
+        )
 
     def test_partial_query_failure_exports_but_exits_and_skips_publish(self):
         from benchbox.cli.commands.run import _direct_handle_result

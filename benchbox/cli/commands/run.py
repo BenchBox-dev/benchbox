@@ -1540,6 +1540,33 @@ def _direct_handle_result(
         s.ctx.exit(1)
 
 
+def _stage_failed(stage: Any) -> bool:
+    return isinstance(stage, dict) and stage.get("status") == "FAILED" and isinstance(stage.get("stage"), str)
+
+
+def _failed_stage_cause(stage: dict[str, Any]) -> str:
+    cause = f"{stage['stage'].replace('_', ' ')} validation failed"
+    errors = [str(error) for error in stage.get("errors") or ()]
+    return f"{cause}: {'; '.join(errors[:3])}" if errors else cause
+
+
+def _failed_query_validation_cause(query_results: Any) -> str | None:
+    if not has_failed_query_validation(query_results):
+        return None
+    for query in query_results:
+        evidence = query.get("row_count_validation") if isinstance(query, dict) else None
+        if not isinstance(evidence, dict) or str(evidence.get("status") or "").upper() != "FAILED":
+            continue
+        parts = []
+        if query.get("stream_id") is not None:
+            parts.append(f"stream {query['stream_id']}")
+        if query.get("query_id") is not None:
+            parts.append(f"query {query['query_id']}")
+        parts.append(f"expected {evidence.get('expected')} rows, observed {evidence.get('actual')}")
+        return "query validation failed: " + ", ".join(parts)
+    return "query validation failed"
+
+
 def _failure_summary(result: Any) -> str:
     details = getattr(result, "validation_details", None)
     cause = details.get("error") if isinstance(details, dict) else None
@@ -1547,15 +1574,11 @@ def _failure_summary(result: Any) -> str:
         cause = "qualification failed"
     if not cause and isinstance(details, dict):
         cause = next(
-            (
-                f"{stage['stage'].replace('_', ' ')} validation failed"
-                for stage in details.get("stages") or ()
-                if isinstance(stage, dict) and stage.get("status") == "FAILED" and isinstance(stage.get("stage"), str)
-            ),
+            (_failed_stage_cause(stage) for stage in details.get("stages") or () if _stage_failed(stage)),
             None,
         )
-    if not cause and has_failed_query_validation(getattr(result, "query_results", None)):
-        cause = "query validation failed"
+    if not cause:
+        cause = _failed_query_validation_cause(getattr(result, "query_results", None))
     summary = f"Benchmark failed: {result.validation_status}"
     return f"{summary}: {cause}" if cause else summary
 
