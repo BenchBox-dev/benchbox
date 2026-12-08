@@ -135,9 +135,8 @@ def _run_preflight(
     )
     git_stub.chmod(0o755)
     _git(work, "init", "-q", "-b", "main")
-    if base == "HEAD":
-        _git(work, "add", "Makefile", "make", "scripts")
-        _git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+    _git(work, "add", "Makefile", "make", "scripts")
+    _git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
     args = ["make", "-s", "pr-preflight"]
     if base is not None:
         args.append(f"BASE={base}")
@@ -332,3 +331,19 @@ def test_receipt_reports_whether_preflight_finished(
     (path,) = (tmp_path / "receipts").glob("*.json")
     receipt = json.loads(path.read_text(encoding="utf-8"))
     assert (receipt["status"], receipt["exit_status"]) == ("failed" if receipt_exit else "passed", receipt_exit)
+
+
+@pytest.mark.parametrize("base", ["develop", "nonexistent-base"])
+def test_preflight_startup_failure_cannot_reuse_a_passing_receipt(tmp_path: Path, base: str) -> None:
+    _run_preflight(tmp_path, "HEAD")
+    (receipt,) = (tmp_path / "receipts").glob("*.json")
+    assert json.loads(receipt.read_text(encoding="utf-8"))["status"] == "passed"
+    git = tmp_path / "bin" / "git"
+    git.write_text(
+        f'#!/bin/sh\nif [ "$1" = fetch ]; then kill -TERM "$PPID"; exit 0; fi\nexec {shutil.which("git")} "$@"\n',
+        encoding="utf-8",
+    )
+    env = {k: v for k, v in os.environ.items() if k != "BENCHBOX_TEST_SESSION_OWNER" and not k.startswith("GIT_")}
+    env.update(BENCHBOX_PREFLIGHT_RECEIPT_DIR=str(receipt.parent), PATH=f"{git.parent}{os.pathsep}{env['PATH']}")
+    subprocess.run(["make", "-s", "pr-preflight", f"BASE={base}"], cwd=tmp_path / "work", env=env, check=False)
+    assert not receipt.exists()

@@ -220,13 +220,19 @@ def _tree_state() -> dict[str, object]:
     }
 
 
+def invalidate_receipt() -> int:
+    tree = _git("rev-parse", "HEAD^{tree}")
+    path = receipt_dir() / f"{tree}.json"
+    if path.exists() and not _git("status", "--porcelain", "--untracked-files=normal"):
+        path.unlink(missing_ok=True)
+    return 0
+
+
 def run_begin(args: argparse.Namespace) -> int:
     try:
         state = _tree_state()
         base_sha = _git("rev-parse", "--verify", f"{args.base_ref}^{{commit}}")
         merge_base = _git("merge-base", base_sha, "HEAD")
-        if not state["dirty"]:
-            (receipt_dir() / f"{state['tree']}.json").unlink(missing_ok=True)
     except ReceiptError as exc:
         state = {"error": str(exc)}
         base_sha = merge_base = ""
@@ -507,6 +513,7 @@ def run_verify(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record and verify the pr-preflight receipt for a tree.")
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("invalidate")
     begin = sub.add_parser("begin")
     begin.add_argument("--stage", required=True)
     begin.add_argument("--base-ref", required=True)
@@ -546,6 +553,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify.add_argument("--summary-out", default="")
     verify.add_argument("--base-ref", default="")
     args = parser.parse_args(argv)
+    if args.action == "invalidate":
+        return invalidate_receipt()
     if args.action == "begin":
         return run_begin(args)
     if args.action == "step":

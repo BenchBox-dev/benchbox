@@ -45,6 +45,8 @@ pr-preflight:
 		echo "pr-preflight: refusing to run inside a process that holds the host lock; run 'make pr-preflight' directly, never wrap the whole pipeline" >&2; \
 		exit 2; \
 	fi; \
+	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	python3 scripts/preflight_receipt.py invalidate; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$(or $(BASE),origin/develop)"; \
 	case "$(BASE)" in \
@@ -59,7 +61,6 @@ pr-preflight:
 	STAGE=$$(mktemp); \
 	ALLOW=$$(mktemp); \
 	trap 'RC=$$?; python3 scripts/preflight_receipt.py finalize --stage "$$STAGE" --exit-status "$$RC" --allowlist "$$ALLOW" || true; rm -f "$$PY_LIST" "$$TEST_LIST" "$$LINUX_LIST" "$$GUARD_LIST" "$$LINT_LIST" "$$STAGE" "$$ALLOW"; exit "$$RC"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
 	git show HEAD:.github/preflight-known-failures.json > "$$ALLOW" 2>/dev/null || rm -f "$$ALLOW"; \
 	python3 scripts/preflight_receipt.py begin --stage "$$STAGE" --base-ref "$$PREFLIGHT_BASE"; \
 	RECORD="python3 scripts/preflight_receipt.py step --stage $$STAGE --allowlist $$ALLOW"; \

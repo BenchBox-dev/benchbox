@@ -174,7 +174,7 @@ def test_unfinished_rerun_cannot_reuse_a_previous_pass(repo, tmp_path: Path) -> 
     stage, _ = _steps(root, env, tmp_path, [("pytest", "1 passed in 0.10s", 0)], None)
     assert _finalize(root, env, stage, 0, None).returncode == 0
     assert _verify(root, env, None).returncode == 0
-    assert _script(root, env, "begin", "--stage", str(stage), "--base-ref", "HEAD").returncode == 0
+    assert _script(root, env, "invalidate").returncode == 0
     assert _verify(root, env, None).returncode == 1
 
 
