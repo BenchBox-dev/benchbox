@@ -62564,9 +62564,9 @@
     },
     "tpcdi-evidence-hardening-delivery": {
       "claim": {
-        "expires_at": "2026-12-08T22:11:40Z",
-        "generation": "d69031f220234df2a95f0ec5b156ebc7",
-        "renewals": 0,
+        "expires_at": "2026-12-09T01:04:32Z",
+        "generation": "605f47f487174d21986cdb31e4a2e192",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [
