@@ -189,7 +189,7 @@ def baseline(request: pytest.FixtureRequest, roots: dict[str, Path]) -> tuple[Pa
 
 
 @pytest.mark.parametrize("label", sorted(MUTATIONS))
-def test_class_lane_score_and_rank_ignore_every_recorded_field(
+def test_recorded_fields_cannot_override_scores_or_replace_required_rates(
     baseline: tuple[Path, dict[str, Any]], label: str, tmp_path: Path
 ) -> None:
     root, expected = baseline
@@ -197,8 +197,13 @@ def test_class_lane_score_and_rank_ignore_every_recorded_field(
 
     actual = _rule_outcomes(script.compute_snapshot(mutated))
 
-    changed = sorted(name for name in expected if expected[name] != actual.get(name))
-    assert changed == [], f"{label} moved the outcome of {len(changed)} result(s): {changed[:5]}"
+    for name, before in expected.items():
+        after = actual[name]
+        if before.get("score_source") == "tpc_di_rps" and label.startswith("summary.tpc_metrics "):
+            assert not after["public_admission"] and not after["maintainer_admission"], name
+            assert not after["lanes"] and not after["ranks"], name
+        else:
+            assert after == before, (name, label)
 
 
 def _validator() -> Any:
