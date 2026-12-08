@@ -50793,6 +50793,13 @@
       "status": "done",
       "title": "Gate: user decides how Polars matrix results are published"
     },
+    "pvm-december-analysis-findings": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Replace the November Polars findings with the December quiet-host analysis"
+    },
     "pvm-historical-swap-results-supplement": {
       "claim": null,
       "needs": [

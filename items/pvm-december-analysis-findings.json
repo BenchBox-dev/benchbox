@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "SSB/ClickBench outputs equal the digests verified by tests/unit/scripts/test_december_polars_replay.py",
+    "TPC-H and TPC-DS outputs regenerate byte-identically from their manifests with the develop analyzer",
+    "Every number in findings.md appears in a committed output or is marked computed",
+    "PR merged with hosted SHIP"
+  ],
+  "description": "## Problem\n_project/analysis/polars-version-matrix/findings.md and methodology.md on develop still describe the 2026-11-20 run, while the post uses the December quiet-host figures. The December analyzer outputs exist only on unmerged branches (8d124de2a, 70d8975aec).\n\n## Change\n- Add the December analyzer outputs (ssb-clickbench/, tpch/, tpcds/: polars-version-matrix-analysis.json and -comparisons.csv) regenerated with the develop analyzer and the pinned qualification.json.\n- Rewrite findings.md and methodology.md for the December runs; keep the earlier-run comparison as history. Describe the bundles as staged for the corpus until pvm-p2..p4 merge.\n- Small docs-only PR; no bundle, inventory or ledger change.\n\n## Decision gates\n- If review asks for public replay of TPC-H/TPC-DS inputs, extend the merged 2026-12-04 replay pattern (owner decision 'sanitized', 2026-12-08); no other evidence type.\n\n## Guardrails\nNo result edits, no reruns, no new claims beyond the analyzer outputs. Linked worktree, preflight, pr-open, hosted SHIP.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:39:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a0fa085ae79048c795ca601514bbaa4e",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
