@@ -1,10 +1,9 @@
 {
   "acceptance": [
-    "Reviewed site changes direct current contributors to develop without obsolete two-step instructions and preserve older historical version docs.",
-    "Docs lint, docs:check and site CI pass; verify live guidance and record reviewed PR and deployment, plus next sync if needed. No Python or internal core material copied to the site."
+    "Site item contributor-docs-corpus-target-develop-20261208 is done; cite its PR numbers, deploy run, and next sync if any."
   ],
-  "context": "Step 4 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Tracked in core per benchbox-site/AGENTS.md (cross-repo work tracked in core with site paths listed). Edits go to benchbox-site next so they reach main with the core release that updates benchbox submit.\n\n2026-12-07 owner choice dialog: \"After the new develop route passes the fork probe, authorize reviewed BenchBox-dev/benchbox-site PRs to update the live contributor guidance and next as needed, without a core release. Keep older-version historical docs intact.\" \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nTracker split 2026-12-08: the site edits are tracked in the benchbox-site tracker as contributor-docs-corpus-target-develop-20261208. This core item is the cross-repository gate: finish it when that site item is done, citing its PRs and deploy run.",
-  "description": "After fork proof and CLI PR, change active contributor-facing guidance on BenchBox-dev/benchbox-site to develop, manual review/no auto-merge and deployment after acceptance. Use reviewed site PRs for live source and next as needed, without changing historical docs or waiting for a tagged release. Cover submission guide, CLI reference, hosted contract and operational pages; fix internal references and regen the core link inventory if needed.",
+  "context": "Step 4 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Tracked in core per benchbox-site/AGENTS.md (cross-repo work tracked in core with site paths listed). Edits go to benchbox-site next so they reach main with the core release that updates benchbox submit.\n\n2026-12-07 owner choice dialog: \"After the new develop route passes the fork probe, authorize reviewed BenchBox-dev/benchbox-site PRs to update the live contributor guidance and next as needed, without a core release. Keep older-version historical docs intact.\" \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nTracker split 2026-12-08: the site edits are tracked in the benchbox-site tracker as contributor-docs-corpus-target-develop-20261208. This core item is the cross-repository gate: finish it when that site item is done, citing its PRs and deploy run.\n\nSuperseded wording: 'reach main with the core release' is replaced by 'no release prerequisite' (owner decisions 2026-12-07/08).",
+  "description": "Cross-repository gate: finish when benchbox-site tracker item contributor-docs-corpus-target-develop-20261208 is done. That item carries the site edits (contributor guidance on main and next, moved from published-results to develop with manual review/no auto-merge).",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/contributing-results.md",
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/reference/cli/submit.md",
@@ -53,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "be6d7a6d75294eb6a9b03780b8813fcd",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:45:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84e3c9850dc84c0cabf585a78d2faa7f",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
