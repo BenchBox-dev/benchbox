@@ -4,7 +4,7 @@
     "Fresh legacy and native reference generation explicitly select their provider, verify generator/version and inputs before reuse, and produce the correct reference identity. A stale or mismatched cache is rejected or regenerated, not relabeled. Preserve independently frozen counts/digests.",
     "Focused regressions, required CI and review pass on a merged BenchBox PR."
   ],
-  "context": "Pushed 1cc652e1307c4ce4c8e7c7ecd4ec4a1c13aafca8. Request-scoped SSB generation, explicit subset rejection, stale load/reference reuse fixed. Ruff, formatting, ty and 240 focused tests passed. Fresh explicit legacy and native SF0.01 references match the existing counts and checksums; no goldens changed. The single authorized cloud report remained pending and direct preflight timed out. No PR was opened or merged. SSB corpus rebaseline remains gated on merge.\n\nNormal preflight retried after queue turnover: it acquired the lock in 3.4 seconds, then the changed-file pytest leaf refused macOS memory pressure 2 (requires 1; Error 76). It wrote a failed receipt and did not run tests or open a PR. This is admission, not a test failure; earlier 240 focused passes still stand. No repeated cloud dispatch.\n\nPR #4792 open at 1cc652e130. Local d49570311f passed 517 exact-tree tests with 6 skipped, but review blocked revised push: rejected H/DS loads can retain counts/samples, loader identity absent, corrupt zstd cache should rebuild. Correct all directly affected shared reference consumers or preserve a narrow unchanged shared behavior. No goldens changed; no merge or updated PR head claimed.",
+  "context": "Pushed 1cc652e1307c4ce4c8e7c7ecd4ec4a1c13aafca8. Request-scoped SSB generation, explicit subset rejection, stale load/reference reuse fixed. Ruff, formatting, ty and 240 focused tests passed. Fresh explicit legacy and native SF0.01 references match the existing counts and checksums; no goldens changed. The single authorized cloud report remained pending and direct preflight timed out. No PR was opened or merged. SSB corpus rebaseline remains gated on merge.\n\nNormal preflight retried after queue turnover: it acquired the lock in 3.4 seconds, then the changed-file pytest leaf refused macOS memory pressure 2 (requires 1; Error 76). It wrote a failed receipt and did not run tests or open a PR. This is admission, not a test failure; earlier 240 focused passes still stand. No repeated cloud dispatch.\n\nPR #4792 open at 1cc652e130. Local d49570311f passed 517 exact-tree tests with 6 skipped, but review blocked revised push: rejected H/DS loads can retain counts/samples, loader identity absent, corrupt zstd cache should rebuild. Correct all directly affected shared reference consumers or preserve a narrow unchanged shared behavior. No goldens changed; no merge or updated PR head claimed.\n\nLatest local SSB revision 865e8e502fadcaf0cea36d6f49b0e0b33aa83122 uses common validated load evidence for SSB/TPC-H/TPC-DS, invalidates on loader/schema/code and legacy binary changes, and rebuilds corrupt Zstandard caches. 51 targeted tests including H/DS streams and samples plus SSB digest replacement passed; Ruff/format/ty clean. 523 exact-tree passes belonged to the prior revision. Ten admission probes refused pressure 2 (requires 1); current exact-tree tests did not start. No goldens changed; #4792 still on prior remote head, unarmed.",
   "description": "Repair the shipped #4685 behavior before rebaselining. A subset request changes later full requests on the same instance; the reference producer relied on the old default and can reuse a stale database/manifest. Keep explicit backend promises and the existing independent reference guard. Do not update golden answers to hide a mismatch.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4685"
@@ -49,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4cd5e410e86b419cadbbc926448f9e3c",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T05:46:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "801547a1b7034a33920697acfc8520eb",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
