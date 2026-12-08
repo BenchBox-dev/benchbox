@@ -35268,7 +35268,7 @@
         "datagen-bb-separate-native-parquet-ranking-cohorts"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Re-baseline local published Parquet corpus for 122,880-row-group streaming layout"
     },
     "datagen-p1-parquet-semantic-fixes": {
