@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A new Polars run no longer records thread_limit or memory_limit it did not apply",
+    "DuckDB runs record and apply the same defaults as before (test)",
+    "The effective thread count is recorded for an adapter that reports one (test)",
+    "Unit tests for get_platform_config cover consuming and non-consuming adapters",
+    "PR merged with hosted SHIP"
+  ],
+  "description": "## Problem\nbenchbox/core/platform_config.py:86-103 writes memory_limit (80% of RAM, capped 16 GB) and thread_limit min(cores, 8) into every platform's config, and the result writes them to platform.raw_config. Only DuckDB applies them (OPTION_CONFIG_KEYS); Polars sets threads through POLARS_MAX_THREADS. 157 public bundles therefore claim a thread limit the engine never used.\n\n## Change\n- Apply the defaults only for adapters that consume those keys; keep DuckDB behavior identical.\n- Record the thread count actually used where the adapter can report it, through a generic adapter hook (no platform names in shared code paths).\n- Changelog fragment (result metadata change).\n\n## Decision gates\n- If schema or read-model changes become necessary, stop and ask; this fix must not need one.\n\n## Guardrails\nNo change to stored bundles (see corpus-resource-fields-historical-correction). Non-blocking for Polars publication (owner decision 3).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:39:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9f895bee471a4c7798d7e2c43284f635",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}

@@ -48800,6 +48800,13 @@
       "status": "done",
       "title": "platform.config extraction and raw_config fallbacks have no secret filtering (structural)"
     },
+    "platform-config-records-unapplied-defaults": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Record only the platform options an adapter applies, plus the thread count it used"
+    },
     "platform-config-required-field-contract": {
       "claim": null,
       "needs": [],
