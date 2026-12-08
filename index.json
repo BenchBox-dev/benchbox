@@ -55853,10 +55853,15 @@
       "title": "Seed-corpus TPC-DS SF1 cells fail on clickhouse-local and cedardb and lack query coverage on duckdb"
     },
     "seed-verification-before-review": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T00:45:06Z",
+        "generation": "74a440574e4540de9d24f5cae94a14a3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify scheduled producer bytes and regenerated outputs without changing merge authority"
     },
     "seeded-dataframe-tpch-sf1-has-no-row-count-validation-20261117": {
