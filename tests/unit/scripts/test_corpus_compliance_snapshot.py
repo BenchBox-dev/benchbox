@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+from types import SimpleNamespace
 
 import corpus_compliance_snapshot as script
 import pytest
@@ -42,6 +43,28 @@ def computed_medians() -> script.IdentityMedians:
 
 def _changed_files(problems: list[str]) -> set[str]:
     return {line.split(":", 1)[0].strip() for line in problems if line.startswith("  ")}
+
+
+def test_tpcdi_rule_ranks_and_medians_use_rates_not_latencies(tmp_path) -> None:
+    from tests.fixtures.tpcdi_result import complete_payload
+
+    items = []
+    for name, rate, latency in (("a", 100, 9), ("b", 300, 30), ("c", 200, 2), ("missing", None, 1)):
+        path = tmp_path / f"{name}.json"
+        payload = complete_payload()
+        payload["run"]["id"] = name
+        path.write_text(json.dumps(payload))
+        item, error = script._load(tmp_path, path, {})
+        assert item is not None, error
+        item.entry.tpc_di_rps = rate
+        item.entry.display_geomean_ms = latency
+        items.append(item)
+    lane = corpus_rule.LANE_OWN
+    ranks, keys = script._rule_ranks(items, {item.name: SimpleNamespace(lanes=[lane]) for item in items})
+    outcomes = [ranks[keys[item.name][lane], item.entry.result_id] for item in items]
+    assert [(row["score"], row["rank"]) for row in outcomes] == [(100, 3), (300, 1), (200, 2), (None, None)]
+    assert outcomes[-1]["exclusion_reason"] == "missing_primary_metric"
+    assert script._rule_median_score(lane, items) == 200
 
 
 def test_committed_corpus_matches_the_snapshot(recorded, computed) -> None:
