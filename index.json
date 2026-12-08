@@ -40264,7 +40264,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Record a parallel calibration probe in CI to find a PR-independent runner-speed yardstick"
     },
     "fast-gate-phase-and-fixture-timing-remeasure": {
