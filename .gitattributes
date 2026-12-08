@@ -8,6 +8,7 @@
 
 /_sources/tpc-ds/answer_sets/** -text
 /benchbox/_binaries/** -text
+/benchbox/core/tpcdi/etl/**/*.sql text eol=lf
 /tools/skill-sync -text
 
 /benchbox/_vendor/SQLGLOT_LICENSE.txt text eol=lf

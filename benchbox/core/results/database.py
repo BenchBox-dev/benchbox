@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -737,10 +737,7 @@ class ResultDatabase:
     ) -> list[PlatformRanking]:
         config = config or RankingConfig()
 
-        cutoff = datetime.now(timezone.utc)
-        from datetime import timedelta
-
-        cutoff = cutoff - timedelta(days=config.lookback_days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=config.lookback_days)
 
         with self._connection() as conn:
             cursor = conn.cursor()

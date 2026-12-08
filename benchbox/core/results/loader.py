@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
+from benchbox.core.results.corpus_rule import Facts, carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -209,6 +209,29 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
 
 
+def _execution_receipt(
+    data: dict[str, Any], execution: dict[str, Any], config: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, Any, Facts | None]:
+    metadata = _extract_execution_metadata(execution)
+    context = None
+    status = data.get("summary", {}).get("validation", "NOT_RUN")
+    facts = None
+    if carries_tpcdi_evidence(data.get("benchmark")):
+        mode = tpcdi_execution_mode(data)
+        if mode is not None:
+            context = {"mode": mode}
+            metadata = {**(metadata or {}), "mode": mode}
+        facts = facts_from_result(data)
+        if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
+            status = "NOT_VALIDATED"
+    for key, kind in (("execution_engine", str), ("query_generator", dict)):
+        value = config.get(key)
+        if isinstance(value, kind) and value:
+            metadata = metadata or {}
+            metadata["run_config"] = {**metadata.get("run_config", {}), key: value}
+    return metadata, context, status, facts
+
+
 def reconstruct_benchmark_results(
     data: dict[str, Any],
     plans_data: dict[str, Any] | None = None,
@@ -234,32 +257,9 @@ def reconstruct_benchmark_results(
         platform_info["variant"] = resolve_variant_platform_id(
             (platform_section.get("name"),), config_section.get("mode") or platform_info.get("execution_mode")
         )
-    execution_metadata = _extract_execution_metadata(execution_section)
-    execution_context = None
-    validation_status = summary_section.get("validation", "NOT_RUN")
-    tpcdi_source_facts = None
-    if carries_tpcdi_evidence(benchmark_section):
-        mode = tpcdi_execution_mode(data)
-        if mode is not None:
-            execution_context = {"mode": mode}
-            execution_metadata = {**(execution_metadata or {}), "mode": mode}
-        tpcdi_source_facts = facts_from_result(data)
-        if normalize_validation_status(validation_status) == "passed" and (
-            tpcdi_source_facts.validation_failed or tpcdi_source_facts.tpcdi_problems
-        ):
-            validation_status = "NOT_VALIDATED"
-    if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
-        execution_metadata = execution_metadata or {}
-        execution_metadata["run_config"] = {
-            **execution_metadata.get("run_config", {}),
-            "execution_engine": config_section["execution_engine"],
-        }
-    if isinstance(config_section.get("query_generator"), dict) and config_section["query_generator"]:
-        execution_metadata = execution_metadata or {}
-        execution_metadata["run_config"] = {
-            **execution_metadata.get("run_config", {}),
-            "query_generator": config_section["query_generator"],
-        }
+    execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
+        data, execution_section, config_section
+    )
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
