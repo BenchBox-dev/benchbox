@@ -2495,6 +2495,8 @@ def _manifest_matches_effective_configuration(
         "transaction_primitives",
     }:
         return True
+    if not {"tbl", "dat"}.intersection(manifest.get("formats") or manifest.get("format_preference") or ("tbl",)):
+        return True
 
     from benchbox.utils.datagen_manifest import manifest_matches_compression, resolve_compression_metadata
 

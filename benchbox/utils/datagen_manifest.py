@@ -150,7 +150,7 @@ def manifest_matches_compression(manifest: dict[str, Any], expected: dict[str, A
     return not expected["enabled"] and all(
         detect_compression(entry["path"]) is None
         for table in manifest.get("tables", {})
-        for entry in get_table_files(manifest, table, "tbl")
+        for entry in get_table_files(manifest, table)
     )
 
 
