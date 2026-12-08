@@ -40306,6 +40306,13 @@
       "status": "dropped",
       "title": "Fast-tier duration gate: replace the CPU-calibration normalizer, rescale the baseline, and charge only a PR's own new tests"
     },
+    "fast-gate-4791-ratio-block-artifact-investigation-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Explain the #4791 fast-duration ratio block from existing artifacts"
+    },
     "fast-gate-added-test-extensions-report-only": {
       "claim": null,
       "needs": [

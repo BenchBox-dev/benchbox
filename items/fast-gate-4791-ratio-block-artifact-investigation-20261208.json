@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The block is classified (machine/noise, 9V45 model error, or real slowdown) with per-module ratio evidence from run 47984807675.",
+    "9V45 training sample count, speed factor and all other current-baseline 9V45 runs are listed with run id and attempt.",
+    "Findings are appended to fast-duration-gate-calibration-skew-20261028; no CI run was dispatched or rerun."
+  ],
+  "description": "## Problem\nPR #4791 run 47984807675 (head 0f2e56b041, attempt 1, AMD EPYC 9V45, JUnit artifact 16134987053) was blocked by the per-CPU ratio rule: sum ratio 1.3977, +813.04 s, while the PR added only 4.516 s of new tests; the net-addition and ceiling rules did not fire; median existing-test ratio 1.2628, control ratio 1.1069. The previous head (a5afd1de7b, EPYC 9V74) and next head (f2e8545c06, EPYC 7763) passed, but they changed code and ran on other CPUs, so they do not prove a false block. The owner chose strict validation (2026-12-08): keep the gate, keep this run as an unresolved potential false block, investigate existing artifacts, no reruns.\n\n## Change\nRead-only analysis of existing artifacts: per-test ratios by module for the blocked run against the baseline, whether the slowdown is broad (machine) or concentrated (code path), the 9V45 model's training data and factor, and other current-baseline runs on 9V45. Record a classification: machine/noise, model error for 9V45, or real slowdown in code #4791 touched.\n\n## Decision gates\n- No reruns, dispatches, budget or threshold changes, collection guards, or model edits in this item. Any proposed rule or model change is a separate owner decision.\n- Do not discard the run from the validation cohort.\n\n## Verification rubric\nPass: classification with numbers (per-module ratio distribution, 9V45 sample count and factor, comparison runs listed by run id/attempt), recorded on fast-duration-gate-calibration-skew-20261028. Fail: a conclusion drawn from changed heads on other CPUs alone, or any CI dispatch.\n\n## Guardrails\n- Follow BenchBox AGENTS.md/CLAUDE.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through lock-taking entry points or `make heavy-run`; use `make cloud-handoff` when the host lock or memory is held; never bypass or signal the lock.\n- Commit as the configured human identity (checked with its config origin); stage paths explicitly; never `git add -A`; no agent attribution in commits, PR text or comments.\n- Land through the normal PR flow (pr-preflight receipt, pr-open, hosted review, CI, pr-arm); no CI waivers, stand-in reviews, `--no-verify`, force pushes, skipped/xfailed tests, threshold changes or forced dispatches.\n- Report only observed results; name anything not run.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/47984807675",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4791",
+    "fast-duration-gate-calibration-skew-20261028"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:02:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "83a57246e47841c1b563f41184f2218b",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    }
+  ]
+}
