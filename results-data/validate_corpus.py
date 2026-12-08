@@ -57,7 +57,6 @@ THROUGHPUT_STREAM_QUERY_IDS = {
     "tpcds": frozenset(str(number) for number in range(1, 100)),
 }
 KNOWN_DEFECTIVE_DATA = "known_defective_data"
-TPCDS_VARIANT_BASES = ("14", "23", "24", "39")
 THROUGHPUT_USABLE_STATUSES = frozenset({"SUCCESS", "PASS"})
 UTC = _dt.timezone.utc
 DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
@@ -239,34 +238,9 @@ def _stream_id(raw: object) -> int | None:
     return None
 
 
-def _logical_query_id(raw: object) -> str | None:
-    if not isinstance(raw, str):
-        return None
-    text = raw.strip()
-    upper = text.upper()
-    if upper.startswith("QUERY_"):
-        text = text[6:]
-    elif upper.startswith("QUERY"):
-        text = text[5:]
-    elif upper.startswith("Q") and len(text) > 1 and (text[1].isdigit() or text[1].islower()):
-        text = text[1:]
-    text = text.strip()
-    if "." in text:
-        base, _, extension = text.rpartition(".")
-        if extension.isalpha():
-            text = base.strip()
-    if not text:
-        return None
-    match = re.fullmatch(r"(\d+)([A-Za-z]+)?", text)
-    if match:
-        digits, suffix = match.groups()
-        return f"{digits}{suffix.lower() if suffix else ''}"
-    return text
-
-
 def _fold_tpcds_variants(observed: set[str]) -> set[str]:
     folded = set(observed)
-    for base in TPCDS_VARIANT_BASES:
+    for base in CORPUS_SCORE.TPCDS_VARIANT_BASES:
         folded.discard(base)
         if {f"{base}a", f"{base}b"} <= folded:
             folded.add(base)
@@ -299,7 +273,7 @@ def _usable_queries_by_stream(payload: dict) -> dict[int, set[str]] | None:
             continue
         if str(data.get("run_type") or "measurement").strip().lower() != "measurement":
             continue
-        query_id = _logical_query_id(data.get("id"))
+        query_id = CORPUS_SCORE.normalize_query_id(data.get("id"))
         if query_id is None:
             continue
         stream_id = _stream_id(data.get("stream", data.get("stream_id", 0)))
@@ -713,7 +687,11 @@ def admission_reason(payload: dict, bundle: pathlib.Path | None = None) -> str |
         if isinstance(gateway, dict) and gateway.get("routed"):
             return "gateway_routed"
     display = _display_timings(payload)
-    timing = _timing_exclusion(display, _logical_query_count(payload, display))
+    coverage = CORPUS_SCORE.tpcds_full_spec_timing_coverage(payload)
+    if coverage is None:
+        timing = _timing_exclusion(display, _logical_query_count(payload, display))
+    else:
+        timing = _timing_exclusion(coverage, CORPUS_SCORE.POWER_QUERY_COUNTS["tpcds"])
     if timing is not None:
         return timing
     outcome = rule_outcome(payload, bundle)
