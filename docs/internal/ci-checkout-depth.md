@@ -70,6 +70,8 @@ The following jobs **must not** use shallow checkouts because their core functio
 - **`ci.yml` `short-checks`:** Its comment-policy step runs `scripts/run_comment_policy.py`, which derives the
   ownership base via `git merge-base` with the base branch and verifies ancestry against bootstrap commits. The
   spellcheck, results-data and docs checks in the same job need only the tree and share that checkout.
+- **`nightly-v2.yml` `durations-refresh`:** The fast suite checks that the baseline commit named by the duration ceiling
+  is an ancestor of the sampled revision. Fetching just the pinned object does not establish that ancestry.
 - **`trunk.yml` `comment-policy-scan`:** Pinned by `test_trunk_workflow.py:158` to assert full checkout depth.
 - **`trunk-coverage.yml` `coverage-map-staleness`:** Runs `coverage_map_staleness.py` which executes
   `git rev-list --count map..base` to count commits behind develop.
