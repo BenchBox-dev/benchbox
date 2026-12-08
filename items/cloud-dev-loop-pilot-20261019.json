@@ -13,7 +13,9 @@
       "from_item": "cloud-dev-loop-pilot-20261019",
       "id": 1,
       "reason": "Found while testing the cloud hand-off; outside its scope. pr-open is not exposed because verify rejects the receipt.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-08T15:16:44Z",
+      "resolved_item": "preflight-receipt-passes-when-killed-20261125",
       "summary": "pr-preflight killed by SIGTERM during pytest wrote a receipt with status passed, exit 0, 5 steps; verify rejects it, but it should record failed"
     },
     {
@@ -194,6 +196,14 @@
       "op": "update",
       "op_id": "12f5591187984ebd9ecd5bd912f80691",
       "session_id": "e7adacc319d64e61b04b5bf2c2334c37"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:16:45Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "f07a69d4f1122ed1f663e28b9c2922f4",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
 }
