@@ -50,11 +50,10 @@ def test_other_benchmarks_are_not_refused(tmp_path: Path) -> None:
 
 
 def test_withdrawn_bundles_and_their_manifests_remain_absent() -> None:
-    corpus = REPO_ROOT / "results-data" / "bundles"
-    for _, _, filename in _withdrawal_rows():
-        bundle = corpus / filename
-        assert not bundle.exists(), filename
-        assert not bundle.with_suffix(".manifest.json").exists(), filename
+    withdrawn = {Path(filename).name for _, _, filename in _withdrawal_rows()}
+    names = withdrawn | {name.removesuffix(".json") + ".manifest.json" for name in withdrawn}
+    restored = [path for path in (REPO_ROOT / "results-data" / "bundles").rglob("*") if path.name in names]
+    assert restored == []
 
 
 def _withdrawal_rows() -> list[list[str]]:
