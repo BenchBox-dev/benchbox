@@ -206,6 +206,7 @@ pr-content-guard:
 	fi
 
 PR_OPEN_TITLE_IGNORED := $(if $(value PR_OPEN_TITLE),$(if $(value TITLE),,1))
+PR_OPEN_BODY_IGNORED := $(if $(value PR_BODY_FILE),,$(firstword $(foreach name,BODY_FILE BODY PR_BODY PR_OPEN_BODY_FILE,$(if $(value $(name)),$(name)))))
 
 .PHONY: pr-open
 pr-open: override TITLE := $(value TITLE)
@@ -229,6 +230,10 @@ pr-open:
 	fi; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
+		exit 2; \
+	fi; \
+	if [ -n "$(PR_OPEN_BODY_IGNORED)" ]; then \
+		echo "Refusing: $(PR_OPEN_BODY_IGNORED) is set but pr-open reads PR_BODY_FILE and would ignore it; pass PR_BODY_FILE=<path> instead." >&2; \
 		exit 2; \
 	fi; \
 	$(MAKE) -s agent-write-preflight; \

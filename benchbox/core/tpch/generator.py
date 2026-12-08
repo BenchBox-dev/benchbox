@@ -683,6 +683,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
+            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
@@ -709,7 +710,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             return existing_paths
 
         with track_generation(target_dir):
-            return self._regenerate(target_dir, output_dir, validation_result)
+            try:
+                return self._regenerate(target_dir, output_dir, validation_result)
+            except BaseException:
+                if self.should_use_compression() and self._data_organization_config is None:
+                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+                    self._prune_stale_table_artifacts(target_dir)
+                raise
 
     def _regenerate(
         self, target_dir: Path, output_dir: Path | None, validation_result: Any
@@ -904,6 +911,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+            replace_all=self.uses_native_datagen
+            or (self.should_use_compression() and self._data_organization_config is None),
         )
 
     def _get_sample_data_dir(self) -> Path | None:
@@ -1145,6 +1154,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
+        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         generation = write_native_tables("tpch", self.scale_factor, target_dir)
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
         paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}

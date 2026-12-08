@@ -2,6 +2,10 @@
 
 ## Status
 
+Superseded in part (2026-12-07): [the `develop` corpus archive decision](adr-develop-corpus-archive.md)
+replaces the separate accepted archive and corpus authority clauses at cutover.
+The historical decision and its rationale are retained below.
+
 Accepted (2026-05-03) and implemented. `published-results` was reset to the slim
 orphan commit `00260bd46` (pre-slim tip preserved as
 `refs/backups/published-results-pre-slim-20260503` on origin), the initial corpus

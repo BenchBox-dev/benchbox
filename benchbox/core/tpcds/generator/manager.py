@@ -12,8 +12,10 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
     DataGenerationManifest,
     get_table_files,
+    load_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
@@ -162,6 +164,7 @@ class TPCDSDataGenerator(
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
+            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
         if not should_regenerate and self.uses_native_datagen:
@@ -177,6 +180,12 @@ class TPCDSDataGenerator(
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
                 self.validator.print_validation_report(validation_result, verbose=False)
                 emit("   Skipping data generation")
+            if bound_backend.is_native:
+                manifest = load_manifest(target_dir / MANIFEST_FILENAME)
+                return {
+                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table, "tbl")]
+                    for table in manifest["tables"]
+                }
             if self._data_organization_config is not None:
                 return self._apply_organization_to_existing(target_dir)
             return self._gather_existing_table_files(target_dir)
@@ -184,9 +193,16 @@ class TPCDSDataGenerator(
         self._log_regeneration_reason(validation_result)
 
         with track_generation(target_dir):
-            return self._regenerate(target_dir)
+            try:
+                return self._regenerate(target_dir)
+            except BaseException:
+                if self.should_use_compression() and self._data_organization_config is None:
+                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+                    self._prune_stale_table_artifacts(target_dir)
+                raise
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
+        self._manifest_entries.clear()
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose:
             emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
@@ -302,6 +318,7 @@ class TPCDSDataGenerator(
         return schema_registry
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
+        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         generation = write_native_tables("tpcds", self.scale_factor, target_dir)
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)

@@ -95,6 +95,9 @@ file	benchbox/core/results/schema_policy.py
 file	benchbox/core/results/timing_fields.py
 file	benchbox/core/results/subscale_policy.py
 file	benchbox/core/results/corpus_rule_data.json
+prefix	benchbox/core/tpcdi/etl/
+file	benchbox/core/tpcdi/result_block.py
+file	benchbox/core/tpcdi/sources/recount.py
 file	scripts/generate_corpus_rule_data.py
 file	scripts/corpus_compliance_snapshot.py
 file	results-data/compliance-classes.json

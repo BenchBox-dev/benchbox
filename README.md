@@ -169,10 +169,11 @@ result; not comparable to TPC Benchmark Results."
   modifying, decompiling or disassembling PDGF, and redistributing it on its
   own. Read the licence before you generate data.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
-  default. Any other whole-number scale factor that DIGen accepts is
-  non-standard: it carries the label "Non-standard scale: compared only at the
-  same scale" and is never ranked. BenchBox applies no scale floor in
-  validation, publication or ranking.
+  default. Other scales are non-standard, including non-whole scales such as
+  3.5 supplied in a result bundle. They carry the label "Non-standard scale:
+  compared only at the same scale" and are never ranked. BenchBox applies no
+  scale floor in validation, publication or ranking. Generation still uses the
+  producer's supported range; DIGen requires whole-number scales of 3 or more.
 - **One command.** TPC-DI times the historical load from the end of
   initialization, so BenchBox refuses a power phase whose initialization ran in
   another invocation. Run the phases together:
@@ -196,10 +197,12 @@ result; not comparable to TPC Benchmark Results."
   over 3600 s, or a late visibility query, makes the run not valid.
 - **Rankings.** `benchbox report rankings` never ranks TPC-DI. The Results
   Explorer ranks by TPC_DI_RPS at the standard scale factors 3, 5, 10 and 100.
-  At 3 and 5 the source evidence is also compared with DIGen references that
-  BenchBox records; at 10 and 100 it is checked for internal consistency only.
-  Publishing a result needs a full audit pass, a valid run and the owner's
-  approval.
+  At 10 and 100, ranking rests on internal consistency alone.
+- **Publication evidence.** BenchBox checks that the bundle agrees with itself
+  and that source evidence at 3 and 5 matches the measured DIGen references.
+  Neither check attests that the run happened as recorded. The evidence is
+  self-reported both where it matches a reference and where no reference exists.
+  Publishing a result needs a full audit pass, a valid run and the owner's approval.
 
 ### Platforms
 

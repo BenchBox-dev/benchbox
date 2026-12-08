@@ -180,7 +180,13 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
     def _check_existing_manifest(self) -> Optional[dict[str, Path]]:
         if generation_in_progress(self.output_dir):
             return None
-        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
+        from benchbox.utils.datagen_manifest import (
+            MANIFEST_FILENAME,
+            get_table_files,
+            load_manifest,
+            manifest_matches_compression,
+            resolve_compression_metadata,
+        )
 
         manifest_path = self.output_dir / MANIFEST_FILENAME
         if not manifest_path.exists():
@@ -200,6 +206,8 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             from benchbox.utils.datagen_version import manifest_datagen_is_current
 
             bound_backend = resolve_bound_backend(self)
+            if not manifest_matches_compression(manifest, resolve_compression_metadata(self.etl_transformer)):
+                return None
             if not manifest_datagen_is_current(
                 manifest,
                 benchmark="datavault",

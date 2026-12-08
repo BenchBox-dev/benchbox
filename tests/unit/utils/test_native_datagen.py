@@ -160,11 +160,16 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-def test_tpch_native_rejects_compression(tmp_path: Path) -> None:
-    compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    compressed.datagen_binding = BoundDatagenBackend("native", None)
+@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator])
+def test_explicit_native_compression_fails_before_creating_data(generator_class, tmp_path: Path) -> None:
+    output = tmp_path / "data"
+    generator = generator_class(scale_factor=0.01, output_dir=output, compress_data=True, compression_type="gzip")
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+
     with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        compressed.generate()
+        generator.generate()
+
+    assert not list(output.glob("*"))
 
 
 def test_binding_native_refuses_compression_before_cache_reuse(tmp_path):
@@ -531,6 +536,9 @@ def test_native_parity_trigger_covers_every_file_of_the_native_default_benchmark
             str(path.relative_to(root)) for path in files if not pattern.search(path.relative_to(root).as_posix())
         ]
         assert missed == [], benchmark
+
+    for name in ("order.json", "draws.jsonl", "wrapped.jsonl"):
+        assert pattern.search(f"tests/fixtures/tpc_query_replay/{name}"), name
 
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:

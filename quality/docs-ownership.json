@@ -183,6 +183,7 @@
     "docs/internal/adr/adr-benchmark-methodology-provisional-policy.md": "core-only",
     "docs/internal/adr/adr-corpus-derived-outcome-rule.md": "core-only",
     "docs/internal/adr/adr-dev-loop-v2.md": "core-only",
+    "docs/internal/adr/adr-develop-corpus-archive.md": "core-only",
     "docs/internal/adr/adr-duckdb-datasketches-vendoring.md": "core-only",
     "docs/internal/adr/adr-explorer-cli-surface.md": "core-only",
     "docs/internal/adr/adr-independent-publication-authorities.md": "core-only",
