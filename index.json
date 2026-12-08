@@ -50781,6 +50781,15 @@
       "status": "done",
       "title": "Gate: user decides how Polars matrix results are published"
     },
+    "pvm-historical-swap-results-supplement": {
+      "claim": null,
+      "needs": [
+        "pvm-p4-run-and-publish-tpcds"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Validate the six historical swap-limited results separately from the 106 approved pairs"
+    },
     "pvm-p0-remove-cli-charts-from-post": {
       "claim": null,
       "needs": [],
