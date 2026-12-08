@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "Retirement prerequisite is done; bundled dbgen no longer ships or has shipped callers.",
-    "Remove the framing test and its PR, nightly and Intel macOS workflow consumers, path flags, waiver and obsolete tests/pins together. Scoped checks pass and the reviewed PR merges."
+    "Remove the framing test and its PR, nightly and Intel macOS workflow consumers, path flags, waiver and obsolete tests/pins together. Scoped checks pass and the reviewed PR merges.",
+    "Keep native installed-wheel smoke coverage and independent template, asset and trunk/release checks. Compare the affected workflows before and after removal; if any non-framing responsibility would disappear, preserve that step and verify it still runs."
   ],
   "context": "When the framing job is deleted, also remove the --warn-unacquired argument and the FRAMING_BINARIES_CHANGED env in the core aggregate step, and the framing-binaries-changed output and flag in the ci-paths path-flags step of .github/workflows/ci.yml.",
   "description": "## Problem\nThe framing job exists only to check the bundled C dbgen binaries in benchbox/_binaries/tpc-h. ADR decision 7 (PR #4624) retires the bundled generators; afterwards the job checks nothing users run.\n\n## Change and gate\nAfter datagen-p3-legacy-retirement-decision is done, verify the removal PR merged and no shipped path uses bundled dbgen. Keep all framing checks until then under ADR decision 7. Remove the PR framing matrix, framing-only path filters and outputs, core aggregate expect/name/waiver wiring and associated tests. Remove the bundled-binary framing step from nightly-v2 and the dedicated Intel macOS framing workflow if it has no other purpose; otherwise remove just its framing steps and triggers. Delete the framing test and obsolete pins together, with no broken test or fixture references. Retain any generic aggregate handling still used elsewhere.\n\n## Verification rubric\nOn the candidate tree, no live workflow invokes the removed test and no old framing wiring remains. Core aggregate, affected workflow/path/lint parity checks pass and benchbox-review gives SHIP on the exact head. Close only after merge; if any shipped path still invokes bundled dbgen, stop.\n\n## Guardrails\n- Never skip, xfail or demote a test, loosen an assertion, or add an ignore, waiver or allowlist entry to make a check pass.\n- Never lower or raise a threshold, ceiling or count (MIN_SOURCE_RUNS, duration ratios, ceiling_seconds) without a recorded owner decision on this item.\n- No CI rerun loops: at most one `make pr-rerun` for proven runner noise (docs/agent/merge-authority.md). No --no-verify, force-push or stand-in review.\n- Soundness paths need benchbox-review SHIP on the exact head. Durable text carries no session, tracker or agent-attribution references.",
@@ -32,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "775b85d42c3822508c45b26e83ebdd45",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T08:40:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed4101c513cb44079d601fb4cff99fc5",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
