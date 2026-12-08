@@ -21,7 +21,11 @@ APPROVED_OBT_PEAK_RSS_MIB = 1536
 def test_native_obt_generation_stays_inside_the_approved_peak_rss_row(tmp_path: Path) -> None:
     child = Path(__file__).with_name("_peak_rss_child.py")
     completed = subprocess.run(
-        [sys.executable, str(child), "0.01", str(tmp_path)], capture_output=True, text=True, check=True, timeout=300
+        [sys.executable, str(child), "0.01", str(tmp_path), "2"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=300,
     )
 
     assert json.loads(completed.stdout.strip().splitlines()[-1]) <= APPROVED_OBT_PEAK_RSS_MIB * 1024**2
