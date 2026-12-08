@@ -3,7 +3,7 @@
     "Focused CLI assertions cover console and generated README; neither points to published-results. Current README documents manual review/no auto-merge and next Explorer build after merge.",
     "User-facing fragment, local checks, exact-head hosted review and ordinary merge."
   ],
-  "context": "Step 3 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Must ship in a core release before Step 5 freezes published-results so released CLI users are not sent to a frozen branch.\n\n2026-12-07 owner choice dialog: \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"",
+  "context": "Step 3 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Must ship in a core release before Step 5 freezes published-results so released CLI users are not sent to a frozen branch.\n\n2026-12-07 owner choice dialog: \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nSuperseded 2026-12-07/08: no core release before retirement; merge is sufficient.",
   "description": "After real fork probe passes, change benchbox submit generated README, console next steps and results-data/README.md to develop manual review. Keep CLI flags, schema, status and validation unchanged. No tagged release is required for the beta cutover; older released output is not maintained.",
   "links": [
     "benchbox/cli/commands/submit.py",
@@ -32,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "96750d1a4b4b447782086bbc4b2e7788",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:45:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1d98af2ca0f5492292098820fe0dfc54",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
