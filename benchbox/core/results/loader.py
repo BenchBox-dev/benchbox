@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import carries_tpcdi_evidence, tpcdi_evidence_problems, tpcdi_execution_mode
+from benchbox.core.results.corpus_rule import carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -237,12 +237,16 @@ def reconstruct_benchmark_results(
     execution_metadata = _extract_execution_metadata(execution_section)
     execution_context = None
     validation_status = summary_section.get("validation", "NOT_RUN")
+    tpcdi_source_facts = None
     if carries_tpcdi_evidence(benchmark_section):
         mode = tpcdi_execution_mode(data)
         if mode is not None:
             execution_context = {"mode": mode}
             execution_metadata = {**(execution_metadata or {}), "mode": mode}
-        if normalize_validation_status(validation_status) == "passed" and tpcdi_evidence_problems(data):
+        tpcdi_source_facts = facts_from_result(data)
+        if normalize_validation_status(validation_status) == "passed" and (
+            tpcdi_source_facts.validation_failed or tpcdi_source_facts.tpcdi_problems
+        ):
             validation_status = "NOT_VALIDATED"
     if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
         execution_metadata = execution_metadata or {}
@@ -353,7 +357,10 @@ def reconstruct_benchmark_results(
         self_run=provenance_section.get("self_run"),
         execution_engine=read_execution_engine(data),
     )
-    result._corpus_rule_data = data
+    if tpcdi_source_facts is not None:
+        result._tpcdi_source_facts = tpcdi_source_facts
+    else:
+        result._corpus_rule_data = data
     mark_legacy_tpcdi_result(result)
     return result
 

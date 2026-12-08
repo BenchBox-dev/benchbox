@@ -15,20 +15,29 @@ from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 
 
 def facts_for_result(result: Any) -> corpus_rule.Facts:
+    source_facts = getattr(result, "_tpcdi_source_facts", None)
+    if source_facts is not None:
+        if source_facts.validation_failed or source_facts.tpcdi_problems != ():
+            return source_facts
+        if normalize_validation_status(result.validation_status) != "passed" or result_non_clean_reason(result):
+            return replace(source_facts, validation_failed=True)
+        view = tpcdi_bundle_view(vars(result))
+        view["benchmark"]["id"] = result.benchmark_id
+        view["summary"]["validation"] = result.validation_status
+        view["phases"] = _build_phases_block(result)
+        return replace(
+            source_facts,
+            scale_factor=result.scale_factor,
+            gateway_routed=source_facts.gateway_routed or result_gateway_routed(result),
+            unverified_native_query_generator=(
+                source_facts.unverified_native_query_generator
+                or corpus_rule.unverified_native_query_generator_used(result_query_generator(result))
+            ),
+            tpcdi_problems=corpus_rule.tpcdi_evidence_problems(view),
+        )
     data = getattr(result, "_corpus_rule_data", None)
     if data is not None:
-        facts = corpus_rule.facts_from_result(data)
-        if facts.benchmark == "tpcdi" and not facts.validation_failed and facts.tpcdi_problems == ():
-            if normalize_validation_status(result.validation_status) != "passed" or result_non_clean_reason(result):
-                return replace(facts, validation_failed=True)
-            view = tpcdi_bundle_view(vars(result))
-            view["benchmark"]["id"] = result.benchmark_id
-            view["summary"]["validation"] = result.validation_status
-            view["phases"] = _build_phases_block(result)
-            live_problems = corpus_rule.tpcdi_evidence_problems(view)
-            if live_problems:
-                return replace(facts, tpcdi_problems=live_problems)
-        return facts
+        return corpus_rule.facts_from_result(data)
     benchmark = getattr(result, "benchmark_id", None)
     if not benchmark:
         name = getattr(result, "benchmark_name", None)
