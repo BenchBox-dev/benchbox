@@ -63,6 +63,82 @@ def test_query_summary_cannot_corroborate_one_of_several_uncaptured_executions()
         verifier.check_plan_attachments(rows, payload)
 
 
+@pytest.mark.parametrize(
+    ("selector", "first", "second", "suffix"),
+    [("stream", 0, 1, "0"), ("test_type", "power", "throughput", "0:power")],
+)
+@pytest.mark.parametrize("reverse_rows", [False, True])
+def test_capture_and_diagnostics_cover_groups_not_queries_or_iterations(
+    selector: str, first: int | str, second: int | str, suffix: str, reverse_rows: bool
+) -> None:
+    row = {"id": "Q1", "ms": 1, "stream": 0, "status": "SUCCESS"}
+    captured = {**row, selector: first, "iter": 2}
+    uncovered = {**row, selector: second, "iter": 1}
+    rows = [
+        dict(captured, iter=1),
+        captured,
+        uncovered,
+        dict(uncovered, iter=0),
+        dict(uncovered, iter=3, status="SKIPPED"),
+    ]
+    if reverse_rows:
+        rows.reverse()
+    queries = {f"1#{suffix}": {"plan": {"plan_text": "Sequential scan"}, "iteration": 2}}
+    error = {"query_id": 1, "error": "timed out"}
+    payload = {"queries": queries, "errors": []}
+    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+        verifier.check_plan_attachments(rows, payload)
+    payload["errors"] = [error]
+    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+        verifier.check_plan_attachments(rows, payload)
+    payload["errors"] = [dict(error, **{"stream_id" if selector == "stream" else selector: second})]
+    verifier.check_plan_attachments(rows, payload)
+
+
+@pytest.mark.parametrize("reverse_rows", [False, True])
+@pytest.mark.parametrize("reverse_diagnostics", [False, True])
+@pytest.mark.parametrize("record_failure", [False, True])
+def test_execution_diagnostics_must_match_distinct_uncaptured_rows(
+    reverse_rows: bool, reverse_diagnostics: bool, record_failure: bool
+) -> None:
+    first: dict[str, Any] = {"id": "Q1", "ms": 1, "stream": 0, "iter": 1}
+    if record_failure:
+        first["plan_capture_error"] = "timed out"
+    rows = [first, dict(first, iter=2)]
+    if reverse_rows:
+        rows.reverse()
+    summary = {"query_id": "1", "error": "timed out"}
+    claims = [dict(summary, iteration=1), dict(summary, iteration=2)]
+    if reverse_diagnostics:
+        claims.reverse()
+    verifier.check_plan_attachments(rows, {"queries": {}, "errors": claims})
+    for claim in (dict(summary, stream_id=0), dict(summary, stream_id=0, iteration=1)):
+        errors = [*claims, claim] if reverse_diagnostics else [claim, *claims]
+        with pytest.raises(verifier.Refusal, match="ambiguous companion diagnostics"):
+            verifier.check_plan_attachments(rows, {"queries": {}, "errors": errors})
+
+
+def test_query_summary_covers_one_eligible_group_without_claiming_an_iteration() -> None:
+    row = {"id": "Q1", "ms": 1, "stream": 0}
+    rows = [dict(row, iter=1), dict(row, iter=2), dict(row, stream=1, iter=0)]
+    diagnostics = [{"query_id": 1, "error": "timed out"}]
+    verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
+    diagnostics[0]["stream_id"] = 1
+    with pytest.raises(verifier.Refusal, match="do not identify an uncaptured"):
+        verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
+
+
+def test_summary_does_not_extend_a_qualified_diagnostic_to_another_stream() -> None:
+    row = {"id": "Q1", "ms": 1, "iter": 1}
+    rows = [dict(row, stream=0), dict(row, stream=1)]
+    summary = {"query_id": 1, "error": "timed out"}
+    diagnostics = [summary, dict(summary, stream_id=0)]
+    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+        verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
+    diagnostics.append(dict(summary, stream_id=1))
+    verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
+
+
 def _deep_scan_properties(plan: dict[str, Any]) -> dict[str, Any]:
     operator = plan["logical_root"]
     while operator["children"]:

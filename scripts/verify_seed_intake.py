@@ -445,29 +445,49 @@ def _check_physical_estimates(key: str, plan: QueryPlanDAG) -> None:
         pending.extend(operator.children)
 
 
-def _diagnostic_coverage(uncaptured: dict[str, list[dict[str, Any]]], diagnostics: list[dict[str, Any]]) -> set[str]:
-    corroborated: set[tuple[str, int]] = set()
-    observed: set[str] = set()
+_PLAN_ROW_SELECTORS = (
+    ("iteration", "iter"),
+    ("stream_id", "stream"),
+    ("test_type", "test_type"),
+    ("run_type", "run_type"),
+)
+_CoverageKey = tuple[str, str, str]
+
+
+def _diagnostic_coverage(
+    uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]], diagnostics: list[dict[str, Any]]
+) -> set[_CoverageKey]:
+    bound: set[tuple[str, int]] = set()
+    observed: set[_CoverageKey] = set()
+    unmatched = ambiguous = False
     for error in diagnostics:
         qid = normalize_query_id(error["query_id"])
         matches = [
-            (index, cause)
-            for index, row in enumerate(uncaptured.get(qid, ()))
+            (index, group, cause)
+            for index, (group, row) in enumerate(uncaptured.get(qid, ()))
             if ((cause := row.get("plan_capture_error")) is None or cause == error["error"])
             and _matches_row(error, row)
         ]
         if not matches:
-            raise Refusal("plan capture diagnostics do not identify an uncaptured primary result query execution")
-        if any(cause is not None for _, cause in matches):
+            unmatched = True
+            continue
+        if any(key in error for key, _ in _PLAN_ROW_SELECTORS) or any(cause is not None for _, _, cause in matches):
             execution = (qid, matches[0][0])
-            if len(matches) != 1 or execution in corroborated:
-                raise Refusal("recorded execution capture failure has ambiguous companion diagnostics")
-            corroborated.add(execution)
-        observed.add(qid)
+            if len(matches) != 1 or execution in bound:
+                ambiguous = True
+                continue
+            bound.add(execution)
+        groups = {group for _, group, _ in matches}
+        if len(groups) == 1:
+            observed.update(groups)
+    if unmatched:
+        raise Refusal("plan capture diagnostics do not identify an uncaptured primary result query execution")
+    if ambiguous:
+        raise Refusal("primary result query execution has ambiguous companion diagnostics")
     if any(
-        row.get("plan_capture_error") is not None and (qid, index) not in corroborated
+        row.get("plan_capture_error") is not None and (qid, index) not in bound
         for qid, rows in uncaptured.items()
-        for index, row in enumerate(rows)
+        for index, (_, row) in enumerate(rows)
     ):
         raise Refusal("recorded execution capture failure has no corresponding companion diagnostic")
     return observed
@@ -476,23 +496,25 @@ def _diagnostic_coverage(uncaptured: dict[str, list[dict[str, Any]]], diagnostic
 def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
-    uncaptured: dict[str, list[dict[str, Any]]] = {}
+    uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
     executions = [query_execution_from_compact_v2(row) for row in rows]
     measurement = any(execution.status == "SUCCESS" and execution.run_type == "measurement" for execution in executions)
-    expected: set[str] = set()
-    observed: set[str] = set()
+    expected: set[_CoverageKey] = set()
+    observed: set[_CoverageKey] = set()
     for row, execution in zip(rows, executions, strict=True):
         eligible = execution.status == "SUCCESS" and (not measurement or execution.run_type == "measurement")
         qid = normalize_query_id(execution.query_id)
+        stream, test_type = row.get("stream", 0), row.get("test_type")
+        group = (qid, str(stream), str(test_type or ""))
         if eligible:
-            expected.add(qid)
-        entry = _lookup_plan_entry(indexed, execution.query_id, row.get("stream", 0), row.get("test_type"))
+            expected.add(group)
+        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type)
         result: dict[str, Any] = {}
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
         if entry is None or not result:
             if eligible:
-                uncaptured.setdefault(qid, []).append(row)
+                uncaptured.setdefault(qid, []).append((group, row))
             continue
         if execution.plan_capture_error is not None:
             raise Refusal("a plan was attached to an execution with a recorded capture failure")
@@ -501,7 +523,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
         if id(entry) not in pending:
             raise Refusal("loaded plan is ambiguous across primary result query executions")
         if eligible:
-            observed.add(qid)
+            observed.add(group)
         if "query_plan_raw" in result:
             del pending[id(entry)]
         elif (decoded := result.get("query_plan")) is not None:
@@ -517,15 +539,15 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
                 raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
             _check_physical_estimates(key, decoded)
     if pending:
-        raise Refusal(f"plan entry {next(iter(pending.values()))!r} does not identify a primary result query execution")
+        raise Refusal(f"plan entry {min(pending.values())!r} does not identify a primary result query execution")
     observed.update(_diagnostic_coverage(uncaptured, payload.get("errors") or []))
     if missing := expected - observed:
-        raise Refusal(f"{len(missing)} eligible queries have neither a captured plan nor a capture diagnostic")
+        queries = len({qid for qid, _, _ in missing})
+        raise Refusal(f"{queries} eligible queries have {len(missing)} stream/test-type groups without plan evidence")
 
 
 def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
-    fields = (("iteration", "iter"), ("stream_id", "stream"), ("test_type", "test_type"), ("run_type", "run_type"))
-    for key, column in fields:
+    for key, column in _PLAN_ROW_SELECTORS:
         if key in claim and (
             claim[key] is None or type(claim[key]) is not type(row.get(column)) or claim[key] != row[column]
         ):
