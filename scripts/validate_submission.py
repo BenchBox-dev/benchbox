@@ -154,7 +154,7 @@ def _is_allowed_corpus_data_name(name: str) -> bool:
     return False
 
 
-def corpus_permit_rejections(changed_paths) -> list[str]:
+def corpus_permit_rejections(changed_paths, candidate_root: Path | None = None) -> list[str]:
     rejections: list[str] = []
     for raw in changed_paths:
         path = Path(raw).as_posix().rstrip("/")
@@ -183,8 +183,10 @@ def corpus_permit_rejections(changed_paths) -> list[str]:
             rejections.append(f"{raw}: {fail}")
             continue
 
-        real = Path(path)
+        real = Path(path) if candidate_root is None else candidate_root / path
         try:
+            if candidate_root is not None and not real.is_symlink() and not real.exists():
+                continue
             if real.is_symlink():
                 rejections.append(f"{raw}: symlinks are not allowed in the corpus tree")
             elif not real.is_file():
@@ -245,6 +247,7 @@ class _Args:
     def __init__(self) -> None:
         self.pr_comment_path: Path | None = None
         self.corpus_changed_paths_path: Path | None = None
+        self.candidate_root: Path | None = None
         self.require_manifest = False
         self.allow_partial_validation = False
         self.trust_internal_source = False
@@ -260,6 +263,10 @@ def _parse_args(args: list[str], parsed: _Args) -> int | None:
             continue
         if args[i] == "--corpus-changed-paths" and i + 1 < len(args):
             parsed.corpus_changed_paths_path = Path(args[i + 1])
+            i += 2
+            continue
+        if args[i] == "--candidate-root" and i + 1 < len(args):
+            parsed.candidate_root = Path(args[i + 1])
             i += 2
             continue
         if args[i] == "--require-manifest":
@@ -292,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         return decided
     pr_comment_path = parsed.pr_comment_path
     corpus_changed_paths_path = parsed.corpus_changed_paths_path
+    candidate_root = parsed.candidate_root
     require_manifest = parsed.require_manifest
     allow_partial_validation = parsed.allow_partial_validation
     trust_internal_source = parsed.trust_internal_source
@@ -301,9 +309,14 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "Usage: validate_submission.py [--pr-comment <path>] [--require-manifest] "
             "[--allow-partial-validation] [--trust-internal-source] [--corpus-changed-paths <file>] "
+            "[--candidate-root <dir>] "
             "[--rules-version] <dir-or-files...>",
             file=sys.stderr,
         )
+        return 1
+
+    if candidate_root is not None and not candidate_root.is_dir():
+        print(f"Error: --candidate-root is not a directory: {candidate_root}", file=sys.stderr)
         return 1
 
     rejected: list[str] = []
@@ -315,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as exc:
             print(f"Error: cannot read --corpus-changed-paths file: {exc}", file=sys.stderr)
             return 1
-        rejected = corpus_permit_rejections(changed_paths)
+        rejected = corpus_permit_rejections(changed_paths, candidate_root)
 
     paths: list[Path] = []
     for arg in positional:

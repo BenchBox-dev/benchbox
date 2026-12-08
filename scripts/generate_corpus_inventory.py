@@ -233,25 +233,33 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Fail if the on-disk inventory is stale.")
     mode.add_argument("--write", action="store_true", help="Write the regenerated inventory to disk.")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="Read and write results-data under this root instead of the working directory.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     check_mode = args.check
+    bundles_dir = BUNDLES_DIR if args.root is None else args.root / BUNDLES_DIR
+    inventory_path = INVENTORY_PATH if args.root is None else args.root / INVENTORY_PATH
 
-    if not BUNDLES_DIR.is_dir():
-        print(f"Error: {BUNDLES_DIR} not found", file=sys.stderr)
+    if not bundles_dir.is_dir():
+        print(f"Error: {bundles_dir} not found", file=sys.stderr)
         return 1
 
-    inventory = generate_inventory(BUNDLES_DIR)
+    inventory = generate_inventory(bundles_dir)
 
     if check_mode:
-        if not INVENTORY_PATH.exists():
+        if not inventory_path.exists():
             print("FAIL: corpus-inventory.json does not exist", file=sys.stderr)
             return 1
 
-        existing = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+        existing = json.loads(inventory_path.read_text(encoding="utf-8"))
         if _normalized_inventory(existing) == _normalized_inventory(inventory):
             print(f"OK: corpus-inventory.json is up-to-date ({len(inventory['bundles'])} bundles)")
             return 0
@@ -270,11 +278,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    INVENTORY_PATH.write_text(
+    inventory_path.write_text(
         json.dumps(inventory, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"Generated {INVENTORY_PATH} with {len(inventory['bundles'])} bundles")
+    print(f"Generated {inventory_path} with {len(inventory['bundles'])} bundles")
     return 0
 
 

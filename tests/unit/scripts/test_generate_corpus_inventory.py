@@ -396,3 +396,22 @@ class TestMirrorFallback:
         inventory = script.generate_inventory(tmp_path)
 
         assert [entry["benchmark"] for entry in inventory["bundles"]] == ["joinorder"]
+
+
+def test_root_option_checks_the_inventory_of_a_separate_candidate_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    base.mkdir()
+    monkeypatch.chdir(base)
+    root = tmp_path / "candidate"
+    bundles = root / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    _write_bundle(bundles / "new.json")
+
+    assert script.main(["--check", "--root", str(root)]) == 1
+    assert script.main(["--write", "--root", str(root)]) == 0
+    assert script.main(["--check", "--root", str(root)]) == 0
+    assert not (base / "results-data").exists()
+    entries = json.loads((root / "results-data" / "corpus-inventory.json").read_text(encoding="utf-8"))["bundles"]
+    assert [entry["file"] for entry in entries] == ["new.json"]

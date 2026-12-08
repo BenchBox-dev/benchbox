@@ -38,22 +38,34 @@ community submission. The ordinary hold and required checks still apply.
 ## Cutover order
 
 1. Enable trusted fork intake on `develop` with the existing merge hold and
-   corpus CI. Prove it with an exact-head, non-publishing fork PR: the validator
-   reads the candidate bundle and reaches parity, heavy code lanes are not
-   needed, and the hold prevents auto-merge. Close the probe unmerged. Separately
-   verify real maintainer results through the attested site build and live site.
+   corpus CI. One `pull_request_target` workflow runs trusted base code only. A
+   fork PR may change bundle paths only; any other changed path is refused
+   before the payload is read. Candidate file modes come from `git ls-tree` on
+   the exact candidate commit, and only `100644` regular blobs are extracted to
+   a separate candidate root that existence, inventory and parity validation
+   read. Symlinks, gitlinks and executable modes fail closed. Fork bundle PRs
+   receive the `no-auto-merge` label automatically. The submission validator
+   copy-equality drift check is removed in the same change: the `ci.yml` step,
+   the nightly call, the weekly workflow and its script and test. Prove the
+   intake with an exact-head, non-publishing fork PR: the validator reads the
+   candidate bundle and reaches parity, heavy code lanes are not needed, and the
+   hold prevents auto-merge. Close the probe unmerged. Separately verify real
+   maintainer results through the attested site build and live site.
 2. Point `benchbox submit` and the current contributor docs at `develop`. There
    is no compatibility route for older beta CLI instructions and no release
    prerequisite. Historical version docs remain unchanged.
-3. Reconcile paths, digests and dispositions across immutable accepted snapshots
-   before switching the ledger's source. Preserve accepted and withdrawn data;
-   unresolved differences stop retirement. Migrate the producer, verifier and
-   ledger checks together after the scheduled seed receipt path has passed its
-   hosted production proof.
-4. Stop legacy intake and remove the mirror and drift automation. Keep at least
-   equivalent corpus privacy checks on `develop`. Keep the `published-results`
-   ref and history as an inert archive. Do not delete, rewrite or change hosted
-   protection for that branch as part of the cutover.
+3. Retire legacy intake (a): stop it, then remove the remaining mirror and
+   drift automation after the fork probe and the CLI and docs change. Keep at
+   least equivalent corpus privacy checks on `develop`. Keep the
+   `published-results` ref and history as an inert archive. Do not delete,
+   rewrite or change hosted protection for that branch as part of the cutover.
+   The ten legacy-only tuning and applied sidecars removed by #2181 stay only
+   in `published-results` history by design; they are not restored to `develop`.
+4. Migrate the ledger source (b): reconcile paths, digests and dispositions
+   across immutable accepted snapshots before switching it. Preserve accepted
+   and withdrawn data; unresolved differences stop the migration. Migrate the
+   producer, verifier and ledger checks together after the scheduled seed
+   receipt path has passed its hosted production proof in January.
 
 [`scripts/site_inputs.py`](../../../scripts/site_inputs.py) keeps taking an exact
 core commit. The [site split](adr-site-repo-split.md) still governs deployment;

@@ -323,6 +323,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Existing payload dir at MERGE_SHA (alternative to git show extraction)",
     )
     parser.add_argument(
+        "--candidate-root",
+        dest="candidate_root",
+        default=None,
+        help="Directory holding the extracted candidate results-data tree used for the inventory comparison",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="Run the full head-vs-merge parity comparison (SHAs still required)",
@@ -430,7 +436,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 from scripts.generate_corpus_inventory import generate_inventory
 
-                local_inv = generate_inventory(CHECKOUT_ROOT / "results-data" / "bundles")
+                inventory_root = Path(args.candidate_root) if args.candidate_root else CHECKOUT_ROOT
+                local_inv = generate_inventory(inventory_root / "results-data" / "bundles")
                 print(f"Local inventory bundles: {len(local_inv.get('bundles', []))} (parity check)")
             except Exception as exc:
                 print(f"Warning: corpus inventory parity check skipped: {exc}", file=sys.stderr)

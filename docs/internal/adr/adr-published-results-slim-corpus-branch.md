@@ -274,12 +274,9 @@ must **manually** diff and re-apply it onto `published-results`
 (`git diff origin/develop:.github/workflows/validate-submission.yml
 origin/published-results:.github/workflows/validate-submission.yml`),
 preserving the slim-branch's `--no-project --python 3.11` invocation —
-exactly as sync PR #985 did. Automated drift detection is provided by
-`.github/workflows/submission-validator-drift-check.yml`
-(`scripts/check_submission_validator_sync.py`), which runs weekly and on every
-`develop` push touching `.github/workflows/validate-submission.yml` and fails
-whenever the two copies diverge outside the permitted slim-branch invocation
-differences.
+exactly as sync PR #985 did. The copy-equality drift check that once
+detected divergence was removed when fork intake moved to `develop` (see
+[the develop corpus archive decision](adr-develop-corpus-archive.md)).
 
 ## Consequences
 
@@ -377,7 +374,6 @@ Re-review this ADR when:
 - Runbook: `docs/internal/results-phase-2-runbook.md`
 - Contributor guide: `https://benchbox.dev/docs/contributing-results.html`
 - Sync workflow (authoritative mirror list): `.github/workflows/sync-results-data-to-published.yml`
-- Workflow drift check: `.github/workflows/submission-validator-drift-check.yml` (`scripts/check_submission_validator_sync.py`)
 - Submission validator: `scripts/validate_submission.py`
 - Inventory generator: `scripts/generate_corpus_inventory.py`
 - Corpus depth gate: `results-data/validate_corpus.py`

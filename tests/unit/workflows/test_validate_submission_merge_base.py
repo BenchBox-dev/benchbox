@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shlex
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission.yml"
+INTAKE = shlex.join(
+    [Path(sys.executable).as_posix(), (REPO_ROOT / "scripts/publication/candidate_intake.py").as_posix()]
+)
 
 ORIGIN_SETUP = """set -e
 git init -q -b published-results origin
@@ -101,3 +106,32 @@ def test_a_merge_ref_older_than_the_head_falls_back_to_the_head(tmp_path: Path) 
     assert returncode == 0, output
     assert "does not merge head" in output
     assert {"results-data/bundles/added.json", "results-data/bundles/later.json"} <= set(output.splitlines())
+
+
+def _extract_candidate_after_resolve(dest: Path) -> str:
+    return (
+        'MERGE=$(sed -n "s/^MERGE_SHA=//p" "$GITHUB_ENV")\n'
+        f'{INTAKE} extract --base-sha "$BASE" --merge-sha "$MERGE" --head-sha "$HEAD_SHA" '
+        f"--dest {shlex.quote(dest.as_posix())}\n"
+    )
+
+
+def test_a_full_merge_ref_supplies_the_candidate_data(tmp_path: Path) -> None:
+    dest = tmp_path / "candidate"
+
+    returncode, output = _run(tmp_path, "7", then=_extract_candidate_after_resolve(dest))
+
+    assert returncode == 0, output
+    assert (dest / "results-data/bundles/added.json").is_file()
+    assert (dest / "results-data/bundles/existing.json").is_file()
+
+
+def test_a_stale_merge_ref_supplies_the_head_commit_as_the_candidate(tmp_path: Path) -> None:
+    dest = tmp_path / "candidate"
+
+    returncode, output = _run(tmp_path, "9", then=_extract_candidate_after_resolve(dest))
+
+    assert returncode == 0, output
+    assert "does not merge head" in output
+    assert (dest / "results-data/bundles/later.json").is_file()
+    assert (dest / "results-data/bundles/added.json").is_file()

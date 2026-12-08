@@ -29,7 +29,7 @@ def test_workflow_targets_published_results_submission_prs() -> None:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     trigger = workflow[True].get("pull_request_target") or workflow[True].get("pull_request")
     assert trigger is not None
-    assert "published-results" in trigger["branches"]
+    assert "develop" in trigger["branches"]
     assert any("results-data/bundles/" in p for p in trigger["paths"])
 
 

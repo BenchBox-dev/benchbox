@@ -14,11 +14,13 @@ WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission.yml"
 
 _VALIDATOR_CALL = (
     "xargs -d '\\n' uv run -- python scripts/validate_submission.py "
-    "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
+    '$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --candidate-root "$CANDIDATE_ROOT" '
+    "--pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
 )
 _VALIDATOR_CALL_WITH_CORPUS = (
     "xargs -d '\\n' uv run -- python scripts/validate_submission.py "
-    "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
+    '$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --candidate-root "$CANDIDATE_ROOT" $CORPUS_ARG '
+    "--pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
 )
 
 
@@ -39,6 +41,7 @@ def _run_step_with_validator_exiting(status: int, tmp_path: Path):
         'uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" '
         '--merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" '
         '--corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" '
+        '--candidate-root "$CANDIDATE_ROOT" '
         "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION"
     )
     assert _PARITY_CALL in script, (

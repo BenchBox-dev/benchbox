@@ -21,7 +21,7 @@ def test_trigger_is_pull_request_target_not_pull_request():
     assert "pull_request_target" in on, "must use pull_request_target for trusted execution"
     assert "pull_request" not in on, "must replace pull_request to avoid double-run"
     trg = on["pull_request_target"]
-    assert trg["branches"] == ["published-results"]
+    assert trg["branches"] == ["develop"]
     assert "results-data/bundles/**" in trg["paths"]
     assert "results-data/corpus/**" in trg["paths"]
     assert trg["types"] == ["opened", "synchronize", "reopened"]
@@ -89,7 +89,7 @@ def test_changed_bundles_uses_merge_sha_for_payload():
     assert "ls-tree -r --name-only HEAD" not in text
     assert 'cat-file -e "HEAD:' not in text
     assert 'git show "$MERGE_SHA:' in text or 'git show "$EFFECTIVE_MERGE:' in text
-    assert "/tmp/payload" in text
+    assert "CANDIDATE_ROOT" in text
     assert "CHANGED_MANIFESTS" in text
     assert "CHANGED_APPLIED" in text
     assert "CHANGED_COMPANIONS" in text

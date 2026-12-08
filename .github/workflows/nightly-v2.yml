@@ -867,20 +867,6 @@ jobs:
           print(f"Privacy scan clean: {len(json_paths)} published JSON surface(s), 0 path leaks.")
           PY
 
-      - name: Submission validator drift (develop vs published-results)
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          PUB=origin/published-results
-          if ! git cat-file -e "${PUB}:.github/workflows/validate-submission.yml" 2>/dev/null; then
-            echo "::error::published-results has no .github/workflows/validate-submission.yml"
-            exit 2
-          fi
-          git show "${PUB}:.github/workflows/validate-submission.yml" > "${RUNNER_TEMP}/published-validate-submission.yml"
-          uv run -- python scripts/check_submission_validator_sync.py \
-            --develop .github/workflows/validate-submission.yml \
-            --published "${RUNNER_TEMP}/published-validate-submission.yml"
-
       - name: Cross-surface baseline drift (resolved entries still listed)
         if: ${{ !cancelled() }}
         run: |

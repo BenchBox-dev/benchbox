@@ -3,7 +3,7 @@ name: Validate Submission
 on:
   pull_request_target:
     branches:
-      - published-results
+      - develop
     paths:
       - "results-data/bundles/**"
       - "results-data/corpus/**"
@@ -17,8 +17,21 @@ jobs:
   validate:
     name: Validate result bundles
     runs-on: ubuntu-latest
+    env:
+      CANDIDATE_ROOT: /tmp/candidate
 
     steps:
+      - name: Hold fork submissions for manual review
+        if: github.event.pull_request.head.repo.fork == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/labels" -f 'labels[]=no-auto-merge' > /dev/null
+          echo "Fork submission labelled no-auto-merge; only the owner releases it."
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -61,6 +74,17 @@ jobs:
           echo "corpus_changed_paths_file=/tmp/corpus_changed_paths.txt" >> "$GITHUB_OUTPUT"
           echo "CORPUS_SUBTREE_PATHS_FILE=/tmp/corpus_subtree_paths.txt" >> "$GITHUB_ENV"
           echo "Resolved BASE_SHA=$BASE_SHA MERGE_SHA=$MERGE_SHA CORPUS_CHANGED_PATHS_FILE=/tmp/corpus_changed_paths.txt"
+
+      - name: Refuse fork changes outside the bundle tree
+        if: github.event.pull_request.head.repo.fork == true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ env.MERGE_SHA }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/publication/candidate_intake.py fork-guard --base-sha "$BASE_SHA" --merge-sha "$MERGE_SHA"
+          python3 scripts/publication/candidate_intake.py fork-guard --base-sha "$BASE_SHA" --merge-sha "$HEAD_SHA"
 
       - name: Cleanup stale corpus paths file
         run: |
@@ -150,6 +174,17 @@ jobs:
           fi
           echo "No non-maintainer vendor/ additions - proceeding."
 
+      - name: Check candidate file modes and extract candidate data
+        id: candidate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ env.MERGE_SHA }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/publication/candidate_intake.py extract \
+            --base-sha "$BASE_SHA" --merge-sha "$MERGE_SHA" --head-sha "$HEAD_SHA" --dest "$CANDIDATE_ROOT"
+
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
@@ -189,7 +224,7 @@ jobs:
             echo "(empty - no corpus changes)"
           fi
           test -f "$CORPUS_CHANGED_PATHS_FILE"
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_CHANGED_PATHS_FILE"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_CHANGED_PATHS_FILE" --candidate-root "$CANDIDATE_ROOT"
 
       - name: Find changed bundles
         id: changed
@@ -321,23 +356,13 @@ jobs:
             echo "Changed bundles:"
             echo "$CHANGED"
             echo "has_bundles=true" >> "$GITHUB_OUTPUT"
-            echo "$CHANGED" > /tmp/changed_bundles.txt
-            rm -rf /tmp/payload
-            mkdir -p /tmp/payload
             while IFS= read -r bundle; do
-              dir=$(dirname "$bundle")
-              mkdir -p "/tmp/payload/$dir"
-              git show "$EFFECTIVE_MERGE:$bundle" > "/tmp/payload/$bundle" 2>/dev/null || echo "Warning: cannot extract $bundle at $EFFECTIVE_MERGE" >&2
-              stem="${bundle%.json}"
-              for suffix in ".manifest.json" ".applied.json" ".plans.json" ".tuning.json" ".override.json"; do
-                companion="${stem}${suffix}"
-                if git cat-file -e "$EFFECTIVE_MERGE:$companion" 2>/dev/null; then
-                  git show "$EFFECTIVE_MERGE:$companion" > "/tmp/payload/$companion" 2>/dev/null || true
-                fi
-              done
+              if [ ! -f "$CANDIDATE_ROOT/$bundle" ]; then
+                echo "::error file=${bundle}::Candidate bundle is absent from the extracted candidate root"
+                exit 1
+              fi
             done <<< "$CHANGED"
-            sed 's|^|/tmp/payload/|' /tmp/changed_bundles.txt > /tmp/changed_bundles_payload.txt
-            mv /tmp/changed_bundles_payload.txt /tmp/changed_bundles.txt
+            printf '%s\n' "$CHANGED" | sed "s|^|$CANDIDATE_ROOT/|" > /tmp/changed_bundles.txt
           fi
 
       - name: Reject disallowed corpus paths
@@ -353,7 +378,7 @@ jobs:
             echo "::error::CORPUS_CHANGED_PATHS_FILE missing at $CORPUS_PATHS - failing closed"
             exit 1
           fi
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_PATHS"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_PATHS" --candidate-root "$CANDIDATE_ROOT"
 
       - name: Validate bundles
         if: steps.changed.outputs.has_bundles == 'true'
@@ -388,9 +413,9 @@ jobs:
           if [ -f "$_CORPUS_FILE" ]; then
             CORPUS_ARG="--corpus-changed-paths $_CORPUS_FILE"
           fi
-          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
+          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --candidate-root "$CANDIDATE_ROOT" $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
             | tee /tmp/validation_output.txt
-          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION
+          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" --candidate-root "$CANDIDATE_ROOT" $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION
 
       - name: Check override approvals
         if: steps.validate.outcome == 'success'
@@ -462,7 +487,7 @@ jobs:
           if [ -f "$CORPUS_CHANGED_PATHS_FILE" ] && [ -s "$CORPUS_CHANGED_PATHS_FILE" ]; then
             echo "Corpus files changed - running inventory check against MERGE_SHA payload"
           fi
-          uv run -- python scripts/generate_corpus_inventory.py --check
+          uv run -- python scripts/generate_corpus_inventory.py --check --root "$CANDIDATE_ROOT"
 
       - name: Stage validation comment artifact
         if: steps.changed.outputs.has_bundles == 'true' && always()
