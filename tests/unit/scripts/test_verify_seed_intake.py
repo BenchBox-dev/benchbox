@@ -219,9 +219,11 @@ def failing(world: World, fragment: str) -> dict[str, Any]:
     return report
 
 
-def test_clean_candidate_passes_with_bounded_report(tmp_path: Path) -> None:
+def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     world = World(tmp_path)
     world.build()
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / NEW.replace(".json", ".manifest.json")).write_text('{"sql_translator_version":"invalid"}')
     code, report = world.run()
     assert report["errors"] == []
     assert code == 0
@@ -518,7 +520,9 @@ def test_archive_data_is_verified_without_extraction(tmp_path: Path) -> None:
 def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
     def tweak(files: dict[str, bytes]) -> None:
         plans = json.loads(files[NEW_PLANS])
-        plans["queries"]["unrelated"] = next(iter(plans["queries"].values()))
+        entry = plans["queries"].pop(next(iter(plans["queries"])))
+        entry["plan"]["query_id"] = "unrelated"
+        plans["queries"]["unrelated"] = entry
         files[NEW_PLANS] = canon(plans)
 
     world = World(tmp_path)
@@ -526,11 +530,54 @@ def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
     assert "roles" not in failing(world, "does not identify a primary result query")
 
 
-def test_polars_text_plan_must_match_its_consumer_shape() -> None:
+@pytest.mark.parametrize("invalid", [{"plan_text": True}, {"logical_root": {}}])
+def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any]) -> None:
     source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
     primary = json.loads(source.read_bytes())
     plans = json.loads(source.with_suffix(".plans.json").read_bytes())
     verifier.check_plans(primary, plans)
-    next(iter(plans["queries"].values()))["plan"]["plan_text"] = True
+    next(iter(plans["queries"].values()))["plan"].update(invalid)
     with pytest.raises(verifier.Refusal, match="not a supported text plan"):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize(
+    ("target", "change", "reason"),
+    [
+        ("entry", {"iteration": 999}, "primary result query execution"),
+        ("entry", {"run_type": "nonexistent"}, "primary result query execution"),
+        ("plan", {"logical_root": {}}, "no matching logical plan"),
+        ("plan", {"platform": "trino"}, "no matching logical plan"),
+        ("entry", {"fingerprint": "0" * 64}, "mismatching fingerprint"),
+        ("entry", {"fingerprint_version": 999}, "mismatching fingerprint"),
+    ],
+)
+def test_inconsistent_plan_cannot_be_certified(target: str, change: dict[str, Any], reason: str) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    entry = next(iter(plans["queries"].values()))
+    (entry if target == "entry" else entry["plan"]).update(change)
+    with pytest.raises(verifier.Refusal, match=reason):
+        verifier.check_plans(primary, plans)
+
+
+def test_diagnostics_only_companion_can_qualify_without_claiming_a_captured_plan(tmp_path: Path) -> None:
+    def capture_failed(files: dict[str, bytes]) -> None:
+        plans = json.loads(files[NEW_PLANS])
+        plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "Q1", "error": "timeout"}])
+        files[NEW_PLANS] = canon(plans)
+
+    world = World(tmp_path)
+    world.build(files_tweak=capture_failed)
+    code, report = world.run()
+    assert (code, report["errors"]) == (0, [])
+    assert report["roles"][CELL_PREFIX + NEW_PLANS] == "plans"
+
+
+@pytest.mark.parametrize("diagnostics", [[], [{"query_id": "Q1"}], {"Q1": "timeout"}])
+def test_empty_companion_needs_valid_capture_diagnostics(diagnostics: Any) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans.update(queries={}, plans_captured=0, errors=diagnostics)
+    with pytest.raises(verifier.Refusal, match="diagnostics"):
         verifier.check_plans(primary, plans)

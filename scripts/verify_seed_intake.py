@@ -19,9 +19,14 @@ from zipfile import BadZipFile, ZipFile
 
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.loader import (
+    _attach_plan,
+    _index_plan_entries,
+    _lookup_plan_entry,
+    reconstruct_benchmark_results,
+)
 from benchbox.core.results.query_normalizer import normalize_query_id
-from benchbox.core.results.query_plan_models import FingerprintIntegrity, QueryPlanDAG
+from benchbox.core.results.query_plan_models import FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
 from benchbox.validation.bundle import (
     TranslatorVersionError,
@@ -247,7 +252,7 @@ def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -
     version = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(payload))
     if not version.accepted:
         raise Refusal(version.error_message())
-    resolve_translator_version(payload, Path(name))
+    resolve_translator_version(payload)
     if reason := corpus.admission_reason(payload):
         raise Refusal(f"result is not eligible for the curated corpus: {reason}")
     reconstruct_benchmark_results(payload)
@@ -263,19 +268,30 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
     if findings:
         raise Refusal("; ".join(findings))
     queries = payload.get("queries")
-    if not isinstance(queries, dict) or not queries:
-        raise Refusal("plans queries must be a nonempty mapping")
+    diagnostics = payload.get("errors")
+    if diagnostics is not None and (
+        not isinstance(diagnostics, list)
+        or any(
+            not isinstance(error, dict)
+            or not isinstance(error.get("query_id"), (str, int))
+            or not isinstance(error.get("error"), str)
+            or not error["error"].strip()
+            for error in diagnostics
+        )
+    ):
+        raise Refusal("invalid plan capture diagnostics")
+    if not isinstance(queries, dict) or not (queries or diagnostics):
+        raise Refusal("plans must contain captured queries or diagnostics")
+    if not queries:
+        if payload.get("plans_captured") != 0:
+            raise Refusal("diagnostics-only companion reports captured plans")
+        return
     platform = primary["platform"]["name"].lower()
     supports_text = plan_capture_support(platform) == PlanCaptureSupport.RAW_TEXT
-    keys: set[str] = set()
-    for row in primary["queries"]:
-        query_id = normalize_query_id(row["id"])
-        stream = row.get("stream", 0)
-        keys.update((query_id, f"{query_id}#{stream}", f"{query_id}#{stream}:{row.get('test_type') or ''}"))
+    mode = primary["config"].get("execution_mode") or primary["config"].get("mode")
+    expected_platform = resolve_variant_platform_id((platform,), mode)
     for key, entry in queries.items():
-        query_id, sep, stream = key.partition("#")
-        if normalize_query_id(query_id) + sep + stream not in keys:
-            raise Refusal(f"plan entry {key!r} does not identify a primary result query")
+        query_id = key.rpartition("#")[0] if "#" in key else key
         plan = entry.get("plan") if isinstance(entry, dict) else None
         if not isinstance(plan, dict):
             raise Refusal(f"plan entry {key!r} is not a plan object")
@@ -283,7 +299,8 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             text = plan.get("plan_text")
             hints = plan.get("optimization_hints")
             if (
-                plan.get("platform") != platform
+                "logical_root" in plan
+                or plan.get("platform") != platform
                 or not isinstance(plan.get("plan_type"), str)
                 or not isinstance(text, str)
                 or not text.strip()
@@ -296,12 +313,41 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         if (
             entry.get("plan_format") != "dag"
             or not isinstance(plan.get("logical_root"), dict)
+            or not plan["logical_root"]
+            or resolve_variant_platform_id((plan.get("platform"),), mode) != expected_platform
             or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
         ):
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
-        decoded = QueryPlanDAG.from_dict(plan)
-        if decoded.fingerprint_integrity == FingerprintIntegrity.STALE:
-            raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
+
+    check_plan_attachments(primary["queries"], payload)
+
+
+def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
+    indexed = _index_plan_entries(payload)
+    pending = {id(entry): key for key, entry in payload["queries"].items()}
+    for row in rows:
+        entry = _lookup_plan_entry(indexed, row["id"], row.get("stream", 0), row.get("test_type"))
+        if entry is None or id(entry) not in pending:
+            continue
+        result: dict[str, Any] = {}
+        _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
+        if "query_plan_raw" in result:
+            del pending[id(entry)]
+        elif (decoded := result.get("query_plan")) is not None:
+            key = pending.pop(id(entry))
+            if (
+                decoded.fingerprint_integrity == FingerprintIntegrity.STALE
+                or entry.get("fingerprint", decoded.plan_fingerprint) != decoded.plan_fingerprint
+                or entry.get("fingerprint_version", decoded.fingerprint_version) != decoded.fingerprint_version
+                or (
+                    decoded.truncated_at_depth is None
+                    and "fingerprint_normalized" in entry
+                    and entry["fingerprint_normalized"] != decoded.normalized_fingerprint
+                )
+            ):
+                raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
+    if pending:
+        raise Refusal(f"plan entry {next(iter(pending.values()))!r} does not identify a primary result query execution")
 
 
 def collect_new_files(cells: list[Cell], errors: list[str]) -> dict[str, bytes]:
