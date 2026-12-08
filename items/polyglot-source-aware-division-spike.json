@@ -4,11 +4,21 @@
     "Cover DATE_PART, explicit integer casts, negatives, NULLs, columns, nested expressions and CTEs with source execution or labeled authoritative expectations.",
     "Document whether hooks suffice, core/AST/binding changes, patch size, regression results and Python-facing performance. Deliver go/no-go without broadening dialect scope."
   ],
-  "context": "Polyglot0.9.2 turns PostgreSQL 2020/3 into CAST(2020 AS REAL)/3; SQLite returns true instead of false for >673. SQLGlot30.18.0 preserves it. Compare joeharris76/sqlglot branches fix/postgres-extract-return-types (eb360e1e2962b467ca093b9f6ab1000f9ced1a02) and fix/sqlite-date-extraction (34cd3e9fdb29a4376023f9c6cd32932de07acd3d). Local clone /tmp/sqlglot-extract-ThGa2E/sqlglot. Verify artifacts before reuse.",
+  "context": "Polyglot0.9.2 turns PostgreSQL 2020/3 into CAST(2020 AS REAL)/3; SQLite returns true instead of false for >673. SQLGlot30.18.0 preserves it. Compare joeharris76/sqlglot branches fix/postgres-extract-return-types (eb360e1e2962b467ca093b9f6ab1000f9ced1a02) and fix/sqlite-date-extraction (34cd3e9fdb29a4376023f9c6cd32932de07acd3d). Local clone /tmp/sqlglot-extract-ThGa2E/sqlglot. Verify artifacts before reuse.\n\nRelated evidence 2026-12-08 (annotated-translation research): stock SQLGlot 30.38.0 with qualify+annotate_types renders PostgreSQL integer `a / b` (INT columns) to DuckDB as CAST(TRUNC(a / b) AS BIGINT), preserving PostgreSQL truncation. In BenchBox's Netezza-source TPC-DS Q21/Q78 the same typing changed DuckDB results versus native references (fork-only Netezza dialect; Netezza integer-division semantics not verified). Report: ~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1/matrix-results.md.",
   "description": "Evaluate maintainability by correcting one semantic defect in an isolated research checkout. Try Rust CustomDialectBuilder hooks before core changes. Compare scope against prepared SQLGlot extraction/type patches. No production integration, hosted fork creation or upstream submission.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/2111",
     "https://github.com/tobilg/polyglot",
     "https://github.com/tobymao/sqlglot/pull/8352"
+  ],
+  "sessions": [
+    {
+      "actor": "omp-annotated-sql-research-20261207",
+      "at": "2026-12-08T16:18:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bf0ce9fabec448e6b158612e2f343dbc",
+      "session_id": "59c3f68a16084a8a9b21e37aff701820"
+    }
   ]
 }
