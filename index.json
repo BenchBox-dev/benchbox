@@ -52806,16 +52806,25 @@
     "release-v0-6-0-20261124": {
       "claim": null,
       "needs": [
+        "clickhouse-datavault-sf1-timeout-loses-evidence-20261208",
         "clickhouse-server-uat-shared-database-refusal-20261125",
+        "datafusion-struct-access-drops-field-names-20261208",
         "datagen-bb-tpcdi-native-switch",
         "doris-uat-array-length-not-found-20261126",
         "doris-uat-joinorder-16b-mem-limit-20261126",
+        "duckdb-tpchavoc-5v1-sf1-spill-timeout-20261208",
         "lakesail-uat-joinorder-sf1-server-dies-20261125",
+        "questdb-tpcds-q23-q44-double-cursor-20261208",
+        "release-canary-tpcds-maintenance-red-20261208",
         "removed-options-from-config-silently-ignored-20261124",
+        "report-seed-non-query-validation-failure-20261207",
         "sponsored-pr-wording-tests-and-engine-version-changelog-20261204",
         "ssb-results-not-validated-seed-skip-20261127",
         "tpcdi-settle-appendix-sql-source-20261121",
-        "trino-presto-release-gate-cell-restoration"
+        "trino-presto-release-gate-cell-restoration",
+        "uat-clickbench-sf001-advisory-all-platforms-20261208",
+        "uat-tpcds-cells-fail-without-failed-query-20261208",
+        "velox-image-download-transient-failure-20261208"
       ],
       "priority": "high",
       "status": "blocked",
