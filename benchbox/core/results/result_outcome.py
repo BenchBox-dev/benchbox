@@ -9,7 +9,7 @@ from benchbox.core.results import corpus_rule
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import _build_phases_block, _build_query_results_section
-from benchbox.core.results.status import result_failed_query_count, result_non_clean_reason
+from benchbox.core.results.status import normalize_validation_status, result_failed_query_count, result_non_clean_reason
 from benchbox.core.results.subscale_policy import result_gateway_routed, result_query_generator
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 
@@ -18,8 +18,16 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
     data = getattr(result, "_corpus_rule_data", None)
     if data is not None:
         facts = corpus_rule.facts_from_result(data)
-        if facts.benchmark == "tpcdi" and result_non_clean_reason(result):
-            return replace(facts, validation_failed=True)
+        if facts.benchmark == "tpcdi" and not facts.validation_failed and facts.tpcdi_problems == ():
+            if normalize_validation_status(result.validation_status) != "passed" or result_non_clean_reason(result):
+                return replace(facts, validation_failed=True)
+            view = tpcdi_bundle_view(vars(result))
+            view["benchmark"]["id"] = result.benchmark_id
+            view["summary"]["validation"] = result.validation_status
+            view["phases"] = _build_phases_block(result)
+            live_problems = corpus_rule.tpcdi_evidence_problems(view)
+            if live_problems:
+                return replace(facts, tpcdi_problems=live_problems)
         return facts
     benchmark = getattr(result, "benchmark_id", None)
     if not benchmark:

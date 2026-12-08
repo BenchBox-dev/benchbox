@@ -853,6 +853,49 @@ def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
     return problems or _tpcdi_recomputed_metric_problems(metrics, block)
 
 
+def _recorded_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _tpcdi_answer_key_rows(value: Any, *, corrections: bool) -> bool:
+    if not isinstance(value, list):
+        return False
+    for row in value:
+        if not isinstance(row, Mapping):
+            return False
+        if not all(_recorded_text(row.get(key)) for key in ("data_set", "attribute", "clause")):
+            return False
+        if not all(type(row.get(key)) is int for key in ("batch", "digen_value", "recount_value")) or row["batch"] < 0:
+            return False
+        if corrections and not isinstance(row.get("applied"), bool):
+            return False
+    return True
+
+
+def _tpcdi_provenance_problems(block: Mapping[str, Any]) -> list[str]:
+    problems = []
+    etl = _mapping(block.get("etl"))
+    strategies = _mapping(etl.get("strategies"))
+    digest = etl.get("sql_sha256")
+    departures = etl.get("departures_kept")
+    if not (
+        _recorded_text(etl.get("base"))
+        and _recorded_text(etl.get("canonical_dialect"))
+        and isinstance(digest, str)
+        and re.fullmatch("[0-9a-f]{64}", digest)
+        and all(_recorded_text(strategies.get(key)) for key in ("ingest", "xml", "apply", "boolean"))
+        and isinstance(departures, list)
+        and all(map(_recorded_text, departures))
+    ):
+        problems.append("The ETL provenance is missing or incomplete.")
+    key = _mapping(block.get("answer_key"))
+    if not _tpcdi_answer_key_rows(key.get("defects"), corrections=False) or not _tpcdi_answer_key_rows(
+        key.get("corrections"), corrections=True
+    ):
+        problems.append("The answer-key defects or corrections are missing or incomplete.")
+    return problems
+
+
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
     if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":
@@ -869,6 +912,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
+    problems.extend(_tpcdi_provenance_problems(block))
     audit = _mapping(block.get("audit"))
     rule = rule_data if rule_data is not None else load_data()
     inventory = _mapping(rule.get("tpcdi_audit"))
@@ -1401,6 +1445,12 @@ def public_refusal(benchmark_id: str | None, scale_factor: float | None, *, gate
     if outcome.class_name == CLASS_SUBSCALE and not outcome.public_admission:
         return CLASS_SUBSCALE
     return None
+
+
+def tpcdi_public_refusal(bundle: Mapping[str, Any]) -> str | None:
+    if not carries_tpcdi_evidence(bundle.get("benchmark")):
+        return None
+    return public_refusal_for_facts(facts_from_result(bundle))
 
 
 def public_refusal_for_facts(facts: Facts, data: Mapping[str, Any] | None = None) -> str | None:

@@ -16,6 +16,7 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.publishing.bundle_publisher import BundlePublisher
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import AnonymizationConfig, AnonymizationManager
 from benchbox.core.results.database import ResultDatabase
@@ -373,6 +374,19 @@ def _old_schema(payload: dict[str, Any]) -> None:
 
 
 BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "missing ETL provenance": (lambda p: _block(p).pop("etl"), "The ETL provenance is missing or incomplete."),
+    "invalid ETL digest": (
+        lambda p: _block(p)["etl"].update(sql_sha256="invalid"),
+        "The ETL provenance is missing or incomplete.",
+    ),
+    "missing answer key": (
+        lambda p: _block(p).pop("answer_key"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
+    "missing correction list": (
+        lambda p: _block(p)["answer_key"].pop("corrections"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
     "unknown audit role": (_unknown_audit_role, "The audit engine is not a known TPC-DI audit role."),
     "wrong audit role": (_wrong_audit_role, "The audit engine role does not match the run mode."),
     "wrong audit mode": (_wrong_audit_mode, "The audit engine role does not match the run mode."),
@@ -644,6 +658,68 @@ def test_seed_and_submission_bundles_retain_complete_audit_evidence(
         data = json.loads(artifact.read_text(encoding="utf-8"))
         assert data["export"]["anonymized"] is True
         assert corpus_rule.tpcdi_evidence_problems(data) == ()
+
+    changed = complete_payload()
+    changed["benchmark"]["id"] = "t://p:c@di"
+    rejected_dir = tmp_path / "refused"
+    attempt = subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(_write(tmp_path, changed)), str(rejected_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert attempt.returncode != 0
+    assert "Anonymized bundle is not eligible" in attempt.stderr
+    assert not rejected_dir.exists()
+
+
+def test_live_mode_edit_cannot_reuse_loaded_pass(tmp_path: Path) -> None:
+    result = _load(tmp_path, complete_payload())
+    assert publish_admission(result, "community").allowed
+    result.execution_context["mode"] = "dataframe"
+    assert not publish_admission(result, "community").allowed
+
+
+def test_failed_query_summary_is_not_a_stored_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["queries"]["failed"] = 1
+    result = _load(tmp_path, payload)
+    database = ResultDatabase(tmp_path / "results.db")
+    database.store_result(result, data=payload)
+    stored = database.get_result(result.execution_id)
+    assert stored is not None and stored.validation_status == "NOT_VALIDATED"
+
+
+def test_alias_keeps_rates_through_anonymized_export(tmp_path: Path) -> None:
+    from benchbox.core.results.schema import build_result_payload
+
+    payload = complete_payload()
+    payload["benchmark"]["id"] = "tpc_di"
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt="tpcdi-test-salt"))
+    public = manager.anonymize_result_payload(build_result_payload(_load(tmp_path, payload)))
+    restored = _load(tmp_path, public)
+    assert restored.tpcdi_metrics == payload["summary"]["tpc_metrics"]
+    assert restored.validation_status.upper() == "PASSED"
+
+
+def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    published = tmp_path / "published"
+    receipt = BundlePublisher(published).publish(_write(tmp_path, payload))
+    assert not receipt.success
+    assert not published.exists()
+
+
+def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
+    from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+
+    payload = complete_payload()
+    payload["benchmark"].update(id="h2odb", name="H2ODB")
+    problem = "The benchmark ID does not identify the TPC-DI evidence."
+    assert problem in validate_bundles([_write(tmp_path, payload)])[0].errors
+    report = ResultIntegrityValidator().validate(payload)
+    assert any(check.name == "tpcdi_evidence" and check.message == problem for check in report.checks)
 
 
 @pytest.mark.parametrize("name", sorted(BROKEN))

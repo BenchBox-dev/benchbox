@@ -109,6 +109,8 @@ class StoredResult:
 
     def _stored_tpcdi_problems(self) -> tuple[str, ...] | None:
         facts = facts_from_json(self.facts_json)
+        if facts is not None and facts.validation_failed:
+            return (corpus_rule.HELD_FAILED_VALIDATION,)
         return None if facts is None else facts.tpcdi_problems
 
     @classmethod

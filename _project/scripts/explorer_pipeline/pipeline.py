@@ -78,10 +78,8 @@ VENDOR_SUBTREE_COMPONENT = "vendor"
 
 
 def _require_tpcdi_admission(bundle: dict[str, Any]) -> None:
-    if corpus_rule.carries_tpcdi_evidence(bundle.get("benchmark")):
-        refusal = corpus_rule.public_refusal_for_facts(corpus_rule.facts_from_result(bundle))
-        if refusal:
-            raise ValueError(refusal)
+    if refusal := corpus_rule.tpcdi_public_refusal(bundle):
+        raise ValueError(refusal)
 
 
 def _remove_published_wal(output_dir: Path) -> None:

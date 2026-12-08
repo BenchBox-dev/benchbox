@@ -32,9 +32,11 @@ def _open(validator: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     _pin(validator, monkeypatch, EXPERIMENTAL_STATUS)
 
 
-def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics() -> None:
+@pytest.mark.parametrize("benchmark_id", ["tpcdi", "tpc_di"])
+def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics(benchmark_id: str) -> None:
     validator = _validator()
     payload = complete_payload()
+    payload["benchmark"]["id"] = benchmark_id
 
     assert validator._primary_metric_value(payload, []) == float(payload["summary"]["tpc_metrics"]["tpc_di_rps"])
     assert validator._primary_metric_reason(payload, []) is None
@@ -75,12 +77,14 @@ def test_every_shallow_tpcdi_cohort_is_documented_without_a_sidecar() -> None:
     assert validator.documented_shallow_cohorts([], other) == {}
 
 
+@pytest.mark.parametrize("benchmark_id", ["tpcdi", "tpc_di"])
 def test_a_single_platform_tpcdi_bundle_passes_the_corpus_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], benchmark_id: str
 ) -> None:
     validator = _validator()
     _open(validator, monkeypatch)
     payload = complete_payload()
+    payload["benchmark"]["id"] = benchmark_id
     payload["export"] = {"anonymized": True}
     payload["platform"]["name"] = "DuckDB"
     (tmp_path / "tpcdi_sf3_duckdb.json").write_text(json.dumps(payload), encoding="utf-8")

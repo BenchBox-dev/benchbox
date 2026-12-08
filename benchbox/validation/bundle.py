@@ -1391,8 +1391,7 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
 
 
 def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
-    benchmark = data.get("benchmark")
-    if not isinstance(benchmark, dict) or normalize_tpc_benchmark_id(benchmark.get("id")) != TPCDI_BENCHMARK_ID:
+    if not _corpus_rule.carries_tpcdi_evidence(data.get("benchmark")):
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
