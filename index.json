@@ -50723,6 +50723,15 @@
       "status": "dropped",
       "title": "Find and correct durable copies of the stale 'git config user.email noreply@anthropic.com' instruction"
     },
+    "pvm-current-22-qualify-and-measure": {
+      "claim": null,
+      "needs": [
+        "pvm-p4-run-and-publish-tpcds"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Qualify and measure the matched Polars 2.2.0 upgrade on four SF10 workloads"
+    },
     "pvm-d0-external-plan-review": {
       "claim": null,
       "needs": [],

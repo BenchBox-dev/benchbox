@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Record pins, query revisions, dataset identity, environment, engine requested/observed, seed, order, limits and all attempted cells. Value-check current query implementations against SQL; mismatches cannot qualify. Distinguish value-gate scale from SF10, reference stream from timed stream; no claims beyond evidence.",
+    "Produce immutable original result/manifest digests for each eligible completed run, alongside failed/stopped/unsupported cell reasons and machine-readable analysis. Report scope, median/range and denominator; use three comparable qualified rounds for timing claims. Current means 2.2.0 on the assessment date, not an evergreen claim. No inference from censored cells or upgrades to runtime versions mid-study.",
+    "Use supported local admission only; store run outputs under the governed benchmark root, reuse shared datagen, record bounded command/log/stop conditions. Do not edit old bundles, silently skip data, disable safety gates or rerun failed cells with relaxed settings."
+  ],
+  "context": "2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.",
+  "description": "After the original 106-pair series, extend the existing version-matrix runner/spec and qualification path if necessary, not a parallel framework. Compare exactly 1.44.2, 2.1.0, and 2.2.0, all applicable default/in-memory/streaming settings, SSB, paginated ClickBench, TPC-H and TPC-DS. Use one pinned BenchBox revision, same M4, dataset, queries, threads and engine receipts. Run actual-revision cross-surface value checks before timed runs. Use the approved resource policy and host lock, three measured iterations and three interleaved rounds; record non-completions without looser reruns. Preserve historical data and analysis as a separate cohort.",
+  "links": [
+    "https://github.com/pola-rs/polars/releases/tag/py-2.2.0",
+    "_project/analysis/polars-version-matrix/methodology.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T00:47:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "648665b9d2394ef3b4b09054c7c9a28d",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
