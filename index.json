@@ -49993,7 +49993,8 @@
       "claim": null,
       "needs": [
         "seed-verification-before-review",
-        "theseus-promote-validated-proof"
+        "theseus-promote-validated-proof",
+        "verify-scheduled-plan-variant-witnesses"
       ],
       "priority": "high",
       "status": "open",
