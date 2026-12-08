@@ -23,7 +23,9 @@
       "from_item": "cloud-dev-loop-pilot-20261019",
       "id": 2,
       "reason": "Reported by the cloud hand-off session for PR #4614; needs an owner decision on the review isolation contract.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-08T15:16:48Z",
+      "resolved_item": "cloud-local-review-runs-without-ptrace-isolation-20261208",
       "summary": "Cloud pr-open local review ran without its isolation prerequisite (ptrace_scope missing in the sandbox); decide if that is acceptable"
     },
     {
@@ -203,6 +205,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "f07a69d4f1122ed1f663e28b9c2922f4",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:16:48Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "1c01f4e79470491712121182a90ee54c",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
