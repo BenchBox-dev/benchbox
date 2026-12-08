@@ -3,6 +3,7 @@
     "Preserve only registered public values at the matching receipt path; unknown values and private paths stay protected. Verify both receipt lists, invalid cases and anonymization idempotence.",
     "Replay unchanged raw candidate through maintainer staging and require-manifest validation; merge reviewed fix before corpus intake or seed activation."
   ],
+  "context": "Accepted local High finding: public-only reprocessing rejected registered target before restoration. Fixed in 97952ac48e; 163 privacy tests passed; SF5 restaging produced the recorded SHA-256 again and manifest validation passed without warnings/errors/overrides.",
   "description": "A genuine merged-tree DuckDB SF5 passed 258/258. Staging refused because anonymization pseudonymized the approved data_set DimCustomer and redacted the public specification clause 4.5.4.4 in both corrections and defects. Fix only BenchBox public anonymization, not DIGen, the answer key or admission.",
   "sessions": [
     {
@@ -20,6 +21,14 @@
       "generation": "cbf950b34c334b9c83fabe9c7f39f8e7",
       "op": "take",
       "op_id": "27193897b04c4f9da52617c84b5898c4",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T09:44:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ca85bbd716924f9396c67f1b11d66339",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
