@@ -2161,3 +2161,23 @@ def test_the_depth_gate_counts_the_rankings_the_rule_assigns() -> None:
 
     assert len(cohorts[("tpch", "1.0")]) == 4
     assert ("tpch", "1.0") not in validator.shallow_cohorts(cohorts)
+
+
+def test_formatless_native_runs_do_not_supply_historical_corpus_depth(tmp_path: Path) -> None:
+    validator = _load_validator()
+    for engine, fmt in (("DuckDB", "tbl"), ("DataFusion", "tbl"), ("PostgreSQL", None)):
+        benchmark = {
+            "id": "tpch",
+            "scale_factor": 1.0,
+            "test_type": "power",
+            "data_generator_backend": "benchbox-datagen",
+            "data_generation_hash": "b" * 64,
+        }
+        if fmt is not None:
+            benchmark["data_generation_format"] = fmt
+        _rankable_bundle(tmp_path, f"{engine}.json", engine, benchmark=benchmark)
+    unknown = json.loads((tmp_path / "PostgreSQL.json").read_text(encoding="utf-8"))
+    assert validator.exclusion_reason(unknown) == "data_generation_format_unrecorded"
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
+        ("tpch", "1.0"): {"duckdb", "datafusion"},
+    }

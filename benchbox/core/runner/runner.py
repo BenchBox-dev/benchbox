@@ -626,13 +626,8 @@ def _attach_datagen_version(
         backend = manifest.get("generator_backend")
         if hash_format == "mixed-parquet":
             hash_format = "parquet"
-        native_parquet_candidate = backend in ("benchbox-datagen", "native") and (
-            hash_format == "parquet"
-            or observed is None
-            and any("parquet" in table.get("formats", {}) for table in manifest.get("tables", {}).values())
-        )
-        if native_parquet_candidate:
-            result.data_generation_format = "unverified-parquet"
+        if backend in ("benchbox-datagen", "native") and manifest.get("benchmark") in ("tpch", "tpcds"):
+            result.data_generation_format = observed or "unrecorded"
             result.data_generator_backend = backend
         if not dataset_identity_established:
             return result

@@ -652,7 +652,7 @@ class ResultExporter:
 
     @staticmethod
     def _check_generation_compatibility(baseline_data: dict[str, Any], current_data: dict[str, Any]) -> dict[str, Any]:
-        from benchbox.core.results.comparison_identity import data_layout
+        from benchbox.core.results.comparison_identity import data_layout, native_input_format_unrecorded
 
         outcome: dict[str, Any] = {"status": "compatible", "compatible": True, "warning": None}
 
@@ -670,10 +670,11 @@ class ResultExporter:
         outcome["baseline"] = baseline_prov
         outcome["current"] = current_prov
         baseline_layout, current_layout = data_layout(baseline_data), data_layout(current_data)
+        format_unrecorded = any(native_input_format_unrecorded(data) for data in (baseline_data, current_data))
         incomplete_layout = any(
             layout is not None and not layout.proven for layout in (baseline_layout, current_layout)
         )
-        if not incomplete_layout and baseline_layout != current_layout:
+        if not (incomplete_layout or format_unrecorded) and baseline_layout != current_layout:
             outcome.update(
                 status="incompatible", compatible=False, warning="Results use different verified data layouts."
             )
@@ -682,7 +683,7 @@ class ResultExporter:
         current_version = current_prov["data_generation_version"]
         baseline_hash = baseline_prov["data_generation_hash"]
         current_hash = current_prov["data_generation_hash"]
-        if incomplete_layout:
+        if incomplete_layout or format_unrecorded:
             mismatch = any(
                 left is not None and right is not None and left != right
                 for left, right in ((baseline_version, current_version), (baseline_hash, current_hash))
@@ -693,7 +694,13 @@ class ResultExporter:
                 )
             else:
                 outcome.update(
-                    status="unknown", compatible=None, warning="Native Parquet layout provenance is incomplete."
+                    status="unknown",
+                    compatible=None,
+                    warning=(
+                        "Native data generation format is unrecorded."
+                        if format_unrecorded
+                        else "Native Parquet layout provenance is incomplete."
+                    ),
                 )
             return outcome
         if baseline_version is None or current_version is None:

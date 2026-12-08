@@ -1897,7 +1897,11 @@ class BundleTransformer:
             missing_query_count=timing_contract.missing_query_count,
             zero_timing_count=timing_contract.zero_timing_count,
             display_exclusion_reason=timing_contract.display_exclusion_reason,
-            comparison_exclusion_reason=timing_contract.comparison_exclusion_reason,
+            comparison_exclusion_reason=(
+                comparison_identity.DATA_GENERATION_FORMAT_UNRECORDED
+                if comparison_identity.native_input_format_unrecorded(bundle_data)
+                else timing_contract.comparison_exclusion_reason
+            ),
             trust_label=trust_label,
             visibility=visibility,
             funding=_funding(bundle),
@@ -1975,6 +1979,8 @@ class BundleTransformer:
     def _ranking_reason(
         self, entry: ManifestEntry, outcome: corpus_rule.Outcome, bundle_data: dict[str, Any]
     ) -> tuple[dict[str, ManifestEntry], str | None]:
+        if entry.comparison_exclusion_reason == comparison_identity.DATA_GENERATION_FORMAT_UNRECORDED:
+            return {}, entry.comparison_exclusion_reason
         lane_entries = {lane: self.lane_entry(entry, lane, bundle_data) for lane in outcome.lanes}
         if not lane_entries:
             return lane_entries, ranking_exclusion_reason(entry) or corpus_outcome.unranked_reason(outcome)
@@ -2002,6 +2008,8 @@ class BundleTransformer:
         return candidate.model_copy(update={"ranking_exclusion_reason": reason})
 
     def lane_entries(self, entry: ManifestEntry, bundle_data: dict[str, Any]) -> list[ManifestEntry]:
+        if entry.comparison_exclusion_reason == comparison_identity.DATA_GENERATION_FORMAT_UNRECORDED:
+            return []
         if not entry.corpus_lanes:
             return [entry]
         return [self.lane_entry(entry, lane, bundle_data) for lane in entry.corpus_lanes]
@@ -2071,7 +2079,11 @@ class BundleTransformer:
             missing_query_count=timing_contract.missing_query_count,
             zero_timing_count=timing_contract.zero_timing_count,
             display_exclusion_reason=timing_contract.display_exclusion_reason,
-            comparison_exclusion_reason=timing_contract.comparison_exclusion_reason,
+            comparison_exclusion_reason=(
+                comparison_identity.DATA_GENERATION_FORMAT_UNRECORDED
+                if comparison_identity.native_input_format_unrecorded(bundle_data)
+                else timing_contract.comparison_exclusion_reason
+            ),
             environment=environment,
             queries=timings,
             display_timings=display_timings,

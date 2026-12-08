@@ -82,6 +82,11 @@ def _file_identity(st: os.stat_result) -> FileIdentity:
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
+def _file_sha256(stream: BinaryIO) -> str:
+    stream.seek(0)
+    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def prepare_materialized_input(
     manifest: dict[str, Any], data_dir: str | Path, loaded_tables: Mapping[str, Any]
 ) -> tuple[LoadedInput, dict[str, list[CapturedFile]]]:
@@ -124,8 +129,7 @@ def finish_materialized_input(
                     if _file_identity(os.fstat(stream.fileno())) != file.identity:
                         return observation
                     actual_files.append(parquet_column_codecs(stream))
-                    stream.seek(0)
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != file.sha256:
+                    if _file_sha256(stream) != file.sha256:
                         return observation
                     if _file_identity(os.fstat(stream.fileno())) != file.identity:
                         return observation

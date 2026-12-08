@@ -184,6 +184,8 @@ def _rule_ranks(
     for item in loaded:
         keys[item.name] = {}
         entry = item.entry
+        if entry.comparison_exclusion_reason == comparison_identity.DATA_GENERATION_FORMAT_UNRECORDED:
+            continue
         if entry.data_layout is not None:
             layout_identities[entry.result_id] = comparison_identity.native_layout_setting(
                 entry.variant_id or entry.platform_id, entry.tuning_mode
@@ -285,7 +287,7 @@ def _rule(
         "held_reason": outcome.held_reason,
         "missing_facts": list(outcome.missing_facts),
         "row": outcome.row,
-        "ranks": {lane: ranks[(keys[lane], item.entry.result_id)] for lane in outcome.lanes},
+        "ranks": {lane: ranks[(key, item.entry.result_id)] for lane, key in keys.items()},
     }
 
 

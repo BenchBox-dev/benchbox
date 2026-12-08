@@ -256,6 +256,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from benchbox.core.manifest import input_observation
     from benchbox.core.manifest.input_observation import finish_materialized_input, prepare_materialized_input
     from benchbox.core.runner.runner import _populate_tables_from_manifest
     from benchbox.platforms.duckdb import DuckDBAdapter
@@ -345,18 +346,21 @@ def test_cached_native_parquet_exports_selected_format_without_request(
                 finished_loading = True
                 return rows
 
-            def slow_digest(*args, **kwargs):
+            digest_file = input_observation._file_sha256
+
+            def slow_digest(stream):
                 nonlocal now
                 assert finished_loading
                 now += 10
-                return file_digest(*args, **kwargs)
+                return digest_file(stream)
 
             with monkeypatch.context() as ctx:
                 ctx.setattr(clock, "perf_counter", lambda: now)
                 ctx.setattr(DataLoader, "_load_file_based_data", timed_load)
-                ctx.setattr("hashlib.file_digest", slow_digest)
+                ctx.setattr(input_observation, "_file_sha256", slow_digest)
                 _, load_seconds, _ = adapter.load_data(benchmark, con, str(tmp_path))
             assert load_seconds == 2.0
+            assert now == 2.0 + 10.0 * len(receipt["tables"])
             captured_before_swap = prepare_materialized_input(manifest, tmp_path, benchmark.tables)
             assert con.execute('SELECT replace_input("key") FROM nation').fetchall() == [(1,)]
             assert finish_materialized_input(*captured_before_swap, len(benchmark.tables)).layout is None
@@ -390,7 +394,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(
         dataset_identity_established=False,
     )
     reused_provenance = build_result_payload(reused)["benchmark"]
-    assert reused_provenance["data_generation_format"] == "unverified-parquet"
+    assert reused_provenance["data_generation_format"] == "unrecorded"
     assert "data_generation_layout" not in reused_provenance
 
     (tmp_path / "region.tbl").write_text("0|AFRICA|comment|\n")

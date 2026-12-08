@@ -101,7 +101,19 @@ def _required_column_errors(con: Any) -> list[str]:
     return errors
 
 
-def _required_nonempty_scan_errors(con: Any) -> list[str]:
+def _format_unrecorded_only(con: Any) -> bool:
+    return (
+        _count(
+            con,
+            "SELECT COUNT(*) FROM results WHERE ranking_exclusion_reason "
+            "IS DISTINCT FROM 'data_generation_format_unrecorded' OR comparison_exclusion_reason "
+            "IS DISTINCT FROM 'data_generation_format_unrecorded'",
+        )
+        == 0
+    )
+
+
+def _required_nonempty_scan_errors(con: Any, *, format_unrecorded_only: bool) -> list[str]:
     errors: list[str] = []
     archive_only = (
         _count(con, "SELECT COUNT(*) FROM metadata WHERE read_model_version < 24") == 1
@@ -113,10 +125,13 @@ def _required_nonempty_scan_errors(con: Any) -> list[str]:
         == 0
     )
     for label, sql in REQUIRED_NONEMPTY_SCANS:
-        if archive_only and label in ("benchmark_rankings", "benchmark_matrix_cells"):
-            con.execute(sql)
-            continue
         count = _count(con, sql)
+        if (
+            not count
+            and label in ("benchmark_rankings", "benchmark_matrix_cells")
+            and (archive_only or format_unrecorded_only)
+        ):
+            continue
         if count < 1:
             errors.append(f"required browser scan {label} must be non-empty: {count} row(s)")
     return errors
@@ -137,7 +152,8 @@ def check_snapshot(db_path: Path) -> list[str]:
         errors.extend(_required_column_errors(con))
         if errors:
             return errors
-        errors.extend(_required_nonempty_scan_errors(con))
+        format_unrecorded_only = _format_unrecorded_only(con)
+        errors.extend(_required_nonempty_scan_errors(con, format_unrecorded_only=format_unrecorded_only))
 
         checks = [
             (
@@ -155,9 +171,9 @@ def check_snapshot(db_path: Path) -> list[str]:
             ),
             (
                 "public snapshot must expose at least one compare-eligible display row",
-                """
+                f"""
                 SELECT CASE
-                    WHEN COUNT(*) = 0
+                    WHEN COUNT(*) = 0 AND NOT {format_unrecorded_only}
                     THEN 1
                     ELSE 0
                 END

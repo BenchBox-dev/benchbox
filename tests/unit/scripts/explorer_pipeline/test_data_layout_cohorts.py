@@ -90,9 +90,12 @@ def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -
             "data_generation_hash": physical,
         }
     }
-    cached_layout = data_layout(cached)
-    assert cached_layout is not None and not cached_layout.proven
-    assert cached_layout.selector == f"native-parquet-{physical}"
+    assert data_layout(cached) is None
+    assert ResultExporter._check_generation_compatibility(cached, cached)["status"] == "unknown"
+    for recorded_format, expected in (("tbl", None), ("dat", None), ("parquet", f"native-parquet-{physical}")):
+        cached["benchmark"]["data_generation_format"] = recorded_format
+        layout = data_layout(cached)
+        assert (layout.selector if layout is not None else None) == expected
     benchmark["data_generation_format"] = "tbl"
     bundle["config"]["table_format"] = "parquet"
     assert data_layout(bundle) is None
@@ -287,3 +290,36 @@ def test_explicit_native_parquet_without_fingerprint_keeps_runs_without_pooling(
             (None, 1000.0, "native_layout_provenance_incomplete"),
             (None, 2000.0, "native_layout_provenance_incomplete"),
         ]
+
+
+def test_unrecorded_native_input_stays_browseable_without_joining_a_cohort(tmp_path: Path) -> None:
+    from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+
+    bundles = tmp_path / "data" / "bundles"
+    bundles.mkdir(parents=True)
+    for name, score, stamp in (("first", 1000.0, "b" * 64), ("second", 2000.0, None)):
+        payload = scored_minimal_bundle(score)
+        payload["run"]["id"] = name
+        payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generation_hash=stamp)
+        (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+    snapshot, medians = snapshot_script._compute(bundles)
+    assert len(snapshot) == 2
+    assert medians == {"today": [], "rule": []}
+    assert all(row[mode]["ranks"] == {} for row in snapshot.values() for mode in ("today", "rule"))
+    out = tmp_path / "out"
+    ExplorerPipeline().run(bundles.parent, out)
+    path = out / "results.duckdb"
+    assert check_snapshot(path) == []
+    with duckdb.connect(str(path), read_only=True) as con:
+        for table in ("benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata", "identity_medians"):
+            assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+        rows = con.execute(
+            "SELECT d.result_id, d.power_score, d.data_layout, d.comparison_exclusion_reason, d.ranking_exclusion_reason "
+            "FROM result_detail_metrics d JOIN short_ids s USING (result_id) ORDER BY d.power_score"
+        ).fetchall()
+        reason = "data_generation_format_unrecorded"
+        assert [row[1:] for row in rows] == [
+            (pytest.approx(1000.0), None, reason, reason),
+            (pytest.approx(2000.0), None, reason, reason),
+        ]
+        assert all((out / "bundles" / f"{row[0]}.json").is_file() for row in rows)

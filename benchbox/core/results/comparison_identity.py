@@ -15,6 +15,7 @@ MAX_VERSION_LENGTH = 120
 MINIMUM_NATIVE_LAYOUT_SETTINGS = 3
 BELOW_NATIVE_LAYOUT_MINIMUM = "below_native_layout_minimum"
 NATIVE_LAYOUT_PROVENANCE_INCOMPLETE = "native_layout_provenance_incomplete"
+DATA_GENERATION_FORMAT_UNRECORDED = "data_generation_format_unrecorded"
 
 _TRUST_SUFFIX = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
 _MODE_SUFFIXES = (" (dataframe)", " (sql)")
@@ -151,17 +152,30 @@ NATIVE_PARQUET_TABLES = {
 }
 
 
+def _native_tpc_workload(benchmark: Mapping[str, Any]) -> str | None:
+    backend = str(benchmark.get("data_generator_backend") or "").strip().lower()
+    return native_parquet_benchmark(benchmark.get("id")) if backend in {"benchbox-datagen", "native"} else None
+
+
+def _recorded_table_format(bundle: Mapping[str, Any], benchmark: Mapping[str, Any]) -> Any:
+    return benchmark.get("data_generation_format") or _mapping(bundle.get("config")).get("table_format")
+
+
+def native_input_format_unrecorded(bundle: Mapping[str, Any]) -> bool:
+    benchmark = _mapping(bundle.get("benchmark"))
+    return _native_tpc_workload(benchmark) is not None and _recorded_table_format(bundle, benchmark) in (
+        None,
+        "unrecorded",
+    )
+
+
 def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     benchmark = _mapping(bundle.get("benchmark"))
-    benchmark_id = native_parquet_benchmark(benchmark.get("id"))
+    benchmark_id = _native_tpc_workload(benchmark)
     if benchmark_id is None:
         return None
-    backend = str(benchmark.get("data_generator_backend") or "").strip().lower()
-    if backend not in {"benchbox-datagen", "native"}:
-        return None
     effective_format = benchmark.get("data_generation_format")
-    table_format = effective_format or _mapping(bundle.get("config")).get("table_format")
-    if table_format not in (None, "parquet", "mixed-parquet", "unverified-parquet"):
+    if _recorded_table_format(bundle, benchmark) not in ("parquet", "mixed-parquet", "unverified-parquet"):
         return None
     if effective_format == "parquet":
         digest = _layout_receipt_digest(benchmark, benchmark_id)

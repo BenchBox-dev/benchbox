@@ -706,6 +706,8 @@ def lane_reasons(payload: dict, bundle: pathlib.Path | None = None) -> dict[str,
 
 
 def bundle_lanes(payload: dict, bundle: pathlib.Path | None = None) -> tuple[str, ...]:
+    if COMPARISON_IDENTITY.native_input_format_unrecorded(payload):
+        return ()
     if bundle is not None and sidecar_known_defects(bundle):
         return ()
     if admission_reason(payload, bundle) is not None:
@@ -745,6 +747,8 @@ def admission_reason(payload: dict, bundle: pathlib.Path | None = None) -> str |
 def exclusion_reason(payload: dict, bundle: pathlib.Path | None = None) -> str | None:
     if bundle is not None and sidecar_known_defects(bundle):
         return KNOWN_DEFECTIVE_DATA
+    if COMPARISON_IDENTITY.native_input_format_unrecorded(payload):
+        return COMPARISON_IDENTITY.DATA_GENERATION_FORMAT_UNRECORDED
     reason = admission_reason(payload, bundle)
     outcome = rule_outcome(payload, bundle)
     if not outcome.lanes and (reason is None or reason == outcome.held_reason):
@@ -903,6 +907,8 @@ def cohort_platforms(bundles: list[pathlib.Path]) -> dict[CohortKey, set[str]]:
         _require_translator_version(bundle, payload)
         if _declares_execution_class(payload, bundle):
             _comparison_identity(bundle, payload)
+        if COMPARISON_IDENTITY.native_input_format_unrecorded(payload):
+            continue
         lanes = bundle_lanes(payload, bundle)
         if not lanes:
             cohorts[lane_cohort_key(payload, CORPUS_RULE.LANE_OWN)]
