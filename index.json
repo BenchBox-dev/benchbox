@@ -50921,13 +50921,16 @@
     "pvm-polars-2-version-matrix": {
       "claim": null,
       "needs": [
-        "pvm-s6-publish-polars-results",
-        "pvm-s6b-polars-2-blog-draft",
+        "pvm-p2-publish-ssb-clickbench",
+        "pvm-p3-run-and-publish-tpch",
         "pvm-p4-run-and-publish-tpcds",
-        "pvm-p7-post-tpcds-from-published-run"
+        "pvm-december-analysis-findings",
+        "pvm-p5-post-and-findings-from-published-runs",
+        "pvm-historical-swap-results-supplement",
+        "pvm-current-22-publish-and-certify"
       ],
       "priority": "medium-high",
-      "status": "blocked",
+      "status": "open",
       "title": "Measure Polars performance across 1.x and 2.0 with a reproducible version matrix"
     },
     "pvm-replay-december-sanitized-evidence": {
