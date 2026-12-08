@@ -35047,12 +35047,17 @@
       "title": "Release benchbox-datagen 0.3.0 with nyctaxi/flightdata, the legacy-only options and the TPC-DI throughput fix"
     },
     "datagen-lib-release-040": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T19:55:39Z",
+        "generation": "c7ec0f61bda9418ea640e251d79d3de5",
+        "renewals": 0,
+        "worker": "omp-datagen-core-org-20261207"
+      },
       "needs": [
         "datagen-lib-tpcds-obt-generator"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Release benchbox-datagen 0.4.0 with native TPC-DS OBT generation"
     },
     "datagen-lib-remove-carried-scaling-patch": {
