@@ -4,6 +4,7 @@
   ],
   "context": "2026-12-05: remediation lock retired; this item is now claimable normally.\n\nOpen owner decision: close conflicting unarmed PR #4691 as superseded by #4736/#4747, and drop the dependent legacy cleanup as no longer applicable; or preserve both on hold pending a real unresolved false block. Do not change the active fallback, baseline, or ceiling. The current one-worker calibration fallback still has a live caller for CPU models without fitted factors.\n\nOwner choice dialog, 2026-12-08: collection_gate_disposition=\"close_as_superseded\". Close #4691 unmerged as superseded by #4736 and #4747, close its tracker item with the replay evidence after the measurement TODO, and drop the dependent legacy cleanup as inapplicable. Preserve the active per-CPU rule, attested baseline, 2,221 anchor-second ceiling and single-worker fallback. This supersedes the earlier three-step cutover; no replacement baseline or cleanup change is required.",
   "description": "Owner disposition: after the prerequisite closes, DROP this item as inapplicable. The retained per-CPU verifier still uses the single-probe fallback for unseen CPU models. Do not remove any fallback, threshold, baseline field or active consumer.",
+  "drop_reason": "Owner chose close_as_superseded. No replacement collection verifier was deployed; the single-probe path is still used for unseen CPU models. Deleting it would remove live behavior. No code change necessary.",
   "links": [
     "scripts/build_fast_duration_baseline.py"
   ],
@@ -54,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "05c5dddc4b8949a8ae5a3ec0fce642ba",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T08:34:51Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a3b9e1578ff3466d96bc96d38b4dd46b",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]

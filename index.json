@@ -40335,7 +40335,7 @@
         "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove the legacy fast-duration normalizer after the replacement baseline lands"
     },
     "fast-gate-validate-cpu-model-metadata-20261208": {
