@@ -6,6 +6,7 @@ from pathlib import Path
 
 STUDY = Path(__file__).resolve().parent
 MANIFEST_SHA256 = "5fff651e50b819258ae4cd4db70545446a565c1399ac420685ad5406faf9a2b5"
+INVENTORY_SHA256 = "1bd807057dc66dfdb9b1b98b55d48336ae37f7feaefcb30a8392b4e8726d297e"
 
 
 def verify_record(record: dict, projection: dict, reference: dict[str, int], iterations: int) -> None:
@@ -54,8 +55,8 @@ def verify_study(study: Path) -> None:
     if hashlib.sha256(raw).hexdigest() != manifest["spec"]["qualification_sha256"]:
         raise ValueError("qualification digest mismatch")
     references = json.loads(raw)["reference"]["row_counts"]
-    with (study / "result-digests.tsv").open(encoding="utf-8", newline="") as file:
-        inventory = list(csv.DictReader(file, delimiter="\t"))
+    inventory_bytes = (study / "result-digests.tsv").read_bytes()
+    inventory = list(csv.DictReader(inventory_bytes.decode("utf-8").splitlines(), delimiter="\t"))
     digests = {r["result_file"]: r for r in inventory}
     filenames = {Path(r["result_path"]).name for r in manifest["records"]}
     stored = {p.name for p in (study / "results").iterdir()}
@@ -73,6 +74,8 @@ def verify_study(study: Path) -> None:
             verify_record(record, projection, references[record["benchmark"]], manifest["spec"]["iterations"])
         except ValueError as error:
             raise ValueError(f"{path.name}: {error}") from error
+    if hashlib.sha256(inventory_bytes).hexdigest() != INVENTORY_SHA256:
+        raise ValueError("pinned measurement inventory digest mismatch")
 
 
 if __name__ == "__main__":

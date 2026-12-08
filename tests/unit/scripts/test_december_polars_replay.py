@@ -68,6 +68,7 @@ def test_committed_measurements_reproduce_published_comparisons(tmp_path):
         ("empty", "incomplete measurement"),
         ("duplicate", "duplicate"),
         ("reference rows", "pinned reference"),
+        ("middle timing", "pinned measurement inventory"),
         ("final timing", "final measurements"),
         ("final rows", "final measurements"),
         ("status", "unsuccessful measurement"),
@@ -100,6 +101,8 @@ def test_rejects_corrupted_study(tmp_path, change, reason):
             rows[1] = rows[0]
         case "reference rows":
             rows[0]["rows"] += 1
+        case "middle timing":
+            next(row for row in rows if row["stream"] == 2)["ms"] += 1
         case "final timing":
             rows[-1]["ms"] += 1
         case "final rows":
