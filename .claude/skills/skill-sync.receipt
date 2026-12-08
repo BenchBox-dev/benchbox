@@ -3,12 +3,12 @@
 # carries no hashes and attests nothing about the current contents.
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = e08d07d9486afdc42b5877bd01946317ebc32f38
+rev = 865e31173a897df811308e501b97b966539ee395
 dir = skills
 skill = benchbox
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = e08d07d9486afdc42b5877bd01946317ebc32f38
+rev = 865e31173a897df811308e501b97b966539ee395
 dir = skills
 skill = blog
 skill = code
@@ -20,7 +20,7 @@ skill = test
 skill = todo
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = e08d07d9486afdc42b5877bd01946317ebc32f38
+rev = 865e31173a897df811308e501b97b966539ee395
 dir = skills
 skill = shared-agent-execution
 

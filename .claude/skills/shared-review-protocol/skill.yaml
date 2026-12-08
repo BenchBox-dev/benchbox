@@ -8,7 +8,6 @@ category: framework
 targets:
   claude: true
   codex: true
-  gemini: true
 # Documentary fallback, not a runtime dependency.
 portability_allow:
   - "~/.tractable/finding-drafts/<project-id>/"
