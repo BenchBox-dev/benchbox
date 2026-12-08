@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The image build retries transient download failures with the pinned version and checksum unchanged.",
+    "Merged PR."
+  ],
+  "description": "Trunk UAT 47805536934: docker/velox/Dockerfile curl of spark-connect_2.13-4.0.2.jar/.sha1 from Maven Central exited 22 during the image build; all 16 Velox cells failed startup. The same build succeeded 12-06 and 12-08.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T14:58:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "96f4b0992c6b491aa1641b825590ec07",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}
