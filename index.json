@@ -63632,7 +63632,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Corpus admission rejects clean TPC-DS SF 1 full-spec seed runs as insufficient_query_coverage"
     },
     "tpcds-stdout-fix-integrate-stdout-datagen": {
