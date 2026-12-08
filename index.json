@@ -50890,13 +50890,13 @@
         "pvm-p2-publish-ssb-clickbench",
         "pvm-p3-run-and-publish-tpch",
         "pvm-p4-run-and-publish-tpcds",
+        "pvm-december-analysis-findings",
         "site-embed-combined-metric-parity",
-        "site-summary-spec-sequence-parity",
-        "pvm-current-22-publish-and-certify"
+        "site-summary-spec-sequence-parity"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Verify corpus-to-site evidence for SSB and ClickBench"
+      "title": "Verify corpus-to-site evidence for the Polars post (all four benchmarks)"
     },
     "pvm-p6-post-tpch-from-published-run": {
       "claim": null,
