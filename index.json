@@ -62647,9 +62647,9 @@
     },
     "tpcdi-first-publication-20261121": {
       "claim": {
-        "expires_at": "2026-12-09T09:20:30Z",
-        "generation": "a25d348a8a814620b96223bec4a57279",
-        "renewals": 0,
+        "expires_at": "2026-12-09T09:23:33Z",
+        "generation": "8e1b1e4779a34a308f922007fd4aa1b3",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
       },
       "needs": [

@@ -95,6 +95,15 @@
       "op": "take",
       "op_id": "e3d8ff923e174b7e8b60cc98558696d3",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T09:23:33Z",
+      "client": "omp-coding-agent",
+      "generation": "8e1b1e4779a34a308f922007fd4aa1b3",
+      "op": "take",
+      "op_id": "3cf7779aa10a4cfebe4b293797b8c2ca",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
 }
