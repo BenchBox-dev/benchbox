@@ -400,6 +400,8 @@ _TPCDI_AUDIT_RULE_FIELDS = frozenset(
         "validation_status",
         "validation_details",
         "execution_metadata",
+        "execution_context",
+        "platform_info",
         "_benchmark_id_override",
         "scale_factor",
         "data_generation_hash",

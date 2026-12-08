@@ -111,9 +111,9 @@ The header placeholder `[||]` appears only inside the header comment and needs n
 duration `Date-1 day` in `tpcdi_audit.sql` is parsed by the translator as `Date - 1` with the alias `day`,
 which equals a one-day subtraction on DuckDB (tested); each later platform needs the same proof. The
 translated output is pinned in the golden translation corpus (`area_tpcdi_appendix`). The four SQL files
-ship in the wheel and the source distribution. A result records the SHA-256 of the SQL it ran and every
-substitution applied; it records an approved modification of a test only when a platform needs one, and
-no such modification exists for DuckDB.
+ship in the wheel and the source distribution. A result records the SHA-256 of the stored audit SQL
+before substitution and dialect translation, along with the substitutions applied. It records an approved
+test modification only when a platform needs one; DuckDB needs none.
 
 **The appendix SQL is an unofficial shared copy.** The TPC site offers no separate Appendix download.
 The files are the copy shared by the abroniewski/TPC-DI-MS-SQL-Benchmark repository at commit
@@ -121,9 +121,9 @@ The files are the copy shared by the abroniewski/TPC-DI-MS-SQL-Benchmark reposit
 repository at 8e0f944 holds byte-identical copies of the audit, validation and visibility_2 files; its
 visibility_1 file differs from the shipped one in whitespace and line breaks only (see
 `_sources/tpc-di/databricks-tpc-di/PROVENANCE.md`). The shipped files are unmodified from the abroniewski
-copy; the shipped visibility_1 is that repository's version, not the Databricks one. The official archive
-is being sought, and a tracked follow-up will replace this copy once it is obtained. The Tools archive is
-not part of this copy.
+copy; the shipped visibility_1 is that repository's version, not the Databricks one. BenchBox ships
+this shared copy and will compare it with a TPC appendix archive if one becomes available. The Tools
+archive is not part of this copy.
 
 | File | SHA-256 |
 |------|---------|

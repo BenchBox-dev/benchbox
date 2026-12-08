@@ -197,6 +197,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         applied_status: Optional[str] = None
         power_evidence, self._power_evidence = self._power_evidence, None
         if power_evidence is not None:
+            execution_metadata = {"mode": "sql", **(execution_metadata or {})}
             status = power_evidence[2]
             incoming = normalize_validation_status(kwargs.get("validation_status"))
             if incoming not in CLI_FAILURE_VALIDATION_STATUSES and (

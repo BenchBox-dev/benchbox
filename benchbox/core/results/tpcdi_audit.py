@@ -48,9 +48,18 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
     if state.get("tpcdi") is not None:
         benchmark["tpcdi"] = state["tpcdi"]
     rows = state.get("query_results")
+    context = state.get("execution_context")
+    metadata = state.get("execution_metadata")
+    platform = state.get("platform_info")
+    config_mode = metadata.get("mode") if isinstance(metadata, Mapping) else None
+    platform_mode = platform.get("execution_mode") if isinstance(platform, Mapping) else None
+    context_mode = context.get("mode") if isinstance(context, Mapping) else None
     return {
         "result_schema_version": CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,
+        "execution": {"mode": context_mode},
+        "platform": {"config": {"execution_mode": platform_mode}},
+        "config": {"mode": config_mode},
         "summary": {"tpc_metrics": state.get("tpcdi_metrics") or {}},
         "queries": [_query_view(row) for row in rows if isinstance(row, Mapping)] if isinstance(rows, list) else [],
     }
@@ -72,7 +81,7 @@ def audited_validation_status(
 
 def enforce_tpcdi_audit_rule(result: Any) -> None:
     state = vars(result)
-    if not {"benchmark_name", "validation_status", "validation_details"} <= state.keys():
+    if "execution_context" not in state:
         return
     metadata = state.get("execution_metadata")
     status = audited_validation_status(

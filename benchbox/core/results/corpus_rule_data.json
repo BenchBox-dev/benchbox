@@ -296,9 +296,40 @@
     "tpch_skew": "tpch",
     "tpchavoc": "tpch"
   },
+  "tpcdi_answer_key": {
+    "clauses": {
+      "1": {
+        "C_DOB_TO": "4.5.4.5",
+        "C_DOB_TY": "4.5.4.5",
+        "C_TIER_INV": "4.5.4.4"
+      },
+      "2": {
+        "C_DOB_TO": "4.6.4.5",
+        "C_DOB_TY": "4.6.4.5",
+        "C_TIER_INV": "4.6.4.4"
+      },
+      "3": {
+        "C_DOB_TO": "4.6.4.5",
+        "C_DOB_TY": "4.6.4.5",
+        "C_TIER_INV": "4.6.4.4"
+      }
+    },
+    "data_set": "DimCustomer"
+  },
   "tpcdi_audit": {
     "approved_modifications": [],
+    "roles_by_mode": {
+      "dataframe": "duckdb-export",
+      "sql": "sut"
+    },
     "sql_sha256": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
+    "substitutions": [
+      {
+        "occurrences": 103,
+        "replacement": "",
+        "token": "FROM DUMMY TABLE"
+      }
+    ],
     "tests": {
       "Audit table batches": [
         null
@@ -896,6 +927,28 @@
       "Prospect batches": [
         null
       ]
+    }
+  },
+  "tpcdi_etl": {
+    "base": "databricks-tpc-di@8e0f944",
+    "canonical_dialect": "duckdb",
+    "departures_kept": [
+      "xml-parsed-in-the-timed-load",
+      "dimbroker-keys-kept",
+      "dimtrade-batchid-of-last-update",
+      "date-and-key-surrogate-keys",
+      "daily-grain-history",
+      "dependent-records-split-at-parent-changes",
+      "prospect-demographics-matched-by-name-and-address",
+      "fact-lookups-at-trade-creation",
+      "prospect-batchid-of-last-change"
+    ],
+    "sql_sha256": "549c8a5c867f06446c5851793ac7ff36d7db32bb6fae5f05a8f054fcbaf53645",
+    "strategies": {
+      "apply": "update_insert_transaction",
+      "boolean": "schema_emit",
+      "ingest": "read_csv",
+      "xml": "webbed"
     }
   },
   "tpcdi_source": {

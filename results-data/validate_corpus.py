@@ -611,7 +611,7 @@ def _tpcdi_rps(payload: dict) -> float | None:
 
 def _primary_metric_value(payload: dict, display: list[tuple[str, float | None, int]]) -> float | None:
     benchmark_id = CORPUS_SCORE.tpc_benchmark_id(payload)
-    if _mapping(payload.get("benchmark")).get("id") == TPCDI_BENCHMARK_ID:
+    if CORPUS_RULE.normalize_benchmark_id(_mapping(payload.get("benchmark")).get("id")) == TPCDI_BENCHMARK_ID:
         return _tpcdi_rps(payload)
     phase = bundle_phase(payload)
     if phase == COMBINED_PHASE and benchmark_id in COMBINED_QPH_METRICS:
@@ -759,7 +759,8 @@ def _cohort_key(payload: dict) -> CohortKey:
     try:
         benchmark_id = payload["benchmark"]["id"]
         scale_factor = str(payload["benchmark"].get("scale_factor", ""))
-        if benchmark_id == TPCDI_BENCHMARK_ID:
+        if CORPUS_RULE.normalize_benchmark_id(benchmark_id) == TPCDI_BENCHMARK_ID:
+            benchmark_id = TPCDI_BENCHMARK_ID
             scale_factor = str(float(scale_factor))
     except Exception as exc:
         raise CorpusReadError(f"ERROR missing cohort fields: {exc}") from exc
