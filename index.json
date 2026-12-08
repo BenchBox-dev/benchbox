@@ -66096,6 +66096,13 @@
       "status": "done",
       "title": "UAT: harden per-cell timeout enforcement for process trees"
     },
+    "uat-tpcds-cells-fail-without-failed-query-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DS UAT cells exit 'Benchmark failed: FAILED' with no failed query on SQL and DataFrame platforms"
+    },
     "uat-tuned-ratio-diagnostic-20261008": {
       "claim": null,
       "needs": [
