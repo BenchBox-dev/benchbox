@@ -3,6 +3,7 @@
     "The image build retries transient download failures with the pinned version and checksum unchanged.",
     "Merged PR."
   ],
+  "closing_note": "Fixed by PR #4820, merged to develop as ea9be6012b68242373b5f9246660e5d0a672234b. In docker/velox/Dockerfile, the Spark Connect jar, the Gluten tarball and their checksum files are now fetched with curl --retry 5 --retry-all-errors --retry-delay 5. Pins and checksum verification are unchanged. Verified with a local preflight, a hosted review SHIP and green CI; a local server returning 503 twice then 200 confirmed the retry flags. Not yet exercised in a real UAT image build (no docker on the host); the next scheduled trunk UAT covers it. Follow-up for the Gluten URL leaving downloads.apache.org: velox-gluten-download-archive-url-20261208.",
   "description": "Trunk UAT 47805536934: docker/velox/Dockerfile curl of spark-connect_2.13-4.0.2.jar/.sha1 from Maven Central exited 22 during the image build; all 16 Velox cells failed startup. The same build succeeded 12-06 and 12-08.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -23,6 +24,15 @@
       "generation": "8062e484342348ab86ccf33097838713",
       "op": "take",
       "op_id": "6ab9b2c7e104490cec088a7577242450",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T23:36:33Z",
+      "client": "omp-coding-agent",
+      "generation": "8062e484342348ab86ccf33097838713",
+      "op": "finish",
+      "op_id": "f6bf74e868e1a672461f41b3d1c4e0b5",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
