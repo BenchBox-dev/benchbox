@@ -1,5 +1,22 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Polars SSB at scale factor 10, December 2026
+
+The December 4 study ran 39 SSB invocations on an Apple M4 with 16 GiB
+of memory at BenchBox `864f95afb3`. Each used three measured iterations.
+This set includes the 37 invocations within the study's host swap-out
+limit. The [replay guide and per-run digest inventory](https://github.com/BenchBox-dev/benchbox/tree/da6d91baae7e7776dfb6328fca1f69cfb5580031/_project/analysis/polars-version-matrix/2026-12-04)
+cover all 39, including the two not submitted here. Match a corpus filename
+and its SHA-256 to the inventory's `result_file` and `canonical_staged_sha256`.
+
+Polars 1.35.2 default in round 2 and 2.0.0 in-memory in round 3 each
+returned all 39 measurements without a query failure, but host swap-outs
+grew by 1.057 GiB and 1.236 GiB respectively, above the 1 GiB limit.
+The host counter does not identify which process caused the growth.
+Each configuration has two runs in this set. Their corpus medians are
+not three-round estimates; the study excludes both configurations from
+its three-round comparisons.
+
 ## ClickBench Q43 upstream pagination transition (2026-12-03)
 
 ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and
