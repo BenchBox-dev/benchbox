@@ -48,7 +48,13 @@ def test_build_report_flags_overhead_and_byte_cap(tmp_path: Path) -> None:
     assert report["added_wall_percent"] == 5.0
     assert report["within_overhead_limit"] is True
     assert report["within_byte_cap"] is True
-    assert report["qualifies"] is True
+    assert report["complete_capture"] is False
+    assert report["qualifies"] is False
+
+    payload = json.loads(companion.read_text(encoding="utf-8"))
+    payload.update(capture_failures=0, errors=[])
+    companion.write_text(json.dumps(payload), encoding="utf-8")
+    assert build_report("c", 100.0, 105.0, companion)["qualifies"] is True
     assert build_report("c", 100.0, 111.0, companion)["qualifies"] is False
 
 
