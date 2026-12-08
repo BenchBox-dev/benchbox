@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "A fresh native SF 0.01 generate-and-load of TPC-H and TPC-DS on DuckDB and SQLite emits zero 'CSV dialect from' warnings, and every table's loaded row count equals the manifest row_count (TPC-DS dbgen_version present and empty).",
-    "The manifest records delimiter '|', no header, and the generators' NULL marker for each table, and a focused unit test shows these fields override the extension heuristic in both the SQL and DataFrame loaders.",
+    "Each manifest table entry records delimiter '|', no header and the NULL marker the generator writes (empty field today; confirm from dbgen/dsdgen output, not from the heuristic), and a focused unit test shows these fields override the extension heuristic in both the SQL and DataFrame loaders.",
     "A manifest without the fields still loads and still logs the heuristic warning (regression test).",
     "SHA-256 of every generated data file is unchanged versus develop at the same seed and scale; the datagen pin is unchanged unless the owner approved otherwise at the decision gate.",
     "Ruff, typecheck and the fast tests for the touched loader and manifest modules pass; PR merged per WRITE-CLOSEOUT-001."
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e3fa2385c58b415893cc61e623712bce",
+      "session_id": "59c3f68a16084a8a9b21e37aff701820"
+    },
+    {
+      "actor": "omp-annotated-sql-research-20261207",
+      "at": "2026-12-08T16:18:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae0b1888a6c84288b5d023bd234bef1c",
       "session_id": "59c3f68a16084a8a9b21e37aff701820"
     }
   ]
