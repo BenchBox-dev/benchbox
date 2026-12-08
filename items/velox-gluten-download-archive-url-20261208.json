@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The Velox Dockerfile fetches the pinned Gluten tarball and its .sha512 from archive.apache.org (or another permanent location), with the same version pin and checksum verification.",
+    "The Velox UAT image builds successfully in a trunk UAT run after the change.",
+    "No other UAT Dockerfile downloads a pinned artifact from downloads.apache.org (checked, or fixed the same way)."
+  ],
+  "context": "Raised 2026-12-08 while fixing the transient Velox image download failure (velox-image-download-transient-failure-20261208, which adds curl retries). The owner asked for a separate follow-up item; not a 0.6.0 release blocker.",
+  "description": "docker/velox/Dockerfile downloads the pinned Gluten 1.6.0 tarball and its .sha512 from downloads.apache.org. That host keeps only current releases, so the URL is expected to stop resolving once a newer Gluten release ships, and the Velox UAT image build will then fail on every run. The curl --retry flags added for transient failures cannot help with a removed file. archive.apache.org keeps every release permanently.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T17:02:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5f6bc7e79334483f9918d1caefa37969",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}

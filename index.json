@@ -66771,6 +66771,13 @@
       "status": "open",
       "title": "Gluten 1.6.0 on Spark 4.0.2 falls back to vanilla Spark for every plan because ANSI mode is on"
     },
+    "velox-gluten-download-archive-url-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Velox image: fetch pinned Gluten release from archive.apache.org"
+    },
     "velox-gluten-spark-adapter": {
       "claim": null,
       "needs": [],
