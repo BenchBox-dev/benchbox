@@ -1661,8 +1661,8 @@
       "today": {"class": "none", "score_source": null, "ranks": {"own": {"cohort": "ssb/sf1/power", "rank": 8, "total": 8, "score": 3286.24, "exclusion_reason": null}}},
       "rule": {"class": "none", "public_admission": true, "maintainer_admission": true, "lanes": ["own"], "score_source": "own", "labels": ["Row counts not checked"], "held_reason": null, "missing_facts": [], "row": "other_standard_scale", "ranks": {"own": {"cohort": "ssb/sf1/power", "rank": 8, "total": 8, "score": 3286.24, "exclusion_reason": null}}}
     },
-    "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json": {
-      "identity": {"result_id": "tpcdi-duckdb-sf5-20261208-16fe0a7f", "benchmark": "tpcdi", "scale_factor": 5.0, "platform_id": "duckdb", "variant_id": "duckdb", "platform_version": "2.0.1", "comparison_version": "2.0.1", "version_is_release": true, "execution_mode": "sql", "tuning_mode": null},
+    "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json": {
+      "identity": {"result_id": "tpcdi-duckdb-sf5.0-20261208-d8bd50ce", "benchmark": "tpcdi", "scale_factor": 5.0, "platform_id": "duckdb", "variant_id": "duckdb", "platform_version": "2.0.1", "comparison_version": "2.0.1", "version_is_release": true, "execution_mode": "sql", "tuning_mode": "notuning"},
       "today": {"class": "none", "score_source": null, "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 1, "total": 1, "score": 4280.0, "exclusion_reason": null}}},
       "rule": {"class": "none", "public_admission": true, "maintainer_admission": true, "lanes": ["own"], "score_source": "tpc_di_rps", "labels": ["Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."], "held_reason": null, "missing_facts": [], "row": "tpcdi", "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 1, "total": 1, "score": 4280.0, "exclusion_reason": null}}}
     },
