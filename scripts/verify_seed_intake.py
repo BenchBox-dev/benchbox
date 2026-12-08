@@ -30,7 +30,7 @@ from benchbox.core.results.loader import (
 )
 from benchbox.core.results.query_execution import query_execution_from_compact_v2
 from benchbox.core.results.query_normalizer import normalize_query_id
-from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
+from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity, QueryPlanDAG
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
 from benchbox.validation.bundle import (
     TranslatorVersionError,
@@ -359,34 +359,63 @@ def _check_dag_metadata(key: str, entry: dict[str, Any], plan: dict[str, Any]) -
     outer = entry.get("fingerprint_version", version)
     if type(version) is not int or version != FINGERPRINT_VERSION or type(outer) is not int or outer != version:
         raise Refusal(f"plan entry {key!r} has a mismatching fingerprint version")
-    cost = plan.get("estimated_cost")
-    rows = plan.get("estimated_rows")
+    _check_plan_estimates(key, plan)
+
+
+def _check_plan_estimates(key: str, properties: dict[str, Any]) -> None:
+    cost = properties.get("estimated_cost")
+    rows = properties.get("estimated_rows")
     if cost is not None and not _finite_measurement(cost):
         raise Refusal(f"plan entry {key!r} has an invalid estimated cost")
     if rows is not None and (type(rows) is not int or rows < 0):
         raise Refusal(f"plan entry {key!r} has an invalid estimated row count")
 
 
-def _cover_diagnostics(row: dict[str, Any], errors: list[dict[str, Any]] | None, unmatched: set[int]) -> bool:
-    cause = row.get("plan_capture_error")
-    matched = False
-    for error in errors or ():
-        if _matches_row(error, row) and (cause is None or cause == error["error"]):
-            unmatched.discard(id(error))
-            matched = True
-    if not matched and cause is not None:
+def _check_physical_estimates(key: str, plan: QueryPlanDAG) -> None:
+    pending = [plan.logical_root]
+    while pending:
+        operator = pending.pop()
+        if operator.physical_operator is not None:
+            properties = operator.physical_operator.properties
+            if properties is not None:
+                if not isinstance(properties, dict):
+                    raise Refusal(f"plan entry {key!r} has invalid physical operator properties")
+                _check_plan_estimates(key, properties)
+        pending.extend(operator.children)
+
+
+def _diagnostic_coverage(uncaptured: dict[str, list[dict[str, Any]]], diagnostics: list[dict[str, Any]]) -> set[str]:
+    corroborated: set[tuple[str, int]] = set()
+    observed: set[str] = set()
+    for error in diagnostics:
+        qid = normalize_query_id(error["query_id"])
+        matches = [
+            (index, cause)
+            for index, row in enumerate(uncaptured.get(qid, ()))
+            if ((cause := row.get("plan_capture_error")) is None or cause == error["error"])
+            and _matches_row(error, row)
+        ]
+        if not matches:
+            raise Refusal("plan capture diagnostics do not identify an uncaptured primary result query execution")
+        if any(cause is not None for _, cause in matches):
+            execution = (qid, matches[0][0])
+            if len(matches) != 1 or execution in corroborated:
+                raise Refusal("recorded execution capture failure has ambiguous companion diagnostics")
+            corroborated.add(execution)
+        observed.add(qid)
+    if any(
+        row.get("plan_capture_error") is not None and (qid, index) not in corroborated
+        for qid, rows in uncaptured.items()
+        for index, row in enumerate(rows)
+    ):
         raise Refusal("recorded execution capture failure has no corresponding companion diagnostic")
-    return matched
+    return observed
 
 
 def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
-    by_query: dict[str, list[dict[str, Any]]] = {}
-    unmatched: set[int] = set()
-    for error in payload.get("errors") or ():
-        by_query.setdefault(normalize_query_id(error["query_id"]), []).append(error)
-        unmatched.add(id(error))
+    uncaptured: dict[str, list[dict[str, Any]]] = {}
     executions = [query_execution_from_compact_v2(row) for row in rows]
     measurement = any(execution.status == "SUCCESS" and execution.run_type == "measurement" for execution in executions)
     expected: set[str] = set()
@@ -401,8 +430,8 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
         if entry is None or not result:
-            if eligible and _cover_diagnostics(row, by_query.get(qid), unmatched):
-                observed.add(qid)
+            if eligible:
+                uncaptured.setdefault(qid, []).append(row)
             continue
         if execution.plan_capture_error is not None:
             raise Refusal("a plan was attached to an execution with a recorded capture failure")
@@ -425,10 +454,10 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
                 )
             ):
                 raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
+            _check_physical_estimates(key, decoded)
     if pending:
         raise Refusal(f"plan entry {next(iter(pending.values()))!r} does not identify a primary result query execution")
-    if unmatched:
-        raise Refusal("plan capture diagnostics do not identify an uncaptured primary result query execution")
+    observed.update(_diagnostic_coverage(uncaptured, payload.get("errors") or []))
     if missing := expected - observed:
         raise Refusal(f"{len(missing)} eligible queries have neither a captured plan nor a capture diagnostic")
 
