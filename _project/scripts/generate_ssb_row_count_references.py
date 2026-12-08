@@ -44,15 +44,13 @@ def _result_evidence(
     cache: dict[str, object],
     cache_path: Path,
     queries: dict[str, dict[str, str]],
-    roots: dict[str, Path],
     data_sha256: str,
 ) -> dict[str, dict[str, dict[str, object]]]:
     evidence: dict[str, dict[str, dict[str, object]]] = {engine: {} for engine in gen.REFERENCE_ENGINES}
     for engine in gen.REFERENCE_ENGINES:
-        load_key = f"{data_sha256}|{roots[engine].name}"
         for query_id in QUERY_IDS[BENCHMARK]:
             sql = queries[engine][f"Q{query_id}"]
-            key = "result|" + gen.count_cache_key(engine, load_key, sql, "stream0", query_id)
+            key = "result|" + gen.count_cache_key(engine, data_sha256, sql, "stream0", query_id)
             if key not in cache:
                 rows = fetchers[engine](sql)
                 cache[key] = {
@@ -85,11 +83,11 @@ def generate(scale_factor: float, work_dir: Path, *, native: bool = False) -> Pa
     benchmark = SSBBenchmark(scale_factor=scale_factor, output_dir=str(work_dir / "bench"))
     queries = {engine: benchmark.get_queries(engine) for engine in gen.REFERENCE_ENGINES}
     fetchers, close = gen.open_fetchers(roots)
-    cache_path = work_dir / f"results-{BENCHMARK}-sf{gen.scale_tag(scale_factor)}.json"
+    cache_path = gen.evidence_cache_path(work_dir, roots)
     cache = gen.load_cache(cache_path)
     query_ids = QUERY_IDS[BENCHMARK]
     try:
-        evidence = _result_evidence(fetchers, cache, cache_path, queries, roots, checksum["sha256"])
+        evidence = _result_evidence(fetchers, cache, cache_path, queries, checksum["sha256"])
     finally:
         close()
     by_engine = {

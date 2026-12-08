@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import zstandard
 
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
@@ -118,13 +119,26 @@ def _manifest(directory: Path, shards: dict[str, list[tuple[str, bytes]]], extra
 @pytest.mark.parametrize(
     ("stale", "platform"),
     [(stale, "duckdb") for stale in ("backend", "scale", "generator-version", "engine-version", "data", "inventory")]
-    + [("database", "duckdb"), ("database", "datafusion"), ("wal", "duckdb"), ("receipt", "duckdb")],
+    + [
+        ("database", "duckdb"),
+        ("database", "datafusion"),
+        ("wal", "duckdb"),
+        ("receipt", "duckdb"),
+        ("loader", "duckdb"),
+        ("zstd", "duckdb"),
+    ],
 )
 def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, stale, platform) -> None:
     backend = "native" if native else "legacy"
     manifest_backend = manifest_backend_name(backend) if native else None
     engine_version = "1"
     generator_version = "1" if native else None
+    loader_revision = "a"
+    monkeypatch.setattr(gen, "_loader_revision", lambda: loader_revision)
+    shard = "date.tbl.zst" if stale == "zstd" else "date.tbl"
+    source = b"date|\n"
+    if stale == "zstd":
+        source = zstandard.ZstdCompressor().compress(source)
     monkeypatch.setattr(gen, "engine_versions", lambda: {platform: engine_version})
     monkeypatch.setattr(
         gen,
@@ -145,7 +159,7 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         datagen.mkdir(parents=True)
         _manifest(
             datagen,
-            {"date": [("date.tbl", b"date|\n")]},
+            {"date": [(shard, source)]},
             {
                 "benchmark": "ssb",
                 "scale_factor": 0.01,
@@ -184,8 +198,10 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         database_file(original).with_suffix(".duckdb.wal").write_bytes(b"uncheckpointed")
     elif stale == "receipt":
         (original.parent / "reference-load.json").write_bytes(b"\xff")
+    elif stale == "loader":
+        loader_revision = "b"
     else:
-        (datagen / "date.tbl").write_bytes(b"stale|\n")
+        (datagen / shard).write_bytes(b"stale|\n")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     rebuilt = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
@@ -193,20 +209,46 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
     assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == rebuilt
 
 
-def test_ssb_result_evidence_is_recomputed_after_rebuilding_a_load(tmp_path, monkeypatch) -> None:
-    producer = ssb_generator
-    monkeypatch.setattr(producer.gen, "REFERENCE_ENGINES", ("duckdb",))
-    monkeypatch.setattr(producer.gen, "engine_versions", lambda: {"duckdb": "1"})
-    monkeypatch.setattr(producer, "QUERY_IDS", {"ssb": ("1.1",)})
-    queries = {"duckdb": {"Q1.1": "SELECT 1"}}
-    results = tmp_path / "results.json"
-    cache = {}
-    original = {"duckdb": tmp_path / "load-original"}
-    rebuilt = {"duckdb": tmp_path / "load-rebuilt"}
-    first = producer._result_evidence({"duckdb": lambda sql: [(1,)]}, cache, results, queries, original, "same-source")
-    second = producer._result_evidence({"duckdb": lambda sql: [(2,)]}, cache, results, queries, rebuilt, "same-source")
+@pytest.mark.parametrize("producer", [tpch_generator, tpcds_generator])
+def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_path, monkeypatch, producer) -> None:
+    from benchbox.core.tpcds.benchmark import runner as tpcds
+    from benchbox.core.tpch import benchmark as tpch
 
-    assert first["duckdb"]["1.1"]["digest"] != second["duckdb"]["1.1"]["digest"]
+    loader = producer.gen
+    sample = producer.sample
+    root = tmp_path / "load-original"
+    observed = 2
+    benchmark = SimpleNamespace(get_query=lambda *args, **kwargs: "stream")
+    draw = SimpleNamespace(group="seedless", label="draw", seed=42, stream=0)
+    monkeypatch.setattr(tpch, "TPCHBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(tpcds, "TPCDSBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(producer, "QUERY_IDS", {producer.BENCHMARK: ("1",)})
+    monkeypatch.setattr(sample, "QUERY_IDS", producer.QUERY_IDS)
+    monkeypatch.setattr(sample, "sample_groups", lambda benchmark: [])
+    monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
+    monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
+    monkeypatch.setattr(sample, "sql_factory", lambda *args: lambda draw: lambda *args: "sample")
+    monkeypatch.setattr(sample, "structural_bound", lambda *args: None)
+    monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
+    monkeypatch.setattr(loader, "load_engine", lambda *args: root)
+    monkeypatch.setattr(loader, "datagen_directory", lambda root: root)
+    monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
+    monkeypatch.setattr(loader, "open_counters", lambda roots: ({"duckdb": lambda sql: observed}, lambda: None))
+    monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
+    monkeypatch.setattr(loader, "generator_identity", lambda *args: {"data_stamp": {}, "query_generation": {}})
+    monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
+    monkeypatch.setattr(loader, "write", lambda payload: payload)
+
+    first = producer.generate(0.01, [0], tmp_path)
+    observed = 3
+    assert producer.generate(0.01, [0], tmp_path)["streams"] == first["streams"]
+    root = tmp_path / "load-rebuilt"
+    rebuilt = producer.generate(0.01, [0], tmp_path)
+
+    assert rebuilt["streams"][0]["row_counts"] == {"1": 3}
+    assert rebuilt["integrity"]["invariant_counts"] == {"1": 3}
+    if producer is tpcds_generator:
+        assert rebuilt["streams"][1]["row_counts"] == {"1": 3}
 
 
 def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_generation_time(tmp_path) -> None:

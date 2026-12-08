@@ -29,6 +29,7 @@ CHECKSUM_ALGORITHM = (
 )
 VOLATILE_TABLES = frozenset({"dbgen_version"})
 _NUMBER = re.compile(r"\d+")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CountQuery = Callable[[str], int]
 
@@ -42,6 +43,15 @@ def engine_versions() -> dict[str, str]:
     import duckdb
 
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
+
+
+def _loader_revision() -> str:
+    return subprocess.check_output(["git", "rev-parse", "HEAD:benchbox"], cwd=_REPO_ROOT, encoding="utf-8").strip()
+
+
+def evidence_cache_path(work_dir: Path, roots: Mapping[str, Path]) -> Path:
+    load_ids = json.dumps({engine: root.name for engine, root in roots.items()}, sort_keys=True)
+    return work_dir / f"query-evidence-{hashlib.sha256(load_ids.encode()).hexdigest()}.json"
 
 
 def _load_checksums(
@@ -110,7 +120,7 @@ def load_engine(
         "--non-interactive",
         *(("--datagen-backend", backend, "--compression", "none") if backend is not None else ()),
     ]
-    inputs = [command[1:], engine_versions()[platform]]
+    inputs = [command[1:], engine_versions()[platform], _loader_revision()]
     if receipt_path.is_file():
         try:
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -160,9 +170,12 @@ def _stream_bytes(path: Path):
     if path.suffix == ".zst":
         import zstandard
 
-        with path.open("rb") as handle, zstandard.ZstdDecompressor().stream_reader(handle) as reader:
-            while chunk := reader.read(1 << 20):
-                yield chunk
+        try:
+            with path.open("rb") as handle, zstandard.ZstdDecompressor().stream_reader(handle) as reader:
+                while chunk := reader.read(1 << 20):
+                    yield chunk
+        except zstandard.ZstdError as exc:
+            raise OSError(f"Cannot decompress reference shard {path}") from exc
     else:
         with path.open("rb") as handle:
             while chunk := handle.read(1 << 20):
