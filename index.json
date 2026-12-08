@@ -34686,15 +34686,10 @@
       "title": "Remove calendar waits from native generator retirement policy"
     },
     "datagen-bb-separate-native-parquet-ranking-cohorts": {
-      "claim": {
-        "expires_at": "2026-12-09T04:23:32Z",
-        "generation": "1e3bfc5edc7c447598373bded14a665e",
-        "renewals": 0,
-        "worker": "omp-datagen-core-org-20261207"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "dropped",
       "title": "Keep native Parquet timings out of historical TPC comparison groups"
     },
     "datagen-bb-ssb-local-rebaseline": {
