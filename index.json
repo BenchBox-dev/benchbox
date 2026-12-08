@@ -30534,9 +30534,11 @@
     },
     "cloud-dev-loop-pilot-20261019": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "codex-cloud-builder-push-access-20261208"
+      ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Prove checkout-free close-out on two serial Claude cloud items"
     },
     "cloud-dw-sorted-data-ingestion": {
