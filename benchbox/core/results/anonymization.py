@@ -718,6 +718,16 @@ class AnonymizationManager:
             value = sorted(value, key=repr)
 
         if isinstance(value, (list, tuple, set, frozenset)):
+            if (
+                exact_path
+                and isinstance(value, list)
+                and key_path
+                in (
+                    ("benchmark", "tpcdi", "answer_key", "defects"),
+                    ("benchmark", "tpcdi", "answer_key", "corrections"),
+                )
+            ):
+                return self._anonymize_answer_key_rows(value, key_path)
             substitution_items = exact_path and key_path == _TPCDI_AUDIT_SUBSTITUTIONS_PATH and isinstance(value, list)
             return [
                 self._anonymize_public_value(item, key_path, exact_path=False, audit_substitution=substitution_items)
