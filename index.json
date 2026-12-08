@@ -29884,6 +29884,15 @@
       "status": "done",
       "title": "Snowflake internal stage paths (@~/...) are classified as local and become relative directories"
     },
+    "claude-cloud-proxy-pr-footer-upstream-20261208": {
+      "claim": null,
+      "needs": [
+        "cloud-handoff-attribution-footer-still-appended-20261208"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Track anthropics/claude-code#111636 (cloud proxy appends a PR-body footer) and remove BenchBox's exact-footer exemption once it can be turned off"
+    },
     "claude-memory-scoping-privacy-and-index-treatment": {
       "claim": null,
       "needs": [
