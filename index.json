@@ -49942,6 +49942,16 @@
       "status": "dropped",
       "title": "Two individually green PRs broke develop because no check tests them combined before merge"
     },
+    "prepare-nonposting-scheduled-seed-observer": {
+      "claim": null,
+      "needs": [
+        "seed-verification-before-review",
+        "theseus-promote-validated-proof"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prepare read-only scheduled seed shadow observation before the monthly slot"
+    },
     "prepare-project-for-publication": {
       "claim": null,
       "needs": [],
