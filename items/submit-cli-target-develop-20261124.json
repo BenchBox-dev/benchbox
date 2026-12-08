@@ -3,7 +3,7 @@
     "Focused CLI assertions cover console and generated README; neither points to published-results. Current README documents manual review/no auto-merge and next Explorer build after merge.",
     "User-facing fragment, local checks, exact-head hosted review and ordinary merge."
   ],
-  "context": "Step 3 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Must ship in a core release before Step 5 freezes published-results so released CLI users are not sent to a frozen branch.\n\n2026-12-07 owner choice dialog: \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nSuperseded 2026-12-07/08: no core release before retirement; merge is sufficient.",
+  "context": "Step 3 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Must ship in a core release before Step 5 freezes published-results so released CLI users are not sent to a frozen branch.\n\n2026-12-07 owner choice dialog: \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nSuperseded 2026-12-07/08: no core release before retirement; merge is sufficient.\n\nOwner decisions 2026-12-08 (blocking dialog): workstream ends at SF10 removal, narrowed develop intake, green fork proof, closing proven items, and the DuckDB-docs and SSB PRs; site docs and retirement stay follow-on. Trigger validate-submission.yml on [develop, published-results] until retirement. No fork auto-merge guard: the owner asked what evidence shows it is a risk; none exists (no incident, GitHub requires write access to enable auto-merge, pr-arm is run only by maintainers on their own PRs), so it is not built. Probe fork joeharris76/benchbox-submission-probe is created, used for the positive and mixed-path negative probes, then deleted. Delete scripts/tuning_evidence/duckdb_arms.py and its test with the SF10 cells. Close the legacy attribution-check item as moot when #4784 closes. Do not track the cloud PR-body attribution line; revisit when upstream makes it fixable.",
   "description": "After real fork probe passes, change benchbox submit generated README, console next steps and results-data/README.md to develop manual review. Keep CLI flags, schema, status and validation unchanged. No tagged release is required for the beta cutover; older released output is not maintained.",
   "links": [
     "benchbox/cli/commands/submit.py",
@@ -41,6 +41,14 @@
       "op": "update",
       "op_id": "1d98af2ca0f5492292098820fe0dfc54",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-08T19:39:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "65dd44ff42bc9c42c1fc1d3b0ac1e5ae",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
 }
