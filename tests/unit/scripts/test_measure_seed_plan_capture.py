@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from scripts.measure_seed_plan_capture import build_report, find_companion, main, measure_companion
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _companion(path: Path) -> Path:
+    payload = {
+        "capture_failures": 1,
+        "truncated": False,
+        "queries": {
+            "1#0": {"fingerprint": "a", "capture_time_ms": 10.5},
+            "2#0": {"fingerprint": "a", "capture_time_ms": 4.5},
+            "3#0": {"fingerprint": "b", "fingerprint_varied": True, "capture_time_ms": 5.0},
+            "4#0": {"plan": "text"},
+        },
+        "errors": [{"query_id": "5", "error": "boom"}],
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_measure_companion_counts_entries_rates_and_errors(tmp_path: Path) -> None:
+    path = _companion(tmp_path / "run.plans.json")
+    measured = measure_companion(path)
+    assert measured["companion_bytes"] == path.stat().st_size
+    assert measured["serialized_entries"] == 4
+    assert measured["fingerprinted_entries"] == 3
+    assert measured["distinct_fingerprints"] == 2
+    assert measured["fingerprint_duplicate_rate"] == pytest.approx(1 / 3, abs=1e-5)
+    assert measured["fingerprint_variation_rate"] == 0.25
+    assert measured["capture_error_entries"] == 1
+    assert measured["capture_failures"] == 1
+    assert measured["capture_time_ms_total"] == 20.0
+
+
+def test_build_report_flags_overhead_and_byte_cap(tmp_path: Path) -> None:
+    companion = _companion(tmp_path / "run.plans.json")
+    report = build_report("tpch / duckdb / sf1.0", 100.0, 105.0, companion)
+    assert report["added_wall_seconds"] == 5.0
+    assert report["added_wall_percent"] == 5.0
+    assert report["within_overhead_limit"] is True
+    assert report["within_byte_cap"] is True
+    assert build_report("c", 100.0, 111.0, companion)["within_overhead_limit"] is False
+
+
+def test_build_report_without_companion_fails_overhead_gate_safely() -> None:
+    report = build_report("c", 0.0, 5.0, None)
+    assert report["companion_present"] is False
+    assert report["added_wall_percent"] is None
+    assert report["within_overhead_limit"] is False
+    assert "companion_bytes" not in report
+
+
+def test_find_companion_picks_newest(tmp_path: Path) -> None:
+    older = _companion(tmp_path / "old.plans.json")
+    newer = _companion(tmp_path / "new.plans.json")
+    older.touch()
+    newer.touch()
+    os.utime(older, (1, 1))
+    assert find_companion(tmp_path) == newer
+    assert find_companion(tmp_path / "missing") is None
+
+
+def test_main_writes_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    _companion(tmp_path / "run.plans.json")
+    out = tmp_path / "out" / "report.json"
+    code = main(
+        [
+            "--cell",
+            "tpcds / duckdb / sf1",
+            "--wall-seconds-off",
+            "10",
+            "--wall-seconds-on",
+            "10.5",
+            "--results-dir",
+            str(tmp_path),
+            "--output",
+            str(out),
+        ]
+    )
+    assert code == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["serialized_entries"] == 4
