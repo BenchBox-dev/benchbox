@@ -4,12 +4,13 @@
     "Test protected source renamed out and destination renamed in, ordinary unaffected paths and absent flag through actual classification and workflow contract. Cite #4690 attempt 2 versus successful attempt 3; distinguish the later +6.25 s net-budget failure.",
     "Scoped check(s), hosted review and required CI pass on final head and PR merges."
   ],
-  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.\n\n2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.",
+  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.\n\n2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\n2026-12-08: Framing owner confirmed no separate publication of candidate 71f88e5ef8. Single combined branch fix/ci-framing-rename-evidence, commit 3f5042b5d78e57af82d06f5d17a496401d169444. 137 focused tests passed, strict comment policy, Ruff/format and focused typecheck passed; actual aggregate shell omitted warning for unset/empty/true/unknown and allowed only explicit false. Await owner publication window before Claude handoff. Do not open original branch.",
   "description": "Core saw abandoned while the REST leg said cancelled on #4690 attempt 2 and #4762 attempt 1. Reuse candidate 71f88e5ef8 only after checking current downstream consumer. In addition, protect both sides of renames when classifying changed inputs. Enable waiver only on explicit proof that framing inputs are unchanged. This is core CI only; do not attach it to #4690, loosen Windows/started/failure handling, remove Intel/nightly checks, or change the 5 s net-addition budget.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4757",
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/47860309494/job/146817820347"
   ],
+  "not_before": "2026-12-08T07:51:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
@@ -50,6 +51,14 @@
       "generation": "8e58dfd86c444772ace00e0f41e65a5d",
       "op": "take",
       "op_id": "d1f57f7f480c42ce81def4daa74cd235",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T03:00:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0210e8c048584acd81ce5b9cc18044d8",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
