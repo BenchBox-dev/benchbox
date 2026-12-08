@@ -66823,10 +66823,15 @@
       "title": "Add Velox + Gluten Spark Acceleration Platform Adapter"
     },
     "velox-image-download-transient-failure-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T23:36:28Z",
+        "generation": "8062e484342348ab86ccf33097838713",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Velox image build fails on a transient Spark Connect JAR download, failing all 16 Velox cells"
     },
     "velox-image-uv-copy-unverified-20261023": {
