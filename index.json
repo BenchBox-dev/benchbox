@@ -40305,15 +40305,10 @@
       "title": "Turn the fast-gate net budget, 3 s bucket and slow-marker credit rules to blocking"
     },
     "fast-gate-parallel-probe-measurement-20261205": {
-      "claim": {
-        "expires_at": "2026-12-09T00:21:36Z",
-        "generation": "3f930524009a4b2aab4a92048c15d6e9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Record a parallel calibration probe in CI to find a PR-independent runner-speed yardstick"
     },
     "fast-gate-phase-and-fixture-timing-remeasure": {
