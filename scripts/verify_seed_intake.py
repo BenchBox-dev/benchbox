@@ -610,8 +610,10 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         raise Refusal(f"plan entry {min(pending.values())!r} does not identify a primary result query execution")
     observed.update(_diagnostic_coverage(uncaptured, payload.get("errors") or []))
     if missing := expected - observed:
-        queries = len({qid for qid, _, _ in missing})
-        raise Refusal(f"{queries} eligible queries have {len(missing)} stream/test-type groups without plan evidence")
+        queries = len({group[0] for group in missing})
+        raise Refusal(
+            f"{queries} eligible queries have {len(missing)} run/stream/test-type groups without plan evidence"
+        )
 
 
 def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
