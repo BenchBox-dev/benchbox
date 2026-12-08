@@ -34559,6 +34559,13 @@
       "status": "done",
       "title": "Add DataFusion SQL query transformer for TPC-H Q11, Q16, Q18, Q20"
     },
+    "datafusion-struct-access-drops-field-names-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "DataFusion translation drops struct field names, failing Read Primitives struct_access"
+    },
     "datafusion-subquery-dml-over-delete-recheck-20261117": {
       "claim": null,
       "needs": [],
