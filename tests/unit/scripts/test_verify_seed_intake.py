@@ -145,6 +145,8 @@ class World:
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
+        workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
+        write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
         write(self.repo, CELL_PREFIX + LEGACY, primary_bytes("aaaaaaaa"))
         seed_commit = commit_all(self.repo, "legacy")
         git(self.repo, "branch", "pub", seed_commit)
@@ -535,6 +537,10 @@ def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any])
     source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
     primary = json.loads(source.read_bytes())
     plans = json.loads(source.with_suffix(".plans.json").read_bytes())
+    with pytest.raises(verifier.Refusal, match="without their plan bodies"):
+        verifier.check_plans(primary, plans)
+    plans["queries"] = {key: entry for key, entry in plans["queries"].items() if "fingerprint_variants" not in entry}
+    plans["plans_captured"] = len({key.partition("#")[0] for key in plans["queries"]})
     verifier.check_plans(primary, plans)
     next(iter(plans["queries"].values()))["plan"].update(invalid)
     with pytest.raises(verifier.Refusal, match="not a supported text plan"):
@@ -581,3 +587,103 @@ def test_empty_companion_needs_valid_capture_diagnostics(diagnostics: Any) -> No
     plans.update(queries={}, plans_captured=0, errors=diagnostics)
     with pytest.raises(verifier.Refusal, match="diagnostics"):
         verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("change", ["skipped", "missing-iteration", "missing-run-type", "missing-hashes", "truncated"])
+def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(change: str) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    entry = next(iter(plans["queries"].values()))
+    if change == "missing-hashes":
+        del entry["fingerprint"], entry["plan"]["plan_fingerprint"]
+    elif change == "truncated":
+        entry["plan"]["logical_root"]["truncated_at_depth"] = 2
+    else:
+        for row in primary["queries"]:
+            if change == "skipped":
+                row["status"] = "SKIPPED"
+            else:
+                row.pop("iter" if change == "missing-iteration" else "run_type", None)
+    with pytest.raises(verifier.Refusal, match="fingerprint|primary result query execution"):
+        verifier.check_plans(primary, plans)
+
+
+def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
+    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+    primary = json.loads(source.read_bytes())
+    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
+    next(iter(plans["queries"].values()))["fingerprint"] = "0" * 64
+    with pytest.raises(verifier.Refusal, match="fingerprint for the public text"):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"plans_captured": 2}, {"capture_failures": 0}, {"plans_captured": False}, {"capture_failures": -1}],
+)
+def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any]) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    plans.update(change)
+    with pytest.raises(verifier.Refusal, match="does not match the distinct queries"):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("identity", [{"query_id": "unrelated"}, {"stream_id": 17}, {"iteration": 999}])
+def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any]) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans.update(
+        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout", **identity}]
+    )
+    with pytest.raises(verifier.Refusal, match="diagnostics do not identify"):
+        verifier.check_plans(primary, plans)
+
+
+def test_canonical_bundle_validation_precedes_a_primary_role(tmp_path: Path) -> None:
+    def change(files: dict[str, bytes]) -> None:
+        primary = json.loads(files[NEW])
+        primary["run"]["total_duration_ms"] = -1
+        files[NEW] = canon(primary)
+
+    world = World(tmp_path)
+    world.build(files_tweak=change)
+    assert "roles" not in failing(world, "Negative total_duration_ms")
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_capture_cell_needs_a_companion_even_if_primary_omits_the_request(tmp_path: Path, flag: bool) -> None:
+    def change(files: dict[str, bytes]) -> None:
+        primary = json.loads(files[NEW])
+        primary["config"]["capture_plans"] = flag
+        files[NEW] = canon(primary)
+        del files[NEW_PLANS]
+
+    world = World(tmp_path)
+    world.build(files_tweak=change)
+    assert "roles" not in failing(world, "no plans companion")
+
+
+def test_variant_claims_without_historical_plan_bytes_cannot_be_certified() -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    entry = next(iter(plans["queries"].values()))
+    entry.update(fingerprint_varied=True, fingerprint_variants=[{"fingerprint": "0" * 64, "iteration": 22}])
+    with pytest.raises(verifier.Refusal, match="without their plan bodies"):
+        verifier.check_plans(primary, plans)
+
+
+def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    path = FIXTURE.parent.parent / "sf1.0/tpch_sf1_duckdb_sql_20261206_064720_7fffccbc.json"
+    cell = verifier.Cell(
+        "tpch--duckdb--sf1.0",
+        {path.name: path.read_bytes()},
+        {"tpch--duckdb--sf1.0.txt": b"tpch / duckdb / sf1.0\teligible\n"},
+    )
+    errors: list[str] = []
+    files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    assert errors == []
+    assert files == {cell.prefix + path.name: cell.files[path.name]}

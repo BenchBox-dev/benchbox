@@ -10,12 +10,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from copy import deepcopy
 from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 from zipfile import BadZipFile, ZipFile
+
+import yaml
 
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.execution_variant import resolve_variant_platform_id
@@ -30,6 +33,8 @@ from benchbox.core.results.query_plan_models import FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
 from benchbox.validation.bundle import (
     TranslatorVersionError,
+    ValidationResult,
+    _validate_bundle,
     export_anonymized_errors,
     find_public_path_leaks,
     resolve_translator_version,
@@ -52,6 +57,7 @@ ARTIFACT_RE = re.compile(r"seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*")
 ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
+SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
 
 
 class Refusal(Exception):
@@ -255,6 +261,11 @@ def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -
     resolve_translator_version(payload)
     if reason := corpus.admission_reason(payload):
         raise Refusal(f"result is not eligible for the curated corpus: {reason}")
+    with tempfile.TemporaryDirectory() as directory:
+        validation = ValidationResult(str(Path(directory) / name))
+        _validate_bundle(payload, validation, internal_source=True)
+    if validation.errors or validation.override_required:
+        raise Refusal("; ".join([*validation.errors, *validation.override_required]))
     reconstruct_benchmark_results(payload)
 
 
@@ -273,7 +284,7 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         not isinstance(diagnostics, list)
         or any(
             not isinstance(error, dict)
-            or not isinstance(error.get("query_id"), (str, int))
+            or type(error.get("query_id")) not in (str, int)
             or not isinstance(error.get("error"), str)
             or not error["error"].strip()
             for error in diagnostics
@@ -282,10 +293,11 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         raise Refusal("invalid plan capture diagnostics")
     if not isinstance(queries, dict) or not (queries or diagnostics):
         raise Refusal("plans must contain captured queries or diagnostics")
-    if not queries:
-        if payload.get("plans_captured") != 0:
-            raise Refusal("diagnostics-only companion reports captured plans")
-        return
+    captured = {key.rpartition("#")[0] if "#" in key else key for key in queries}
+    failures = {normalize_query_id(error["query_id"]) for error in diagnostics or ()}
+    for field, count in (("plans_captured", len(captured)), ("capture_failures", len(failures))):
+        if type(payload.get(field)) is not int or payload[field] != count:
+            raise Refusal(f"{field} does not match the distinct queries in the companion")
     platform = primary["platform"]["name"].lower()
     supports_text = plan_capture_support(platform) == PlanCaptureSupport.RAW_TEXT
     mode = primary["config"].get("execution_mode") or primary["config"].get("mode")
@@ -295,6 +307,8 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         plan = entry.get("plan") if isinstance(entry, dict) else None
         if not isinstance(plan, dict):
             raise Refusal(f"plan entry {key!r} is not a plan object")
+        if "fingerprint_varied" in entry or "fingerprint_variants" in entry:
+            raise Refusal(f"plan entry {key!r} contains earlier fingerprints without their plan bodies")
         if entry.get("plan_format") == "text" and supports_text:
             text = plan.get("plan_text")
             hints = plan.get("optimization_hints")
@@ -309,6 +323,8 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
                 or (plan.get("plan_data") is not None and not isinstance(plan["plan_data"], dict))
             ):
                 raise Refusal(f"plan entry {key!r} is not a supported text plan")
+            if entry.get("fingerprint_kind") != "text" or entry.get("fingerprint") != sha256_hex(text.encode("utf-8")):
+                raise Refusal(f"plan entry {key!r} has a mismatching fingerprint for the public text")
             continue
         if (
             entry.get("plan_format") != "dag"
@@ -325,9 +341,27 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
 def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
+    unmatched: dict[str, list[dict[str, Any]]] = {}
+    for error in payload.get("errors") or ():
+        unmatched.setdefault(normalize_query_id(error["query_id"]), []).append(error)
+    measurement = bool(unmatched) and any(
+        row.get("status") == "SUCCESS" and row.get("run_type") == "measurement" for row in rows
+    )
     for row in rows:
-        entry = _lookup_plan_entry(indexed, row["id"], row.get("stream", 0), row.get("test_type"))
-        if entry is None or id(entry) not in pending:
+        if row.get("status") != "SUCCESS":
+            continue
+        entry = _lookup_plan_entry(indexed, row["id"], row.get("stream"), row.get("test_type"))
+        if entry is None or not _matches_row(entry, row):
+            if unmatched and (not measurement or row.get("run_type") == "measurement"):
+                qid = normalize_query_id(row["id"])
+                if errors := unmatched.get(qid):
+                    remaining = [error for error in errors if not _matches_row(error, row)]
+                    if remaining:
+                        unmatched[qid] = remaining
+                    else:
+                        del unmatched[qid]
+            continue
+        if id(entry) not in pending:
             continue
         result: dict[str, Any] = {}
         _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
@@ -336,23 +370,47 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
         elif (decoded := result.get("query_plan")) is not None:
             key = pending.pop(id(entry))
             if (
-                decoded.fingerprint_integrity == FingerprintIntegrity.STALE
-                or entry.get("fingerprint", decoded.plan_fingerprint) != decoded.plan_fingerprint
+                decoded.fingerprint_integrity != FingerprintIntegrity.VERIFIED
+                or entry.get("fingerprint") != decoded.plan_fingerprint
                 or entry.get("fingerprint_version", decoded.fingerprint_version) != decoded.fingerprint_version
                 or (
-                    decoded.truncated_at_depth is None
-                    and "fingerprint_normalized" in entry
+                    "fingerprint_normalized" in entry
                     and entry["fingerprint_normalized"] != decoded.normalized_fingerprint
                 )
             ):
                 raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
     if pending:
         raise Refusal(f"plan entry {next(iter(pending.values()))!r} does not identify a primary result query execution")
+    if unmatched:
+        raise Refusal("plan capture diagnostics do not identify an uncaptured primary result query execution")
 
 
-def collect_new_files(cells: list[Cell], errors: list[str]) -> dict[str, bytes]:
+def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
+    fields = (("iteration", "iter"), ("stream_id", "stream"), ("test_type", "test_type"), ("run_type", "run_type"))
+    for key, column in fields:
+        if key in claim and (
+            claim[key] is None or type(claim[key]) is not type(row.get(column)) or claim[key] != row[column]
+        ):
+            return False
+    return True
+
+
+def _official_cells(workflow: bytes) -> set[tuple[str, str, str]]:
+    trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
+    if workflow != trusted.read_bytes():
+        raise Refusal("cannot establish plan capture requirements for the producer workflow")
+    matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    return {
+        (item["benchmark"], item["platform"], str(item["scale_factor"]))
+        for item in matrix
+        if item.get("official") is True
+    }
+
+
+def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: str) -> dict[str, bytes]:
     corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
+    official: set[tuple[str, str, str]] | None = None
     for cell in cells:
         if cell.reason != ELIGIBLE:
             if cell.files:
@@ -376,6 +434,14 @@ def collect_new_files(cells: list[Cell], errors: list[str]) -> dict[str, bytes]:
             try:
                 payload = json_object(data, path)
                 check_primary(cell, name, payload, corpus)
+                if name.removesuffix(".json") + PLANS_SUFFIX not in cell.files:
+                    if official is None:
+                        official = _official_cells(git.blob(source, SEED_WORKFLOW))
+                    if (
+                        payload["config"].get("capture_plans") is True
+                        or (cell.benchmark, cell.platform, cell.scale) not in official
+                    ):
+                        raise Refusal("capture requested but no plans companion or capture diagnostics were published")
                 primaries[name] = payload
             except (
                 Refusal,
@@ -539,7 +605,7 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     report["accepted"] = {"ref": args.accepted_ref, "sha": accepted_sha}
 
     cells = scan_cells(Path(args.artifacts), archives=args.archives)
-    new_files = collect_new_files(cells, errors)
+    new_files = collect_new_files(cells, errors, git, args.base)
     if not new_files:
         errors.append("no new seed files: refusing a vacuous pass")
     report["cells"] = {cell.label: cell.reason for cell in sorted(cells, key=lambda item: item.label)}
