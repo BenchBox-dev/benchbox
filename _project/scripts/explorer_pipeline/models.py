@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
-from benchbox.core.results.comparison_identity import native_parquet_benchmark
+from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.status import validation_status_is_non_clean
 
 _COST_MODEL_SOURCE = "benchbox.core.cost.pricing"
@@ -39,7 +39,10 @@ CANONICAL_BENCHMARK_ALIASES: dict[str, str] = {
 
 def canonical_benchmark_slug(raw: str) -> str:
     normalized = raw.strip().lower()
-    return native_parquet_benchmark(normalized) or CANONICAL_BENCHMARK_ALIASES.get(normalized, normalized)
+    tpc_id = normalize_benchmark_id(normalized)
+    if tpc_id in ("tpch", "tpcds", "tpcdi"):
+        return tpc_id
+    return CANONICAL_BENCHMARK_ALIASES.get(normalized, normalized)
 
 
 _PHASE_ALIASES = {"standard": "power"}
