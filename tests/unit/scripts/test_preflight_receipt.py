@@ -556,6 +556,43 @@ def test_pr_open_accepts_the_title_given_as_a_make_variable(open_world) -> None:
     assert "feat/receipt" in _origin_branches(open_world)
 
 
+@pytest.mark.parametrize("name", ["BODY_FILE", "BODY", "PR_BODY", "PR_OPEN_BODY_FILE"])
+@pytest.mark.parametrize("via", ["argument", "environment"])
+def test_pr_open_refuses_a_body_given_under_a_name_it_does_not_read(open_world, name: str, via: str) -> None:
+    _record_receipt(open_world, [("ruff-check", "ok", 0), ("pytest", "3 passed in 0.10s", 0)], 0)
+    body = open_world["tmp"] / "body.md"
+    body.write_text("Reviewed body.\n", encoding="utf-8")
+    env = dict(open_world["env"])
+    args = ["make", "-s", "pr-open", "TITLE=fix(x): a title"]
+    if via == "argument":
+        args.append(f"{name}={body}")
+    else:
+        env[name] = str(body)
+    proc = subprocess.run(
+        args, cwd=open_world["work"], env=env, check=False, capture_output=True, text=True, timeout=180
+    )
+    assert proc.returncode == 2
+    assert f"{name} is set but pr-open reads PR_BODY_FILE" in proc.stderr
+    assert "feat/receipt" not in _origin_branches(open_world)
+
+
+def test_pr_open_opens_the_pull_request_with_the_body_given_as_pr_body_file(open_world) -> None:
+    _record_receipt(open_world, [("ruff-check", "ok", 0), ("pytest", "3 passed in 0.10s", 0)], 0)
+    body = open_world["tmp"] / "body.md"
+    body.write_text("Reviewed body.\n", encoding="utf-8")
+    proc = subprocess.run(
+        ["make", "-s", "pr-open", "TITLE=fix(x): a title", f"PR_BODY_FILE={body}", f"BODY_FILE={body}"],
+        cwd=open_world["work"],
+        env=open_world["env"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"--body-file {body} " in open_world["log"].read_text(encoding="utf-8")
+
+
 def test_pr_open_accepts_an_allowlisted_failure_from_the_committed_allowlist_and_names_it(open_world) -> None:
     work, env, tmp = open_world["work"], open_world["env"], open_world["tmp"]
     (work / ".github").mkdir()

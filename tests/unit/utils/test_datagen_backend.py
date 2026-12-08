@@ -55,10 +55,11 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
         "tpcds": "native",
         "tpcdi": "native",
         "ssb": "native",
+        "tpch_skew": "native",
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds", "ssb"):
+    for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew"):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
             selection = resolve_datagen_backend(
@@ -82,7 +83,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
 
 def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
     for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
-        for benchmark in ("tpch", "tpcds", "ssb"):
+        for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew"):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
             selection = resolve_datagen_backend(
                 benchmark,
@@ -397,6 +398,7 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpcds", 1.0, "0.1.0", None, True),
         ("tpcds", 10.0, "0.1.0", None, True),
         ("tpcds", 100.0, "0.1.0", None, False),
+        ("tpch_skew", 0.01, "0.3.0", None, False),
         ("h2odb", 1.0, "vec-1.0", None, False),
     ]
     for benchmark, sf, version, parquet_writer, expect_shared in cases:
@@ -598,9 +600,3 @@ def test_derived_tpc_consumers_share_the_tpc_specs() -> None:
             == "native"
         )
         assert resolve_datagen_backend(benchmark, requested="legacy", scale_factor=1.0).backend == "legacy"
-
-
-def test_tpch_skew_stays_on_the_legacy_default() -> None:
-    assert get_default_datagen_backend("tpch_skew", platform_system="Linux", platform_machine="x86_64") == "legacy"
-    with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        resolve_datagen_backend("tpch_skew", requested="native", scale_factor=1.0)

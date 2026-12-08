@@ -60,6 +60,14 @@ def test_committed_measurements_reproduce_published_comparisons(tmp_path):
     assert hashlib.sha256(comparisons.read_bytes()).hexdigest() == expected_comparisons
 
 
+def test_committed_analysis_matches_the_replayed_digests():
+    published = STUDY.parent / "ssb-clickbench"
+    analysis = (published / "polars-version-matrix-analysis.json").read_bytes().replace(b"\r\n", b"\n")
+    comparisons = (published / "polars-version-matrix-comparisons.csv").read_bytes()
+    assert hashlib.sha256(analysis).hexdigest() == "98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e"
+    assert hashlib.sha256(comparisons).hexdigest() == "0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e"
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [

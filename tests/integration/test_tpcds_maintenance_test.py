@@ -8,6 +8,7 @@ from benchbox.core.tpcds.maintenance_functions import MAINTENANCE_FUNCTIONS_BY_N
 from benchbox.core.tpcds.maintenance_test import TPCDSMaintenanceTest, TPCDSMaintenanceTestConfig
 from benchbox.core.tpcds.refresh_data import generate_refresh_sets
 from benchbox.core.tpcds.schema import get_create_all_tables_sql
+from tests.integration._tpch_refresh_utils import AdapterConnection, RefreshMarkerLog
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -57,7 +58,10 @@ def _staging_tables(raw):
 
 def test_delete_function_loads_stage_inside_interval_and_drops_it(empty_database, refresh_set):
     session = _SessionConnection(empty_database)
-    test = TPCDSMaintenanceTest(benchmark=None, connection_factory=lambda: session, scale_factor=0.01)
+    markers = RefreshMarkerLog()
+    test = TPCDSMaintenanceTest(
+        benchmark=None, connection_factory=lambda: AdapterConnection(session, markers), scale_factor=0.01
+    )
 
     operation = test._execute_function(MAINTENANCE_FUNCTIONS_BY_NAME["DF_SS"], refresh_set)
 
@@ -70,12 +74,16 @@ def test_delete_function_loads_stage_inside_interval_and_drops_it(empty_database
     assert operation.end_time >= operation.start_time > 0
     assert operation.duration == pytest.approx(operation.end_time - operation.start_time)
     assert session.closes == 1
+    assert len(markers.recorded) == 1
     assert _staging_tables(empty_database) == []
 
 
 def test_failed_insert_function_rolls_back_and_cleans_staging(empty_database, refresh_set):
     session = _SessionConnection(empty_database)
-    test = TPCDSMaintenanceTest(benchmark=None, connection_factory=lambda: session, scale_factor=0.01)
+    markers = RefreshMarkerLog()
+    test = TPCDSMaintenanceTest(
+        benchmark=None, connection_factory=lambda: AdapterConnection(session, markers), scale_factor=0.01
+    )
 
     operation = test._execute_function(MAINTENANCE_FUNCTIONS_BY_NAME["LF_CR"], refresh_set)
 
@@ -90,7 +98,10 @@ def test_failed_insert_function_rolls_back_and_cleans_staging(empty_database, re
 
 def test_run_against_empty_database_executes_deletes_then_stops_at_first_failed_load_function(empty_database):
     session = _SessionConnection(empty_database)
-    test = TPCDSMaintenanceTest(benchmark=None, connection_factory=lambda: session, scale_factor=0.01)
+    markers = RefreshMarkerLog()
+    test = TPCDSMaintenanceTest(
+        benchmark=None, connection_factory=lambda: AdapterConnection(session, markers), scale_factor=0.01
+    )
 
     result = test.run(TPCDSMaintenanceTestConfig(scale_factor=0.01))
 
@@ -104,15 +115,19 @@ def test_run_against_empty_database_executes_deletes_then_stops_at_first_failed_
     assert result["integrity_valid"] is None
     assert len(result["errors"]) == 1
     assert result["errors"][0].startswith("LF_CR on refresh set 1 failed:")
+    assert len(markers.recorded) == 5
     assert _staging_tables(empty_database) == []
 
 
 def test_benchmark_run_maintenance_test_reports_method_and_function_rows(empty_database, tmp_path):
     session = _SessionConnection(empty_database)
+    markers = RefreshMarkerLog()
     benchmark = TPCDSBenchmark(scale_factor=0.01, output_dir=tmp_path / "tpcds")
     config = MaintenanceTestConfig(scale_factor=0.01, refresh_runs=1, first_refresh_set=1)
 
-    result = benchmark.run_maintenance_test(connection=session, config=config, dialect="duckdb")
+    result = benchmark.run_maintenance_test(
+        connection=AdapterConnection(session, markers), config=config, dialect="duckdb"
+    )
 
     assert isinstance(result, MaintenanceTestResult)
     assert result.maintenance_method == MAINTENANCE_METHOD

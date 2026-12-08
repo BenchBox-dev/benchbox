@@ -25,6 +25,9 @@ def tmp_gen(tmp_path):
     gen.quiet = False
     gen.parallel = 1
     gen.force_regenerate = False
+    gen.compress_data = False
+    gen.compression_type = "none"
+    gen.compression_level = None
     gen.dsdgen_available = False
     gen._dsdgen_error = RuntimeError("no binary")
     gen._package_root = Path("/nonexistent")

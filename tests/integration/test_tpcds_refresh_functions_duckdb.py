@@ -12,6 +12,7 @@ from benchbox.core.tpcds.maintenance_test import TPCDSMaintenanceTest, TPCDSMain
 from benchbox.core.tpcds.refresh_data import generate_refresh_sets
 from benchbox.core.tpcds.schema import get_create_all_tables_sql
 from benchbox.core.tpcds.schema.registry import TABLES
+from tests.integration._tpch_refresh_utils import AdapterConnection, RefreshMarkerLog
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -92,7 +93,13 @@ def _copy_database(base_database: Path, tmp_path: Path) -> Path:
 
 
 def _raw_factory(database: Path):
-    return lambda: duckdb.connect(str(database))
+    markers = RefreshMarkerLog()
+
+    def factory() -> AdapterConnection:
+        return AdapterConnection(duckdb.connect(str(database)), markers)
+
+    factory.markers = markers
+    return factory
 
 
 def _native_factory(database: Path):
@@ -227,9 +234,12 @@ def test_all_eleven_functions_succeed_with_expected_row_evidence(
     expected = _first_run_expectations(base_database, tmp_path)
     assert all(delta < 0 for name in ("DF_CS", "DF_SS", "DF_WS", "DF_I") for delta in expected[name].values())
 
-    result = _run(make_factory(database))
+    factory = make_factory(database)
+    result = _run(factory)
 
     _assert_function_evidence(result, expected)
+    if make_factory is _raw_factory:
+        assert len(factory.markers.recorded) == len(MAINTENANCE_FUNCTIONS)
 
 
 @pytest.mark.parametrize("make_factory", [_native_factory, _raw_factory], ids=["native-ingest", "fallback-insert"])
