@@ -63,7 +63,9 @@
       "from_item": "cloud-dev-loop-pilot-20261019",
       "id": 6,
       "reason": "Owner-approved pilot follow-up; the one known printing test was removed in #3942, so this is residual risk, lower priority.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-08T15:17:03Z",
+      "resolved_item": "cloud-verify-raw-logs-unredacted-20261208",
       "summary": "cloud_verify.sh writes raw test logs under /tmp with no redaction, so a test that prints its environment leaks session secrets into them"
     }
   ],
@@ -243,6 +245,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "ba45e4c1a202d3d0fe97d2c26eb98129",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:17:04Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "e11e167a7f5d68dda09c38b613b89724",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
