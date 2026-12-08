@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-07T14:25:46.637296+00:00",
-  "source": "d4576182cf6bb9295cb2c765d0cb18a87ec7a754",
+  "generated_at": "2026-12-08T10:18:59.685599+00:00",
+  "source": "c32af49db1d7c8c60de817391e2d4ad97ad3290e",
   "source_ref": "origin/published-results",
-  "source_resolved_at": "2026-12-07T14:25:46.637296+00:00",
+  "source_resolved_at": "2026-12-08T10:18:59.685599+00:00",
   "source_resolved_from": "origin/published-results",
   "main_source": "working-tree",
-  "bidirectional": true,
+  "bidirectional": false,
   "union": [
     "results-data/bundles/amplab_sf001_clickhouse_local_sql_20260825_175441_e89a4de7.json",
     "results-data/bundles/amplab_sf001_datafusion_sql_20260826_111320_d8167419.json",
@@ -282,6 +282,7 @@
     "results-data/bundles/ssb_sf1_polars_df_20260826_204347_d84b9d93.json",
     "results-data/bundles/ssb_sf1_snowflake_sql_20260919_225814_ec4b3865.json",
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json",
+    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json",
@@ -782,6 +783,7 @@
     "results-data/bundles/ssb_sf1_polars_df_20260826_204347_d84b9d93.json": "accepted",
     "results-data/bundles/ssb_sf1_snowflake_sql_20260919_225814_ec4b3865.json": "accepted",
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json": "accepted",
+    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json": "legacy_overlay",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json": "accepted",
@@ -1282,6 +1284,7 @@
     "results-data/bundles/ssb_sf1_polars_df_20260826_204347_d84b9d93.json": "4c2adaaacac4cd70c15a895fe5ff9ca4f63bb3a2a4f0ff916be3a7278a4b7031",
     "results-data/bundles/ssb_sf1_snowflake_sql_20260919_225814_ec4b3865.json": "7b9b41027ec26e0098122c270a113be18317b827cc4cd6a5cd9d7f45484b7afd",
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json": "0f7dac407862742403cca3253a5b47465320eb1262052236fdd67bcf1201769f",
+    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json": "16fe0a7fc2e23d1a5d8dddf0c3ac323743ba68f69f45c455bea85a52b06f4f61",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json": "751221ac37fb7b9b54406a3d52e42635ef8717e06e583420acceafa773c38313",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json": "e7ccec583a82ac6c876ce8b57aabc9bed5014efe4f32385f4a0c6edeaaf0904e",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json": "603aa5a4bea3188bc1d33cccce1a94a4b1df41147c58bfcf90f3a219a7db1575",
@@ -1508,6 +1511,8 @@
     "results-data/bundles/write_primitives_sf1_snowflake_sql_20261001_083039_3c313d6f.json": "ef408a5198ea75118a64138e4e6e34b0b1581be097744a4a283f45dc3bdd6862"
   },
   "published_only": [],
-  "legacy_overlay": [],
-  "count": 498
+  "legacy_overlay": [
+    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json"
+  ],
+  "count": 499
 }

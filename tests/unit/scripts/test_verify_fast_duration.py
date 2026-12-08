@@ -1895,10 +1895,21 @@ def set_speed_model(
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def label_cpu(run: Path, model: str) -> None:
+def label_cpu(run: Path, model: object) -> None:
     path = run / "calibration.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**payload, "cpu_model": model}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("model", [["cpu"], {"name": "cpu"}])
+def test_verify_rejects_malformed_cpu_model(tmp_path: Path, model: object) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0))
+    run = write_run(tmp_path, "invalid", cases(50, 2.0))
+    label_cpu(run, model)
+
+    report = verify_files(baseline_dir, run)
+    assert report["verdict"] == "rejected"
+    assert "cpu_model" in report["reason"]
 
 
 def test_verify_divides_a_known_cpu_model_by_its_factor_whatever_its_calibration(tmp_path: Path) -> None:
@@ -1914,11 +1925,14 @@ def test_verify_divides_a_known_cpu_model_by_its_factor_whatever_its_calibration
     assert report["sum_ratio"] == pytest.approx(1.0)
 
 
-def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_units(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model", ["unseen cpu", None])
+def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_units(
+    tmp_path: Path, model: str | None
+) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
     set_speed_model(baseline_dir, {"fast cpu": 0.5}, intercept=0.2, exponent=1.5)
     run = write_run(tmp_path, "other", cases(50, 2.0), best_seconds=0.5)
-    label_cpu(run, "unseen cpu")
+    label_cpu(run, model)
 
     report = verify_files(baseline_dir, run)
 
