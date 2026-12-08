@@ -4,6 +4,7 @@
     "Fix in BenchBox at the cause; reference counts change only with evidence they are wrong; no cell pruned unless the cause is outside BenchBox (owner rule 2026-11-24, reconfirmed 2026-12-08).",
     "Merged PR(s); a later trunk UAT shows the TPC-DS cells passing."
   ],
+  "context": "Related: seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206 (seed run 47618991866, same symptom at SF 1). The SF 0.01 clickhouse-local repro from PR #4825 is recorded here.",
   "description": "Scheduled trunk UAT 47805536934 (a019d5e6) and 48063797785 (800ffb4f): TPC-DS load,power cells exit 1 with no result JSON on clickhouse-local/clickhouse-server/spark/starrocks (SF0.01; StarRocks also 0.1) and velox (12-08), where the first measured stream reports 102/103 then 103/103 twice, and on pandas-df SF1 and pyspark-df SF0.01/0.1 where all three measured streams report 103/103. Pattern starts around 11-30, alongside the per-stream row checks of #4570. Cause unproven.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "970f1e1b1bee4147914e1a90f323d423",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:31:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "52e8fe41c61e47a28ab3d0c0d0d5b392",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
