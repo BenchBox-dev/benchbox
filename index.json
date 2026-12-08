@@ -60224,7 +60224,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Step 3: point benchbox submit CLI and results-data/README.md at develop for the next release"
+      "title": "Step 3: point benchbox submit CLI and results-data/README.md at develop"
     },
     "submit-contract-uncertain-with-translation-fallback": {
       "claim": null,
