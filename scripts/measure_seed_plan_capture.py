@@ -65,11 +65,13 @@ def build_report(
         "companion_present": companion is not None,
     }
     report["within_byte_cap"] = False
+    report["has_viewable_plans"] = False
     if companion is not None:
         report.update(measure_companion(companion))
         report["within_byte_cap"] = report["companion_bytes"] <= VIEWER_BYTE_CAP
+        report["has_viewable_plans"] = report["serialized_entries"] > 0 and not report["truncated"]
     report["within_overhead_limit"] = added_pct is not None and added_pct <= WALL_TIME_OVERHEAD_LIMIT_PCT
-    report["qualifies"] = report["within_byte_cap"] and report["within_overhead_limit"]
+    report["qualifies"] = report["within_byte_cap"] and report["has_viewable_plans"] and report["within_overhead_limit"]
     return report
 
 

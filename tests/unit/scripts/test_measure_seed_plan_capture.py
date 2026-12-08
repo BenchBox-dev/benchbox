@@ -59,6 +59,18 @@ def test_build_report_without_companion_never_qualifies_even_within_overhead() -
     assert report["qualifies"] is False
 
 
+@pytest.mark.parametrize(
+    "payload", [{"queries": {}, "errors": [{"query_id": "1"}]}, {"queries": {"1#0": {}}, "truncated": True}]
+)
+def test_build_report_does_not_qualify_empty_or_truncated_companions(tmp_path: Path, payload: dict) -> None:
+    companion = tmp_path / "run.plans.json"
+    companion.write_text(json.dumps(payload), encoding="utf-8")
+    report = build_report("c", 100.0, 101.0, companion)
+    assert report["within_byte_cap"] is True
+    assert report["has_viewable_plans"] is False
+    assert report["qualifies"] is False
+
+
 def test_build_report_without_companion_fails_overhead_gate_safely() -> None:
     report = build_report("c", 0.0, 5.0, None)
     assert report["companion_present"] is False
