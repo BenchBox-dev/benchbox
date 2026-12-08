@@ -531,9 +531,9 @@ jobs:
               command+=(--capture-plans --no-analyze-plans)
             fi
             export BENCHBOX_OUTPUT_DIR="$MEASURE_DIR/$mode"
-            started=$(date +%s.%N)
+            started=$(python3 -c 'import time; print(time.monotonic())')
             "${command[@]}"
-            finished=$(date +%s.%N)
+            finished=$(python3 -c 'import time; print(time.monotonic())')
             echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode.txt"
           }
           run_cell off

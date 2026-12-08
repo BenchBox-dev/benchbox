@@ -48,7 +48,15 @@ def test_build_report_flags_overhead_and_byte_cap(tmp_path: Path) -> None:
     assert report["added_wall_percent"] == 5.0
     assert report["within_overhead_limit"] is True
     assert report["within_byte_cap"] is True
-    assert build_report("c", 100.0, 111.0, companion)["within_overhead_limit"] is False
+    assert report["qualifies"] is True
+    assert build_report("c", 100.0, 111.0, companion)["qualifies"] is False
+
+
+def test_build_report_without_companion_never_qualifies_even_within_overhead() -> None:
+    report = build_report("c", 100.0, 101.0, None)
+    assert report["within_overhead_limit"] is True
+    assert report["within_byte_cap"] is False
+    assert report["qualifies"] is False
 
 
 def test_build_report_without_companion_fails_overhead_gate_safely() -> None:
