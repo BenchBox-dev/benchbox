@@ -35357,7 +35357,8 @@
         "datagen-bb-native-remaining-legacy-defaults",
         "datagen-bb-tpcdi-digen-phaseout",
         "datagen-bb-retirement-release-policy",
-        "datagen-bb-legacy-only-options-native"
+        "datagen-bb-legacy-only-options-native",
+        "datagen-bb-freeze-query-replay-before-c-retirement"
       ],
       "priority": "low",
       "status": "open",
