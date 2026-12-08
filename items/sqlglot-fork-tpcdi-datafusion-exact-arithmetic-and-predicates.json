@@ -4,6 +4,7 @@
     "Affected canonical historical and incremental statements render with unsupported constructs as errors and no semantic changes; do not alter canonical or appendix files or substitute approximations.",
     "Fork change passes review/CI, merges, and the delivered wheel is adopted in BenchBox develop before member 19 is qualified."
   ],
+  "context": "Check representable 10^29 / 10^28 => DECIMAL(10,2) 10.00 in DataFusion, not merely scaled input fit. Use exact intermediate or enforce a proven operand domain without silent overflow or approximation. Preserve null-safe grouping. Land reviewed #222 before version introduction where possible; otherwise ship a distinct version containing both. Verify the delivered wheel at its adopted pin; no repeat of slow baseline.",
   "description": "DataFusion 55 rejects INT128 emitted by exact_decimal_quotients on adopted SQLGlot 30.38.0.5 (historical/incremental market history). It also misparses a chain of null-safe DISTINCT predicates without explicit grouping (incremental customer and prospect). Use the smallest fork AST/generator change that preserves canonical SQL and exact arithmetic; deliver and adopt the fixed wheel before qualifying DataFusion. The full Appendix A timing probe remains a separate member qualification, not a confirmed third fork defect.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0f9a9d2dedcb4578bbb5161fd81fd941",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T00:38:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e603242aed114f48b5972ed024e663b6",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
