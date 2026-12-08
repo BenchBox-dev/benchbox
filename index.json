@@ -60211,9 +60211,7 @@
     },
     "submit-cli-target-develop-20261124": {
       "claim": null,
-      "needs": [
-        "verify-fork-submission-on-develop-20261124"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Step 3: point benchbox submit CLI and results-data/README.md at develop for the next release"
