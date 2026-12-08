@@ -1,14 +1,17 @@
 {
   "acceptance": [
     "Focused CLI tests prove a failed qualification and a failed non-query validation stage are named despite no failed measured query. Verify ordinary and quiet output still exit 1 and never publish.",
-    "Historical bare status remains only if no structured failure is present. Do not change qualification, row-count, scoring, or corpus thresholds. Land with normal current-head CI/review."
+    "Historical bare status remains only if no structured failure is present. Do not change qualification, row-count, scoring, or corpus thresholds. Land with normal current-head CI/review.",
+    "The failed-row message prints the evidence error text when present, prints expected/observed counts only when not None, and states how many rows failed. A test covers expected=None with an error.",
+    "Repro: from the PR worktree, make heavy-run runs clickhouse-local TPC-DS SF 0.01 load,power; record the named failing stage, stream, query and values on this item and on uat-tpcds-cells-fail-without-failed-query-20261208. The repro does not wait for the PR to merge."
   ],
-  "context": "Cloud handoff for clean commit d2544ca18e returned Error 3 after 90 minutes without a final report. Session: https://claude.ai/code/session_01XSrqkB4UddKiZ5rPknMqLL. Local verification: 227 focused CLI tests, Ruff lint/format and changelog checks passed. Cloud preflight and PR opening are unconfirmed. Stopped this branch without retrying or starting local preflight/open. Engine diagnosis still depends on landed diagnostics.\n\n2026-12-08: owner decision 6 — taken over by the release session; branch fix/benchmark-validation-diagnostics (d2544ca18e) is verified and merged first, as the first step for uat-tpcds-cells-fail-without-failed-query-20261208.",
+  "context": "Cloud handoff for clean commit d2544ca18e returned Error 3 after 90 minutes without a final report. Session: https://claude.ai/code/session_01XSrqkB4UddKiZ5rPknMqLL. Local verification: 227 focused CLI tests, Ruff lint/format and changelog checks passed. Cloud preflight and PR opening are unconfirmed. Stopped this branch without retrying or starting local preflight/open. Engine diagnosis still depends on landed diagnostics.\n\n2026-12-08: owner decision 6 — taken over by the release session; branch fix/benchmark-validation-diagnostics (d2544ca18e) is verified and merged first, as the first step for uat-tpcds-cells-fail-without-failed-query-20261208.\n\nPR #4825 (fix/benchmark-validation-diagnostics) head 767280eb93 supersedes d2544ca18e. Review finding: status.py _failed_query_validation_cause drops evidence['error'] and prints 'expected None rows' for stream checks; fix before landing. Owner decisions 2026-12-08 (choice dialog, after adversarial workstream review): (1) keep the preflight receipt gate; when local preflight waits on lock or memory, use make cloud-handoff; (2) queue the SF 0.01 repro locally via make heavy-run; run SF 1 plan measurement as a non-publishing hosted workflow_dispatch on GitHub runners; (3) close #4784 unmerged; (4) split retirement into (a) automation removal after fork probe + CLI and (b) ledger/seed-source migration after the January proof; (5) cloud-handoff heartbeat tracked separately, not in this workstream.",
   "description": "Seed run 47618991866 shows both TPC-DS SF 1 ClickHouse Local and CedarDB finished the second throughput and maintenance rounds, then printed only Benchmark failed: FAILED. Use structured validation evidence already present in BenchmarkResults to name qualification, failed validation stages or failed query validation in the direct CLI failure path. Do not change status or exit behavior, print arbitrary receipt content, publish failed results, or infer an engine diagnosis without a real reproduction.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/47618991866",
     "benchbox/cli/commands/run.py",
-    "benchbox/core/results/query_status.py"
+    "benchbox/core/results/query_status.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/4825"
   ],
   "sessions": [
     {
@@ -60,6 +63,14 @@
       "op": "update",
       "op_id": "df939f78532a4d73baac4b75f8a63418",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:31:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7933295e7dfc4183988a631847066733",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
 }
