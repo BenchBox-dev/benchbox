@@ -50859,9 +50859,11 @@
     },
     "published-results-attribution-check-missing-trusted-script-20261207": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "validate-submission-published-results-copy-never-runs-20261205"
+      ],
       "priority": "medium-high",
-      "status": "blocked",
+      "status": "open",
       "title": "PR attribution check cannot run on slim published-results"
     },
     "published-results-contributing-broken-link-20261124": {
