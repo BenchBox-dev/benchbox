@@ -125,7 +125,7 @@ def interval_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecut
         visibility_execution("Visibility_2", "interval", iu1_start + 60.5),
         visibility_execution("Visibility_2", "interval", iu1_start + 120.5),
         visibility_execution("Visibility_2", "boundary", iu1_start + 130.2),
-        visibility_execution("Visibility_2", "interval", iu1_start + 180.2),
+        visibility_execution("Visibility_2", "interval", iu1_start + 190.2),
         visibility_execution("Visibility_1", "audit", iu2_end + 1),
     ]
 

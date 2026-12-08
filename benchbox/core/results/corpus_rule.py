@@ -571,6 +571,8 @@ def _tpcdi_visibility_problems(visibility: Mapping[str, Any]) -> list[str]:
     else:
         for gap in gaps:
             seconds = _number(_mapping(gap).get("seconds"))
+            if seconds is not None and seconds < 0:
+                problems.append("A visibility gap has a negative duration.")
             if seconds is None or seconds > interval + lateness:
                 problems.append(
                     f"The visibility gap from {_mapping(gap).get('from')} to {_mapping(gap).get('to')} "
@@ -645,6 +647,12 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
         executions.append((str(pair[0]), str(pair[1]), start, end, entry.get("error") is None))
     if any(after[2] < before[2] for before, after in zip(executions, executions[1:])):
         problems.append("The visibility executions are not in start order.")
+    interval = _number(visibility.get("interval_seconds"))
+    if interval is not None and any(
+        after[1] == "interval" and after[2] < before[2] + interval - TPCDI_MONOTONIC_SLACK_SECONDS
+        for before, after in zip(executions, executions[1:])
+    ):
+        problems.append("An interval visibility query started before the next interval was due.")
     gaps = [_number(_mapping(gap).get("seconds")) for gap in raw_gaps]
     in_updates = [execution for execution in executions if execution[1] != "audit" and execution[4]]
     count = len(gaps) - 1

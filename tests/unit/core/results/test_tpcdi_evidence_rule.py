@@ -225,6 +225,23 @@ def _early_boundary_query(payload: dict[str, Any]) -> None:
     visibility["gaps"][2]["seconds"] += 2.0
 
 
+def _negative_endpoint_gap(payload: dict[str, Any]) -> None:
+    gaps = _visibility(payload)["gaps"]
+    gaps[0]["seconds"] += gaps[-1]["seconds"] + 1.0
+    gaps[-1]["seconds"] = -1.0
+
+
+def _early_interval_after_boundary(payload: dict[str, Any]) -> None:
+    payload.update(scheduled_payload(interval_schedule, 130.0, 95.0))
+    visibility = _visibility(payload)
+    interval = visibility["executions"][-2]
+    interval["start_monotonic_seconds"] -= 10
+    interval["end_monotonic_seconds"] -= 10
+    interval["seconds"] = interval["end_monotonic_seconds"] - interval["start_monotonic_seconds"]
+    visibility["gaps"][-2]["seconds"] -= 10
+    visibility["gaps"][-1]["seconds"] += 10
+
+
 def _foreign_interval(payload: dict[str, Any]) -> None:
     _visibility(payload)["interval_seconds"] = 600.0
 
@@ -403,6 +420,11 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "early boundary visibility": (
         _early_boundary_query,
         "A boundary visibility query started before the first incremental update ended.",
+    ),
+    "negative endpoint gap": (_negative_endpoint_gap, "A visibility gap has a negative duration."),
+    "interval before reset timer": (
+        _early_interval_after_boundary,
+        "An interval visibility query started before the next interval was due.",
     ),
     "slow first update": (_slow_first_update, "The first incremental update took 3601 s, over the 3600 s limit."),
     "slow second update": (_slow_second_update, "The second incremental update took 3600.5 s, over the 3600 s limit."),
