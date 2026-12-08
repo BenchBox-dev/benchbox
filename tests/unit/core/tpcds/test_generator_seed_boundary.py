@@ -94,6 +94,7 @@ def test_legacy_dsqgen_streams_and_dsdgen_refresh_receive_an_in_range_seed(tmp_p
     templates = tmp_path / "templates"
     templates.mkdir()
     (tmp_path / "dsqgen").touch()
+    (tmp_path / "dsqgen.exe").touch()
     with (
         patch.object(streams, "_resolve_dsqgen_binary_and_templates", return_value=(tmp_path, templates)),
         patch.object(streams, "_stage_dsqgen_streams_workdir", return_value={}),
