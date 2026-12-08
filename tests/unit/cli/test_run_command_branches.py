@@ -448,6 +448,26 @@ class TestDirectHandleResult:
             "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
         )
 
+    def test_failed_stream_check_reports_its_error_and_count_of_failed_queries(self):
+        failed = {"status": "FAILED", "expected": None, "actual": None, "error": "stream 2 returned 0 rows, bound 1"}
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "7", "stream_id": 2, "row_count_validation": failed},
+                {
+                    "query_id": "9",
+                    "stream_id": 2,
+                    "row_count_validation": {"status": "FAILED", "expected": 5, "actual": 4},
+                },
+            ],
+        )
+
+        assert validation_failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed in 2 queries: "
+            "stream 2, query 7, stream 2 returned 0 rows, bound 1"
+        )
+
     def test_partial_query_failure_exports_but_exits_and_skips_publish(self):
         from benchbox.cli.commands.run import _direct_handle_result
 

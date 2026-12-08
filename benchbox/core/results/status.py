@@ -153,21 +153,33 @@ def _failed_stage_cause(stage: dict[str, Any]) -> str:
     return f"{cause}: {'; '.join(errors[:3])}" if errors else cause
 
 
+def _failed_row_evidence(query: Any) -> dict[str, Any] | None:
+    evidence = query.get("row_count_validation") if isinstance(query, dict) else None
+    if isinstance(evidence, dict) and str(evidence.get("status") or "").upper() == "FAILED":
+        return evidence
+    return None
+
+
 def _failed_query_validation_cause(query_results: Any) -> str | None:
     if not has_failed_query_validation(query_results):
         return None
-    for query in query_results:
-        evidence = query.get("row_count_validation") if isinstance(query, dict) else None
-        if not isinstance(evidence, dict) or str(evidence.get("status") or "").upper() != "FAILED":
-            continue
-        parts = []
-        if query.get("stream_id") is not None:
-            parts.append(f"stream {query['stream_id']}")
-        if query.get("query_id") is not None:
-            parts.append(f"query {query['query_id']}")
-        parts.append(f"expected {evidence.get('expected')} rows, observed {evidence.get('actual')}")
-        return "query validation failed: " + ", ".join(parts)
-    return "query validation failed"
+    failed = [(query, evidence) for query in query_results if (evidence := _failed_row_evidence(query)) is not None]
+    if not failed:
+        return "query validation failed"
+    query, evidence = failed[0]
+    parts = []
+    if query.get("stream_id") is not None:
+        parts.append(f"stream {query['stream_id']}")
+    if query.get("query_id") is not None:
+        parts.append(f"query {query['query_id']}")
+    if evidence.get("expected") is not None:
+        parts.append(f"expected {evidence['expected']} rows")
+    if evidence.get("actual") is not None:
+        parts.append(f"observed {evidence['actual']}")
+    if evidence.get("error"):
+        parts.append(str(evidence["error"]))
+    cause = "query validation failed" if len(failed) == 1 else f"query validation failed in {len(failed)} queries"
+    return f"{cause}: {', '.join(parts)}" if parts else cause
 
 
 def validation_failure_summary(result: Any) -> str:
