@@ -40336,6 +40336,13 @@
       "status": "open",
       "title": "Remove the legacy fast-duration normalizer after the replacement baseline lands"
     },
+    "fast-gate-validate-cpu-model-metadata-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reject malformed CPU model metadata without breaking unknown-model fallback"
+    },
     "fast-gate-verify-message-rounds-positive-net-to-zero-20261204": {
       "claim": null,
       "needs": [],
