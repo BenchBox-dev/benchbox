@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "All TPC-DS figures map to published IDs; the results and core findings support the revised method, limits and wording.",
-    "The post explains the single-version limit and links to the published Explorer results instead of showing a version comparison.",
-    "No post section silently relies on superseded 2026-11-20 figures; the same owner-held draft records the old-to-new changes."
+    "TPC-DS: verify historical 2.0.0-only receipts, measured-stream Q41 evidence and reason for no version chart. Check any matched 2.2 series separately; return no advice where unsupported. Record the actual core SHA, certified input digest, result IDs, methodology qualifiers, and exact site draft PR head inspected.",
+    "Do not close on a fixture, queued deploy or old draft. No additional post/PR, site checkout edits, manual proxy evidence or early publication."
   ],
-  "context": "Step of the corpus rule remediation plan (crr-00-corpus-rule-remediation-plan). Plan written 2026-11-22 and reviewed twice by an independent adversarial reviewer; counts marked (R) were measured by that reviewer and must be re-measured, not trusted. Owner decisions were given by choice dialog on 2026-11-22 and are quoted in crr-00.\n\nOwner decision 2026-12-03 (choice dialog): if a headline claim or the query 4 explanation no longer holds with the published figures, update the figures and wording to match, list every old-to-new change in the PR body, and leave the PR for owner review instead of stopping. This replaces the stop-and-report gates for those cases.\n\nDependency on pvm-p5 is for downstream evidence verification of the unified owner-held draft, not permission for a second edit or PR. pvm-p5 performs all draft changes together; this item records the exact final head, figures, and the applicable capture or documented single-version limit. Do not merge or publish the draft to close these items.",
-  "description": "In the unified post draft, replace the TPC-DS numbers, query 4 explanation and memory discussion with evidence from pvm-p4. Cite exact published result IDs. All retained TPC-DS runs use Polars 2.0.0, so do not capture another cohort, imply a comparison, or generate a version chart. Explain the absence and link to the Explorer results. Retain approved post owner-review and no-publication guards.",
+  "context": "Step of the corpus rule remediation plan (crr-00-corpus-rule-remediation-plan). Plan written 2026-11-22 and reviewed twice by an independent adversarial reviewer; counts marked (R) were measured by that reviewer and must be re-measured, not trusted. Owner decisions were given by choice dialog on 2026-11-22 and are quoted in crr-00.\n\nOwner decision 2026-12-03 (choice dialog): if a headline claim or the query 4 explanation no longer holds with the published figures, update the figures and wording to match, list every old-to-new change in the PR body, and leave the PR for owner review instead of stopping. This replaces the stop-and-report gates for those cases.\n\nDependency on pvm-p5 is for downstream evidence verification of the unified owner-held draft, not permission for a second edit or PR. pvm-p5 performs all draft changes together; this item records the exact final head, figures, and the applicable capture or documented single-version limit. Do not merge or publish the draft to close these items.\n\n2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session. Site work is owned by https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/polars-22-upgrade-evidence-draft.json; no duplicate content work in core.",
+  "description": "Core evidence receipt only; the site tracker owns the article and all site edits. TPC-DS: verify historical 2.0.0-only receipts, measured-stream Q41 evidence and reason for no version chart. Check any matched 2.2 series separately; return no advice where unsupported. Compare the actual site draft PR against certified core and published inputs and link any discrepancy to the site owner. Do not close until the relevant draft section has been verified. No changes to stored results, eligibility, or publishing permissions.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/polars-22-upgrade-evidence-draft.json"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d6fbef61b8c1a450fbecb672",
@@ -37,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "949a48d407d94d9694d61127a00002c5",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T00:47:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7ca6d5026c0b400ab5bec1fa02bb6171",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]

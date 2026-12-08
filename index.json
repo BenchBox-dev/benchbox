@@ -50845,7 +50845,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Move the Polars 2.x post's TPC-DS figures to the published run and add its Results Explorer graph"
+      "title": "Verify corpus-to-site TPC-DS evidence"
     },
     "pvm-polars-2-version-matrix": {
       "claim": null,
