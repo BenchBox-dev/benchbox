@@ -56074,12 +56074,7 @@
     },
     "seed-corpus-validated-review-policy-20261202": {
       "claim": null,
-      "needs": [
-        "prove-scheduled-seed-binding-with-existing-rules",
-        "seed-verification-before-review",
-        "theseus-promote-validated-proof",
-        "seed-intake-scheduled-hosted-proof"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Enable the proven passive-object review policy for scheduled BenchBox seeds"
