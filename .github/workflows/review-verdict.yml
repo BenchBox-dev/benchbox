@@ -161,7 +161,7 @@ jobs:
               exit 1
             fi
             head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pull")"
-            if [ "${head_repo,,}" != "${REPO,,}" ]; then
+            if [ "$(jq -r --arg repo "$REPO" '(.head.repo.full_name // "" | ascii_downcase) == ($repo | ascii_downcase)' <<<"$pull")" != true ]; then
               echo "#$pr comes from ${head_repo:-a deleted fork}; a fork's review starts only from a maintainer's /review <head sha> comment, so no verdict run is dispatched."
               exit 0
             fi
