@@ -89,9 +89,11 @@ def main() -> int:
     parser.add_argument("--json", type=Path, required=True)
     parser.add_argument("--modes", default="full,minimal")
     parser.add_argument("--subsets", default="all")
+    parser.add_argument("--part-rows", type=int, default=60_000)
     args = parser.parse_args()
 
     oracle = load_oracle(args.oracle)
+    oracle.PART_ROWS = args.part_rows
     table = oracle.TABLE
     args.work.mkdir(parents=True, exist_ok=True)
     results = {"scale_factor": args.scale, "benchbox_datagen": benchbox_datagen.__version__, "runs": []}
