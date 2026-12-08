@@ -66910,7 +66910,7 @@
         "seed-verification-before-review"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Bind scheduled plan variants to bounded, sanitized capture evidence"
     },
     "verify-seed-corpus-recovery-post-1320": {
