@@ -34594,6 +34594,15 @@
       "status": "open",
       "title": "Handle the never-acquired macOS framing job in core CI"
     },
+    "datagen-bb-freeze-query-replay-before-c-retirement": {
+      "claim": null,
+      "needs": [
+        "tpc-query-corpus-explicit-parameters-and-replay-rule"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify published TPC query replays against frozen independent expectations"
+    },
     "datagen-bb-legacy-only-options-native": {
       "claim": null,
       "needs": [
