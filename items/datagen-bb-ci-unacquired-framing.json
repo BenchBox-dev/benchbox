@@ -4,7 +4,7 @@
     "Test protected source renamed out and destination renamed in, ordinary unaffected paths and absent flag through actual classification and workflow contract. Cite #4690 attempt 2 versus successful attempt 3; distinguish the later +6.25 s net-budget failure.",
     "Scoped check(s), hosted review and required CI pass on final head and PR merges."
   ],
-  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.\n\n2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\n2026-12-08: Framing owner confirmed no separate publication of candidate 71f88e5ef8. Single combined branch fix/ci-framing-rename-evidence, commit 3f5042b5d78e57af82d06f5d17a496401d169444. 137 focused tests passed, strict comment policy, Ruff/format and focused typecheck passed; actual aggregate shell omitted warning for unset/empty/true/unknown and allowed only explicit false. Await owner publication window before Claude handoff. Do not open original branch.",
+  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.\n\n2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\n2026-12-08: Framing owner confirmed no separate publication of candidate 71f88e5ef8. Single combined branch fix/ci-framing-rename-evidence, commit 3f5042b5d78e57af82d06f5d17a496401d169444. 137 focused tests passed, strict comment policy, Ruff/format and focused typecheck passed; actual aggregate shell omitted warning for unset/empty/true/unknown and allowed only explicit false. Await owner publication window before Claude handoff. Do not open original branch.\n\nCurrent item holder is delivering a single combined branch: 3f5042b5d78e57af82d06f5d17a496401d169444 carries the narrow abandoned-job rule and the rename/source-path + explicit-false correction. 137 focused tests, type/Ruff/comment checks, and actual shell flag cases passed. No PR reported yet. Original 71f88e5ef8 branch is not being published independently.",
   "description": "Core saw abandoned while the REST leg said cancelled on #4690 attempt 2 and #4762 attempt 1. Reuse candidate 71f88e5ef8 only after checking current downstream consumer. In addition, protect both sides of renames when classifying changed inputs. Enable waiver only on explicit proof that framing inputs are unchanged. This is core CI only; do not attach it to #4690, loosen Windows/started/failure handling, remove Intel/nightly checks, or change the 5 s net-addition budget.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4757",
@@ -69,6 +69,14 @@
       "op": "release",
       "op_id": "cf1b1f776fcb458e9b17eb43d7751ef2",
       "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T03:02:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7ea8be37b29f4bc8bd6aef0860edc9e9",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
 }
