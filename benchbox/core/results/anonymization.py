@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 import yaml
 
 from benchbox.core.results import platform_options as _platform_options
+from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
     PRIVATE_LOCAL_PATH_RE,
@@ -665,6 +666,21 @@ class AnonymizationManager:
             return self._hash_public_identifier(value, "column")
         return value
 
+    def _anonymize_answer_key_rows(self, rows: list[Any], path: tuple[str, ...]) -> list[Any]:
+        targets = load_data()["tpcdi_answer_key"]
+        result = []
+        for row in rows:
+            if isinstance(row, dict) and type(row.get("batch")) is int and isinstance(row.get("attribute"), str):
+                clause = targets["clauses"].get(str(row["batch"]), {}).get(row["attribute"])
+                if clause is not None and row.get("clause") == clause and row.get("data_set") == targets["data_set"]:
+                    remaining = {k: v for k, v in row.items() if k not in ("clause", "data_set")}
+                    public = self._anonymize_public_value(remaining, path, exact_path=False)
+                    public.update(clause=clause, data_set=targets["data_set"])
+                    result.append(public)
+                    continue
+            result.append(self._anonymize_public_value(row, path, exact_path=False))
+        return result
+
     def _anonymize_public_value(
         self, value: Any, key_path: tuple[str, ...], *, exact_path: bool = True, audit_substitution: bool = False
     ) -> Any:
@@ -705,6 +721,16 @@ class AnonymizationManager:
             value = sorted(value, key=repr)
 
         if isinstance(value, (list, tuple, set, frozenset)):
+            if (
+                exact_path
+                and isinstance(value, list)
+                and key_path
+                in (
+                    ("benchmark", "tpcdi", "answer_key", "defects"),
+                    ("benchmark", "tpcdi", "answer_key", "corrections"),
+                )
+            ):
+                return self._anonymize_answer_key_rows(value, key_path)
             substitution_items = exact_path and key_path == _TPCDI_AUDIT_SUBSTITUTIONS_PATH and isinstance(value, list)
             return [
                 self._anonymize_public_value(item, key_path, exact_path=False, audit_substitution=substitution_items)
