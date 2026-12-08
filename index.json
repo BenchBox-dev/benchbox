@@ -48765,6 +48765,13 @@
       "status": "done",
       "title": "Pin BenchBox CI to provenance-aware skill-sync"
     },
+    "pin-only-review-guidance-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Close the stale omp revert and judge pin-only bumps on the diff and candidate check"
+    },
     "pin-reproducible-external-source-contracts-for-nyctaxi-and-f": {
       "claim": null,
       "needs": [],
