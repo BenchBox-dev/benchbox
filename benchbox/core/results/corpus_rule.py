@@ -609,6 +609,8 @@ def _tpcdi_visibility_window_problems(
     problems: list[str] = []
     if sum(execution[:2] == ("Visibility_1", "phase_start") for execution in window) != 1:
         problems.append("The visibility evidence does not show exactly one phase-start Visibility_1 query.")
+    elif window[0][:2] != ("Visibility_1", "phase_start"):
+        problems.append("The first visibility query must be the phase-start Visibility_1 query.")
     if not any(execution[0] == "Visibility_2" for execution in window):
         problems.append("No Visibility_2 query ran during the incremental updates.")
     previous_label = "incremental update 1 start"
@@ -655,6 +657,8 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
         problems.append("An interval visibility query started before the next interval was due.")
     gaps = [_number(_mapping(gap).get("seconds")) for gap in raw_gaps]
     in_updates = [execution for execution in executions if execution[1] != "audit" and execution[4]]
+    if not any(execution[:2] == ("Visibility_2", "boundary") for execution in in_updates):
+        problems.append("The visibility evidence has no successful boundary Visibility_2 query.")
     count = len(gaps) - 1
     if None in gaps or count < 1 or count > len(in_updates):
         return [*problems, "The visibility gaps do not match the recorded executions."]

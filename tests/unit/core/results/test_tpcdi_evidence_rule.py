@@ -618,6 +618,23 @@ def test_genuine_interval_and_retry_schedules_have_no_problems(
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
+def test_interval_poll_cannot_replace_the_boundary_poll() -> None:
+    def schedule(start: float, end: float) -> list[Any]:
+        return [execution for execution in interval_schedule(start, end) if execution.trigger != "boundary"]
+
+    problems = corpus_rule.tpcdi_evidence_problems(scheduled_payload(schedule, 130.0, 95.0))
+    assert "The visibility evidence has no successful boundary Visibility_2 query." in problems
+
+
+def test_phase_start_cannot_follow_an_interval_poll() -> None:
+    payload = scheduled_payload(interval_schedule, 130.0, 95.0)
+    first, second, *_ = _visibility(payload)["executions"]
+    first["kind"], second["kind"] = second["kind"], first["kind"]
+    first["trigger"], second["trigger"] = second["trigger"], first["trigger"]
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "The first visibility query must be the phase-start Visibility_1 query." in problems
+
+
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1, 5])
 def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
