@@ -5,6 +5,7 @@
     "Replay pinned native in a process with qgen/dsqgen unavailable and compare cleaned SQL plus parameters. Show a changed SQL token, parameter or seed fails independently. The published replay proof is not a Windows ARM64 installation test or approval to delete binaries.",
     "Merge to develop under normal checks. Keep templates, distributions, notices, archived corpus and the separate Windows, refresh, support and retirement gates unchanged."
   ],
+  "context": "Read-only fixture inventory at e7a89ebd: tpch_named has both archived SQL hashes and parameters for all 22 default queries at SF0.01/0.1/1, all 88 SF1 seeded power combinations, and all candidate throughput seed/query combinations at SF1. Select actual stream positions from the archive rather than regenerating an oversized cross product. At seeded SF10 only 1/88 power combinations has a named exact-scale record. tpcds_single has 0/396 exact scale+power-seed+query records at SF1 and at SF10. Check explicit/stream shards before capturing missing cases. These are coverage findings, not executed replay or permission to retire C.",
   "description": "The replay test currently compares native draws to repeated native draws. While the C oracle is still available, bind replayable archived inputs to expected query parameters and cleaned SQL independently of the Rust implementation. Reuse the existing capture script, fixtures and stream definitions; do not change benchmark defaults or delete tools.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/e7a89ebd/tests/integration/test_native_query_generation.py#L478-L551"
@@ -16,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2fe77df7fe9b42c98c32326899b49f3c",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T00:54:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7a9c06787ae3444cb70ad48ccb0e24f9",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
