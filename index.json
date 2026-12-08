@@ -55815,8 +55815,7 @@
       "claim": null,
       "needs": [
         "seed-verification-before-review",
-        "theseus-promote-validated-proof",
-        "activate-proven-develop-merge-queue"
+        "theseus-promote-validated-proof"
       ],
       "priority": "high",
       "status": "open",
