@@ -34595,10 +34595,15 @@
       "title": "Revise the datagen ADR to make a BenchBox-owned Rust generation library the target, and rebuild the datagen item set around it"
     },
     "datagen-bb-ci-unacquired-framing": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T08:34:54Z",
+        "generation": "3ec412a9fec14e4ba61efb91f3a5f629",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Handle the never-acquired macOS framing job in core CI"
     },
     "datagen-bb-freeze-query-replay-before-c-retirement": {
