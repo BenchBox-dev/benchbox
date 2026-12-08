@@ -34672,7 +34672,8 @@
     "datagen-bb-ssb-local-rebaseline": {
       "claim": null,
       "needs": [
-        "datagen-p3-ssb-cutover"
+        "datagen-p3-ssb-cutover",
+        "datagen-bb-ssb-request-backend-and-references"
       ],
       "priority": "high",
       "status": "blocked",
