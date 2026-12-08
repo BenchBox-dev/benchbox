@@ -46050,6 +46050,13 @@
       "status": "blocked",
       "title": "Expose and verify model-tier selection for native subagent dispatch"
     },
+    "native-tpc-manifest-csv-dialect-metadata-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Native TPC-H and TPC-DS manifests carry no CSV dialect, so every load falls back to the file-extension heuristic"
+    },
     "natural-language-to-sql-testing-framework": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A fresh native SF 0.01 generate-and-load of TPC-H and TPC-DS on DuckDB and SQLite emits zero 'CSV dialect from' warnings, and every table's loaded row count equals the manifest row_count (TPC-DS dbgen_version present and empty).",
+    "The manifest records delimiter '|', no header, and the generators' NULL marker for each table, and a focused unit test shows these fields override the extension heuristic in both the SQL and DataFrame loaders.",
+    "A manifest without the fields still loads and still logs the heuristic warning (regression test).",
+    "SHA-256 of every generated data file is unchanged versus develop at the same seed and scale; the datagen pin is unchanged unless the owner approved otherwise at the decision gate.",
+    "Ruff, typecheck and the fast tests for the touched loader and manifest modules pass; PR merged per WRITE-CLOSEOUT-001."
+  ],
+  "context": "Observed 2026-12-08 during the TPC-DS reference-gap replay for the annotated-translation research (done item sqlglot-annotated-translation-spike-20261126).",
+  "description": "## Problem\nNative benchbox-datagen TPC-H and TPC-DS output writes `_datagen_manifest.json` with per-table files, sizes and row counts, but no `csv_*` dialect fields. `benchbox/platforms/base/data_loading.py` therefore resolves every table through the extension heuristic (`.tbl`/`.dat` → `|`, no header, empty NULL marker) and logs \"CSV dialect from file extension heuristic (no manifest metadata or benchmark attributes)\" once per table per load. One two-engine SF 0.01 TPC-DS load logged it 96 times; TPC-H loads warn the same way. The heuristic happens to be right today: all loaded row counts matched in the annotated-translation research runs. The risks are that a real loader warning is lost in the noise, and that a future format change would load with guessed settings and no error.\n\nThe consolidated dialect source from `loader-dialect-source-and-pandas-null-groups` (done) already prefers manifest metadata; the TPC generators simply never write it.\n\n## Expected outcome\nThe native TPC-H and TPC-DS manifests record the dialect the generators actually write, both SQL and DataFrame loaders use it, and normal loads emit no heuristic warning.\n\n## Decision gate\nIf the metadata must be written by the external benchbox-datagen package rather than BenchBox's manifest writer, stop and ask the owner (choice dialog) whether to change that package or record the dialect on the BenchBox side. Do not change the datagen pin in this item without that answer.\n\n## Guardrails\n- Linked worktree via `make worktree-create`; `make agent-write-preflight`; explicit staging; identity rule COMMIT-IDENTITY-001.\n- Do not change generated data bytes, file names, row counts or the datagen pin. Data hashes before and after must be identical.\n- Keep manifests that lack the fields loadable, with the warning still raised for them.\n- Generation/load checks run through `make heavy-run`; no lock overrides; private data roots are deleted before close-out (RUN-DATA-001).\n- Changelog fragment only if user-visible log output changes are considered user-facing by reviewers.",
+  "links": [
+    "benchbox/platforms/base/data_loading.py",
+    "benchbox/utils/datagen_manifest.py",
+    "~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1/reference-gap.lJYWv1jU/heavy-run.log"
+  ],
+  "sessions": [
+    {
+      "actor": "omp-annotated-sql-research-20261207",
+      "at": "2026-12-08T16:17:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e3fa2385c58b415893cc61e623712bce",
+      "session_id": "59c3f68a16084a8a9b21e37aff701820"
+    }
+  ]
+}
