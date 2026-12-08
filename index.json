@@ -53518,6 +53518,13 @@
       "status": "done",
       "title": "Restore the deleted pr-landing Makefile entrypoint test"
     },
+    "restore-tpcds-q18-clickhouse-empty-rollup-check-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Restore the exact TPC-DS q18 row check on ClickHouse (empty-ROLLUP skip)"
+    },
     "restrict-primary-foreign-key-configuration-to-tuning-yaml-only": {
       "claim": null,
       "needs": [],
