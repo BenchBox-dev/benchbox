@@ -135,13 +135,13 @@ def test_fork_guard_accepts_bundle_only_changes(repo: Path) -> None:
 
 
 def test_mixed_paths_do_not_stop_candidate_extraction_for_a_same_repo_pr(repo: Path, tmp_path: Path) -> None:
-    base, head = _candidate(repo, extra={"docs/notes.md": "maintainer note\n"})
+    base, head = _candidate(repo, extra={"benchbox/notes.txt": "maintainer note\n"})
     dest = tmp_path / "candidate"
 
     assert _extract(base, head, dest) == 0
 
     assert (dest / NEW_BUNDLE).is_file()
-    assert not (dest / "docs/notes.md").exists()
+    assert not (dest / "benchbox/notes.txt").exists()
 
 
 def test_symlink_swapped_in_for_an_existing_bundle_is_refused(repo: Path, tmp_path: Path) -> None:
