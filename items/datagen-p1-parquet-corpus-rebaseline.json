@@ -171,6 +171,15 @@
       "op": "take",
       "op_id": "ec11578ca1db483dbe3de1802780ac32",
       "session_id": "2b6d18bfa52f4703aceb1dce5fe6c917"
+    },
+    {
+      "actor": "omp-datagen-core-org-20261207",
+      "at": "2026-12-08T01:11:55Z",
+      "client": "omp-coding-agent",
+      "generation": "6e58b363d8284183807859d52d8147d6",
+      "op": "release",
+      "op_id": "1093ce2827644112bd91c890111d5ddd",
+      "session_id": "2b6d18bfa52f4703aceb1dce5fe6c917"
     }
   ]
 }
