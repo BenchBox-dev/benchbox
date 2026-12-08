@@ -32924,12 +32924,17 @@
       "title": "Corpus inventory, validator and explorer disagree on engine identity and phase, and ignore stream count"
     },
     "corpus-intake-on-develop-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T17:46:06Z",
+        "generation": "04256796a544428daa76a09afc30b005",
+        "renewals": 0,
+        "worker": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0"
+      },
       "needs": [
         "site-inputs-published-results-corpus-gap-20261124"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Step 2: move fork-safe corpus intake, no-auto-merge guard, ledger, and architecture tests to develop"
     },
     "corpus-integrity-validator-failures-triage-20261113": {
