@@ -4,6 +4,7 @@
     "Public wording distinguishes consistency from attestation and describes admitted nonstandard scales without a scale floor.",
     "Focused privacy, admission, Explorer and documentation checks pass; local preflight and required hosted checks pass; the feature PR merges."
   ],
+  "context": "Resume this committed branch locally by owner decision; wait for normal admission, never in parallel with the hardening preflight. Verify exact input SQL hash wording (not a hash of translated/executed statements); production staging preserves allowed audit metadata only. CI/review and merge, not the local commit, close this gate.",
   "description": "Deliver the three related pre-publication corrections in one isolated feature branch: preserve the audit evidence through anonymization, disclose what admission checks do and do not establish, and describe accepted non-whole scales without changing generation or ranking. No publication or schema widening.",
   "sessions": [
     {
@@ -39,6 +40,14 @@
       "generation": "4502a1e15dab43b3aa2edda64c89e956",
       "op": "release",
       "op_id": "ff0ec0cae2934054ab44e11c18cb52df",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T00:37:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "43255e0e0aef48108c13a9a52c2866bb",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
