@@ -206,6 +206,7 @@ def _job(**fields: object) -> dict[str, object]:
 
 
 NEVER_ACQUIRED = _job(
+    runner_id=0,
     runner_name="",
     steps=[],
     annotation_messages=["The job was not acquired by Runner of type hosted even after multiple attempts"],
@@ -281,9 +282,9 @@ def test_fetch_attaches_annotation_messages_and_tolerates_a_failed_annotation_lo
         if "/actions/runs/" in url:
             return {
                 "jobs": [
-                    {"id": 7, "name": "a", "conclusion": "cancelled"},
-                    {"id": 8, "name": "b", "conclusion": "cancelled"},
-                    {"id": 9, "name": "c", "conclusion": "success"},
+                    {"id": 7, "name": "a", "conclusion": "cancelled", "run_attempt": 2},
+                    {"id": 8, "name": "b", "conclusion": "cancelled", "run_attempt": 2},
+                    {"id": 9, "name": "c", "conclusion": "success", "run_attempt": 2},
                 ]
             }
         if url.endswith("/check-runs/7/annotations?per_page=100"):
@@ -293,7 +294,7 @@ def test_fetch_attaches_annotation_messages_and_tolerates_a_failed_annotation_lo
         raise urllib.error.URLError("boom")
 
     monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
-    jobs = ci_unit_result.fetch_run_jobs("https://api.github.com", "o/r", "1", "t")
+    jobs = ci_unit_result.fetch_run_jobs("https://api.github.com", "o/r", "1", "t", attempt=2)
     assert jobs[0]["annotation_messages"] == ["The job has exceeded the maximum execution time of 15m0s"]
     assert "annotation_messages" not in jobs[1]
     assert "annotation_messages" not in jobs[2]
@@ -428,6 +429,7 @@ def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureF
     assert "core: ok" in out
 
 
+@pytest.mark.parametrize("result", ["abandoned", "cancelled"])
 @pytest.mark.parametrize(
     "case",
     [
@@ -440,6 +442,8 @@ def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureF
         "missing-annotation",
         "mismatched-annotation",
         "missing-runtime",
+        "missing-runner-id",
+        "missing-runner-name",
         "assigned-runner",
         "started-step",
         "ran-and-failed",
@@ -449,8 +453,8 @@ def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureF
         "additional-failed-sibling",
     ],
 )
-def test_abandoned_requires_current_attempt_runner_evidence(
-    case: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_framing_waiver_requires_current_attempt_runner_evidence(
+    result: str, case: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
@@ -481,8 +485,9 @@ def test_abandoned_requires_current_attempt_runner_evidence(
         annotations.clear()
     elif case == "mismatched-annotation":
         annotations[0]["message"] += " (reported by a step)"
-    elif case == "missing-runtime":
-        macos.pop("steps")
+    elif case in {"missing-runtime", "missing-runner-id", "missing-runner-name"}:
+        fields = {"missing-runtime": "steps", "missing-runner-id": "runner_id", "missing-runner-name": "runner_name"}
+        macos.pop(fields[case])
     elif case == "wrong-platform":
         macos["name"], windows["name"] = windows["name"], macos["name"]
     elif case == "missing-sibling":
@@ -502,7 +507,7 @@ def test_abandoned_requires_current_attempt_runner_evidence(
     monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
     argv = [
         *WARN_MACOS_FRAMING[:3],
-        json.dumps(needs(**{"tpch-binary-framing": "abandoned", "lint": "success"})),
+        json.dumps(needs(**{"tpch-binary-framing": result, "lint": "success"})),
         *WARN_MACOS_FRAMING[4:],
     ]
     if case == "binaries-changed":
@@ -512,9 +517,12 @@ def test_abandoned_requires_current_attempt_runner_evidence(
     if case == "recorded":
         assert rc == 0
         assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
+    elif result == "cancelled" and case == "missing-annotation":
+        assert rc == SUPERSEDED_EXIT_CODE
+        assert "::warning::" not in out
     else:
         assert rc == 1
-        assert "tpch-binary-framing=abandoned" in out
+        assert "core: FAILED" in out
         assert "::warning::" not in out
 
 
