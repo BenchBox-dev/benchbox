@@ -31,7 +31,7 @@ from benchbox.core.results.loader import (
 )
 from benchbox.core.results.query_execution import query_execution_from_compact_v2
 from benchbox.core.results.query_normalizer import normalize_query_id
-from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity, QueryPlanDAG
+from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
 from benchbox.validation.bundle import (
     TranslatorVersionError,
@@ -406,21 +406,84 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             entry.get("plan_format") != "dag"
             or not isinstance(plan.get("logical_root"), dict)
             or not plan["logical_root"]
-            or resolve_variant_platform_id((plan.get("platform"),), mode) != expected_platform
+            or not _plan_identifier(plan.get("platform"))
+            or resolve_variant_platform_id((plan["platform"],), mode) != expected_platform
+            or not _plan_identifier(plan.get("query_id"))
             or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
         ):
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
-        _check_dag_metadata(key, entry, plan)
+        _check_serialized_dag(key, entry, plan)
 
     check_plan_attachments(primary["queries"], payload)
 
 
-def _check_dag_metadata(key: str, entry: dict[str, Any], plan: dict[str, Any]) -> None:
+def _plan_identifier(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _check_serialized_dag(key: str, entry: dict[str, Any], plan: dict[str, Any]) -> None:
     version = plan.get("fingerprint_version")
     outer = entry.get("fingerprint_version", version)
     if type(version) is not int or version != FINGERPRINT_VERSION or type(outer) is not int or outer != version:
         raise Refusal(f"plan entry {key!r} has a mismatching fingerprint version")
+    for container, field in ((plan, "plan_fingerprint"), (entry, "fingerprint"), (entry, "fingerprint_normalized")):
+        if field == "fingerprint_normalized" and field not in container:
+            continue
+        if not isinstance(container.get(field), str):
+            raise Refusal(f"plan entry {key!r} has a mismatching fingerprint ({field} must be text)")
     _check_plan_estimates(key, plan)
+
+    pending = [plan["logical_root"]]
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, dict):
+            raise Refusal(f"plan entry {key!r} has an invalid logical operator object")
+        if "truncated_at_depth" in node or "children_omitted" in node:
+            raise Refusal(f"plan entry {key!r} has a truncated logical operator")
+        _check_operator_fields(key, node)
+        children = node.get("children", [])
+        if not isinstance(children, list):
+            raise Refusal(f"plan entry {key!r} has invalid logical operator children")
+        pending.extend(children)
+
+
+def _check_operator_fields(key: str, node: dict[str, Any]) -> None:
+    for field in ("operator_id", "operator_type"):
+        if not _plan_identifier(node.get(field)):
+            raise Refusal(f"plan entry {key!r} has invalid logical operator {field}")
+    if not isinstance(node.get("properties", {}), dict):
+        raise Refusal(f"plan entry {key!r} has invalid logical operator properties")
+    for field in ("table_name", "join_type"):
+        if (value := node.get(field)) is not None and not isinstance(value, str):
+            raise Refusal(f"plan entry {key!r} has invalid logical operator {field}")
+    for field in ("limit_count", "offset_count"):
+        if (value := node.get(field)) is not None and type(value) is not int:
+            raise Refusal(f"plan entry {key!r} has invalid logical operator {field}")
+    for field in (
+        "join_conditions",
+        "filter_expressions",
+        "aggregation_functions",
+        "group_by_keys",
+        "projection_expressions",
+    ):
+        if (value := node.get(field)) is not None and (
+            not isinstance(value, list) or any(not isinstance(item, str) for item in value)
+        ):
+            raise Refusal(f"plan entry {key!r} has invalid logical operator {field}")
+    sort_keys = node.get("sort_keys")
+    if sort_keys is not None and (
+        not isinstance(sort_keys, list)
+        or any(
+            not isinstance(term, dict)
+            or term.keys() != {"expr", "direction"}
+            or not isinstance(term["expr"], str)
+            or term["direction"] not in ("ASC", "DESC")
+            for term in sort_keys
+        )
+    ):
+        raise Refusal(f"plan entry {key!r} has invalid logical operator sort_keys")
+    if (physical := node.get("physical_operator")) is not None:
+        _check_physical_operator(key, physical)
 
 
 def _check_plan_estimates(key: str, properties: dict[str, Any]) -> None:
@@ -432,17 +495,16 @@ def _check_plan_estimates(key: str, properties: dict[str, Any]) -> None:
         raise Refusal(f"plan entry {key!r} has an invalid estimated row count")
 
 
-def _check_physical_estimates(key: str, plan: QueryPlanDAG) -> None:
-    pending = [plan.logical_root]
-    while pending:
-        operator = pending.pop()
-        if operator.physical_operator is not None:
-            properties = operator.physical_operator.properties
-            if properties is not None:
-                if not isinstance(properties, dict):
-                    raise Refusal(f"plan entry {key!r} has invalid physical operator properties")
-                _check_plan_estimates(key, properties)
-        pending.extend(operator.children)
+def _check_physical_operator(key: str, physical: Any) -> None:
+    if not isinstance(physical, dict):
+        raise Refusal(f"plan entry {key!r} has an invalid physical operator object")
+    for field in ("operator_id", "operator_type"):
+        if not _plan_identifier(physical.get(field)):
+            raise Refusal(f"plan entry {key!r} has invalid physical operator {field}")
+    for field in ("properties", "platform_metadata"):
+        if not isinstance(physical.get(field, {}), dict):
+            raise Refusal(f"plan entry {key!r} has invalid physical operator {field}")
+    _check_plan_estimates(key, physical.get("properties", {}))
 
 
 _PLAN_ROW_SELECTORS = (
@@ -537,7 +599,6 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
                 )
             ):
                 raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
-            _check_physical_estimates(key, decoded)
     if pending:
         raise Refusal(f"plan entry {min(pending.values())!r} does not identify a primary result query execution")
     observed.update(_diagnostic_coverage(uncaptured, payload.get("errors") or []))
