@@ -50286,6 +50286,15 @@
       "status": "done",
       "title": "Make generate_cli_command provably complete - all behavior-affecting CLI params round-trip"
     },
+    "prove-scheduled-seed-binding-with-existing-rules": {
+      "claim": null,
+      "needs": [
+        "seed-verification-before-review"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove both scheduled-seed obligations with unchanged BenchBox merge rules"
+    },
     "provenance-vocabulary-and-labels": {
       "claim": null,
       "needs": [],
