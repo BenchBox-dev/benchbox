@@ -4,7 +4,7 @@
     "Reproduce using anonymized legacy and native inputs on the same engine/version. Native remains identifiable; historical counts, medians, scores, ranks and identifiers stay unchanged in both current and rule snapshots. Cover missing hashes and identical approved identities without silently grouping incompatible rows. Preserve archived bundles.",
     "Verify generated corpus metadata, actual exported/served cohort identity and minimum-depth behavior. No cross-machine performance claim, fabricated comparison version, snapshot-only correction or change to unrelated ranking policy. Publish the native result through reviewed develop intake and mirror only after this holds."
   ],
-  "context": "Decision pending: segment new native-layout cohorts and apply existing rank depth, or make these pilots unranked references only. Both must preserve historic medians.\n\nOwner decision 2026-12-08 choice dialog: “Create a distinct native-layout comparison group. Show the pilot there, unranked until the existing minimum number of comparable platform identities is reached. Preserve historical medians, ranks and URLs.” No blanket ranking-policy change or release wait. The first real pilot is on local chore/native-tpc-parquet-rebaseline at e2f332cbca.",
+  "context": "Decision pending: segment new native-layout cohorts and apply existing rank depth, or make these pilots unranked references only. Both must preserve historic medians.\n\nOwner decision 2026-12-08 choice dialog: “Create a distinct native-layout comparison group. Show the pilot there, unranked until the existing minimum number of comparable platform identities is reached. Preserve historical medians, ranks and URLs.” No blanket ranking-policy change or release wait. The first real pilot is on local chore/native-tpc-parquet-rebaseline at e2f332cbca.\n\nSite consumer confirmed separate and not covered by compatibility PRs #315/#316/#318. Correct site TODO: https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/explorer-separate-native-tpc-parquet-layout.json . Preserve old deployed clients/bundle schemas. The daily next-bundle compatibility check reports after the fact and is not proof of production deployment. Do not recut pilot until the public path isolates groups.",
   "description": "The validated TPC-H pilot uses a new layout hash, but the live producer of corpus comparison data groups by benchmark, scale, phase and engine identity, not physical layout. In the candidate the historical DataFusion 55.0.0 median changed from 4366.03 for two runs to 4415.95 for three. Do not publish that mixed group or hand-edit its generated metadata.",
   "sessions": [
     {
@@ -39,6 +39,14 @@
       "op": "take",
       "op_id": "213a32575d2f45098a7eaec0f276ae0e",
       "session_id": "2b6d18bfa52f4703aceb1dce5fe6c917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:14:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5e040f83cde41edbcd7af3cac87fc54",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
 }
