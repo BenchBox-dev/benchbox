@@ -119,6 +119,9 @@ def read_calibration_best(run_dir: Path) -> tuple[float, dict[str, Any]]:
         raise SourceRunError("calibration-invalid", "calibration workload.best_seconds is not finite and positive")
     metadata: dict[str, Any] = {}
     if isinstance(payload, dict):
+        cpu_model = payload.get("cpu_model")
+        if cpu_model is not None and not isinstance(cpu_model, str):
+            raise SourceRunError("calibration-invalid", "calibration cpu_model must be a string or null")
         for key in ("python", "cpu_count", "cpu_model"):
             if payload.get(key) is not None:
                 metadata[key] = payload[key]
