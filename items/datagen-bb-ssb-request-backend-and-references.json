@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "On a supported host a default SSB instance handles subset then full, and invalid subset then full, with the correct effective providers/files and validation on each request. Explicit legacy remains legacy; explicit native unsupported requests fail without changing the next request.",
+    "Fresh legacy and native reference generation explicitly select their provider, verify generator/version and inputs before reuse, and produce the correct reference identity. A stale or mismatched cache is rejected or regenerated, not relabeled. Preserve independently frozen counts/digests.",
+    "Focused regressions, required CI and review pass on a merged BenchBox PR."
+  ],
+  "description": "Repair the shipped #4685 behavior before rebaselining. A subset request changes later full requests on the same instance; the reference producer relied on the old default and can reuse a stale database/manifest. Keep explicit backend promises and the existing independent reference guard. Do not update golden answers to hide a mismatch.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/4685"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T00:40:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "922307bafe5348b5818b500a9defd887",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}

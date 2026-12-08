@@ -34688,6 +34688,13 @@
       "status": "open",
       "title": "Preserve SSB compression and table-subset generation on native"
     },
+    "datagen-bb-ssb-request-backend-and-references": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep SSB backend selection request-local and regenerate each reference from its named backend"
+    },
     "datagen-bb-tpc-refresh-and-subscale-wiring": {
       "claim": null,
       "needs": [
