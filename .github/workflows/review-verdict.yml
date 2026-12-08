@@ -160,6 +160,11 @@ jobs:
               echo "::error::the verdict job ended '$JOB_RESULT'"
               exit 1
             fi
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pull")"
+            if [ "${head_repo,,}" != "${REPO,,}" ]; then
+              echo "#$pr comes from ${head_repo:-a deleted fork}; a fork's review starts only from a maintainer's /review <head sha> comment, so no verdict run is dispatched."
+              exit 0
+            fi
             echo "#$pr targets $base but this run reads the policy of $REF_NAME; $base decides it, so its own verdict run is dispatched for head $head."
             workflow="${WORKFLOW_REF#"$REPO"/.github/workflows/}"
             gh workflow run "${workflow%%@*}" --repo "$REPO" --ref "$base" -f pr="$pr" -f head="$head" -f reason="pull request into $base"
