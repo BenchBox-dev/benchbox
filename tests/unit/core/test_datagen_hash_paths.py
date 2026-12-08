@@ -410,7 +410,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(
         loaded_input=observation,
     )
     mixed_provenance = build_result_payload(mixed)["benchmark"]
-    assert mixed_provenance["data_generation_format"] == "mixed-parquet"
+    assert mixed_provenance["data_generation_format"] == "unrecorded"
     assert "data_generation_layout" not in mixed_provenance
 
 
@@ -1218,3 +1218,74 @@ def test_official_result_payload_records_native_generator_backend_and_version(tm
 
     assert section["data_generator_backend"] == "native"
     assert section["data_generator_backend_version"] == "0.1.0"
+
+
+@pytest.mark.parametrize("selection", ["tbl", "parquet", "mixed", "reused", "missing", "partial"])
+def test_shared_sql_loader_records_only_complete_homogeneous_native_selection(tmp_path: Path, selection: str) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core.results.comparison_identity import (
+        NATIVE_PARQUET_TABLES,
+        data_layout,
+        native_input_format_unrecorded,
+    )
+    from benchbox.platforms.sqlite import SQLiteAdapter
+
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+    bind_datagen_backend(benchmark, "benchbox-datagen", "0.3.0")
+    stamp = "b" * 64
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "tables": {},
+        **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.3.0"),
+        "parquet_writer": "native-test-writer",
+        "parquet_row_group_size": 128,
+        "parquet_data_generation_identity_hash": stamp,
+    }
+    tables = {}
+    for table in sorted(NATIVE_PARQUET_TABLES["tpch"]):
+        if selection == "partial" and table == "region":
+            continue
+        fmt = "parquet" if selection == "parquet" or (selection == "mixed" and table == "nation") else "tbl"
+        path = tmp_path / f"{table}.{fmt}"
+        if fmt == "parquet":
+            pq.write_table(pa.table({"n_value": [42]}), path)
+        else:
+            path.write_text("42\n", encoding="utf-8")
+        tables[table] = path
+        manifest["tables"][table] = {
+            "formats": {fmt: [{"path": path.name, "size_bytes": path.stat().st_size, "row_count": 1}]}
+        }
+    if selection != "missing":
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    adapter = SQLiteAdapter()
+    with closing(sqlite3.connect(":memory:")) as connection:
+        for table in tables:
+            connection.execute(f"CREATE TABLE {table}(n_value INTEGER)")
+        adapter.load_data(SimpleNamespace(tables=tables), connection, tmp_path)
+        assert connection.execute("SELECT n_value FROM nation").fetchall() == [(42,)]
+    result = _attach_datagen_version(
+        benchmark.create_enhanced_benchmark_result(platform="SQLite", query_results=[]),
+        benchmark,
+        config=config,
+        loaded_input=adapter.loaded_input,
+        dataset_identity_established=selection != "reused",
+    )
+    payload = build_result_payload(result)
+    fmt = selection if selection in ("tbl", "parquet") else "unrecorded"
+    assert payload["benchmark"]["data_generation_format"] == fmt
+    assert native_input_format_unrecorded(payload) == (fmt == "unrecorded")
+    layout = data_layout(payload)
+    if selection == "parquet":
+        assert layout is not None and not layout.proven and layout.selector == f"native-parquet-{stamp}"
+    else:
+        assert layout is None

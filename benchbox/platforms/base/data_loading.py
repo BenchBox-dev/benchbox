@@ -2042,15 +2042,19 @@ class DataLoader:
                 return table_stats, elapsed_seconds(start_time)
             raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
 
-        manifest = read_input_manifest(self.data_dir) if self.observe_materialized_input else None
-        prepared = prepare_materialized_input(manifest, self.data_dir, tables) if manifest is not None else None
+        manifest = read_input_manifest(self.data_dir)
+        prepared = (
+            prepare_materialized_input(manifest, self.data_dir, tables, verify_physical=self.observe_materialized_input)
+            if manifest is not None
+            else None
+        )
 
         table_stats = self._load_file_based_data(data_source)
 
         if hasattr(self.connection, "commit"):
             self.connection.commit()
         duration = elapsed_seconds(start_time)
-        if prepared is not None:
+        if prepared is not None and table_stats.keys() == tables.keys() and all(table_stats.values()):
             self.adapter.loaded_input = finish_materialized_input(*prepared, len(table_stats))
 
         total_rows = sum(table_stats.values())

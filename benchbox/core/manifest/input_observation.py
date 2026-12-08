@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from benchbox.core.results.comparison_identity import NATIVE_PARQUET_TABLES, native_parquet_benchmark
+from benchbox.utils.file_format import get_data_extension
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,10 @@ def observed_format(manifest: Mapping[str, Any], data_dir: str | Path, tables: M
     expected = manifest.get("tables")
     if not isinstance(expected, Mapping) or not tables or expected.keys() != tables.keys():
         return None
+    workload = native_parquet_benchmark(manifest.get("benchmark"))
+    native_tpc = workload is not None and manifest.get("generator_backend") in ("native", "benchbox-datagen")
+    if workload is not None and native_tpc and tables.keys() != NATIVE_PARQUET_TABLES[workload]:
+        return None
     root = Path(data_dir)
     formats = set()
     for table, paths in tables.items():
@@ -49,6 +54,10 @@ def observed_format(manifest: Mapping[str, Any], data_dir: str | Path, tables: M
         ]
         if len(matches) != 1:
             return None
+        if native_tpc:
+            extensions = {".tbl", ".dat"} if matches[0] == "tbl" else {f".{matches[0]}"}
+            if not selected or not all(path.is_file() and get_data_extension(path) in extensions for path in selected):
+                return None
         formats.add(matches[0])
     if len(formats) == 1:
         return next(iter(formats))
@@ -88,10 +97,12 @@ def _file_sha256(stream: BinaryIO) -> str:
 
 
 def prepare_materialized_input(
-    manifest: dict[str, Any], data_dir: str | Path, loaded_tables: Mapping[str, Any]
+    manifest: dict[str, Any], data_dir: str | Path, loaded_tables: Mapping[str, Any], *, verify_physical: bool = True
 ) -> tuple[LoadedInput, dict[str, list[CapturedFile]]]:
     fmt = observed_format(manifest, data_dir, loaded_tables)
     unverified = LoadedInput(manifest, fmt)
+    if not verify_physical:
+        return unverified, {}
     layout, checksums = manifest.get("native_parquet_layout_v2"), manifest.get("native_parquet_file_checksums")
     if fmt != "parquet" or not isinstance(layout, dict) or not isinstance(checksums, dict):
         return unverified, {}

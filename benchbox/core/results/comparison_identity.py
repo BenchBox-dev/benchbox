@@ -163,10 +163,9 @@ def _recorded_table_format(bundle: Mapping[str, Any], benchmark: Mapping[str, An
 
 def native_input_format_unrecorded(bundle: Mapping[str, Any]) -> bool:
     benchmark = _mapping(bundle.get("benchmark"))
-    return _native_tpc_workload(benchmark) is not None and _recorded_table_format(bundle, benchmark) in (
-        None,
-        "unrecorded",
-    )
+    if benchmark.get("data_generation_format") == "unrecorded":
+        return native_parquet_benchmark(benchmark.get("id")) is not None
+    return _native_tpc_workload(benchmark) is not None and _recorded_table_format(bundle, benchmark) is None
 
 
 def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:

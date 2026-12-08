@@ -597,23 +597,20 @@ def _attach_datagen_version(
     try:
         if getattr(result, "data_generation_version", None) is not None:
             return result
+        from benchbox.core.results.comparison_identity import native_parquet_benchmark
         from benchbox.utils.datagen_version import manifest_datagen_is_current, resolve_manifest_datagen_hash
 
-        output_dir = getattr(benchmark, "output_dir", None) if benchmark is not None else None
-        if output_dir is None:
-            return result
-        manifest_path = output_dir.joinpath("_datagen_manifest.json")
-        if loaded_input is None and (not hasattr(manifest_path, "exists") or not manifest_path.exists()):
-            return result
-        import json as _json
-
-        if loaded_input is None:
-            with manifest_path.open("r", encoding="utf-8") as handle:
-                manifest = _json.load(handle)
-        else:
-            manifest = loaded_input.manifest
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        manifest = (
+            loaded_input.manifest
+            if loaded_input is not None
+            else read_input_manifest(getattr(benchmark, "output_dir", None))
+        )
+        if not manifest:
+            if bound_backend.name == "benchbox-datagen" and native_parquet_benchmark(result.benchmark_name) is not None:
+                result.data_generation_format = "unrecorded"
+            return result
         observed = loaded_input.format if loaded_input is not None and dataset_identity_established else None
         hash_format = observed
         if hash_format is None:
@@ -627,7 +624,9 @@ def _attach_datagen_version(
         if hash_format == "mixed-parquet":
             hash_format = "parquet"
         if backend in ("benchbox-datagen", "native") and manifest.get("benchmark") in ("tpch", "tpcds"):
-            result.data_generation_format = observed or "unrecorded"
+            result.data_generation_format = (
+                observed if observed not in (None, "mixed", "mixed-parquet") else "unrecorded"
+            )
             result.data_generator_backend = backend
         if not dataset_identity_established:
             return result
@@ -648,7 +647,8 @@ def _attach_datagen_version(
             manifest,
             table_format=hash_format,
         )
-        result.data_generation_format = observed or result.data_generation_format
+        if result.data_generation_format is None:
+            result.data_generation_format = observed
         if observed == "parquet" and loaded_input is not None:
             result.data_generation_layout = loaded_input.layout
         base_hash = manifest.get("base_constants_hash")
