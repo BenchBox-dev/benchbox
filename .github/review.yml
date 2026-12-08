@@ -211,12 +211,13 @@ evidence:
   validated_additions:
     - name: results-seed-bundles
       added:
-        - results-data/bundles/*/*/*/*.json
+        - results-data/bundles/*/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/*/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
       reviewed:
         - results-data/corpus-inventory.json
         - results-data/compliance-classes.json
         - publication/ledger-seed.json
-      attested_by: the required results-data check (inventory, corpus, mirror parity and bundle validator)
+      attested_by: results-data
 promotion:
   package: theseus-reviewer
   repository: joeharris76/theseus

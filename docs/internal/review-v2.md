@@ -423,8 +423,18 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. Theseus 0.2.28 also adds `evidence.validated_additions`, which BenchBox
-   does not configure. Every later
+   behaviour. `evidence.validated_additions` (Theseus 0.3.3) declares one entry,
+   `results-seed-bundles`: a pull request that only adds result bundles
+   (`*_<8 hex>.json`) and their `.plans.json` files under
+   `results-data/bundles/<benchmark>/<platform>/<scale>/` and changes the corpus
+   inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
+   those three files, with the added bundle diffs left out of the brief and the status
+   reading "metadata reviewed · data attested by results-data, not read". The
+   `results-data` job attests the bundles' structure and consistency (inventory,
+   `validate_corpus.py`, mirror parity, results tests), not where the measurements came
+   from. Any other change, including a modified or renamed bundle, an `.override.json`,
+   `.manifest.json`, `.tuning.json` or `.applied.json` companion, or a bundle matching a
+   soundness or data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,

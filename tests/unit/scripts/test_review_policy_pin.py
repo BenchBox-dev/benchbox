@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 from pathlib import Path
 from typing import Any
@@ -209,6 +210,45 @@ def test_every_derived_path_is_attested_by_a_tooling_job_that_must_always_succee
         for job_id in attesting:
             assert job_id in tooling["needs"], job_id
             assert f"--always {job_id} " in aggregate["run"], job_id
+
+
+def _validated_additions() -> list[dict]:
+    entries = POLICY["evidence"].get("validated_additions", [])
+    if not entries:
+        pytest.skip("this policy declares no validated additions")
+    return entries
+
+
+def test_every_validated_addition_is_attested_by_the_results_data_job_that_must_run() -> None:
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    aggregate = next(step for step in jobs["results-data"]["steps"] if step.get("id") == "aggregate")
+
+    for entry in _validated_additions():
+        assert entry["attested_by"] == "results-data"
+        assert (
+            "--expect short-checks.results-data-check=${{ needs.ci-paths.outputs.unit-results-data == 'true' }}"
+            in aggregate["run"]
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "omitted"),
+    [
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.json", True),
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.plans.json", True),
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.override.json", False),
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.manifest.json", False),
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.tuning.json", False),
+        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.applied.json", False),
+    ],
+)
+def test_validated_additions_leave_out_bundles_and_plans_but_never_companions_that_change_treatment(
+    name: str, omitted: bool
+) -> None:
+    path = f"results-data/bundles/tpch/cedardb/sf1.0/{name}"
+    matched = any(fnmatch.fnmatchcase(path, glob) for entry in _validated_additions() for glob in entry["added"])
+
+    assert matched is omitted
 
 
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
