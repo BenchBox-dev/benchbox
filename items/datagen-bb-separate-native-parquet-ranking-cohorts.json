@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Determine the owner-approved exposure policy before publishing the pilot. Use one shared comparison boundary across per-run rankings, per-identity medians and the production Explorer data; a new data-generation hash on its own is not proof of separation.",
+    "Reproduce using anonymized legacy and native inputs on the same engine/version. Native remains identifiable; historical counts, medians, scores, ranks and identifiers stay unchanged in both current and rule snapshots. Cover missing hashes and identical approved identities without silently grouping incompatible rows. Preserve archived bundles.",
+    "Verify generated corpus metadata, actual exported/served cohort identity and minimum-depth behavior. No cross-machine performance claim, fabricated comparison version, snapshot-only correction or change to unrelated ranking policy. Publish the native result through reviewed develop intake and mirror only after this holds."
+  ],
+  "description": "The validated TPC-H pilot uses a new layout hash, but the live producer of corpus comparison data groups by benchmark, scale, phase and engine identity, not physical layout. In the candidate the historical DataFusion 55.0.0 median changed from 4366.03 for two runs to 4415.95 for three. Do not publish that mixed group or hand-edit its generated metadata.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:08:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8fc2f72017574d48bd6a2afab767ee5b",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}

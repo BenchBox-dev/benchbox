@@ -34678,6 +34678,13 @@
       "status": "open",
       "title": "Remove calendar waits from native generator retirement policy"
     },
+    "datagen-bb-separate-native-parquet-ranking-cohorts": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep native Parquet timings out of historical TPC comparison groups"
+    },
     "datagen-bb-ssb-local-rebaseline": {
       "claim": null,
       "needs": [
