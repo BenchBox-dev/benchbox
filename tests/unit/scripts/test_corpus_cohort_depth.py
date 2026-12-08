@@ -1894,7 +1894,9 @@ def test_tpcds_full_spec_coverage_treats_absent_status_as_passing_and_null_statu
         elif query["id"] == "2":
             query["status"] = None
 
-    timings = {query: samples for query, _, samples in tpcds_full_spec_timing_coverage(payload)}
+    coverage = tpcds_full_spec_timing_coverage(payload)
+    assert coverage is not None
+    timings = {query: samples for query, _, samples in coverage}
 
     assert timings["1"] > 0
     assert timings["2"] == 0
