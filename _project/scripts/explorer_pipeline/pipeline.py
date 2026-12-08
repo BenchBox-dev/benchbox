@@ -154,6 +154,54 @@ def _publication_digest(bundle_path: Path, public_raw: bytes) -> str:
     return hasher.hexdigest()
 
 
+def _tpcdi_execution_fingerprint(
+    bundle_path: Path, bundle: dict[str, Any], entry: ManifestEntry
+) -> tuple[str, str] | None:
+    benchmark = bundle.get("benchmark", {})
+    if corpus_rule.normalize_benchmark_id(benchmark.get("id")) != "tpcdi":
+        return None
+    run_id = bundle.get("run", {}).get("id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        return None
+    normalized = {**benchmark, "id": "tpcdi"}
+    if corpus_rule.normalize_benchmark_id(benchmark.get("name")) == "tpcdi":
+        normalized["name"] = "tpcdi"
+    evidence = canonical_json_bytes([{**bundle, "benchmark": normalized}, entry.trust_label, entry.visibility])
+    return run_id, _publication_digest(bundle_path, evidence)
+
+
+def _is_duplicate_bundle(
+    bundle_path: Path,
+    bundle: dict[str, Any],
+    public_raw: bytes,
+    entry: ManifestEntry,
+    seen: dict[tuple[str, str], tuple[Path, str]],
+) -> bool:
+    fingerprints = []
+    if execution := _tpcdi_execution_fingerprint(bundle_path, bundle, entry):
+        fingerprints.append(("TPC-DI run.id", *execution, "evidence"))
+    fingerprints.append(
+        ("result_id", entry.result_id, _publication_digest(bundle_path, public_raw), "published content")
+    )
+    for kind, key, digest, content in fingerprints:
+        if previous := seen.get((kind, key)):
+            previous_path, previous_digest = previous
+            if previous_digest != digest:
+                raise DuplicateResultIdError(
+                    f"duplicate {kind} {key!r} with differing {content}: {previous_path} and {bundle_path}"
+                )
+            logger.warning(
+                "Skipping bundle %s - %s %r already published from %s with identical content",
+                bundle_path,
+                kind,
+                key,
+                previous_path,
+            )
+            return True
+    seen.update(((kind, key), (bundle_path, digest)) for kind, key, digest, _ in fingerprints)
+    return False
+
+
 def _is_vendor_subtree(bundle_path: Path, bundles_dir: Path) -> bool:
     try:
         rel = bundle_path.relative_to(bundles_dir)
@@ -655,7 +703,7 @@ class ExplorerPipeline:
             details_map: dict[str, DetailResult] = {}
             data_by_result: dict[str, dict[str, Any]] = {}
             skipped_bundles = 0
-            seen_result_ids: dict[str, tuple[Path, str]] = {}
+            seen_bundles: dict[tuple[str, str], tuple[Path, str]] = {}
 
             for bundle_path in bundle_files:
                 try:
@@ -744,24 +792,9 @@ class ExplorerPipeline:
                         )
                         continue
 
-                    public_digest = _publication_digest(bundle_path, public_raw)
-                    previous = seen_result_ids.get(result_id)
-                    if previous is not None:
-                        previous_path, previous_digest = previous
-                        if previous_digest != public_digest:
-                            raise DuplicateResultIdError(
-                                f"duplicate result_id {result_id!r} with differing published content: "
-                                f"{previous_path} and {bundle_path}"
-                            )
+                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, seen_bundles):
                         skipped_bundles += 1
-                        logger.warning(
-                            "Skipping bundle %s - result_id %r already published from %s with identical content",
-                            bundle_path,
-                            result_id,
-                            previous_path,
-                        )
                         continue
-                    seen_result_ids[result_id] = (bundle_path, public_digest)
 
                     dest_bundle.write_bytes(public_raw)
 

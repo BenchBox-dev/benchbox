@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import duckdb
@@ -8,6 +9,7 @@ import pytest
 
 from _project.scripts.explorer_pipeline.models import get_ranking_config, primary_metric_value
 from _project.scripts.explorer_pipeline.pipeline import (
+    DuplicateResultIdError,
     ExplorerPipeline,
     PrivacyRejectionError,
     _public_bundle_data,
@@ -92,6 +94,39 @@ def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first
     assert [(median, rank) for _, median, rank in medians] == [
         (float(rps), rank) for rank, rps in enumerate(sorted(rates.values(), reverse=True), start=1)
     ]
+
+
+def test_tpcdi_alias_copy_does_not_add_a_vote_to_the_identity_median(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = {
+        name: _platform_run(name, factor)
+        for name, factor in {"engine-a": 1.0, "engine-b": 4.0, "engine-c": 9.0, "engine-d": 16.0}.items()
+    }
+    slow = _platform_run("engine-a", 25.0)
+    slow["run"]["id"] += "-slow"
+    alias = deepcopy(runs["engine-a"])
+    alias["benchmark"]["id"] = "tpc_di"
+    db = _tpcdi_database(tmp_path, monkeypatch, {**runs, "engine-a-alias": alias, "engine-a-slow": slow})
+
+    scores = [bundle["summary"]["tpc_metrics"]["tpc_di_rps"] for bundle in (runs["engine-a"], slow)]
+    with duckdb.connect(str(db), read_only=True) as con:
+        row = con.execute(
+            "SELECT run_count, median_score FROM identity_medians WHERE platform_id = 'engine-a'"
+        ).fetchone()
+    assert row == (2, sum(scores) / 2)
+
+
+def test_tpcdi_alias_with_conflicting_evidence_refuses_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _platform_run("engine-a", 1.0)
+    conflict = _platform_run("engine-a", 25.0)
+    conflict["benchmark"]["id"] = "tpc_di"
+
+    with pytest.raises(DuplicateResultIdError, match=r"duplicate TPC-DI run\.id .* with differing evidence"):
+        _tpcdi_database(tmp_path, monkeypatch, {"first": first, "conflict": conflict})
+    assert not (tmp_path / "out" / "results.duckdb").exists()
 
 
 def test_explorer_bundle_keeps_complete_tpcdi_audit_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
