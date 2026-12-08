@@ -69,6 +69,12 @@ def _loaded_data_sha256(
     return None
 
 
+def _run_load(command: list[str], root: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command, cwd=str(root), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
+    )
+
+
 def load_engine(
     work_dir: Path, platform: str, benchmark: str, scale_factor: float, *, backend: str | None = None
 ) -> Path:
@@ -111,9 +117,7 @@ def load_engine(
     root = Path(tempfile.mkdtemp(prefix="load-", dir=cache_dir))
     env["BENCHBOX_OUTPUT_DIR"] = str(root)
     print(f"Running: {' '.join(command[3:])} (output {root})", file=sys.stderr, flush=True)
-    proc = subprocess.run(
-        command, cwd=str(root), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
-    )
+    proc = _run_load(command, root, env)
     if proc.returncode != 0:
         sys.stderr.write(proc.stdout[-4000:])
         sys.stderr.write(proc.stderr[-4000:])

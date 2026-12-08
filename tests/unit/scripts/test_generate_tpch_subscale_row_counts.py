@@ -130,11 +130,10 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         ),
     )
 
-    def run(command, *, cwd, env, **kwargs):
+    def run(command, root, env):
         option = command.index("--datagen-backend")
         assert command[option + 1] == backend
-        root = Path(cwd)
-        assert env["BENCHBOX_OUTPUT_DIR"] == cwd
+        assert env["BENCHBOX_OUTPUT_DIR"] == str(root)
         database = root / "databases" / "ssb" / "ssb.duckdb"
         database.parent.mkdir(parents=True)
         database.touch()
@@ -151,7 +150,7 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         )
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(gen.subprocess, "run", run)
+    monkeypatch.setattr(gen, "_run_load", run)
     original = gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend)
     assert gen.load_engine(tmp_path, "duckdb", "ssb", 0.01, backend=backend) == original
 
