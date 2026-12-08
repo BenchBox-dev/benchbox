@@ -50120,7 +50120,7 @@
         "verify-scheduled-plan-variant-witnesses"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Prepare read-only scheduled seed shadow observation before the monthly slot"
     },
     "prepare-project-for-publication": {

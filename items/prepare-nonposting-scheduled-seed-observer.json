@@ -5,6 +5,7 @@
   ],
   "context": "Owner selected shadow first, individually verified producer roles, and existing budgets. This plan supersedes earlier queue-rollout and verifier-first launch instructions; retain historical receipts as observations only.",
   "description": "Use promoted Theseus and existing read-only runner/planner; define one operator entrypoint for an exact open scheduled PR. No posting/clearance, dispatching the producer, readiness changes or candidate code in a privileged job. Collect content-free metrics only, within 14-day producer retention. No production rule changes, queue, strict mode, new secrets, stand-ins, bypasses, unbounded retries or increased model limits. Use normal protected PRs. Manual input is never scheduled proof.",
+  "drop_reason": "Superseded 2026-12-08 by the owner-approved updated plan after an adversarial review: large seed payloads are trusted through the consumer's required results-data check named as attested_by (Theseus decision 0001 rule 5), not producer receipts or scheduled proof. Theseus #159/#157 closed as superseded; branches kept.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ba58427dcf05469284172a3b14861d78",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:35:22Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b44d0be1d96e45c0b969c7b5af0e4c37",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
     }
   ]
