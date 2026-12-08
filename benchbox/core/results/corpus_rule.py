@@ -894,46 +894,56 @@ def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
     return problems or _tpcdi_recomputed_metric_problems(metrics, block)
 
 
-def _recorded_text(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _tpcdi_answer_key_rows(value: Any, *, corrections: bool) -> bool:
-    if not isinstance(value, list):
-        return False
+def _tpcdi_answer_key_rows(
+    value: list[Any], targets: Mapping[str, Any], *, corrections: bool
+) -> dict[tuple[int, str], tuple[int, int]] | None:
+    rows = {}
     for row in value:
-        if not isinstance(row, Mapping):
-            return False
-        if not all(_recorded_text(row.get(key)) for key in ("data_set", "attribute", "clause")):
-            return False
-        if not all(type(row.get(key)) is int for key in ("batch", "digen_value", "recount_value")) or row["batch"] < 0:
-            return False
-        if corrections and not isinstance(row.get("applied"), bool):
-            return False
-    return True
+        if not isinstance(row, Mapping) or row.get("data_set") != targets.get("data_set"):
+            return None
+        batch, attribute = row.get("batch"), row.get("attribute")
+        if type(batch) is not int or not isinstance(attribute, str):
+            return None
+        clause = _mapping(_mapping(targets.get("clauses")).get(str(batch))).get(attribute)
+        if clause is None or row.get("clause") != clause or (batch, attribute) in rows:
+            return None
+        digen, recount = row.get("digen_value"), row.get("recount_value")
+        if type(digen) is not int or type(recount) is not int or recount < 0 or digen == recount:
+            return None
+        if corrections and row.get("applied") is not True:
+            return None
+        rows[batch, attribute] = digen, recount
+    return rows
 
 
-def _tpcdi_provenance_problems(block: Mapping[str, Any]) -> list[str]:
+def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
+    profile = _mapping(rule.get("tpcdi_etl"))
     strategies = _mapping(etl.get("strategies"))
-    digest = etl.get("sql_sha256")
     departures = etl.get("departures_kept")
-    if not (
-        _recorded_text(etl.get("base"))
-        and _recorded_text(etl.get("canonical_dialect"))
-        and isinstance(digest, str)
-        and re.fullmatch("[0-9a-f]{64}", digest)
-        and all(_recorded_text(strategies.get(key)) for key in ("ingest", "xml", "apply", "boolean"))
-        and isinstance(departures, list)
-        and all(map(_recorded_text, departures))
-    ):
+    digest = etl.get("sql_sha256")
+    if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
-    key = _mapping(block.get("answer_key"))
-    if not _tpcdi_answer_key_rows(key.get("defects"), corrections=False) or not _tpcdi_answer_key_rows(
-        key.get("corrections"), corrections=True
+    elif not (
+        profile
+        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
+        and all(strategies.get(key) == value for key, value in profile["strategies"].items())
+        and isinstance(departures, list)
+        and all(isinstance(departure, str) for departure in departures)
+        and sorted(departures) == sorted(profile["departures_kept"])
     ):
+        problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+    key = _mapping(block.get("answer_key"))
+    recorded_defects, recorded_corrections = key.get("defects"), key.get("corrections")
+    if not isinstance(recorded_defects, list) or not isinstance(recorded_corrections, list):
         problems.append("The answer-key defects or corrections are missing or incomplete.")
+        return problems
+    targets = _mapping(rule.get("tpcdi_answer_key"))
+    defects = _tpcdi_answer_key_rows(recorded_defects, targets, corrections=False)
+    corrections = _tpcdi_answer_key_rows(recorded_corrections, targets, corrections=True)
+    if defects is None or defects != corrections:
+        problems.append("The answer-key defects and applied corrections do not match one-to-one on approved targets.")
     return problems
 
 
@@ -953,9 +963,9 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    problems.extend(_tpcdi_provenance_problems(block))
-    audit = _mapping(block.get("audit"))
     rule = rule_data if rule_data is not None else load_data()
+    problems.extend(_tpcdi_provenance_problems(block, rule))
+    audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)

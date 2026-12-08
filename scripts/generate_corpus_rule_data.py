@@ -22,7 +22,9 @@ from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
 
@@ -73,6 +75,10 @@ def build_data() -> dict[str, Any]:
         },
         "tpc_benchmarks": list(TPC_BENCHMARKS),
         "tpc_derived_benchmarks": dict(sorted(TPC_DERIVED_BENCHMARKS.items())),
+        "tpcdi_answer_key": {
+            "data_set": DATA_SET,
+            "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
+        },
         "tpcdi_audit": {
             "approved_modifications": list(APPROVED_AUDIT_MODIFICATIONS),
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
@@ -80,6 +86,7 @@ def build_data() -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
+        "tpcdi_etl": _etl_evidence(),
         "tpcdi_source": {
             "providers": [DIGEN_PROVIDER],
             "references": {_scale_key(scale): reference for scale, reference in sorted(REFERENCE_SOURCES.items())},
@@ -106,9 +113,7 @@ def drift(path: Path = DATA_PATH) -> str | None:
     if not path.exists():
         return f"{path} does not exist. Run: {REGENERATE_COMMAND}"
     if path.read_text(encoding="utf-8") != expected:
-        return (
-            f"{path} differs from the scale registry, tpc_spec.py and the TPC-DI audit SQL. Run: {REGENERATE_COMMAND}"
-        )
+        return f"{path} differs from the scale registry, tpc_spec.py or TPC-DI provenance inputs. Run: {REGENERATE_COMMAND}"
     return None
 
 
@@ -132,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     if problem:
         print(f"FAIL: {problem}", file=sys.stderr)
         return 1
-    print(f"OK: {DATA_PATH.name} matches the scale registry, tpc_spec.py and the TPC-DI audit SQL")
+    print(f"OK: {DATA_PATH.name} matches the scale registry, tpc_spec.py and TPC-DI provenance inputs")
     return 0
 
 
