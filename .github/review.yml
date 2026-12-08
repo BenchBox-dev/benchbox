@@ -208,6 +208,15 @@ evidence:
         - tests/fixtures/fast_tier_baseline/tests-[0-9][0-9].json
       summary: tests/fixtures/fast_tier_baseline/SUMMARY.md
       attested_by: Reproduce the fast-tier duration baseline
+  validated_additions:
+    - name: results-seed-bundles
+      added:
+        - results-data/bundles/*/*/*/*.json
+      reviewed:
+        - results-data/corpus-inventory.json
+        - results-data/compliance-classes.json
+        - publication/ledger-seed.json
+      attested_by: the required results-data check (inventory, corpus, mirror parity and bundle validator)
 promotion:
   package: theseus-reviewer
   repository: joeharris76/theseus
