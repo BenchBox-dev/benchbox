@@ -373,6 +373,8 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     return {
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
+        "data_generation_base_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_base_hash")),
+        "data_generation_format": _coerce_datagen_hash(benchmark_section.get("data_generation_format")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
         "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),

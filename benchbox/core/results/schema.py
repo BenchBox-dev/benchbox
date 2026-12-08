@@ -666,6 +666,10 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generation_version"] = result.data_generation_version
     if getattr(result, "data_generation_hash", None) is not None:
         section["data_generation_hash"] = result.data_generation_hash
+    if getattr(result, "data_generation_base_hash", None) is not None:
+        section["data_generation_base_hash"] = result.data_generation_base_hash
+    if getattr(result, "data_generation_format", None) is not None:
+        section["data_generation_format"] = result.data_generation_format
     if getattr(result, "data_generation_seed", None) is not None:
         section["data_generation_seed"] = result.data_generation_seed
     if getattr(result, "data_generator_backend", None) is not None:

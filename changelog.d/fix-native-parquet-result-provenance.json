@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Benchmark results record the data format selected from the dataset manifest, including cached Parquet runs with no explicit format request. The Results Explorer uses this provenance to keep native TPC Parquet results separate from historical rankings."
+    }
+  ]
+}

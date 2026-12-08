@@ -110,6 +110,26 @@ def test_check_schema_compatibility_all_supported() -> None:
     assert set(results.keys()) == set(checker.SUPPORTED_SCHEMA_VERSIONS)
 
 
+@pytest.mark.parametrize("relation", ["results", "benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata"])
+def test_v24_rejects_wrong_layout_selector_type(relation: str) -> None:
+    with checker.create_in_memory_schema(24) as con:
+        con.execute(f"CREATE TABLE malformed AS SELECT * REPLACE (NULL::BOOLEAN AS data_layout) FROM {relation}")
+        con.execute(f"DROP TABLE {relation} CASCADE")
+        con.execute(f"ALTER TABLE malformed RENAME TO {relation}")
+        errors = checker.validate_database_schema(con, expected_version=24)
+        assert f"table '{relation}' data_layout must be VARCHAR, got BOOLEAN" in errors
+
+
+def test_v24_rejects_wrong_layout_selector_type_on_detail_view() -> None:
+    with checker.create_in_memory_schema(24) as con:
+        con.execute(
+            "CREATE OR REPLACE VIEW result_detail_metrics AS "
+            "SELECT * REPLACE (NULL::BOOLEAN AS data_layout) FROM results"
+        )
+        errors = checker.validate_database_schema(con, expected_version=24)
+        assert "view 'result_detail_metrics' data_layout must be VARCHAR, got BOOLEAN" in errors
+
+
 def test_validate_database_schema_detects_missing_table() -> None:
     con = checker.create_in_memory_schema(17)
     try:

@@ -854,6 +854,9 @@ def validate_database_schema(con: Any, expected_version: int | None = None) -> l
         missing_cols = sorted(set(expected_cols.keys()) - set(actual_cols.keys()))
         if missing_cols:
             errors.append(f"table '{table}' missing required columns: {', '.join(missing_cols)}")
+        if version_to_check >= 24 and "data_layout" in expected_cols:
+            if "data_layout" in actual_cols and actual_cols["data_layout"] != "VARCHAR":
+                errors.append(f"table '{table}' data_layout must be VARCHAR, got {actual_cols['data_layout']}")
 
     expected_views = get_views_for_version(version_to_check)
     existing_views_rows = con.execute(
@@ -870,12 +873,15 @@ def validate_database_schema(con: Any, expected_version: int | None = None) -> l
             if view not in existing_views:
                 continue
             view_col_rows = con.execute(
-                f"SELECT column_name FROM information_schema.columns WHERE table_name = '{view}'"
+                f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{view}'"
             ).fetchall()
-            actual_view_cols = {row[0] for row in view_col_rows}
-            missing_view_cols = sorted(set(required_cols) - actual_view_cols)
+            actual_view_cols = {row[0]: normalize_type(row[1]) for row in view_col_rows}
+            missing_view_cols = sorted(set(required_cols) - actual_view_cols.keys())
             if missing_view_cols:
                 errors.append(f"view '{view}' missing required columns: {', '.join(missing_view_cols)}")
+            if version_to_check >= 24 and "data_layout" in actual_view_cols and view == "result_detail_metrics":
+                if actual_view_cols["data_layout"] != "VARCHAR":
+                    errors.append(f"view '{view}' data_layout must be VARCHAR, got {actual_view_cols['data_layout']}")
 
     return errors
 
@@ -926,6 +932,21 @@ WORKLOAD_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ),
 ]
 
+LAYOUT_EXPLORER_QUERIES = [
+    (
+        f"Data layout in {relation}",
+        f"SELECT result_id, data_layout FROM {relation} "
+        "WHERE data_layout IS NULL OR data_layout = 'native-parquet-" + ("a" * 64) + "' LIMIT 50",
+    )
+    for relation in (
+        "results",
+        "result_detail_metrics",
+        "benchmark_rankings",
+        "benchmark_matrix_cells",
+        "cohort_metadata",
+    )
+]
+
 QPH_EXPLORER_QUERIES: list[tuple[str, str]] = [
     (
         "Combined cohort results query",
@@ -947,6 +968,7 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
         + (CORPUS_EXPLORER_QUERIES if version >= 21 else [])
         + (SEQUENCE_EXPLORER_QUERIES if version >= 22 else [])
         + (WORKLOAD_EXPLORER_QUERIES if version >= 23 else [])
+        + (LAYOUT_EXPLORER_QUERIES if version >= 24 else [])
     )
     for label, sql in queries:
         try:

@@ -852,13 +852,18 @@ def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     benchmark_id, scale = _cohort_key(payload)
     scale = scale.split("#", 1)[0]
     if lane == CORPUS_RULE.LANE_COMBINED:
-        return (benchmark_id, f"{scale}#{COMBINED_PHASE}")
-    if lane == CORPUS_RULE.LANE_THROUGHPUT:
+        scale = f"{scale}#{COMBINED_PHASE}"
+    elif lane == CORPUS_RULE.LANE_THROUGHPUT:
         streams = _stream_count(payload)
-        return (benchmark_id, f"{scale}#{THROUGHPUT_PHASE}" + ("" if streams is None else f"#{streams}streams"))
-    if lane == CORPUS_RULE.LANE_OWN:
-        return _cohort_key(payload)
-    return (benchmark_id, scale)
+        scale += f"#{THROUGHPUT_PHASE}" + ("" if streams is None else f"#{streams}streams")
+    elif lane == CORPUS_RULE.LANE_OWN:
+        _, scale = _cohort_key(payload)
+    layout = COMPARISON_IDENTITY.data_layout(payload)
+    return (benchmark_id, scale if layout is None else f"{scale}#{layout}")
+
+
+def _is_native_layout_cohort(key: CohortKey) -> bool:
+    return key[1].rpartition("#")[2].startswith("native-parquet-")
 
 
 def cohort_platforms(bundles: list[pathlib.Path]) -> dict[CohortKey, set[str]]:
@@ -877,11 +882,17 @@ def cohort_platforms(bundles: list[pathlib.Path]) -> dict[CohortKey, set[str]]:
             _comparison_identity(bundle, payload)
         lanes = bundle_lanes(payload, bundle)
         if not lanes:
-            cohorts[_cohort_key(payload)]
+            cohorts[lane_cohort_key(payload, CORPUS_RULE.LANE_OWN)]
             continue
         identity = _comparison_identity(bundle, payload).cohort_key
         for lane in lanes:
-            cohorts[lane_cohort_key(payload, lane)].add(identity)
+            key = lane_cohort_key(payload, lane)
+            setting = (
+                COMPARISON_IDENTITY.native_layout_setting(identity, _tuning_mode(payload))
+                if _is_native_layout_cohort(key)
+                else identity
+            )
+            cohorts[key].add(setting)
     return dict(cohorts)
 
 
@@ -1166,6 +1177,8 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         print(f"WARN empty-evidence report skipped: {exc}")
 
     low = shallow_cohorts(cohorts)
+    references = {key: platforms for key, platforms in low.items() if _is_native_layout_cohort(key)}
+    low = {key: platforms for key, platforms in low.items() if key not in references}
     documented_low = documented_shallow_cohorts(bundles, cohorts)
     unexpected = {key: platforms for key, platforms in low.items() if documented_low.get(key) != platforms}
     if unexpected:
@@ -1178,11 +1191,15 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor (known-defective exclusions or TPC-DI):")
         for key, platforms in sorted(low.items()):
             print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
+    if references:
+        print("\nREFERENCE ONLY: native Parquet cohorts require three comparable settings before ranking:")
+        for key, platforms in sorted(references.items()):
+            print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
 
     unranked = unranked_cohorts(cohorts)
     if unranked:
         print(f"\nUNRANKED: {len(unranked)} cohort(s) have no rankable bundle and publish no ranking: {unranked}")
-    ranked = len(cohorts) - len(unranked)
+    ranked = len(cohorts) - len(unranked) - len(references)
     if low:
         print(
             f"\n{ranked - len(low)} ranked cohort(s) meet the >={MINIMUM_PLATFORMS_PER_COHORT}-identity "

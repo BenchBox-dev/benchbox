@@ -626,6 +626,9 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        result.data_generation_format = effective_table_format
+        base_hash = manifest.get("base_constants_hash")
+        result.data_generation_base_hash = base_hash if isinstance(base_hash, str) else None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None

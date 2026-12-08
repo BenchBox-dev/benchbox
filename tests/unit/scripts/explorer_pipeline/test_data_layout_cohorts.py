@@ -11,7 +11,8 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
-from benchbox.utils.datagen_version import compute_base_constants_hash, compute_datagen_identity_hash
+from benchbox.core.results.comparison_identity import data_layout
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from scripts import corpus_compliance_snapshot as snapshot_script
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
@@ -41,11 +42,35 @@ def _run(bundles: Path, name: str, platform: str, score: float, *, stamp: str | 
     (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
+def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -> None:
+    base, physical = "a" * 64, "b" * 64
+    benchmark = {
+        "id": "tpch",
+        "data_generator_backend": "benchbox-datagen",
+        "data_generation_format": "parquet",
+        "data_generation_hash": base,
+        "data_generation_base_hash": base,
+    }
+    bundle = {"benchmark": benchmark, "config": {"table_format": "tbl"}}
+    assert data_layout(bundle) is None
+    benchmark["data_generation_hash"] = physical
+    assert data_layout(bundle) == f"native-parquet-{physical}"
+    benchmark["data_generation_format"] = "tbl"
+    bundle["config"]["table_format"] = "parquet"
+    assert data_layout(bundle) is None
+
+
 def test_native_layout_depth_does_not_change_historical_outcomes(tmp_path: Path) -> None:
     bundles = tmp_path / "data" / "bundles"
     bundles.mkdir(parents=True)
     _run(bundles, "nohash", "duckdb", 500.0)
-    _run(bundles, "neutral", "datafusion", 1000.0, stamp=compute_base_constants_hash("tpch"))
+    _run(
+        bundles,
+        "neutral",
+        "datafusion",
+        1000.0,
+        stamp="a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+    )
     baseline = snapshot_script.compute_snapshot(bundles)
     baseline_medians = snapshot_script.compute_identity_medians(bundles)
     assert len(baseline_medians["today"]) == 2
@@ -68,21 +93,38 @@ def test_native_layout_depth_does_not_change_historical_outcomes(tmp_path: Path)
                 expected_cohort,
                 None,
                 0,
-                "below_cohort_minimum",
+                "below_native_layout_minimum",
             )
         (median,) = [row for row in medians[producer] if row["cohort_key"] == cohort]
         assert (median["run_count"], median["rank"], median["comparison_version"]) == (2, None, "1.2.3")
         assert median["median_score"] > 0
 
-    (bundles / "pilot2.json").unlink()
-    _run(bundles, "pilot2", "duckdb", 3000.0, stamp=stamp)
+    _run(bundles, "pilot3", "duckdb", 3500.0, stamp=stamp)
+    two_settings = snapshot_script.compute_snapshot(bundles)
+    for producer in ("today", "rule"):
+        (record,) = two_settings["pilot3.json"][producer]["ranks"].values()
+        assert record["rank"] is None
+        assert record["exclusion_reason"] == "below_native_layout_minimum"
+    _run(bundles, "pilot4", "postgresql", 4000.0, stamp=stamp)
     deep = snapshot_script.compute_snapshot(bundles)
     for producer in ("today", "rule"):
         (first,) = deep["pilot1.json"][producer]["ranks"].values()
         (second,) = deep["pilot2.json"][producer]["ranks"].values()
-        assert (first["rank"], second["rank"], first["total"], second["total"]) == (2, 1, 2, 2)
+        assert (first["rank"], second["rank"], first["total"], second["total"]) == (4, 3, 4, 4)
         (other,) = deep["otherlayout.json"][producer]["ranks"].values()
         assert other["rank"] is None
+
+    out = tmp_path / "deep"
+    ExplorerPipeline().run(tmp_path / "data", out)
+    with duckdb.connect(str(out / "results.duckdb"), read_only=True) as con:
+        ranks = con.execute(
+            "SELECT rank, total_in_cohort FROM identity_medians WHERE cohort_key = ? ORDER BY rank", [cohort]
+        ).fetchall()
+        assert ranks == [(1, 3), (2, 3), (3, 3)]
+        assert con.execute("SELECT platform_id, n_cohorts FROM meta_leaderboard ORDER BY platform_id").fetchall() == [
+            ("datafusion", 1),
+            ("duckdb", 1),
+        ]
 
 
 def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohort(tmp_path: Path) -> None:
@@ -104,7 +146,7 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
         href = "/results/tpch/?sf=1.0&phase=power"
         assert rows == [
             (None, "tpch-sf1-power", href, 2, None),
-            (layout, f"tpch-sf1-power-{layout}", f"{href}&layout={layout}", 0, "below_cohort_minimum"),
+            (layout, f"tpch-sf1-power-{layout}", f"{href}&layout={layout}", 0, "below_native_layout_minimum"),
         ]
         for relation in ("results", "result_detail_metrics", "benchmark_matrix_cells", "benchmark_rankings"):
             assert con.execute(

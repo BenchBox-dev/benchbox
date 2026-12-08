@@ -431,6 +431,8 @@ class BenchmarkResults:
     table_statistics: dict[str, int] = field(default_factory=dict)
     data_generation_version: int | None = None
     data_generation_hash: str | None = None
+    data_generation_base_hash: str | None = None
+    data_generation_format: str | None = None
     data_generation_seed: int | None = None
     data_generator_backend: str | None = None
     data_generator_backend_version: str | None = None

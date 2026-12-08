@@ -11,9 +11,16 @@ from typing import Any
 DATA_PATH = Path(__file__).with_name("comparison_identity.json")
 NOT_RECORDED = "version not recorded"
 MAX_VERSION_LENGTH = 120
+MINIMUM_NATIVE_LAYOUT_SETTINGS = 3
+BELOW_NATIVE_LAYOUT_MINIMUM = "below_native_layout_minimum"
 
 _TRUST_SUFFIX = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
 _MODE_SUFFIXES = (" (dataframe)", " (sql)")
+_DATAGEN_HASH = re.compile(r"[0-9a-f]{64}")
+_HISTORICAL_BASE_HASH = {
+    "tpch": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+    "tpcds": "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
+}
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,31 @@ def load_table() -> dict[str, Any]:
 
 def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
+
+
+def data_layout(bundle: Mapping[str, Any]) -> str | None:
+    benchmark = _mapping(bundle.get("benchmark"))
+    benchmark_id = benchmark.get("id")
+    if not isinstance(benchmark_id, str) or benchmark_id not in _HISTORICAL_BASE_HASH:
+        return None
+    backend = str(benchmark.get("data_generator_backend") or "").strip().lower()
+    if backend not in {"benchbox-datagen", "native"}:
+        return None
+    table_format = benchmark.get("data_generation_format")
+    if table_format is None:
+        table_format = _mapping(bundle.get("config")).get("table_format")
+    if table_format != "parquet":
+        return None
+    recorded = benchmark.get("data_generation_hash")
+    if not isinstance(recorded, str) or not _DATAGEN_HASH.fullmatch(recorded):
+        return None
+    if recorded in (_HISTORICAL_BASE_HASH[benchmark_id], benchmark.get("data_generation_base_hash")):
+        return None
+    return f"native-parquet-{recorded}"
+
+
+def native_layout_setting(variant_id: str, tuning_mode: str | None) -> str:
+    return variant_id if not tuning_mode or tuning_mode == "notuning" else f"{variant_id} ({tuning_mode})"
 
 
 def platform_key(bundle: Mapping[str, Any]) -> str:

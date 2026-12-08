@@ -35,7 +35,7 @@ from _project.scripts.explorer_pipeline.models import (
     canonical_phase,
     ranking_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms, ranking_identity
+from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
@@ -174,13 +174,13 @@ def _rule_ranks(
     cohorts: dict[CohortKey, list[tuple[str, float | None, str | None, frozenset[str]]]] = defaultdict(list)
     lower_is_better: dict[CohortKey, bool] = {}
     keys: dict[str, dict[str, CohortKey]] = {}
-    layout_identities: dict[str, tuple[str, str, str]] = {}
+    layout_identities: dict[str, str] = {}
     for item in loaded:
         keys[item.name] = {}
         entry = item.entry
         if entry.data_layout is not None:
-            layout_identities[entry.result_id] = ranking_identity(
-                entry.platform_id, entry.variant_id, entry.tuning_mode
+            layout_identities[entry.result_id] = comparison_identity.native_layout_setting(
+                entry.variant_id or entry.platform_id, entry.tuning_mode
             )
         for lane in outcomes[item.name].lanes:
             key = _rule_lane_key(item, lane)
@@ -206,13 +206,13 @@ def _rule_ranks(
         below_minimum = (
             key[-1] is not None
             and len({layout_identities[result_id] for result_id, _, reason, _ in members if reason is None})
-            < MINIMUM_RANKED_COHORT
+            < comparison_identity.MINIMUM_NATIVE_LAYOUT_SETTINGS
         )
         if below_minimum:
             scored.clear()
         for result_id, score, reason, _ in members:
             if reason is None and below_minimum:
-                reason = "below_cohort_minimum"
+                reason = comparison_identity.BELOW_NATIVE_LAYOUT_MINIMUM
             ranked = reason is None and score is not None
             ranks[(key, result_id)] = {
                 "cohort": cohort_label(key),
@@ -481,7 +481,10 @@ def _rule_medians(
     for item in loaded:
         version = comparison_identity.resolve_comparison_version(item.data)
         for lane, key in rule_keys[item.name].items():
-            ranked = rule_ranks[(key, item.entry.result_id)]["exclusion_reason"] in (None, "below_cohort_minimum")
+            ranked = rule_ranks[(key, item.entry.result_id)]["exclusion_reason"] in (
+                None,
+                comparison_identity.BELOW_NATIVE_LAYOUT_MINIMUM,
+            )
             group = (
                 key,
                 lane,
@@ -492,10 +495,10 @@ def _rule_medians(
                 version.is_release,
             )
             groups[group].append((item, ranked))
-    rows: list[dict[str, Any]] = []
+    rows_by_cohort: dict[tuple[CohortKey, str], list[dict[str, Any]]] = defaultdict(list)
     for (key, lane, platform_id, variant_id, tuning_mode, version, is_release), members in groups.items():
         eligible = [item for item, ranked in members if ranked]
-        rows.append(
+        rows_by_cohort[(key, lane)].append(
             {
                 "cohort_key": cohort_label(key),
                 "lane": lane,
@@ -508,16 +511,15 @@ def _rule_medians(
                 "median_score": _rule_median_score(lane, eligible) if eligible else None,
             }
         )
-    lower_is_better = {lane: lane == corpus_rule.LANE_OWN for lane in {row["lane"] for row in rows}}
-    cohorts: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
-        cohorts[(row["cohort_key"], row["lane"])].append(row)
+    lower_is_better = {lane: lane == corpus_rule.LANE_OWN for _, lane in rows_by_cohort}
     result: list[dict[str, Any]] = []
-    for (_, lane), cohort in cohorts.items():
+    for (key, lane), cohort in rows_by_cohort.items():
         standing = _standing_versions(cohort)
         standing_ids = {id(row) for row in standing.values()}
         scores = [row["median_score"] for row in standing.values()]
-        ranked = len(scores) >= MINIMUM_RANKED_COHORT
+        native = key[-1] is not None
+        minimum = comparison_identity.MINIMUM_NATIVE_LAYOUT_SETTINGS if native else MINIMUM_RANKED_COHORT
+        ranked = len(scores) >= minimum
         for row in cohort:
             stands = id(row) in standing_ids
             if stands and ranked:
@@ -527,7 +529,8 @@ def _rule_medians(
             elif not stands:
                 rank, reason = None, "not_leaderboard_version"
             else:
-                rank, reason = None, "below_cohort_minimum"
+                rank = None
+                reason = comparison_identity.BELOW_NATIVE_LAYOUT_MINIMUM if native else "below_cohort_minimum"
             result.append(
                 _median_row(
                     **row,

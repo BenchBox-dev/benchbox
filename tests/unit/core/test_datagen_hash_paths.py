@@ -220,6 +220,34 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     assert attached.data_generation_hash == compute_base_constants_hash("tpch")
 
 
+def test_cached_native_parquet_exports_selected_format_without_request(tmp_path: Path) -> None:
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={})
+    benchmark = get_benchmark_instance(config, None)
+    benchmark.output_dir = tmp_path
+    bind_datagen_backend(benchmark, "benchbox-datagen", "0.3.0")
+    (tmp_path / "nation.parquet").write_bytes(b"PAR1")
+    stamp = "b" * 64
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "formats": ["parquet"],
+        "format_preference": ["parquet"],
+        "tables": {"nation": {"formats": {"parquet": [{"path": "nation.parquet", "size_bytes": 4, "row_count": 1}]}}},
+        **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.3.0"),
+        "parquet_writer": "native-test-writer",
+        "parquet_row_group_size": 128,
+        "parquet_data_generation_identity_hash": stamp,
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    attached = _attach_datagen_version(result, benchmark, config=config)
+    payload = build_result_payload(attached)
+    assert not payload.get("config", {}).get("table_format")
+    assert payload["benchmark"]["data_generation_hash"] == stamp
+    assert payload["benchmark"]["data_generation_format"] == "parquet"
+
+
 def test_v1_to_v2_manifest_upgrade_and_conversion_preserve_provenance(
     tmp_path: Path, fake_tpc_binaries: dict[str, Path]
 ) -> None:

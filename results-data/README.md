@@ -162,6 +162,13 @@ hand-opened *maintainer* PRs against `published-results` are deletion-only;
 maintainer and seed additions go through the `auto/results-mirror-*` sync,
 not a hand-opened add PR.
 
+Validated TPC-H and TPC-DS results with a distinct recorded native Parquet
+layout are admitted as references until three comparable engine settings
+have eligible results on that exact layout. Reference cohorts show timings
+and medians without ranks. Repeats and runs from other layouts do not count
+toward the minimum. The default leaderboard continues to show historical
+standings; select the native layout to see its standings once it qualifies.
+
 ### Maintainer ingestion of local runs (internal)
 
 A raw `benchbox run` result is never valid for the corpus as written: the

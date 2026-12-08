@@ -18,7 +18,11 @@ from _project.scripts.explorer_pipeline.models import (
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
 from benchbox.core.results import corpus_rule, corpus_score
-from benchbox.core.results.comparison_identity import NOT_RECORDED
+from benchbox.core.results.comparison_identity import (
+    BELOW_NATIVE_LAYOUT_MINIMUM,
+    MINIMUM_NATIVE_LAYOUT_SETTINGS,
+    NOT_RECORDED,
+)
 
 _TIMING_KEYS = frozenset({"ms", "execution_time_ms", "duration_ms"})
 _VERSION_PART = re.compile(r"(\d+)")
@@ -258,7 +262,7 @@ def _exclusion_reason(median: IdentityMedian) -> str:
         return "no_median_score"
     if not median.is_leaderboard_version:
         return "not_leaderboard_version"
-    return "below_cohort_minimum"
+    return BELOW_NATIVE_LAYOUT_MINIMUM if median.key[-1] is not None else "below_cohort_minimum"
 
 
 def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better: bool) -> list[IdentityMedian]:
@@ -268,7 +272,8 @@ def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better
             standing_by_lane[median.lane].append(median)
     ranks: dict[tuple[str, str, str, str], int] = {}
     for standing in standing_by_lane.values():
-        if len(standing) < MINIMUM_RANKED_COHORT:
+        minimum = MINIMUM_NATIVE_LAYOUT_SETTINGS if standing[0].key[-1] is not None else MINIMUM_RANKED_COHORT
+        if len(standing) < minimum:
             continue
         scores = [median.median_score for median in standing if median.median_score is not None]
         for median, rank in zip(standing, rank_scores(scores, higher_is_better=higher_is_better), strict=True):

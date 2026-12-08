@@ -865,6 +865,50 @@ def test_an_unrankable_bundle_does_not_count_toward_depth(tmp_path: Path, reason
     assert validator.main(tmp_path) == 1
 
 
+def test_native_reference_depth_never_borrows_other_layouts_or_invalid_runs(tmp_path: Path, capsys) -> None:
+    validator = _load_validator()
+
+    def write_native(name: str, platform: str, stamp: str, *, failed: bool = False) -> None:
+        _rankable_bundle(
+            tmp_path,
+            name,
+            platform,
+            benchmark={
+                "id": "tpch",
+                "scale_factor": 1.0,
+                "test_type": "power",
+                "data_generator_backend": "benchbox-datagen",
+                "data_generation_format": "parquet",
+                "data_generation_hash": stamp,
+            },
+            **(UNRANKABLE_OVERRIDES["failed-validation"] if failed else {}),
+        )
+
+    a, b = "a" * 64, "b" * 64
+    key_a, key_b = ("tpch", f"1.0#native-parquet-{a}"), ("tpch", f"1.0#native-parquet-{b}")
+    write_native("a.json", "DuckDB", a)
+    write_native("repeat.json", "DuckDB", a)
+    write_native("bad.json", "PostgreSQL", a, failed=True)
+    write_native("other.json", "Spark", b)
+    assert validator.main(tmp_path) == 0
+    assert "REFERENCE ONLY" in capsys.readouterr().out
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
+        key_a: {"duckdb"},
+        key_b: {"spark"},
+    }
+    write_native("second.json", "DataFusion", a)
+    assert validator.main(tmp_path) == 0
+    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
+        key_a: {"duckdb", "datafusion"},
+        key_b: {"spark"},
+    }
+    write_native("third.json", "PostgreSQL", a)
+    assert validator.main(tmp_path) == 0
+    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
+        key_b: {"spark"},
+    }
+
+
 def test_throughput_bundles_without_a_primary_metric_leave_the_cohort_unranked(tmp_path: Path) -> None:
     validator = _load_validator()
     for platform in ("DuckDB", "Spark", "Doris"):
