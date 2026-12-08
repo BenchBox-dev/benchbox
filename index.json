@@ -62808,6 +62808,17 @@
       "status": "blocked",
       "title": "TPC-DI plan based on shannon-barrow/databricks-tpc-di: full text (notes; not a work item)"
     },
+    "tpcdi-platform-forecast-gate-20261208": {
+      "claim": null,
+      "needs": [
+        "tpcdi-19-platform-datafusion-20261120",
+        "tpcdi-20-platform-clickhouse-local-20261120",
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Forecast the remaining TPC-DI platforms from batch 1"
+    },
     "tpcdi-platform-publication-after-first-20261201": {
       "claim": null,
       "needs": [
