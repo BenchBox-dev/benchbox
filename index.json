@@ -25415,9 +25415,9 @@
     },
     "adapt-required-checks-for-develop-queue": {
       "claim": {
-        "expires_at": "2026-12-08T22:44:55Z",
-        "generation": "09270c3f26304c6dbf4efc18e3371a85",
-        "renewals": 0,
+        "expires_at": "2026-12-09T00:23:33Z",
+        "generation": "0036cb9e371349258ee9c8de8ad746cb",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9"
       },
       "needs": [
