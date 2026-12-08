@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import platform
 import tempfile
@@ -34,14 +36,26 @@ def wrap_parameters(parameters: dict[str, str], prefix: str, held: int) -> dict[
     return values
 
 
-def validate_supplemental_keys(records: list[dict[str, Any]]) -> None:
-    archived = json.loads((corpus.CORPUS_DIR / "replay.json").read_text(encoding="utf-8"))["entries"]
+def validate_supplemental_keys(records: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
+    replay = manifest["replay"]
+    replay_bytes = (corpus.CORPUS_DIR / replay["file"]).read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(replay_bytes).hexdigest() != replay["sha256"]:
+        raise RuntimeError("Pinned archive replay index has changed")
+    archived = json.loads(replay_bytes)["entries"]
     order = json.loads((FIXTURES / "order.json").read_text(encoding="utf-8"))["order"]
-    existing = {
-        ("tpch", row["q"], row["seed"], row["sf"])
-        for row in corpus.read_corpus_records(corpus.CORPUS_DIR, "tpch_named")
-        if row.get("h") and row.get("p")
-    }
+    existing = set()
+    for name, shard in manifest["tpch"]["files"].items():
+        if not name.startswith("tpch_named-"):
+            continue
+        digest = hashlib.sha256()
+        with gzip.open(corpus.CORPUS_DIR / name, "rb") as compressed:
+            for line in compressed:
+                digest.update(line)
+                row = json.loads(line)
+                if row.get("h") and row.get("p"):
+                    existing.add(("tpch", row["q"], row["seed"], row["sf"]))
+        if digest.hexdigest() != shard["sha256"]:
+            raise RuntimeError(f"Pinned named C shard has changed: {name}")
     required = set()
     full_workload = {
         "tpch": set(map(str, range(1, 23))),
@@ -82,18 +96,19 @@ def capture(verify_only: bool) -> list[dict[str, Any]]:
     manifest_path = corpus.CORPUS_DIR / "manifest.json"
     if corpus.sha256_file(manifest_path) != MANIFEST_SHA or corpus.sha256_file(Path(corpus.__file__)) != CAPTURE_SHA:
         raise RuntimeError("Pinned corpus manifest or capture script has changed")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))["oracle"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    oracle = manifest["oracle"]
     with (FIXTURES / "draws.jsonl").open(encoding="utf-8") as handle:
         next(handle)
         records = [json.loads(line) for line in handle]
-    validate_supplemental_keys(records)
+    validate_supplemental_keys(records, manifest)
     wrapped = []
     with tempfile.TemporaryDirectory() as scratch:
         tpch = corpus.TpchOracle(corpus.ORACLE_PLATFORM, Path(scratch))
         tpcds = corpus.TpcdsOracle(corpus.ORACLE_PLATFORM, Path(scratch))
-        tpch_inputs = corpus.tpch_oracle_manifest(corpus.ORACLE_PLATFORM, manifest["tpch"]["version"])
-        tpcds_inputs = corpus.tpcds_oracle_manifest(corpus.ORACLE_PLATFORM, manifest["tpcds"]["version"])
-        if tpch_inputs != manifest["tpch"] or tpcds_inputs != manifest["tpcds"]:
+        tpch_inputs = corpus.tpch_oracle_manifest(corpus.ORACLE_PLATFORM, oracle["tpch"]["version"])
+        tpcds_inputs = corpus.tpcds_oracle_manifest(corpus.ORACLE_PLATFORM, oracle["tpcds"]["version"])
+        if tpch_inputs != oracle["tpch"] or tpcds_inputs != oracle["tpcds"]:
             raise RuntimeError("Pinned C binary, template or distribution has changed")
         for record in records:
             query, seed, scale = record["q"], record["seed"], record["sf"]
