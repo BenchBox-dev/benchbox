@@ -7,7 +7,7 @@ import pytest
 from benchbox.core.results.corpus_rule import tpcdi_evidence_problems
 from tests.fixtures.tpcdi_result import complete_payload
 
-pytestmark = [pytest.mark.unit, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 def _defect(batch: int, attribute: str, clause: str) -> dict[str, Any]:
