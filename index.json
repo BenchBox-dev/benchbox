@@ -30677,6 +30677,13 @@
       "status": "open",
       "title": "Cloud-handoff local review runs without its ptrace isolation prerequisite"
     },
+    "cloud-local-review-slot-2-fails-without-detail-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Cloud pr-open local review slot 2 reports fail with no detail; slot 1 carries the verdict"
+    },
     "cloud-path-scheme-aliases-raise-in-create-path-handler": {
       "claim": null,
       "needs": [],
