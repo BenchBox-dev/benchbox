@@ -29493,10 +29493,15 @@
       "title": "Make a hung medium-test shard fail fast with a stack dump instead of a silent 25-minute cancel"
     },
     "ci-nightly-sample-ceiling-provenance-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T03:00:16Z",
+        "generation": "dc318815a01845448d896b9b9372e0c8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Run the nightly ceiling provenance check with its required Git history"
     },
     "ci-oracle-reviewer-availability-and-head-race": {
