@@ -3,6 +3,7 @@
     "Root cause of each failing canary test recorded.",
     "Fixes merged; a release-canary run under 48 hours old is green before the v0.6.0rc1 tag (owner decision 2026-12-08)."
   ],
+  "context": "2026-12-08 owner decision: official TPC-DS seed keeps the full mmddhhmmsss load-end stamp in result, bundle and disclosure; one shared helper folds it into the generator range (<=2147483646) only at generator call sites (native dsqgen, refresh data, legacy dsqgen, qualification). Folding at the stamp (option a) and widening benchbox-datagen (option c) were rejected.",
   "description": "release-canary.yml runs 47543887724, 47675067526, 47921649108 failed in tests/integration/test_tpcds_maintenance_test.py, test_tpcds_refresh_functions_duckdb.py (fallback-insert: DF_CS stops / 'DF_CS on re... was changed'), test_tpcds_official_submission.py[tpcds], test_tpch_throughput_test.py per-query generator seed, test_dataframe_throughput_refresh_real.py bundle power/throughput rows (polars-df, datafusion-df).",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8e6b37e5e1df4b45b9c2709262e15e3b",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T16:12:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f302c254a7518938e90040b521e27cea",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
