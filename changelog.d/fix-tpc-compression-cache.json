@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The datagen command now accepts explicit gzip and Zstandard compression levels. Compressed TPC-H and TPC-DS generation uses the legacy toolkit, and cached source data is regenerated when the requested compression changes."
+      "text": "Compressed TPC-H and TPC-DS generation uses the legacy toolkit, and cached source data is regenerated when the requested codec or level changes."
     }
   ]
 }

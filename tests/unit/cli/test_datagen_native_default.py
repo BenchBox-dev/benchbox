@@ -83,7 +83,7 @@ def test_run_uses_legacy_for_explicit_compression(default_config_home: Path, tmp
     ("explicit_native", "disable_env"),
     [(False, False), (True, False), (True, True)],
 )
-def test_datagen_routes_explicit_gzip(
+def test_run_routes_explicit_gzip(
     default_config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_native: bool, disable_env: bool
 ) -> None:
     if disable_env:
@@ -92,13 +92,19 @@ def test_datagen_routes_explicit_gzip(
     result = CliRunner().invoke(
         cli,
         [
-            "datagen",
+            "run",
+            "--platform",
+            "duckdb",
             "--benchmark",
             "tpch",
             "--scale",
             "0.01",
+            "--phases",
+            "generate",
             "--compression",
             "gzip",
+            "--non-interactive",
+            "--no-progress",
             "--output",
             str(tmp_path / "out"),
             *backend_args,

@@ -131,14 +131,13 @@ class TestTPCDSStreamingCompression:
                 force_regenerate=True,
             )
 
-            compressed_files = {}
             table_names = ["customer", "item", "store_sales", "catalog_sales"]
-            for table in table_names:
-                compressed_file = temp_dir / f"{table}.dat.zst"
-                compressed_file.write_text(f"compressed {table} data")
-                compressed_files[table] = compressed_file
 
-            with patch.object(generator, "_run_dsdgen_native", return_value=None):
+            def fake_dsdgen(output_dir):
+                for table in table_names:
+                    (output_dir / f"{table}.dat.zst").write_text(f"compressed {table} data")
+
+            with patch.object(generator, "_run_dsdgen_native", side_effect=fake_dsdgen):
                 with patch.object(generator, "should_use_compression", return_value=True):
                     with patch.object(generator, "get_compressor") as mock_compressor:
                         mock_compressor.return_value.get_file_extension.return_value = ".zst"
