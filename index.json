@@ -32925,9 +32925,7 @@
     },
     "corpus-intake-on-develop-20261124": {
       "claim": null,
-      "needs": [
-        "site-inputs-published-results-corpus-gap-20261124"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Step 2: move fork-safe corpus intake, no-auto-merge guard, ledger, and architecture tests to develop"
