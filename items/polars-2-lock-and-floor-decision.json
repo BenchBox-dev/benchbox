@@ -3,6 +3,7 @@
     "A recorded decision on the lock version and the floor, citing the version-matrix results",
     "If changed, the lock and floor change in a PR that keeps the polars-2-compat job meaningful"
   ],
+  "context": "2026-12-08: still an owner decision; becomes answerable once pvm-p2..p4 publish and the 2.2.0 study lands. No action in the current plan.",
   "description": "BenchBox runs on Polars 1.35.2 through 2.0.0, with the lock at 1.44.2 and the pyproject floor at 1.35.2. A required polars-2-compat CI job covers 2.0. After the Polars version matrix results exist, decide whether to move uv.lock to 2.0 and whether to raise the floor. This is a decision, not an implementation; the matrix work deliberately changes neither.",
   "links": [
     "pyproject.toml",
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "64782e54ed0f49c1a56f5bcd9ed3dcd9",
       "session_id": "1f74fac6df92445cbacc470514ed2645"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T13:40:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "678b2c2b8b41429592370b109fc647f0",
+      "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
 }
