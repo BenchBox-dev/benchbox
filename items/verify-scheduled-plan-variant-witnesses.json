@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Map producer capture, anonymization, grouping and serialization. Demonstrate why a selected-plan fingerprint or matching archive bytes alone cannot authenticate an earlier value. Use archived SF0.01 and SF0.1 Polars examples without treating them as scheduled proof.",
+    "For a scheduled producer using existing storage, export only distinct sanitized evidence required to recompute each earlier claimed fingerprint; bind it to repository, exact run/attempt one, producer revision, cell, primary run, normalized query and actual successful execution (including stream/test type/iteration/run type as applicable). Define and enforce fixed limits for uncompressed bytes, entries and per-object size before reading/materializing; fail closed on missing evidence, overflow, private values, unsupported normalization, duplicate or ambiguous bindings. Preserve ordinary exports and do not publish unredacted data or private paths.",
+    "If old producer hashes predate redaction, never present a hash of changed public bytes as verification of that private value. Establish an explicit versioned, recomputable public variant identity for the scheduled contract or refuse the role; do not null out or strip meaningful historical variants. Pin algorithm, canonicalization and interpretation on both sides.",
+    "Keep the witness out of committed bundles, all model/tool input, review text, logs and long-lived receipts. Do not re-execute producer or candidate code in the privileged verifier. Check immutable artifact identity, digest and attempt before trusting any evidence. Existing artifact budget/retention only; report bounded usage, no new paid services, secret, or model call.",
+    "Show a real captured, multi-iteration positive across existing producer/exporter/consumer and benign failure fixtures for incorrect selector, stale/missing body, unchanged digest with changed public content, missing/cancelled artifact, wrong attempt, invalid duplication and explicit size limits. Preserve no-variant, diagnostic-only and official no-capture behavior. A genuine scheduled observation is a later task. Merge through ordinary required checks and source-linked exact-head review; document known holds."
+  ],
+  "description": "Owner approved producer witnesses rather than widening review scope or accepting unverifiable variation. Implement in BenchBox core only (producer, verifier and tests); Theseus contract and production settings stay unchanged. All four checked-in TPC-H Polars plan companions at SF0.01/SF0.1 contain earlier fingerprint claims; latest SF0.01 has 7/22 queries with variants. A dark verifier hold without witnesses is correct but insufficient for the intended scheduled trial. Do not pre-authorize omission, weaken validation, change queue/strictness, manufacture a schedule, or claim merge-time enforcement. Stop if safely corroborating a historical hash requires unavailable raw/private bytes.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4793"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T02:56:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d701a24db03a4141ac51cea3095b9d2d",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}

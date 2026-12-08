@@ -66684,6 +66684,15 @@
       "status": "done",
       "title": "Sequential verify --run rungs collide on ~/.benchbox/test.lock and record false failures"
     },
+    "verify-scheduled-plan-variant-witnesses": {
+      "claim": null,
+      "needs": [
+        "seed-verification-before-review"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Bind scheduled plan variants to bounded, sanitized capture evidence"
+    },
     "verify-seed-corpus-recovery-post-1320": {
       "claim": null,
       "needs": [],
