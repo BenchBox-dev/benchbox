@@ -34682,7 +34682,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Keep native Parquet timings out of historical TPC comparison groups"
     },
     "datagen-bb-ssb-local-rebaseline": {
