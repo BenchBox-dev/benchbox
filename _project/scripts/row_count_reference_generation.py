@@ -165,6 +165,12 @@ def load_engine(
     return root
 
 
+def load_engines(work_dir: Path, benchmark: str, scale_factor: float, backend: str) -> dict[str, Path]:
+    return {
+        engine: load_engine(work_dir, engine, benchmark, scale_factor, backend=backend) for engine in REFERENCE_ENGINES
+    }
+
+
 def datagen_directory(root: Path) -> Path:
     manifests = sorted((root / "datagen").glob(f"*/{MANIFEST_NAME}"))
     if len(manifests) != 1:
