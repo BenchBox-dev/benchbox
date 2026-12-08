@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from functools import cache
 from pathlib import Path
 from types import ModuleType
 
@@ -15,6 +16,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 VALIDATOR = Path(__file__).resolve().parents[3] / "results-data" / "validate_corpus.py"
 
 
+@cache
 def _validator() -> ModuleType:
     spec = importlib.util.spec_from_file_location("validate_corpus_tpcdi", VALIDATOR)
     assert spec and spec.loader
@@ -32,11 +34,12 @@ def _open(validator: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     _pin(validator, monkeypatch, EXPERIMENTAL_STATUS)
 
 
-def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics() -> None:
+@pytest.mark.parametrize("benchmark_id", ["tpcdi", "tpc_di"])
+def test_the_primary_metric_is_tpc_di_rps_from_the_tpc_metrics(benchmark_id: str) -> None:
     validator = _validator()
-    payload = complete_payload()
+    payload = {"benchmark": {"id": benchmark_id}, "summary": {"tpc_metrics": {"tpc_di_rps": 123}}}
 
-    assert validator._primary_metric_value(payload, []) == float(payload["summary"]["tpc_metrics"]["tpc_di_rps"])
+    assert validator._primary_metric_value(payload, []) == 123
     assert validator._primary_metric_reason(payload, []) is None
     del payload["summary"]["tpc_metrics"]["tpc_di_rps"]
     assert validator._primary_metric_reason(payload, []) == "missing_primary_metric"
@@ -75,12 +78,14 @@ def test_every_shallow_tpcdi_cohort_is_documented_without_a_sidecar() -> None:
     assert validator.documented_shallow_cohorts([], other) == {}
 
 
+@pytest.mark.parametrize("benchmark_id", ["tpcdi", "tpc_di"])
 def test_a_single_platform_tpcdi_bundle_passes_the_corpus_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], benchmark_id: str
 ) -> None:
     validator = _validator()
     _open(validator, monkeypatch)
     payload = complete_payload()
+    payload["benchmark"]["id"] = benchmark_id
     payload["export"] = {"anonymized": True}
     payload["platform"]["name"] = "DuckDB"
     (tmp_path / "tpcdi_sf3_duckdb.json").write_text(json.dumps(payload), encoding="utf-8")

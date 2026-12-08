@@ -21,7 +21,6 @@ NATIVE_REGENERATE = (
     "make row-count-references-regen BENCHMARK=ssb SCALE=<scale factor> WORK_DIR=<durable directory> "
     "DATAGEN_BACKEND=native"
 )
-NATIVE_LOAD_ARGS = ("--datagen-backend", "native", "--compression", "none")
 
 
 def _normalise(value: object) -> str:
@@ -72,7 +71,7 @@ def generate(scale_factor: float, work_dir: Path, *, native: bool = False) -> Pa
     work_dir.mkdir(parents=True, exist_ok=True)
 
     roots = {
-        engine: gen.load_engine(work_dir, engine, BENCHMARK, scale_factor, NATIVE_LOAD_ARGS if native else ())
+        engine: gen.load_engine(work_dir, engine, BENCHMARK, scale_factor, backend="native" if native else "legacy")
         for engine in gen.REFERENCE_ENGINES
     }
     checksums = {engine: gen.data_checksum(gen.datagen_directory(root)) for engine, root in roots.items()}
@@ -84,7 +83,7 @@ def generate(scale_factor: float, work_dir: Path, *, native: bool = False) -> Pa
     benchmark = SSBBenchmark(scale_factor=scale_factor, output_dir=str(work_dir / "bench"))
     queries = {engine: benchmark.get_queries(engine) for engine in gen.REFERENCE_ENGINES}
     fetchers, close = gen.open_fetchers(roots)
-    cache_path = work_dir / f"results-{BENCHMARK}-sf{gen.scale_tag(scale_factor)}.json"
+    cache_path = gen.evidence_cache_path(work_dir, roots)
     cache = gen.load_cache(cache_path)
     query_ids = QUERY_IDS[BENCHMARK]
     try:

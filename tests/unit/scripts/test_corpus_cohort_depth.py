@@ -143,10 +143,8 @@ def test_every_committed_cohort_meets_the_platform_floor() -> None:
         KNOWN_DEFECTIVE_SHALLOW_COHORTS
     )
     shallow = validator.shallow_cohorts(cohorts)
-    assert shallow == KNOWN_DEFECTIVE_SHALLOW_COHORTS, (
-        f"{len(shallow)} cohort(s) below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities; excluding "
-        "known-defective bundles leaves only the named TPC-H cohorts below the floor until replacement "
-        "bundles are ingested, and any other shallow cohort is a regression. "
+    assert shallow == {**KNOWN_DEFECTIVE_SHALLOW_COHORTS, ("tpcdi", "5.0"): {"duckdb"}}, (
+        f"Unexpected cohorts below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities. "
         "See results-data/SEED_CORPUS_SPEC.md:\n  "
         + "\n  ".join(
             f"{benchmark} SF={scale}: {sorted(platforms)}" for (benchmark, scale), platforms in shallow.items()

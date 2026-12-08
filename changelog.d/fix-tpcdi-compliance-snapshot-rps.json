@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The corpus compliance snapshot now scores TPC-DI runs and repeated-run medians by rows per second, with higher values better, instead of treating latency as the score."
+    }
+  ]
+}

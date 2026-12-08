@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-08T00:57:24.953261+00:00",
+  "generated_at": "2026-12-08T14:17:39.473198+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -3903,6 +3903,21 @@
       "bundle_sha256": "ffc734f2e2ca63d3fedbcb4409077fe1fd767d9aec2bee423a7f98d3d30bf9ed"
     },
     {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5,
+      "phase": "power",
+      "timestamp": "2026-12-08T04:22:29.380131",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "16fe0a7fc2e23d1a5d8dddf0c3ac323743ba68f69f45c455bea85a52b06f4f61"
+    },
+    {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
       "benchmark": "tpcds",
       "benchmark_name": "TPC-DS",
@@ -7750,6 +7765,9 @@
       "DuckDB",
       "Snowflake"
     ],
+    "tpcdi@sf5": [
+      "DuckDB"
+    ],
     "tpcds@sf0.1": [
       "BigQuery",
       "Databricks",
@@ -7956,7 +7974,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 499,
+    "total_bundles": 500,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 25,
@@ -7969,6 +7987,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 56,
+      "tpcdi": 1,
       "tpcds": 37,
       "tpcds_obt": 19,
       "tpch": 99,
@@ -7986,7 +8005,7 @@
       "ClickHouse Server": 1,
       "DataFusion": 76,
       "Databricks": 47,
-      "DuckDB": 99,
+      "DuckDB": 100,
       "DuckLake": 1,
       "LakeSail": 3,
       "Pandas": 17,
@@ -7999,14 +8018,14 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 499
+      "maintainer-run": 500
     },
     "by_funding": {
-      "unspecified": 499
+      "unspecified": 500
     },
     "by_phase": {
       "combined": 6,
-      "power": 490,
+      "power": 491,
       "throughput": 3
     }
   }

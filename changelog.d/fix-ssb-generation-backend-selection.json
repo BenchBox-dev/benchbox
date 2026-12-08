@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SSB full-table generation uses the default backend even after a subset or rejected generation request. SSB row-count reference regeneration uses the requested backend and rebuilds stale loads.",
+      "benchmarks": ["ssb"]
+    }
+  ]
+}
