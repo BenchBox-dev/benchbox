@@ -85,8 +85,8 @@ def test_measurement_job_uses_seed_phases_streams_and_estimated_capture() -> Non
         )
         assert cell["phases"] == scheduled["phases"]
         assert cell["streams"] == scheduled["streams"]
-    run = next(s for s in job["steps"] if s.get("name") == "Run with plan capture off and on")["run"]
+    run = next(s for s in job["steps"] if s.get("name") == "Run with plan capture on, then off")["run"]
     assert "--capture-plans --no-analyze-plans" in run
     assert "--official" in run
     assert "strict:true" not in run
-    assert run.index("run_cell off") < run.index("run_cell on")
+    assert run.index("run_cell on") < run.index("run_cell off")

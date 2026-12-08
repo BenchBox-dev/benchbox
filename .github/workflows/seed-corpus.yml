@@ -509,7 +509,7 @@ jobs:
       - name: Install BenchBox
         run: uv sync --extra ${{ matrix.extras }}
 
-      - name: Run with plan capture off and on
+      - name: Run with plan capture on, then off
         shell: bash
         run: |
           mkdir -p "$MEASURE_DIR"
@@ -536,8 +536,8 @@ jobs:
             finished=$(python3 -c 'import time; print(time.monotonic())')
             echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode.txt"
           }
-          run_cell off
           run_cell on
+          run_cell off
 
       - name: Measure capture overhead and companion size
         shell: bash
