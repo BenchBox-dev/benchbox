@@ -766,6 +766,12 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
     files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert errors == []
     assert files == {cell.prefix + path.name: cell.files[path.name]}
+    primary = json.loads(cell.files[path.name])
+    known = next(row for row in primary["queries"] if row.get("status") == "SUCCESS")
+    known["plan_capture_error"] = "Plan capture timed out"
+    cell.files[path.name] = canon(primary)
+    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    assert any("no plans companion" in reason for reason in errors)
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
@@ -902,3 +908,16 @@ def test_companion_requires_the_effective_primary_schema_version() -> None:
     del plans["version"]
     with pytest.raises(verifier.Refusal, match="plans version"):
         verifier.check_plans(primary, plans)
+
+
+def test_regeneration_does_not_certify_an_explorer_duplicate(tmp_path: Path) -> None:
+    name = FIXTURE.name.replace("20261206", "20261207")
+
+    def replay(files: dict[str, bytes]) -> None:
+        files.clear()
+        files[name] = FIXTURE.read_bytes()
+        files[name.removesuffix(".json") + ".plans.json"] = FIXTURE.with_suffix(".plans.json").read_bytes()
+
+    world = World(tmp_path)
+    world.build(reference_bundles=(*REFERENCE_BUNDLES, CELL_REL + FIXTURE.name), files_tweak=replay)
+    assert "roles" not in failing(world, "Explorer skipped new primary")

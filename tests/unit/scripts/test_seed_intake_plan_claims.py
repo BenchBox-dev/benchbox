@@ -78,7 +78,7 @@ def test_capture_and_diagnostics_cover_groups_not_queries_or_iterations(
         dict(captured, iter=1),
         captured,
         uncovered,
-        dict(uncovered, iter=0),
+        dict(uncovered, iter=0, run_type="warmup"),
         dict(uncovered, iter=3, status="SKIPPED"),
     ]
     if reverse_rows:
@@ -126,7 +126,7 @@ def test_execution_diagnostics_must_match_distinct_uncaptured_rows(
 
 def test_query_summary_covers_one_eligible_group_without_claiming_an_iteration() -> None:
     row = {"id": "Q1", "ms": 1, "stream": 0}
-    rows = [dict(row, iter=1), dict(row, iter=2), dict(row, stream=1, iter=0)]
+    rows = [dict(row, iter=1), dict(row, iter=2), dict(row, stream=1, iter=0, run_type="warmup")]
     diagnostics = [{"query_id": 1, "error": "timed out"}]
     verifier.check_plan_attachments(rows, {"queries": {}, "errors": diagnostics})
     diagnostics[0]["stream_id"] = 1
@@ -193,9 +193,6 @@ def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
     primary["result_schema_version"] = primary["version"] = plans["version"] = version
     primary["queries"].append({"id": "Q99", "ms": 1, "status": "SUCCESS"})
-    if version == "2.4":
-        verifier.check_plans(primary, plans)
-        return
     with pytest.raises(verifier.Refusal, match="without plan evidence"):
         verifier.check_plans(primary, plans)
     plans["errors"] = [{"query_id": "Q99", "error": "Query plan not captured"}]
@@ -210,3 +207,17 @@ def test_truncation_declaration_cannot_certify_a_complete_plan(flag: Any) -> Non
     plans["truncated"] = flag
     with pytest.raises(verifier.Refusal, match="truncated or indeterminate"):
         verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("first_run", [None, 1])
+def test_run_claim_must_correspond_to_an_actual_execution(first_run: int | None) -> None:
+    row = {"id": "Q1", "ms": 2, "status": "SUCCESS"}
+    first = dict(row, iter=1)
+    if first_run is not None:
+        first["run"] = first_run
+    rows = [first, dict(row, run=2, iter=2)]
+    error = {"query_id": "Q1", "error": "not captured"}
+    claims = [dict(error, run=1, iteration=1), dict(error, run=2, iteration=2)]
+    verifier.check_plan_attachments(rows, {"queries": {}, "errors": claims})
+    with pytest.raises(verifier.Refusal, match="do not identify an uncaptured"):
+        verifier.check_plan_attachments(rows, {"queries": {}, "errors": [claims[0], dict(error, run=1, iteration=2)]})

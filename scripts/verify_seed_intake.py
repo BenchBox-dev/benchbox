@@ -23,7 +23,7 @@ import yaml
 
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import legacy_query_timing_defaults, row_run
+from benchbox.core.results.corpus_rule import row_run
 from benchbox.core.results.loader import (
     _attach_plan,
     _index_plan_entries,
@@ -417,7 +417,7 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
         _check_serialized_dag(key, entry, plan)
 
-    check_plan_attachments(primary["queries"], payload, legacy_timing=legacy_query_timing_defaults(primary))
+    check_plan_attachments(primary["queries"], payload)
 
 
 def _plan_identifier(value: Any) -> bool:
@@ -536,7 +536,8 @@ def _diagnostic_coverage(
         if not matches:
             unmatched = True
             continue
-        if any(key in error for key, _ in _PLAN_ROW_SELECTORS) or any(cause is not None for _, _, cause in matches):
+        qualified = "run" in error or any(key in error for key, _ in _PLAN_ROW_SELECTORS)
+        if qualified or any(cause is not None for _, _, cause in matches):
             execution = (qid, matches[0][0])
             if len(matches) != 1 or execution in bound:
                 ambiguous = True
@@ -558,7 +559,7 @@ def _diagnostic_coverage(
     return observed
 
 
-def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, legacy_timing: bool = False) -> None:
+def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
@@ -568,9 +569,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
     observed: set[_CoverageKey] = set()
     for row, execution in zip(rows, executions, strict=True):
         eligible = execution.status == "SUCCESS" and (
-            not measurement
-            or execution.run_type == "measurement"
-            or (legacy_timing and "run_type" not in row and (row.get("iter", 1) or 0) > 0)
+            not measurement or execution.run_type == "measurement" or row.get("run_type") is None
         )
         qid = normalize_query_id(execution.query_id)
         stream, test_type = row.get("stream", 0), row.get("test_type")
@@ -582,6 +581,8 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
         if entry is None or not result:
+            if execution.plan_capture_error is not None and not eligible:
+                raise Refusal("capture diagnostic cannot be bound to an eligible primary result query execution")
             if eligible:
                 uncaptured.setdefault(qid, []).append((group, row))
             continue
@@ -617,6 +618,8 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
 
 
 def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
+    if "run" in claim and (type(claim["run"]) is not int or claim["run"] != row_run(row)):
+        return False
     for key, column in _PLAN_ROW_SELECTORS:
         if key in claim and (
             claim[key] is None or type(claim[key]) is not type(row.get(column)) or claim[key] != row[column]
@@ -669,6 +672,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                         official = _official_cells(git.blob(source, SEED_WORKFLOW))
                     if (
                         payload["config"].get("capture_plans") is True
+                        or any(row.get("plan_capture_error") is not None for row in payload["queries"])
                         or (cell.benchmark, cell.platform, cell.scale) not in official
                     ):
                         raise Refusal("capture requested but no plans companion or capture diagnostics were published")
@@ -769,6 +773,9 @@ def check_compliance(
     added = set(head_results) - set(base_results)
     if added != new_primaries:
         errors.append(f"{COMPLIANCE_PATH}: added results differ from the new primary files")
+    for name in sorted(added & new_primaries):
+        if head_results[name].get("identity") is None:
+            errors.append(f"{COMPLIANCE_PATH}: Explorer skipped new primary {name}")
     reranked: list[list[str]] = []
     for name in sorted(set(base_results) & set(head_results)):
         old, old_slots = split_ranks(base_results[name])
