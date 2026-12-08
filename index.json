@@ -30614,6 +30614,13 @@
       "status": "done",
       "title": "Restore atomicity for multi-statement Snowflake operations"
     },
+    "cloud-gateway-status-reports-stale-marker-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "cloud_gateway.sh status prints the bootstrap marker without probing, so a dead proxy reads as reachable"
+    },
     "cloud-handoff-attribution-footer-still-appended-20261208": {
       "claim": null,
       "needs": [],

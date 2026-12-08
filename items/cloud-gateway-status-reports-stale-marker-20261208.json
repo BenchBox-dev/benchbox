@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "`cloud_gateway.sh status` probes the loopback proxy and rewrites a stale marker to unreachable.",
+    "Tests cover reachable, stale-marker and no-marker cases.",
+    "docs/agent/cloud-builder.md no longer asks builders to check the port by hand."
+  ],
+  "description": "## Problem\n`scripts/cloud_gateway.sh status` prints the marker contents without checking the loopback proxy. After a cloud session restarts, tailscaled is gone but status still reports `gateway=reachable`, so a builder trusts a gateway that is down. docs/agent/cloud-builder.md now tells builders to check the proxy port by hand.\n\n## Change\nMake `status` probe `127.0.0.1:<proxy_port>` (and the daemon pid) and rewrite the marker's gateway fields when the probe fails, reporting `gateway=unreachable` with a sanitized reason. Then drop the manual check from the doc.\n\n## Verification rubric\nPass: unit tests cover a live proxy (reachable), a dead pid with a stale marker (unreachable, marker rewritten), and no marker. Fail: status reports reachable without a probe.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n- Never print the gateway host or URL.\n",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:16:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5b477de09024a2e7aa143d5aa354a0c1",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    }
+  ]
+}
