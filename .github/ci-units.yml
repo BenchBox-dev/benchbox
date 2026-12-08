@@ -69,6 +69,8 @@ results-data:
   - "benchbox/core/results/**"
   - "benchbox/_binaries/tpc-di/tpcdi_*.sql"
   - "benchbox/core/tpcdi/**"
+  - "tests/unit/core/results/test_tpcdi_provenance.py"
+  - "tests/unit/scripts/test_generate_corpus_rule_data.py"
   - "benchbox/cli/commands/submit*"
   - "benchbox/cli/commands/publish*"
   - "benchbox/core/publishing/**"

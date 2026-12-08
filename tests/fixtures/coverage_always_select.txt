@@ -56,6 +56,7 @@ tests/unit/core/flightdata/test_dataframe_queries.py
 tests/unit/core/joinorder/test_dataframe_query_capabilities.py
 tests/unit/core/results/test_bundle_json_schema.py
 tests/unit/core/results/test_query_execution_contract.py
+tests/unit/core/results/test_tpcdi_evidence_rule.py
 tests/unit/core/results/test_tpcdi_withdrawal_history.py
 tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py

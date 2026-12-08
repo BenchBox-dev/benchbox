@@ -192,7 +192,7 @@ class ResultIntegrityValidator:
 
     def _check_tpcdi_evidence(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
         benchmark = raw.get("benchmark", {})
-        if not any(is_tpcdi_id(benchmark.get(key)) for key in ("id", "name")):
+        if not corpus_rule.carries_tpcdi_evidence(benchmark):
             return
         for problem in corpus_rule.tpcdi_evidence_problems(raw):
             _fail(checks, _COMPLETENESS, "tpcdi_evidence", problem, {"benchmark": benchmark.get("id")})

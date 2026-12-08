@@ -226,7 +226,11 @@ The conditions are these:
 
 ## Scale factors, status and publication
 
-The standard scale factors are 3, 5, 10 and 100, and a result at any of them has its own ranking lane, scored by TPC_DI_RPS (decisions of 2026-12-01 and 2026-12-05). At 3 and 5 the source evidence is also compared with the DIGen source reference (report hash and row counts) recorded in the rule data; at 10 and 100 it is checked for internal consistency only, as the 2026-12-04 trust decision allows ("known … reference evidence" where it exists). Any other whole-number scale factor that DIGen accepts is non-standard: it carries the label "Non-standard scale: compared only at the same scale" and is not ranked (decision R5). No scale factor is refused. The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
+The standard scale factors are 3, 5, 10 and 100, and a result at any of them has its own ranking lane, scored by TPC_DI_RPS (decisions of 2026-12-01 and 2026-12-05). Other scales are non-standard, including non-whole scales such as 3.5 supplied in a result bundle. They carry the label "Non-standard scale: compared only at the same scale" and are not ranked (decision R5). Admission applies no scale floor. Generation still uses the producer's supported range; DIGen requires whole-number scales of 3 or more.
+
+BenchBox checks that the bundle agrees with itself and that source evidence at 3 and 5 matches measured DIGen references (report hash and row counts). At 10 and 100, ranking rests on internal consistency alone. Neither internal consistency nor agreement with a measured reference attests that the run happened as recorded. The evidence is self-reported both where it matches a reference and where no reference exists.
+
+The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
 
 ## What BenchBox does not attempt
 

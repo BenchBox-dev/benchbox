@@ -14,7 +14,7 @@ from unittest import mock
 from pytest import MonkeyPatch
 
 from benchbox.core.results import corpus_rule, subscale_policy
-from benchbox.core.results.models import ExecutionPhases, SetupPhase, ValidationPhase
+from benchbox.core.results.models import SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
@@ -79,7 +79,9 @@ def _corpus_rule_copies() -> list[Any]:
     for module in list(sys.modules.values()):
         namespace = vars(module) if module is not None else {}
         for candidate in (module, namespace.get("_corpus_rule")):
-            path = vars(candidate).get("__file__") if candidate is not None else None
+            if candidate is None or id(candidate) in found or "load_data" not in vars(candidate):
+                continue
+            path = vars(candidate).get("__file__")
             if path and Path(path).resolve() == source:
                 found[id(candidate)] = candidate
     return list(found.values())
@@ -220,8 +222,8 @@ def build_complete_payload(
             "DuckDB",
             rows,
             test_execution_type="power",
-            phases=ExecutionPhases(setup=SetupPhase(validation=ValidationPhase(0, "PASSED", "PASSED", "PASSED"))),
         )
+        result.execution_phases.setup = SetupPhase(validation=ValidationPhase(0, "PASSED", "PASSED", "PASSED"))
         return build_result_payload(result)
 
 

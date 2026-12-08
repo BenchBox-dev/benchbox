@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -11,8 +14,11 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
+from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.publishing.bundle_publisher import BundlePublisher
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.anonymization import AnonymizationConfig, AnonymizationManager
 from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
@@ -36,6 +42,45 @@ AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_aud
 
 def _block(payload: dict[str, Any]) -> dict[str, Any]:
     return payload["benchmark"]["tpcdi"]
+
+
+def _unknown_audit_role(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["engine"] = "private-engine"
+
+
+def _wrong_audit_role(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["engine"] = "duckdb-export"
+    payload.setdefault("execution", {})["mode"] = "sql"
+
+
+def _wrong_audit_mode(payload: dict[str, Any]) -> None:
+    payload.setdefault("execution", {})["mode"] = "dataframe"
+
+
+def _wrong_config_mode(payload: dict[str, Any]) -> None:
+    payload.setdefault("execution", {})["mode"] = "sql"
+    payload.setdefault("config", {})["mode"] = "dataframe"
+
+
+def _wrong_substitution_token(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["token"] = "FROM OTHER TABLE"
+
+
+def _wrong_substitution_count(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["occurrences"] -= 1
+
+
+def _wrong_substitution_replacement(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["replacement"] = "FROM real_table"
+
+
+def _extra_substitution(payload: dict[str, Any]) -> None:
+    substitutions = _block(payload)["audit"]["substitutions"]
+    substitutions.append(dict(substitutions[0]))
+
+
+def _missing_substitution(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"].clear()
 
 
 def _drop_block(payload: dict[str, Any]) -> None:
@@ -371,6 +416,43 @@ def _old_schema(payload: dict[str, Any]) -> None:
 
 
 BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "missing ETL provenance": (lambda p: _block(p).pop("etl"), "The ETL provenance is missing or incomplete."),
+    "invalid ETL digest": (
+        lambda p: _block(p)["etl"].update(sql_sha256="invalid"),
+        "The ETL provenance is missing or incomplete.",
+    ),
+    "missing answer key": (
+        lambda p: _block(p).pop("answer_key"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
+    "missing correction list": (
+        lambda p: _block(p)["answer_key"].pop("corrections"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
+    "unknown audit role": (_unknown_audit_role, "The audit engine is not a known TPC-DI audit role."),
+    "wrong audit role": (_wrong_audit_role, "The audit engine role does not match the run mode."),
+    "wrong audit mode": (_wrong_audit_mode, "The audit engine role does not match the run mode."),
+    "wrong config mode": (_wrong_config_mode, "The audit engine role does not match the run mode."),
+    "wrong substitution token": (
+        _wrong_substitution_token,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "wrong substitution count": (
+        _wrong_substitution_count,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "wrong substitution replacement": (
+        _wrong_substitution_replacement,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "extra substitution": (
+        _extra_substitution,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "missing substitution": (
+        _missing_substitution,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
     "missing block": (_drop_block, corpus_rule.TPCDI_RESULT_BLOCK_MISSING),
     "failed audit": (_fail_audit, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests."),
     "failed test names": (_fail_audit, "The audit has failed tests: DimTrade row count."),
@@ -549,6 +631,175 @@ def _load(tmp_path: Path, payload: dict[str, Any]) -> Any:
 
 def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
+
+
+def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload()
+    payload.setdefault("execution", {})["mode"] = "dataframe"
+    payload.setdefault("config", {})["mode"] = "dataframe"
+    _block(payload)["audit"]["engine"] = "duckdb-export"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+    result = _load(tmp_path, payload)
+    assert result.validation_status.upper() == "PASSED"
+    assert publish_admission(result, "community").allowed
+    result.platform_info = {**result.platform_info, "execution_mode": "sql"}
+    assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
+
+
+@pytest.mark.parametrize("status", ["passed", " passed ", {"status": "passed"}])
+def test_platform_mode_conflict_refuses_submission(tmp_path: Path, status: Any) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = status
+    payload.setdefault("config", {})["mode"] = "sql"
+    payload["platform"].setdefault("config", {})["execution_mode"] = "dataframe"
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+    result = _load(tmp_path, payload)
+    assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
+
+
+def test_missing_mode_cannot_establish_a_sql_audit_role() -> None:
+    payload = complete_payload()
+    for section in (payload["execution"], payload["config"], payload["platform"]["config"]):
+        section.pop("mode", None)
+        section.pop("execution_mode", None)
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_failed_validation_phase_prevents_admission(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["phases"]["validation"]["status"] = "FAILED"
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "summary.validation='passed' contradicts phases.validation.status='failed'" in problems
+    assert _load(tmp_path, payload).validation_status == "NOT_VALIDATED"
+
+
+@pytest.mark.parametrize("status", ["FAILED", "NOT_RUN", None])
+def test_incomplete_power_phase_cannot_rank(tmp_path: Path, status: str | None) -> None:
+    payload = complete_payload()
+    payload["phases"]["power_test"]["status"] = status
+    facts = corpus_rule.facts_from_result(payload)
+    assert facts.validation_failed
+    assert not corpus_rule.derive_outcome(facts).public_admission
+    assert not validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)[0].ok
+
+
+def test_mirror_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    checked = validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)
+    assert "result admission is refused: failed_validation" in checked[0].errors
+
+
+@pytest.mark.parametrize("verdict", [None, "unknown verdict"])
+def test_unrecorded_pass_cannot_clear_failed_phase(verdict: Any) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = verdict
+    payload["phases"]["validation"]["status"] = "FAILED"
+    assert corpus_rule.facts_from_result(payload).validation_failed
+
+
+@pytest.mark.parametrize("scale", [0, -4, float("nan"), float("inf")])
+def test_invalid_scale_is_not_an_unranked_result(scale: float) -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = scale
+    assert "The scale factor must be finite and positive." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+@pytest.mark.parametrize("digest", [None, "x" * 64])
+def test_unreferenced_scale_still_requires_a_report_hash(digest: Any) -> None:
+    payload = complete_payload(10)
+    _block(payload)["source"]["report_sha256"] = digest
+    assert "The DIGen report SHA-256 digest is missing or malformed." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_seed_and_submission_bundles_retain_complete_audit_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    salt = "tpcdi-test-salt"
+    monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", salt)
+    source = _write(tmp_path, complete_payload())
+
+    seed_dir = tmp_path / "seed"
+    env = {k: v for k, v in os.environ.items() if k not in {"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "SEED_STATUS_FILE"}}
+    subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(source), str(seed_dir)], check=True, env=env
+    )
+    submission_dir = tmp_path / "submission"
+    submission_dir.mkdir()
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt=salt))
+    submission, _ = _stage_submission_bundle(source, [], manager, submission_dir)
+
+    for artifact in (seed_dir / source.name, submission):
+        data = json.loads(artifact.read_text(encoding="utf-8"))
+        assert data["export"]["anonymized"] is True
+        assert corpus_rule.tpcdi_evidence_problems(data) == ()
+
+    changed = complete_payload()
+    changed["benchmark"]["id"] = "t://p:c@di"
+    rejected_dir = tmp_path / "refused"
+    attempt = subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(_write(tmp_path, changed)), str(rejected_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert attempt.returncode != 0
+    assert "Anonymized bundle is not eligible" in attempt.stderr
+    assert not rejected_dir.exists()
+
+
+def test_live_mode_edit_cannot_reuse_loaded_pass(tmp_path: Path) -> None:
+    result = _load(tmp_path, complete_payload())
+    assert publish_admission(result, "community").allowed
+    result.execution_context["mode"] = "dataframe"
+    assert not publish_admission(result, "community").allowed
+
+
+def test_failed_query_summary_is_not_a_stored_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["queries"]["failed"] = 1
+    result = _load(tmp_path, payload)
+    database = ResultDatabase(tmp_path / "results.db")
+    database.store_result(result, data=payload)
+    stored = database.get_result(result.execution_id)
+    assert stored is not None and stored.validation_status == "NOT_VALIDATED"
+
+
+def test_alias_keeps_rates_through_anonymized_export(tmp_path: Path) -> None:
+    from benchbox.core.results.schema import build_result_payload
+
+    payload = complete_payload()
+    payload["benchmark"]["id"] = "tpc_di"
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt="tpcdi-test-salt"))
+    public = manager.anonymize_result_payload(build_result_payload(_load(tmp_path, payload)))
+    restored = _load(tmp_path, public)
+    assert restored.tpcdi_metrics == payload["summary"]["tpc_metrics"]
+    assert restored.validation_status.upper() == "PASSED"
+
+
+def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    published = tmp_path / "published"
+    receipt = BundlePublisher(published).publish(_write(tmp_path, payload))
+    assert not receipt.success
+    assert not published.exists()
+
+
+def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
+    from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+
+    payload = complete_payload()
+    payload["benchmark"].update(id="h2odb", name="H2ODB")
+    problem = "The benchmark ID does not identify the TPC-DI evidence."
+    assert problem in validate_bundles([_write(tmp_path, payload)])[0].errors
+    report = ResultIntegrityValidator().validate(payload)
+    assert any(check.name == "tpcdi_evidence" and check.message == problem for check in report.checks)
 
 
 @pytest.mark.parametrize("name", sorted(BROKEN))
@@ -758,7 +1009,7 @@ def test_facts_carry_the_problems_through_the_stored_json() -> None:
 
 def test_an_old_stored_row_without_the_problems_reads_as_block_missing() -> None:
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(complete_payload())))
-    del old["tpcdi_problems"]
+    del old["tpcdi_problems_v2"]
 
     restored = facts_from_json(json.dumps(old))
 
@@ -809,7 +1060,7 @@ def test_a_stored_row_without_problems_reads_not_validated(tmp_path: Path, monke
     database = ResultDatabase(tmp_path / "results.db")
     database.store_result(result, data=payload)
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(payload)))
-    del old["tpcdi_problems"]
+    old["tpcdi_problems"] = old.pop("tpcdi_problems_v2")
     with database._connection() as connection:
         connection.execute("UPDATE results SET facts_json = ?", (json.dumps(old),))
         connection.commit()
