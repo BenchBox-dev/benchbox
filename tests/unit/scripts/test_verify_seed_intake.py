@@ -731,7 +731,7 @@ def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
         verifier.check_plans(primary, plans)
 
 
-@pytest.mark.parametrize("value", [-1, "1", True, float("inf")])
+@pytest.mark.parametrize("value", [-1, "1", True, float("inf"), 10**400])
 @pytest.mark.parametrize("text", [False, True])
 def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, text: bool) -> None:
     path = FIXTURE
@@ -750,4 +750,64 @@ def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["fingerprint_normalized"] = "0" * 64
     with pytest.raises(verifier.Refusal, match="unsupported text fingerprint"):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("status", ["success", None])
+def test_coverage_uses_the_public_loader_execution_status(status: str | None) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    key = next(iter(plans["queries"]))
+    del plans["queries"][key]
+    plans["plans_captured"] -= 1
+    qid = verifier.normalize_query_id(key.partition("#")[0])
+    for row in primary["queries"]:
+        if verifier.normalize_query_id(row["id"]) == qid:
+            row.pop("run_type", None)
+            if status is None:
+                row.pop("status", None)
+            else:
+                row["status"] = status
+    with pytest.raises(verifier.Refusal, match="eligible queries"):
+        verifier.check_plans(primary, plans)
+
+
+def test_each_recorded_capture_failure_needs_its_own_execution_evidence() -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    key, entry = next(iter(plans["queries"].items()))
+    qid = verifier.normalize_query_id(key.partition("#")[0])
+    row = next(
+        r
+        for r in primary["queries"]
+        if verifier.normalize_query_id(r["id"]) == qid
+        and r["run_type"] == "measurement"
+        and r["iter"] != entry["iteration"]
+    )
+    row["plan_capture_error"] = "timed out"
+    with pytest.raises(verifier.Refusal, match="no corresponding companion diagnostic"):
+        verifier.check_plans(primary, plans)
+    plans.update(capture_failures=1, errors=[{"query_id": qid, "iteration": row["iter"], "error": "timed out"}])
+    verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("fingerprint_version", 999, "fingerprint version"),
+        ("fingerprint_version", 2.0, "fingerprint version"),
+        ("estimated_cost", "2.7", "estimated cost"),
+        ("estimated_cost", 10**400, "estimated cost"),
+        ("estimated_rows", "4", "estimated row count"),
+        ("estimated_rows", 4.5, "estimated row count"),
+    ],
+)
+def test_a_valid_structural_hash_does_not_establish_dag_metadata(field: str, value: Any, reason: str) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    entry = next(iter(plans["queries"].values()))
+    entry["plan"][field] = value
+    if field == "fingerprint_version":
+        entry[field] = value
+    with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
