@@ -35266,8 +35266,7 @@
       "claim": null,
       "needs": [
         "datagen-p3-tpc-default-cutover",
-        "bundle-data-generation-hash-missing-from-corpus",
-        "datagen-bb-separate-native-parquet-ranking-cohorts"
+        "bundle-data-generation-hash-missing-from-corpus"
       ],
       "priority": "medium",
       "status": "open",
