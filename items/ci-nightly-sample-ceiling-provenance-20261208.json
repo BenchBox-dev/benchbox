@@ -4,7 +4,7 @@
     "After reviewed merge record the next naturally scheduled nightly evidence for the named test (JUnit or test result, not just job success). If the run is unavailable, leave open; no forced dispatch."
   ],
   "context": "2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\nLocal commit 736709a1fd52bd4987bc9859e3123524fed4c49d on fix/nightly-duration-history. Actual pinned ancestry passed, full-history fixture accepted valid ancestor and rejected nonexistent pin; 146 focused pytest cases passed. Still needs publication after Claude reset and observation of this exact test in the next natural nightly after merge.\n\nPR #4806 (https://github.com/BenchBox-dev/BenchBox/pull/4806) merged as c5cc2e55b47e27bab29d810357d5b14596e8541e at 2026-12-08T13:16:48Z from head 736709a1fd; verify-fast-duration pass, preflight receipt for tree 7998ee68a0, local review SHIP. Remaining close condition: next scheduled nightly-v2 run on a develop SHA containing c5cc2e55b4 passes test_the_ceiling_matches_the_baseline_it_names. No dispatch.\n\nHeld until the 2026-12-09 07:30 UTC scheduled nightly-v2 run can finish; first run that includes c5cc2e55b4.",
-  "description": "The nightly duration sampler twice recorded test_the_ceiling_matches_the_baseline_it_names failing in a shallow Linux checkout while the sampling job stayed green. Supply the required history using an existing full-history or targeted-fetch convention. Do not change the ceiling, skip the test, swallow an error, or convert the observational sampler into a required gate.",
+  "description": "The nightly duration sampler twice recorded test_the_ceiling_matches_the_baseline_it_names failing in a shallow Linux checkout while the sampling job stayed green. Supply the required history using an existing full-history or targeted-fetch convention. Do not change the ceiling, skip the test, swallow an error, or convert the observational sampler into a required gate.\n\n## Status (2026-12-08)\nFix merged in #4806 (c5cc2e55b4): the nightly-v2 durations-refresh checkout uses full history, with an exemption in docs/internal/ci-checkout-depth.md. Held until 2026-12-09T08:30Z, after the 07:30 UTC scheduled run.\n\n## Decision gates\n- If the first scheduled run containing c5cc2e55b4 still fails the named test, reopen investigation; do not change the ceiling, skip the test or make the sampler a required gate without an owner decision.\n- If no scheduled run occurs, leave the item open; no workflow_dispatch.\n\n## Verification rubric\nPass: a scheduled nightly-v2 run whose head contains c5cc2e55b4 (compare status ahead/identical) shows `test_the_ceiling_matches_the_baseline_it_names` passed in its JUnit or test log; run id recorded. Fail: job success alone, a dispatched run, or a run on an older head.\n\n## Guardrails\n- Follow BenchBox AGENTS.md worktree, identity and PR-flow rules for any follow-up change.\n- No forced dispatch, rerun loop, skip or threshold change.",
   "links": [
     ".github/workflows/nightly-v2.yml",
     "tests/unit/scripts/test_fast_duration_ceiling_reconcile.py",
@@ -78,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d3d9fc7fa8c54f23b5474ff809fbee8b",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:03:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ba0a521e6ff64563956ec284c378b342",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
