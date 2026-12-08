@@ -34724,15 +34724,10 @@
       "title": "Preserve SSB compression and table-subset generation on native"
     },
     "datagen-bb-ssb-request-backend-and-references": {
-      "claim": {
-        "expires_at": "2026-12-09T00:40:08Z",
-        "generation": "399afe5075b74cda925c8020530f7521",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Keep SSB backend selection request-local and regenerate each reference from its named backend"
     },
     "datagen-bb-tpc-refresh-and-subscale-wiring": {
