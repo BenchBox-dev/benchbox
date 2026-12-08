@@ -34670,12 +34670,17 @@
       "title": "Use benchbox-datagen for nyctaxi and flightdata synthetic data; no silent synthetic fallback"
     },
     "datagen-bb-pin-030": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T13:33:12Z",
+        "generation": "9429628a9ba5431ea4798c6f3e4b2293",
+        "renewals": 0,
+        "worker": "omp-datagen-core-org-20261207"
+      },
       "needs": [
         "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Pin benchbox-datagen 0.3.0 in BenchBox with TPC parity evidence"
     },
     "datagen-bb-retirement-release-policy": {
