@@ -66287,7 +66287,9 @@
     },
     "uat-tpcds-cells-fail-without-failed-query-20261208": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "report-seed-non-query-validation-failure-20261207"
+      ],
       "priority": "high",
       "status": "open",
       "title": "TPC-DS UAT cells exit 'Benchmark failed: FAILED' with no failed query on SQL and DataFrame platforms"
