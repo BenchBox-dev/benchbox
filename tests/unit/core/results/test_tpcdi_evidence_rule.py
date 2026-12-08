@@ -200,6 +200,48 @@ def _visibility(payload: dict[str, Any]) -> dict[str, Any]:
     return _block(payload)["visibility"]
 
 
+def _renamed_gap_endpoint(payload: dict[str, Any]) -> None:
+    _visibility(payload)["gaps"][0]["to"] = "renamed"
+
+
+def _missing_during_update_visibility_2(payload: dict[str, Any]) -> None:
+    visibility = _visibility(payload)
+    visibility["executions"].pop(1)
+    first, before, after = visibility["gaps"]
+    visibility["gaps"] = [first, dict(before, to=after["to"], seconds=before["seconds"] + after["seconds"])]
+
+
+def _duplicate_phase_start(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1].update(kind="Visibility_1", trigger="phase_start")
+
+
+def _early_boundary_query(payload: dict[str, Any]) -> None:
+    visibility = _visibility(payload)
+    boundary = visibility["executions"][1]
+    boundary["start_monotonic_seconds"] -= 2.0
+    boundary["end_monotonic_seconds"] -= 2.0
+    boundary["seconds"] = boundary["end_monotonic_seconds"] - boundary["start_monotonic_seconds"]
+    visibility["gaps"][1]["seconds"] -= 2.0
+    visibility["gaps"][2]["seconds"] += 2.0
+
+
+def _negative_endpoint_gap(payload: dict[str, Any]) -> None:
+    gaps = _visibility(payload)["gaps"]
+    gaps[0]["seconds"] += gaps[-1]["seconds"] + 1.0
+    gaps[-1]["seconds"] = -1.0
+
+
+def _early_interval_after_boundary(payload: dict[str, Any]) -> None:
+    payload.update(scheduled_payload(interval_schedule, 130.0, 95.0))
+    visibility = _visibility(payload)
+    interval = visibility["executions"][-2]
+    interval["start_monotonic_seconds"] -= 10
+    interval["end_monotonic_seconds"] -= 10
+    interval["seconds"] = interval["end_monotonic_seconds"] - interval["start_monotonic_seconds"]
+    visibility["gaps"][-2]["seconds"] -= 10
+    visibility["gaps"][-1]["seconds"] += 10
+
+
 def _foreign_interval(payload: dict[str, Any]) -> None:
     _visibility(payload)["interval_seconds"] = 600.0
 
@@ -363,6 +405,27 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     ),
     "failed visibility query": (_failed_visibility_query, "A visibility query failed."),
     "no audit visibility": (_no_audit_visibility, "No visibility query ran in the audit phase."),
+    "renamed gap endpoint": (
+        _renamed_gap_endpoint,
+        "The visibility gap 1 labels do not match the recorded executions.",
+    ),
+    "missing during-update Visibility_2": (
+        _missing_during_update_visibility_2,
+        "No Visibility_2 query ran during the incremental updates.",
+    ),
+    "duplicate phase start": (
+        _duplicate_phase_start,
+        "The visibility evidence does not show exactly one phase-start Visibility_1 query.",
+    ),
+    "early boundary visibility": (
+        _early_boundary_query,
+        "A boundary visibility query started before the first incremental update ended.",
+    ),
+    "negative endpoint gap": (_negative_endpoint_gap, "A visibility gap has a negative duration."),
+    "interval before reset timer": (
+        _early_interval_after_boundary,
+        "An interval visibility query started before the next interval was due.",
+    ),
     "slow first update": (_slow_first_update, "The first incremental update took 3601 s, over the 3600 s limit."),
     "slow second update": (_slow_second_update, "The second incremental update took 3600.5 s, over the 3600 s limit."),
     "flagged update": (_flagged_update, "The incremental update for BatchID 2 is over the 3600 s limit."),
@@ -553,6 +616,23 @@ def test_genuine_interval_and_retry_schedules_have_no_problems(
 
     assert _block(payload)["validity"]["valid"] is True
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+def test_interval_poll_cannot_replace_the_boundary_poll() -> None:
+    def schedule(start: float, end: float) -> list[Any]:
+        return [execution for execution in interval_schedule(start, end) if execution.trigger != "boundary"]
+
+    problems = corpus_rule.tpcdi_evidence_problems(scheduled_payload(schedule, 130.0, 95.0))
+    assert "The visibility evidence has no successful boundary Visibility_2 query." in problems
+
+
+def test_phase_start_cannot_follow_an_interval_poll() -> None:
+    payload = scheduled_payload(interval_schedule, 130.0, 95.0)
+    first, second, *_ = _visibility(payload)["executions"]
+    first["kind"], second["kind"] = second["kind"], first["kind"]
+    first["trigger"], second["trigger"] = second["trigger"], first["trigger"]
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "The first visibility query must be the phase-start Visibility_1 query." in problems
 
 
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1, 5])

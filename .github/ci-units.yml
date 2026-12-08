@@ -67,6 +67,8 @@ results-data:
   - "_project/scripts/explorer_pipeline/**"
   - ".github/workflows/validate-submission.yml"
   - "benchbox/core/results/**"
+  - "benchbox/_binaries/tpc-di/tpcdi_*.sql"
+  - "benchbox/core/tpcdi/**"
   - "benchbox/cli/commands/submit*"
   - "benchbox/cli/commands/publish*"
   - "benchbox/core/publishing/**"
