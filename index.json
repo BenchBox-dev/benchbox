@@ -40360,12 +40360,17 @@
       "title": "Whole-file test IDs for tests/integration/test_native_*.py are charged as added to unrelated PRs"
     },
     "fast-gate-would-block-on-changes-that-touch-no-tests-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T08:34:43Z",
+        "generation": "f8c49fa3c1994da5bf1405d7db10f4d8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012"
+      },
       "needs": [
         "fast-gate-parallel-probe-measurement-20261205"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Find why verify-fast-duration reports would-block for PRs that cannot change test timing"
     },
     "fast-lane-budget-doc-copy-stale-until-removal-20261028": {
