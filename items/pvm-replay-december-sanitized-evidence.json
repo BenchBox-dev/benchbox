@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "From a clean checkout with no benchmark-run cache, reproduce all 26 qualification verdicts and 40 comparisons, byte-identical to private-source replay. Independently compare every SSB measured timing/status/row count to staged runs, include two out-of-policy successes as evidence only, and record the public artifact digests versus the restricted raw-file attestation.",
+    "Verify public files use the documented allowlist, no personal fields or absolute paths, and do not alter admission or rankings. Use ordinary supported review/merge, never a stand-in. Stop if the normal reviewer continues to require private original bytes."
+  ],
+  "context": "2026-12-08 owner choice dialog “sanitized”: public privacy-checked replay evidence for this study may precede corpus admission, including minimum measured fields for the two deferred SSB invocations. No raw host fields, salt, private archive or change to corpus slice order. Prove a clean-checkout replay and distinguish private raw-byte attestation from public measurement verification. Stop if ordinary review still requires private originals.",
+  "description": "Preserve the interleaved runner manifest byte for byte. Use its original relative filenames under an analysis-only directory, with strictly projected measurement fields and workload revision only. Reuse the existing analyzer and pinned qualification; do not put replay inputs into results-data or publish raw paths, machine identity, private originals or salt. Keep the evidence patch separate if the corpus patch exceeds reviewer capacity.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-08T02:05:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cd2fe1da7c864d399ae2ae16d7adca9f",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}

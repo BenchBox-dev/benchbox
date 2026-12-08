@@ -50894,6 +50894,13 @@
       "status": "blocked",
       "title": "Measure Polars performance across 1.x and 2.0 with a reproducible version matrix"
     },
+    "pvm-replay-december-sanitized-evidence": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Publish a privacy-safe replay of the December SSB and ClickBench measurement evidence"
+    },
     "pvm-s0a-polars2-compat-fixes": {
       "claim": null,
       "needs": [
