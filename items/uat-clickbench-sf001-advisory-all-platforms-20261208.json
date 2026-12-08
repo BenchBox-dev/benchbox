@@ -3,6 +3,7 @@
     "Release UAT validation treats only that exact advisory as advisory_only on every platform; other warnings/errors still fail; tests cover it.",
     "Merged PR."
   ],
+  "closing_note": "Fixed by PR #4821, merged to develop as 16006b91a1783600f089fd74ef17c201b80263f1. tests/uat/phases/validate.py now classifies the exact 'nonstandard-scale: ' warning on clickbench SF0.01 bundles as advisory_only on every platform. Previously only Trino and Presto were covered. Any other warning or error still fails. Verified by focused tests/uat/test_validate.py and test_report.py (62 passed), a cloud-handoff pr-preflight, a hosted benchbox-review SHIP and full CI success on head 8c0a872.",
   "description": "#4782 counts the exact nonstandard-scale ClickBench SF0.01 warning as advisory_only for Trino and Presto only. The same warning alone fails Dask, OLAP (Doris, SingleStore) and PostgreSQL-family (PostgreSQL, pg_duckdb, pg_mooncake, TimescaleDB) and QuestDB shards. Owner decision 2026-12-08: apply the rule to every platform; any other warning or error still fails.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -23,6 +24,15 @@
       "generation": "401b979e3da74fe58abf6a68a2771768",
       "op": "take",
       "op_id": "f504be0c5b19abfc6d1770813c910c08",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-08T18:44:44Z",
+      "client": "omp-coding-agent",
+      "generation": "401b979e3da74fe58abf6a68a2771768",
+      "op": "finish",
+      "op_id": "3a766384288f7339991ffbd6d7376149",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
