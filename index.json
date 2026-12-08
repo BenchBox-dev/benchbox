@@ -52557,6 +52557,13 @@
       "status": "dropped",
       "title": "Get release-canary.yml actually firing: the workflow is not on the default branch, so its daily schedule has never run"
     },
+    "release-canary-tpcds-maintenance-red-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Release canary red since 2026-12-05: TPC-DS maintenance/refresh, TPC-H throughput seed and DataFrame full-spec tests"
+    },
     "release-canonical-todo-db-holder-only": {
       "claim": null,
       "needs": [],
