@@ -62335,7 +62335,8 @@
     "tpcdi-22-platform-doris-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-21-platform-postgresql-20261120"
+        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-platform-forecast-gate-20261208"
       ],
       "priority": "medium",
       "status": "open",
