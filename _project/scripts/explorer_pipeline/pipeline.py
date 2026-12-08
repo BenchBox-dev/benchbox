@@ -46,6 +46,7 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
     UnpseudonymizedPublicValueError,
@@ -74,6 +75,13 @@ COMMUNITY_TRUST_LABEL = "community-submission"
 VENDOR_TRUST_LABEL = "vendor-supplied"
 VENDOR_VISIBILITY = "public-vendor-reported"
 VENDOR_SUBTREE_COMPONENT = "vendor"
+
+
+def _require_tpcdi_admission(entry: ManifestEntry, bundle: dict[str, Any]) -> None:
+    if canonical_benchmark_slug(entry.benchmark) == "tpcdi":
+        refusal = corpus_rule.public_refusal_for_facts(corpus_rule.facts_from_result(bundle))
+        if refusal:
+            raise ValueError(refusal)
 
 
 def _remove_published_wal(output_dir: Path) -> None:
@@ -685,6 +693,7 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
+                    _require_tpcdi_admission(entry, public_bundle)
                     entry = entry.model_copy(update={"applied_receipt": public_receipt})
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(

@@ -480,6 +480,29 @@ def _named_sample(keys: Sequence[tuple[str, int | None]]) -> str:
     return shown + (f" and {len(keys) - 5} more" if len(keys) > 5 else "")
 
 
+def tpcdi_execution_mode(data: Mapping[str, Any]) -> str | None:
+    config = _mapping(data.get("config"))
+    execution = _mapping(data.get("execution"))
+    platform = _mapping(_mapping(data.get("platform")).get("config"))
+    return consistent_tpcdi_mode(
+        config.get("mode"),
+        execution.get("mode"),
+        config.get("execution_mode"),
+        execution.get("execution_mode"),
+        platform.get("execution_mode"),
+    )
+
+
+def consistent_tpcdi_mode(*declarations: Any) -> str | None:
+    mode = None
+    for value in declarations:
+        if value is not None:
+            if value not in ("sql", "dataframe") or (mode is not None and value != mode):
+                return None
+            mode = value
+    return mode or "sql"
+
+
 def _tpcdi_audit_receipt_problems(
     data: Mapping[str, Any], audit: Mapping[str, Any], inventory: Mapping[str, Any]
 ) -> list[str]:
@@ -488,12 +511,8 @@ def _tpcdi_audit_receipt_problems(
     role = audit.get("engine")
     if role not in roles.values():
         problems.append("The audit engine is not a known TPC-DI audit role.")
-    else:
-        mode = _mapping(data.get("execution")).get("mode")
-        config_mode = _mapping(data.get("config")).get("mode")
-        modes = [value for value in (mode, config_mode) if value is not None] or ["sql"]
-        if any(not isinstance(value, str) or roles.get(value) != role for value in modes):
-            problems.append("The audit engine role does not match the run mode.")
+    elif roles.get(tpcdi_execution_mode(data)) != role:
+        problems.append("The audit engine role does not match the run mode.")
     substitutions = audit.get("substitutions")
     if (
         not isinstance(substitutions, list)

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.results.corpus_rule import tpcdi_execution_mode
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -234,11 +235,14 @@ def reconstruct_benchmark_results(
         )
     execution_metadata = _extract_execution_metadata(execution_section)
     execution_context = None
+    validation_status = summary_section.get("validation", "NOT_RUN")
     if is_tpcdi_id(benchmark_section.get("id") or benchmark_section.get("name")):
-        if (mode := execution_section.get("mode")) is not None:
+        mode = tpcdi_execution_mode(data)
+        if mode is not None:
             execution_context = {"mode": mode}
-        if (mode := config_section.get("mode")) is not None:
             execution_metadata = {**(execution_metadata or {}), "mode": mode}
+        elif str(validation_status).upper() == "PASSED":
+            validation_status = "NOT_VALIDATED"
     if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
         execution_metadata = execution_metadata or {}
         execution_metadata["run_config"] = {
@@ -296,7 +300,7 @@ def reconstruct_benchmark_results(
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
         test_execution_type=benchmark_section.get("mode", "standard"),
-        validation_status=summary_section.get("validation", "NOT_RUN"),
+        validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
         execution_context=execution_context,
         execution_metadata=execution_metadata,

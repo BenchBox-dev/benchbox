@@ -63,7 +63,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "public_validation_refused": facts.public_validation_refused,
             "row_counts_checked": facts.row_counts_checked,
             "measured_iterations": facts.measured_iterations,
-            "tpcdi_problems": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
+            "tpcdi_problems_v2": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
             "median_of_runs": facts.median_of_runs,
         },
         sort_keys=True,
@@ -80,7 +80,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
     if not isinstance(payload, Mapping) or not isinstance(payload.get("phases"), list):
         return None
     benchmark = payload.get("benchmark")
-    problems = payload.get("tpcdi_problems")
+    problems = payload.get("tpcdi_problems_v2")
     if isinstance(problems, list):
         tpcdi_problems: tuple[str, ...] | None = tuple(str(problem) for problem in problems)
     elif corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":

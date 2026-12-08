@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -19,7 +22,6 @@ from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
 from benchbox.validation.bundle import validate_bundles
-from scripts.stage_seed_corpus_bundle import stage_seed_bundle
 from tests.fixtures.tpcdi_result import (
     close_tpcdi_status,
     complete_payload,
@@ -560,8 +562,19 @@ def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkey
     payload.setdefault("execution", {})["mode"] = "dataframe"
     payload.setdefault("config", {})["mode"] = "dataframe"
     _block(payload)["audit"]["engine"] = "duckdb-export"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
     assert publish_admission(_load(tmp_path, payload), "community").allowed
+
+
+def test_platform_mode_conflict_refuses_submission(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload.setdefault("config", {})["mode"] = "sql"
+    payload["platform"].setdefault("config", {})["execution_mode"] = "dataframe"
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+    result = _load(tmp_path, payload)
+    assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
 
 
 def test_seed_and_submission_bundles_retain_complete_audit_evidence(
@@ -573,7 +586,10 @@ def test_seed_and_submission_bundles_retain_complete_audit_evidence(
     source = _write(tmp_path, complete_payload())
 
     seed_dir = tmp_path / "seed"
-    assert stage_seed_bundle(source, seed_dir)
+    env = {k: v for k, v in os.environ.items() if k not in {"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "SEED_STATUS_FILE"}}
+    subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(source), str(seed_dir)], check=True, env=env
+    )
     submission_dir = tmp_path / "submission"
     submission_dir.mkdir()
     manager = AnonymizationManager(AnonymizationConfig(machine_id_salt=salt))
@@ -775,7 +791,7 @@ def test_facts_carry_the_problems_through_the_stored_json() -> None:
 
 def test_an_old_stored_row_without_the_problems_reads_as_block_missing() -> None:
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(complete_payload())))
-    del old["tpcdi_problems"]
+    del old["tpcdi_problems_v2"]
 
     restored = facts_from_json(json.dumps(old))
 
@@ -826,7 +842,7 @@ def test_a_stored_row_without_problems_reads_not_validated(tmp_path: Path, monke
     database = ResultDatabase(tmp_path / "results.db")
     database.store_result(result, data=payload)
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(payload)))
-    del old["tpcdi_problems"]
+    old["tpcdi_problems"] = old.pop("tpcdi_problems_v2")
     with database._connection() as connection:
         connection.execute("UPDATE results SET facts_json = ?", (json.dumps(old),))
         connection.commit()

@@ -102,6 +102,18 @@ def test_explorer_bundle_keeps_complete_tpcdi_audit_evidence(tmp_path: Path, mon
     assert tpcdi_evidence_problems(public) == ()
 
 
+def test_explorer_only_publishes_the_admitted_unranked_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    valid = complete_payload(4)
+    invalid = complete_payload()
+    invalid["benchmark"]["tpcdi"]["audit"]["substitutions"][0]["occurrences"] -= 1
+    database = _tpcdi_database(tmp_path, monkeypatch, {"valid": valid, "invalid": invalid})
+    (artifact,) = (database.parent / "bundles").glob("*.json")
+    assert json.loads(artifact.read_bytes())["benchmark"]["scale_factor"] == 4
+    with duckdb.connect(str(database), read_only=True) as con:
+        assert con.execute("SELECT scale_factor FROM results").fetchall() == [(4,)]
+        assert con.execute("SELECT score FROM result_lane_scores").fetchall() == []
+
+
 def test_an_engine_key_anywhere_else_is_still_refused() -> None:
     payload = complete_payload()
     payload["benchmark"]["tpcdi"]["source"]["engine"] = "sut"
