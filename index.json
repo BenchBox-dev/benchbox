@@ -62613,18 +62613,13 @@
       "title": "Deliver TPC-DI evidence hardening"
     },
     "tpcdi-evidence-limits-disclosure-20261204": {
-      "claim": {
-        "expires_at": "2026-12-09T09:20:14Z",
-        "generation": "4d66ef9f4b0f478a9f2ee78cc1bdf34e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-publication-evidence-delivery",
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Document what TPC-DI admission checks establish and what stays self-reported"
     },
     "tpcdi-explorer-display-unranked-recorded-rps": {
