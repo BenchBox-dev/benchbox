@@ -230,7 +230,12 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     monkeypatch.setattr(sample, "sql_factory", lambda *args: lambda draw: lambda *args: "sample")
     monkeypatch.setattr(sample, "structural_bound", lambda *args: None)
     monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
-    monkeypatch.setattr(loader, "load_engine", lambda *args: root)
+
+    def load(*args, backend):
+        assert backend == "legacy"
+        return root
+
+    monkeypatch.setattr(loader, "load_engine", load)
     monkeypatch.setattr(loader, "datagen_directory", lambda root: root)
     monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
     monkeypatch.setattr(loader, "open_counters", lambda roots: ({"duckdb": lambda sql: observed}, lambda: None))
@@ -249,6 +254,35 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     assert rebuilt["integrity"]["invariant_counts"] == {"1": 3}
     if producer is tpcds_generator:
         assert rebuilt["streams"][1]["row_counts"] == {"1": 3}
+
+
+def test_ssb_recomputes_row_counts_and_digests_for_a_replacement_load(tmp_path, monkeypatch) -> None:
+    from benchbox.core.ssb import benchmark as ssb
+
+    producer = ssb_generator
+    loader = producer.gen
+    root = tmp_path / "load-original"
+    rows = [(1,)]
+    benchmark = SimpleNamespace(get_queries=lambda engine: {"Q1.1": "SELECT 1"})
+    monkeypatch.setattr(ssb, "SSBBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(producer, "QUERY_IDS", {"ssb": ("1.1",)})
+    monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
+    monkeypatch.setattr(loader, "load_engine", lambda *args, **kwargs: root)
+    monkeypatch.setattr(loader, "datagen_directory", lambda root: root)
+    monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
+    monkeypatch.setattr(loader, "generator_stamp", lambda path: {})
+    monkeypatch.setattr(loader, "open_fetchers", lambda roots: ({"duckdb": lambda sql: rows}, lambda: None))
+    monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
+    monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
+    monkeypatch.setattr(loader, "write", lambda payload: payload)
+
+    original = producer.generate(0.01, tmp_path)
+    root = tmp_path / "load-rebuilt"
+    rows = [(2,), (3,)]
+    rebuilt = producer.generate(0.01, tmp_path)
+
+    assert rebuilt["streams"][0]["row_counts"] == {"1.1": 2}
+    assert rebuilt["agreement"]["result_digests"] != original["agreement"]["result_digests"]
 
 
 def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_generation_time(tmp_path) -> None:
@@ -353,7 +387,7 @@ def test_tpcds_sparse_streams_do_not_overwrite_power_streams(tmp_path, monkeypat
     sample = module.sample
     draws = [SimpleNamespace(group="seedless", label=f"draw{i}", seed=42, stream=i) for i in range(5)]
     monkeypatch.setattr(runner, "TPCDSBenchmark", lambda **kwargs: object())
-    monkeypatch.setattr(generator, "load_engine", lambda *args: tmp_path)
+    monkeypatch.setattr(generator, "load_engine", lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr(generator, "datagen_directory", lambda root: root)
     monkeypatch.setattr(generator, "data_checksum", lambda root: {"sha256": "a" * 64})
     monkeypatch.setattr(generator, "open_counters", lambda roots: ({}, lambda: None))

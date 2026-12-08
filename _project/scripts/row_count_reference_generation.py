@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,6 @@ CHECKSUM_ALGORITHM = (
 )
 VOLATILE_TABLES = frozenset({"dbgen_version"})
 _NUMBER = re.compile(r"\d+")
-_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CountQuery = Callable[[str], int]
 
@@ -45,8 +45,19 @@ def engine_versions() -> dict[str, str]:
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
 
 
+@cache
 def _loader_revision() -> str:
-    return subprocess.check_output(["git", "rev-parse", "HEAD:benchbox"], cwd=_REPO_ROOT, encoding="utf-8").strip()
+    import benchbox
+
+    assert benchbox.__file__ is not None
+    package = Path(benchbox.__file__).resolve().parent
+    digest = hashlib.sha256()
+    for path in sorted(package.rglob("*.py")):
+        digest.update(path.relative_to(package).as_posix().encode())
+        digest.update(b"\0")
+        with path.open("rb") as source:
+            digest.update(hashlib.file_digest(source, "sha256").digest())
+    return digest.hexdigest()
 
 
 def evidence_cache_path(work_dir: Path, roots: Mapping[str, Path]) -> Path:
