@@ -2,6 +2,7 @@
   "acceptance": [
     "A valid unranked result with recorded RPS displays its value without acquiring a lane or rank; genuinely absent remains Not recorded; standard ranked display is unchanged. Verify actual preview and focused checks; reviewed PR merged to next, no promotion."
   ],
+  "closing_note": "Site PR #319 merged into next as 8842ff7002. Explorer typecheck, 47 focused tests, Chromium recorded/absent checks, hosted Explorer browser suite, site browser acceptance and aggregate CI passed. No site promotion or rank change.",
   "context": "Site PR #319 to next, head a43f2830fb. Explorer typecheck, 47 focused tests and real Chromium rendering passed: a result without a lane displays recorded 3,196 RPS; absent stays Not recorded. Await hosted gates and merge. No site promotion.",
   "description": "Cross-repository consumer follow-up to existing core-tracked tpcdi-34 Explorer delivery. On benchbox-site next, use the recorded metric as the unranked detail-page fallback, not a ranking input. Compare the hosted detail and local preview; do not promote the site or release a pin. Independent of the standard SF5 publication.",
   "sessions": [
@@ -37,6 +38,15 @@
       "generation": "a031c2b3550d47e7b302e204a42d5380",
       "op": "take",
       "op_id": "07cdd91b67374409882cb2210245e8ab",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T01:05:27Z",
+      "client": "omp-coding-agent",
+      "generation": "a031c2b3550d47e7b302e204a42d5380",
+      "op": "finish",
+      "op_id": "efd11eb9b7964179a58e62f4a2513c9c",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]

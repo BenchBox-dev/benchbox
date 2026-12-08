@@ -62581,17 +62581,12 @@
       "title": "Document what TPC-DI admission checks establish and what stays self-reported"
     },
     "tpcdi-explorer-display-unranked-recorded-rps": {
-      "claim": {
-        "expires_at": "2026-12-09T01:05:23Z",
-        "generation": "a031c2b3550d47e7b302e204a42d5380",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-34-explorer-display-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Display recorded TPC-DI throughput without assigning an unranked result a rank"
     },
     "tpcdi-fact-table-row-caps-20261111": {
