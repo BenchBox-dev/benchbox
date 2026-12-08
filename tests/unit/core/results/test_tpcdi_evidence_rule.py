@@ -1017,6 +1017,22 @@ def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
 
 
+@pytest.mark.parametrize(("measured", "claimed"), [(3, 10), (5, 10), (3, 100), (5, 100), (10, 100)])
+def test_lower_scale_native_evidence_relabelled_upward_is_refused(measured: int, claimed: int) -> None:
+    payload = complete_payload(measured, native=True)
+    payload["benchmark"]["scale_factor"] = claimed
+
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert f"The native report hash does not match the reference for scale factor {float(claimed)!r}." in problems
+    assert f"The source row counts do not match the reference for scale factor {float(claimed)!r}." in problems
+    assert (
+        f"The native report hash is the reference for scale factor {float(measured)!r}, not this scale factor."
+        in problems
+    )
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+    assert outcome.public_admission is False
+
+
 def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
     payload = complete_payload(native=True)

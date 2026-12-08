@@ -23,6 +23,7 @@ REFERENCE_ENV = "BENCHBOX_TPCDI_DIGEN_REFERENCE_DIR"
 REFERENCE_SUMMARY = "tpcdi_digen_sha256.json"
 REFERENCE_RUN_DIRECTORY = "sf{scale}-w10"
 DIGEST_ORACLE = Path(__file__).with_name("tpcdi_digen_file_sha256.json")
+ORACLE_SCALES = sorted(int(scale) for scale in json.loads(DIGEST_ORACLE.read_text(encoding="utf-8"))["scale_factors"])
 SCALES = (3, 5, 10)
 NATIVE_ONLY_REPORT_PREFIXES = ("Generator:",)
 DIGEN_ONLY_REPORT_PREFIXES = ("PDGF Version:",)
@@ -56,7 +57,7 @@ def java_free_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
 
 
-@pytest.mark.parametrize("scale", sorted(NATIVE_SOURCE_REFERENCES))
+@pytest.mark.parametrize("scale", ORACLE_SCALES)
 def test_released_native_staging_matches_the_recorded_source(
     scale: int, tmp_path: Path, java_free_environment: None
 ) -> None:

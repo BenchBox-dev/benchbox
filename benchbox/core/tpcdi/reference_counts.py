@@ -73,6 +73,38 @@ REFERENCE_ROW_COUNTS: dict[int, dict[str, int]] = {
         "TradeType": 5,
         "WatchIncremental": 0,
     },
+    10: {
+        "AccountIncremental": 0,
+        "Audit": 1402,
+        "BatchDate": 3,
+        "CashTransactionIncremental": 0,
+        "CustomerIncremental": 0,
+        "DImessages": 222019,
+        "DailyMarketIncremental": 0,
+        "DimAccount": 56531,
+        "DimBroker": 14239,
+        "DimCompany": 5000,
+        "DimCustomer": 21923,
+        "DimDate": 25933,
+        "DimSecurity": 8658,
+        "DimTime": 86400,
+        "DimTrade": 1302248,
+        "FactCashBalances": 1088273,
+        "FactHoldings": 1206578,
+        "FactMarketHistory": 5285024,
+        "FactWatches": 2412745,
+        "FinWire": 470025,
+        "Financial": 457025,
+        "HoldingIncremental": 0,
+        "Industry": 102,
+        "Prospect": 50059,
+        "ProspectIncremental": 0,
+        "StatusType": 6,
+        "TaxRate": 320,
+        "TradeIncremental": 0,
+        "TradeType": 5,
+        "WatchIncremental": 0,
+    },
 }
 
 DIGEN_SOURCE_REFERENCES: dict[int, SourceReference] = {
@@ -94,6 +126,14 @@ NATIVE_SOURCE_REFERENCES: dict[int, SourceReference] = {
     5: {
         "report_sha256": "a49079dd49f34ae6ac416217a8caba4d9710f5e56da3c464921cd4e3461c7117",
         "row_counts": DIGEN_SOURCE_REFERENCES[5]["row_counts"],
+    },
+    10: {
+        "report_sha256": "74a0561f6900daa9d978e815fb251fa4b93070fc505e77c4fe42123b85288a24",
+        "row_counts": {"rh": 15980433, "ri1": 67451, "ri2": 67381},
+    },
+    100: {
+        "report_sha256": "ab123e03a7447dd0df630fb55b0003afb74d7e92c1cf5becf9c44cfe42e869d4",
+        "row_counts": {"rh": 160873381, "ri1": 677582, "ri2": 677508},
     },
 }
 
