@@ -50973,10 +50973,15 @@
       "title": "Gate: user decides how Polars matrix results are published"
     },
     "pvm-december-analysis-findings": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-09T21:30:06Z",
+        "generation": "70d76330abd54611b681d73968ac8a56",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Replace the November Polars findings with the December quiet-host analysis"
     },
     "pvm-historical-swap-results-supplement": {
