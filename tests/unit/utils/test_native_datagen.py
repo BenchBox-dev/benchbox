@@ -542,6 +542,9 @@ def test_native_parity_trigger_covers_every_file_of_the_native_default_benchmark
         ]
         assert missed == [], benchmark
 
+    for name in ("order.json", "draws.jsonl", "wrapped.jsonl"):
+        assert pattern.search(f"tests/fixtures/tpc_query_replay/{name}"), name
+
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("benchbox.utils.datagen_backend.native_wheel_available", lambda *args, **kwargs: True)

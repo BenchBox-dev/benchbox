@@ -211,6 +211,22 @@ def test_cross_scale_validator_status_blocks_clean_pair():
     assert n == 0
 
 
+def test_cross_scale_advisory_rung_counts_toward_floor(tmp_path: Path):
+    small, large = tmp_path / "small.json", tmp_path / "large.json"
+    summary = report.write_report(
+        [
+            _cell("trino", "clickbench", 0.01, status="passed", result=small),
+            _cell("trino", "clickbench", 1.0, status="passed", result=large),
+        ],
+        output_path=tmp_path / "report.tsv",
+        rungs=[0.01, 1.0],
+        cross_scale_floor=1,
+        validator_status_by_path={small: "advisory_only", large: "clean"},
+    )
+    assert summary.cross_scale_clean_pairs == 1
+    assert summary.exit_code() == 0
+
+
 def test_cross_scale_validator_status_normalizes_lookup_paths(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     result_root = tmp_path / "benchmark_runs" / "results"

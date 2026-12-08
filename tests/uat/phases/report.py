@@ -144,7 +144,7 @@ def cross_scale_clean_pair_count(
                 ok = False
                 break
             v = _validator_status_for_path(validator_status_by_path, cell.result_path)
-            if v and v not in ("clean", "warning_only"):
+            if v and v not in ("clean", "warning_only", "advisory_only"):
                 ok = False
                 break
         if ok:

@@ -526,6 +526,7 @@ def _handle_validate(args: argparse.Namespace) -> int:
             {
                 "rollup_tsv": str(result.rollup_tsv_path),
                 "clean": result.clean_count,
+                "advisory_only": result.advisory_count,
                 "warning_only": result.warning_count,
                 "error": result.error_count,
                 "refused_by_cli": result.refused_count,

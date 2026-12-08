@@ -25,7 +25,7 @@ def _etl_evidence() -> dict[str, Any]:
     provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
     departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
     digest = hashlib.sha256()
-    for path in sorted(ETL_DIR.rglob("*.sql")):
+    for path in sorted(ETL_DIR.rglob("*.sql"), key=lambda entry: entry.parts):
         digest.update(path.relative_to(ETL_DIR).as_posix().encode())
         digest.update(b"\0")
         digest.update(path.read_bytes())

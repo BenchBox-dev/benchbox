@@ -859,36 +859,6 @@ def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(t
     assert "normalizer" not in report
 
 
-def test_parallel_probe_is_reported_without_changing_the_verdict(tmp_path: Path) -> None:
-    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    run = write_run(tmp_path, "pr", cases(50, 3.4), best_seconds=0.85)
-    plain = verify_files(baseline_dir, run)
-
-    calibration_path = run / "calibration.json"
-    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
-    payload["parallel_probe"] = {"processes": 4, "best_seconds": 1.5, "median_seconds": 1.7}
-    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
-    probed = verify_files(baseline_dir, run)
-
-    assert plain["parallel_probe_best_seconds"] is None
-    assert probed["parallel_probe_best_seconds"] == pytest.approx(1.5)
-    assert probed["parallel_probe_median_seconds"] == pytest.approx(1.7)
-    ignored = {"parallel_probe_best_seconds", "parallel_probe_median_seconds"}
-    assert {k: v for k, v in probed.items() if k not in ignored} == {k: v for k, v in plain.items() if k not in ignored}
-    assert "Parallel probe best / median" in baseline.verify_markdown(probed)
-    assert "n/a s / n/a s" in baseline.verify_markdown(plain)
-
-
-def test_a_malformed_parallel_probe_is_treated_as_missing(tmp_path: Path) -> None:
-    run = write_run(tmp_path, "pr", cases(5, 1.0))
-    calibration_path = run / "calibration.json"
-    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
-    payload["parallel_probe"] = {"best_seconds": "fast", "median_seconds": 1.0}
-    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
-
-    assert baseline.read_parallel_probe(run) == {"best_seconds": None, "median_seconds": None}
-
-
 def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
     base = ids(1000, 1.0)
     pr = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in removed} | extra

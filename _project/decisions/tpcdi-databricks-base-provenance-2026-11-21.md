@@ -118,6 +118,21 @@ Decision of 2026-12-04 on admission trust, as recorded on the tracker rather tha
 
 > - Admission trust: "consistent". Admission verifies internal consistency and known provenance and reference evidence without claiming attestation. No new trust service and no scale floor.
 
+## Owner decision of 2026-12-05, verbatim
+
+Answer to a choice dialog. It corrects a change made while the reopening pull request was reviewed, which had left 10 and 100 unranked without asking the owner:
+
+> - Ranking at 10 and 100: "Restore your decision: rank 3, 5, 10 and 100. Compare with references where they exist; SF 10 and SF 100 are checked for internal consistency only, and the README says so."
+
+## Appendix SQL source decision of 2026-12-05
+
+> "R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral."
+
+BenchBox ships the unmodified files shared in `abroniewski/TPC-DI-MS-SQL-Benchmark` at commit
+`18eca39b128f5fcc86cbc9c1e53e30ed0e685fa7` (`Helpers/Scripts`), not files downloaded from the TPC.
+The [source notes and SHA-256 hashes](../../_sources/README.md) identify the four files. If a TPC
+appendix archive becomes available, BenchBox will compare it with the shipped copy.
+
 ## Licence texts the decision to ship the tools rests on
 
 The TPC-DI tools are shipped as the TPC distributes them. The owner chose that after being told what the two licence texts below say. They are quoted from the TPC-DI Tools v1.1.0 archive (`PDGF/LICENSE.txt`) and from the TPC End User License Agreement in `_sources/tpc-ds/EULA.txt`.
@@ -164,7 +179,7 @@ TPC End User License Agreement, clause 9:
 - `COPYRIGHT.md` names both projects as third-party sources and its digest pin in `quality/comment-cleanup-scope.json` is updated with it.
 - `tests/unit/core/tpcdi/test_provenance_guard.py` fails when a file recorded in `_sources/tpc-di/databricks-tpc-di/FORBIDDEN_HASHES.json` is in the tree outside the tools directory, when a DIGen, PDGF, dictionary or tools-zip file is anywhere but `benchbox/_binaries/tpc-di/tools/`, and when a `.sql` file under `benchbox/core/tpcdi/etl/` is not listed in `benchbox/core/tpcdi/etl/PROVENANCE.json`.
 - The hash list also records the SHA-256 of the four files under the project's `Appendix_v1.1.0/` directory. They are not forbidden; they let the shipped audit, validation and visibility SQL be compared with the project's copies without a clone.
-- The appendix SQL ships in the wheel and the source distribution (decision R2). The sourcing of the shared copy is settled by the decision quoted above.
+- The shared appendix SQL ships in the wheel and source distribution. The appendix source decision above records its provenance.
 - Decision 7 and the "smallest publishable" part of decision 6 of the first dialog of 2026-11-21 are superseded by the 2026-12-01 decision that BenchBox applies no TPC-DI scale floor. Nothing in validation, publication or ranking refuses a scale factor.
 
 ## The run boundary
@@ -206,12 +221,16 @@ The conditions are these:
 - The TPC End User License Agreement allows redistribution with a complete copy of the agreement and the legend "THE TPC SOFTWARE IS AVAILABLE WITHOUT CHARGE FROM TPC." (clause 9, quoted above). BenchBox carries both and charges no fee.
 - The PDGF licence limits use to generating TPC-DI data, "for internal, academic, and research purposes only". It forbids extending, modifying, decompiling or disassembling PDGF, and redistributing it on its own (clauses 1.6 and 1.8, quoted above). The owner decided to ship PDGF with the TPC-DI tools and ruled that publishing BenchBox results is research use (decisions 1 and 5 above).
 - BenchBox prints the licence locations and conditions on every generation and then continues; it asks for no flag (decision 3 above).
-- The four appendix SQL files are an unofficial shared copy, shipped under the TPC End User License Agreement with its legend. The sources notes beside the files record where they came from.
+- The four appendix SQL files are an unofficial shared copy, not a TPC download, shipped under the TPC End User License Agreement with its legend. They come unmodified from https://github.com/abroniewski/TPC-DI-MS-SQL-Benchmark at commit `18eca39b128f5fcc86cbc9c1e53e30ed0e685fa7` (`Helpers/Scripts`). SHA-256: `tpcdi_audit.sql` `32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc`, `tpcdi_validation.sql` `9ee9ef8144c7f53bb6fb0d4ac489dda2379e7aa1b8e24d7a12df1539b7f86c02`, `tpcdi_visibility_1.sql` `209454549598d8147a2a0eb9ced8bd86eb3548f32fc90c1765975b0076e8bde7`, `tpcdi_visibility_2.sql` `a22645d5c9d2095d8d77549db3e7ecbc8d5d5417e8f0973fbd92150347ea894a`.
 - The ETL SQL is based on shannon-barrow/databricks-tpc-di at commit `8e0f944`, treated as MIT on the owner's instruction (see above). BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT).
 
 ## Scale factors, status and publication
 
-The standard scale factors are 3, 5, 10 and 100. A result at a standard scale whose DIGen source reference (report hash and row counts) is recorded in the rule data has its own ranking lane, scored by TPC_DI_RPS; today that is 3 and 5. A result at 10 or 100 is admitted unranked until its reference is recorded, because its row counts cannot otherwise be checked (owner decision "consistent", 2026-12-04: trust rests on internal consistency plus known references). Any other whole-number scale factor that DIGen accepts is non-standard: it carries the label "Non-standard scale: compared only at the same scale" and is not ranked (decision R5). No scale factor is refused. The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
+The standard scale factors are 3, 5, 10 and 100, and a result at any of them has its own ranking lane, scored by TPC_DI_RPS (decisions of 2026-12-01 and 2026-12-05). Other scales are non-standard, including non-whole scales such as 3.5 supplied in a result bundle. They carry the label "Non-standard scale: compared only at the same scale" and are not ranked (decision R5). Admission applies no scale floor. Generation still uses the producer's supported range; DIGen requires whole-number scales of 3 or more.
+
+BenchBox checks that the bundle agrees with itself and that source evidence at 3 and 5 matches measured DIGen references (report hash and row counts). At 10 and 100, ranking rests on internal consistency alone. Neither internal consistency nor agreement with a measured reference attests that the run happened as recorded. The evidence is self-reported both where it matches a reference and where no reference exists.
+
+The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
 
 ## What BenchBox does not attempt
 

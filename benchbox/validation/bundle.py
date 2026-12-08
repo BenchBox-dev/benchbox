@@ -599,9 +599,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v1",
             "5_v10",
             "5_v4",
-            "7_v1",
-            "8_v1",
-            "9_v1",
         ]
     ),
     "postgres": frozenset(
@@ -1394,8 +1391,7 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
 
 
 def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
-    benchmark = data.get("benchmark")
-    if not isinstance(benchmark, dict) or normalize_tpc_benchmark_id(benchmark.get("id")) != TPCDI_BENCHMARK_ID:
+    if not _corpus_rule.carries_tpcdi_evidence(data.get("benchmark")):
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
@@ -1870,6 +1866,9 @@ def _validate_compliance_section(
     if _tpcdi_evidence_refusal(facts) or refusal == _corpus_rule.HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR:
         return
     if refusal is not None:
+        if facts.benchmark == TPCDI_BENCHMARK_ID:
+            vr.error(f"result admission is refused: {refusal}")
+            return
         if refusal in {_corpus_rule.CLASS_SUBSCALE, _corpus_rule.HELD_GATEWAY_ROUTED}:
             if allow_partial_validation or internal_source:
                 return
@@ -3384,31 +3383,8 @@ def _validate_execution_consistency(
 
 
 def _validate_validation_phase_consistency(data: dict[str, Any], vr: ValidationResult) -> None:
-    summary = data.get("summary")
-    if not isinstance(summary, dict):
-        return
-    summary_status = _normalize_status(summary.get("validation"))
-    if summary_status not in {"passed", "partial", PUBLIC_NO_REFERENCE_VALIDATION_STATUS}:
-        return
-
-    if "phases" not in data:
-        return
-    phases = data["phases"]
-    if not isinstance(phases, dict) or "validation" not in phases:
-        phase_status = "unknown"
-    else:
-        validation_phase = phases["validation"]
-        raw_phase_status = validation_phase.get("status") if isinstance(validation_phase, dict) else None
-        phase_status = (
-            (_normalize_status(raw_phase_status) or "unknown") if isinstance(raw_phase_status, str) else "unknown"
-        )
-
-    compatible_phase_statuses = {
-        "passed": {"passed"},
-        PUBLIC_NO_REFERENCE_VALIDATION_STATUS: {"passed", PUBLIC_NO_REFERENCE_VALIDATION_STATUS},
-    }.get(summary_status, {"passed", "partial"})
-    if phase_status not in compatible_phase_statuses:
-        vr.error(f"summary.validation={summary_status!r} contradicts phases.validation.status={phase_status!r}")
+    if problem := _corpus_rule.validation_phase_problem(data):
+        vr.error(problem)
 
 
 def _validate_bundle(
