@@ -35547,6 +35547,13 @@
       "status": "done",
       "title": "Measure the released benchbox-datagen wheel for TPC-H and TPC-DS on macOS arm64 and hosted Linux x86-64"
     },
+    "datagen-review-chain-off-google-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Remove Google from benchbox-datagen reviewer chain and move to GPT-6.2"
+    },
     "datagen-ssb-synthetic-reference-rebaseline": {
       "claim": null,
       "needs": [

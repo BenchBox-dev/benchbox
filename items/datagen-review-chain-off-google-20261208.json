@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "API read of main shows no antigravity, gemini or gpt-6.1 entries.",
+    "Lock and pin match BenchBox core.",
+    "One hosted review on the PR completes."
+  ],
+  "description": "benchbox-datagen main .github/review-omp-config.yml still lists six google-antigravity fallbacks, gpt-6.1-sol, Theseus lock 0.2.20 and omp 18.20.0. Apply the same chain as BenchBox core, then bump its Theseus lock and omp pin through its normal gates. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6a456a1967abb24a66db38f9",
+      "at": "2026-12-08T16:36:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6798d5b833dd4e40bbe4fe79427a049d",
+      "session_id": "226aab4496724e90bf8a1424796fdb39"
+    }
+  ]
+}
