@@ -50227,6 +50227,13 @@
       "status": "done",
       "title": "Refresh the primary clone's stale .agents/skills copy (owner action)"
     },
+    "primary-clone-agent-skills-stale-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Primary clone .agents/skills is again behind the skill-sync.conf pins (third recurrence)"
+    },
     "primary-clone-agents-skills-materialization-stale-20261115": {
       "claim": null,
       "needs": [],
