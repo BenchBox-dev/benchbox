@@ -8,9 +8,6 @@ on:
         type: choice
         required: true
         options:
-          - duckdb-tpch-sf10
-          - duckdb-ssb-sf10
-          - duckdb-tpcds-sf10
           - clickhouse-tpch-sf1
           - clickhouse-ssb-sf1
           - clickhouse-tpcds-sf1
@@ -121,21 +118,6 @@ jobs:
           lscpu > "$out/env/lscpu.txt"
           free -b > "$out/env/free-before.txt"
           df -h > "$out/env/df-before.txt"
-
-      - name: Run the DuckDB template ablation
-        if: ${{ startsWith(inputs.cell, 'duckdb-') }}
-        run: |
-          benchmark="${CELL#duckdb-}"
-          benchmark="${benchmark%-sf10}"
-          uv run -- python -m scripts.tuning_evidence.duckdb_arms --benchmark "$benchmark" --out "$OUT/arms"
-          uv run -- python -m scripts.tuning_evidence run --platform duckdb --benchmark "$benchmark" --scale 10 \
-            --data-dir "$DATA/${benchmark}_sf10" --work-dir "$WORK" \
-            --arm N=notuning --arm N2=notuning \
-            --arm "C=$OUT/arms/${benchmark}_constraints_only.yaml" \
-            --arm "S=$OUT/arms/${benchmark}_sort_only.yaml" \
-            --arm T=tuned \
-            --baseline N --calibration-arm N2 --rounds "$ROUNDS" --seed "$SEED" \
-            --load-ceiling 12 --round-retries 5 --out "$OUT/harness" 2>&1 | tee "$OUT/run.log"
 
       - name: Log in to GHCR
         if: ${{ startsWith(inputs.cell, 'clickhouse-') }}
