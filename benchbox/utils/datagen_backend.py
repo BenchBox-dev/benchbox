@@ -364,7 +364,7 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
-    if compression:
+    if compression and not spec.ignores_compression:
         raise DatagenBackendError(
             "--datagen-backend native does not support delimited compression; "
             "remove the compression setting or pass --datagen-backend legacy."
