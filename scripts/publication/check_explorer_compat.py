@@ -847,7 +847,7 @@ def validate_database_schema(con: Any, expected_version: int | None = None) -> l
         if table not in existing_tables:
             continue
         col_rows = con.execute(
-            f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{table}'"
+            f"SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = '{table}'"
         ).fetchall()
         actual_cols = {row[0]: normalize_type(row[1]) for row in col_rows}
 
@@ -857,6 +857,8 @@ def validate_database_schema(con: Any, expected_version: int | None = None) -> l
         if version_to_check >= 24 and "data_layout" in expected_cols:
             if "data_layout" in actual_cols and actual_cols["data_layout"] != "VARCHAR":
                 errors.append(f"table '{table}' data_layout must be VARCHAR, got {actual_cols['data_layout']}")
+            if any(row[0] == "data_layout" and row[2] != "YES" for row in col_rows):
+                errors.append(f"table '{table}' data_layout must be nullable")
 
     expected_views = get_views_for_version(version_to_check)
     existing_views_rows = con.execute(

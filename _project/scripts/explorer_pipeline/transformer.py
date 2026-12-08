@@ -1984,7 +1984,7 @@ class BundleTransformer:
         updates: dict[str, Any] = {"test_type": phase, "ranking_lane": lane, "stream_count": None}
         if phase == THROUGHPUT_PHASE:
             updates["throughput_at_size"] = _throughput_at_size(_parse_bundle(bundle_data), bundle_data)
-            updates["stream_count"] = corpus_rule.executed_stream_count(bundle_data)
+            updates["stream_count"] = corpus_rule.throughput_stream_count(bundle_data)
         if phase == COMBINED_PHASE:
             updates.update(_qph_columns(bundle_data, phase, slug))
         candidate = entry.model_copy(update=updates)

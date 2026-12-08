@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
+from benchbox.core.results.comparison_identity import native_parquet_benchmark
 from benchbox.core.results.status import validation_status_is_non_clean
 
 _COST_MODEL_SOURCE = "benchbox.core.cost.pricing"
@@ -38,7 +39,7 @@ CANONICAL_BENCHMARK_ALIASES: dict[str, str] = {
 
 def canonical_benchmark_slug(raw: str) -> str:
     normalized = raw.strip().lower()
-    return CANONICAL_BENCHMARK_ALIASES.get(normalized, normalized)
+    return native_parquet_benchmark(normalized) or CANONICAL_BENCHMARK_ALIASES.get(normalized, normalized)
 
 
 _PHASE_ALIASES = {"standard": "power"}
@@ -216,6 +217,7 @@ class ManifestEntry(BaseModel):
     power_sequence: str | None = None
     workload_revision: str | None = None
     data_layout: str | None = None
+    data_layout_reference_only: bool = False
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:
@@ -711,6 +713,7 @@ class BenchmarkSummary(BaseModel):
     phase: str
     stream_count: int | None = None
     data_layout: str | None = None
+    data_layout_reference_only: bool = False
     query_ids: list[str]
     platforms: list[PlatformRow]
     cell_reduction: str = "median_successful_measurement_ms"

@@ -143,6 +143,8 @@ def test_every_committed_cohort_meets_the_platform_floor() -> None:
         KNOWN_DEFECTIVE_SHALLOW_COHORTS
     )
     shallow = validator.shallow_cohorts(cohorts)
+    references = validator.native_reference_cohorts(cohorts)
+    shallow = {key: settings for key, settings in shallow.items() if key not in references}
     assert shallow == KNOWN_DEFECTIVE_SHALLOW_COHORTS, (
         f"{len(shallow)} cohort(s) below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities; excluding "
         "known-defective bundles leaves only the named TPC-H cohorts below the floor until replacement "
@@ -152,6 +154,18 @@ def test_every_committed_cohort_meets_the_platform_floor() -> None:
             f"{benchmark} SF={scale}: {sorted(platforms)}" for (benchmark, scale), platforms in shallow.items()
         )
     )
+    if references:
+        from scripts import corpus_compliance_snapshot
+
+        snapshot = corpus_compliance_snapshot.compute_snapshot(BUNDLES)
+        for name, run in snapshot.items():
+            if run["identity"] is None:
+                continue
+            payload = validator._load_bundle(BUNDLES / name)
+            for producer in ("today", "rule"):
+                for lane, rank in run[producer]["ranks"].items():
+                    if validator.lane_cohort_key(payload, lane) in references:
+                        assert rank["rank"] is None, (name, producer, lane)
 
 
 def test_the_gate_detects_a_one_platform_cohort(tmp_path: Path) -> None:
@@ -880,12 +894,14 @@ def test_native_reference_depth_never_borrows_other_layouts_or_invalid_runs(tmp_
                 "data_generator_backend": "benchbox-datagen",
                 "data_generation_format": "parquet",
                 "data_generation_hash": stamp,
+                "data_generation_layout_hash": stamp,
             },
             **(UNRANKABLE_OVERRIDES["failed-validation"] if failed else {}),
         )
 
     a, b = "a" * 64, "b" * 64
-    key_a, key_b = ("tpch", f"1.0#native-parquet-{a}"), ("tpch", f"1.0#native-parquet-{b}")
+    key_a = validator.NativeLayoutCohortKey("tpch", "1.0", f"native-parquet-{a}", "", True)
+    key_b = validator.NativeLayoutCohortKey("tpch", "1.0", f"native-parquet-{b}", "", True)
     write_native("a.json", "DuckDB", a)
     write_native("repeat.json", "DuckDB", a)
     write_native("bad.json", "PostgreSQL", a, failed=True)
@@ -907,6 +923,52 @@ def test_native_reference_depth_never_borrows_other_layouts_or_invalid_runs(tmp_
     assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
         key_b: {"spark"},
     }
+
+
+def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_path: Path) -> None:
+    from scripts import corpus_compliance_snapshot
+    from tests.unit.scripts.explorer_pipeline.conftest import TPCDS_QUERY_IDS
+
+    validator = _load_validator()
+    stamp = "d" * 64
+    source = tmp_path / "bundles"
+    source.mkdir()
+    for engine, streams, sequence in (("duckdb", 2, None), ("datafusion", 3, None), ("spark", 2, "spec-sequence")):
+        payload = throughput_bundle(engine, benchmark="tpcds", streams=streams)
+        payload["queries"] = [
+            {**payload["queries"][0], "id": query_id, "stream": stream}
+            for stream in range(1, streams + 1)
+            for query_id in TPCDS_QUERY_IDS
+        ]
+        total = len(payload["queries"])
+        payload["summary"]["queries"] = {"total": total, "passed": total, "failed": 0}
+        payload["benchmark"].update(
+            id="TPC-DS",
+            data_generator_backend="benchbox-datagen",
+            data_generation_format="parquet",
+            data_generation_layout_hash=stamp,
+            power_stream_policy=sequence,
+        )
+        payload["run"]["id"] = engine
+        (source / f"{engine}.json").write_text(json.dumps(payload), encoding="utf-8")
+    cohorts = validator.cohort_platforms(validator.discover_bundles(source))
+    assert set(map(frozenset, validator.native_reference_cohorts(cohorts).values())) == {
+        frozenset({"duckdb"}),
+        frozenset({"datafusion"}),
+        frozenset({"spark"}),
+    }
+    snapshot = corpus_compliance_snapshot.compute_snapshot(source)
+    for producer in ("today", "rule"):
+        ranks = [next(iter(run[producer]["ranks"].values())) for run in snapshot.values()]
+        assert len({rank["cohort"] for rank in ranks}) == 3
+        assert {rank["exclusion_reason"] for rank in ranks} == {"below_native_layout_minimum"}
+
+
+def test_declared_phase_cannot_grant_native_reference_admission() -> None:
+    validator = _load_validator()
+    payload = {"benchmark": {"id": "clickbench", "scale_factor": 1.0, "test_type": "power#native-parquet-fake"}}
+    key = validator.lane_cohort_key(payload, validator.CORPUS_RULE.LANE_OWN)
+    assert not validator.native_reference_cohorts({key: {"duckdb"}})
 
 
 def test_throughput_bundles_without_a_primary_metric_leave_the_cohort_unranked(tmp_path: Path) -> None:

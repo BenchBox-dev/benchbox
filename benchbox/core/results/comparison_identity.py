@@ -13,6 +13,7 @@ NOT_RECORDED = "version not recorded"
 MAX_VERSION_LENGTH = 120
 MINIMUM_NATIVE_LAYOUT_SETTINGS = 3
 BELOW_NATIVE_LAYOUT_MINIMUM = "below_native_layout_minimum"
+NATIVE_LAYOUT_PROVENANCE_INCOMPLETE = "native_layout_provenance_incomplete"
 
 _TRUST_SUFFIX = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
 _MODE_SUFFIXES = (" (dataframe)", " (sql)")
@@ -62,10 +63,21 @@ def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def data_layout(bundle: Mapping[str, Any]) -> str | None:
+def native_parquet_benchmark(raw: object) -> str | None:
+    candidate = "".join(character for character in raw.lower() if character.isalnum()) if isinstance(raw, str) else ""
+    return candidate if candidate in _HISTORICAL_BASE_HASH else None
+
+
+@dataclass(frozen=True)
+class NativeParquetLayout:
+    selector: str
+    proven: bool
+
+
+def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     benchmark = _mapping(bundle.get("benchmark"))
-    benchmark_id = benchmark.get("id")
-    if not isinstance(benchmark_id, str) or benchmark_id not in _HISTORICAL_BASE_HASH:
+    benchmark_id = native_parquet_benchmark(benchmark.get("id"))
+    if benchmark_id is None:
         return None
     backend = str(benchmark.get("data_generator_backend") or "").strip().lower()
     if backend not in {"benchbox-datagen", "native"}:
@@ -73,14 +85,21 @@ def data_layout(bundle: Mapping[str, Any]) -> str | None:
     table_format = benchmark.get("data_generation_format")
     if table_format is None:
         table_format = _mapping(bundle.get("config")).get("table_format")
-    if table_format != "parquet":
+    physical = benchmark.get("data_generation_layout_hash")
+    if (
+        benchmark.get("data_generation_format") == "parquet"
+        and isinstance(physical, str)
+        and _DATAGEN_HASH.fullmatch(physical)
+    ):
+        return NativeParquetLayout(f"native-parquet-{physical}", proven=True)
+    if table_format not in ("parquet", "mixed-parquet"):
         return None
     recorded = benchmark.get("data_generation_hash")
     if not isinstance(recorded, str) or not _DATAGEN_HASH.fullmatch(recorded):
         return None
     if recorded in (_HISTORICAL_BASE_HASH[benchmark_id], benchmark.get("data_generation_base_hash")):
         return None
-    return f"native-parquet-{recorded}"
+    return NativeParquetLayout(f"native-parquet-{recorded}", proven=False)
 
 
 def native_layout_setting(variant_id: str, tuning_mode: str | None) -> str:

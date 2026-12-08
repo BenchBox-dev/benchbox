@@ -88,7 +88,16 @@ VALIDATOR_CATEGORIES = (
 FLAGGED_VALIDATOR_CATEGORIES = frozenset({VALIDATOR_ZERO_CHECKS, VALIDATOR_ALL_ZERO})
 TIMESTAMP_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$")
 
-CohortKey = tuple[str, str]
+
+class NativeLayoutCohortKey(NamedTuple):
+    benchmark: str
+    scale_phase: str
+    layout: str
+    sequence: str
+    proven: bool
+
+
+CohortKey = tuple[str, str] | NativeLayoutCohortKey
 
 
 class EmptyEvidenceExemptions(NamedTuple):
@@ -859,11 +868,13 @@ def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     elif lane == CORPUS_RULE.LANE_OWN:
         _, scale = _cohort_key(payload)
     layout = COMPARISON_IDENTITY.data_layout(payload)
-    return (benchmark_id, scale if layout is None else f"{scale}#{layout}")
-
-
-def _is_native_layout_cohort(key: CohortKey) -> bool:
-    return key[1].rpartition("#")[2].startswith("native-parquet-")
+    if layout is None:
+        return benchmark_id, scale
+    benchmark_id = COMPARISON_IDENTITY.native_parquet_benchmark(benchmark_id)
+    sequence = (
+        "spec-sequence" if _mapping(payload.get("benchmark")).get("power_stream_policy") == "spec-sequence" else ""
+    )
+    return NativeLayoutCohortKey(benchmark_id, scale, layout.selector, sequence, layout.proven)
 
 
 def cohort_platforms(bundles: list[pathlib.Path]) -> dict[CohortKey, set[str]]:
@@ -889,11 +900,21 @@ def cohort_platforms(bundles: list[pathlib.Path]) -> dict[CohortKey, set[str]]:
             key = lane_cohort_key(payload, lane)
             setting = (
                 COMPARISON_IDENTITY.native_layout_setting(identity, _tuning_mode(payload))
-                if _is_native_layout_cohort(key)
+                if isinstance(key, NativeLayoutCohortKey)
                 else identity
             )
             cohorts[key].add(setting)
     return dict(cohorts)
+
+
+def native_reference_cohorts(cohorts: dict[CohortKey, set[str]]) -> dict[CohortKey, set[str]]:
+    return {
+        key: settings
+        for key, settings in cohorts.items()
+        if isinstance(key, NativeLayoutCohortKey)
+        and settings
+        and (not key.proven or len(settings) < COMPARISON_IDENTITY.MINIMUM_NATIVE_LAYOUT_SETTINGS)
+    }
 
 
 def cohort_recency(
@@ -1149,15 +1170,22 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         print(exc)
         return 1
 
+    references = native_reference_cohorts(cohorts)
+
     print("\nCohorts:")
     for key, platforms in sorted(cohorts.items()):
         if not platforms:
             status = "UNRANKED (no rankable bundles; no ranking published)"
+        elif key in references:
+            status = "REFERENCE ONLY"
         elif len(platforms) >= MINIMUM_PLATFORMS_PER_COHORT:
             status = "OK"
         else:
             status = "WARN (<3 identities)"
-        print(f"  {key[0]} SF={key[1]}: {len(platforms)} identities ({sorted(platforms)}) [{status}]")
+        suffix = (
+            f" layout={key.layout} sequence={key.sequence or 'warm'}" if isinstance(key, NativeLayoutCohortKey) else ""
+        )
+        print(f"  {key[0]} SF={key[1]}{suffix}: {len(platforms)} identities ({sorted(platforms)}) [{status}]")
 
     try:
         overall, per_cohort, recency_warnings = cohort_recency(bundles, as_of=as_of)
@@ -1177,7 +1205,6 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         print(f"WARN empty-evidence report skipped: {exc}")
 
     low = shallow_cohorts(cohorts)
-    references = {key: platforms for key, platforms in low.items() if _is_native_layout_cohort(key)}
     low = {key: platforms for key, platforms in low.items() if key not in references}
     documented_low = documented_shallow_cohorts(bundles, cohorts)
     unexpected = {key: platforms for key, platforms in low.items() if documented_low.get(key) != platforms}
@@ -1192,9 +1219,7 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
         for key, platforms in sorted(low.items()):
             print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
     if references:
-        print("\nREFERENCE ONLY: native Parquet cohorts require three comparable settings before ranking:")
-        for key, platforms in sorted(references.items()):
-            print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
+        print("\nREFERENCE ONLY: native Parquet ranking requires complete provenance and three comparable settings.")
 
     unranked = unranked_cohorts(cohorts)
     if unranked:

@@ -323,8 +323,12 @@ class DuckDBSnapshotBuilder:
     def _result_ranking_reasons(summaries: list[tuple[SummaryKey, BenchmarkSummary]]) -> dict[str, str]:
         rows_by_result: dict[str, list[str | None]] = {}
         for _, summary in summaries:
-            for row in summary.platforms:
-                rows_by_result.setdefault(row.result_id, []).append(row.ranking_exclusion_reason)
+            if summary.data_layout is not None:
+                for final in rank_platforms(summary).rows:
+                    rows_by_result.setdefault(final.row.result_id, []).append(final.ranking_exclusion_reason)
+            else:
+                for row in summary.platforms:
+                    rows_by_result.setdefault(row.result_id, []).append(row.ranking_exclusion_reason)
         return {
             result_id: next(reason for reason in reasons if reason is not None)
             for result_id, reasons in rows_by_result.items()
@@ -1349,7 +1353,7 @@ class DuckDBSnapshotBuilder:
                         platform_row.execution_mode,
                         platform_row.compliance_class,
                         platform_row.run_date,
-                        platform_row.is_ranking_eligible,
+                        platform_row.is_ranking_eligible if data_layout is None else ranking_reason is None,
                         timing_contract.has_display_timing,
                         timing_contract.logical_query_count,
                         timing_contract.valid_query_count,

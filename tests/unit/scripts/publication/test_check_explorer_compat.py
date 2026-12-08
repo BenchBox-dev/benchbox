@@ -120,6 +120,14 @@ def test_v24_rejects_wrong_layout_selector_type(relation: str) -> None:
         assert f"table '{relation}' data_layout must be VARCHAR, got BOOLEAN" in errors
 
 
+def test_v24_requires_a_nullable_layout_selector() -> None:
+    with checker.create_in_memory_schema(24) as con:
+        con.execute("ALTER TABLE results ALTER data_layout SET NOT NULL")
+        assert "table 'results' data_layout must be nullable" in checker.validate_database_schema(
+            con, expected_version=24
+        )
+
+
 def test_v24_rejects_wrong_layout_selector_type_on_detail_view() -> None:
     with checker.create_in_memory_schema(24) as con:
         con.execute(

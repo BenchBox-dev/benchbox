@@ -84,6 +84,7 @@ def corpus_columns(
 ) -> dict[str, Any]:
     identity = comparison_identity.comparison_identity(data, variant_id)
     version = identity.comparison_version
+    layout = comparison_identity.data_layout(data)
     return {
         "compliance_class": compliance_class(
             outcome, data, validation_status=validation_status, failed_query_count=failed_query_count
@@ -105,5 +106,6 @@ def corpus_columns(
         ),
         "power_sequence": cohort_power_sequence(data),
         "workload_revision": bundle_query_workload_tag(data),
-        "data_layout": comparison_identity.data_layout(data),
+        "data_layout": layout.selector if layout is not None else None,
+        "data_layout_reference_only": layout is not None and not layout.proven,
     }

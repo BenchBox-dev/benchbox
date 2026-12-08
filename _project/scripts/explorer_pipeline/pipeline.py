@@ -422,6 +422,7 @@ def _build_benchmark_summaries(
             phase=phase,
             stream_count=stream_count,
             data_layout=data_layout,
+            data_layout_reference_only=any(entry.data_layout_reference_only for entry, _ in pairs),
             query_ids=all_query_ids,
             platforms=platform_rows,
             ranking=get_ranking_config(benchmark, phase),

@@ -21,6 +21,7 @@ from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import (
     BELOW_NATIVE_LAYOUT_MINIMUM,
     MINIMUM_NATIVE_LAYOUT_SETTINGS,
+    NATIVE_LAYOUT_PROVENANCE_INCOMPLETE,
     NOT_RECORDED,
 )
 
@@ -224,7 +225,13 @@ def build_identity_medians(
                 )
             )
         marked = _mark_leaderboard_versions(cohort_medians)
-        medians.extend(rank_leaderboard_versions(marked, higher_is_better=ranking.primary_order == "desc"))
+        medians.extend(
+            rank_leaderboard_versions(
+                marked,
+                higher_is_better=ranking.primary_order == "desc",
+                reference_only=summary.data_layout_reference_only,
+            )
+        )
     return medians
 
 
@@ -257,15 +264,19 @@ def _identity(median: IdentityMedian) -> tuple[str, str, str, str]:
     return (median.lane, median.variant_id, median.tuning_mode, median.comparison_version)
 
 
-def _exclusion_reason(median: IdentityMedian) -> str:
+def _exclusion_reason(median: IdentityMedian, reference_only: bool) -> str:
     if median.median_score is None:
         return "no_median_score"
     if not median.is_leaderboard_version:
         return "not_leaderboard_version"
+    if reference_only:
+        return NATIVE_LAYOUT_PROVENANCE_INCOMPLETE
     return BELOW_NATIVE_LAYOUT_MINIMUM if median.key[-1] is not None else "below_cohort_minimum"
 
 
-def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better: bool) -> list[IdentityMedian]:
+def rank_leaderboard_versions(
+    medians: list[IdentityMedian], *, higher_is_better: bool, reference_only: bool = False
+) -> list[IdentityMedian]:
     standing_by_lane: dict[str, list[IdentityMedian]] = defaultdict(list)
     for median in medians:
         if median.is_leaderboard_version and median.median_score is not None:
@@ -273,7 +284,7 @@ def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better
     ranks: dict[tuple[str, str, str, str], int] = {}
     for standing in standing_by_lane.values():
         minimum = MINIMUM_NATIVE_LAYOUT_SETTINGS if standing[0].key[-1] is not None else MINIMUM_RANKED_COHORT
-        if len(standing) < minimum:
+        if reference_only or len(standing) < minimum:
             continue
         scores = [median.median_score for median in standing if median.median_score is not None]
         for median, rank in zip(standing, rank_scores(scores, higher_is_better=higher_is_better), strict=True):
@@ -283,7 +294,7 @@ def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better
             median,
             rank=ranks.get(_identity(median)),
             total_in_cohort=len(standing_by_lane.get(median.lane, [])),
-            ranking_exclusion_reason=None if _identity(median) in ranks else _exclusion_reason(median),
+            ranking_exclusion_reason=None if _identity(median) in ranks else _exclusion_reason(median, reference_only),
         )
         for median in medians
     ]

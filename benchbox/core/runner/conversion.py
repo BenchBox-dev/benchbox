@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 from dataclasses import replace
@@ -438,6 +440,50 @@ class FormatConversionOrchestrator:
             parquet_row_group_size=row_group_size,
             scale_factor=manifest.scale_factor,
         )
+        self._stamp_native_parquet_layout(manifest, results, backend, row_group_size)
+
+    @staticmethod
+    def _stamp_native_parquet_layout(
+        manifest: ManifestV2, results: dict[str, ConversionResult], backend: Any, row_group_size: int | None
+    ) -> None:
+        manifest.extra_fields.pop("native_parquet_layout_v2", None)
+        if (
+            manifest.benchmark not in {"tpch", "tpcds"}
+            or backend != NATIVE_BACKEND_NAME
+            or results.keys() != manifest.tables.keys()
+            or not row_group_size
+        ):
+            return
+        tables: dict[str, Any] = {}
+        for table, result in results.items():
+            if not result.output_files or any(not path.is_file() for path in result.output_files):
+                return
+            files = []
+            for path in result.output_files:
+                footer = pq.read_metadata(path)
+                codecs = set()
+                for index in range(footer.num_row_groups):
+                    group = footer.row_group(index)
+                    for column_index in range(group.num_columns):
+                        column = group.column(column_index)
+                        codecs.add((column.path_in_schema, column.compression))
+                if not codecs:
+                    return
+                files.append(sorted(codecs))
+            tables[table] = (
+                result.metadata.get("parquet_writer"),
+                result.conversion_options.get("row_group_size"),
+                result.conversion_options.get("partition_cols"),
+                sorted(files),
+            )
+        evidence = (
+            "benchbox-native-parquet-v2",
+            manifest.extra_fields["parquet_data_generation_identity_hash"],
+            tables,
+        )
+        manifest.extra_fields["native_parquet_layout_v2"] = hashlib.sha256(
+            json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
 
     def _validate_existing_same_format_files(
         self,

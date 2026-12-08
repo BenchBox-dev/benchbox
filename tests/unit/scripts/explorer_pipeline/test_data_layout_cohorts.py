@@ -32,12 +32,16 @@ def _identity(row_group_size: int) -> str:
     )
 
 
-def _run(bundles: Path, name: str, platform: str, score: float, *, stamp: str | None = None) -> None:
+def _run(
+    bundles: Path, name: str, platform: str, score: float, *, stamp: str | None = None, proven: bool = True
+) -> None:
     payload = scored_minimal_bundle(score)
     payload["run"]["id"] = name
     payload["platform"] = {"name": platform, "version": "1.2.3"}
     if stamp is not None:
         payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generation_hash=stamp)
+        if proven:
+            payload["benchmark"].update(data_generation_format="parquet", data_generation_layout_hash=stamp)
         payload["config"] = {"table_format": "parquet"}
     (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
 
@@ -53,8 +57,9 @@ def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -
     }
     bundle = {"benchmark": benchmark, "config": {"table_format": "tbl"}}
     assert data_layout(bundle) is None
-    benchmark["data_generation_hash"] = physical
-    assert data_layout(bundle) == f"native-parquet-{physical}"
+    benchmark["data_generation_layout_hash"] = physical
+    layout = data_layout(bundle)
+    assert layout is not None and layout.proven and layout.selector == f"native-parquet-{physical}"
     benchmark["data_generation_format"] = "tbl"
     bundle["config"]["table_format"] = "parquet"
     assert data_layout(bundle) is None
@@ -70,6 +75,7 @@ def test_native_layout_depth_does_not_change_historical_outcomes(tmp_path: Path)
         "datafusion",
         1000.0,
         stamp="a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+        proven=False,
     )
     baseline = snapshot_script.compute_snapshot(bundles)
     baseline_medians = snapshot_script.compute_identity_medians(bundles)
@@ -168,3 +174,28 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
         assert con.execute("SELECT DISTINCT cohort_key, total_in_cohort FROM benchmark_rankings").fetchall() == [
             (HISTORICAL_KEY, 2)
         ]
+
+
+def test_legacy_native_layout_does_not_rank_even_with_three_settings(tmp_path: Path) -> None:
+    source = tmp_path / "data"
+    bundles = source / "bundles"
+    bundles.mkdir(parents=True)
+    stamp = _identity(128)
+    for engine in ("duckdb", "datafusion", "postgresql"):
+        _run(bundles, engine, engine, 1000.0, stamp=stamp, proven=False)
+    out = tmp_path / "out"
+    ExplorerPipeline().run(source, out)
+    reason = "native_layout_provenance_incomplete"
+    with duckdb.connect(str(out / "results.duckdb"), read_only=True) as con:
+        for relation in ("results", "benchmark_rankings"):
+            assert con.execute(
+                f"SELECT DISTINCT is_ranking_eligible, ranking_exclusion_reason FROM {relation}"
+            ).fetchall() == [(False, reason)]
+        assert con.execute(
+            "SELECT DISTINCT rank, median_score, ranking_exclusion_reason FROM identity_medians"
+        ).fetchall() == [(None, pytest.approx(1000.0), reason)]
+        assert con.execute(
+            "SELECT DISTINCT rank, cohort_ranked_count, cohort_ranking_exclusion_reason FROM cohort_metadata"
+        ).fetchall() == [(None, 0, reason)]
+    for rows in snapshot_script.compute_identity_medians(bundles).values():
+        assert [(row["rank"], row["ranking_exclusion_reason"]) for row in rows] == [(None, reason)] * 3

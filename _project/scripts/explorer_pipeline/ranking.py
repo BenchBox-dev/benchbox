@@ -9,6 +9,7 @@ from _project.scripts.explorer_pipeline.models import BenchmarkSummary, Platform
 from benchbox.core.results.comparison_identity import (
     BELOW_NATIVE_LAYOUT_MINIMUM,
     MINIMUM_NATIVE_LAYOUT_SETTINGS,
+    NATIVE_LAYOUT_PROVENANCE_INCOMPLETE,
     native_layout_setting,
 )
 
@@ -47,6 +48,14 @@ def rank_scores(scores: Sequence[float], *, higher_is_better: bool) -> list[int]
             current_rank = position
         ranks[index] = current_rank
     return ranks
+
+
+def _native_cohort_exclusion(summary: BenchmarkSummary, depth: int) -> str | None:
+    if summary.data_layout_reference_only:
+        return NATIVE_LAYOUT_PROVENANCE_INCOMPLETE
+    if summary.data_layout is not None and 0 < depth < MINIMUM_NATIVE_LAYOUT_SETTINGS:
+        return BELOW_NATIVE_LAYOUT_MINIMUM
+    return None
 
 
 def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
@@ -88,8 +97,8 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
             rankable_values.append(value)
             if summary.data_layout is not None:
                 rankable_identities.add(native_layout_setting(row.variant_id or row.platform_id, row.tuning_mode))
-    below_minimum = summary.data_layout is not None and 0 < len(rankable_identities) < MINIMUM_NATIVE_LAYOUT_SETTINGS
-    if below_minimum:
+    cohort_exclusion = _native_cohort_exclusion(summary, len(rankable_identities))
+    if cohort_exclusion is not None:
         rankable_values.clear()
     best_value = (max(rankable_values) if higher_is_better else min(rankable_values)) if rankable_values else None
     slowest_value = (min(rankable_values) if higher_is_better else max(rankable_values)) if rankable_values else None
@@ -101,8 +110,8 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
     for row in sorted_rows:
         value = metric_value(row)
         row_exclusion_reason = ranking_exclusion_reason(row, value)
-        if row_exclusion_reason is None and below_minimum:
-            row_exclusion_reason = BELOW_NATIVE_LAYOUT_MINIMUM
+        if row_exclusion_reason is None:
+            row_exclusion_reason = cohort_exclusion
         if row_exclusion_reason is not None:
             rank = None
             rank_speedup_vs_best = None
@@ -136,7 +145,5 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
         total_ranked=len(rankable_values),
         best_value=best_value,
         slowest_value=slowest_value,
-        ranking_exclusion_reason=(
-            BELOW_NATIVE_LAYOUT_MINIMUM if below_minimum else "no_rankable_results" if not rankable_values else None
-        ),
+        ranking_exclusion_reason=cohort_exclusion or ("no_rankable_results" if not rankable_values else None),
     )

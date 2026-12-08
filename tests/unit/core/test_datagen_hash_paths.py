@@ -238,6 +238,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
         "parquet_writer": "native-test-writer",
         "parquet_row_group_size": 128,
         "parquet_data_generation_identity_hash": stamp,
+        "native_parquet_layout_v2": "c" * 64,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
@@ -246,6 +247,63 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     assert not payload.get("config", {}).get("table_format")
     assert payload["benchmark"]["data_generation_hash"] == stamp
     assert payload["benchmark"]["data_generation_format"] == "parquet"
+    assert payload["benchmark"]["data_generation_layout_hash"] == "c" * 64
+
+    (tmp_path / "region.tbl").write_text("0|AFRICA|comment|\n")
+    manifest["tables"]["region"] = {"formats": {"tbl": [{"path": "region.tbl", "size_bytes": 18, "row_count": 1}]}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    mixed = _attach_datagen_version(
+        benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[]), benchmark, config=config
+    )
+    mixed_provenance = build_result_payload(mixed)["benchmark"]
+    assert mixed_provenance["data_generation_format"] == "mixed-parquet"
+    assert "data_generation_layout_hash" not in mixed_provenance
+
+
+def test_native_parquet_layout_uses_actual_footer_codec(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core.manifest import ManifestV2
+    from benchbox.utils.format_converters import ConversionOptions, ConversionResult
+
+    path = tmp_path / "nation.parquet"
+    runner = FormatConversionOrchestrator()
+
+    def stamp(codec: str) -> tuple[str, str]:
+        pq.write_table(pa.table({"key": [1, 2]}), path, compression=codec)
+        manifest = ManifestV2(
+            benchmark="tpch",
+            scale_factor=0.01,
+            tables={},
+            format_preference=[],
+            extra_fields={"generator_backend": "benchbox-datagen", "generator_backend_version": "0.3.0"},
+        )
+        result = ConversionResult(
+            output_files=[path],
+            row_count=2,
+            source_size_bytes=0,
+            output_size_bytes=path.stat().st_size,
+            converted_at="2026-12-07T00:00:00Z",
+            conversion_options={"row_group_size": 128},
+            metadata={"parquet_writer": "native-test-writer"},
+        )
+        runner._update_manifest_with_results(
+            manifest,
+            {"nation": result},
+            target_format="parquet",
+            output_dir=tmp_path,
+            effective_options=ConversionOptions(row_group_size=128),
+        )
+        return str(manifest.extra_fields["parquet_data_generation_identity_hash"]), str(
+            manifest.extra_fields["native_parquet_layout_v2"]
+        )
+
+    snappy_old, snappy = stamp("snappy")
+    zstd_old, zstd = stamp("zstd")
+    assert snappy_old == zstd_old
+    assert snappy != zstd
+    assert stamp("snappy") == (snappy_old, snappy)
 
 
 def test_v1_to_v2_manifest_upgrade_and_conversion_preserve_provenance(

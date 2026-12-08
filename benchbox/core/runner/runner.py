@@ -533,43 +533,44 @@ def _resolve_effective_table_format(
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> str | None:
-    requested = config_options.get("table_format")
-    if isinstance(requested, str) and requested.strip():
-        return requested.strip().lower()
+    requested_raw = config_options.get("table_format")
+    requested = requested_raw.strip().lower() if isinstance(requested_raw, str) and requested_raw.strip() else None
     if not platform_name:
-        return None
+        return requested
     normalized_platform = str(platform_name).strip().lower()
     if not normalized_platform or normalized_platform == "data_only":
-        return None
+        return requested
     tables = manifest.get("tables")
     if not isinstance(tables, Mapping) or not tables or manifest_path is None:
-        return None
+        return requested
     try:
         from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
 
         loaded_manifest = load_manifest(manifest_path)
         if not isinstance(loaded_manifest, ManifestV2):
-            return None
+            return requested
         table_mode = str(config_options.get("table_mode") or "native").strip().lower()
         prefer_platform_defaults = table_mode == "native"
-        selected_formats = {
-            fmt.strip().lower()
-            for table_name in loaded_manifest.tables
-            if (
-                fmt := get_preferred_format(
-                    loaded_manifest,
-                    table_name,
-                    normalized_platform,
-                    table_mode=table_mode,
-                    platform_config=platform_config,
-                    prefer_platform_defaults=prefer_platform_defaults,
-                )
+        selected_formats: set[str] = set()
+        for table_name, table in loaded_manifest.tables.items():
+            if requested is not None and requested in table.formats:
+                selected_formats.add(requested)
+                continue
+            selected = get_preferred_format(
+                loaded_manifest,
+                table_name,
+                normalized_platform,
+                table_mode=table_mode,
+                platform_config=platform_config,
+                prefer_platform_defaults=prefer_platform_defaults,
             )
-        }
-        if "parquet" in selected_formats:
-            return "parquet"
+            if selected is None:
+                return None
+            selected_formats.add(selected.strip().lower())
         if len(selected_formats) == 1:
             return next(iter(selected_formats))
+        if selected_formats:
+            return "mixed-parquet" if "parquet" in selected_formats else "mixed"
     except Exception as exc:
         logger.debug("could not resolve platform preferred format from manifest: %s", exc)
     return None
@@ -624,9 +625,12 @@ def _attach_datagen_version(
         result.data_generation_version = manifest.get("data_generation_version")
         result.data_generation_hash = resolve_manifest_datagen_hash(
             manifest,
-            table_format=effective_table_format,
+            table_format="parquet" if effective_table_format == "mixed-parquet" else effective_table_format,
         )
         result.data_generation_format = effective_table_format
+        layout_hash = manifest.get("native_parquet_layout_v2")
+        if effective_table_format == "parquet" and isinstance(layout_hash, str):
+            result.data_generation_layout_hash = layout_hash
         base_hash = manifest.get("base_constants_hash")
         result.data_generation_base_hash = base_hash if isinstance(base_hash, str) else None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
