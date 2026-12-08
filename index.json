@@ -30193,15 +30193,10 @@
       "title": "Add ClickHouse dialect overrides for coffeeshop QSA4 (sumIf) and QTM1 (TIME type)"
     },
     "clickhouse-datavault-sf1-timeout-loses-evidence-20261208": {
-      "claim": {
-        "expires_at": "2026-12-09T23:36:37Z",
-        "generation": "b04e487c338945329960eac784cd1383",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "ClickHouse Server Data Vault SF1 timeouts lose their partial timing evidence"
     },
     "clickhouse-delta-adapter-wiring-e2e": {
