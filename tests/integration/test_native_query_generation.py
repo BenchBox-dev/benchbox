@@ -499,8 +499,7 @@ def tpch_named_draws() -> dict[tuple[str, int | None, float], dict[str, Any]]:
 
 @cache
 def supplemental_replay_draws() -> dict[tuple[str, str, int | None, float], dict[str, Any]]:
-    lines = replay_inputs.read_pinned(REPLAY_DIR / "draws.jsonl", replay_inputs.DRAW_SHA).splitlines()
-    records = map(json.loads, lines[1:])
+    records = replay_inputs.read_supplemental_draws()
     return {(r["benchmark"], r["q"], r["seed"], r["sf"]): r for r in records}
 
 
@@ -579,35 +578,55 @@ class ReplayQueryInputs:
         return f"SELECT {query_id}, {sql_seed}, '{variant or ''}', {scale_factor:g}"
 
 
+def replay_connection(observed: list[str]) -> sqlite3.Connection:
+    connection = sqlite3.connect(":memory:")
+    connection.set_trace_callback(observed.append)
+    return connection
+
+
 def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, list[str]]) -> None:
     config = tpch_throughput.TPCHThroughputTestConfig(
         scale_factor=entry["scale_factor"],
         num_streams=entry["streams"],
         first_stream_id=entry["first_stream_id"],
         base_seed=entry["seed"],
+        max_workers=1,
+        official=False,
     )
-    test = tpch_throughput.TPCHThroughputTest(
-        benchmark=ReplayQueryInputs(), connection_factory=lambda: sqlite3.connect(":memory:")
-    )
-    test._pregenerated_queries = test._pregenerate_stream_queries(config)
+    observations: list[list[str]] = []
+
+    def connect() -> sqlite3.Connection:
+        execution: list[str] = []
+        observations.append(execution)
+        return replay_connection(execution)
+
+    test = tpch_throughput.TPCHThroughputTest(benchmark=ReplayQueryInputs(), connection_factory=connect)
+    result = test.run(config)
     streams = range(config.first_stream_id, config.first_stream_id + config.num_streams)
-    assert set(test._pregenerated_queries) == set(streams)
+    assert {stream.stream_id for stream in result.stream_results} == set(streams)
+    assert len(result.stream_results) == len(streams)
+    expected_observations = []
     for stream in streams:
-        test.captured_items.clear()
-        outcome = test._execute_stream(stream, config.base_seed, config)
         expected = []
         for position, query in enumerate(order[str(stream)]):
             seed = archive_seed(entry, stream, position)
             sql = f"SELECT {query}, {seed}, '', {config.scale_factor:g}"
             expected.append((f"Stream_{stream}_Position_{position + 1}_Query_{query}", sql))
-        assert test.captured_items == expected, f"TPC-H throughput stream {stream}: archived query/seed positions"
-        assert outcome.success, outcome.error
+        actual_labels = [label for label, _ in test.captured_items if label.startswith(f"Stream_{stream}_")]
+        assert actual_labels == [label for label, _ in expected], (
+            f"TPC-H throughput stream {stream}: archived query/seed positions"
+        )
+        expected_observations.append([sql for _, sql in expected])
+    assert sorted(observations) == sorted(expected_observations), "TPC-H throughput SQL observed by SQLite"
+    assert result.success and result.streams_successful == len(streams), result.errors
+    assert all(stream.queries_successful == len(order[str(stream.stream_id)]) for stream in result.stream_results)
 
 
 def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[str]) -> None:
     inputs = ReplayQueryInputs()
+    observed: list[str] = []
     if entry["benchmark"] == "tpch":
-        with closing(sqlite3.connect(":memory:")) as connection:
+        with closing(replay_connection(observed)) as connection:
             tpch = TPCHPowerTest(
                 inputs,
                 connection,
@@ -622,7 +641,7 @@ def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[st
     else:
         tpcds = TPCDSPowerTest(
             inputs,
-            lambda: sqlite3.connect(":memory:"),
+            lambda: replay_connection(observed),
             scale_factor=entry["scale_factor"],
             seed=entry["seed"],
             stream_id=stream,
@@ -643,8 +662,10 @@ def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[st
         sql_seed = seed if seed is not None else "NULL"
         sql = f"SELECT {number}, {sql_seed}, '{variant}', {entry['scale_factor']:g}"
         expected.append((f"Position_{position + 1}_Query_{query}", sql))
-    assert actual == expected, f"{entry['benchmark']} power stream {stream}: archived query/seed positions"
-    assert outcome.success, outcome.errors
+    context = f"{entry['benchmark']} power stream {stream}: archived query/seed positions"
+    assert [label for label, _ in actual] == [label for label, _ in expected], context
+    assert observed == [sql for _, sql in expected], f"{context} observed by SQLite"
+    assert outcome.success and outcome.queries_successful == len(sequence), outcome.errors
 
 
 @pytest.mark.usefixtures("without_c_query_tools")

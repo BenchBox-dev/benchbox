@@ -47,6 +47,7 @@ def read_pinned(path: Path, sha: str) -> bytes:
 
 
 def read_manifest() -> dict[str, Any]:
+    read_pinned(Path(corpus.__file__), CAPTURE_SHA)
     return json.loads(read_pinned(corpus.CORPUS_DIR / "manifest.json", MANIFEST_SHA))
 
 
@@ -57,6 +58,11 @@ def read_archive(manifest: dict[str, Any]) -> dict[str, Any]:
 
 def read_order() -> dict[str, dict[str, list[str]]]:
     return json.loads(read_pinned(FIXTURES / "order.json", ORDER_SHA))["order"]
+
+
+def read_supplemental_draws() -> list[dict[str, Any]]:
+    lines = read_pinned(FIXTURES / "draws.jsonl", DRAW_SHA).splitlines()
+    return [json.loads(line) for line in lines[1:]]
 
 
 def read_named_draws(manifest: dict[str, Any]) -> dict[tuple[str, int | None, float], dict[str, Any]]:
@@ -116,13 +122,9 @@ def validate_supplemental_keys(records: list[dict[str, Any]], manifest: dict[str
 def capture(verify_only: bool) -> list[dict[str, Any]]:
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise RuntimeError("Replay capture requires Linux x86-64")
-    if corpus.sha256_file(Path(corpus.__file__)) != CAPTURE_SHA:
-        raise RuntimeError("Pinned corpus capture script has changed")
     manifest = read_manifest()
     oracle = manifest["oracle"]
-    with (FIXTURES / "draws.jsonl").open(encoding="utf-8") as handle:
-        next(handle)
-        records = [json.loads(line) for line in handle]
+    records = read_supplemental_draws()
     validate_supplemental_keys(records, manifest)
     wrapped = []
     with tempfile.TemporaryDirectory() as scratch:
@@ -166,7 +168,7 @@ def main() -> None:
     args = parser.parse_args()
     output = "".join(corpus.dumps(row) + "\n" for row in capture(verify_only=args.output is None))
     if args.output is None:
-        if output != (FIXTURES / "wrapped.jsonl").read_text(encoding="utf-8"):
+        if output.encode("utf-8") != read_pinned(FIXTURES / "wrapped.jsonl", WRAPPED_SHA):
             raise RuntimeError("Wrapped C fixture differs")
         print(f"Verified frozen replay draws and {len(output.splitlines())} wrapped C renders")
     else:
