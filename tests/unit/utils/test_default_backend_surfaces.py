@@ -179,14 +179,6 @@ def test_ai_primitives_binds_the_tpch_data_it_writes_to_its_own_backend(monkeypa
     assert seen == ["native", "legacy"]
 
 
-def test_tpch_skew_keeps_the_legacy_default_and_base_generator() -> None:
-    from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
-
-    skew = TPCHSkewBenchmark(scale_factor=0.01)
-    assert not resolve_bound_backend(skew).is_native
-    assert not skew.query_manager.uses_native_datagen
-
-
 def test_tpcds_obt_query_manager_follows_the_bound_backend_and_records_native_provenance() -> None:
     from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
     from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager

@@ -10,7 +10,7 @@ DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 
-NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2}
+NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2, "tpch_skew": 2}
 
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
