@@ -121,6 +121,18 @@ class BenchmarkDataValidator:
             return max(1, int(sf1_rows * self.scale_factor))
         return 0
 
+    @staticmethod
+    def _rejected(issue: str) -> DataValidationResult:
+        return DataValidationResult(
+            valid=False,
+            tables_validated={},
+            missing_tables=[],
+            row_count_mismatches={},
+            file_size_info={},
+            validation_timestamp=datetime.now(),
+            issues=[issue],
+        )
+
     def validate_data_directory(
         self,
         data_dir: Union[str, Path],
@@ -132,25 +144,11 @@ class BenchmarkDataValidator:
         data_path = Path(data_dir)
 
         if not data_path.exists():
-            return DataValidationResult(
-                valid=False,
-                tables_validated={},
-                missing_tables=[],
-                row_count_mismatches={},
-                file_size_info={},
-                validation_timestamp=datetime.now(),
-                issues=[f"Data directory does not exist: {data_path}"],
-            )
+            return self._rejected(f"Data directory does not exist: {data_path}")
 
         if generation_in_progress(data_path):
-            return DataValidationResult(
-                valid=False,
-                tables_validated={},
-                missing_tables=[],
-                row_count_mismatches={},
-                file_size_info={},
-                validation_timestamp=datetime.now(),
-                issues=[f"Data generation did not finish ({GENERATION_IN_PROGRESS_MARKER} is present); regenerating"],
+            return self._rejected(
+                f"Data generation did not finish ({GENERATION_IN_PROGRESS_MARKER} is present); regenerating"
             )
 
         manifest = self._read_manifest(data_path)
@@ -159,15 +157,7 @@ class BenchmarkDataValidator:
             and (manifest or expected_compression["enabled"])
             and not manifest_matches_compression(manifest or {}, expected_compression)
         ):
-            return DataValidationResult(
-                valid=False,
-                tables_validated={},
-                missing_tables=[],
-                row_count_mismatches={},
-                file_size_info={},
-                validation_timestamp=datetime.now(),
-                issues=["Cached data does not match the requested compression settings"],
-            )
+            return self._rejected("Cached data does not match the requested compression settings")
         if manifest and self._manifest_matches_config(manifest):
             if not manifest_datagen_is_current(
                 manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
@@ -175,15 +165,7 @@ class BenchmarkDataValidator:
                 reason = describe_datagen_staleness(
                     manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
                 )
-                return DataValidationResult(
-                    valid=False,
-                    tables_validated={},
-                    missing_tables=[],
-                    row_count_mismatches={},
-                    file_size_info={},
-                    validation_timestamp=datetime.now(),
-                    issues=[f"Datagen manifest is stale ({reason}); regenerating benchmark data"],
-                )
+                return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
             return self._validate_with_manifest(data_path, manifest)
 
         tables_validated = {}
