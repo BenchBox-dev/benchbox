@@ -69,7 +69,8 @@ def verify_study(study: Path) -> None:
         if not matches_digest or record["outcome"] != receipt["runner_outcome"]:
             raise ValueError(f"{path.name}: projection digest or runner outcome mismatch")
         try:
-            verify_record(record, json.loads(data), references[record["benchmark"]], manifest["spec"]["iterations"])
+            projection = json.loads(data.decode("utf-8"))
+            verify_record(record, projection, references[record["benchmark"]], manifest["spec"]["iterations"])
         except ValueError as error:
             raise ValueError(f"{path.name}: {error}") from error
 

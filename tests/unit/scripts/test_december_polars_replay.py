@@ -1,7 +1,10 @@
+import csv
 import hashlib
 import json
 import runpy
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,8 +15,47 @@ STUDY = Path(__file__).resolve().parents[3] / "_project/analysis/polars-version-
 verify_study = runpy.run_path(str(STUDY / "verify_measurements.py"))["verify_study"]
 
 
-def test_committed_measurements_reconcile_with_runner_and_reference():
+def test_committed_measurements_reproduce_published_comparisons(tmp_path):
     verify_study(STUDY)
+    subprocess.run(
+        [
+            sys.executable,
+            str(STUDY.parents[3] / "scripts/analyze_version_matrix.py"),
+            "--engine",
+            "polars",
+            "--benchmark",
+            "ssb",
+            "--benchmark",
+            "clickbench",
+            str(STUDY / "matrix-manifest.json"),
+            "--qualification",
+            str(STUDY.parent / "qualification.json"),
+            "--output-dir",
+            str(tmp_path),
+        ],
+        check=True,
+    )
+    analysis = tmp_path / "polars-version-matrix-analysis.json"
+    comparisons = tmp_path / "polars-version-matrix-comparisons.csv"
+    report = json.loads(analysis.read_bytes())
+    assert len(report["cells"]) == 26
+    assert {(c["benchmark"], c["version"], c["setup"]) for c in report["cells"] if not c["qualified"]} == {
+        ("ssb", "1.35.2", "A"),
+        ("ssb", "2.0.0", "B"),
+    }
+    with comparisons.open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == report["comparison_count"] == 40
+    target = ("clickbench", "1.31.0", "A", "reference")
+    baseline = next(r for r in rows if (r["benchmark"], r["version"], r["setup"], r["baseline_frame"]) == target)
+    assert float(baseline["median_ms"]) == pytest.approx(5374.917741, abs=1e-6)
+    assert float(baseline["baseline_median_ms"]) == pytest.approx(4533.710657, abs=1e-6)
+    if sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 12, 15):
+        digest = hashlib.sha256(analysis.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        assert digest == "98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e"
+        assert hashlib.sha256(comparisons.read_bytes()).hexdigest() == (
+            "0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e"
+        )
 
 
 @pytest.mark.parametrize(
@@ -32,6 +74,8 @@ def test_committed_measurements_reconcile_with_runner_and_reference():
         ("boolean stream", "must be nonnegative integers"),
         ("missing middle rows", "measurement fields"),
         ("negative middle rows", "must be nonnegative integers"),
+        ("utf-16", "utf-8"),
+        ("utf-8-sig", "BOM"),
     ],
 )
 def test_rejects_corrupted_study(tmp_path, change, reason):
@@ -72,7 +116,8 @@ def test_rejects_corrupted_study(tmp_path, change, reason):
             else:
                 middle["rows"] = -1
     if change not in {"missing", "stale digest"}:
-        changed = json.dumps(projection).encode()
+        encoding = change if change in {"utf-16", "utf-8-sig"} else "utf-8"
+        changed = json.dumps(projection).encode(encoding)
         path.write_bytes(changed)
         old_digest = hashlib.sha256(original).hexdigest()
         new_digest = hashlib.sha256(changed).hexdigest()
