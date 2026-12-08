@@ -190,6 +190,7 @@ class TPCDSDataGenerator(
                 raise
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
+        self._manifest_entries.clear()
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose:
             emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")

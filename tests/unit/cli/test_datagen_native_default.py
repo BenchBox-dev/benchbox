@@ -79,10 +79,16 @@ def test_run_uses_legacy_for_explicit_compression(default_config_home: Path, tmp
             assert stream.read(4) == b"\x28\xb5\x2f\xfd"
 
 
-@pytest.mark.parametrize("backend_args", [[], ["--datagen-backend", "native"]])
-def test_datagen_uses_legacy_for_explicit_gzip(
-    default_config_home: Path, tmp_path: Path, backend_args: list[str]
+@pytest.mark.parametrize(
+    ("explicit_native", "disable_env"),
+    [(False, False), (True, False), (True, True)],
+)
+def test_datagen_routes_explicit_gzip(
+    default_config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_native: bool, disable_env: bool
 ) -> None:
+    if disable_env:
+        monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
+    backend_args = ["--datagen-backend", "native"] if explicit_native else []
     result = CliRunner().invoke(
         cli,
         [
@@ -98,14 +104,20 @@ def test_datagen_uses_legacy_for_explicit_gzip(
             *backend_args,
         ],
     )
-    if backend_args:
+    if explicit_native and not disable_env:
         assert result.exit_code != 0
         assert "does not support delimited compression" in result.output
         assert not list((tmp_path / "out").rglob("*.tbl*"))
         return
     assert result.exit_code == 0, result.output
     manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
-    assert json.loads(manifest.read_text(encoding="utf-8")).get("generator_backend") in (None, "legacy")
+    metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    if disable_env:
+        assert metadata["generator_backend"] == "benchbox-datagen"
+        assert metadata["compression"]["enabled"] is False
+        assert (manifest.parent / "nation.tbl").is_file()
+        return
+    assert metadata.get("generator_backend") in (None, "legacy")
     with (manifest.parent / "nation.tbl.gz").open("rb") as stream:
         assert stream.read(2) == b"\x1f\x8b"
 

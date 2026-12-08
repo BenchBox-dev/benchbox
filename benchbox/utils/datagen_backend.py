@@ -29,7 +29,6 @@ class NativeBackendSpec:
     required_package: str | None = None
     min_scale_factor: float | None = None
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
-    supports_delimited_compression: bool = False
 
 
 @dataclass(frozen=True)
@@ -109,7 +108,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         "tpcds": _TPCDS_SPEC,
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
-        "ssb": replace(_TPCH_SPEC, benchmark="ssb", supports_delimited_compression=False),
+        "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
     }
 )
 
@@ -145,7 +144,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or (compression and not spec.supports_delimited_compression):
+    if spec is None or data_organization or compression:
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -358,7 +357,7 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
-    if compression and not spec.supports_delimited_compression:
+    if compression:
         raise DatagenBackendError(
             "--datagen-backend native does not support delimited compression; "
             "remove the compression setting or pass --datagen-backend legacy."

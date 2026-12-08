@@ -189,6 +189,13 @@ def test_tpcds_compression_bounds_raw_staging_and_cleans_failed_run(tmp_path, mo
     assert list(tmp_path.glob("*.dat*")) == [unrelated]
     assert not (tmp_path / "_datagen_manifest.json").exists()
 
+    monkeypatch.setattr(generator, "open_output_file", open_output)
+    benchmark.generate_data()
+    (entry,) = _manifest_files(_manifest(tmp_path))["call_center"]
+    with CompressionManager().get_compressor("gzip").open_for_read(tmp_path / entry["path"], "rb") as stream:
+        assert sum(1 for _ in stream) == entry["row_count"] > 0
+    assert not list(tmp_path.glob("call_center.dat"))
+
 
 def _row_counts(manifest: dict) -> dict[str, int]:
     return {table: sum(entry["row_count"] for entry in entries) for table, entries in _manifest_files(manifest).items()}
