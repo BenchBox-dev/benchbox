@@ -64157,17 +64157,12 @@
       "title": "Trino and Presto record no platform timing inside power tests"
     },
     "trino-presto-release-gate-cell-restoration": {
-      "claim": {
-        "expires_at": "2026-12-09T13:30:15Z",
-        "generation": "4554e9aa8f0e4b4f842af035feab77cb",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61cbb2cfe29f88ac9407ccc5"
-      },
+      "claim": null,
       "needs": [
         "presto-trino-bounded-varchar-load-cast-20261203"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fix Trino and Presto failures and restore their pruned cells to the release gate"
     },
     "trino-presto-text-bulk-varbinary-and-sf1-gaps-20261111": {
