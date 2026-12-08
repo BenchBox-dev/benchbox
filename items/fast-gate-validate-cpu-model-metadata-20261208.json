@@ -3,13 +3,14 @@
     "Verify malformed nonempty array and object yield a classified invalid calibration, not TypeError, on baseline/verification consumers. Missing/null, known string and unseen string retain prior semantics.",
     "Run focused ingestion, build and verify caller tests, exact-head CI and soundness review, then merge. No baseline rebuild for a type-boundary change."
   ],
-  "context": "2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.",
+  "context": "2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\nLocal commit 657a0e054d843ab604821cf4c050bb458fc40777 on fix/fast-calibration-cpu-metadata. 381 build/verify/report tests passed, including arrays/objects, unknown, null, missing and fitted CPU models; Ruff, format, comment policy passed. Focused typecheck has the same 12 pre-existing diagnostics as the base. No baseline changed. Await publication after Claude reset.",
   "description": "The artifact reader forwards non-string cpu_model values into a dictionary lookup during fit or verify. Reject malformed supplied types through the existing structured calibration-invalid path at ingestion; absent/null and unknown valid strings keep deployed fallback behavior. Do not alter model fitting policy, timing factors or verdict thresholds.",
   "links": [
     "scripts/build_fast_duration_baseline.py",
     "tests/unit/scripts/test_build_fast_duration_baseline.py",
     "tests/unit/scripts/test_verify_fast_duration.py"
   ],
+  "not_before": "2026-12-08T07:51:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
@@ -26,6 +27,14 @@
       "generation": "cf03bf6fd8e947dc9ebfb569bbd55934",
       "op": "take",
       "op_id": "de0b947d9e8e46719319effc0565348d",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T03:04:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20dafb35a1124fb5a6fa018f91f9c824",
       "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
