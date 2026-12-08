@@ -36,6 +36,15 @@
       "op": "update",
       "op_id": "7e37a6fc17084c04bda612e55113ecc0",
       "session_id": "3aa05adedab346c7959e750994fc144d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T03:02:44Z",
+      "client": "omp-coding-agent",
+      "generation": "dc318815a01845448d896b9b9372e0c8",
+      "op": "release",
+      "op_id": "108c06f3304041138a1a31fd4d399f80",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
     }
   ]
 }
