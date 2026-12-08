@@ -40291,7 +40291,7 @@
         "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Remove the legacy fast-duration normalizer after the replacement baseline lands"
     },
     "fast-gate-verify-message-rounds-positive-net-to-zero-20261204": {
