@@ -12,6 +12,7 @@ from benchbox.core.tpcds.maintenance_test import TPCDSMaintenanceTest, TPCDSMain
 from benchbox.core.tpcds.refresh_data import generate_refresh_sets
 from benchbox.core.tpcds.schema import get_create_all_tables_sql
 from benchbox.core.tpcds.schema.registry import TABLES
+from tests.integration._tpch_refresh_utils import AdapterConnection, RefreshMarkerLog
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -92,7 +93,7 @@ def _copy_database(base_database: Path, tmp_path: Path) -> Path:
 
 
 def _raw_factory(database: Path):
-    return lambda: duckdb.connect(str(database))
+    return lambda: AdapterConnection(duckdb.connect(str(database)), RefreshMarkerLog())
 
 
 def _native_factory(database: Path):
