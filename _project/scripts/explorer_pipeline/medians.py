@@ -207,6 +207,8 @@ def build_identity_medians(
             groups[group].append(row)
         cohort_medians: list[IdentityMedian] = []
         for (lane, platform_id, variant_id, tuning_mode, version, is_release), rows in groups.items():
+            if summary.data_layout_reference_only and len(rows) != 1:
+                continue
             ranked = [row for row in rows if row.is_ranking_eligible]
             scores = [value for row in ranked if (value := primary_metric_value(row, metric)) is not None]
             median_score = _median_score(lane, key, ranked, data_by_result, details_by_result) if ranked else None

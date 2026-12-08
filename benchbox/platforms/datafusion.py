@@ -342,6 +342,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.repartition_joins = bool(config.get("repartition_joins", True))
 
         self._table_schemas = {}
+        self.loaded_data_paths: dict[str, list[Path]] = {}
         self.working_dir.mkdir(parents=True, exist_ok=True)
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
@@ -708,6 +709,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         from benchbox.platforms.base.data_loading import DataSourceResolver
 
         start_time = mono_time()
+        self.loaded_data_paths = {}
         self.log_operation_start("Data loading", f"format: {self.data_format}")
 
         resolver = DataSourceResolver(
@@ -742,8 +744,10 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
             if dir_format == "delta":
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
+                self.loaded_data_paths[table_name_lower] = file_paths
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
+                self.loaded_data_paths[table_name_lower] = file_paths
             elif self.data_format == "parquet":
                 row_count = self._load_table_parquet(
                     connection,
@@ -1063,9 +1067,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         writer.write_batch(renamed)
                         row_count += renamed.num_rows
                 connection.register_parquet(table_name, str(norm_path))
+                self.loaded_data_paths[table_name] = [norm_path]
                 return row_count
             row_count = pq.read_metadata(file_paths[0]).num_rows
             connection.register_parquet(table_name, parquet_path)
+            self.loaded_data_paths[table_name] = file_paths
             return row_count
 
         import pyarrow as pa
@@ -1082,6 +1088,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.working_dir.mkdir(exist_ok=True)
         pq.write_table(combined, parquet_file, compression="snappy")
         connection.register_parquet(table_name, str(parquet_file))
+        self.loaded_data_paths[table_name] = [parquet_file]
         return combined.num_rows
 
     @staticmethod
@@ -1359,6 +1366,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Created Parquet file: {parquet_file} ({total_rows:,} rows)")
 
         self._register_parquet_or_cleanup(connection, table_name, parquet_file)
+        self.loaded_data_paths[table_name] = [parquet_file]
         return total_rows
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:

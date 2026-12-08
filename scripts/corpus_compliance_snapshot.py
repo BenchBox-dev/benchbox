@@ -40,7 +40,7 @@ from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHM
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
-from benchbox.validation.bundle import discover_bundles
+from benchbox.validation.bundle import discover_bundles, native_throughput_clean
 
 CLI_DESCRIPTION = (
     "Record or check the outcome of every committed result bundle as the Explorer pipeline emits it and as the "
@@ -123,9 +123,7 @@ def _rank_cohorts(summaries: list[tuple[CohortKey, Any]]) -> dict[tuple[CohortKe
 
 def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
     if lane == corpus_rule.LANE_THROUGHPUT:
-        if item.entry.data_layout is not None and not explorer_transformer._throughput_phase_clean(
-            explorer_transformer._parse_bundle(item.data), item.data
-        ):
+        if item.entry.data_layout is not None and not native_throughput_clean(item.data):
             return None
         return corpus_score.throughput_at_size(item.data)
     if lane == corpus_rule.LANE_COMBINED:
@@ -517,6 +515,8 @@ def _rule_medians(
             groups[group].append((item, ranked))
     rows_by_cohort: dict[tuple[CohortKey, str], list[dict[str, Any]]] = defaultdict(list)
     for (key, lane, platform_id, variant_id, tuning_mode, version, is_release), members in groups.items():
+        if key in reference_keys and len(members) != 1:
+            continue
         eligible = [item for item, ranked in members if ranked]
         rows_by_cohort[(key, lane)].append(
             {

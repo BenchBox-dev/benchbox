@@ -985,6 +985,12 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
             ).fetchone()
             if mismatch:
                 errors.append("result_detail_metrics data_layout differs from results")
+            for table in ("benchmark_rankings", "benchmark_matrix_cells"):
+                if con.execute(
+                    f"SELECT 1 FROM {table} c LEFT JOIN results r USING (result_id) "
+                    "WHERE r.result_id IS NULL OR c.data_layout IS DISTINCT FROM r.data_layout LIMIT 1"
+                ).fetchone():
+                    errors.append(f"{table} data_layout differs from results")
         except Exception as exc:
             errors.append(f"data layout projection parity query failed: {exc}")
     return errors

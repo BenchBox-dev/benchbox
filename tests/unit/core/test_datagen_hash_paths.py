@@ -220,8 +220,13 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     assert attached.data_generation_hash == compute_base_constants_hash("tpch")
 
 
-def test_cached_native_parquet_exports_selected_format_without_request(tmp_path: Path) -> None:
+@pytest.mark.parametrize("platform", ["DuckDB", "DataFusion"])
+def test_cached_native_parquet_exports_selected_format_without_request(tmp_path: Path, platform: str) -> None:
+    from hashlib import file_digest
+
     import duckdb
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
     from benchbox.core.runner.runner import _populate_tables_from_manifest
     from benchbox.platforms.duckdb import DuckDBAdapter
@@ -233,6 +238,13 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
     bind_datagen_backend(benchmark, "benchbox-datagen", "0.3.0")
     parquet = tmp_path / "nation.parquet"
     (tmp_path / "nation.tbl").write_text("99|OTHER|0|not selected|\n")
+    checksums = {}
+    receipt = verified_parquet_receipt("b" * 64)
+    for name in receipt["tables"]:
+        path = tmp_path / f"{name}.parquet"
+        pq.write_table(pa.table({"n_nationkey": [1]}), path, compression="snappy")
+        with path.open("rb") as stream:
+            checksums[path.name] = file_digest(stream, "sha256").hexdigest()
     stamp = "b" * 64
     manifest = {
         "version": 2,
@@ -252,23 +264,56 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
         "parquet_writer": "native-test-writer",
         "parquet_row_group_size": 128,
         "parquet_data_generation_identity_hash": stamp,
-        "native_parquet_layout_v2": verified_parquet_receipt(stamp),
+        "native_parquet_layout_v2": receipt,
+        "native_parquet_file_checksums": checksums,
     }
+    for name in receipt["tables"].keys() - {"nation"}:
+        manifest["tables"][name] = {
+            "formats": {"parquet": [{"path": f"{name}.parquet", "size_bytes": 4, "row_count": 1}]}
+        }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    adapter = DuckDBAdapter()
-    with duckdb.connect() as con:
-        con.execute("CREATE TABLE nation(n_nationkey INTEGER, n_name VARCHAR, n_regionkey INTEGER, n_comment VARCHAR)")
-        con.execute(f"COPY (SELECT 1, 'parquet', 0, 'observed') TO '{parquet}' (FORMAT PARQUET, COMPRESSION SNAPPY)")
-        assert _populate_tables_from_manifest(benchmark) is not None
-        adapter.load_data(benchmark, con, tmp_path)
-        assert con.execute("SELECT n_nationkey FROM nation").fetchall() == [(1,)]
-    result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
+    assert _populate_tables_from_manifest(benchmark) is not None
+    if platform == "DuckDB":
+        adapter = DuckDBAdapter()
+        with duckdb.connect() as con:
+            for name in receipt["tables"]:
+                con.execute(f"CREATE TABLE {name}(n_nationkey BIGINT)")
+            adapter.load_data(benchmark, con, tmp_path)
+            assert con.execute("SELECT n_nationkey FROM nation").fetchall() == [(1,)]
+    else:
+        datafusion = pytest.importorskip("datafusion")
+        from benchbox.platforms.datafusion import DataFusionAdapter
+
+        adapter = DataFusionAdapter(working_dir=tmp_path / "datafusion")
+        context = datafusion.SessionContext()
+        adapter.load_data(benchmark, context, tmp_path)
+        assert context.sql("SELECT n_nationkey FROM nation").collect()[0].column(0).to_pylist() == [1]
+    result = benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[])
     attached = _attach_datagen_version(result, benchmark, config=config, loaded_paths=adapter.loaded_data_paths)
     payload = build_result_payload(attached)
     assert not payload.get("config", {}).get("table_format")
     assert payload["benchmark"]["data_generation_hash"] == stamp
     assert payload["benchmark"]["data_generation_format"] == "parquet"
     assert payload["benchmark"]["data_generation_layout"] == manifest["native_parquet_layout_v2"]
+
+    pq.write_table(pa.table({"n_nationkey": [2]}), parquet, compression="zstd")
+    replaced = _attach_datagen_version(
+        benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[]),
+        benchmark,
+        config=config,
+        loaded_paths=adapter.loaded_data_paths,
+    )
+    assert "data_generation_layout" not in build_result_payload(replaced)["benchmark"]
+    reused = _attach_datagen_version(
+        benchmark.create_enhanced_benchmark_result(platform=platform, query_results=[]),
+        benchmark,
+        config=config,
+        loaded_paths=adapter.loaded_data_paths,
+        dataset_identity_established=False,
+    )
+    reused_provenance = build_result_payload(reused)["benchmark"]
+    assert reused_provenance["data_generation_format"] == "unverified-parquet"
+    assert "data_generation_layout" not in reused_provenance
 
     (tmp_path / "region.tbl").write_text("0|AFRICA|comment|\n")
     manifest["tables"]["region"] = {"formats": {"tbl": [{"path": "region.tbl", "size_bytes": 18, "row_count": 1}]}}
@@ -277,7 +322,7 @@ def test_cached_native_parquet_exports_selected_format_without_request(tmp_path:
         benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[]),
         benchmark,
         config=config,
-        loaded_paths={"nation": parquet, "region": tmp_path / "region.tbl"},
+        loaded_paths={**adapter.loaded_data_paths, "region": tmp_path / "region.tbl"},
     )
     mixed_provenance = build_result_payload(mixed)["benchmark"]
     assert mixed_provenance["data_generation_format"] == "mixed-parquet"

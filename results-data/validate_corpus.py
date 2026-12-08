@@ -594,7 +594,11 @@ def _throughput_phase_clean(payload: dict) -> bool:
 
 
 def _throughput_score(payload: dict) -> float | None:
-    if not _throughput_phase_clean(payload):
+    if COMPARISON_IDENTITY.data_layout(payload) is not None:
+        clean = _load_bundle_validation().native_throughput_clean(payload)
+    else:
+        clean = _throughput_phase_clean(payload)
+    if not clean:
         return None
     return CORPUS_SCORE.throughput_at_size(payload)
 
@@ -688,6 +692,8 @@ def _lane_reason(payload: dict, display: list[tuple[str, float | None, int]], la
         defects = _combined_evidence_defects(payload)
         return defects[0] if defects else _metric_reason(_combined_score(payload))
     if lane == CORPUS_RULE.LANE_THROUGHPUT and benchmark_id in THROUGHPUT_SCORE_BENCHMARKS:
+        if COMPARISON_IDENTITY.data_layout(payload) is not None:
+            return _metric_reason(_throughput_score(payload))
         return _stream_reason(payload) or _metric_reason(_throughput_score(payload))
     if lane in (CORPUS_RULE.LANE_POWER_ONLY, CORPUS_RULE.LANE_SUBSCALE) and benchmark_id in POWER_SCORE_BENCHMARKS:
         return _metric_reason(_power_score(payload))

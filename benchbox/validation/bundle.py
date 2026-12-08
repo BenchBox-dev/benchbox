@@ -3137,6 +3137,17 @@ def _combined_throughput_block_clean(block: Any, configured: int | None) -> bool
     return not block.get("errors") and not block.get("outstanding_work")
 
 
+def native_throughput_clean(data: dict[str, Any]) -> bool:
+    phases = data.get("phases")
+    if not isinstance(phases, dict):
+        return False
+    names = ("throughput_test", "throughput_test_2") if "throughput_test_2" in phases else ("throughput_test",)
+    configured = _configured_streams(data)
+    return all(_combined_throughput_block_clean(phases.get(name), configured) for name in names) and not (
+        throughput_stream_defects(data)
+    )
+
+
 def _tpch_run_refresh_clean(phases: dict[str, Any], power_name: str, throughput_name: str) -> bool:
     power = phases.get(power_name)
     functions = power.get("refresh_functions") if isinstance(power, dict) else None

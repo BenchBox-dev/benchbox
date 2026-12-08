@@ -103,7 +103,17 @@ def _required_column_errors(con: Any) -> list[str]:
 
 def _required_nonempty_scan_errors(con: Any) -> list[str]:
     errors: list[str] = []
+    archive_only = (
+        _count(
+            con,
+            "SELECT COUNT(*) FROM results WHERE ranking_exclusion_reason "
+            "IS DISTINCT FROM 'native_layout_requires_newer_read_model'",
+        )
+        == 0
+    )
     for label, sql in REQUIRED_NONEMPTY_SCANS:
+        if archive_only and label in ("benchmark_rankings", "benchmark_matrix_cells"):
+            continue
         count = _count(con, sql)
         if count < 1:
             errors.append(f"required browser scan {label} must be non-empty: {count} row(s)")

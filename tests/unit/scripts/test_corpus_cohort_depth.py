@@ -939,13 +939,29 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
     source = tmp_path / "bundles"
     source.mkdir()
 
-    def write(engine: str, streams: int, sequence: str | None, errors: bool = False) -> None:
+    def write(
+        engine: str, streams: int, sequence: str | None, errors: bool = False, second_round: bool = False
+    ) -> None:
         payload = throughput_bundle(engine, benchmark="tpcds", streams=streams)
         payload["queries"] = [
             {**payload["queries"][0], "id": query_id, "stream": stream}
             for stream in range(1, streams + 1)
             for query_id in TPCDS_QUERY_IDS
         ]
+        if second_round:
+            phases = payload["phases"]
+            phases["maintenance_test"] = {}
+            phases["maintenance_test_2"] = {}
+            phases["throughput_test_2"] = {
+                **phases["throughput_test"],
+                "stream_results": [
+                    {**stream, "stream_id": stream["stream_id"] + streams}
+                    for stream in phases["throughput_test"]["stream_results"]
+                ],
+            }
+            payload["queries"] += [
+                {**query, "stream": query["stream"] + streams, "run": 2} for query in payload["queries"]
+            ]
         total = len(payload["queries"])
         payload["summary"]["queries"] = {"total": total, "passed": total, "failed": 0}
         payload["benchmark"].update(
@@ -953,12 +969,13 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
             data_generator_backend="benchbox-datagen",
             data_generation_format="parquet",
             data_generation_hash=stamp,
-            data_generation_layout=verified_parquet_receipt(stamp),
+            data_generation_layout=verified_parquet_receipt(stamp, benchmark="tpcds"),
             power_stream_policy=sequence,
         )
         payload["run"]["id"] = engine
         if errors:
-            payload["phases"]["throughput_test"]["errors"] = ["recorded failure"]
+            phase = "throughput_test_2" if second_round else "throughput_test"
+            payload["phases"][phase]["errors"] = ["recorded failure"]
         (source / f"{engine}.json").write_text(json.dumps(payload), encoding="utf-8")
 
     for engine, streams, sequence in (("duckdb", 2, None), ("datafusion", 3, None), ("spark", 2, "spec-sequence")):
@@ -976,11 +993,15 @@ def test_native_throughput_depth_uses_the_scored_round_streams_and_sequence(tmp_
         assert {rank["exclusion_reason"] for rank in ranks} == {"below_native_layout_minimum"}
 
     write("datafusion", 2, None)
-    write("spark", 2, None, errors=True)
+    write("spark", 2, None, errors=True, second_round=True)
+    settings = validator.cohort_platforms(validator.discover_bundles(source))
+    assert all(len(group) < 3 for group in settings.values())
     for producer in ("today", "rule"):
         snapshot = corpus_compliance_snapshot.compute_snapshot(source)
         assert all(rank["rank"] is None for run in snapshot.values() for rank in run[producer]["ranks"].values())
-    write("spark", 2, None)
+    write("spark", 2, None, second_round=True)
+    settings = validator.cohort_platforms(validator.discover_bundles(source))
+    assert {"duckdb", "datafusion", "spark"} in settings.values()
     snapshot = corpus_compliance_snapshot.compute_snapshot(source)
     for producer in ("today", "rule"):
         assert all(rank["rank"] is not None for run in snapshot.values() for rank in run[producer]["ranks"].values())

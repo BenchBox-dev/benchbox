@@ -80,13 +80,15 @@ def native_layout_digest(source: str, tables: Mapping[str, Any]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def _layout_receipt_digest(benchmark: Mapping[str, Any]) -> str | None:
+def _layout_receipt_digest(benchmark: Mapping[str, Any], benchmark_id: str) -> str | None:
     receipt = _mapping(benchmark.get("data_generation_layout"))
     source, digest = receipt.get("source"), receipt.get("digest")
     tables = _mapping(receipt.get("tables"))
     if receipt.get("version") != 2 or not isinstance(source, str) or not _DATAGEN_HASH.fullmatch(source):
         return None
-    if not tables or not all(_parquet_table_evidence(_mapping(table)) for table in tables.values()):
+    if tables.keys() != NATIVE_PARQUET_TABLES[benchmark_id] or not all(
+        _parquet_table_evidence(_mapping(table)) for table in tables.values()
+    ):
         return None
     computed = native_layout_digest(source, tables)
     return computed if digest == computed and source == benchmark.get("data_generation_hash") else None
@@ -116,6 +118,39 @@ def _parquet_table_evidence(table: Mapping[str, Any]) -> bool:
     )
 
 
+NATIVE_PARQUET_TABLES = {
+    "tpch": frozenset(["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]),
+    "tpcds": frozenset(
+        [
+            "call_center",
+            "catalog_page",
+            "catalog_returns",
+            "catalog_sales",
+            "customer",
+            "customer_address",
+            "customer_demographics",
+            "date_dim",
+            "household_demographics",
+            "income_band",
+            "inventory",
+            "item",
+            "promotion",
+            "reason",
+            "ship_mode",
+            "store",
+            "store_returns",
+            "store_sales",
+            "time_dim",
+            "warehouse",
+            "web_page",
+            "web_returns",
+            "web_sales",
+            "web_site",
+        ]
+    ),
+}
+
+
 def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     benchmark = _mapping(bundle.get("benchmark"))
     benchmark_id = native_parquet_benchmark(benchmark.get("id"))
@@ -129,7 +164,7 @@ def data_layout(bundle: Mapping[str, Any]) -> NativeParquetLayout | None:
     if table_format not in ("parquet", "mixed-parquet", "unverified-parquet"):
         return None
     if effective_format == "parquet":
-        digest = _layout_receipt_digest(benchmark)
+        digest = _layout_receipt_digest(benchmark, benchmark_id)
         if digest is not None:
             return NativeParquetLayout(f"native-parquet-v2-{digest}", proven=True)
     recorded = benchmark.get("data_generation_hash")

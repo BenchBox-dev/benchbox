@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.core.results.comparison_identity import native_layout_digest
+from benchbox.core.results.comparison_identity import NATIVE_PARQUET_TABLES, native_layout_digest
 
 MINIMAL_BUNDLE: dict = {
     "version": "2.1",
@@ -135,15 +135,16 @@ def scored_minimal_bundle(power: float = 1234.56) -> dict:
     return with_power(copy.deepcopy(MINIMAL_BUNDLE), power)
 
 
-def verified_parquet_receipt(source: str, codec: str = "SNAPPY") -> dict:
+def verified_parquet_receipt(source: str, codec: str = "SNAPPY", benchmark: str = "tpch") -> dict:
     tables = {
-        "nation": {
+        table: {
             "format": "parquet",
             "writer": "native-test-writer",
             "row_group_size": 128,
             "partition_columns": [],
-            "files": [[["n_nationkey", codec]]],
+            "files": [[["key", codec]]],
         }
+        for table in NATIVE_PARQUET_TABLES[benchmark]
     }
     return {"version": 2, "source": source, "tables": tables, "digest": native_layout_digest(source, tables)}
 

@@ -73,6 +73,7 @@ from benchbox.validation.bundle import (
     combined_evidence_defects,
     manifest_cpu_attestation,
     manifest_known_defect_reason,
+    native_throughput_clean,
     resolve_translator_version,
     throughput_stream_defects,
 )
@@ -1983,7 +1984,12 @@ class BundleTransformer:
         slug = canonical_benchmark_slug(entry.benchmark)
         updates: dict[str, Any] = {"test_type": phase, "ranking_lane": lane, "stream_count": None}
         if phase == THROUGHPUT_PHASE:
-            updates["throughput_at_size"] = _throughput_at_size(_parse_bundle(bundle_data), bundle_data)
+            if entry.data_layout is not None:
+                updates["throughput_at_size"] = (
+                    corpus_score.throughput_at_size(bundle_data) if native_throughput_clean(dict(bundle_data)) else None
+                )
+            else:
+                updates["throughput_at_size"] = _throughput_at_size(_parse_bundle(bundle_data), bundle_data)
             updates["stream_count"] = corpus_rule.throughput_stream_count(bundle_data)
         if phase == COMBINED_PHASE:
             updates.update(_qph_columns(bundle_data, phase, slug))

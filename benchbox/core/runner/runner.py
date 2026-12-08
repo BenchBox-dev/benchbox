@@ -599,6 +599,40 @@ def _observed_manifest_input(
     return "mixed-parquet" if "parquet" in formats else "mixed"
 
 
+def _loaded_parquet_receipt(
+    manifest: Mapping[str, Any], output_dir: Path, loaded_paths: Mapping[str, Any] | None
+) -> dict[str, Any] | None:
+    from hashlib import file_digest
+
+    from benchbox.core.results.comparison_identity import NATIVE_PARQUET_TABLES, native_parquet_benchmark
+
+    layout, checksums = manifest.get("native_parquet_layout_v2"), manifest.get("native_parquet_file_checksums")
+    if not isinstance(layout, dict) or not isinstance(checksums, dict) or not loaded_paths:
+        return None
+    tables = layout.get("tables")
+    workload = native_parquet_benchmark(manifest.get("benchmark"))
+    if (
+        workload is None
+        or not isinstance(tables, dict)
+        or tables.keys() != NATIVE_PARQUET_TABLES[workload]
+        or tables.keys() != loaded_paths.keys()
+    ):
+        return None
+    selected = {
+        Path(path).resolve()
+        for paths in loaded_paths.values()
+        for path in (paths if isinstance(paths, list) else [paths])
+    }
+    expected = {(output_dir / path).resolve(): sha for path, sha in checksums.items()}
+    if selected != expected.keys():
+        return None
+    for path, sha in expected.items():
+        with path.open("rb") as stream:
+            if file_digest(stream, "sha256").hexdigest() != sha:
+                return None
+    return layout
+
+
 def _attach_datagen_version(
     result: BenchmarkResults,
     benchmark: Any = None,
@@ -609,8 +643,6 @@ def _attach_datagen_version(
     dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
-        if not dataset_identity_established:
-            return result
         if getattr(result, "data_generation_version", None) is not None:
             return result
         from benchbox.utils.datagen_version import manifest_datagen_is_current, resolve_manifest_datagen_hash
@@ -627,21 +659,31 @@ def _attach_datagen_version(
             manifest = _json.load(handle)
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        effective_table_format = _resolve_effective_table_format(
-            manifest,
-            manifest_path,
-            config_options,
-            platform_name=getattr(result, "platform", None),
-            platform_config=platform_config,
+        observed = (
+            _observed_manifest_input(manifest, output_dir, loaded_paths) if dataset_identity_established else None
         )
+        hash_format = observed
+        if hash_format is None:
+            hash_format = _resolve_effective_table_format(
+                manifest,
+                manifest_path,
+                config_options,
+                platform_name=getattr(result, "platform", None),
+                platform_config=platform_config,
+            )
         backend = manifest.get("generator_backend")
-        observed = _observed_manifest_input(manifest, output_dir, loaded_paths)
-        hash_format = observed or effective_table_format
         if hash_format == "mixed-parquet":
             hash_format = "parquet"
-        if backend == "benchbox-datagen" and hash_format == "parquet":
+        native_parquet_candidate = backend in ("benchbox-datagen", "native") and (
+            hash_format == "parquet"
+            or observed is None
+            and any("parquet" in table.get("formats", {}) for table in manifest.get("tables", {}).values())
+        )
+        if native_parquet_candidate:
             result.data_generation_format = "unverified-parquet"
             result.data_generator_backend = backend
+        if not dataset_identity_established:
+            return result
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=bound_backend.name,
@@ -660,9 +702,8 @@ def _attach_datagen_version(
             table_format=hash_format,
         )
         result.data_generation_format = observed or result.data_generation_format
-        layout = manifest.get("native_parquet_layout_v2")
-        if observed == "parquet" and isinstance(layout, dict):
-            result.data_generation_layout = layout
+        if observed == "parquet":
+            result.data_generation_layout = _loaded_parquet_receipt(manifest, Path(output_dir), loaded_paths)
         base_hash = manifest.get("base_constants_hash")
         result.data_generation_base_hash = base_hash if isinstance(base_hash, str) else None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")

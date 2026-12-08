@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import replace
@@ -446,6 +447,7 @@ class FormatConversionOrchestrator:
         manifest: ManifestV2, results: dict[str, ConversionResult], backend: Any, row_group_size: int | None
     ) -> None:
         manifest.extra_fields.pop("native_parquet_layout_v2", None)
+        manifest.extra_fields.pop("native_parquet_file_checksums", None)
         if (
             manifest.benchmark not in {"tpch", "tpcds"}
             or backend != NATIVE_BACKEND_NAME
@@ -454,6 +456,7 @@ class FormatConversionOrchestrator:
         ):
             return
         tables: dict[str, Any] = {}
+        checksums = {}
         for table, result in results.items():
             if not result.output_files or any(not path.is_file() for path in result.output_files):
                 return
@@ -469,6 +472,8 @@ class FormatConversionOrchestrator:
                 if not codecs:
                     return
                 files.append(sorted(codecs))
+                with path.open("rb") as stream:
+                    checksums[str(path.resolve())] = hashlib.file_digest(stream, "sha256").hexdigest()
             tables[table] = {
                 "format": "parquet",
                 "writer": result.metadata.get("parquet_writer"),
@@ -482,6 +487,11 @@ class FormatConversionOrchestrator:
             "source": source,
             "tables": tables,
             "digest": native_layout_digest(source, tables),
+        }
+        manifest.extra_fields["native_parquet_file_checksums"] = {
+            entry.path: checksums[str((result.output_files[index]).resolve())]
+            for table, result in results.items()
+            for index, entry in enumerate(manifest.tables[table].formats["parquet"])
         }
 
     def _validate_existing_same_format_files(

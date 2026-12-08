@@ -70,6 +70,13 @@ def test_manifest_provenance_distinguishes_a_future_base_stamp_from_a_layout() -
     alternate = {"benchmark": {**benchmark, "data_generation_layout": other}}
     assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "incompatible"
     receipt["digest"] = physical
+    complete = verified_parquet_receipt(base)
+    partial_tables = {"nation": complete["tables"]["nation"]}
+    from benchbox.core.results.comparison_identity import native_layout_digest
+
+    partial = {**complete, "tables": partial_tables, "digest": native_layout_digest(base, partial_tables)}
+    partial_layout = data_layout({"benchmark": {**benchmark, "data_generation_layout": partial}})
+    assert partial_layout is not None and not partial_layout.proven
     damaged = data_layout(bundle)
     assert damaged is not None and not damaged.proven
     assert ResultExporter._check_generation_compatibility(bundle, alternate)["status"] == "unknown"
@@ -187,7 +194,11 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
             "CREATE OR REPLACE VIEW result_detail_metrics AS "
             "SELECT * REPLACE (NULL::VARCHAR AS data_layout) FROM results"
         )
-        assert "result_detail_metrics data_layout differs from results" in validate_database_queries(con, 24)
+        for relation in ("benchmark_rankings", "benchmark_matrix_cells"):
+            con.execute(f"UPDATE {relation} SET data_layout = NULL WHERE result_id = ?", [native_id])
+        errors = validate_database_queries(con, 24)
+        for relation in ("result_detail_metrics", "benchmark_rankings", "benchmark_matrix_cells"):
+            assert f"{relation} data_layout differs from results" in errors
 
     older = tmp_path / "older"
     ExplorerPipeline().run(source, older, read_model_version=EXPLORER_WORKLOAD_READ_MODEL_VERSION)
@@ -199,6 +210,13 @@ def test_native_layout_artifact_keeps_historical_links_and_exposes_shallow_cohor
             False,
         )
         assert con.execute("SELECT count(*) FROM short_ids WHERE result_id = ?", [native_id]).fetchone() == (1,)
+    for historical in ("duckdb", "datafusion"):
+        (bundles / f"{historical}.json").unlink()
+    archive = tmp_path / "archive"
+    ExplorerPipeline().run(source, archive, read_model_version=EXPLORER_WORKLOAD_READ_MODEL_VERSION)
+    from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+
+    assert check_snapshot(archive / "results.duckdb") == []
     assert (older / "bundles" / f"{native_id}.json").is_file()
 
 
@@ -209,6 +227,7 @@ def test_legacy_native_layout_does_not_rank_even_with_three_settings(tmp_path: P
     stamp = _identity(128)
     for engine in ("duckdb", "datafusion", "postgresql"):
         _run(bundles, engine, engine, 1000.0, stamp=stamp, proven=False)
+    _run(bundles, "duckdb-repeat", "duckdb", 3000.0, stamp=stamp, proven=False)
     out = tmp_path / "out"
     ExplorerPipeline().run(source, out)
     reason = "native_layout_provenance_incomplete"
@@ -218,13 +237,19 @@ def test_legacy_native_layout_does_not_rank_even_with_three_settings(tmp_path: P
                 f"SELECT DISTINCT is_ranking_eligible, ranking_exclusion_reason FROM {relation}"
             ).fetchall() == [(False, reason)]
         assert con.execute(
-            "SELECT DISTINCT rank, median_score, ranking_exclusion_reason FROM identity_medians"
-        ).fetchall() == [(None, pytest.approx(1000.0), reason)]
+            "SELECT variant_id, rank, median_score, ranking_exclusion_reason FROM identity_medians ORDER BY variant_id"
+        ).fetchall() == [
+            ("datafusion", None, pytest.approx(1000.0), reason),
+            ("postgresql", None, pytest.approx(1000.0), reason),
+        ]
         assert con.execute(
             "SELECT DISTINCT rank, cohort_ranked_count, cohort_ranking_exclusion_reason FROM cohort_metadata"
         ).fetchall() == [(None, 0, reason)]
     for rows in snapshot_script.compute_identity_medians(bundles).values():
-        assert [(row["rank"], row["ranking_exclusion_reason"]) for row in rows] == [(None, reason)] * 3
+        assert [(row["variant_id"], row["rank"], row["ranking_exclusion_reason"]) for row in rows] == [
+            ("datafusion", None, reason),
+            ("postgresql", None, reason),
+        ]
 
 
 def test_explicit_native_parquet_without_fingerprint_keeps_runs_without_pooling(tmp_path: Path) -> None:
