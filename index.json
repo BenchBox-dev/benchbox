@@ -54839,12 +54839,11 @@
         "submit-cli-target-develop-20261124",
         "site-docs-corpus-target-develop-20261124",
         "verify-fork-submission-on-develop-20261124",
-        "validate-submission-published-results-copy-never-runs-20261205",
-        "seed-corpus-validated-review-policy-20261202"
+        "validate-submission-published-results-copy-never-runs-20261205"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Retire published-results automation and preserve the historical archive"
+      "title": "Retire published-results mirror, drift checks and legacy intake trigger"
     },
     "retire-sqlglot-duckdb-all-workaround": {
       "claim": null,
