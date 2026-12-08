@@ -32933,7 +32933,7 @@
       "needs": [],
       "priority": "medium",
       "status": "active",
-      "title": "Step 2: move fork-safe corpus intake, no-auto-merge guard, ledger, and architecture tests to develop"
+      "title": "Step 2: develop intake: candidate-tree validation, [develop, published-results] trigger, drift-check deletion, submit CLI to develop"
     },
     "corpus-integrity-validator-failures-triage-20261113": {
       "claim": null,
