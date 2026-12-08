@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS query 17 on the pandas DataFrame platform no longer joins rows whose customer key is NULL, so it returns the same rows as the SQL query.",
+      "platforms": ["pandas-df"]
+    }
+  ]
+}

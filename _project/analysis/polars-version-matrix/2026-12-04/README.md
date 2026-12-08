@@ -16,7 +16,7 @@ uv run --python cpython@3.12.15 -- python scripts/analyze_version_matrix.py --en
 shasum -a 256 "$out/polars-version-matrix-analysis.json" "$out/polars-version-matrix-comparisons.csv"
 ```
 
-The analyzer qualifies 24 of 26 version-and-engine cells and reports 40 comparisons. The SHA-256 digests are `98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e` for the analysis and `0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e` for the comparisons. These are the outputs of the December analysis, not the November findings in the parent directory.
+The analyzer qualifies 24 of 26 version-and-engine cells and reports 40 comparisons. The SHA-256 digests are `98cd01f3b0dc03e21c9a94c8f74a8248b394a77e6975cb42407f205c85b0049e` for the analysis and `0b1bc55dc9458f3f2e92467ffb105cde09b0a1552b6231c9da96c695de95001e` for the comparisons. They match the committed December analysis in `../ssb-clickbench/`.
 
 `results/` uses the relative filenames in the original manifest. Each file retains only the benchmark ID and any query revision, plus each measured query's ID, stream, iteration, run type, elapsed milliseconds, row count and status, in source order. No warm-up, hostname or local path is needed. This includes measured rows from the two successful SSB invocations whose host-wide swap-out growth exceeded the matrix limit. A recorded resource outcome is not a failed query or a diagnosis of which process caused the swap.
 

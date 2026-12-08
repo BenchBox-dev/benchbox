@@ -18,7 +18,7 @@ from benchbox.utils.datagen_backend import (
     validate_native_scale,
 )
 
-DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl"}
+DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl", "tpch_skew": ".tbl"}
 
 OBT_TABLE = "tpcds_sales_returns_obt"
 

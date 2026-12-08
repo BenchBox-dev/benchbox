@@ -56,6 +56,7 @@ class MotherDuckAdapter(PlatformAdapter):
     supports_external_tables = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
+    applied_system_defaults = frozenset({"memory_limit"})
 
     def __init__(self, **config):
         super().__init__(**config)

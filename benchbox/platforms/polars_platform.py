@@ -53,6 +53,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.NOT_APPLICABLE
     supports_external_tables = True
 
+    def effective_config_values(self) -> dict[str, Any]:
+        return {"thread_limit": pl.thread_pool_size()}
+
     @property
     def platform_name(self) -> str:
         return "Polars"
