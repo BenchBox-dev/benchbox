@@ -118,7 +118,7 @@ def _manifest(directory: Path, shards: dict[str, list[tuple[str, bytes]]], extra
 @pytest.mark.parametrize(
     ("stale", "platform"),
     [(stale, "duckdb") for stale in ("backend", "scale", "generator-version", "engine-version", "data", "inventory")]
-    + [("database", "duckdb"), ("database", "datafusion")],
+    + [("database", "duckdb"), ("database", "datafusion"), ("wal", "duckdb"), ("receipt", "duckdb")],
 )
 def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, stale, platform) -> None:
     backend = "native" if native else "legacy"
@@ -180,6 +180,10 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         del manifest["tables"]
     elif stale == "database":
         database_file(original).write_bytes(b"stale loaded date\n")
+    elif stale == "wal":
+        database_file(original).with_suffix(".duckdb.wal").write_bytes(b"uncheckpointed")
+    elif stale == "receipt":
+        (original.parent / "reference-load.json").write_bytes(b"\xff")
     else:
         (datagen / "date.tbl").write_bytes(b"stale|\n")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -187,6 +191,22 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
     rebuilt = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
     assert rebuilt != original
     assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == rebuilt
+
+
+def test_ssb_result_evidence_is_recomputed_after_rebuilding_a_load(tmp_path, monkeypatch) -> None:
+    producer = ssb_generator
+    monkeypatch.setattr(producer.gen, "REFERENCE_ENGINES", ("duckdb",))
+    monkeypatch.setattr(producer.gen, "engine_versions", lambda: {"duckdb": "1"})
+    monkeypatch.setattr(producer, "QUERY_IDS", {"ssb": ("1.1",)})
+    queries = {"duckdb": {"Q1.1": "SELECT 1"}}
+    results = tmp_path / "results.json"
+    cache = {}
+    original = {"duckdb": tmp_path / "load-original"}
+    rebuilt = {"duckdb": tmp_path / "load-rebuilt"}
+    first = producer._result_evidence({"duckdb": lambda sql: [(1,)]}, cache, results, queries, original, "same-source")
+    second = producer._result_evidence({"duckdb": lambda sql: [(2,)]}, cache, results, queries, rebuilt, "same-source")
+
+    assert first["duckdb"]["1.1"]["digest"] != second["duckdb"]["1.1"]["digest"]
 
 
 def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_generation_time(tmp_path) -> None:

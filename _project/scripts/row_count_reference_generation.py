@@ -64,6 +64,8 @@ def _load_checksums(
             )
         ):
             database = databases[0]
+            if platform == "duckdb" and database.with_suffix(".duckdb.wal").exists():
+                return None
             files = sorted(database.glob("*.parquet")) if platform == "datafusion" else [database]
             if not files or not manifest.get("tables"):
                 return None
@@ -112,7 +114,7 @@ def load_engine(
     if receipt_path.is_file():
         try:
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+        except (OSError, ValueError):
             receipt = {}
         if isinstance(receipt, dict) and receipt.get("inputs") == inputs and isinstance(receipt.get("directory"), str):
             root = cache_dir / Path(receipt["directory"]).name
