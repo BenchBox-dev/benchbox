@@ -43,6 +43,10 @@ def validate_supplemental_keys(records: list[dict[str, Any]]) -> None:
         if row.get("h") and row.get("p")
     }
     required = set()
+    full_workload = {
+        "tpch": set(map(str, range(1, 23))),
+        "tpcds": set(corpus.qualification_statements()),
+    }
     for entry in archived:
         if not entry["replayable"]:
             continue
@@ -51,7 +55,10 @@ def validate_supplemental_keys(records: list[dict[str, Any]]) -> None:
         seeds = entry["qgen_seeds"]
         for index in range(entry["streams"]):
             stream = first + index
-            for position, query in enumerate(order[suite][str(stream)]):
+            sequence = order[suite][str(stream)]
+            if len(sequence) != len(full_workload[suite]) or set(sequence) != full_workload[suite]:
+                raise RuntimeError(f"Incomplete or duplicate query order for {suite} stream {stream}")
+            for position, query in enumerate(sequence):
                 if suite == "tpcds":
                     seed = corpus.power_parameter_seed(entry["seed"], stream)
                 elif entry["test_type"] == "throughput":

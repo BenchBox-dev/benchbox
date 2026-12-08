@@ -6,8 +6,8 @@ import json
 import os
 import random
 import sqlite3
-import subprocess
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
@@ -22,7 +22,7 @@ else:
 
 from benchbox.core.tpcds.c_tools import DSQGenBinary
 from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
-from benchbox.core.tpcds.power_test import TPCDSPowerTest, power_parameter_seed
+from benchbox.core.tpcds.power_test import TPCDSPowerTest
 from benchbox.core.tpch import throughput_test as tpch_throughput
 from benchbox.core.tpch.native_qgen import NativeQGen
 from benchbox.core.tpch.parameter_extractor import _extract_query_params, _from_values
@@ -525,13 +525,12 @@ def replay_expectation(benchmark: str, query: str, seed: int | None, scale: floa
 
 @pytest.fixture
 def without_c_query_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    def no_subprocess(*args: Any, **kwargs: Any) -> None:
-        pytest.fail("Archived query replay attempted to access an external query tool")
+    def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise FileNotFoundError("Archived query replay has no C query tools")
 
     monkeypatch.setenv("PATH", str(tmp_path))
-    monkeypatch.setattr(QGenBinary, "_find_qgen_or_fail", no_subprocess)
-    monkeypatch.setattr(DSQGenBinary, "_find_dsqgen_or_fail", no_subprocess)
-    monkeypatch.setattr(subprocess, "Popen", no_subprocess)
+    monkeypatch.setattr(QGenBinary, "_find_qgen_or_fail", unavailable)
+    monkeypatch.setattr(DSQGenBinary, "_find_dsqgen_or_fail", unavailable)
 
 
 def assert_tpch_draw(qgen: NativeQGen, query: str, seed: int | None, scale: float, expected: dict[str, Any]) -> None:
@@ -571,6 +570,9 @@ class ReplayQueryInputs:
     def query_manager(self) -> ReplayQueryInputs:
         return self
 
+    def get_queries(self) -> dict[str, str]:
+        return {str(query): self.get_query(query, seed=None) for query in range(1, 100)}
+
     def get_query(self, query_id: int, *, seed: int | None, variant: str | None = None, **kwargs: Any) -> str:
         return f"SELECT {query_id}, {seed if seed is not None else 'NULL'}, '{variant or ''}'"
 
@@ -599,21 +601,66 @@ def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, lis
         assert outcome.success, outcome.error
 
 
-def assert_power_order(entry: dict[str, Any], stream: int, sequence: list[str]) -> None:
+def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[str]) -> None:
     inputs = ReplayQueryInputs()
     if entry["benchmark"] == "tpch":
-        power = TPCHPowerTest(inputs, None, seed=entry["seed"], stream_id=stream, validation=False)
-        actual = [label.rsplit("_", 1)[-1] for label in power.get_all_queries()]
+        with closing(sqlite3.connect(":memory:")) as connection:
+            tpch = TPCHPowerTest(
+                inputs,
+                connection,
+                scale_factor=entry["scale_factor"],
+                seed=entry["seed"],
+                stream_id=stream,
+                warm_up=False,
+                validation=False,
+            )
+            outcome = tpch.run()
+        actual = tpch.captured_items
     else:
-        ds_power = TPCDSPowerTest(inputs, seed=entry["seed"], stream_id=stream)
+        tpcds = TPCDSPowerTest(
+            inputs,
+            lambda: sqlite3.connect(":memory:"),
+            scale_factor=entry["scale_factor"],
+            seed=entry["seed"],
+            stream_id=stream,
+            warm_up=False,
+            validation=False,
+        )
         random_state = random.getstate()
         try:
-            actual = [
-                f"{query}{variant or ''}" for query, variant in ds_power._build_queries_to_execute(list(range(1, 100)))
-            ]
+            outcome = tpcds.run()
         finally:
             random.setstate(random_state)
-    assert actual == sequence, f"{entry['benchmark']} power stream {stream}: archived query order"
+        actual = tpcds.captured_items
+    expected = []
+    for position, query in enumerate(sequence):
+        seed = archive_seed(entry, stream, position)
+        number = query.rstrip("ab")
+        variant = query[len(number) :]
+        sql_seed = seed if seed is not None else "NULL"
+        expected.append((f"Position_{position + 1}_Query_{query}", f"SELECT {number}, {sql_seed}, '{variant}'"))
+    assert actual == expected, f"{entry['benchmark']} power stream {stream}: archived query/seed positions"
+    assert outcome.success, outcome.errors
+
+
+@pytest.mark.usefixtures("without_c_query_tools")
+@pytest.mark.parametrize(("suite", "stream"), [("tpch", 1), ("tpcds", 0)])
+def test_frozen_replay_rejects_wrong_power_execution_seed(
+    suite: str, stream: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = next(e for e in REPLAYABLE if e["benchmark"] == suite and e["test_type"] == "power" and e["seed"] == 42)
+    sequence = json.loads((REPLAY_DIR / "order.json").read_text(encoding="utf-8"))["order"][suite][str(stream)]
+    assert_power_positions(entry, stream, sequence)
+    generate = ReplayQueryInputs.get_query
+
+    def wrong_seed(
+        inputs: ReplayQueryInputs, query_id: int, *, seed: int | None, variant: str | None = None, **kwargs: Any
+    ) -> str:
+        return generate(inputs, query_id, seed=seed + 1 if seed is not None else None, variant=variant, **kwargs)
+
+    monkeypatch.setattr(ReplayQueryInputs, "get_query", wrong_seed)
+    with pytest.raises(AssertionError, match=f"{suite} power stream {stream}: archived query/seed positions"):
+        assert_power_positions(entry, stream, sequence)
 
 
 def test_replay_file_classifies_archive_bundles() -> None:
@@ -647,7 +694,7 @@ def test_recorded_bundle_parameters_replay_through_the_library(entry: dict[str, 
         sequence = order[str(stream)]
         assert len(set(sequence)) == len(sequence) == (22 if benchmark == "tpch" else 103)
         if entry["test_type"] == "power":
-            assert_power_order(entry, stream, sequence)
+            assert_power_positions(entry, stream, sequence)
         for position, query in enumerate(sequence):
             seed = archive_seed(entry, stream, position)
             assert seed is None or 0 <= seed <= MAX_SEED
@@ -659,7 +706,7 @@ def test_recorded_bundle_parameters_replay_through_the_library(entry: dict[str, 
                 assert_tpcds_draw(
                     dsqgen,
                     query,
-                    power_parameter_seed(entry["seed"], stream),
+                    seed,
                     scale,
                     replay_expectation(benchmark, query, seed, scale),
                 )
