@@ -4,6 +4,7 @@
     "A completed successful preflight still permits the same reviewed head; an applicable failed or unfinished test does not. Cover a signal while waiting for a test leaf and normal success, failure and legitimate no-test cases using a deterministic fixture.",
     "Use existing receipt format/validator where possible; do not change hosted protection, authorize overrides, or widen heavy-run admission. Normal review, exact head and CI required."
   ],
+  "context": "Clarified from the stored local receipt: writer recorded status passed with zero exit status and 11 completed steps, but no selected pytest leaf. The existing verifier rejects missing pytest for nonzero test_files. This is a misleading producer status/diagnostic with a functioning consumer safeguard in the observed case; no demonstrated publication bypass and no reason to hold unrelated PRs. Prefer a small producer-side fix and preserve the existing verifier.",
   "description": "A local BenchBox preflight timed out waiting to run changed tests, but its exit cleanup printed that a passing receipt was written. A successful result must reflect all applicable checks finishing, not just the shell status observed during cleanup. Investigate the actual persisted receipt and gate verification; scope the repair to local verification.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b0fc4a42fa484d3d927706f690eb5106",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:00:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "95ea5061415741d99e8a3801079c516f",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]

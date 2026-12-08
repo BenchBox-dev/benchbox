@@ -49675,9 +49675,9 @@
       "needs": [
         "benchbox-pr-open-preflight-receipt-20261107"
       ],
-      "priority": "high",
+      "priority": "medium",
       "status": "open",
-      "title": "Do not issue a passing PR preflight receipt for an interrupted run"
+      "title": "Report an interrupted PR preflight as incomplete, not passed"
     },
     "pr-preflight-passed-receipt-after-killed-run-20261126": {
       "claim": null,
