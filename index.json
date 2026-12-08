@@ -50761,7 +50761,7 @@
     "pvm-current-22-qualify-and-measure": {
       "claim": null,
       "needs": [
-        "pvm-p4-run-and-publish-tpcds"
+        "pvm-historical-swap-results-supplement"
       ],
       "priority": "medium-high",
       "status": "open",
