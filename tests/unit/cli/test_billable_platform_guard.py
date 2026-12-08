@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from unittest.mock import MagicMock
 
 import pytest
@@ -118,7 +119,8 @@ class TestRunRefusesBeforeAnyConnection:
     def test_compare_of_local_platforms_is_not_refused(self, monkeypatch):
         called = []
         monkeypatch.setattr(
-            "benchbox.cli.commands.compare._build_platform_runner",
+            importlib.import_module("benchbox.cli.commands.compare"),
+            "_build_platform_runner",
             lambda *args, **kwargs: called.append(args) or MagicMock(side_effect=RuntimeError("stop")),
         )
 
