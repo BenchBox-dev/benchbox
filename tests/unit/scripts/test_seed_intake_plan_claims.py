@@ -65,7 +65,7 @@ def test_query_summary_cannot_corroborate_one_of_several_uncaptured_executions()
 
 @pytest.mark.parametrize(
     ("selector", "first", "second", "suffix"),
-    [("stream", 0, 1, "0"), ("test_type", "power", "throughput", "0:power")],
+    [("stream", 0, 1, "0"), ("test_type", "power", "throughput", "0:power"), ("run", 1, 2, "0")],
 )
 @pytest.mark.parametrize("reverse_rows", [False, True])
 def test_capture_and_diagnostics_cover_groups_not_queries_or_iterations(
@@ -86,12 +86,18 @@ def test_capture_and_diagnostics_cover_groups_not_queries_or_iterations(
     queries = {f"1#{suffix}": {"plan": {"plan_text": "Sequential scan"}, "iteration": 2}}
     error = {"query_id": 1, "error": "timed out"}
     payload = {"queries": queries, "errors": []}
-    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+    with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
         verifier.check_plan_attachments(rows, payload)
     payload["errors"] = [error]
-    with pytest.raises(verifier.Refusal, match="1 stream/test-type groups"):
+    with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
         verifier.check_plan_attachments(rows, payload)
-    payload["errors"] = [dict(error, **{"stream_id" if selector == "stream" else selector: second})]
+    if selector == "run":
+        with pytest.raises(verifier.Refusal, match="ambiguous companion diagnostics"):
+            verifier.check_plan_attachments(rows, {**payload, "errors": [dict(error, iteration=1)]})
+        rows.remove(dict(captured, iter=1))
+        payload["errors"] = [dict(error, iteration=1)]
+    else:
+        payload["errors"] = [dict(error, **{"stream_id" if selector == "stream" else selector: second})]
     verifier.check_plan_attachments(rows, payload)
 
 
@@ -178,4 +184,29 @@ def test_rejects_invalid_deep_physical_estimates(field: str, value: Any, reason:
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
     _deep_scan_properties(plans["queries"]["Q1#0:power"]["plan"])[field] = value
     with pytest.raises(verifier.Refusal, match=reason):
+        verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("version", ["2.0", "2.1", "2.2", "2.3", "2.4"])
+def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    primary["version"] = plans["version"] = version
+    primary["queries"].append({"id": "Q99", "ms": 1, "status": "SUCCESS"})
+    if version == "2.4":
+        verifier.check_plans(primary, plans)
+        return
+    with pytest.raises(verifier.Refusal, match="without plan evidence"):
+        verifier.check_plans(primary, plans)
+    plans["errors"] = [{"query_id": "Q99", "error": "Query plan not captured"}]
+    plans["capture_failures"] += 1
+    verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize("flag", [True, None, 0, "false"])
+def test_truncation_declaration_cannot_certify_a_complete_plan(flag: Any) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans["truncated"] = flag
+    with pytest.raises(verifier.Refusal, match="truncated or indeterminate"):
         verifier.check_plans(primary, plans)

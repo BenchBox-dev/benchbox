@@ -23,6 +23,7 @@ import yaml
 
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.results.corpus_rule import legacy_query_timing_defaults, row_run
 from benchbox.core.results.loader import (
     _attach_plan,
     _index_plan_entries,
@@ -347,6 +348,8 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
     version = payload.get("version")
     if not isinstance(version, str) or version != result_schema_version_value(primary):
         raise Refusal("plans version does not match primary result")
+    if payload.get("truncated", False) is not False:
+        raise Refusal("companion declares truncated or indeterminate plan evidence")
     findings = unanonymized_plans_findings(payload)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
@@ -414,7 +417,7 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
         _check_serialized_dag(key, entry, plan)
 
-    check_plan_attachments(primary["queries"], payload)
+    check_plan_attachments(primary["queries"], payload, legacy_timing=legacy_query_timing_defaults(primary))
 
 
 def _plan_identifier(value: Any) -> bool:
@@ -513,7 +516,7 @@ _PLAN_ROW_SELECTORS = (
     ("test_type", "test_type"),
     ("run_type", "run_type"),
 )
-_CoverageKey = tuple[str, str, str]
+_CoverageKey = tuple[str, str, str, int]
 
 
 def _diagnostic_coverage(
@@ -555,7 +558,7 @@ def _diagnostic_coverage(
     return observed
 
 
-def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
+def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, legacy_timing: bool = False) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
@@ -564,10 +567,14 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
     expected: set[_CoverageKey] = set()
     observed: set[_CoverageKey] = set()
     for row, execution in zip(rows, executions, strict=True):
-        eligible = execution.status == "SUCCESS" and (not measurement or execution.run_type == "measurement")
+        eligible = execution.status == "SUCCESS" and (
+            not measurement
+            or execution.run_type == "measurement"
+            or (legacy_timing and "run_type" not in row and (row.get("iter", 1) or 0) > 0)
+        )
         qid = normalize_query_id(execution.query_id)
         stream, test_type = row.get("stream", 0), row.get("test_type")
-        group = (qid, str(stream), str(test_type or ""))
+        group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
         entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type)
