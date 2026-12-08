@@ -62834,17 +62834,12 @@
       "title": "TPC-DI step 6: record the source and licence of the Databricks project, and guard against copying forbidden files"
     },
     "tpcdi-publication-evidence-delivery": {
-      "claim": {
-        "expires_at": "2026-12-09T09:19:58Z",
-        "generation": "0c77805df600423a87644442ada4c7b5",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-restore-standard-lanes-and-correct-record-20261205"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
     "tpcdi-queries-aq9-vq6-return-no-rows-20261120": {
