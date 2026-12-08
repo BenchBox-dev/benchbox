@@ -14,6 +14,9 @@ from _project.scripts import capture_tpc_query_corpus as corpus
 FIXTURES = corpus.CORPUS_DIR.with_name("tpc_query_replay")
 MANIFEST_SHA = "e3d7f7003e8712de3d5247b96effbeaf46f88cc964c4b36da6433f22a52efe3d"
 CAPTURE_SHA = "2db0dc1b917dd933a9afd5960640b5cbae364cfe0dbdfc69fa76f63e4ae44baf"
+ORDER_SHA = "984c3b706854d0d062564857e1bf31f8bac4f60a1f653bc209f2d4f991c91d38"
+DRAW_SHA = "2b27c4d51c436c9ce3db71726286b8b0a21291628f6304e098fb1e627226c369"
+WRAPPED_SHA = "481aaf51524d3ccd3cf3fdf73cf426d619aaaf99a6c1beb8a77bb9c3e70fd533"
 WRAPS = {
     ("16", 10): ("COUNTY", 3),
     ("27", 10): ("STATE", 3),
@@ -36,26 +39,46 @@ def wrap_parameters(parameters: dict[str, str], prefix: str, held: int) -> dict[
     return values
 
 
-def validate_supplemental_keys(records: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
+def read_pinned(path: Path, sha: str) -> bytes:
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise RuntimeError(f"Pinned replay input has changed: {path.name}")
+    return data
+
+
+def read_manifest() -> dict[str, Any]:
+    return json.loads(read_pinned(corpus.CORPUS_DIR / "manifest.json", MANIFEST_SHA))
+
+
+def read_archive(manifest: dict[str, Any]) -> dict[str, Any]:
     replay = manifest["replay"]
-    replay_bytes = (corpus.CORPUS_DIR / replay["file"]).read_bytes().replace(b"\r\n", b"\n")
-    if hashlib.sha256(replay_bytes).hexdigest() != replay["sha256"]:
-        raise RuntimeError("Pinned archive replay index has changed")
-    archived = json.loads(replay_bytes)["entries"]
-    order = json.loads((FIXTURES / "order.json").read_text(encoding="utf-8"))["order"]
-    existing = set()
+    return json.loads(read_pinned(corpus.CORPUS_DIR / replay["file"], replay["sha256"]))
+
+
+def read_order() -> dict[str, dict[str, list[str]]]:
+    return json.loads(read_pinned(FIXTURES / "order.json", ORDER_SHA))["order"]
+
+
+def read_named_draws(manifest: dict[str, Any]) -> dict[tuple[str, int | None, float], dict[str, Any]]:
+    expected = {}
     for name, shard in manifest["tpch"]["files"].items():
         if not name.startswith("tpch_named-"):
             continue
-        digest = hashlib.sha256()
         with gzip.open(corpus.CORPUS_DIR / name, "rb") as compressed:
-            for line in compressed:
-                digest.update(line)
-                row = json.loads(line)
-                if row.get("h") and row.get("p"):
-                    existing.add(("tpch", row["q"], row["seed"], row["sf"]))
-        if digest.hexdigest() != shard["sha256"]:
+            data = compressed.read()
+        if hashlib.sha256(data).hexdigest() != shard["sha256"]:
             raise RuntimeError(f"Pinned named C shard has changed: {name}")
+        for line in data.splitlines():
+            row = json.loads(line)
+            if row.get("h") and row.get("p"):
+                expected[(row["q"], row["seed"], row["sf"])] = row
+    return expected
+
+
+def validate_supplemental_keys(records: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
+    archived = read_archive(manifest)["entries"]
+    order = read_order()
+    existing = {("tpch", *key) for key in read_named_draws(manifest)}
     required = set()
     full_workload = {
         "tpch": set(map(str, range(1, 23))),
@@ -93,10 +116,9 @@ def validate_supplemental_keys(records: list[dict[str, Any]], manifest: dict[str
 def capture(verify_only: bool) -> list[dict[str, Any]]:
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise RuntimeError("Replay capture requires Linux x86-64")
-    manifest_path = corpus.CORPUS_DIR / "manifest.json"
-    if corpus.sha256_file(manifest_path) != MANIFEST_SHA or corpus.sha256_file(Path(corpus.__file__)) != CAPTURE_SHA:
-        raise RuntimeError("Pinned corpus manifest or capture script has changed")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if corpus.sha256_file(Path(corpus.__file__)) != CAPTURE_SHA:
+        raise RuntimeError("Pinned corpus capture script has changed")
+    manifest = read_manifest()
     oracle = manifest["oracle"]
     with (FIXTURES / "draws.jsonl").open(encoding="utf-8") as handle:
         next(handle)
