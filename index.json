@@ -58516,15 +58516,10 @@
       "title": "An App-opened SQLGlot adoption PR cannot carry test-expectation updates, so intentional output changes need a manual adoption"
     },
     "sqlglot-annotated-research-worktree-cleanup-20261208": {
-      "claim": {
-        "expires_at": "2026-12-09T16:59:27Z",
-        "generation": "285296d9a75a4aa793000aef56f27a76",
-        "renewals": 0,
-        "worker": "omp-annotated-sql-research-20261207"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove the BenchBox worktrees and tracker mounts left by the annotated-translation research"
     },
     "sqlglot-annotated-translation-spike-20261126": {

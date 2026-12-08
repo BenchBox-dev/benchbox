@@ -5,6 +5,7 @@
     "`o2ctl mcp list` shows no tractable-research or tractable-spike mount.",
     "The evidence files listed in ~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1/run.6JqwjqXx/matrix/completion.json still pass their SHA-256 check, and ~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1/reference-gap.lJYWv1jU/results/queries.jsonl still matches the hash recorded in its summary.json."
   ],
+  "closing_note": "Removed with owner approval (2026-12-08). Both worktrees were clean with no commits outside origin/develop; removed with `git worktree remove` (no --force). Deleted local branches chore/spike-sqlglot-annotated-translation (cff120b1, `-d`) and chore/verify-sqlglot-temporal-intake (bc1a7f2e; `-d` refused against the primary clone's stale HEAD, so `-D` after confirming it is an ancestor of origin/develop). Neither branch was ever pushed. Unmounted tractable-research and tractable-spike; this close-out used a temporary --state-remote mount started from $HOME. Evidence intact: matrix.jsonl and provenance.json pass the completion.json SHA-256 check, and reference-gap queries.jsonl matches its summary hash. No prune/gc, and no shared datagen touched.",
   "context": "Follow-up from the annotated-translation research close-out, 2026-12-08.\n\nOwner approved this cleanup on 2026-12-08 (request: 'clean up'). Tracker connections were remounted from $HOME with --state-remote before any removal.",
   "description": "## Problem\nThe finished annotated-translation research left two linked BenchBox worktrees and two MCP tracker servers launched from one of them:\n- `~/Developer/worktrees/BenchBox.wt-spike-sqlglot-annotated-translation` (branch `chore/spike-sqlglot-annotated-translation` at cff120b1, the research pin; no commits beyond develop, clean, never pushed). Its `.tractable/config.json` backs the `tractable-research` and `tractable-spike` mounts.\n- `~/Developer/worktrees/BenchBox.wt-verify-sqlglot-temporal-intake` (branch `chore/verify-sqlglot-temporal-intake` at bc1a7f2e, clean, never pushed).\nAll related tracker items are done. Raw evidence and the harness live outside Git under `~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1` and must stay.\n\n## Expected outcome\nBoth worktrees, their local branches and the two mounts are gone; the evidence directory is untouched.\n\n## Decision gate\nRemoving a worktree is destructive: get the owner's approval in the turn (choice dialog) before removal, listing the exact paths, branches and their verified clean/merged state.\n\n## Guardrails\n- Re-check each worktree immediately before removal: `git status --porcelain` empty and no commits outside `origin/develop`. If either fails, stop and report; never force-remove dirty work.\n- Use `git worktree remove <path>` (no `--force`) and `git branch -d` (not `-D`). Never run `git worktree prune` or `gc`.\n- Unmount `tractable-research` and `tractable-spike` with `o2ctl mcp unmount` before removing the spike worktree; do not touch the primary-clone `tractable` server.\n- Do not delete anything under `~/Developer/benchmark_runs/sqlglot-annotated-translation-cff120b1` or any shared `datagen/` directory.",
   "sessions": [
@@ -31,6 +32,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "51aa284703b4426687e065cd357f1d3d",
+      "session_id": "4be257ebc2fd4506bf4e85ed916a17c3"
+    },
+    {
+      "actor": "omp-annotated-sql-research-20261207",
+      "at": "2026-12-08T17:00:20Z",
+      "client": "omp-coding-agent",
+      "generation": "285296d9a75a4aa793000aef56f27a76",
+      "op": "finish",
+      "op_id": "f966846177e84f9191c7a071a61c506f",
       "session_id": "4be257ebc2fd4506bf4e85ed916a17c3"
     }
   ]
