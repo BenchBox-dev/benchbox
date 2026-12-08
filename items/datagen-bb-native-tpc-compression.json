@@ -4,7 +4,7 @@
     "Derived TPC consumers load the result correctly. OBT content identity is not changed solely by source compression. Required CI and hosted review pass; PR merged.",
     "No whole uncompressed dataset may be staged before compression. Prove bounded intermediate disk with a volume/bounded test that fits compressed output but not the complete raw corpus; retain decoded byte parity, codec/level, failure cleanup, mixed-option and consumer checks."
   ],
-  "context": "The pinned 0.3.0 Python writer rejects canonical tbl with both gzip and Zstandard for TPC-H and TPC-DS. Candidate b92a5a99 stages complete plain output; do not merge that behavior. Keep implicit compressed runs on existing legacy and report an actionable error for explicit unsupported native; cache/level and cleanup fixes can ship independently. New native writer work belongs in benchbox-datagen, not this tracker. This item stays open for the released bounded writer and consumer verification.",
+  "context": "The pinned 0.3.0 Python writer rejects canonical tbl with both gzip and Zstandard for TPC-H and TPC-DS. Candidate b92a5a99 stages complete plain output; do not merge that behavior. Keep implicit compressed runs on existing legacy and report an actionable error for explicit unsupported native; cache/level and cleanup fixes can ship independently. New native writer work belongs in benchbox-datagen, not this tracker. This item stays open for the released bounded writer and consumer verification.\n\nIndependent cache/cleanup fix at local 4da519d11d9fb0808702d821d88b3c693ff21552 (fix/bound-native-tpc-compression): 123 focused unit, 3 real transition/bounded disk/failed retry and 11 derived/OBT checks passed per implementing worker. Exact-head preflight pending; this is not a merged PR and does not add native compressed output.",
   "description": "Resume scoped candidate b92a5a99c5; reuse BenchBox gzip/zstd codecs rather than adding a writer. Decision gate: stop for decoded or derived-data mismatch. No codec timing waiver or cache alias. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "678053b8023e4d09832fbb8321f70d5f",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T00:55:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4642aaea6f0840c68e826ef7a834fdd0",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
