@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Record SHA, tool versions, commands, and actual metrics; verify inventory provenance and doc checks. State stretch result even if above target.",
+    "Each candidate maps to one of the nine existing tickets, C-02/C-13 combined; C-05 protects table and column order, C-12 only common driver/verbosity keys. No new tickets for existing extractions.",
+    "Record #4709 as docs exemption, not hosted SHIP; reviewed docs PR merges."
+  ],
+  "context": "2026-12-08 owner choice dialog: duplicates=\"measure\". 2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.",
+  "description": "No new extractions. Run the documented pinned pylint R0801 and AST inventories on an exact clean develop commit under heavy-work admission. Keep metrics separate; compare measured pair count with ≤50 stretch goal and explain limits. Change the residual document to reference nine existing dup-c tickets rather than refiling. Preserve DataVault mapping traversal/column order and GizmoSQL’s distinct tuning keys. No change to thresholds, exclusions, adapter semantics or initial measurement history.",
+  "links": [
+    "docs/internal/duplication-residuals.md",
+    "dup-classify-unreviewed-r0801-pairs-20261205"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T02:53:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d01e9572f4ad4fe2bf8a124aae49d593",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    }
+  ]
+}
