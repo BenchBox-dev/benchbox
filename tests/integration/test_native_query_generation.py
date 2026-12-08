@@ -24,11 +24,14 @@ from _project.scripts import capture_tpc_query_replay as replay_inputs
 from benchbox.core.tpcds.c_tools import DSQGenBinary
 from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
 from benchbox.core.tpcds.power_test import TPCDSPowerTest
+from benchbox.core.tpcds.queries import TPCDSQueryManager
 from benchbox.core.tpch import throughput_test as tpch_throughput
+from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpch.native_qgen import NativeQGen
 from benchbox.core.tpch.parameter_extractor import _extract_query_params, _from_values
 from benchbox.core.tpch.power_test import TPCHPowerTest
 from benchbox.core.tpch.queries import QGenBinary, clean_qgen_sql
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.integration,
@@ -563,19 +566,40 @@ def archive_seed(entry: dict[str, Any], stream: int, position: int) -> int | Non
     return seeds[stream_index] if seeds else None
 
 
+def archive_sql_hash(benchmark: str, query: str, seed: int | None, scale: float) -> str:
+    if benchmark == "tpcds" and (query, scale) in EXPECTED_TPCDS_WRAPS:
+        assert seed is not None
+        return wrapped_replay_draws()[(query, seed, scale)]["h"]
+    name = "15a" if benchmark == "tpch" and query == "15" else query
+    return replay_expectation(benchmark, name, seed, scale)["h"]
+
+
+class ReplayTpchBinding(TPCHBenchmark):
+    def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
+        return query
+
+
 class ReplayQueryInputs:
+    def __init__(self, benchmark: str) -> None:
+        self.binding = ReplayTpchBinding() if benchmark == "tpch" else TPCDSQueryManager()
+        bind_datagen_backend(self.binding, "native", benchbox_datagen.__version__)
+
     @property
     def query_manager(self) -> ReplayQueryInputs:
         return self
 
     def get_queries(self) -> dict[str, str]:
-        return {str(query): self.get_query(query, seed=None) for query in range(1, 100)}
+        return dict.fromkeys(map(str, range(1, 100)), "")
 
     def get_query(
         self, query_id: int, *, seed: int | None, variant: str | None = None, scale_factor: float = 1.0, **kwargs: Any
     ) -> str:
+        if isinstance(self.binding, TPCHBenchmark):
+            sql = self.binding.get_query(query_id, seed=seed, scale_factor=scale_factor, **kwargs)
+        else:
+            sql = self.binding.get_query(query_id, seed=seed, scale_factor=scale_factor, variant=variant, **kwargs)
         sql_seed = seed if seed is not None else "NULL"
-        return f"SELECT {query_id}, {sql_seed}, '{variant or ''}', {scale_factor:g}"
+        return f"SELECT {query_id}, {sql_seed}, '{variant or ''}', {scale_factor:g}, '{digest(sql)}'"
 
 
 def replay_connection(observed: list[str]) -> sqlite3.Connection:
@@ -600,7 +624,9 @@ def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, lis
         observations.append(execution)
         return replay_connection(execution)
 
-    test = tpch_throughput.TPCHThroughputTest(benchmark=ReplayQueryInputs(), connection_factory=connect)
+    test = tpch_throughput.TPCHThroughputTest(
+        benchmark=ReplayQueryInputs("tpch"), connection_factory=connect, dialect="netezza"
+    )
     result = test.run(config)
     streams = range(config.first_stream_id, config.first_stream_id + config.num_streams)
     assert {stream.stream_id for stream in result.stream_results} == set(streams)
@@ -610,7 +636,8 @@ def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, lis
         expected = []
         for position, query in enumerate(order[str(stream)]):
             seed = archive_seed(entry, stream, position)
-            sql = f"SELECT {query}, {seed}, '', {config.scale_factor:g}"
+            want = archive_sql_hash("tpch", query, seed, config.scale_factor)
+            sql = f"SELECT {query}, {seed}, '', {config.scale_factor:g}, '{want}'"
             expected.append((f"Stream_{stream}_Position_{position + 1}_Query_{query}", sql))
         actual_labels = [label for label, _ in test.captured_items if label.startswith(f"Stream_{stream}_")]
         assert actual_labels == [label for label, _ in expected], (
@@ -623,7 +650,7 @@ def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, lis
 
 
 def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[str]) -> None:
-    inputs = ReplayQueryInputs()
+    inputs = ReplayQueryInputs(entry["benchmark"])
     observed: list[str] = []
     if entry["benchmark"] == "tpch":
         with closing(replay_connection(observed)) as connection:
@@ -633,6 +660,7 @@ def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[st
                 scale_factor=entry["scale_factor"],
                 seed=entry["seed"],
                 stream_id=stream,
+                dialect="netezza",
                 warm_up=False,
                 validation=False,
             )
@@ -645,6 +673,7 @@ def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[st
             scale_factor=entry["scale_factor"],
             seed=entry["seed"],
             stream_id=stream,
+            dialect="netezza",
             warm_up=False,
             validation=False,
         )
@@ -660,7 +689,8 @@ def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[st
         number = query.rstrip("ab")
         variant = query[len(number) :]
         sql_seed = seed if seed is not None else "NULL"
-        sql = f"SELECT {number}, {sql_seed}, '{variant}', {entry['scale_factor']:g}"
+        want = archive_sql_hash(entry["benchmark"], query, seed, entry["scale_factor"])
+        sql = f"SELECT {number}, {sql_seed}, '{variant}', {entry['scale_factor']:g}, '{want}'"
         expected.append((f"Position_{position + 1}_Query_{query}", sql))
     context = f"{entry['benchmark']} power stream {stream}: archived query/seed positions"
     assert [label for label, _ in actual] == [label for label, _ in expected], context
@@ -679,14 +709,14 @@ def test_frozen_replay_rejects_wrong_power_execution_inputs(
     )
     sequence = REPLAY_ORDER[suite][str(stream)]
     assert_power_positions(entry, stream, sequence)
-    generate = ReplayQueryInputs.get_query
+    binding = TPCHBenchmark if suite == "tpch" else TPCDSQueryManager
+    generate = binding.get_query
 
     def wrong_input(
-        inputs: ReplayQueryInputs,
+        consumer: Any,
         query_id: int,
         *,
         seed: int | None,
-        variant: str | None = None,
         scale_factor: float = 1.0,
         **kwargs: Any,
     ) -> str:
@@ -694,9 +724,9 @@ def test_frozen_replay_rejects_wrong_power_execution_inputs(
             seed += 1
         if mutation == "scale":
             scale_factor = 1.0
-        return generate(inputs, query_id, seed=seed, variant=variant, scale_factor=scale_factor, **kwargs)
+        return generate(consumer, query_id, seed=seed, scale_factor=scale_factor, **kwargs)
 
-    monkeypatch.setattr(ReplayQueryInputs, "get_query", wrong_input)
+    monkeypatch.setattr(binding, "get_query", wrong_input)
     with pytest.raises(AssertionError, match=f"{suite} power stream {stream}: archived query/seed positions"):
         assert_power_positions(entry, stream, sequence)
 

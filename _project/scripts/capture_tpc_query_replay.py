@@ -27,6 +27,13 @@ WRAPS = {
 }
 
 
+class PinnedTpchOracle(corpus.TpchOracle):
+    def _env(self, query: str) -> dict[str, str]:
+        env = super()._env(query)
+        env.update(DSS_CONFIG=".", DSS_DIST="dists.dss")
+        return env
+
+
 def wrap_parameters(parameters: dict[str, str], prefix: str, held: int) -> dict[str, str]:
     values = parameters.copy()
     for key in parameters:
@@ -128,7 +135,7 @@ def capture(verify_only: bool) -> list[dict[str, Any]]:
     validate_supplemental_keys(records, manifest)
     wrapped = []
     with tempfile.TemporaryDirectory() as scratch:
-        tpch = corpus.TpchOracle(corpus.ORACLE_PLATFORM, Path(scratch))
+        tpch = PinnedTpchOracle(corpus.ORACLE_PLATFORM, Path(scratch))
         tpcds = corpus.TpcdsOracle(corpus.ORACLE_PLATFORM, Path(scratch))
         tpch_inputs = corpus.tpch_oracle_manifest(corpus.ORACLE_PLATFORM, oracle["tpch"]["version"])
         tpcds_inputs = corpus.tpcds_oracle_manifest(corpus.ORACLE_PLATFORM, oracle["tpcds"]["version"])
