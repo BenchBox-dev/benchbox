@@ -17,7 +17,7 @@ from benchbox.core.expected_results.row_count_references import (
     load_row_count_reference,
 )
 from benchbox.core.expected_results.structural_bounds import StructuralBound, structural_bound
-from benchbox.core.expected_results.tpcds_results import tpcds_known_query_ids
+from benchbox.core.expected_results.tpcds_results import TPCDS_ROLLUP_QUERY_IDS, tpcds_known_query_ids
 from benchbox.core.expected_results.tpch_results import (
     TPCH_LOOSE_QUERY_IDS,
     TPCH_RANGE_ROW_COUNT_BOUNDS,
@@ -25,6 +25,7 @@ from benchbox.core.expected_results.tpch_results import (
 )
 from benchbox.core.results.query_status import (
     DATA_REFRESHED_REASON,
+    EMPTY_ROLLUP_REASON,
     NO_REFERENCE_REASON,
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
@@ -494,6 +495,17 @@ def _decide_against_reference(
     )
     if entry is not None:
         expected = entry.row_counts[statement]
+        if actual == 0 and expected == 1 and benchmark == "tpcds" and statement in TPCDS_ROLLUP_QUERY_IDS:
+            return _skip(
+                statement,
+                actual,
+                generation,
+                bound,
+                EMPTY_ROLLUP_REASON,
+                f"query {statement!r} groups by ROLLUP over no input rows here; the reference count {expected} is the "
+                "grand-total row that SQL-standard engines return, and engines that return no row for an empty "
+                "ROLLUP cannot match it.",
+            )
         if actual != expected:
             return _failure(
                 statement,

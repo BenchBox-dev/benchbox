@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS runs on engines that return no row for a ROLLUP over empty input (ClickHouse, Spark, StarRocks, Velox) no longer fail the run when the reference count is the single grand-total row; the row is recorded as a documented `empty rollup` skip.",
+      "platforms": ["clickhouse-local", "clickhouse-server", "spark", "starrocks", "velox"]
+    }
+  ]
+}

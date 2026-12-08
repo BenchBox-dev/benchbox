@@ -68,7 +68,7 @@ def _payload(benchmark: str, scale: float, *, invariants: dict[str, int], never_
             "query_parameters": "power stream 1",
             "seed": 1002,
             "streams_index": None,
-            "row_counts": _row_counts(benchmark, {"3": 7}),
+            "row_counts": _row_counts(benchmark, {"3": 7, "18": 1}),
         }
         streams["5"] = {
             "query_parameters": "throughput stream 1",
@@ -135,6 +135,17 @@ def test_exact_reference_is_keyed_by_seed_and_streams_index(reference_dir) -> No
     assert ok.is_valid and ok.check == "exact" and ok.bound == "exactly 2500" and ok.seed == 1001
     assert not bad.is_valid and bad.check == "exact"
     assert "tpcds query 2" in bad.error_message and "exactly 2500" in bad.error_message
+
+
+def test_an_empty_rollup_answer_is_a_documented_skip_only_against_a_grand_total_reference(reference_dir) -> None:
+    empty = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1002))
+    other_rows = _decide("tpcds", "18", 2, generation=QueryGeneration(seed=1002))
+    detail_reference = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1001))
+    not_rollup = _decide("tpcds", "3", 0, generation=QueryGeneration(seed=1002))
+
+    assert empty.is_valid and row_count_skip_is_documented({"warning": empty.warning_message})
+    assert empty.warning_message.startswith("empty rollup:")
+    assert not other_rows.is_valid and not detail_reference.is_valid and not not_rollup.is_valid
 
 
 def test_a_throughput_stream_number_never_matches_a_power_reference_stream(reference_dir) -> None:
