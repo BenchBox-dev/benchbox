@@ -679,7 +679,11 @@ def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(chan
                 row["status"] = "SKIPPED"
             else:
                 row.pop("iter" if change == "missing-iteration" else "run_type", None)
-    with pytest.raises(verifier.Refusal, match="fingerprint|primary result query execution"):
+    reason = {
+        "missing-hashes": "fingerprint",
+        "truncated": "truncated logical operator",
+    }.get(change, "primary result query execution")
+    with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
 
 
