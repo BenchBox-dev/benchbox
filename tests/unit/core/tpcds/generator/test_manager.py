@@ -459,8 +459,18 @@ def _write_compressed_tbl(path, rows):
 
 
 def _item_tbl_rows(gen):
-    width = len(gen._build_schema_registry()["item"]["columns"])
-    return ["|".join(f"v{i}" for i in range(width)) for _ in range(3)]
+    from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+    def value(column):
+        arrow_type = str(ArrowTypeMapper.map_sql_type_to_arrow(column["type"]))
+        if arrow_type.startswith(("int", "decimal")):
+            return "1"
+        if arrow_type.startswith("date"):
+            return "2000-01-01"
+        return "v"
+
+    row = "|".join(value(column) for column in gen._build_schema_registry()["item"]["columns"])
+    return [row for _ in range(3)]
 
 
 def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp_path, monkeypatch):
