@@ -49670,6 +49670,15 @@
       "status": "done",
       "title": "pr-preflight did not run test_shipped_docs_urls, which then failed in CI"
     },
+    "pr-preflight-must-not-pass-after-interruption": {
+      "claim": null,
+      "needs": [
+        "benchbox-pr-open-preflight-receipt-20261107"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Do not issue a passing PR preflight receipt for an interrupted run"
+    },
     "pr-preflight-passed-receipt-after-killed-run-20261126": {
       "claim": null,
       "needs": [],

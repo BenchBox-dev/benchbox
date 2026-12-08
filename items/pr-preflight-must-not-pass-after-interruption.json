@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A cancelled or terminated run before completion leaves no acceptable passing receipt. Preserve the non-success status and diagnostic reason, and do not reuse a stale success for an incomplete rerun.",
+    "A completed successful preflight still permits the same reviewed head; an applicable failed or unfinished test does not. Cover a signal while waiting for a test leaf and normal success, failure and legitimate no-test cases using a deterministic fixture.",
+    "Use existing receipt format/validator where possible; do not change hosted protection, authorize overrides, or widen heavy-run admission. Normal review, exact head and CI required."
+  ],
+  "description": "A local BenchBox preflight timed out waiting to run changed tests, but its exit cleanup printed that a passing receipt was written. A successful result must reflect all applicable checks finishing, not just the shell status observed during cleanup. Investigate the actual persisted receipt and gate verification; scope the repair to local verification.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:00:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b0fc4a42fa484d3d927706f690eb5106",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
