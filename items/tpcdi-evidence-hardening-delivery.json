@@ -4,7 +4,7 @@
     "Negative visibility cases are refused and fresh SF3/SF5 DuckDB exports and visibility audits pass; complete fixture payloads take validation from the phase model.",
     "Required review and CI pass; a single feature PR merges before closing its three related items."
   ],
-  "context": "Owner chose local-only serial admission for the two safeguard preflights after missing cloud reports. Before PR: reject negative endpoint gaps and any successful counted start outside the reconstructed window, and reject interval queries earlier than 60 seconds after the preceding query start (including a boundary reset). Preserve allowed lateness and legitimate delayed queries/retries. Demonstrate both bad schedules fail; authentic SF3/SF5 producer evidence still passes; no fake waiting or edited appendix SQL.",
+  "context": "Owner chose local-only serial admission for the two safeguard preflights after missing cloud reports. Before PR: reject negative endpoint gaps and any successful counted start outside the reconstructed window, and reject interval queries earlier than 60 seconds after the preceding query start (including a boundary reset). Preserve allowed lateness and legitimate delayed queries/retries. Demonstrate both bad schedules fail; authentic SF3/SF5 producer evidence still passes; no fake waiting or edited appendix SQL.\n\n74777b344f preflight failed (72 failed, 1763 passed). Closed-gate consumers could construct the first cached complete fixture while admission was disabled, poisoning later tests with not_validated. In 31a776477b the producer builds under a scoped open rule and restores the caller before validation; no status override or production policy change. Cold-cache closed-first admission/integrity/submission checks: 15 passed; evidence rule: 232 passed; Ruff and hooks passed. Requires fresh local preflight after the evidence branch; no parallel preflights.",
   "description": "Deliver the visibility schedule, production fixture validation and results-inventory routing corrections together. R1 is already closed without a report change. Keep these checks separate from the privacy/wording feature and do not edit pinned SQL or publish results.",
   "sessions": [
     {
@@ -75,6 +75,14 @@
       "generation": "1bac1dd3afc44385847b82ff9dcc0880",
       "op": "take",
       "op_id": "241d6af2095c400d9ab4feed6534b469",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-08T01:28:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea004935e201483abed6f774d082aaf6",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
