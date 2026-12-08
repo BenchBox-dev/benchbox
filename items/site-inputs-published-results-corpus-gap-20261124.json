@@ -186,6 +186,15 @@
       "op": "update",
       "op_id": "489520a6c1724eeda5a58890272d6ae3",
       "session_id": "4a4c209013d24a76b6eae7b65deff926"
+    },
+    {
+      "actor": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "at": "2026-12-08T00:05:45Z",
+      "client": "omp-coding-agent",
+      "generation": "e6a852bfed224f5bbde6d7d8aa64cca4",
+      "op": "release",
+      "op_id": "e2475211907d433fb74178409b5ab637",
+      "session_id": "4a4c209013d24a76b6eae7b65deff926"
     }
   ]
 }
