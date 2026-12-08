@@ -12,19 +12,38 @@ import subprocess
 import sys
 from copy import deepcopy
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile, ZipFile
+
+from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
+from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.query_normalizer import normalize_query_id
+from benchbox.core.results.query_plan_models import FingerprintIntegrity, QueryPlanDAG
+from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
+from benchbox.validation.bundle import (
+    TranslatorVersionError,
+    export_anonymized_errors,
+    find_public_path_leaks,
+    resolve_translator_version,
+    unanonymized_plans_findings,
+)
 
 REPORT_VERSION = 2
 BUNDLES_PREFIX = "results-data/bundles/"
 INVENTORY_PATH = "results-data/corpus-inventory.json"
 COMPLIANCE_PATH = "results-data/compliance-classes.json"
 LEDGER_PATH = "publication/ledger-seed.json"
-DERIVED_PATHS = (INVENTORY_PATH, COMPLIANCE_PATH, LEDGER_PATH)
-COMPANION_SUFFIXES = (".plans.json", ".tuning.json")
+DERIVED_ROLES = {INVENTORY_PATH: "inventory", COMPLIANCE_PATH: "compliance", LEDGER_PATH: "ledger"}
+CONTROL_SUFFIXES = (".manifest.json", ".applied.json", ".override.json", ".tuning.json")
+PLANS_SUFFIX = ".plans.json"
 REGULAR_MODE = "100644"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+RUN_ID_RE = re.compile(r"[a-f0-9]{8}")
 SEGMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+ARTIFACT_RE = re.compile(r"seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*")
 ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
@@ -42,15 +61,33 @@ def digest_of(payload: Any) -> str:
     return sha256_hex(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
-def load_ledger_module() -> Any:
-    path = Path(__file__).resolve().parent / "publication" / "create_ledger_seed.py"
-    spec = importlib.util.spec_from_file_location("verify_seed_intake_ledger_seed", path)
+@cache
+def load_repo_module(relative_path: str) -> Any:
+    path = Path(__file__).resolve().parents[1] / relative_path
+    spec = importlib.util.spec_from_file_location(f"verify_seed_intake_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise Refusal(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def load_ledger_module() -> Any:
+    return load_repo_module("scripts/publication/create_ledger_seed.py")
+
+
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
+
+
+def refuse_constant(value: str) -> Any:
+    raise ValueError(f"non-finite JSON constant {value!r}")
 
 
 class Git:
@@ -91,7 +128,7 @@ class Git:
 
 def json_object(data: bytes, label: str) -> dict[str, Any]:
     try:
-        payload = json.loads(data.decode("utf-8"))
+        payload = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=refuse_constant)
     except ValueError as exc:
         raise Refusal(f"{label} is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict):
@@ -105,6 +142,20 @@ def read_flat_directory(directory: Path) -> dict[str, bytes]:
         if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
             raise Refusal(f"{entry.path} is not a regular file")
         files[entry.name] = Path(entry.path).read_bytes()
+    return files
+
+
+def read_flat_archive(archive: Path) -> dict[str, bytes]:
+    with ZipFile(archive) as bundle:
+        files: dict[str, bytes] = {}
+        for entry in bundle.infolist():
+            name = entry.orig_filename
+            mode = (entry.external_attr >> 16) & 0o170000
+            if not SEGMENT_RE.fullmatch(name) or mode not in (0, 0o100000) or name in files:
+                raise Refusal(f"{archive.name}: duplicate or non-regular flat archive entry {name!r}")
+            files[name] = bundle.read(entry)
+    if not files:
+        raise Refusal(f"{archive.name}: empty artifact")
     return files
 
 
@@ -127,121 +178,230 @@ class Cell:
             raise Refusal(f"{suffix}: status artifact must contain exactly {suffix}.txt")
         text = status[f"{suffix}.txt"].decode("utf-8")
         fields = text.removesuffix("\n").split("\t")
-        if not text.endswith("\n") or text.count("\n") != 1 or len(fields) != 2 or not fields[1]:
+        if (
+            not text.endswith("\n")
+            or text.count("\n") != 1
+            or len(fields) != 2
+            or not fields[1].strip()
+            or not fields[1].isprintable()
+        ):
             raise Refusal(f"{suffix}: status file is not a single <cell>\\t<reason> line")
         if fields[0] != self.label:
             raise Refusal(f"{suffix}: status file names cell {fields[0]!r}")
         self.reason = fields[1]
 
 
-def scan_cells(root: Path) -> list[Cell]:
+def scan_cells(root: Path, *, archives: bool = False) -> list[Cell]:
     if root.is_symlink() or not root.is_dir():
         raise Refusal(f"artifacts root {root} is not a real directory")
     bundles: dict[str, dict[str, bytes]] = {}
     statuses: dict[str, dict[str, bytes]] = {}
     for entry in sorted(os.scandir(root), key=lambda item: item.name):
-        if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
-            raise Refusal(f"artifacts root entry {entry.name} is not a real directory")
-        for prefix, target in (("seed-bundle--", bundles), ("seed-status--", statuses)):
-            if entry.name.startswith(prefix):
-                target[entry.name[len(prefix) :]] = read_flat_directory(Path(entry.path))
-                break
-        else:
+        name = entry.name.removesuffix(".zip") if archives else entry.name
+        regular = entry.is_file(follow_symlinks=False) if archives else entry.is_dir(follow_symlinks=False)
+        if not regular or not ARTIFACT_RE.fullmatch(name) or (archives and entry.name == name):
             raise Refusal(f"unexpected artifacts root entry {entry.name}")
+        read = read_flat_archive if archives else read_flat_directory
+        for prefix, target in (("seed-bundle--", bundles), ("seed-status--", statuses)):
+            if name.startswith(prefix):
+                target[name[len(prefix) :]] = read(Path(entry.path))
+                break
     return [Cell(suffix, bundles.get(suffix, {}), statuses.get(suffix)) for suffix in sorted(bundles | statuses)]
 
 
 def file_role(name: str) -> str | None:
     if not SEGMENT_RE.fullmatch(name) or not name.endswith(".json"):
         return None
-    if name.endswith(COMPANION_SUFFIXES):
-        return "companion"
-    if name.endswith((".manifest.json", ".applied.json", ".override.json")):
+    if name.endswith(PLANS_SUFFIX):
+        return "plans"
+    if name.lower() == "submission-manifest.json" or name.lower().endswith((*CONTROL_SUFFIXES, PLANS_SUFFIX)):
         return None
     return "primary"
 
 
 def primary_name(name: str) -> str:
-    for suffix in COMPANION_SUFFIXES:
-        if name.endswith(suffix):
-            return name[: -len(suffix)] + ".json"
-    return name
+    return name.removesuffix(PLANS_SUFFIX) + ".json"
+
+
+def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -> None:
+    run_id = payload["run"]["id"]
+    if not isinstance(run_id, str) or not RUN_ID_RE.fullmatch(run_id) or not name.endswith(f"_{run_id}.json"):
+        raise Refusal(f"run.id {run_id!r} does not match the file name run ID")
+    benchmark = payload["benchmark"]
+    scale = benchmark["scale_factor"]
+    config = payload["config"]
+    platform = resolve_variant_platform_id(
+        (payload["platform"]["name"],), config.get("execution_mode") or config.get("mode")
+    )
+    if (
+        benchmark["id"] != cell.benchmark
+        or platform != cell.platform
+        or isinstance(scale, bool)
+        or not isinstance(scale, (int, float))
+        or scale != float(cell.scale)
+    ):
+        raise Refusal("result benchmark, platform or scale does not match the producer cell")
+    findings = export_anonymized_errors(payload)
+    if findings:
+        raise Refusal("; ".join(findings))
+    version = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(payload))
+    if not version.accepted:
+        raise Refusal(version.error_message())
+    resolve_translator_version(payload, Path(name))
+    if reason := corpus.admission_reason(payload):
+        raise Refusal(f"result is not eligible for the curated corpus: {reason}")
+    reconstruct_benchmark_results(payload)
+
+
+def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
+    if payload.get("run_id") != primary["run"]["id"]:
+        raise Refusal("run_id does not match primary run")
+    if payload.get("version") != primary.get("version"):
+        raise Refusal("plans version does not match primary result")
+    findings = unanonymized_plans_findings(payload)
+    findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
+    if findings:
+        raise Refusal("; ".join(findings))
+    queries = payload.get("queries")
+    if not isinstance(queries, dict) or not queries:
+        raise Refusal("plans queries must be a nonempty mapping")
+    platform = primary["platform"]["name"].lower()
+    supports_text = plan_capture_support(platform) == PlanCaptureSupport.RAW_TEXT
+    keys: set[str] = set()
+    for row in primary["queries"]:
+        query_id = normalize_query_id(row["id"])
+        stream = row.get("stream", 0)
+        keys.update((query_id, f"{query_id}#{stream}", f"{query_id}#{stream}:{row.get('test_type') or ''}"))
+    for key, entry in queries.items():
+        query_id, sep, stream = key.partition("#")
+        if normalize_query_id(query_id) + sep + stream not in keys:
+            raise Refusal(f"plan entry {key!r} does not identify a primary result query")
+        plan = entry.get("plan") if isinstance(entry, dict) else None
+        if not isinstance(plan, dict):
+            raise Refusal(f"plan entry {key!r} is not a plan object")
+        if entry.get("plan_format") == "text" and supports_text:
+            text = plan.get("plan_text")
+            hints = plan.get("optimization_hints")
+            if (
+                plan.get("platform") != platform
+                or not isinstance(plan.get("plan_type"), str)
+                or not isinstance(text, str)
+                or not text.strip()
+                or not isinstance(hints, list)
+                or any(not isinstance(hint, str) for hint in hints)
+                or (plan.get("plan_data") is not None and not isinstance(plan["plan_data"], dict))
+            ):
+                raise Refusal(f"plan entry {key!r} is not a supported text plan")
+            continue
+        if (
+            entry.get("plan_format") != "dag"
+            or not isinstance(plan.get("logical_root"), dict)
+            or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
+        ):
+            raise Refusal(f"plan entry {key!r} has no matching logical plan")
+        decoded = QueryPlanDAG.from_dict(plan)
+        if decoded.fingerprint_integrity == FingerprintIntegrity.STALE:
+            raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
 
 
 def collect_new_files(cells: list[Cell], errors: list[str]) -> dict[str, bytes]:
+    corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
     for cell in cells:
         if cell.reason != ELIGIBLE:
             if cell.files:
                 errors.append(f"{cell.label}: status {cell.reason!r} but files were uploaded")
             continue
-        run_ids: dict[str, Any] = {}
+        primaries: dict[str, dict[str, Any]] = {}
+        names: set[str] = set()
         for name, data in cell.files.items():
             path = cell.prefix + name
             role = file_role(name)
             if role is None:
-                errors.append(f"{path}: file name is not an allowed primary or companion")
+                errors.append(f"{path}: file name is not an allowed primary or plans companion")
                 continue
+            if name.casefold() in names:
+                errors.append(f"{path}: duplicate file name")
+                continue
+            names.add(name.casefold())
             new_files[path] = data
-            if role == "companion":
+            if role != "primary":
                 continue
             try:
-                run = json_object(data, path).get("run")
-            except Refusal as exc:
-                errors.append(str(exc))
-                continue
-            run_id = run.get("id") if isinstance(run, dict) else None
-            if not isinstance(run_id, str) or run_id != name[: -len(".json")].rpartition("_")[2]:
-                errors.append(f"{path}: run.id {run_id!r} does not match the file name run ID")
-            run_ids[name] = run_id
-        if not run_ids:
-            errors.append(f"{cell.label}: eligible cell contributes no primary file")
+                payload = json_object(data, path)
+                check_primary(cell, name, payload, corpus)
+                primaries[name] = payload
+            except (
+                Refusal,
+                TranslatorVersionError,
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                RuntimeError,
+            ) as exc:
+                errors.append(f"{path}: {exc}")
+        if len(primaries) != 1:
+            errors.append(f"{cell.label}: eligible cell must contribute exactly one valid primary file")
         for name, data in cell.files.items():
-            if file_role(name) != "companion":
+            if file_role(name) != "plans":
                 continue
             owner = primary_name(name)
             try:
-                payload = json_object(data, cell.prefix + name)
-            except Refusal as exc:
-                errors.append(str(exc))
-                continue
-            if owner not in run_ids:
-                errors.append(f"{cell.prefix + name}: companion has no primary {owner} in the same cell")
-            elif payload.get("run_id") != run_ids[owner]:
-                errors.append(f"{cell.prefix + name}: run_id does not match primary run {run_ids[owner]!r}")
+                if owner not in primaries:
+                    raise Refusal(f"companion has no primary {owner} in the same cell")
+                check_plans(primaries[owner], json_object(data, cell.prefix + name))
+            except (Refusal, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+                errors.append(f"{cell.prefix + name}: {exc}")
     return new_files
 
 
 def check_diff(
     git: Git, base: str, head: str, new_files: dict[str, bytes], errors: list[str]
-) -> dict[str, dict[str, str]]:
+) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     added: set[str] = set()
-    modified: set[str] = set()
+    roles: dict[str, str] = {}
     for status, old_mode, new_mode, path in git.diff(base, head):
-        if path in DERIVED_PATHS and (status, old_mode, new_mode) == ("M", REGULAR_MODE, REGULAR_MODE):
-            modified.add(path)
+        if path in DERIVED_ROLES and (status, old_mode, new_mode) == ("M", REGULAR_MODE, REGULAR_MODE):
+            roles[path] = DERIVED_ROLES[path]
         elif path in new_files and (status, new_mode) == ("A", REGULAR_MODE):
             added.add(path)
+            role = file_role(path.rpartition("/")[2])
+            if role is not None:
+                roles[path] = role
         else:
             errors.append(f"{path}: disallowed change ({status} {old_mode}->{new_mode})")
     for path in sorted(set(new_files) - added):
         errors.append(f"{path}: in the trusted artifacts but not added by the head commit")
-    for path in sorted(set(DERIVED_PATHS) - modified):
-        errors.append(f"{path}: derived file is not modified by the head commit")
     for path in sorted(added):
         if git.blob(head, path) != new_files[path]:
             errors.append(f"{path}: head bytes differ from the trusted artifact")
+    for commit in (base, head):
+        modes = git.run("ls-tree", commit, "--", *DERIVED_ROLES).stdout.decode().splitlines()
+        if len(modes) != len(DERIVED_ROLES) or any(not entry.startswith("100644 blob ") for entry in modes):
+            raise Refusal(f"{commit}: expected regular, non-executable derived documents")
     return {
         path: {"base_sha256": sha256_hex(git.blob(base, path)), "head_sha256": sha256_hex(git.blob(head, path))}
-        for path in DERIVED_PATHS
-    }
+        for path in DERIVED_ROLES
+    }, roles
 
 
-def check_inventory(base_doc: dict[str, Any], head_doc: dict[str, Any], errors: list[str]) -> None:
-    head_by_file = {entry["file"]: entry for entry in head_doc.get("bundles", [])}
-    for entry in base_doc.get("bundles", []):
-        if head_by_file.get(entry["file"]) != entry:
-            errors.append(f"{INVENTORY_PATH}: existing entry {entry['file']} is removed or changed")
+def check_inventory(
+    base_doc: dict[str, Any], head_doc: dict[str, Any], new_primaries: set[str], errors: list[str]
+) -> None:
+    try:
+        datetime.fromisoformat(head_doc["generated_at"])
+    except (KeyError, TypeError, ValueError):
+        errors.append(f"{INVENTORY_PATH}: generated_at is not an ISO timestamp")
+    base_by_file = {entry["file"]: entry for entry in base_doc["bundles"]}
+    head_by_file = {entry["file"]: entry for entry in head_doc["bundles"]}
+    if len(head_by_file) != len(head_doc["bundles"]):
+        errors.append(f"{INVENTORY_PATH}: duplicate inventory entries")
+    if head_by_file.keys() - base_by_file.keys() != new_primaries:
+        errors.append(f"{INVENTORY_PATH}: added entries differ from the new primary files")
+    for path, entry in base_by_file.items():
+        if head_by_file.get(path) != entry:
+            errors.append(f"{INVENTORY_PATH}: existing entry {path} is removed or changed")
 
 
 def split_ranks(entry: Any) -> tuple[Any, dict[tuple[str, str], tuple[Any, Any]]]:
@@ -308,17 +468,20 @@ def check_ledger(
     expected["main_source"] = LEDGER_MAIN_SOURCE
     for field in LEDGER_FREE_FIELDS:
         try:
-            datetime.fromisoformat(str(head_ledger.pop(field, None)))
-        except ValueError:
+            if datetime.fromisoformat(head_ledger.pop(field, None)).tzinfo is None:
+                raise ValueError
+        except (TypeError, ValueError):
             errors.append(f"{LEDGER_PATH}: {field} is not an ISO timestamp")
         expected.pop(field)
-    if head_ledger != expected:
+    if digest_of(head_ledger) != digest_of(expected):
         errors.append(f"{LEDGER_PATH}: differs from the regenerated candidate ledger")
     return {"source": source, "source_advanced": source != base_source, "count": expected["count"]}
 
 
 def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) -> None:
     git = Git(Path(args.repo).resolve())
+    if git.run("replace", "-l").stdout:
+        raise Refusal("replace refs are not allowed in the verifier repository")
     for label, value in (("base", args.base), ("head", args.head)):
         if not COMMIT_RE.fullmatch(value) or git.commit(value) != value:
             raise Refusal(f"--{label} must be a full lowercase 40-hex commit SHA")
@@ -329,22 +492,22 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
         raise Refusal(f"accepted ref resolves to {accepted_sha}, expected {args.expect_accepted_source}")
     report["accepted"] = {"ref": args.accepted_ref, "sha": accepted_sha}
 
-    cells = scan_cells(Path(args.artifacts))
+    cells = scan_cells(Path(args.artifacts), archives=args.archives)
     new_files = collect_new_files(cells, errors)
     if not new_files:
         errors.append("no new seed files: refusing a vacuous pass")
     report["cells"] = {cell.label: cell.reason for cell in sorted(cells, key=lambda item: item.label)}
     report["new_files"] = {path: sha256_hex(data) for path, data in sorted(new_files.items())}
-    report["derived"] = check_diff(git, args.base, args.head, new_files, errors)
-
-    check_inventory(
-        json_object(git.blob(args.base, INVENTORY_PATH), f"base {INVENTORY_PATH}"),
-        json_object(git.blob(args.head, INVENTORY_PATH), f"head {INVENTORY_PATH}"),
-        errors,
-    )
+    report["derived"], roles = check_diff(git, args.base, args.head, new_files, errors)
     new_primaries = {
         path[len(BUNDLES_PREFIX) :] for path in new_files if file_role(path.rpartition("/")[2]) == "primary"
     }
+    check_inventory(
+        json_object(git.blob(args.base, INVENTORY_PATH), f"base {INVENTORY_PATH}"),
+        json_object(git.blob(args.head, INVENTORY_PATH), f"head {INVENTORY_PATH}"),
+        new_primaries,
+        errors,
+    )
     report["compliance"] = check_compliance(
         json_object(git.blob(args.base, COMPLIANCE_PATH), f"base {COMPLIANCE_PATH}"),
         json_object(git.blob(args.head, COMPLIANCE_PATH), f"head {COMPLIANCE_PATH}"),
@@ -352,13 +515,18 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
         errors,
     )
     report["ledger"] = check_ledger(git, args.base, args.head, args.accepted_ref, accepted_sha, errors)
+    if not errors:
+        report["roles"] = roles
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Verify a scheduled seed-corpus candidate against trusted artifacts.")
     parser.add_argument("--base", required=True, help="Trusted base commit SHA")
     parser.add_argument("--head", required=True, help="Candidate head commit SHA")
-    parser.add_argument("--artifacts", required=True, help="Directory of extracted seed-cell--*/ artifacts")
+    parser.add_argument("--artifacts", required=True, help="Directory of seed-bundle and seed-status artifacts")
+    parser.add_argument(
+        "--archives", action="store_true", help="Read the downloaded ZIP archives without extracting them"
+    )
     parser.add_argument("--report", required=True, help="Path of the machine-readable JSON report")
     parser.add_argument("--repo", default=".", help="Trusted checkout holding both commits (default: .)")
     parser.add_argument("--accepted-ref", default="origin/published-results", help="Trusted accepted-results ref")
@@ -374,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
     report: dict[str, Any] = {"report_version": REPORT_VERSION, "base": args.base, "head": args.head}
     try:
         verify(args, report, errors)
-    except (Refusal, OSError, UnicodeDecodeError, KeyError, TypeError, AttributeError, ValueError) as exc:
+    except (Refusal, BadZipFile, OSError, KeyError, TypeError, AttributeError, ValueError, RecursionError) as exc:
         errors.append(f"{type(exc).__name__}: {exc}")
     report["errors"] = sorted(set(errors))
     report["status"] = "fail" if errors else "pass"

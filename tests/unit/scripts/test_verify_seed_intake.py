@@ -7,18 +7,24 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
-import verify_seed_intake as verifier
+
+from scripts import verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-CELL_REL = "tpch/duckdb/sf1/"
+CELL_REL = "tpch/duckdb/sf0.01/"
 CELL_PREFIX = verifier.BUNDLES_PREFIX + CELL_REL
-LEGACY = "tpch_sf1_duckdb_sql_20260101_000000_aaaaaaaa.json"
-NEW = "tpch_sf1_duckdb_sql_20260201_000000_bbbbbbbb.json"
+LEGACY = "tpch_sf001_duckdb_sql_20260101_000000_aaaaaaaa.json"
+NEW = "tpch_sf001_duckdb_sql_20260201_000000_bbbbbbbb.json"
 NEW_PLANS = NEW[: -len(".json")] + ".plans.json"
-SUFFIX = "tpch--duckdb--sf1"
+SUFFIX = "tpch--duckdb--sf0.01"
+CELL_LABEL = "tpch / duckdb / sf0.01"
+FIXTURE = (
+    Path(verifier.__file__).resolve().parents[1] / CELL_PREFIX / "tpch_sf001_duckdb_sql_20261206_070322_85470527.json"
+)
 BUNDLE_ARTIFACT = f"seed-bundle--{SUFFIX}"
 STATUS_ARTIFACT = f"seed-status--{SUFFIX}"
 STATUS_FILE = f"{SUFFIX}.txt"
@@ -34,11 +40,15 @@ def canon(payload: Any) -> bytes:
 
 
 def primary_bytes(run_id: str) -> bytes:
-    return canon({"run": {"id": run_id}})
+    payload = json.loads(FIXTURE.read_bytes())
+    payload["run"]["id"] = run_id
+    return canon(payload)
 
 
 def new_files() -> dict[str, bytes]:
-    return {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon({"run_id": "bbbbbbbb", "queries": {}})}
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans["run_id"] = "bbbbbbbb"
+    return {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon(plans)}
 
 
 def ranks(total: int) -> dict[str, Any]:
@@ -59,7 +69,13 @@ def compliance_doc(rels: list[str]) -> dict[str, Any]:
 
 def inventory_doc(rels: list[str]) -> dict[str, Any]:
     bundles = [{"file": rel, "trust_label": "maintainer-run", "bundle_sha256": sha(rel.encode())} for rel in rels]
-    return {"schema_version": "2.4", "bundles": bundles, "cohorts": {}, "summary": {"total_bundles": len(bundles)}}
+    return {
+        "schema_version": "2.4",
+        "generated_at": "2026-02-01T00:00:00+00:00",
+        "bundles": bundles,
+        "cohorts": {},
+        "summary": {"total_bundles": len(bundles)},
+    }
 
 
 def git(repo: Path, *args: str) -> str:
@@ -125,6 +141,7 @@ class World:
         artifact_tweak: Callable[[Path], None] | None = None,
         status: str = "eligible",
         base_after_advance: bool = False,
+        precut_ledger: bool = False,
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
@@ -134,18 +151,26 @@ class World:
         self.first_pub = seed_commit
         if base_after_advance:
             self.advance_pub()
-        self.write_docs(self.docs([CELL_REL + LEGACY], seed_commit))
-        self.base = commit_all(self.repo, "base")
-
         added = new_files()
         if files_tweak:
             files_tweak(added)
+        base_docs = self.docs([CELL_REL + LEGACY], seed_commit)
+        if precut_ledger:
+            write(self.repo, CELL_PREFIX + NEW, added[NEW])
+            base_docs["ledger"] = self.ledger_module.build_seed("pub", repo_root=self.repo)
+            (self.repo / CELL_PREFIX / NEW).unlink()
+        self.write_docs(base_docs)
+        self.base = commit_all(self.repo, "base")
+
         for name, data in added.items():
             write(self.repo, CELL_PREFIX + name, data)
         stage = commit_all(self.repo, "stage")
         docs = self.docs(
             sorted([CELL_REL + LEGACY, *(CELL_REL + n for n in added if verifier.file_role(n) == "primary")]), stage
         )
+        if precut_ledger:
+            for field in verifier.LEDGER_FREE_FIELDS:
+                docs["ledger"][field] = base_docs["ledger"][field]
         if docs_tweak:
             docs_tweak(docs)
         self.write_docs(docs)
@@ -157,7 +182,7 @@ class World:
         cell.mkdir(parents=True)
         state = self.artifacts / STATUS_ARTIFACT
         state.mkdir()
-        (state / STATUS_FILE).write_text(f"tpch / duckdb / sf1\t{status}\n", encoding="utf-8")
+        (state / STATUS_FILE).write_text(f"{CELL_LABEL}\t{status}\n", encoding="utf-8")
         if status == verifier.ELIGIBLE:
             for name, data in added.items():
                 (cell / name).write_bytes(data)
@@ -200,10 +225,17 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path) -> None:
     code, report = world.run()
     assert report["errors"] == []
     assert code == 0
-    assert report["cells"] == {"tpch / duckdb / sf1": "eligible"}
+    assert report["cells"] == {CELL_LABEL: "eligible"}
     assert report["new_files"] == {CELL_PREFIX + name: sha(data) for name, data in sorted(new_files().items())}
     assert set(report["derived"]) == set(DERIVED.values())
     assert all(set(entry) == {"base_sha256", "head_sha256"} for entry in report["derived"].values())
+    assert report["roles"] == {
+        CELL_PREFIX + NEW: "primary",
+        CELL_PREFIX + NEW_PLANS: "plans",
+        verifier.INVENTORY_PATH: "inventory",
+        verifier.COMPLIANCE_PATH: "compliance",
+        verifier.LEDGER_PATH: "ledger",
+    }
     assert report["compliance"]["results_reranked"] == 1
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
     assert report["ledger"]["source_advanced"] is False
@@ -224,7 +256,7 @@ def test_non_eligible_cell_is_reported_not_failed(tmp_path: Path) -> None:
 
 def test_ineligible_status_with_files_is_refused(tmp_path: Path) -> None:
     world = World(tmp_path)
-    world.build(artifact_tweak=lambda root: (world.state / STATUS_FILE).write_text("tpch / duckdb / sf1\tjob_failed\n"))
+    world.build(artifact_tweak=lambda root: (world.state / STATUS_FILE).write_text(f"{CELL_LABEL}\tjob_failed\n"))
     failing(world, "files were uploaded")
 
 
@@ -259,12 +291,14 @@ def test_primary_run_id_must_match_file_name(tmp_path: Path) -> None:
     failing(world, "does not match the file name run ID")
 
 
-@pytest.mark.parametrize("suffix", [".manifest.json", ".applied.json", ".override.json"])
+@pytest.mark.parametrize(
+    "suffix", [".manifest.json", ".applied.json", ".override.json", ".tuning.json", ".MANIFEST.json"]
+)
 def test_manifest_and_override_files_are_refused(tmp_path: Path, suffix: str) -> None:
     name = NEW[: -len(".json")] + suffix
     world = World(tmp_path)
     world.build(files_tweak=lambda files: files.update({name: canon({"bundle_file": NEW})}))
-    failing(world, "not an allowed primary or companion")
+    failing(world, "not an allowed primary or plans companion")
 
 
 @pytest.mark.parametrize(
@@ -417,12 +451,13 @@ def test_head_ledger_source_unreachable_from_accepted_ref_is_refused(tmp_path: P
     "change",
     [
         lambda ledger: ledger.update(count=99),
+        lambda ledger: ledger.update(count=float(ledger["count"])),
         lambda ledger: ledger["digests"].update({CELL_PREFIX + LEGACY: "0" * 64}),
         lambda ledger: ledger.update(main_source="2" * 40),
         lambda ledger: ledger.update(extra=[]),
         lambda ledger: ledger.update(generated_at="not a time"),
     ],
-    ids=["count", "digest", "main-source", "extra-field", "timestamp"],
+    ids=["count", "count-type", "digest", "main-source", "extra-field", "timestamp"],
 )
 def test_ledger_must_equal_full_regeneration(tmp_path: Path, change: Callable[[dict[str, Any]], Any]) -> None:
     world = World(tmp_path)
@@ -430,3 +465,72 @@ def test_ledger_must_equal_full_regeneration(tmp_path: Path, change: Callable[[d
     code, report = world.run()
     assert code == 1
     assert any("regenerated candidate ledger" in e or "ISO timestamp" in e for e in report["errors"])
+
+
+@pytest.mark.parametrize(
+    ("path", "error"),
+    [
+        (verifier.INVENTORY_PATH, "added entries differ"),
+        (verifier.COMPLIANCE_PATH, "added results differ"),
+        (verifier.LEDGER_PATH, "differs from the regenerated candidate ledger"),
+    ],
+)
+def test_missing_necessary_metadata_is_refused(tmp_path: Path, path: str, error: str) -> None:
+    world = World(tmp_path)
+    world.build()
+    write(world.repo, path, verifier.Git(world.repo).blob(world.base, path))
+    world.head = commit_all(world.repo, "stale derived document")
+    report = failing(world, error)
+    assert "roles" not in report
+
+
+def test_unchanged_ledger_is_allowed_when_candidate_regeneration_matches(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(precut_ledger=True)
+    code, report = world.run()
+    assert code == 0, report["errors"]
+    assert verifier.LEDGER_PATH not in report["roles"]
+    ledger = report["derived"][verifier.LEDGER_PATH]
+    assert ledger["head_sha256"] == ledger["base_sha256"]
+
+
+def test_archive_data_is_verified_without_extraction(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    archives = tmp_path / "archives"
+    archives.mkdir()
+    for directory in world.artifacts.iterdir():
+        with ZipFile(archives / f"{directory.name}.zip", "w") as bundle:
+            for path in directory.iterdir():
+                bundle.write(path, path.name)
+    world.artifacts = archives
+    code, report = world.run("--archives")
+    assert code == 0, report["errors"]
+    assert report["roles"][CELL_PREFIX + NEW_PLANS] == "plans"
+    with ZipFile(archives / f"{BUNDLE_ARTIFACT}.zip", "a") as bundle:
+        bundle.writestr("nested/extra.json", b"{}")
+    code, report = world.run("--archives")
+    assert code == 1
+    assert "roles" not in report
+    assert "non-regular flat archive entry" in report["errors"][0]
+
+
+def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
+    def tweak(files: dict[str, bytes]) -> None:
+        plans = json.loads(files[NEW_PLANS])
+        plans["queries"]["unrelated"] = next(iter(plans["queries"].values()))
+        files[NEW_PLANS] = canon(plans)
+
+    world = World(tmp_path)
+    world.build(files_tweak=tweak)
+    assert "roles" not in failing(world, "does not identify a primary result query")
+
+
+def test_polars_text_plan_must_match_its_consumer_shape() -> None:
+    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+    primary = json.loads(source.read_bytes())
+    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
+    verifier.check_plans(primary, plans)
+    next(iter(plans["queries"].values()))["plan"]["plan_text"] = True
+    with pytest.raises(verifier.Refusal, match="not a supported text plan"):
+        verifier.check_plans(primary, plans)
