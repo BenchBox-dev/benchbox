@@ -34,6 +34,41 @@ def wrap_parameters(parameters: dict[str, str], prefix: str, held: int) -> dict[
     return values
 
 
+def validate_supplemental_keys(records: list[dict[str, Any]]) -> None:
+    archived = json.loads((corpus.CORPUS_DIR / "replay.json").read_text(encoding="utf-8"))["entries"]
+    order = json.loads((FIXTURES / "order.json").read_text(encoding="utf-8"))["order"]
+    existing = {
+        ("tpch", row["q"], row["seed"], row["sf"])
+        for row in corpus.read_corpus_records(corpus.CORPUS_DIR, "tpch_named")
+        if row.get("h") and row.get("p")
+    }
+    required = set()
+    for entry in archived:
+        if not entry["replayable"]:
+            continue
+        suite, scale = entry["benchmark"], entry["scale_factor"]
+        first = entry["first_stream_id"]
+        seeds = entry["qgen_seeds"]
+        for index in range(entry["streams"]):
+            stream = first + index
+            for position, query in enumerate(order[suite][str(stream)]):
+                if suite == "tpcds":
+                    seed = corpus.power_parameter_seed(entry["seed"], stream)
+                elif entry["test_type"] == "throughput":
+                    seed = seeds[index * corpus.TPCH_REPLAY_QUERY_POSITIONS + position]
+                else:
+                    seed = seeds[index] if seeds else None
+                name = "15a" if suite == "tpch" and query == "15" else query
+                required.add((suite, name, seed, scale))
+    required -= existing
+    actual = {(row["benchmark"], row["q"], row["seed"], row["sf"]) for row in records}
+    if actual != required or len(actual) != len(records):
+        raise RuntimeError(
+            f"Supplemental draw coverage: missing {required - actual!r}, unexpected {actual - required!r}, "
+            f"duplicates {len(records) - len(actual)}"
+        )
+
+
 def capture(verify_only: bool) -> list[dict[str, Any]]:
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise RuntimeError("Replay capture requires Linux x86-64")
@@ -44,6 +79,7 @@ def capture(verify_only: bool) -> list[dict[str, Any]]:
     with (FIXTURES / "draws.jsonl").open(encoding="utf-8") as handle:
         next(handle)
         records = [json.loads(line) for line in handle]
+    validate_supplemental_keys(records)
     wrapped = []
     with tempfile.TemporaryDirectory() as scratch:
         tpch = corpus.TpchOracle(corpus.ORACLE_PLATFORM, Path(scratch))
