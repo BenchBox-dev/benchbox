@@ -419,7 +419,8 @@ def test_renamed_framing_input_still_requires_framing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules: dict[str, list[str]], move_into_framing: bool
 ) -> None:
     protected = "benchbox/_binaries/tpc-h/darwin-arm64/dists.dss"
-    outside = "docs/dists.dss"
+    outside = "archive/dists.dss"
+    assert classify_paths([outside], rules)["framing_needed"] is False
     source, destination = (outside, protected) if move_into_framing else (protected, outside)
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "diff.renames", "true")
