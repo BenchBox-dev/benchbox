@@ -4,6 +4,7 @@
     "Required CI and hosted review pass and the fix merges. Record the merge SHA on #4690 if it needs the fix.",
     "Do not use this resilience improvement as a dependency of #4690: its Mac/Windows framing and core passed on run 47860309494 attempt 3. No changes to failed-job handling or required CI."
   ],
+  "context": "Fix branch fix/ci-abandoned-framing, commit 71f88e5ef8: an abandoned job warns only for the exact allowlisted same-attempt job, no runner/steps, successful siblings; other abandoned jobs fail and ordinary cancel handling stays unchanged. Focused evaluator and workflow contracts: 132 passed; scoped lint/format/type passed. Direct preflight refused memory pressure (76); one prepared cloud session returned no final report. No PR or merge. Local macOS is usable for evidence; the hosted macOS cancellation is not evidence of a product failure and is not a blanket workstream gate.",
   "description": "The #4690 required core check misclassified a hosted macOS framing job that had no runner and no steps. Reuse the warning contract from #4757 and candidate 71f88e5ef8. Do not put the CI fix in the dependency chain of a healthy hosted rerun. Decision gate: do not relax the required framing check or a started/missing/failed sibling. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/4757",
@@ -24,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d99ec23b73bd487c824e90d9d86eb39d",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T01:30:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0a2d795d614d4dd3afef754f85984fe8",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
