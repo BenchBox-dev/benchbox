@@ -49683,7 +49683,7 @@
         "benchbox-pr-open-preflight-receipt-20261107"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Report an interrupted PR preflight as incomplete, not passed"
     },
     "pr-preflight-passed-receipt-after-killed-run-20261126": {
