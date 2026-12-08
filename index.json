@@ -55828,6 +55828,7 @@
     "seed-intake-scheduled-hosted-proof": {
       "claim": null,
       "needs": [
+        "prepare-nonposting-scheduled-seed-observer",
         "seed-verification-before-review",
         "theseus-promote-validated-proof"
       ],
