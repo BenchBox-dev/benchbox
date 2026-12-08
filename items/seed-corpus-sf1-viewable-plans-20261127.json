@@ -4,7 +4,7 @@
     "Use the unchanged companion schema/path, normal redaction and stage admission; the viewer explicitly identifies power-test evidence. Check the non-power phases do not capture, recorded query timing/official scope is unchanged, and admitted artifacts retain valid producer proof.",
     "On the first scheduled run after deployment record actual benchbox.dev viewer URLs for one eligible TPC-H and TPC-DS result unless that family has no qualifying cells. Compare read load and bytes; no stand-in replaces proof."
   ],
-  "context": "Split from seed-corpus-capture-query-plans-20261127 by owner decision on 2026-11-27.\n\nBefore expanding official capture, also demonstrate batch reviewability and exact companion provenance at monthly publication scale; the viewer cap and timing budget are not the only constraints. Official cells remain out of scope for current seed intake.\n\nOwner decision pending: which SF 1 publication strategy may proceed after measurement, if any?\n\n2026-12-07 owner choice dialog: \"Measure both official benchmarks, then publish clearly labeled power-test plans only if every target companion fits the existing 2 MB cap and measured overhead is acceptable; otherwise leave the failing cells off and record why.\"",
+  "context": "Split from seed-corpus-capture-query-plans-20261127 by owner decision on 2026-11-27.\n\nBefore expanding official capture, also demonstrate batch reviewability and exact companion provenance at monthly publication scale; the viewer cap and timing budget are not the only constraints. Official cells remain out of scope for current seed intake.\n\nOwner decision pending: which SF 1 publication strategy may proceed after measurement, if any?\n\n2026-12-07 owner choice dialog: \"Measure both official benchmarks, then publish clearly labeled power-test plans only if every target companion fits the existing 2 MB cap and measured overhead is acceptable; otherwise leave the failing cells off and record why.\"\n\n2026-12-08: removed the dependency on seed-corpus-validated-review-policy-20261202. The receipt checks for plan companions already exist on develop (scripts/verify_seed_intake.py check_plans), and the owner requires full review of the monthly PR while that policy is on hold, so rollout does not need the reduced-review policy. Replay against the current verify_seed_intake.py rules before rollout.",
   "description": "Extend the existing companion format with official power-test-only capture for SF 1 cells that clear measurement. Use phase identity, not stream number, and do not capture or present throughput plans. Apply the measured 2 MB and overhead gates to each enabled benchmark/platform cell and replay the monthly PR shape against the verified receipt rules before rollout. Oversize, unsupported or unmeasured cells stay disabled; record each. No format/cap change, no timer/qualification or strictness changes.",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -42,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6682e3fe2e4a434ba3bda46d5c941340",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-08T17:32:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6186c17ed0924569b4cd5d7e068d055d",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]

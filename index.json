@@ -56059,8 +56059,7 @@
       "claim": null,
       "needs": [
         "measure-official-sf1-seed-plan-capture-20261207",
-        "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202",
-        "seed-corpus-validated-review-policy-20261202"
+        "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202"
       ],
       "priority": "medium",
       "status": "open",
