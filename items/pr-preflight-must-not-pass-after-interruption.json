@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "A cancelled or terminated run before completion leaves no acceptable passing receipt. Preserve the non-success status and diagnostic reason, and do not reuse a stale success for an incomplete rerun.",
+    "The first durable local attempt registration precedes Git lookup, fetch and validation. After registration, an interruption or startup error blocks only that checkout until a clean retry; another checkout can use genuine same-tree evidence. Do not accept a local marker as a substitute for a passing shared receipt.",
     "A completed successful preflight still permits the same reviewed head; an applicable failed or unfinished test does not. Cover a signal while waiting for a test leaf and normal success, failure and legitimate no-test cases using a deterministic fixture.",
     "Use existing receipt format/validator where possible; do not change hosted protection, authorize overrides, or widen heavy-run admission. Normal review, exact head and CI required."
   ],
@@ -77,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fc67fca25d1140e28dc9514ebcb85604",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-08T02:53:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1da9fd962ce94b53a9dde2fc64aaa0c6",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
