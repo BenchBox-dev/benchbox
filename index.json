@@ -40248,7 +40248,7 @@
         "fast-gate-would-block-on-changes-that-touch-no-tests-20261204"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Validate remaining fast-duration runner bias on a holdout sample"
     },
     "fast-duration-gate-runner-class-spread-20261120": {
