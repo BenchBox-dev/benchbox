@@ -87,23 +87,21 @@ def test_legacy_dsqgen_streams_and_dsdgen_refresh_receive_an_in_range_seed(tmp_p
 
     captured: list[list[str]] = []
 
-    def record(cmd, *args, **kwargs):
+    def record(cmd, **kwargs):
         captured.append([str(part) for part in cmd])
-        raise RuntimeError("stop after capture")
+        raise FileNotFoundError("stop after capture")
 
     templates = tmp_path / "templates"
     templates.mkdir()
+    (tmp_path / "dsqgen").touch()
     with (
         patch.object(streams, "_resolve_dsqgen_binary_and_templates", return_value=(tmp_path, templates)),
         patch.object(streams, "_stage_dsqgen_streams_workdir", return_value={}),
-        patch.object(streams.subprocess, "run", side_effect=record),
-        patch.object(Path, "exists", return_value=True),
+        patch.object(streams, "_run_dsqgen_streams", side_effect=record),
+        pytest.raises(streams.DSQGenStreamsError),
     ):
-        try:
-            streams.generate_dsqgen_streams(2, 1.0, DECEMBER_STAMP)
-        except Exception:
-            pass
-    command = next(cmd for cmd in captured if any(part.endswith("RNGSEED") for part in cmd))
+        streams.generate_dsqgen_streams(2, 1.0, DECEMBER_STAMP)
+    command = captured[0]
     assert _in_range(int(command[[p.endswith("RNGSEED") for p in command].index(True) + 1]))
 
     runner = MagicMock()
