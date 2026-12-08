@@ -49,12 +49,12 @@ def _power_run(name: str, *, version: str = "1.2.0", slow: tuple[str, float] | N
     return data
 
 
-def _build(tmp_path: Path, bundles: dict[str, dict]) -> Path:
+def _build(tmp_path: Path, bundles: dict[str, dict], **kwargs: int) -> Path:
     bundles_dir = tmp_path / "data" / "bundles"
     bundles_dir.mkdir(parents=True)
     for name, payload in bundles.items():
         (bundles_dir / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
-    ExplorerPipeline().run(tmp_path / "data", tmp_path / "out")
+    ExplorerPipeline().run(tmp_path / "data", tmp_path / "out", **kwargs)
     return tmp_path / "out" / "results.duckdb"
 
 
@@ -97,6 +97,7 @@ def test_the_emitted_read_model_matches_the_contract_fixture(tmp_path: Path) -> 
     db = _build(
         tmp_path,
         {"partial": _partial_run("partial"), "full": _full_run("full")},
+        read_model_version=contract["read_model_version"],
     )
 
     with duckdb.connect(str(db), read_only=True) as con:
