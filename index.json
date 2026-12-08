@@ -38376,15 +38376,10 @@
       "title": "Switch DuckDB plan capture to use EXPLAIN ANALYZE by default for actual per-operator timing"
     },
     "duckdb-floor-allows-versions-with-old-round-semantics-20261205": {
-      "claim": {
-        "expires_at": "2026-12-09T19:57:35Z",
-        "generation": "02a7bbec53184e4b86a2ecab74acd78a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "The declared DuckDB range (>=1.5.0) still allows versions whose round() disagrees with the DataFrame Q78 ratio at exact-half ties"
     },
     "duckdb-from-config-drops-constructor-read-keys": {
