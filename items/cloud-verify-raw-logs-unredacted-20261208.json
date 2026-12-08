@@ -4,7 +4,7 @@
     "A test with a printed fake secret pins it.",
     "docs/agent/cloud-builder.md says which log output may be shared."
   ],
-  "description": "## Problem\n`scripts/cloud_verify.sh` writes raw test logs to `${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}`. A test that prints its environment would put session secrets (gateway token, Tailscale key, TypeSafe key) into those files, and builders are asked to report from them.\n\n## Change\nRedact known secret variables' values and credential patterns from the logs as they are written, or keep raw logs private and emit only a sanitized summary (test IDs, counts, error summaries). Document which the builder may share.\n\n## Verification rubric\nPass: a test runs the log writer with a fake secret in the environment that a test prints, and asserts the value is absent from every file the builder reports from. Fail: a secret value survives.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
+  "description": "## Problem\n`scripts/cloud_verify.sh` writes raw test logs to `${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}`. A test that prints its environment would put session secrets (gateway token, Tailscale key, TypeSafe key) into those files, and builders are asked to report from them.\n\n## Change\nRedact known secret variables' values and credential patterns from the logs as they are written, or keep raw logs private and emit only a sanitized summary (test IDs, counts, error summaries). Document which the builder may share.\n\n## Decision gate\nChoose with the owner (choice dialog): redact the raw logs in place, or keep raw logs private and publish only a sanitized summary. Do not delete or shorten logs in a way that hides failed test IDs.\n\n## Verification rubric\nPass: a test runs the log writer with a fake secret in the environment that a test prints, and asserts the value is absent from every file the builder reports from. Fail: a secret value survives.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
@@ -12,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b28801b6d2bc3161ed5c4716151665e6",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:17:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "384f33d1fc9287d96c5be76e12591d10",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
