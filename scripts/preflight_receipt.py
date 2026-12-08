@@ -225,6 +225,8 @@ def run_begin(args: argparse.Namespace) -> int:
         state = _tree_state()
         base_sha = _git("rev-parse", "--verify", f"{args.base_ref}^{{commit}}")
         merge_base = _git("merge-base", base_sha, "HEAD")
+        if not state["dirty"]:
+            (receipt_dir() / f"{state['tree']}.json").unlink(missing_ok=True)
     except ReceiptError as exc:
         state = {"error": str(exc)}
         base_sha = merge_base = ""

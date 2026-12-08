@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
+import json
 import os
 import shutil
 import subprocess
@@ -103,6 +104,7 @@ def _run_preflight(
     changed: tuple[str, ...] = (),
     deleted: tuple[str, ...] = (),
     collect_exit: int = 0,
+    pytest_leaf: str | None = None,
 ) -> tuple[list[str], str]:
     work = tmp_path / "work"
     (work / "scripts").mkdir(parents=True)
@@ -118,6 +120,9 @@ def _run_preflight(
     selection = _write_selection(tmp_path, changed, deleted)
     cases = "".join(f'*"preflight_targets.py {kind} "*) cat {path};; ' for kind, path in selection.items())
     cases += f'*"pytest --collect-only"*) exit {collect_exit};; '
+    if pytest_leaf is not None:
+        cases += '*"preflight_targets.py tests "*) echo tests/unit/test_selected.py;; '
+        cases += f'*"--phase preflight-pytest"*) {pytest_leaf};; '
     stub.write_text(f'#!/bin/sh\necho "$*" >> {log}\ncase "$*" in {cases}esac\n', encoding="utf-8")
     stub.chmod(0o755)
     git_log = tmp_path / "git.log"
@@ -130,6 +135,9 @@ def _run_preflight(
     )
     git_stub.chmod(0o755)
     _git(work, "init", "-q", "-b", "main")
+    if base == "HEAD":
+        _git(work, "add", "Makefile", "make", "scripts")
+        _git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
     args = ["make", "-s", "pr-preflight"]
     if base is not None:
         args.append(f"BASE={base}")
@@ -306,3 +314,21 @@ def test_pr_preflight_accepts_a_collection_that_deselects_every_test(tmp_path: P
 
     assert len(_collect_calls(calls)) == 1
     assert STRATEGY_CALL in calls
+
+
+@pytest.mark.parametrize(
+    ("leaf", "make_exit", "receipt_exit"),
+    [
+        (None, 0, 0),
+        ("exit 0", 0, 0),
+        ("exit 1", 2, 1),
+        ('kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exit 0', 2, 143),
+    ],
+)
+def test_receipt_reports_whether_preflight_finished(
+    tmp_path: Path, leaf: str | None, make_exit: int, receipt_exit: int
+) -> None:
+    _run_preflight(tmp_path, "HEAD", expect_code=make_exit, pytest_leaf=leaf)
+    (path,) = (tmp_path / "receipts").glob("*.json")
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    assert (receipt["status"], receipt["exit_status"]) == ("failed" if receipt_exit else "passed", receipt_exit)
