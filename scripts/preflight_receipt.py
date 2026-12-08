@@ -21,6 +21,7 @@ RECEIPT_SCHEMA = 2
 TAIL_LINES = 40
 COMMAND_DISPLAY_LIMIT = 110
 RECEIPT_DIR_ENV = "BENCHBOX_PREFLIGHT_RECEIPT_DIR"
+CHECKOUT_RECEIPT = ".benchbox-preflight-receipt"
 ENTRY_KEYS = frozenset({"step", "test", "reason", "tracker"})
 ACCEPTED_OUTCOMES = frozenset({"passed", "unverified", "known-failure"})
 ALLOWLISTED_STEPS = frozenset({"linux-pytest"})
@@ -220,14 +221,6 @@ def _tree_state() -> dict[str, object]:
     }
 
 
-def invalidate_receipt() -> int:
-    tree = _git("rev-parse", "HEAD^{tree}")
-    path = receipt_dir() / f"{tree}.json"
-    if path.exists() and not _git("status", "--porcelain", "--untracked-files=normal"):
-        path.unlink(missing_ok=True)
-    return 0
-
-
 def run_begin(args: argparse.Namespace) -> int:
     try:
         state = _tree_state()
@@ -325,14 +318,19 @@ def write_receipt(args: argparse.Namespace) -> int:
             "steps": steps,
             "known_failures": [entry for step in steps for entry in step.get("known_failures", [])],
         }
-        directory = receipt_dir(args.receipt_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(receipt, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-        target = directory / f"{start['tree']}.json"
-        os.replace(tmp, target)
+        payload = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+        target = Path.cwd() / CHECKOUT_RECEIPT
+        if args.checkout_fd is None or receipt["status"] == "passed":
+            directory = receipt_dir(args.receipt_dir)
+            directory.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            target = directory / f"{start['tree']}.json"
+            os.replace(tmp, target)
+        if args.checkout_fd is not None:
+            with os.fdopen(args.checkout_fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
     except (ReceiptError, OSError, KeyError, json.JSONDecodeError) as exc:
         print(
             f"preflight-receipt: receipt not written: {exc}; make pr-open will refuse until a clean run writes one",
@@ -414,6 +412,14 @@ def _expected_changed_path_steps(receipt: dict[str, object]) -> list[str]:
 def verify_receipt(directory: Path, tree: str, allowlist: dict[tuple[str, str], dict[str, str]]) -> dict[str, object]:
     if not TREE_PATTERN.fullmatch(tree):
         raise ReceiptError(f"{tree!r} is not a tree hash")
+    checkout = Path(_git("rev-parse", "--show-toplevel")) / CHECKOUT_RECEIPT
+    if checkout.exists():
+        try:
+            local = json.loads(checkout.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ReceiptError("preflight did not finish in this checkout; rerun `make pr-preflight`") from exc
+        if not isinstance(local, dict) or local.get("status") != "passed" or local.get("exit_status") != 0:
+            raise ReceiptError("the latest preflight failed in this checkout; rerun `make pr-preflight`")
     path = directory / f"{tree}.json"
     if not path.is_file():
         raise ReceiptError(
@@ -513,7 +519,6 @@ def run_verify(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record and verify the pr-preflight receipt for a tree.")
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("invalidate")
     begin = sub.add_parser("begin")
     begin.add_argument("--stage", required=True)
     begin.add_argument("--base-ref", required=True)
@@ -545,6 +550,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     finalize.add_argument("--exit-status", type=int, required=True)
     finalize.add_argument("--allowlist", default="")
     finalize.add_argument("--receipt-dir", default="")
+    finalize.add_argument("--checkout-fd", type=int)
     verify = sub.add_parser("verify")
     verify.add_argument("--tree", default="")
     verify.add_argument("--head", default="HEAD")
@@ -553,8 +559,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify.add_argument("--summary-out", default="")
     verify.add_argument("--base-ref", default="")
     args = parser.parse_args(argv)
-    if args.action == "invalidate":
-        return invalidate_receipt()
     if args.action == "begin":
         return run_begin(args)
     if args.action == "step":

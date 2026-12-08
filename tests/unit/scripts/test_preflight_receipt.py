@@ -169,15 +169,6 @@ def test_verify_accepts_a_matching_passing_receipt_and_renders_it(repo, tmp_path
     assert text.rstrip().endswith("<!-- preflight-receipt: v1 end -->")
 
 
-def test_unfinished_rerun_cannot_reuse_a_previous_pass(repo, tmp_path: Path) -> None:
-    root, env = repo
-    stage, _ = _steps(root, env, tmp_path, [("pytest", "1 passed in 0.10s", 0)], None)
-    assert _finalize(root, env, stage, 0, None).returncode == 0
-    assert _verify(root, env, None).returncode == 0
-    assert _script(root, env, "invalidate").returncode == 0
-    assert _verify(root, env, None).returncode == 1
-
-
 def test_verify_refuses_a_stale_receipt_after_the_tree_changes(repo, tmp_path: Path) -> None:
     root, env = repo
     stage, _ = _steps(root, env, tmp_path, [("pytest", "1 passed in 0.10s", 0)], None)
