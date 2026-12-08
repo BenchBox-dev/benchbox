@@ -722,19 +722,19 @@ def _fork_rewrite(name: str) -> Callable[..., object]:
     raise ValueError(f"Unknown fork rewrite: {name!r}")
 
 
-def _rewrite_tree(name: str, expression, resolved: str, **args):
+def _rewrite_tree(rewrite_name: str, expression, resolved: str, **args):
     import inspect
 
-    function = _fork_rewrite(name)
+    function = _fork_rewrite(rewrite_name)
     if "dialect" in inspect.signature(function).parameters:
         args.setdefault("dialect", resolved)
     return function(expression, **args)
 
 
-def apply_rewrite(name: str, sql_or_expression, dialect: str, **args):
+def apply_rewrite(rewrite_name: str, sql_or_expression, dialect: str, **args):
     if isinstance(sql_or_expression, str):
-        return apply_rewrites(sql_or_expression, dialect, [(name, args)], keep_unchanged=False)
-    return _rewrite_tree(name, sql_or_expression, resolve_sql_dialect(dialect), **args)
+        return apply_rewrites(sql_or_expression, dialect, [(rewrite_name, args)], keep_unchanged=False)
+    return _rewrite_tree(rewrite_name, sql_or_expression, resolve_sql_dialect(dialect), **args)
 
 
 def _record_rewrite_outcome(
@@ -923,7 +923,7 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
     exp = sqlglot.exp
     if resolved == "duckdb":
         bind_type = exp.Placeholder
-    elif resolved == "bigquery":
+    elif resolved in {"bigquery", "datafusion"}:
         bind_type = exp.Parameter
     else:
         raise ValueError(f"Named SQL parameter discovery is not supported for {resolved}")

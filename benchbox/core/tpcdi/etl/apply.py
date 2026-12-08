@@ -13,7 +13,6 @@ TRANSACTION_BEGIN = "BEGIN TRANSACTION"
 TRANSACTION_COMMIT = "COMMIT"
 TRANSACTION_ROLLBACK = "ROLLBACK"
 SHADOW_SUFFIX = "__shadow"
-UPDATE_TO_REBUILD = "update_to_rebuild"
 RETARGET_TABLES = "retarget_tables"
 
 
@@ -51,13 +50,13 @@ def transaction(
 
 def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Mapping[str, Any]) -> None:
     hooks = runtime.hooks
-    clones = {table: f"{table}{SHADOW_SUFFIX}" for table in written_tables(sql, runtime.profile.shared_append_tables)}
-    for table, clone in clones.items():
-        hooks.clone_table(connection, table, clone)
+    clones: dict[str, str] = {}
     try:
-        statements = render_sql(
-            sql, runtime.profile, [(UPDATE_TO_REBUILD, {}), (RETARGET_TABLES, {"mapping": dict(clones)})]
-        )
+        for table in written_tables(sql, runtime.profile.shared_append_tables):
+            clone = f"{table}{SHADOW_SUFFIX}"
+            hooks.clone_table(connection, table, clone)
+            clones[table] = clone
+        statements = render_sql(sql, runtime.profile, [(RETARGET_TABLES, {"tables": clones})])
         execute_statements(connection, statements, runtime, parameters)
         hooks.publish(connection, clones)
     except BaseException:

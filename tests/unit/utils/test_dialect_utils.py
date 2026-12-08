@@ -1133,6 +1133,7 @@ def test_doris_rollup_rewrite_preserves_with_clause_and_limit():
         ("SELECT ?, $1", "duckdb", []),
         ("DROP TABLE t", "duckdb", []),
         ("SELECT @RunKey, @`odd-name`, @@project_id", "bigquery", ["RunKey", "odd-name"]),
+        ("SELECT '$hidden', $batch_id, $1, $source, $batch_id", "datafusion", ["batch_id", "source"]),
     ],
 )
 def test_placeholder_names_come_from_the_parsed_statement(sql, dialect, names):

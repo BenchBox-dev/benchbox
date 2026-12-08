@@ -334,7 +334,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     assert [event[0] for event in hooks.events] == ["clone", "execute", "publish"]
     assert hooks.events[0][1:] == ("DimCustomer", "DimCustomer__shadow")
     assert hooks.events[2][1] == {"DimCustomer": "DimCustomer__shadow"}
-    assert [name for name, _ in seen[0]] == [apply.UPDATE_TO_REBUILD, apply.RETARGET_TABLES]
+    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": {"DimCustomer": "DimCustomer__shadow"}})]
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):

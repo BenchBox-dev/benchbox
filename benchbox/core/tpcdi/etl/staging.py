@@ -114,7 +114,7 @@ def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: M
     paths = resolve_paths(parameters[spec.parameter])
     hooks = runtime.hooks
     return PreparedSql(
-        render_sql(sql, runtime.profile, [(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "relation": relation})]),
+        render_sql(sql, runtime.profile, [(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]),
         lambda connection: hooks.load_files(connection, relation, spec, paths),
         lambda connection: hooks.drop_table(connection, relation),
     )
@@ -126,7 +126,7 @@ def _prepare_xml(
     hooks = runtime.hooks
     path = parameters[parameter]
     return PreparedSql(
-        render_sql(sql, runtime.profile, [(REPLACE_CTE, {"name": XML_FIELDS_CTE, "relation": relation})]),
+        render_sql(sql, runtime.profile, [(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]),
         lambda connection: hooks.load_arrow(connection, relation, xml_client.parse(sql, path)),
         lambda connection: hooks.drop_table(connection, relation),
     )

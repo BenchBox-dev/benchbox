@@ -137,8 +137,8 @@ class DataFusionConnectionCompat:
     def _is_row_modifying(cls, query: str) -> bool:
         return cls._strip_leading_comments(query).upper().startswith(("DELETE", "UPDATE"))
 
-    def _lazy_sql(self, query: str) -> Any:
-        dataframe = self._context.sql(query)
+    def _lazy_sql(self, query: str, parameters: dict[str, Any] | None = None) -> Any:
+        dataframe = self._context.sql(query, param_values=parameters) if parameters else self._context.sql(query)
         if self._is_row_modifying(query):
             _refuse_unsafe_dml(query, dataframe)
         return dataframe
@@ -202,6 +202,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
     def get_target_dialect(self) -> str:
         return "datafusion"
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.datafusion_tpcdi import DataFusionTPCDIHooks
+
+        return DataFusionTPCDIHooks()
 
     def preprocess_operation_sql(self, operation_id: str, operation: Any) -> str | None:
         if operation.category.lower() == "bulk_load":
