@@ -33,7 +33,9 @@
       "from_item": "cloud-dev-loop-pilot-20261019",
       "id": 3,
       "reason": "Seen twice, unexplained, outside the hand-off change; pr-open still proceeds on slot 1.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-08T15:16:52Z",
+      "resolved_item": "cloud-local-review-slot-2-fails-without-detail-20261208",
       "summary": "Cloud pr-open local review slot 2 reports fail with no detail (pilot 1 and PR #4617); slot 1 verdict carried both. Find why slot 2 never runs in cloud"
     },
     {
@@ -213,6 +215,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "1c01f4e79470491712121182a90ee54c",
+      "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
+      "at": "2026-12-08T15:16:52Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "79f8ed0002c60790f5f5c0c17cf4725c",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
     }
   ]
