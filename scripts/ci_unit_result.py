@@ -9,7 +9,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from typing import Callable
+from typing import Callable, cast
 
 CLI_DESCRIPTION = (
     "Aggregate one merge unit's job results into a single pass/fail.\n"
@@ -72,7 +72,8 @@ SUPERSEDED_EXIT_CODE = 3
 
 CHECK_SEPARATOR = "."
 CHECK_RESULTS = {"success", "failure", "skipped"}
-JOB_RESULTS_INHERITED_BY_CHECKS = {"cancelled", "skipped"}
+UNRESOLVED_JOB_RESULTS = {"abandoned", "cancelled"}
+JOB_RESULTS_INHERITED_BY_CHECKS = UNRESOLVED_JOB_RESULTS | {"skipped"}
 
 
 def split_checks(needs: dict[str, dict], names: list[str]) -> dict[str, dict]:
@@ -152,14 +153,26 @@ def _api_get(url: str, token: str) -> object:
         return json.load(response)
 
 
-def fetch_run_jobs(api_url: str, repository: str, run_id: str, token: str) -> list[dict]:
+def fetch_run_jobs(api_url: str, repository: str, run_id: str, token: str, *, attempt: int | None = None) -> list[dict]:
+    route = f"{api_url}/repos/{repository}/actions/runs/{run_id}"
+    query = f"{route}/jobs?filter=latest&" if attempt is None else f"{route}/attempts/{attempt}/jobs?"
     jobs: list[dict] = []
     for page in range(1, JOBS_MAX_PAGES + 1):
-        url = f"{api_url}/repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page={JOBS_PAGE_SIZE}&page={page}"
-        batch = _api_get(url, token).get("jobs", [])
+        url = f"{query}per_page={JOBS_PAGE_SIZE}&page={page}"
+        payload = _api_get(url, token)
+        if not isinstance(payload, dict):
+            return []
+        batch = cast(dict[str, object], payload).get("jobs")
+        if not isinstance(batch, list):
+            return []
         jobs.extend(batch)
         if len(batch) < JOBS_PAGE_SIZE:
             break
+    else:
+        if attempt is not None:
+            return []
+    if attempt is not None and any(job.get("run_attempt") != attempt for job in jobs):
+        return []
     for job in jobs:
         if job.get("conclusion") != "cancelled":
             continue
@@ -168,19 +181,23 @@ def fetch_run_jobs(api_url: str, repository: str, run_id: str, token: str) -> li
             annotations = _api_get(url, token)
         except (urllib.error.URLError, OSError, ValueError):
             continue
-        job["annotation_messages"] = [str(item.get("message", "")) for item in annotations]
+        if isinstance(annotations, list):
+            job["annotation_messages"] = [str(item.get("message", "")) for item in annotations]
     return jobs
 
 
-def jobs_from_environment() -> list[dict] | None:
+def jobs_from_environment(*, attempt_only: bool = False) -> list[dict] | None:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     repository = os.environ.get("GITHUB_REPOSITORY")
     run_id = os.environ.get("GITHUB_RUN_ID")
     if not (token and repository and run_id):
         return None
     api_url = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if attempt_only and (not attempt.isdecimal() or int(attempt) < 1):
+        return None
     try:
-        return fetch_run_jobs(api_url, repository, run_id, token)
+        return fetch_run_jobs(api_url, repository, run_id, token, attempt=int(attempt) if attempt_only else None)
     except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError, TypeError):
         return None
 
@@ -225,6 +242,18 @@ def is_warned_unacquired(job: dict, warn_unacquired: list[str]) -> bool:
     )
 
 
+def _warned_abandoned_jobs(jobs: list[dict] | None, displays: list[str], allowlist: list[str]) -> list[dict]:
+    return [
+        job
+        for job in _cancelled_named_jobs(jobs, displays)
+        if job.get("runner_id", -1) in (0, None)
+        and job.get("runner_name", "?") in ("", None)
+        and isinstance(job.get("steps"), list)
+        and is_warned_unacquired(job, allowlist)
+        and RUNNER_NOT_ACQUIRED_MARKER in (job.get("annotation_messages") or [])
+    ]
+
+
 def parse_job_name(text: str) -> tuple[str, str]:
     need, _, display = text.partition("=")
     if not need or not display:
@@ -234,18 +263,18 @@ def parse_job_name(text: str) -> tuple[str, str]:
 
 def evaluate(needs: dict[str, dict], expectations: dict[str, bool], always: list[str]) -> tuple[list[str], list[str]]:
     problems: list[str] = []
-    cancelled: list[str] = []
+    unresolved: list[str] = []
 
     for name, info in sorted(needs.items()):
         result = str(info.get("result", ""))
         if result == "failure":
             problems.append(f"{name}=failure")
-        elif result == "cancelled":
-            cancelled.append(f"{name}=cancelled")
+        elif result in UNRESOLVED_JOB_RESULTS:
+            unresolved.append(f"{name}={result}")
 
     for name in always:
         result = str(needs.get(name, {}).get("result", "missing"))
-        if result == "cancelled":
+        if result in UNRESOLVED_JOB_RESULTS:
             continue
         if result != "success":
             problems.append(f"{name}={result} (must succeed on every run)")
@@ -255,7 +284,7 @@ def evaluate(needs: dict[str, dict], expectations: dict[str, bool], always: list
             problems.append(f"{name}: not in needs (job missing from the result job's needs list)")
             continue
         result = str(needs[name].get("result", ""))
-        if result == "cancelled":
+        if result in UNRESOLVED_JOB_RESULTS:
             continue
         if required and result != "success":
             problems.append(f"{name}={result} (required for this change; expected success)")
@@ -268,7 +297,7 @@ def evaluate(needs: dict[str, dict], expectations: dict[str, bool], always: list
         if problem not in seen:
             seen.add(problem)
             unique.append(problem)
-    return unique, cancelled
+    return unique, unresolved
 
 
 def parse_expectation(text: str) -> tuple[str, bool]:
@@ -298,12 +327,30 @@ def main(argv: list[str] | None = None, jobs_source: Callable[[], list[dict] | N
         print(f"{args.unit}: needs must be a JSON object", file=sys.stderr)
         return 1
 
+    abandoned_needs = [name for name, info in needs.items() if info.get("result") == "abandoned"]
     cancelled_needs = [name for name, info in needs.items() if str(info.get("result", "")) == "cancelled"]
     aliases = dict(args.job_name)
     displays = [aliases.get(name, name) for name in cancelled_needs]
     names = [name for name, _ in args.expect] + list(args.always)
     needs = split_checks(needs, names)
-    problems, cancelled = evaluate(needs, dict(args.expect), list(args.always))
+    problems, unresolved = evaluate(needs, dict(args.expect), list(args.always))
+    cancelled = [entry for entry in unresolved if entry.endswith("=cancelled")]
+    if abandoned_needs:
+        abandoned_displays = [aliases.get(name, name) for name in abandoned_needs]
+        waived_displays: list[str] = []
+        if not problems and any(
+            _job_is_named(job_name, display) for job_name in args.warn_unacquired for display in abandoned_displays
+        ):
+            attempt_jobs = jobs_from_environment(attempt_only=True)
+            warned = _warned_abandoned_jobs(attempt_jobs, abandoned_displays, args.warn_unacquired)
+            waived_displays = [
+                display for display in abandoned_displays if _cleared_by_warnings(attempt_jobs, display, warned)
+            ]
+            for job in _named_jobs(warned, waived_displays):
+                print(f"::warning::{classify_cancelled_job(job)[1]}; non-blocking for this job")
+        problems.extend(
+            f"{name}=abandoned" for name in abandoned_needs if aliases.get(name, name) not in waived_displays
+        )
     if cancelled and not problems:
         jobs = jobs_source()
         named = _cancelled_named_jobs(jobs, displays)
