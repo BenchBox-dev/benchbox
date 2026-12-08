@@ -36,6 +36,7 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
         view = tpcdi_bundle_view(vars(result))
         data["benchmark"] = {**view["benchmark"], "id": benchmark}
         data["execution"] = view["execution"]
+        data["platform"].update(view["platform"])
         data["config"].update(view["config"])
         data["summary"] = {**data["summary"], **view["summary"]}
         data["result_schema_version"] = view["result_schema_version"]

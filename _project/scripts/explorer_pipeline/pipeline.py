@@ -77,8 +77,9 @@ VENDOR_VISIBILITY = "public-vendor-reported"
 VENDOR_SUBTREE_COMPONENT = "vendor"
 
 
-def _require_tpcdi_admission(entry: ManifestEntry, bundle: dict[str, Any]) -> None:
-    if canonical_benchmark_slug(entry.benchmark) == "tpcdi":
+def _require_tpcdi_admission(bundle: dict[str, Any]) -> None:
+    benchmark = bundle.get("benchmark")
+    if isinstance(benchmark, dict) and corpus_rule.normalize_benchmark_id(benchmark.get("id")) == "tpcdi":
         refusal = corpus_rule.public_refusal_for_facts(corpus_rule.facts_from_result(bundle))
         if refusal:
             raise ValueError(refusal)
@@ -680,7 +681,9 @@ class ExplorerPipeline:
                                 effective_trust,
                             )
 
+                    _require_tpcdi_admission(bundle_data)
                     public_bundle, public_receipt = _public_bundle_data(bundle_path, bundle_data, public_anonymizer)
+                    _require_tpcdi_admission(public_bundle)
                     public_raw = canonical_json_bytes(public_bundle)
                     result_id = self._transformer.result_id_from_bundle(bundle_path, data=public_bundle, raw=public_raw)
                     prefix = bundle_url_prefix.rstrip("/")
@@ -693,7 +696,6 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
-                    _require_tpcdi_admission(entry, public_bundle)
                     entry = entry.model_copy(update={"applied_receipt": public_receipt})
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(

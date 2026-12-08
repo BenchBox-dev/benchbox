@@ -564,17 +564,38 @@ def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkey
     _block(payload)["audit"]["engine"] = "duckdb-export"
     payload["platform"]["config"]["execution_mode"] = "dataframe"
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
-    assert publish_admission(_load(tmp_path, payload), "community").allowed
+    result = _load(tmp_path, payload)
+    assert result.validation_status.upper() == "PASSED"
+    assert publish_admission(result, "community").allowed
+    result.platform_info = {**result.platform_info, "execution_mode": "sql"}
+    assert result.validation_status == "NOT_VALIDATED"
 
 
-def test_platform_mode_conflict_refuses_submission(tmp_path: Path) -> None:
+@pytest.mark.parametrize("status", ["passed", " passed ", {"status": "passed"}])
+def test_platform_mode_conflict_refuses_submission(tmp_path: Path, status: Any) -> None:
     payload = complete_payload()
+    payload["summary"]["validation"] = status
     payload.setdefault("config", {})["mode"] = "sql"
     payload["platform"].setdefault("config", {})["execution_mode"] = "dataframe"
     assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
     result = _load(tmp_path, payload)
     assert result.validation_status == "NOT_VALIDATED"
     assert not publish_admission(result, "community").allowed
+
+
+def test_missing_mode_cannot_establish_a_sql_audit_role() -> None:
+    payload = complete_payload()
+    for section in (payload["execution"], payload["config"], payload["platform"]["config"]):
+        section.pop("mode", None)
+        section.pop("execution_mode", None)
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_failed_validation_phase_prevents_admission() -> None:
+    payload = complete_payload()
+    payload["phases"]["validation"]["status"] = "FAILED"
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "summary.validation='passed' contradicts phases.validation.status='failed'" in problems
 
 
 def test_seed_and_submission_bundles_retain_complete_audit_evidence(

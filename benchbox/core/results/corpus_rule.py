@@ -500,7 +500,7 @@ def consistent_tpcdi_mode(*declarations: Any) -> str | None:
             if value not in ("sql", "dataframe") or (mode is not None and value != mode):
                 return None
             mode = value
-    return mode or "sql"
+    return mode
 
 
 def _tpcdi_audit_receipt_problems(
@@ -841,6 +841,8 @@ def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
 
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
+    if problem := validation_phase_problem(data):
+        problems.append(problem)
     scale = _tpcdi_scale_problem(data)
     if scale is not None:
         problems.append(scale)
@@ -1279,6 +1281,17 @@ def _status_text(value: Any) -> str | None:
 def _recorded_validation_status(data: Mapping[str, Any]) -> str | None:
     summary = data.get("summary")
     return _status_text(summary.get("validation")) if isinstance(summary, Mapping) else None
+
+
+def validation_phase_problem(data: Mapping[str, Any]) -> str | None:
+    summary = _recorded_validation_status(data)
+    if summary not in ("passed", "partial", "no_reference") or "phases" not in data:
+        return None
+    phase = _mapping(_mapping(data["phases"]).get("validation")).get("status")
+    status = phase.strip().lower() if isinstance(phase, str) and phase.strip() else "unknown"
+    if status not in ("passed", summary):
+        return f"summary.validation={summary!r} contradicts phases.validation.status={status!r}"
+    return None
 
 
 def _translation_non_clean(data: Mapping[str, Any]) -> bool:

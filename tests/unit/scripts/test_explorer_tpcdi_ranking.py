@@ -106,7 +106,10 @@ def test_explorer_only_publishes_the_admitted_unranked_bundle(tmp_path: Path, mo
     valid = complete_payload(4)
     invalid = complete_payload()
     invalid["benchmark"]["tpcdi"]["audit"]["substitutions"][0]["occurrences"] -= 1
-    database = _tpcdi_database(tmp_path, monkeypatch, {"valid": valid, "invalid": invalid})
+    invalid["benchmark"]["id"] = "tpc_di"
+    private = complete_payload()
+    private["benchmark"]["tpcdi"]["audit"]["substitutions"][0]["path"] = "/tmp/private"
+    database = _tpcdi_database(tmp_path, monkeypatch, {"valid": valid, "invalid": invalid, "private": private})
     (artifact,) = (database.parent / "bundles").glob("*.json")
     assert json.loads(artifact.read_bytes())["benchmark"]["scale_factor"] == 4
     with duckdb.connect(str(database), read_only=True) as con:

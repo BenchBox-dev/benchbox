@@ -44,6 +44,7 @@ from benchbox.core.results.schema_policy import (
     supports_tpcdi_block,
     two_run_field_problem,
 )
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import is_tpcdi_id, mark_legacy_tpcdi_result
 from benchbox.validation.bundle import COMPANION_SUFFIXES
@@ -241,7 +242,7 @@ def reconstruct_benchmark_results(
         if mode is not None:
             execution_context = {"mode": mode}
             execution_metadata = {**(execution_metadata or {}), "mode": mode}
-        elif str(validation_status).upper() == "PASSED":
+        elif normalize_validation_status(validation_status) == "passed":
             validation_status = "NOT_VALIDATED"
     if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
         execution_metadata = execution_metadata or {}
