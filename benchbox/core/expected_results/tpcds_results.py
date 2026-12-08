@@ -70,7 +70,8 @@ def get_query_validation_mode() -> ValidationMode:
 
 _TPCDS_MULTI_PART_QUERY_IDS = frozenset({"14a", "14b", "23a", "23b", "24a", "24b", "39a", "39b"})
 
-TPCDS_ROLLUP_QUERY_IDS = frozenset({"5", "14a", "14b", "18", "22", "27", "36", "67", "70", "77", "80", "86"})
+TPCDS_EMPTY_ROLLUP_QUERY_ID = "18"
+TPCDS_EMPTY_ROLLUP_ENGINES = ("clickhouse",)
 
 
 def tpcds_known_query_ids() -> frozenset[str]:

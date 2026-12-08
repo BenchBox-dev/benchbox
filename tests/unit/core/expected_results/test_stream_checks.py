@@ -137,15 +137,22 @@ def test_exact_reference_is_keyed_by_seed_and_streams_index(reference_dir) -> No
     assert "tpcds query 2" in bad.error_message and "exactly 2500" in bad.error_message
 
 
-def test_an_empty_rollup_answer_is_a_documented_skip_only_against_a_grand_total_reference(reference_dir) -> None:
-    empty = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1002))
-    other_rows = _decide("tpcds", "18", 2, generation=QueryGeneration(seed=1002))
-    detail_reference = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1001))
-    not_rollup = _decide("tpcds", "3", 0, generation=QueryGeneration(seed=1002))
+def test_an_empty_rollup_answer_is_a_documented_skip_only_for_query_18_on_an_engine_that_omits_the_row(
+    reference_dir,
+) -> None:
+    generation = QueryGeneration(seed=1002)
+    with stream_checks.run_engine_context("clickhouse-local"):
+        empty = _decide("tpcds", "18", 0, generation=generation)
+        other_rows = _decide("tpcds", "18", 2, generation=generation)
+        detail_reference = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1001))
+        not_q18 = _decide("tpcds", "3", 0, generation=generation)
+    with stream_checks.run_engine_context("duckdb"):
+        other_engine = _decide("tpcds", "18", 0, generation=generation)
+    other_engine_unset = _decide("tpcds", "18", 0, generation=generation)
 
     assert empty.is_valid and row_count_skip_is_documented({"warning": empty.warning_message})
     assert empty.warning_message.startswith("empty rollup:")
-    assert not other_rows.is_valid and not detail_reference.is_valid and not not_rollup.is_valid
+    assert not any(r.is_valid for r in (other_rows, detail_reference, not_q18, other_engine, other_engine_unset))
 
 
 def test_a_throughput_stream_number_never_matches_a_power_reference_stream(reference_dir) -> None:

@@ -17,7 +17,11 @@ from benchbox.core.expected_results.row_count_references import (
     load_row_count_reference,
 )
 from benchbox.core.expected_results.structural_bounds import StructuralBound, structural_bound
-from benchbox.core.expected_results.tpcds_results import TPCDS_ROLLUP_QUERY_IDS, tpcds_known_query_ids
+from benchbox.core.expected_results.tpcds_results import (
+    TPCDS_EMPTY_ROLLUP_ENGINES,
+    TPCDS_EMPTY_ROLLUP_QUERY_ID,
+    tpcds_known_query_ids,
+)
 from benchbox.core.expected_results.tpch_results import (
     TPCH_LOOSE_QUERY_IDS,
     TPCH_RANGE_ROW_COUNT_BOUNDS,
@@ -56,6 +60,7 @@ _generation: ContextVar[QueryGeneration | None] = ContextVar("query_generation",
 _run_data_stamp: str | Callable[[], str | None] | None = None
 _run_query_backend: BoundDatagenBackend | None = None
 _run_wrapped_draws: Callable[[], Sequence[Mapping[str, object]]] | None = None
+_run_engine: str | None = None
 
 
 def current_query_generation() -> QueryGeneration | None:
@@ -101,6 +106,22 @@ def run_query_backend_context(
         yield
     finally:
         _run_query_backend, _run_wrapped_draws = previous
+
+
+@contextmanager
+def run_engine_context(engine: str | None) -> Iterator[None]:
+    global _run_engine
+    previous = _run_engine
+    _run_engine = engine.strip().lower() if engine else None
+    try:
+        yield
+    finally:
+        _run_engine = previous
+
+
+def _engine_omits_empty_rollup_row() -> bool:
+    engine = _run_engine
+    return engine is not None and any(name in engine for name in TPCDS_EMPTY_ROLLUP_ENGINES)
 
 
 def _native_run_backend() -> BoundDatagenBackend | None:
@@ -495,7 +516,13 @@ def _decide_against_reference(
     )
     if entry is not None:
         expected = entry.row_counts[statement]
-        if actual == 0 and expected == 1 and benchmark == "tpcds" and statement in TPCDS_ROLLUP_QUERY_IDS:
+        if (
+            actual == 0
+            and expected == 1
+            and benchmark == "tpcds"
+            and statement == TPCDS_EMPTY_ROLLUP_QUERY_ID
+            and _engine_omits_empty_rollup_row()
+        ):
             return _skip(
                 statement,
                 actual,
@@ -503,8 +530,7 @@ def _decide_against_reference(
                 bound,
                 EMPTY_ROLLUP_REASON,
                 f"query {statement!r} groups by ROLLUP over no input rows here; the reference count {expected} is the "
-                "grand-total row that SQL-standard engines return, and engines that return no row for an empty "
-                "ROLLUP cannot match it.",
+                "grand-total row that SQL-standard engines return, and this engine returns no row for an empty ROLLUP.",
             )
         if actual != expected:
             return _failure(

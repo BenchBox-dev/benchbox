@@ -1970,6 +1970,7 @@ def run_benchmark_lifecycle(
     from benchbox.core.validation.stream_checks import (
         UNESTABLISHED_DATA_STAMP,
         run_data_stamp_context,
+        run_engine_context,
         run_query_backend_context,
     )
 
@@ -1983,6 +1984,7 @@ def run_benchmark_lifecycle(
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
             run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
+            run_engine_context(getattr(adapter, "canonical_platform_type", None)),
             run_query_backend_context(
                 resolve_bound_backend(benchmark, benchmark_config.options),
                 lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
