@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The prompt names TITLE and PR_BODY_FILE exactly as make pr-open reads them; a test pins the names.",
+    "A misspelled or missing body variable becomes observable (refusal or reported mismatch), tested.",
+    "One real cloud handoff after merge opens a PR whose body matches the session-written file; PR number recorded."
+  ],
+  "description": "## Problem\n`scripts/cloud_handoff_prompt.txt` step 5 says \"Run make pr-open with that title and body\" but never names the variables. `make pr-open` reads `TITLE=` and `PR_BODY_FILE=` (`make/pr-landing.mk`). The cloud session for #4809 passed `BODY_FILE=`, which Make ignores without error, so the PR opened with the commit body plus the receipt instead of the reviewed body the prompt requires.\n\n## Change\n1. Name `TITLE=\"...\" PR_BODY_FILE=<path>` explicitly in the prompt's step 5.\n2. Prefer a check that makes a missing body observable: e.g. the cloud wait or the session report records whether the opened body matches the written file, or pr-open refuses a misspelled body variable. Choose the smallest change that detects the miss.\n3. Unit-test the prompt text (variable names present) and any new check.\n\n## Decision gates\n- Do not change `pr-open`'s public variables (`TITLE`, `PR_BODY_FILE`, `READY`, `BASE`) or add aliases without an owner decision.\n- Keep the prompt's no-attribution and no-process-reference rules intact.\n\n## Verification rubric\nPass: tests pass; one real cloud handoff after merge opens a PR whose body equals the body file the session wrote (recorded PR number). Fail: prompt-only change with no observed handoff, or a new variable alias.\n\n## Guardrails\n- Follow BenchBox AGENTS.md/CLAUDE.md: work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Heavy work only through lock-taking entry points or `make heavy-run`; use `make cloud-handoff` when the host lock or memory is held; never bypass or signal the lock.\n- Commit as the configured human identity (checked with its config origin); stage paths explicitly; never `git add -A`; no agent attribution in commits, PR text or comments.\n- Land through the normal PR flow (pr-preflight receipt, pr-open, hosted review, CI, pr-arm); no CI waivers, stand-in reviews, `--no-verify`, force pushes, skipped/xfailed tests, threshold changes or forced dispatches.\n- Report only observed results; name anything not run.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/4809",
+    "scripts/cloud_handoff_prompt.txt",
+    "make/pr-landing.mk"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
+      "at": "2026-12-08T15:02:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "48b2a6c592184ca093c5bd88f5a63514",
+      "session_id": "3aa05adedab346c7959e750994fc144d"
+    }
+  ]
+}
