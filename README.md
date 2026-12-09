@@ -172,14 +172,16 @@ result; not comparable to TPC Benchmark Results."
   own. Read the licence before you generate data.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
-  native scale factor 3 output by a seeded, deterministic downsample. It first
-  picks a proportional set of securities per batch, then samples trades, cash
-  transactions, watch pairs and daily market rows inside that set, and keeps
-  every foreign key closed, the audit's rare cases and enough customers to cover
-  at least 301 distinct local tax rates, so the full audit still passes. Each
-  fact table gets one per-batch budget proportional to the scale; the staging
-  manifest records target, kept and forced counts for trades, cash transactions
-  and watch pairs. Test-scale data is not DIGen
+  native scale factor 3 output by a seeded, deterministic downsample. For each
+  batch it picks securities in seeded order until the proportional trade budget
+  is met (securities with cancelled, commission or fee trades first), samples
+  trades inside them, and keeps every daily market row of the securities the kept
+  trades and watch pairs reach. Watch pairs are sampled the same way and cash
+  transactions by account, each under its own per-batch budget proportional to
+  the scale. It keeps every foreign key closed, the audit's rare cases and, only
+  where the sample still lacks them, customers for enough local tax rates to
+  reach 301, so the full audit still passes. The staging manifest records
+  target, kept and forced counts for trades, cash transactions and watch pairs. Test-scale data is not DIGen
   output and is not conformant to any TPC-DI scale factor. A test-scale result
   carries the label "Subscale" (compliance class `unofficial_subscale`), ranks
   only in the subscale lane and is never published. The staging manifest records
