@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Tested: handing off a rebased head whose remote branch has an older head either pushes with a lease on the recorded remote head or exits non-zero within seconds naming the rejected ref and the command to run",
+    "Tested: when the push step fails, ACTION=wait does not poll and the make target exits non-zero with the push error",
+    "Tested: a remote that moved since it was read causes the lease to refuse the push",
+    "scripts/cloud_handoff.py unit tests for the existing exit codes pass unchanged"
+  ],
+  "context": "Observed 2026-12-08 and 2026-12-09 while handing off the Polars publication slices. The separate footer defect (the Claude cloud proxy appends an attribution footer to PR bodies, making ACTION=wait fail its attribution check) was resolved by develop commit 8a41441b25 (#4834) and its done item cloud-handoff-attribution-footer-still-appended-20261208, which accept exactly that footer at the end of a body; no new item is needed for it.",
+  "description": "## Problem\nmake cloud-handoff pushes the head with a plain git push. After a rebase of a branch whose earlier head was already pushed, the push is rejected as non-fast-forward. The following ACTION=wait then waits the full 90 minutes for a report branch that no session ever started, and exits 3 as if the session had stalled. The operator learns nothing about the real cause.\n\n## Change\nDecide and implement one of: (a) push with --force-with-lease against the remote head recorded for that branch (never a bare --force), or (b) detect the rejected push and stop immediately with the exact git command and the rejected ref. In either case ACTION=wait must not start when the start step failed.\n\n## Decision gates\n- Owner chooses (a) or (b). (a) rewrites a published branch head and is only acceptable if the lease names the remote head the tool last read; (b) leaves the rewrite to the operator. Record the choice here.\n- Related and separate: cloud-handoff-errored-report-branch-blocks-retry-20261205 (report branch already exists) and cloud-handoff-progress-heartbeat-20261208 (stall detection after a session starts). Do not widen this item into those.\n\n## Guardrails\n- Never use plain --force; never delete a pending report branch.\n- No change to exit codes 0, 1 or 3 for the existing wait outcomes.\n- No tests that call GitHub or start a real cloud session.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "tests/unit/scripts/test_cloud_handoff.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:27:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f4c5304267ab4055a3a1999e98b957d2",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
