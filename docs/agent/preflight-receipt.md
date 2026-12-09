@@ -75,11 +75,12 @@ to GitHub. Setup, the classifier key and exit codes are in `docs/internal/review
   must have an entry, and the pytest summary count must equal the listed failures; an unlisted failure, a crash,
   an interrupted or killed run, or output that hides a failure fails the step.
 - The file is a soundness path (`.github/soundness-paths.txt`), so an edit gets the full review and gate.
-- The allowlist is read from the committed tree (`git show HEAD:`) at both preflight and `pr-open`, so an
-  entry is a visible diff in the PR that relies on it and is reviewed like code. Removing an entry invalidates
+- The allowlist is read from the committed tree (`git show HEAD:`) at both preflight and `pr-open`. Adding or
+  removing an entry is a diff in the PR that makes the change, reviewed like code. Removing an entry invalidates
   receipts that relied on it.
-- Accepted failures are recorded in the receipt and printed by the preflight step with their reason and tracker;
-  the allowlist entry they rely on is part of the PR's own diff, so they are never hidden.
+- Accepted failures are recorded in the receipt and printed by the preflight step with their reason and tracker.
+  A later PR that relies on an existing entry shows the accepted failure only in its local preflight output; CI
+  still runs the test, so it is the place a reviewer sees the result.
 - An entry names a tracked environment defect and is removed when the defect is fixed.
 
 ## What it is not
