@@ -337,8 +337,8 @@ def test_seed_staging_sanitizes_captured_plans_instead_of_refusing(tmp_path: Pat
     staged = json.loads((destination / "bundle.plans.json").read_text(encoding="utf-8"))
     assert list(staged["queries"]) == ["Q1#0:power"]
     plan = staged["queries"]["Q1#0:power"]["plan"]
-    assert plan["raw_explain_output"] is None
-    assert plan["logical_root"]["physical_operator"]["platform_metadata"] == {}
+    assert "raw_explain_output" not in plan
+    assert "platform_metadata" not in (destination / "bundle.plans.json").read_text(encoding="utf-8")
     assert "/Users/maintainer" not in (destination / "bundle.plans.json").read_text(encoding="utf-8")
 
 

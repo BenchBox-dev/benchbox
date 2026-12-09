@@ -30,6 +30,7 @@ from benchbox.core.results.loader import (
     _lookup_plan_entry,
     reconstruct_benchmark_results,
 )
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_POWER, RAW_EXPLAIN_OMITTED_KEY
 from benchbox.core.results.query_execution import query_execution_from_compact_v2
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
@@ -350,6 +351,9 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         raise Refusal("plans version does not match primary result")
     if payload.get("truncated", False) is not False:
         raise Refusal("companion declares truncated or indeterminate plan evidence")
+    omitted = payload.get(RAW_EXPLAIN_OMITTED_KEY)
+    if omitted is not None and omitted is not True:
+        raise Refusal(f"companion {RAW_EXPLAIN_OMITTED_KEY} must be true when present")
     findings = unanonymized_plans_findings(payload)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
@@ -417,7 +421,12 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
         _check_serialized_dag(key, entry, plan)
 
-    check_plan_attachments(primary["queries"], payload)
+    check_plan_attachments(primary["queries"], payload, power_only=_power_only_capture(primary))
+
+
+def _power_only_capture(primary: dict[str, Any]) -> bool:
+    config = primary.get("config")
+    return isinstance(config, dict) and config.get("plan_capture_scope") == PLAN_CAPTURE_SCOPE_POWER
 
 
 def _plan_identifier(value: Any) -> bool:
@@ -559,7 +568,7 @@ def _diagnostic_coverage(
     return observed
 
 
-def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
+def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, power_only: bool = False) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
@@ -573,6 +582,8 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
         )
         qid = normalize_query_id(execution.query_id)
         stream, test_type = row.get("stream", 0), row.get("test_type")
+        if power_only and test_type != "power":
+            eligible = False
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)

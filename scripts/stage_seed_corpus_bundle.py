@@ -19,6 +19,7 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.corpus_rule import sidecar_known_defects, tpcdi_public_refusal
+from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     export_anonymized_errors,
@@ -135,7 +136,7 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
     destination.mkdir(parents=True, exist_ok=True)
     written = {}
     for name, content in staged.items():
-        text = canonical_json_text(content)
+        text = plans_companion_text(content) if name.endswith(PLANS_SUFFIX) else canonical_json_text(content)
         (destination / name).write_text(text, encoding="utf-8")
         written[name] = hashlib.sha256(text.encode("utf-8")).hexdigest()
     if internal_manifest or known_defects:

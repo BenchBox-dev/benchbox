@@ -502,12 +502,13 @@ jobs:
       - name: Install BenchBox
         run: uv sync --extra ${{ matrix.extras }}
 
-      - name: Run with plan capture on, then off
+      - name: Run three paired samples with power-only plan capture on, then off
         shell: bash
         run: |
           mkdir -p "$MEASURE_DIR"
           run_cell() {
             local mode="$1"
+            local sample="$2"
             local started finished
             command=(uv run benchbox run \
               --platform "${{ matrix.platform }}" \
@@ -521,25 +522,33 @@ jobs:
               command+=(--benchmark-option tpch_refresh_functions=true)
             fi
             if [ "$mode" = "on" ]; then
-              command+=(--capture-plans --no-analyze-plans)
+              command+=(--capture-plans --no-analyze-plans --plan-config scope:power)
             fi
-            export BENCHBOX_OUTPUT_DIR="$MEASURE_DIR/$mode"
+            export BENCHBOX_OUTPUT_DIR="$MEASURE_DIR/$mode-$sample"
             started=$(python3 -c 'import time; print(time.monotonic())')
             "${command[@]}"
             finished=$(python3 -c 'import time; print(time.monotonic())')
-            echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode.txt"
+            echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode-$sample.txt"
           }
-          run_cell on
-          run_cell off
+          for sample in 1 2 3; do
+            run_cell on "$sample"
+            run_cell off "$sample"
+          done
 
       - name: Measure capture overhead and companion size
         shell: bash
         run: |
+          wall_off=()
+          wall_on=()
+          for sample in 1 2 3; do
+            wall_off+=("$(cat "$MEASURE_DIR/wall-off-$sample.txt")")
+            wall_on+=("$(cat "$MEASURE_DIR/wall-on-$sample.txt")")
+          done
           uv run -- python scripts/measure_seed_plan_capture.py \
             --cell "$MEASURE_CELL" \
-            --wall-seconds-off "$(cat "$MEASURE_DIR/wall-off.txt")" \
-            --wall-seconds-on "$(cat "$MEASURE_DIR/wall-on.txt")" \
-            --results-dir "$MEASURE_DIR/on/results" \
+            --wall-seconds-off "${wall_off[@]}" \
+            --wall-seconds-on "${wall_on[@]}" \
+            --results-dir "$MEASURE_DIR/on-3/results" \
             --output "$MEASURE_DIR/report.json"
 
       - name: Upload measurement report
@@ -550,6 +559,6 @@ jobs:
           path: |
             ${{ env.MEASURE_DIR }}/report.json
             ${{ env.MEASURE_DIR }}/wall-*.txt
-            ${{ env.MEASURE_DIR }}/on/results/*.plans.json
+            ${{ env.MEASURE_DIR }}/on-3/results/*.plans.json
           if-no-files-found: warn
           retention-days: 14

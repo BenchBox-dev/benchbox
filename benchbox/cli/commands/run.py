@@ -93,6 +93,7 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
     result_cli_failure_reason,
@@ -230,6 +231,7 @@ def _build_execution_context(
     strict_plan_capture: bool,
     non_interactive: bool,
     tuning: str | None,
+    plan_capture_scope: str = PLAN_CAPTURE_SCOPE_ALL,
     billable_acknowledgement: dict[str, object] | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
@@ -247,6 +249,9 @@ def _build_execution_context(
         query_subset=queries_to_run,
         capture_plans=capture_plans,
         strict_plan_capture=strict_plan_capture,
+        plan_capture_scope=plan_capture_scope
+        if capture_plans and plan_capture_scope != PLAN_CAPTURE_SCOPE_ALL
+        else None,
         non_interactive=non_interactive,
         tuning_mode=tuning_modes.NOTUNING if tuning == tuning_modes.NOTUNING else tuning,
         billable_platform_acknowledgement=billable_acknowledgement,
@@ -534,6 +539,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
     s.strict_plan_capture = plan_cfg.strict
+    s.plan_capture_scope = plan_cfg.scope
     s.plan_queries_str = ",".join(plan_cfg.queries) if plan_cfg.queries else None
     s.show_query_plans = s.show_plans
 
@@ -585,6 +591,7 @@ def _plan_capture_override_entries(s: types.SimpleNamespace) -> dict[str, Any]:
         "capture_plans": s.capture_plans,
         "strict_plan_capture": s.strict_plan_capture,
         "plan_queries": s.plan_queries,
+        "plan_capture_scope": getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
         "normalize_plan_literals": s.normalize_plan_literals,
         "execution_mode": s.resolved_mode,
     }
@@ -1161,6 +1168,7 @@ def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionCon
         strict_plan_capture=s.strict_plan_capture,
         non_interactive=s.non_interactive,
         tuning=plan.canonical_tuning_mode,
+        plan_capture_scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )
 
@@ -1901,7 +1909,10 @@ def _data_or_load_handle_result(
     "--plan-config",
     type=PLAN_CONFIG,
     default=None,
-    help="Plan capture config: queries:1,6,17,strict:true (capture is once-per-query; use --analyze-plans for detail)",
+    help=(
+        "Plan capture config: queries:1,6,17,strict:true,scope:power (capture is once-per-query; "
+        "scope:power captures only the power test; use --analyze-plans for detail)"
+    ),
 )
 @advanced_option(
     "--normalize-plan-literals",

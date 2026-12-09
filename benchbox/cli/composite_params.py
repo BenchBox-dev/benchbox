@@ -7,6 +7,8 @@ from typing import Any, Optional
 
 import click
 
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPES
+
 
 @dataclass
 class CompressionConfig:
@@ -64,6 +66,7 @@ def _split_plan_config_parts(value: str) -> list[str]:
 class PlanCaptureConfig:
     queries: Optional[list[str]] = None
     strict: bool = False
+    scope: str = PLAN_CAPTURE_SCOPE_ALL
 
     @classmethod
     def parse(cls, value: Optional[str]) -> "PlanCaptureConfig":
@@ -97,8 +100,16 @@ class PlanCaptureConfig:
             elif key == "strict":
                 config.strict = val.lower() in ("true", "1", "yes")
 
+            elif key == "scope":
+                scope = val.lower()
+                if scope not in PLAN_CAPTURE_SCOPES:
+                    raise click.BadParameter(
+                        f"Invalid plan-config scope '{val}'. Valid values: {', '.join(PLAN_CAPTURE_SCOPES)}"
+                    )
+                config.scope = scope
+
             else:
-                raise click.BadParameter(f"Unknown plan-config key '{key}'. Valid keys: queries, strict")
+                raise click.BadParameter(f"Unknown plan-config key '{key}'. Valid keys: queries, strict, scope")
 
         return config
 
