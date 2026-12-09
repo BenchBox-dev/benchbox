@@ -254,8 +254,8 @@ are compatible; a shared benchmark name alone is not enough.
 
 To contribute a complete run, follow the
 [result contribution guide](https://benchbox.dev/docs/contributing-results.html). It explains local
-validation, privacy safeguards, trust labels, and the `published-results`
-submission process.
+validation, privacy safeguards, trust labels, and how to submit a pull request
+against `develop`.
 
 ## Learn more
 

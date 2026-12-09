@@ -172,7 +172,6 @@ with maintainer and release-manager escalation as described in
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |
 | `sqlglot-delivery.yml` | product-safety | SQLGlot delivery consumer, run after each `Trunk` push run on `develop`, on its 6-hour schedule and on dispatch: a read-only job plans and prepares adoption; trusted App jobs publish and arm it through normal arming checks, with arming retried after CI and review completion on adoption branches; gated by the kill switch and dry-run default |
-| `submission-validator-drift-check.yml` | product-safety | Submission validator sync |
 | `sync-results-data-to-published.yml` | product-safety | Corpus trust boundary sync |
 | `todo-state-validate.yml` | tooling | Tracker state validation |
 | `trunk-coverage.yml` | product-safety | Scheduled (six a day) and dispatched instrumented four-shard medium tier, v2 coverage map combine, published-map self-fetch, and a map-staleness issue on its own daily cron; never consulted by arming |
@@ -243,7 +242,6 @@ with maintainer and release-manager escalation as described in
 | `test_check_project_references.py` | product-safety |
 | `test_check_rerun_shard_retention.py` | tooling |
 | `test_check_sqlglot_repro_retirement.py` | tooling |
-| `test_check_submission_validator_sync.py` | product-safety |
 | `test_check_uv_lock_revision.py` | tooling |
 | `test_changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and conflict-free merge property |
 | `test_check_windows_antipatterns.py` | tooling |

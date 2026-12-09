@@ -4,7 +4,7 @@ Phase 2 is the PR-based community submission flow for the BenchBox public result
 corpus. The product boundary and launch rationale live in
 [`docs/internal/benchbox-results-platform-strategy.md`](benchbox-results-platform-strategy.md).
 This runbook documents the current operating model only: contributor PRs target
-`published-results`, CI validates them, maintainers review them, and the
+`develop`, CI validates them, maintainers review them, and the
 `BenchBox-dev/benchbox-site` deploy, fed by the core bundle, is the normal path that
 rebuilds and deploys the static Explorer; no hosted API is involved.
 
@@ -30,7 +30,7 @@ not live deployment. Only an attested live receipt proves publication.
 1. Contributor runs `benchbox run ...` and `benchbox submit --output ./submission`.
 2. Contributor copies the bundle files plus the generated `<result>.manifest.json` into `results-data/bundles/`.
 3. Contributor regenerates `results-data/corpus-inventory.json`.
-4. Contributor opens a PR against `published-results`.
+4. Contributor opens a PR against `develop`.
 5. `Validate Submission` checks schema, hash integrity, timing sanity, and inventory drift.
 6. Maintainer reviews, requests fixes if needed, and merges.
 
@@ -135,8 +135,8 @@ and artifact-access suppression procedure below.
 
 Maintainer and seed additions to the public archive land on `develop` first,
 then sync through the mirror — never via a hand-opened maintainer PR that
-adds or replaces bundles. Community submissions remain hand-opened PRs against
-`published-results` as in §1.1. For maintainer/seed content, run:
+adds or replaces bundles. Community submissions are hand-opened PRs against
+`develop` as in §1.1. For maintainer/seed content, run:
 
 ```bash
 gh workflow run sync-results-data-to-published.yml
@@ -407,7 +407,7 @@ dispatching a deploy.
 
 ## 7. Data Locations
 
-- Target branch: `published-results`
+- Target branch: `develop`
 - Corpus root: `results-data/`
 - Bundles: `results-data/bundles/`
 - Inventory: `results-data/corpus-inventory.json`
