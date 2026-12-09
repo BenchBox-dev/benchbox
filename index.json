@@ -34897,7 +34897,8 @@
       "claim": null,
       "needs": [
         "datagen-bb-tpcdi-native-switch",
-        "seed-corpus-tpcdi-without-java-20261209"
+        "seed-corpus-tpcdi-without-java-20261209",
+        "tpcdi-subscale-test-scales-20261201"
       ],
       "priority": "high",
       "status": "open",
