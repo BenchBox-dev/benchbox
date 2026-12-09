@@ -41675,9 +41675,9 @@
       "needs": [
         "develop-trunk-red-data-organization-env-leak-20261209"
       ],
-      "priority": "medium",
+      "priority": "high",
       "status": "open",
-      "title": "A fresh SSB DuckDB run on Linux CI generated with the legacy backend while the default lookup picks native"
+      "title": "Restore the native-hash assertion that #4863 weakened and stop the datagen resolver reading run-mutated process state"
     },
     "full-public-site-visual-regression-suite": {
       "claim": null,
