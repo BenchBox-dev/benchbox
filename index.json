@@ -28790,7 +28790,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "CedarDB TPC-DS maintenance is unverified and disabled, so official TPC-DS runs are refused there"
+      "title": "Verify CedarDB TPC-DS post-maintenance row-count parity against DuckDB"
     },
     "centralize-ddl-translation-phase": {
       "claim": null,
