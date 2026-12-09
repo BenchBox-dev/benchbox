@@ -56269,7 +56269,8 @@
     "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206": {
       "claim": null,
       "needs": [
-        "report-seed-non-query-validation-failure-20261207"
+        "report-seed-non-query-validation-failure-20261207",
+        "name-failing-qualification-queries-in-failure-summary-20261209"
       ],
       "priority": "medium",
       "status": "open",
