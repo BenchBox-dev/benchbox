@@ -48618,7 +48618,7 @@
         "perf-smoke-gate-verdict-follows-runner-cpu-model-20261124"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "dropped",
       "title": "Rebuild the perf-smoke baseline after power-test query generation leaves the timer"
     },
     "perf-spark-arrow-collect-20261030": {
