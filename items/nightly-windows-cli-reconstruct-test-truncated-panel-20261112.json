@@ -3,6 +3,7 @@
     "The test passes on windows-latest in the nightly T3 windows job",
     "The reconstructed command a user sees is complete on an 80-column console, or the decision not to guarantee that is recorded"
   ],
+  "closing_note": "Verified done (owner decision 2026-12-09 choice dialog A7): already fixed in PR #4104 (commit 1ba08f8f5b, merged 2026-11-11, 1 day before this item was filed). GitHub issue #2964 closed 2026-11-12.",
   "context": "Found while reviewing open GitHub issues on 2026-11-12.",
   "description": "## Problem\nnightly-v2 run 43048718870 (2026-11-11), job \"t3:windows | fast unit tests (windows-latest, py3.12)\", failed on tests/unit/cli/commands/test_results.py::test_show_cli_reconstructs_legacy_command. The test asserts '--queries Q1,Q2' is in the output, but on Windows the reconstructed command is printed inside a Rich panel that is cut to the console width (\"benc...\"), so the substring is missing. Tracked on GitHub as BenchBox-dev/benchbox#2964, which has flipped between pass and fail since October.\n\n## Change\nMake the test independent of console width (for example a fixed wide console or reading the command from the structured result), or make the CLI print the reconstructed command unwrapped so users can copy it on narrow terminals. Decide which is the intended behaviour first.",
   "links": [
@@ -24,6 +25,15 @@
       "generation": "db3a234418804861bd537f8b4c35f6b7",
       "op": "take",
       "op_id": "20261209000000000000000000000014",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:08:38Z",
+      "client": "antigravity-client",
+      "generation": "db3a234418804861bd537f8b4c35f6b7",
+      "op": "finish",
+      "op_id": "20261209000000000000000000000017",
       "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
