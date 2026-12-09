@@ -95,8 +95,10 @@ def test_valid_empty_change_list_passes(step: str, repo: tuple[Path, str]) -> No
         (("results-data/bundles/run.json", "scripts/validate_submission.py"), False),
         (("results-data/bundles/run.json", "README.md"), False),
         (("results-data/corpus/notes.json",), False),
+        (("\nresults-data/bundles/run.json",), False),
+        (("results-data/corpus-inventory.json\nresults-data/bundles/run.json",), False),
     ],
-    ids=["data-only", "validator-edit", "unrelated-file", "curated-corpus"],
+    ids=["data-only", "validator-edit", "unrelated-file", "curated-corpus", "leading-newline", "embedded-newline"],
 )
 def test_fork_submission_may_change_only_result_data(tmp_path: Path, changed: tuple[str, ...], allowed: bool) -> None:
     _git(tmp_path, "init", "--quiet")

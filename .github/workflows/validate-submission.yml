@@ -73,8 +73,13 @@ jobs:
         if: ${{ github.event.pull_request.base.ref == 'develop' }}
         run: |
           set -euo pipefail
-          CHANGED_PATHS=$(git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" | tr '\0' '\n')
-          OUTSIDE=$(printf '%s\n' "$CHANGED_PATHS" | { grep -v -E '^(results-data/bundles/.+|results-data/corpus-inventory\.json)?$' || true; })
+          CHANGED_NAMES=$(mktemp)
+          git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" > "$CHANGED_NAMES"
+          if LC_ALL=C grep -qaz '[[:cntrl:]]' "$CHANGED_NAMES"; then
+            echo "::error::A changed path contains a control character"
+            exit 1
+          fi
+          OUTSIDE=$(tr '\0' '\n' < "$CHANGED_NAMES" | { grep -v -E '^(results-data/bundles/.+|results-data/corpus-inventory\.json)?$' || true; })
           if [ -n "$OUTSIDE" ]; then
             echo "::error::A fork submission to develop may change only results-data/bundles/ and results-data/corpus-inventory.json. Other changed paths:"
             printf '%s\n' "$OUTSIDE"
