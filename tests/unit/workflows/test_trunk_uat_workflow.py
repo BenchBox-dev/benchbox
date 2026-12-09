@@ -219,7 +219,7 @@ def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later
     assert fill["id"] == "fill"
     assert fill["timeout-minutes"] < cache_job["timeout-minutes"]
     partial = _step(cache_job, "Save the partial BTS archives")
-    assert partial["if"] == "${{ steps.fill.outcome == 'failure' }}"
+    assert partial["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
     lookup = _step(cache_job, "Look up the pinned BTS archives")
     assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-partial-"
     assert partial["with"]["key"].startswith(lookup["with"]["restore-keys"])
