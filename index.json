@@ -42547,6 +42547,13 @@
       "status": "done",
       "title": "Switch post-run histogram to horizontal bars when query names are long"
     },
+    "host-capacity-heavy-work-admission-refusals-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Restore enough host capacity for heavy work to be admitted locally"
+    },
     "host-disk-exhaustion-enospc-20261006": {
       "claim": null,
       "needs": [],
