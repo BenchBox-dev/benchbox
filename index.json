@@ -46266,7 +46266,7 @@
         "perf-smoke-rebaseline-after-power-query-generation-20261103"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "dropped",
       "title": "Evaluate and document blind spots in nightly performance regression detection"
     },
     "nightly-perf-smoke-first-real-comparison-20261118": {
