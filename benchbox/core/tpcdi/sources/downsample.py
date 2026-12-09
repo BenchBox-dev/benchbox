@@ -15,7 +15,10 @@ from typing import Any
 from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 
-PROVIDERS = {digen.NATIVE_PROVIDER: "benchbox-datagen-downsampled", digen.PROVIDER: "digen-downsampled"}
+PROVIDERS = {
+    digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
+    digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
+}
 DOWNSAMPLER_VERSION = "3"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
@@ -720,6 +723,7 @@ def _downsample(
     origin = source_manifest.get("source", {})
     source = {
         "provider": PROVIDERS[origin["provider"]],
+        "data_generation_version": origin.get("data_generation_version"),
         "downsampler_version": DOWNSAMPLER_VERSION,
         "seed": seed,
         "target_scale": target_scale,

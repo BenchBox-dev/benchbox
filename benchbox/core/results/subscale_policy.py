@@ -19,7 +19,7 @@ SUBSCALE_COMPLIANCE_CLASS = "unofficial_subscale"
 NONSTANDARD_COMPLIANCE_CLASS = "unofficial_nonstandard"
 UNOFFICIAL_COMPLIANCE_CLASSES = frozenset({SUBSCALE_COMPLIANCE_CLASS, NONSTANDARD_COMPLIANCE_CLASS})
 RANKING_EXCLUDED_COMPLIANCE_CLASSES = frozenset({NONSTANDARD_COMPLIANCE_CLASS})
-SUBSCALE_TPC_BENCHMARKS = frozenset({"tpch", "tpcds"})
+SUBSCALE_UPPER_BOUNDS = {"tpch": 1.0, "tpcds": 1.0, "tpcdi": _corpus_rule.TPCDI_SUBSCALE_BELOW}
 
 
 def normalize_tpc_benchmark_id(benchmark_id: Any) -> str:
@@ -31,7 +31,8 @@ def is_subscale_tpc(benchmark_id: Any, scale_factor: Any) -> bool:
         scale = float(scale_factor)
     except (TypeError, ValueError):
         return False
-    return normalize_tpc_benchmark_id(benchmark_id) in SUBSCALE_TPC_BENCHMARKS and 0 < scale < 1.0
+    bound = SUBSCALE_UPPER_BOUNDS.get(normalize_tpc_benchmark_id(benchmark_id))
+    return bound is not None and 0 < scale < bound
 
 
 def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:

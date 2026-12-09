@@ -17,7 +17,7 @@ from benchbox.cli.app import cli
 from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.publishing.bundle_publisher import BundlePublisher
-from benchbox.core.results import corpus_rule
+from benchbox.core.results import corpus_rule, subscale_policy
 from benchbox.core.results.anonymization import AnonymizationConfig, AnonymizationManager
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
@@ -1118,6 +1118,105 @@ def test_a_nonstandard_scale_is_admitted_unranked_and_labelled_nonstandard(
     assert validated.ok, validated.errors
     assert any("nonstandard-scale" in warning for warning in validated.warnings)
     assert publish_admission(load_result_file(path)[0], "community").allowed
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_a_downsampled_scale_is_subscale_in_its_own_lane_with_the_subscale_label(scale: float) -> None:
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(complete_payload(scale)), data=open_rule_data())
+
+    assert outcome.class_name == corpus_rule.CLASS_SUBSCALE
+    assert outcome.lanes == (corpus_rule.LANE_SUBSCALE,)
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, "Subscale")
+    assert outcome.score_source == corpus_rule.SCORE_TPC_DI_RPS
+    assert outcome.maintainer_admission and not outcome.public_admission
+    assert outcome.ranked
+    assert subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+
+
+def test_a_scale_between_the_standard_scales_is_nonstandard_never_subscale() -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = 3.5
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+
+    assert subscale_policy.effective_compliance_class("tpcdi", 3.5, None) == "unofficial_nonstandard"
+    assert subscale_policy.effective_compliance_class("tpcdi", 2.0, None) == "unofficial_nonstandard"
+    assert outcome.class_name != corpus_rule.CLASS_SUBSCALE
+    assert outcome.lanes == ()
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, corpus_rule.NONSTANDARD_SCALE_LABEL)
+
+
+def _downsample_field(name: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    def edit(payload: dict[str, Any]) -> None:
+        _block(payload)["source"][name] = value
+
+    return edit
+
+
+DOWNSAMPLE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "other sampler version": (
+        _downsample_field("downsampler_version", "0"),
+        "The downsampler version is not one BenchBox accepts.",
+    ),
+    "no seed": (_downsample_field("seed", None), "The downsampling seed is missing."),
+    "other target scale": (
+        _downsample_field("target_scale", 0.1),
+        "The downsampled target scale does not match the benchmark scale factor.",
+    ),
+    "other source scale": (
+        _downsample_field("source_scale_factor", 5),
+        "The downsampled source is not the verified source scale factor.",
+    ),
+    "unverified source version": (
+        _downsample_field("source_library_version", "9.9.9"),
+        "The native TPC-DI library version has no verified source evidence.",
+    ),
+    "unknown source manifest": (
+        _downsample_field("source_manifest_hash", "0" * 64),
+        "The source staging manifest is not the verified native source for its scale factor.",
+    ),
+    "other manifest hash": (
+        _downsample_field("manifest_hash", "1" * 64),
+        "The downsampled manifest hash does not match the data generation hash.",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(DOWNSAMPLE_BROKEN))
+def test_an_altered_downsample_record_is_refused_by_the_evidence_rule(name: str) -> None:
+    breakage, expected = DOWNSAMPLE_BROKEN[name]
+    payload = complete_payload(0.01)
+    breakage(payload)
+
+    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_full_generator_source_cannot_claim_a_scale_below_the_smallest_standard_scale() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"] = complete_payload(3)["benchmark"]["tpcdi"]["source"]
+
+    assert corpus_rule.tpcdi_evidence_problems(payload) == (
+        "A scale factor below the smallest standard scale needs a downsampled source.",
+    )
+
+
+def test_a_downsampled_source_cannot_claim_a_standard_scale() -> None:
+    payload = complete_payload(0.01)
+    payload["benchmark"]["scale_factor"] = 5
+    _block(payload)["source"]["target_scale"] = 5
+
+    assert "A downsampled source cannot supply a result at or above the smallest standard scale." in (
+        corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+
+def test_the_downsample_schema_requires_its_provenance_fields() -> None:
+    from jsonschema import Draft202012Validator
+
+    validator = Draft202012Validator(build_result_bundle_schema())
+    payload = complete_payload(0.01)
+    assert validator.is_valid(payload)
+    del _block(payload)["source"]["source_manifest_hash"]
+    assert not validator.is_valid(payload)
 
 
 def test_closed_data_refuses_every_outcome_even_for_a_complete_bundle(monkeypatch: pytest.MonkeyPatch) -> None:

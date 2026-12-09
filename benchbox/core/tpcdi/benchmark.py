@@ -31,7 +31,7 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
-from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, staging_source_identity
+from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
 from benchbox.utils.datagen_backend import (
@@ -221,10 +221,9 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             assert manifest is not None
             result.data_generation_version = manifest["source"]["data_generation_version"]
             result.data_generation_hash = manifest["manifest_hash"]
-            identity = staging_source_identity(manifest)
-            native = identity["provider"] == NATIVE_BACKEND_NAME
-            result.data_generator_backend = NATIVE_BACKEND_NAME if native else "legacy"
-            result.data_generator_backend_version = identity["library_version"] if native else None
+            backend, backend_version = source_generator(manifest["source"])
+            result.data_generator_backend = backend
+            result.data_generator_backend_version = backend_version
             result.manifest_hash = manifest["manifest_hash"]
             result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
             if applied_status is not None:

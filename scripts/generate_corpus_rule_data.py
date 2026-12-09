@@ -21,9 +21,10 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
-from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
-from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE
 from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
@@ -88,7 +89,16 @@ def build_data() -> dict[str, Any]:
         },
         "tpcdi_etl": _etl_evidence(),
         "tpcdi_source": {
-            "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER],
+            "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
+            "downsample": {
+                "provider": NATIVE_DOWNSAMPLED_PROVIDER,
+                "source_provider": NATIVE_PROVIDER,
+                "source_scale_factor": SOURCE_SCALE,
+                "downsampler_versions": [DOWNSAMPLER_VERSION],
+                "source_manifests": {
+                    version: scales[SOURCE_SCALE] for version, scales in sorted(NATIVE_SOURCE_MANIFEST_SHA256.items())
+                },
+            },
             "references": {
                 provider: {_scale_key(scale): reference for scale, reference in sorted(references.items())}
                 for provider, references in sorted(REFERENCE_SOURCES.items())

@@ -33,6 +33,9 @@ from benchbox.utils.run_deadline import current_run_deadline, run_child
 BENCHMARK_ID = "tpcdi"
 PROVIDER = "digen"
 NATIVE_PROVIDER = NATIVE_BACKEND_NAME
+NATIVE_DOWNSAMPLED_PROVIDER = f"{NATIVE_BACKEND_NAME}-downsampled"
+DIGEN_DOWNSAMPLED_PROVIDER = f"{PROVIDER}-downsampled"
+DOWNSAMPLED_PROVIDERS = (NATIVE_DOWNSAMPLED_PROVIDER, DIGEN_DOWNSAMPLED_PROVIDER)
 TOOL_NAME = "DIGen"
 
 SUPPORTED_JAVA_MAJORS = (8,)
@@ -530,19 +533,13 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
     return manifest
 
 
-def staging_source_identity(manifest: Mapping[str, Any]) -> dict[str, Any]:
-    source = manifest.get("source", {})
-    identity: dict[str, Any] = {
-        "provider": source.get("provider"),
-        "manifest_hash": manifest.get("manifest_hash"),
-        "data_generation_version": source.get("data_generation_version"),
-    }
-    if source.get("provider") == NATIVE_PROVIDER:
-        identity["library_version"] = source.get("library_version")
-    else:
-        for key in ("digen_version", "pdgf_version", "tools_sha256", "java_major"):
-            identity[key] = source.get(key)
-    return identity
+def source_generator(source: Mapping[str, Any]) -> tuple[str, str | None]:
+    provider = source.get("provider")
+    if provider == NATIVE_PROVIDER:
+        return NATIVE_BACKEND_NAME, source.get("library_version")
+    if provider == NATIVE_DOWNSAMPLED_PROVIDER:
+        return NATIVE_BACKEND_NAME, source.get("source_library_version")
+    return "legacy", None
 
 
 def _result_from_manifest(

@@ -101,3 +101,7 @@ REFERENCE_SOURCES: dict[str, dict[int, SourceReference]] = {
     "digen": DIGEN_SOURCE_REFERENCES,
     "benchbox-datagen": NATIVE_SOURCE_REFERENCES,
 }
+
+NATIVE_SOURCE_MANIFEST_SHA256: dict[str, dict[int, str]] = {
+    "0.3.0": {3: "87faecb8faac0c02b1ecdebae600766dc6949cc6551c83cc2988fc26ce9bf572"},
+}
