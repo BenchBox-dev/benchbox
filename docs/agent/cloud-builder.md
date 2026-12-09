@@ -92,7 +92,10 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 Tailscale (`tailscale` and `tailscaled`) must already be installed in the
 environment image or setup script. The marker file records `gateway=reachable`
 with `gateway_proxy=...`, or `gateway=unavailable` with the reason, and
-`omp=installed` or `omp=not-installed`.
+`omp=installed` or `omp=not-installed`. When `tailscaled` fails to start, the
+script prints the last 20 lines of its log with key material, tailnet host
+names, addresses other than `127.0.0.1` and the gateway credentials replaced by
+placeholders.
 
 The cloud environment also needs `TYPESAFE_API_KEY`, which `make pr-open`'s
 local review uses to classify the diff. The gateway client token, the Tailscale
