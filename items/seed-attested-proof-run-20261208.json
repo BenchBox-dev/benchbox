@@ -3,6 +3,7 @@
     "Record run ID, PR, verdict URL, brief size and model usage.",
     "If the review cannot clear it, record why and leave the policy in place only if ordinary review still works for other PRs."
   ],
+  "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.",
   "description": "After the policy entry lands, dispatch seed-corpus.yml for one benchmark. The opened PR must receive a metadata-only verdict with payload diffs omitted, results-data green, and no stand-in. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "770d42008f1444bd9458d48becc27304",
       "session_id": "226aab4496724e90bf8a1424796fdb39"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9",
+      "at": "2026-12-09T22:56:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "35208b7e87e443aaaf783bec75d7e612",
+      "session_id": "23d79cd930c74f739470a2939ae729fb"
     }
   ]
 }
