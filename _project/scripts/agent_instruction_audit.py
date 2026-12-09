@@ -15,7 +15,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = ROOT / "_project/evals/agent-instructions/scenarios.json"
-ADAPTERS = ("CLAUDE.md", "GEMINI.md")
+ADAPTERS = ("CLAUDE.md",)
 ACTIVE_REVIEW_PROTOCOL = "docs/agent/review-protocol.md"
 ACTIVE_TEXT = ("AGENTS.md", *ADAPTERS, ".claude/commands/pr.md", ACTIVE_REVIEW_PROTOCOL)
 CANONICAL_REVIEW_SKILL = ".claude/skills/shared-review-protocol/SKILL.md"
@@ -225,9 +225,6 @@ APPROVED_GUARD_COMMAND_CODEX = (
     'p="$(git rev-parse --show-toplevel)/scripts/primary_clone_write_guard.py"; '
     '[ -f "$p" ] || exit 0; exec python3 "$p"'
 )
-APPROVED_GUARD_COMMAND_GEMINI = (
-    'p="$GEMINI_PROJECT_DIR/scripts/primary_clone_write_guard.py"; [ -f "$p" ] || exit 0; exec python3 "$p"'
-)
 APPROVED_HARNESS_HOOK_FILES = {
     ".codex/hooks.json": {
         "hooks": {
@@ -239,26 +236,10 @@ APPROVED_HARNESS_HOOK_FILES = {
             ]
         }
     },
-    ".gemini/settings.json": {
-        "hooks": {
-            "BeforeTool": [
-                {
-                    "matcher": "write_file|replace",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "name": "primary-clone-write-guard",
-                            "command": APPROVED_GUARD_COMMAND_GEMINI,
-                        }
-                    ],
-                }
-            ]
-        }
-    },
 }
 APPROVED_OMP_HOOK = ".omp/hooks/pre/primary-clone-write-guard.ts"
 APPROVED_OMP_HOOK_SHA256 = "e9d2e44371fe4fae9e99ae776d06a5f9f6205354e9912175c0b2dc10ecea52a0"
-HARNESS_HOOK_DIRS = (".codex", ".gemini", ".omp/hooks", ".omp/extensions")
+HARNESS_HOOK_DIRS = (".codex", ".omp/hooks", ".omp/extensions")
 RETIRED_REVIEW_DOCS = (
     LEGACY_REVIEW_DOC,
     "docs/development/review-protocol.md",
