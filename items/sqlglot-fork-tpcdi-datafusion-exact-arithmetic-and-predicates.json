@@ -4,7 +4,7 @@
     "Affected canonical historical and incremental statements render with unsupported constructs as errors and no semantic changes; do not alter canonical or appendix files or substitute approximations.",
     "Fork change passes review/CI, merges, and the delivered wheel is adopted in BenchBox develop before member 19 is qualified."
   ],
-  "context": "Check representable 10^29 / 10^28 => DECIMAL(10,2) 10.00 in DataFusion, not merely scaled input fit. Use exact intermediate or enforce a proven operand domain without silent overflow or approximation. Preserve null-safe grouping. Land reviewed #222 before version introduction where possible; otherwise ship a distinct version containing both. Verify the delivered wheel at its adopted pin; no repeat of slow baseline.\n\nAt exact PR #221 head 0ed8d76ab2 the 30-minute gh watcher expired. All non-review gates passed or skipped; review-gate failed solely on unavailable provider quota, review-verdict pending. No manual substitute; await the supported hourly sweep.",
+  "context": "Check representable 10^29 / 10^28 => DECIMAL(10,2) 10.00 in DataFusion, not merely scaled input fit. Use exact intermediate or enforce a proven operand domain without silent overflow or approximation. Preserve null-safe grouping. Land reviewed #222 before version introduction where possible; otherwise ship a distinct version containing both. Verify the delivered wheel at its adopted pin; no repeat of slow baseline.\n\nAt exact PR #221 head 0ed8d76ab2 the 30-minute gh watcher expired. All non-review gates passed or skipped; review-gate failed solely on unavailable provider quota, review-verdict pending. No manual substitute; await the supported hourly sweep.\n\n2026-12-09 tracker sync: fork PR #221 merged 2026-12-08T13:29:36Z (e9236442); core PR #4855 merged 2026-12-09T14:18:53Z and adopted benchbox-sqlglot 30.38.0.8 (fork commit ddf52543, 8 commits after the #221 merge commit per the GitHub compare, so it contains #221), above the earlier 30.38.0.6 pin. The third acceptance line (wheel adopted in develop) is therefore met. The first two lines (exact DataFusion 55 values and canonical statement rendering on the adopted wheel) have not been shown on actual DataFusion at the adopted pin; do that before finishing. Item stays open and ready; it is the unmet need of tpcdi-19-platform-datafusion-20261120.",
   "description": "DataFusion 55 rejects INT128 emitted by exact_decimal_quotients on adopted SQLGlot 30.38.0.5 (historical/incremental market history). It also misparses a chain of null-safe DISTINCT predicates without explicit grouping (incremental customer and prospect). Use the smallest fork AST/generator change that preserves canonical SQL and exact arithmetic; deliver and adopt the fixed wheel before qualifying DataFusion. The full Appendix A timing probe remains a separate member qualification, not a confirmed third fork defect.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8bfb67c22a3a4b92801ff446e9011229",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-09T14:39:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "034ff96f79004c6790414195d87a0ae1",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
