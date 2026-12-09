@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI results generated with benchbox-datagen at scale factors 10 and 100 are now checked against measured source references, and scale factor 10 results against measured warehouse row counts; evidence relabelled to a higher standard scale is refused."
+    }
+  ]
+}
