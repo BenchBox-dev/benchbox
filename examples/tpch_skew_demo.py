@@ -109,6 +109,7 @@ def main() -> None:
         output_dir=args.output,
         skew_preset=args.preset,
         verbose=args.verbose,
+        datagen_backend=None if args.preset == "moderate" else "legacy",
     )
 
     print("Step 2: Skew configuration details")

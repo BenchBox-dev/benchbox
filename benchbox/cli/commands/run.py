@@ -879,6 +879,10 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
 
+def _env_disables_compression() -> bool:
+    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
+
+
 def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
     if s.no_compression:
         s.compress_data = False
@@ -887,8 +891,7 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.debug("Compression disabled via --no-compression flag")
     else:
-        env_no_compression = os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in ["true", "1", "yes", "on"]
-        if env_no_compression:
+        if _env_disables_compression():
             s.compress_data = False
             s.compression_type = "none"
             if s.logger:
@@ -914,6 +917,8 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         manager = CompressionManager()
         available = manager.get_available_compressors()
         if s.compression_type not in available:
+            if s.compression_cli_set:
+                raise DatagenBackendError(f"Compression type '{s.compression_type}' is not available.")
             warning = (
                 f"[yellow]⚠️ Compression type '{s.compression_type}' is not available. "
                 "Falling back to uncompressed output.[/yellow]"
@@ -994,7 +999,7 @@ def _resolve_run_request(
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
-        compression=bool(s.compression_cli_set and s.comp_config.enabled),
+        compression=bool(s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()),
     )
     validate_seed_for_backend(
         s.seed,

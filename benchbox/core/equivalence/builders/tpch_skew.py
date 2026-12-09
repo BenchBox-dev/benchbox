@@ -24,7 +24,12 @@ def build_tpch_skew_duckdb(scale_factor: float, output_dir: Path) -> CrossSurfac
 
     skew_config = replace(get_preset_config(SkewPreset.MODERATE), seed=TPCH_SKEW_GATE_SEED)
     return _assemble_simple_duckdb_cell(
-        TPCHSkew(scale_factor=scale_factor, output_dir=Path(output_dir), skew_config=skew_config),
+        TPCHSkew(
+            scale_factor=scale_factor,
+            output_dir=Path(output_dir),
+            skew_config=skew_config,
+            datagen_backend="legacy",
+        ),
         Path(output_dir),
         [table.name for table in TABLES],
         label="TPC-H Skew",

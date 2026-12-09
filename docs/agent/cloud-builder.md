@@ -291,8 +291,11 @@ again.
    and Required findings and rerun step 5. Report the rest.
 
 9. **Publish.** Stage explicit paths and write durable commit messages.
-   Push the session branch, then run `make pr-open` with a PR body describing
-   the change and verification. Do not set `READY=1`. Report the PR URL and
+   Push the session branch, then run
+   `make pr-open TITLE="<title>" PR_BODY_FILE=<path>` with a PR body
+   describing the change and verification. `make pr-open` reads only `TITLE`
+   and `PR_BODY_FILE`, and refuses a body given under another name such as
+   `BODY_FILE`. Do not set `READY=1`. Report the PR URL and
    exact head SHA. Never arm or merge a pull request, resolve review threads,
    change labels or draft state, or post an approval: those belong to the
    closer and the owner. After reporting, push again only when the closer

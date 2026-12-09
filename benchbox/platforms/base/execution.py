@@ -1395,7 +1395,7 @@ class TestDriversMixin:
         queries = self._filter_queries(queries, benchmark, benchmark_name, run_config)
 
         results = []
-        share_partial_query_results(results)
+        share_partial_query_results(results, self.stamp_timing_contract)
         total_queries = len(queries)
 
         cancelled = False

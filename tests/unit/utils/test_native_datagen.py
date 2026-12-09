@@ -160,12 +160,19 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
-    compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    compressed.datagen_binding = BoundDatagenBackend("native", None)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        compressed.generate()
+@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator])
+def test_explicit_native_compression_fails_before_creating_data(generator_class, tmp_path: Path) -> None:
+    output = tmp_path / "data"
+    generator = generator_class(scale_factor=0.01, output_dir=output, compress_data=True, compression_type="gzip")
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
 
+    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
+        generator.generate()
+
+    assert not list(output.glob("*"))
+
+
+def test_tpch_native_rejects_data_organization(tmp_path: Path) -> None:
     organized = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path / "organized")
     organized.datagen_binding = BoundDatagenBackend("native", None)
     organized._data_organization_config = object()
@@ -173,18 +180,14 @@ def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -
         organized.generate()
 
 
-@pytest.mark.parametrize("unsupported", ["compression", "organization"])
-def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+def test_binding_native_refuses_organization_before_cache_reuse(tmp_path):
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
-        compress_data=unsupported == "compression",
-        compression_type="gzip",
     )
-    if unsupported == "organization":
-        generator._data_organization_config = object()
+    generator._data_organization_config = object()
     benchmark = SimpleNamespace(data_generator=generator)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+    with pytest.raises(DatagenBackendError, match="data organization"):
         bind_datagen_backend(benchmark, "native", "0.1.0")
     assert generator.datagen_binding is None
 
@@ -500,7 +503,8 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
     per_pr = parity_scales(
-        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+        "native-datagen-parity",
+        "Verify native datagen parity, SSB and TPC-H Skew golden hashes and the query corpus replay",
     )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(

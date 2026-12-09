@@ -369,13 +369,16 @@ def build_unfinished_result(
 
 
 def build_timed_out_result(config: BenchmarkConfig, database_config: Any, deadline: RunDeadline) -> BenchmarkResults:
-    return build_unfinished_result(
+    result = build_unfinished_result(
         config,
         platform=str(getattr(database_config, "type", None) or "unknown"),
         validation_status=TIMED_OUT_VALIDATION_STATUS,
         validation_details={"timeout": timeout_details(deadline)},
         query_results=deadline.partial_query_results,
     )
+    if deadline.stamp_partial_result is not None:
+        deadline.stamp_partial_result(result)
+    return result
 
 
 def execute_run(

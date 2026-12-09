@@ -151,6 +151,10 @@ class PlatformAdapter(
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
+    applied_system_defaults: frozenset[str] = frozenset()
+
+    def effective_config_values(self) -> dict[str, Any]:
+        return {}
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

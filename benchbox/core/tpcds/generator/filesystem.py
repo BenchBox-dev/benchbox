@@ -15,7 +15,6 @@ from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_st
 
 class FileArtifactMixin:
     def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-
         return prune_stale_table_artifacts(
             target_dir=target_dir,
             table_names=self._known_table_names(),
@@ -28,6 +27,8 @@ class FileArtifactMixin:
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+            replace_all=self.uses_native_datagen
+            or (self.should_use_compression() and self._data_organization_config is None),
         )
 
     def _copy_distribution_files(self, output_dir: Path) -> None:

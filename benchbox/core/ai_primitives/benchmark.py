@@ -21,6 +21,7 @@ from benchbox.core.ai_primitives.cost import (
 )
 from benchbox.core.ai_primitives.queries import AIQueryManager
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.native_datagen import bind_datagen_backend, bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -100,7 +101,10 @@ class AIPrimitivesBenchmark(BaseBenchmark):
 
         self.tables: dict[str, Any] = {}
 
-        bind_default_datagen_backend(self, "ai_primitives")
+        self._compression_kwargs = extract_compression_kwargs(config)
+        bind_default_datagen_backend(
+            self, "ai_primitives", compression=bool(self._compression_kwargs.get("compress_data"))
+        )
 
     def get_schema(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
@@ -118,7 +122,7 @@ class AIPrimitivesBenchmark(BaseBenchmark):
     def generate_data(self) -> list[Union[str, Path]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
 
-        tpch = TPCHBenchmark(scale_factor=self.scale_factor, output_dir=self.output_dir)
+        tpch = TPCHBenchmark(scale_factor=self.scale_factor, output_dir=self.output_dir, **self._compression_kwargs)
         bound_backend = resolve_bound_backend(self)
         bind_datagen_backend(tpch, bound_backend.name or "legacy", bound_backend.version)
         tpch.generate_data()
