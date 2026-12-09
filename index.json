@@ -32924,10 +32924,15 @@
       "title": "Corpus inventory, validator and explorer disagree on engine identity and phase, and ignore stream count"
     },
     "corpus-intake-on-develop-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T04:05:38Z",
+        "generation": "7bfa87df6be34f5fb565ab7cfa454744",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Step 2: develop intake: candidate-tree validation, [develop, published-results] trigger, drift-check deletion, submit CLI to develop"
     },
     "corpus-integrity-validator-failures-triage-20261113": {
