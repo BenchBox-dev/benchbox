@@ -38,6 +38,7 @@ prune examples
 prune _project
 prune .claude
 prune .codex
+prune .gemini
 prune .github
 prune .mypy_cache
 prune .ruff_cache
@@ -51,6 +52,7 @@ exclude .env.example
 exclude .mcp.json
 exclude AGENTS.md
 exclude CLAUDE.md
+exclude GEMINI.md
 exclude todo.config.yaml
 exclude skill-sync.yaml
 exclude skill-sync.lock

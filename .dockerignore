@@ -20,6 +20,7 @@ release/
 
 .claude/
 .codex/
+.gemini/
 
 .mypy_cache/
 

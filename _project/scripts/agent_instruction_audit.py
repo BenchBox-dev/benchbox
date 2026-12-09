@@ -16,6 +16,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = ROOT / "_project/evals/agent-instructions/scenarios.json"
 ADAPTERS = ("CLAUDE.md",)
+RETIRED_ADAPTERS = ("GEMINI.md",)
 ACTIVE_REVIEW_PROTOCOL = "docs/agent/review-protocol.md"
 ACTIVE_TEXT = ("AGENTS.md", *ADAPTERS, ".claude/commands/pr.md", ACTIVE_REVIEW_PROTOCOL)
 CANONICAL_REVIEW_SKILL = ".claude/skills/shared-review-protocol/SKILL.md"
@@ -729,6 +730,11 @@ def audit(project: Path, corpus: dict[str, Any]) -> tuple[Metrics, list[str]]:
     if _has_unapproved_hooks(settings.get("hooks")):
         surface_errors.append(".claude/settings.json contains executable hooks; use explicit gates")
     surface_errors.extend(audit_harness_hooks(project))
+    surface_errors.extend(
+        f"{adapter} is a retired agent adapter for a harness agents no longer use"
+        for adapter in RETIRED_ADAPTERS
+        if (project / adapter).exists()
+    )
     forbidden_active = {
         "imposed Claude co-author": "Co-Authored-By: Claude",
         "imposed Claude author": "author Claude",

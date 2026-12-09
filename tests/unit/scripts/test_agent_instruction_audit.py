@@ -427,6 +427,15 @@ def test_approved_harness_hook_surfaces_pass(tmp_path: Path) -> None:
     assert _hook_errors(_harness_candidate(tmp_path)) == []
 
 
+def test_a_re_added_gemini_adapter_fails_the_audit(tmp_path: Path) -> None:
+    project = _harness_candidate(tmp_path)
+    (project / "GEMINI.md").write_text("Read AGENTS.md.\n", encoding="utf-8")
+
+    _, errors = audit(project, CORPUS)
+
+    assert any("GEMINI.md is a retired agent adapter" in error for error in errors)
+
+
 @pytest.mark.parametrize("relative", [".codex/hooks.json"])
 def test_json_harness_hook_variations_fail(tmp_path: Path, relative: str) -> None:
     project = _harness_candidate(tmp_path)

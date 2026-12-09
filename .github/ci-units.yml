@@ -182,6 +182,7 @@ tooling:
   - ".gitattributes"
   - "AGENTS.md"
   - "CLAUDE.md"
+  - "GEMINI.md"
   - "README.md"
   - "CHANGELOG.md"
   - "CONTRIBUTING.md"
