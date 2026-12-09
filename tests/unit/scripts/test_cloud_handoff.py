@@ -315,6 +315,34 @@ def test_push_branch_rewrites_a_rebased_branch_under_a_lease(tmp_path: Path, mon
     assert "rewrote fix/example" in out and old in out and new in out
 
 
+def test_push_branch_fetches_an_unseen_remote_head_before_classifying_it(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo, _ = _published_repo(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "--quiet", "--branch", "fix/example", str(tmp_path / "origin.git"), str(other))
+    _git(other, "commit", "--quiet", "--allow-empty", "-m", "elsewhere")
+    _git(other, "push", "--quiet", "origin", "HEAD:refs/heads/fix/example")
+    unseen = _remote_head(repo)
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "mine")
+    new = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.chdir(repo)
+
+    handoff.push_branch("fix/example", new)
+
+    assert _git(repo, "cat-file", "-t", unseen) == "commit"
+    assert f"from {unseen} to {new}" in capsys.readouterr().out
+
+
+def test_push_branch_refuses_when_the_remote_head_cannot_be_compared(tmp_path: Path, monkeypatch) -> None:
+    repo, _ = _published_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "remote_head", lambda ref: "1" * 40)
+
+    with pytest.raises(handoff.HandoffError):
+        handoff.push_branch("fix/example", _git(repo, "rev-parse", "HEAD"))
+
+    assert _remote_head(repo) != "1" * 40
+
+
 def test_push_branch_refuses_when_the_remote_moved_after_it_was_read(tmp_path: Path, monkeypatch) -> None:
     repo, old = _published_repo(tmp_path)
     other = tmp_path / "other"

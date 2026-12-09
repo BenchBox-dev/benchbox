@@ -203,10 +203,18 @@ def remote_head(ref: str) -> str | None:
 
 
 def is_ancestor(old: str, new: str) -> bool:
-    return (
-        subprocess.run(["git", "merge-base", "--is-ancestor", old, new], capture_output=True, check=False).returncode
-        == 0
-    )
+    def probe() -> int:
+        return subprocess.run(
+            ["git", "merge-base", "--is-ancestor", old, new], capture_output=True, check=False
+        ).returncode
+
+    code = probe()
+    if code > 1:
+        _run(["git", "fetch", "--quiet", "--no-tags", "origin", old])
+        code = probe()
+    if code > 1:
+        raise HandoffError(f"cannot compare the remote head {old[:12]} with {new[:12]}")
+    return code == 0
 
 
 def push_branch(branch: str, sha: str) -> None:
