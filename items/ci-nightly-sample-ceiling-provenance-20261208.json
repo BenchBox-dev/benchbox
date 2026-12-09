@@ -10,7 +10,6 @@
     "tests/unit/scripts/test_fast_duration_ceiling_reconcile.py",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47916783563/job/146968739785"
   ],
-  "not_before": "2026-12-10T08:30:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7180a3e7b1528bf0d0a5c012",
@@ -95,6 +94,14 @@
       "op": "update",
       "op_id": "e64976d3bed64776b407f9e240629689",
       "session_id": "d0f7cd26acb640129986e4920c279b6c"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:06:23Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000007",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
 }
