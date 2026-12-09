@@ -34868,7 +34868,8 @@
     "datagen-bb-tpcdi-digen-phaseout": {
       "claim": null,
       "needs": [
-        "datagen-bb-tpcdi-native-switch"
+        "datagen-bb-tpcdi-native-switch",
+        "seed-corpus-tpcdi-without-java-20261209"
       ],
       "priority": "high",
       "status": "open",
