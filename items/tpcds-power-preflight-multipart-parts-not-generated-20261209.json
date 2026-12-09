@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The power-test pre-generation sequence contains the same (query_id, part) pairs that execution runs, including 14a/14b, 23a/23b, 24a/24b and 39a/39b.",
+    "A test fails on the old behaviour and passes after the fix."
+  ],
+  "context": "Found 2026-12-09 by an adversarial review of TPC-DS approved-variant use (finding V6). Not a 0.6.0 blocker.",
+  "description": "benchbox/core/tpcds/power_test.py (about lines 419-431) builds the pre-generation sequence by checking f'{query_id}{variant}' with validate_query_id. validate_query_id (query_templates.py) only looks for files in query_variants/, so it returns False for real multi-part parts such as 23a, 23b, 24a and 39a (and True for 14a only because an approved variant file query14a.tpl exists). The preflight therefore pre-generates (23, None) and similar keys and never checks the actual parts, which execution regenerates later. The names also collide: _parse_query_id treats '14a' as part a of multi-part query 14, so the approved variant template query14a.tpl can never be reached by id.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-09T22:17:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d16aa62d37c40c35753ed4651b4d405c",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
