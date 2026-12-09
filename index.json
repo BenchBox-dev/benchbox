@@ -56218,6 +56218,13 @@
       "status": "done",
       "title": "Record the seed and the engine version in TPC-DI seed-corpus bundles"
     },
+    "seed-corpus-tpcdi-without-java-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Seed corpus generates TPC-DI natively without Java and the tpcdi/duckdb/sf5 cell is re-dispatched"
+    },
     "seed-corpus-tpch-official-20261016": {
       "claim": null,
       "needs": [],
