@@ -430,10 +430,17 @@ sweep and health jobs. Steps:
    `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
    inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
    those three files, with the added bundle diffs left out of the brief and the status
-   reading "metadata reviewed · data attested by results-data, not read". The
-   `results-data` job attests the bundles' structure and consistency (inventory,
-   `validate_corpus.py`, mirror parity, results tests), not where the measurements came
-   from. Any other change, including a modified or renamed bundle, an `.override.json`,
+   reading "metadata reviewed · data attested by results-data, not read". The required
+   `results-data` job attests them. Besides the structure and consistency checks
+   (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
+   the entry covers (`scripts/seed_addition_guard.py`, counting a renamed-in file as added)
+   and fails unless the `verify` job of `.github/workflows/verify-seed-intake.yml` (a
+   `pull_request_target` run for that head on a `chore/seed-corpus-*` branch) succeeded,
+   having matched every added file, plans included, byte for byte with the artifacts of the
+   scheduled `seed-corpus.yml` run; it waits up to 15 minutes for that run. So only a
+   scheduled seed intake branch can add such files. The check proves where the files came
+   from, not that the measurements are right; they are not reproduced. Any other change,
+   including a modified or renamed bundle, an `.override.json`,
    `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
    subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a
    soundness or data path, gets the ordinary full review. Every later
@@ -1096,9 +1103,9 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   or grep in its trace.
   Two cases leave changed files unread, and their attestations differ. Generated baseline
   data (`evidence.derived_paths`, below) is rebuilt byte for byte from verified source
-  runs. Added seed bundles (`evidence.validated_additions`, `results-seed-bundles`) are
-  only checked for structure and consistency by the `results-data` job; their numbers
-  are not reproduced.
+  runs. Added seed bundles and plans (`evidence.validated_additions`, `results-seed-bundles`)
+  are matched byte for byte with the scheduled producer run's artifacts by the required
+  `results-data` job; their numbers are not reproduced.
   `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
   `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
   `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte

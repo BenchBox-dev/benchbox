@@ -353,3 +353,24 @@ def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
         "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",
     ):
         assert path in gate_paths
+
+
+def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
+    _validated_additions()
+    gate_paths = POLICY["classifier"]["gate_paths"]
+
+    for path in (
+        ".github/workflows/verify-seed-intake.yml",
+        "scripts/seed_addition_guard.py",
+        "scripts/verify_seed_intake.py",
+        "tests/unit/scripts/test_seed_addition_guard.py",
+    ):
+        assert path in gate_paths
+
+
+def test_the_results_data_job_runs_the_seed_addition_guard_for_the_attesting_check() -> None:
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    guard_step = next(step for step in jobs["results-data"]["steps"] if "seed_addition_guard.py" in step.get("run", ""))
+
+    for entry in _validated_additions():
+        assert f"--check {entry['attested_by']}" in guard_step["run"]

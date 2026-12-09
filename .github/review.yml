@@ -179,6 +179,10 @@ classifier:
     - scripts/build_fast_duration_baseline.py
     - scripts/ci_unit_result.py
     - tests/unit/workflows/test_ci_reproduce_fast_baseline.py
+    - .github/workflows/verify-seed-intake.yml
+    - scripts/seed_addition_guard.py
+    - scripts/verify_seed_intake.py
+    - tests/unit/scripts/test_seed_addition_guard.py
   logic_paths:
     - benchbox/core/equivalence/*
     - benchbox/core/expected_results/*
