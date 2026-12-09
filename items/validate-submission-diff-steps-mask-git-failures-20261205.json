@@ -3,6 +3,7 @@
     "Every active Git changed-path scan fails closed on Git errors and distinguishes an empty successful result, verified through focused tests.",
     "The existing allowlist, vendor, and parity checks retain coverage. Cite merged intake evidence or a narrowly scoped hardening PR; no retired workflow writes."
   ],
+  "closing_note": "Every changed-path Git command in validate-submission.yml now fails its step on a Git error (#4842, merged at 1112dc2881): no || true wraps a Git command, paths are read NUL-separated, and control-character paths are refused. tests/unit/workflows/test_validate_submission_git_errors.py fails each step on a missing object and passes it on a valid empty list. Hosted evidence: probe run 48226033528 resolved MERGE_SHA and the changed paths and validated the bundle; run 48226053994 refused a mixed change. No separate PR.",
   "description": "## Problem\nThe legacy validator confused failed Git commands with empty change lists, hiding the no-merge-base failure in #4655. The develop intake replacement must distinguish Git and extraction errors from a genuinely empty result. Residual paths can still fail open if a guard suppresses a command error.\n\n## Decision gate\nClose on the merged intake PR's fail-closed tests (tests/unit/workflows/test_validate_submission_git_errors.py) plus the verify-fork positive run, whose Resolve step log shows MERGE_SHA and the changed paths. No separate PR. Never patch the retiring workflow solely to obtain green legacy evidence.\n\n## Verification rubric\nEach active path fails on missing or unreadable Git objects and accepts a valid empty match. Existing allowlist, vendor, and parity tests stay green. Record the code that enforces each invariant and the exact-head tests or run proving it.\n\n## Guardrails\nTrusted code and candidate data must stay separate. Preserve required check names, policy and hold. No ignored Git errors, skipped checks, synthetic publication, or writes to published-results. Use normal linked-worktree, CI and review procedures.",
   "links": [
     ".github/workflows/validate-submission.yml",
@@ -41,6 +42,15 @@
       "generation": "42998162faf247649637f8963ab80b69",
       "op": "take",
       "op_id": "e38367a35d9c95f32bff420c5d052f8c",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-09T04:17:49Z",
+      "client": "omp-coding-agent",
+      "generation": "42998162faf247649637f8963ab80b69",
+      "op": "finish",
+      "op_id": "7f94ba9194e1126cb90751031c51f966",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
