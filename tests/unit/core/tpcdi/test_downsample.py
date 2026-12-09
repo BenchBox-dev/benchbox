@@ -692,12 +692,15 @@ def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_i
     result = run(source, tmp_path, "out", scale)
     recorded = digen.verify_staging(result.output_dir)["source"]
     fraction = scale / downsample.SOURCE_SCALE
-    excess = 0
-    for key, budget in recorded["trade_budget"].items():
+    for batch, key in downsample.BATCH_ROW_KEYS.items():
+        budget = recorded["trade_budget"][key]
+        id_column = downsample.TRADE[batch][0]
+        written = {row[id_column] for row in lines(result.output_dir / f"Batch{batch}" / "Trade.txt")}
         assert budget["target"] == max(1, round(fraction * budget["source_trades"])), key
-        assert budget["kept"] >= min(budget["target"], budget["source_trades"]), key
-        excess += budget["kept"] - budget["target"]
-    assert excess <= recorded["trades_forced_by_holdings"]
+        assert budget["kept"] == len(written), key
+        assert budget["sampled"] == budget["target"], key
+        assert budget["kept"] == budget["sampled"] + budget["forced_by_holdings"] + budget["shared_with_other_batches"]
+        assert budget["shared_with_other_batches"] >= 0, key
     assert recorded["trades_kept"] == result.trades_kept == len(kept_trades(result.output_dir))
     assert recorded["proportional_customers"] == round(fraction * recorded["customers_total"])
     _, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")

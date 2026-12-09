@@ -298,7 +298,8 @@ class _Plan:
     cash: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     watches: set[tuple[str, str]] = field(default_factory=set)
     trade_targets: dict[int, int] = field(default_factory=dict)
-    forced_trades: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    sampled_trades: dict[int, set[str]] = field(default_factory=dict)
+    held_trades: set[str] = field(default_factory=set)
     customers_for_budget: int = 0
 
     def symbols(self, source: _Source) -> set[str]:
@@ -352,9 +353,9 @@ class _Planner:
         self.add_customer(self.source.account_owner[account])
         self.plan.accounts.add(account)
 
-    def require_trade(self, trade: str, reason: str | None = None) -> None:
-        if reason is not None and trade not in self.plan.trades:
-            self.plan.forced_trades[reason] += 1
+    def require_trade(self, trade: str, for_holding: bool = False) -> None:
+        if for_holding and trade not in self.plan.trades:
+            self.plan.held_trades.add(trade)
         self.require_account(self.source.trade_account[trade])
         self.plan.trades.add(trade)
 
@@ -399,17 +400,19 @@ class _Planner:
                         break
             candidates = [tid for customer in plan.customers for tid in by_customer.get(customer, ())]
             candidates.sort(key=lambda tid: _rank(self.seed, "trade", f"{batch}:{tid}"))
-            for tid in candidates[:target]:
+            chosen = candidates[:target]
+            for tid in chosen:
                 self.require_trade(tid)
             plan.trade_targets[batch] = target
+            plan.sampled_trades[batch] = set(chosen)
 
     def thin_holdings(self) -> None:
         for batch in BATCH_IDS:
             rows = self.source.holdings[batch]
             if not any(held in self.plan.trades and current in self.plan.trades for held, current in rows):
                 held, current = min(rows, key=lambda row: _rank(self.seed, "holding-batch", f"{row[0]}:{row[1]}"))
-                self.require_trade(held, "holding")
-                self.require_trade(current, "holding")
+                self.require_trade(held, for_holding=True)
+                self.require_trade(current, for_holding=True)
 
     def thin_cash(self) -> None:
         source, plan = self.source, self.plan
@@ -730,6 +733,20 @@ def _write_facts(
     return rows
 
 
+def _trade_budget(trade_ids: list[str], plan: _Plan, batch: int) -> dict[str, int]:
+    present = plan.trades.intersection(trade_ids)
+    sampled = len(plan.sampled_trades[batch])
+    forced = len(plan.held_trades.intersection(trade_ids))
+    return {
+        "source_trades": len(trade_ids),
+        "target": plan.trade_targets[batch],
+        "kept": len(present),
+        "sampled": sampled,
+        "forced_by_holdings": forced,
+        "shared_with_other_batches": len(present) - sampled - forced,
+    }
+
+
 def _downsample(
     root: Path,
     out: Path,
@@ -788,14 +805,8 @@ def _downsample(
         "target_scale": target_scale,
         "sampling_fraction": fraction,
         "trade_budget": {
-            BATCH_ROW_KEYS[batch]: {
-                "source_trades": len(analysed.trade_batches[batch]),
-                "target": plan.trade_targets[batch],
-                "kept": len(plan.trades.intersection(analysed.trade_batches[batch])),
-            }
-            for batch in BATCH_IDS
+            BATCH_ROW_KEYS[batch]: _trade_budget(analysed.trade_batches[batch], plan, batch) for batch in BATCH_IDS
         },
-        "trades_forced_by_holdings": plan.forced_trades["holding"],
         "customers_added_for_trade_budget": plan.customers_for_budget,
         "proportional_customers": _scaled(fraction, len(analysed.universe)),
         "source_scale_factor": SOURCE_SCALE,
