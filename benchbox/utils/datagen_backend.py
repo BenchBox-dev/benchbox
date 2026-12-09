@@ -121,6 +121,13 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 )
 
 
+def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
+    if benchmark != "vector_search":
+        return True
+    dimensions = (options or {}).get("dimensions")
+    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
+
+
 def normalize_datagen_backend(value: str) -> DatagenBackend:
     normalized = str(value).strip().lower()
     if normalized == "auto":
@@ -324,7 +331,7 @@ def resolve_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
-    native_options_supported: bool = True,
+    benchmark_options: Mapping[str, Any] | None = None,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -338,7 +345,7 @@ def resolve_datagen_backend(
             scale_factor=scale_factor,
             data_organization=data_organization,
             compression=compression,
-            native_options_supported=native_options_supported,
+            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
             platform_system=platform_system,
             platform_machine=platform_machine,
         )

@@ -102,7 +102,7 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
@@ -830,13 +830,6 @@ def _load_unified_tuning_config(s: types.SimpleNamespace, *, non_interactive_ove
     s.tuning_template_ref = resolve_template_reference(tuning_resolution.config_file)
 
 
-def _native_options_supported(s: types.SimpleNamespace) -> bool:
-    if s.benchmark != "vector_search":
-        return True
-    dimensions = (s.parsed_benchmark_options or {}).get("dimensions")
-    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
-
-
 def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: bool = True) -> None:
     try:
         _apply_platform_optimization_overrides(
@@ -1003,14 +996,11 @@ def _resolve_run_request(
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
         compression=bool(s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()),
-        native_options_supported=_native_options_supported(s),
+        benchmark_options=s.parsed_benchmark_options,
     )
+    backend = s.resolved_datagen_backend.backend
     validate_seed_for_backend(
-        s.seed,
-        s.benchmark,
-        s.resolved_datagen_backend.backend,
-        streams=getattr(s, "concurrency", None),
-        scale_factor=s.scale,
+        s.seed, s.benchmark, backend, streams=getattr(s, "concurrency", None), scale_factor=s.scale
     )
     _resolve_compression_settings(s)
     _validate_output_dir(s)
