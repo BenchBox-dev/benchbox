@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "A run that fails validation now writes a failed-run artifact (validation details, qualification receipt, timings and plans) to a failed/ subdirectory of the results directory as <result>.failed.json and prints its path; no loader, submit, seed staging or corpus path reads it, and the exit code is unchanged."
+    }
+  ]
+}

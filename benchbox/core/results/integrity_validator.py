@@ -92,7 +92,14 @@ _REQUIRED_KEYS = frozenset(
 
 _NO_LOAD_BENCHMARKS = frozenset({"metadata_primitives"})
 
-RESULT_COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", ".override.json", ".manifest.json")
+RESULT_COMPANION_SUFFIXES = (
+    ".plans.json",
+    ".tuning.json",
+    ".applied.json",
+    ".override.json",
+    ".manifest.json",
+    ".failed.json",
+)
 
 _STRUCTURAL = CheckCategory.STRUCTURAL
 _COMPLETENESS = CheckCategory.COMPLETENESS

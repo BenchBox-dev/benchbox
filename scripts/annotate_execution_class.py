@@ -10,7 +10,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BUNDLES = REPO_ROOT / "results-data" / "bundles"
 MANIFEST_SUFFIX = ".manifest.json"
-COMPANION_SUFFIXES = (MANIFEST_SUFFIX, ".plans.json", ".tuning.json", ".applied.json", ".override.json")
+COMPANION_SUFFIXES = (MANIFEST_SUFFIX, ".plans.json", ".tuning.json", ".applied.json", ".override.json", ".failed.json")
 APPLE_GUEST_EVIDENCE = (
     "Bundle records a Linux kernel on an Apple CPU vendor: a Linux guest on Apple silicon, not the native macOS host."
 )

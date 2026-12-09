@@ -93,6 +93,7 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
+from benchbox.core.results.failed_run import write_failed_run_artifact
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
     result_cli_failure_reason,
@@ -383,6 +384,28 @@ def _export_orchestrated_result(
     _print_tuning_verification_summary(result, quiet=bool(quiet))
     _print_template_evidence_warning(result, quiet=bool(quiet))
     return exported_files
+
+
+def _save_failed_run_artifact(
+    s: types.SimpleNamespace, result: Any, orchestrator: BenchmarkOrchestrator
+) -> Path | None:
+    from datetime import datetime
+
+    if result.validation_status != "FAILED":
+        return None
+    result_path = orchestrator.directory_manager.get_result_path(
+        s.benchmark,
+        s.scale,
+        s.platform.lower(),
+        datetime.now().strftime("%Y%m%d_%H%M%S"),
+        result.execution_id,
+        mode=s.resolved_mode,
+    )
+    try:
+        return write_failed_run_artifact(result, orchestrator.directory_manager.results_dir, result_path.stem)
+    except Exception as exc:
+        logger.warning("Could not write the failed-run artifact: %s", exc)
+        return None
 
 
 def _print_results_location(exported_files: dict[str, Any]) -> None:
@@ -1539,10 +1562,15 @@ def _direct_handle_result(
     else:
         _emit_load_failure_marker(result)
         summary = validation_failure_summary(result)
+        artifact_path = _save_failed_run_artifact(s, result, orchestrator)
         if s.quiet:
             fatal(summary)
+            if artifact_path is not None:
+                fatal(f"Failed-run artifact: {artifact_path}")
         else:
             console.print(f"\n[red]❌ {escape(summary)}[/red]")
+            if artifact_path is not None:
+                console.print(f"Failed-run artifact: [dim]{escape(str(artifact_path))}[/dim]")
         s.ctx.exit(1)
 
 

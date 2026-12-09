@@ -119,7 +119,7 @@ jobs:
           from benchbox.core.results.canonical_json import canonical_json_bytes
 
           RESULTS_DATA = Path("results-data")
-          COMPANION_SUFFIXES = (".manifest.json", ".plans.json", ".tuning.json", ".applied.json", ".override.json")
+          COMPANION_SUFFIXES = (".manifest.json", ".plans.json", ".tuning.json", ".applied.json", ".override.json", ".failed.json")
           MIGRATION_MANIFEST = "path-privacy-migration.manifest.json"
 
           manager = AnonymizationManager.for_public_only_bundles()
