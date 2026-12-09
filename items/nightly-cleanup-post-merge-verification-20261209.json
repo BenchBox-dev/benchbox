@@ -5,7 +5,7 @@
     "First post-merge scheduled runs of docker-integration.yml (including postgres17), trunk-uat.yml (Mon/Thu), trunk-coverage.yml (daily), and tpcds-official-qualification.yml (if kept) are recorded with run IDs and issue-reporter behavior verified.",
     "After 14 days post-merge, actual UTC created_at hours and median delay for trunk-uat, nightly-v2, release-canary, and docker-integration are measured from GitHub API and recorded here and on ci-queue-throughput-delays-arming-20261101 (owner decision A6)."
   ],
-  "context": "Follow-up post-merge observation item for nightly-testing-remediation-umbrella-20261209 (owner decisions A1-A6, 2026-12-09). Held until after the remediation PR merges and scheduled runs + 14-day cron window elapse; do not satisfy with manual workflow_dispatch runs.",
+  "context": "Follow-up post-merge observation item for nightly-testing-remediation-umbrella-20261209 (owner decisions A1-A6, 2026-12-09). Held until after the remediation PR merges and scheduled runs + 14-day cron window elapse; do not satisfy with manual workflow_dispatch runs.\n\nTODO review (2026-12-09): Held via not_before until 2026-12-11T12:00:00Z so it does not enter the ready queue before the first post-merge scheduled runs complete; after recording the first scheduled runs, re-hold to merge_date + 14 days for the 14-day cron start-time measurement.",
   "description": "## Problem\nWorkflow fixes, retirements, issue reporters, and the 9-hour cron shift must be verified on real naturally scheduled GitHub Actions runs after merge (not manual dispatches), and the 14-day cron start-time distribution must be measured per owner decision A6. Additionally, open issues #4387 (`t3:fullspec-chdb`) and #4388 (`t3:fullspec-cedardb`) need verification on the first scheduled run containing PRs #4825, #4827, and #4828.\n\n## Expected outcome\nRecorded live evidence from naturally scheduled post-merge runs confirming every remediation works in production, plus a 14-day before/after cron start-time and runner-minute comparison linked to `ci-queue-throughput-delays-arming-20261101`.\n\n## Decision gates\n- Do NOT use `workflow_dispatch` to satisfy scheduled-run verification criteria.\n- If `t3:windows` with 4 workers hits OOM or timeout, or if `17:00-22:00 UTC` crons fire earlier than expected into peak hours, file a concrete follow-up item rather than quietly relaxing checks.\n- If `#4387` or `#4388` remains red after `#4825`/`#4827`/`#4828`, capture the exact named failure check from `#4825` and link or update the owning tracker item.\n\n## Verification rubric\n- Live GitHub API run IDs, job IDs, head SHAs, durations, and conclusions recorded for each workflow.\n- 14-day `created_at` UTC hour distribution and runner-minute comparison (before: ~1,520 min/night; after: measured) recorded from GitHub API.\n\n## Guardrails\n- Read-only verification via `gh` / GitHub API; never force dispatches, mutate issues manually without evidence, or close on partial data.",
   "links": [
     ".github/workflows/nightly-v2.yml",
@@ -15,6 +15,7 @@
     "#4387",
     "#4388"
   ],
+  "not_before": "2026-12-11T12:00:00Z",
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
@@ -22,6 +23,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "20261209000000000000000000000025",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:10:50Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000032",
       "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
