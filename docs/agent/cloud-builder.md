@@ -103,6 +103,32 @@ ephemeral and tagged so it reaches only the gateway, and the TypeSafe key
 classifies only. No other sensitive value, such as a GitHub token, may be
 readable there.
 
+The local review's process-isolation check (Yama `ptrace_scope` 1–3, one
+non-root UID, no `CAP_SYS_PTRACE`) fails in cloud sessions: they run as root
+and have no Yama. `make pr-open` then prints `review-local: isolation
+prerequisite not met, the review runs without it` and reviews anyway, as it
+does on a workstation. As root, the reviewer can read the memory and
+environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
+`REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
+and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
+grounds as above, and because the provider's sandbox isolates the session from
+other sessions and holds the GitHub credential outside it.
+
+Any of those values could leave through the review record, which
+`make pr-open` publishes in the pull request body without a manual step. The
+reviewer redacts the literal values of the session's credential variables from
+that record, but redaction is accident hygiene, not a control
+(`docs/internal/review-v2.md`): a reviewer that encodes a value it can read
+defeats it, and the node key, which exists only in `tailscaled`'s memory, is
+never matched at all. A workstation review has the same path for the values in
+its own environment: the check is skipped on macOS and only warns elsewhere.
+This residual is accepted because every value within reach is narrow and
+revocable: the `review-cloud` client token has its own quota and can be revoked
+alone, the Tailscale key and node are ephemeral and tagged to reach only the
+gateway port, and the TypeSafe key only classifies. Revoke the affected value
+if a published record ever shows one. Redact any findings text you copy into
+your own report. The hosted review keeps its fail-closed isolation check.
+
 The daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
 link or is owned by another user, so another local user cannot pre-create it
