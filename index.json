@@ -33124,7 +33124,7 @@
     "corpus-tests-pinning-live-membership-audit-20261209": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "medium-high",
       "status": "open",
       "title": "Audit tests that read the live results corpus for exact membership or count assertions"
     },

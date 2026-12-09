@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "A table in the PR body lists every test reading the live corpus with its classification and the line of any exact assertion",
+    "PR body table lists every live-corpus-reading test with its classification and the line of any exact assertion",
     "Every exact live-membership or live-count assertion is converted or justified as frozen",
-    "The affected modules pass with a corpus containing extra bundles in an existing cohort (shown by running them with a temporary copy that adds one more result to a cohort)",
-    "No change to production code"
+    "The affected modules pass with a temporary corpus copy that adds one result to an existing cohort (command and output in the PR body)",
+    "PR merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-09. Searched the tracker for existing items (membership, cohort, corpus count, snapshot) and found none covering live-corpus test pins.",
-  "description": "## Problem\ntests/unit/scripts/test_corpus_comparison_identity.py pinned the exact membership of the live SSB SF10 cohort, so publishing the 37 Polars SSB runs broke it. It was fixed in #4814 by checking a subset. Other tests that read results-data/ directly can pin live membership or counts the same way and will fail on the next corpus slice for reasons unrelated to the slice.\n\n## Change\nEnumerate tests that read the live corpus (start from tests that reference results-data, for example in tests/unit/core/results, tests/unit/scripts, tests/unit/publication and tests/unit/release). For each, classify: reads a synthetic fixture (no action), reads the live corpus with a lower bound or subset check (no action), or pins exact membership or an exact count (fix to a subset/lower-bound check, or move to a fixture). Known starting points: tests/unit/core/results/test_bundle_json_schema.py (len(paths) > 400 is a lower bound), tests/unit/core/results/test_tpcdi_bundle_refusal.py and test_tpcdi_withdrawal_history.py (33 rows; check whether that is a frozen withdrawal list or live data).\n\n## Decision gates\n- A test that intentionally pins a frozen historical list stays; record why. Anything that pins data a future publication will change is changed.\n- This audit must finish before the ClickBench 2.x, TPC-H and TPC-DS slices (pvm-p2, pvm-p3, pvm-p4) are armed if it finds a failing-on-publish test; otherwise it does not block them.\n\n## Guardrails\n- Do not weaken a test to pass: replace an exact pin with a check that still fails for the fault it guards, and show that with a seeded fault.\n- No test that depends on the number of bundles in the corpus; no platform-named exception.",
+  "context": "Filed 2026-12-09. Searched the tracker for existing items (membership, cohort, corpus count, snapshot) and found none covering live-corpus test pins.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Ready, parallel with publication. The TPC-H and TPC-DS slice PRs should not wait on it unless it finds a test that fails on publish.",
+  "description": "## Problem\ntests/unit/scripts/test_corpus_comparison_identity.py pinned exact live SSB SF10 cohort membership and broke when the Polars runs were published; #4814 fixed it with a subset check. Other tests reading results-data/ may pin live membership or counts and fail on the next corpus slice for unrelated reasons.\n\n## Design (owner decision 2, 2026-12-09)\nEnumerate tests that read the live corpus (start from tests referencing results-data in tests/unit/core/results, tests/unit/scripts, tests/unit/publication, tests/unit/release). Classify each as fixture-based, bounded (subset or lower bound), exact-live-pin, or frozen historical list. Convert every exact-live-pin to a subset or lower-bound check that still fails for the fault it guards, or move it to a fixture. Starting points: test_bundle_json_schema.py (len(paths) > 400, a lower bound), test_tpcdi_bundle_refusal.py and test_tpcdi_withdrawal_history.py (33 rows: confirm frozen).\n\n## Decision gates\n- None open. A test that pins a frozen historical list stays, with the reason in the PR body.\n\n## Guardrails\n- Do not weaken a test: show with a seeded fault that the converted check still fails for what it guards.\n- Tests only, no production change; no corpus-size-dependent assertions; no platform-named exceptions.\n- One PR for this defect.",
   "links": [
     "tests/unit/scripts/test_corpus_comparison_identity.py"
   ],
@@ -18,6 +18,14 @@
       "op": "create",
       "op_id": "53ce79aaf61f49b083e86d85594e2686",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-09T22:18:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "360323111b204ff5b81d42ffb0b028f3",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }
