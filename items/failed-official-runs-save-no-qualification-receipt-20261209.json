@@ -35,6 +35,15 @@
       "op": "update",
       "op_id": "158baf15fd054da1a139a7f940b4c13c",
       "session_id": "23d79cd930c74f739470a2939ae729fb"
+    },
+    {
+      "actor": "FailedRunArtifact",
+      "at": "2026-12-09T22:58:10Z",
+      "client": "omp-coding-agent",
+      "generation": "8caab07ffe9342feb0ab9cbe87bdcd60",
+      "op": "take",
+      "op_id": "0efbeb09ac6f49e0ac9020073693d32c",
+      "session_id": "ce3def3266c6431190fca551867f883d"
     }
   ]
 }
