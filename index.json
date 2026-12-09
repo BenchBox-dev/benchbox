@@ -40321,7 +40321,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Owner decision: failed official runs write no result file, so the qualification receipt that explains the failure is lost"
     },
     "fast-baseline-4381-keep-or-refresh-owner-decision-20261120": {
