@@ -29262,15 +29262,10 @@
       "title": "Remove the unreachable PID-file helper from #4322 and correct its description"
     },
     "ci-docker-hub-unauthenticated-pulls-20261009": {
-      "claim": {
-        "expires_at": "2026-12-10T16:09:31Z",
-        "generation": "43159331db2d4df3adc3d35063c4b21b",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop CI jobs from failing on Docker Hub's unauthenticated pull rate limit"
     },
     "ci-dockerhub-anonymous-pulls-20261025": {

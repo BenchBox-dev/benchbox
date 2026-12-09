@@ -3,6 +3,7 @@
     "t3:docker pulls its images without hitting the anonymous rate limit (authenticated or mirrored), shown by a passing dispatched run.",
     "The codespell job no longer builds a Docker Hub container, or pulls it authenticated."
   ],
+  "closing_note": "Verified done (owner decision 2026-12-09 choice dialog A7): PR #3150 (e328d68596) fixed GHCR image mirroring and codespell runs through uvx. mirror-images and t3:docker passed 30/30 recent scheduled nightly-v2 runs (120/120 jobs, 0 Docker Hub rate-limit failures).",
   "context": "Acceptance 2 is met: codespell runs through uvx, not the Docker action. Acceptance 1 is not met. The GHCR mirror job fails on tag+digest references ('Docker references with both a tag and digest are currently not supported'). It failed again in scheduled nightly-v2 run 39029650977 on 2026-10-17: mirror-images failed for clickhouse and trino; t3:docker failed for clickhouse and trino and passed for postgres. The fix (strip the compose tag and keep the digest, with regression tests) was written on 2026-10-12 but never committed; it sits uncommitted in a local worktree for branch fix/ci-mirror-skopeo-tag-digest, 164 commits behind develop. Its fixture digest was pre-registered by #2928 (9c07e7d45) and must be rechecked after the rebase. The current claim expired on 2026-10-13. Owner, 2026-10-15, Claude session e0e74e6b, question dialog: \"Allow takeover if proven dead\".",
   "description": "Docker Hub refuses unauthenticated pulls with \"429 Too Many Requests\" / \"toomanyrequests\". This failed all three nightly-v2 t3:docker jobs (postgres, trino, clickhouse) in dispatch 37991400931, and the codespell job in Documentation runs 37991354788 and 37994012169 (the codespell-project/actions-codespell container build). The codespell job is continue-on-error, but t3:docker failures block a green nightly-v2.\n\nUse authenticated pulls (a read-only Docker Hub token), a registry mirror such as ghcr.io copies of the images, or for codespell an install through uv instead of the Docker action.",
   "sessions": [
@@ -192,6 +193,15 @@
       "generation": "43159331db2d4df3adc3d35063c4b21b",
       "op": "take",
       "op_id": "20261209000000000000000000000023",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:09:57Z",
+      "client": "antigravity-client",
+      "generation": "43159331db2d4df3adc3d35063c4b21b",
+      "op": "finish",
+      "op_id": "20261209000000000000000000000027",
       "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
