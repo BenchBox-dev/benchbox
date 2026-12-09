@@ -252,6 +252,16 @@ def test_tpcdi_runs_on_duckdb_at_every_generable_scale_and_is_refused_elsewhere_
         assert f"scale {scale:g} has no source" in ungenerable.reason
 
 
+def test_tpcdi_uat_command_runs_every_phase_together_and_allows_the_xml_extension():
+    argv = matrix.benchbox_run_argv("duckdb", "tpcdi", 0.01, phases="load,power")
+
+    assert argv[argv.index("--phases") + 1] == "generate,load,power"
+    assert argv[argv.index("--platform-option") + 1] == "allow_third_party_extensions=true"
+    tpch = matrix.benchbox_run_argv("duckdb", "tpch", 0.01, phases="load,power")
+    assert tpch[tpch.index("--phases") + 1] == "load,power"
+    assert "allow_third_party_extensions=true" not in tpch
+
+
 def test_enumerate_keeps_release_gate_runtime_envelopes_for_diagnostic_sweeps():
     raw = {
         "platforms": {"include": ["pg-duckdb", "pg-mooncake", "timescaledb"]},
