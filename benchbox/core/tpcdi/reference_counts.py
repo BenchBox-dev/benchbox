@@ -114,21 +114,21 @@ class DownsampleReference(TypedDict):
 
 
 DOWNSAMPLE_REFERENCES: dict[str, dict[float, DownsampleReference]] = {
-    "7": {
+    "8": {
         0.01: {
             "seed": 20261201,
-            "manifest_hash": "3abb53fc67d352461ca66badf47e1e07971c80c21634941c722462e5cfca33bc",
-            "row_counts": {"rh": 141956, "ri1": 2108, "ri2": 2105},
+            "manifest_hash": "7cb63ad2587fb0ed7dd8ac3dca74a9693db6d7afc180c754be9ef780b74e6679",
+            "row_counts": {"rh": 143234, "ri1": 1932, "ri2": 1928},
         },
         0.1: {
             "seed": 20261201,
-            "manifest_hash": "0" * 64,
-            "row_counts": {"rh": 0, "ri1": 0, "ri2": 0},
+            "manifest_hash": "ca71a81905f617af3b7e01d3f53190d2a72d4df90f5486397c16858522f27553",
+            "row_counts": {"rh": 300543, "ri1": 4631, "ri2": 4623},
         },
         1.0: {
             "seed": 20261201,
-            "manifest_hash": "0" * 64,
-            "row_counts": {"rh": 0, "ri1": 0, "ri2": 0},
+            "manifest_hash": "cf1c8c792e86617978ef3b892eb78e3527fe3aff7bfc1559b65994ff3de27e44",
+            "row_counts": {"rh": 1628608, "ri1": 9772, "ri2": 9763},
         },
     },
 }

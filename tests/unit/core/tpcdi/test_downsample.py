@@ -58,6 +58,8 @@ RARE_INCREMENTAL_CUSTOMERS = {
     (2, 61): {"birth": "1800-01-01"},
     (3, 62): {"birth": "2030-01-01"},
     (3, 63): {"tier": "9"},
+    (2, 7): {"status": "INAC"},
+    (3, 9): {"status": "INAC"},
     (2, 5): {"birth": "2030-01-01"},
     (3, 60): {"birth": "1800-01-01"},
 }
@@ -104,10 +106,10 @@ def xml_action(
     )
 
 
-def customer_row(flag: str, customer: int, tier: str = "1", birth: str = "1980-01-01") -> str:
+def customer_row(flag: str, customer: int, tier: str = "1", birth: str = "1980-01-01", status: str = "ACTV") -> str:
     first, last = name_of(customer)
     line1, line2, zip_code = address_of(customer)
-    fields = [flag, str(1000 + customer), str(customer), "123-45-6789", "ACTV", last, first, "", "F", tier, birth]
+    fields = [flag, str(1000 + customer), str(customer), "123-45-6789", status, last, first, "", "F", tier, birth]
     return "|".join([*fields, line1, line2, zip_code, "City", f"T{customer % TAX_RATES}", "N1"]) + "\n"
 
 
@@ -174,6 +176,7 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
     actions += [xml_action("ADDACCT", customer, 100 + customer, 100 + (customer + 3) % 10) for customer in range(10)]
     actions += [xml_action("UPDACCT", customer, customer, 100 + (customer + 1) % 10) for customer in range(10, 20)]
     actions += [xml_action("UPDCUST", customer, tier="9" if customer == 4 else "1") for customer in (3, 4)]
+    actions += [xml_action("INACT", 8)]
     write(one / "CustomerMgmt.xml", ACTIONS_OPEN + "".join(actions) + ACTIONS_CLOSE)
     accounts = [f"I|1|{account}|{100 + account % 10}|{account}||1|ACTV\n" for account in (60, 61)]
     accounts += [f"U|2|5|{100 + 6}|5||1|INAC\n", "U|3|7|107|7||1|ACTV\n"]
@@ -675,14 +678,14 @@ def test_each_incremental_batch_keeps_an_update_of_a_customer_whose_account_alre
         created |= {row[4] for row in lines(tmp_path / "out" / f"Batch{batch}" / "Account.txt") if row[0] == "I"}
 
 
-def local_tax_rates(root: Path) -> set[str]:
+def local_tax_rates(root: Path, incremental: bool = True) -> set[str]:
     names = {row[0]: row[1] for row in lines(root / "Batch1" / "TaxRate.txt")}
     found: set[str] = set()
     for action in ElementTree.parse(root / "Batch1" / "CustomerMgmt.xml").getroot():
         local = action.find("Customer/TaxInfo/C_LCL_TX_ID")
         if action.get("ActionType") == "NEW" and local is not None:
             found.add(names[local.text])
-    for batch in downsample.INCREMENTAL_BATCHES:
+    for batch in downsample.INCREMENTAL_BATCHES if incremental else ():
         found |= {names[row[-2]] for row in lines(root / f"Batch{batch}" / "Customer.txt") if row[0] == "I"}
     return found
 
@@ -692,11 +695,22 @@ def test_the_kept_customers_cover_more_than_three_hundred_local_tax_rates(tmp_pa
     source = build_source(tmp_path / "source", historical=400, tax_count=330)
     result = downsample.downsample(source, tmp_path / "out", scale)
     assert len(local_tax_rates(result.output_dir)) > 300
-    assert result.coverage_customers == downsample.COVERED_TAX_RATES == 301
+    recorded = digen.verify_staging(result.output_dir)["source"]
+    assert 0 < result.coverage_customers == recorded["coverage_customers"] <= downsample.COVERED_TAX_RATES == 301
     assert result.customers_kept >= result.coverage_customers
     assert_closed(result.output_dir)
-    recorded = digen.verify_staging(result.output_dir)["source"]
-    assert recorded["coverage_customers"] == 301
+
+
+def test_coverage_customers_are_added_only_for_the_tax_rates_the_sample_still_misses(tmp_path: Path) -> None:
+    source = build_source(tmp_path / "source", historical=400, tax_count=330)
+    natural = downsample.downsample(source, tmp_path / "natural", 0.01, covered_tax_rates=0)
+    reached = len(local_tax_rates(natural.output_dir, incremental=False))
+    exact = downsample.downsample(source, tmp_path / "exact", 0.01, covered_tax_rates=reached)
+    one_more = downsample.downsample(source, tmp_path / "more", 0.01, covered_tax_rates=reached + 1)
+
+    assert natural.coverage_customers == exact.coverage_customers == 0
+    assert one_more.coverage_customers == 1
+    assert one_more.customers_kept == exact.customers_kept + 1
 
 
 def test_coverage_customers_are_chosen_from_the_seed(tmp_path: Path) -> None:
@@ -770,9 +784,19 @@ def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_i
             + budget["shared_with_other_batches"]
         )
         assert budget["shared_with_other_batches"] >= 0, key
+        source_trades = lines(source / f"Batch{batch}" / "Trade.txt")
+        offset = 0 if batch == 1 else answer_key.INCREMENTAL_OFFSET
+        rare_symbols = {
+            row[downsample.TRADE[batch][1]]
+            for row in source_trades
+            if any(answer_key.trade_flags(row, offset, Path("Trade.txt")))
+        }
         ranked = sorted(
-            {row[downsample.TRADE[batch][1]] for row in lines(source / f"Batch{batch}" / "Trade.txt")},
-            key=lambda symbol: downsample._rank(downsample.DEFAULT_SEED, "security", symbol),
+            {row[downsample.TRADE[batch][1]] for row in source_trades},
+            key=lambda symbol: (
+                symbol not in rare_symbols,
+                downsample._rank(downsample.DEFAULT_SEED, "security", symbol),
+            ),
         )
         kept_symbols = {
             row[downsample.TRADE[batch][1]] for row in lines(result.output_dir / f"Batch{batch}" / "Trade.txt")
@@ -1006,6 +1030,25 @@ def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, 
         flags = [answer_key.trade_flags(fields, offset, Path("Trade.txt")) for fields in trades]
         for position in range(3):
             assert any(flag[position] for flag in flags), (batch, position)
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_every_alert_check_has_a_positive_answer_key_row_in_every_batch(
+    source: Path, tmp_path: Path, scale: float
+) -> None:
+    result = run(source, tmp_path, "out", scale)
+    alerts = {*downsample.RARE_ATTRIBUTES}
+    rows = [
+        row
+        for audit_rows in answer_key.build_answer_key(result.output_dir, downsample.SOURCE_SCALE).values()
+        for row in audit_rows
+        if row.attribute in alerts
+    ]
+
+    assert {(row.attribute, row.batch) for row in rows} == {
+        (attribute, batch) for attribute in alerts for batch in recount.BATCH_IDS
+    }
+    assert all(int(row.value) > 0 for row in rows)
 
 
 def test_a_corrupted_answer_key_is_refused_and_leaves_no_output(

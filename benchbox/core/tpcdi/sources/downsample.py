@@ -24,13 +24,14 @@ PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
     digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
 }
-DOWNSAMPLER_VERSION = "7"
+DOWNSAMPLER_VERSION = "8"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
 COVERED_TAX_RATES = 301
 RARE_TRADE_ATTRIBUTES = ("T_CanceledTrades", "T_InvalidCommision", "T_InvalidCharge")
-RARE_ATTRIBUTES = (*recount.ATTRIBUTES, *RARE_TRADE_ATTRIBUTES)
+INACTIVE_ATTRIBUTE = "C_INACT"
+RARE_ATTRIBUTES = (*recount.ATTRIBUTES, INACTIVE_ATTRIBUTE, *RARE_TRADE_ATTRIBUTES)
 RECORD_ATTRIBUTE_FILES = {
     "T_Records": answer_key.TRADE_SOURCE,
     "TH_Records": answer_key.TRADE_HISTORY_SOURCE,
@@ -253,10 +254,12 @@ def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> None:
 
 def _analyse_customers(source: _Source, batch: int) -> None:
     for record in recount.customer_records(source.root, batch):
+        inactive = record.kind == INACTIVE_ACTION if batch == HISTORICAL_BATCH else record.status == answer_key.INACTIVE
         for attribute, present in (
             (recount.TIER_ATTRIBUTE, record.tier_invalid),
             (recount.DOB_TOO_OLD_ATTRIBUTE, record.too_old),
             (recount.DOB_TOO_YOUNG_ATTRIBUTE, record.too_young),
+            (INACTIVE_ATTRIBUTE, inactive),
         ):
             if present:
                 source.rare_customers[(batch, attribute)].add(record.customer_id)
@@ -340,34 +343,22 @@ class _Plan:
         return {source.trade_symbol[tid] for tid in self.trades} | {symbol for _, symbol in self.watches}
 
 
-def _choose_customers(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> tuple[set[str], int]:
-    names = sorted(set(source.tax_name.values()))
-    if len(names) < covered_tax_rates:
-        raise DownsampleError(
-            f"the source customers use {len(names)} distinct local tax rates; {covered_tax_rates} must be covered"
-        )
-    chosen = sorted(names, key=lambda name: _rank(seed, "taxrate", name))[:covered_tax_rates]
-    candidates: dict[str, str] = {}
-    for customer, name in sorted(source.tax_name.items()):
-        best = candidates.get(name)
-        if best is None or _rank(seed, "taxcustomer", customer) < _rank(seed, "taxcustomer", best):
-            candidates[name] = customer
-    kept = {candidates[name] for name in chosen}
-    coverage = len(kept)
-    wanted = max(1, _scaled(fraction, len(source.universe)))
-    if len(kept) < wanted:
-        kept |= _pick(source.universe - kept, wanted - len(kept), seed, "customer")
+def _choose_customers(source: _Source, fraction: float, seed: int) -> set[str]:
+    kept = _pick(source.universe, max(1, _scaled(fraction, len(source.universe))), seed, "customer")
     for role in sorted(source.owners):
         owners = source.owners[role]
         if not owners & kept:
             kept.add(_first(owners, seed, "coverage"))
-    return kept, coverage
+    return kept
 
 
-def _security_prefix(rows_by_symbol: dict[str, list[Any]], target: int, seed: int) -> tuple[list[Any], int]:
+def _security_prefix(
+    rows_by_symbol: dict[str, list[Any]], target: int, seed: int, first: frozenset[str] = frozenset()
+) -> tuple[list[Any], int]:
     pool: list[Any] = []
     securities = 0
-    for symbol in sorted(rows_by_symbol, key=lambda symbol: _rank(seed, "security", symbol)):
+    ranked = sorted(rows_by_symbol, key=lambda symbol: (symbol not in first, _rank(seed, "security", symbol)))
+    for symbol in ranked:
         pool.extend(rows_by_symbol[symbol])
         securities += 1
         if len(pool) >= target:
@@ -376,13 +367,31 @@ def _security_prefix(rows_by_symbol: dict[str, list[Any]], target: int, seed: in
 
 
 class _Planner:
-    def __init__(self, source: _Source, fraction: float, seed: int, customers: set[str], coverage: int) -> None:
+    def __init__(self, source: _Source, fraction: float, seed: int, customers: set[str]) -> None:
         self.source = source
         self.fraction = fraction
         self.seed = seed
-        self.plan = _Plan(set(), coverage)
+        self.plan = _Plan(set(), 0)
         for customer in sorted(customers):
             self.add_customer(customer)
+
+    def cover_tax_rates(self, covered_tax_rates: int) -> None:
+        source, plan = self.source, self.plan
+        by_name: dict[str, list[str]] = defaultdict(list)
+        for customer, name in source.tax_name.items():
+            by_name[name].append(customer)
+        if len(by_name) < covered_tax_rates:
+            raise DownsampleError(
+                f"the source customers use {len(by_name)} distinct local tax rates; {covered_tax_rates} must be covered"
+            )
+        covered = {source.tax_name[customer] for customer in plan.customers if customer in source.tax_name}
+        missing = sorted(set(by_name) - covered, key=lambda name: _rank(self.seed, "taxrate", name))
+        for name in missing:
+            if len(covered) >= covered_tax_rates:
+                break
+            self.add_customer(_first(by_name[name], self.seed, "taxcustomer"))
+            covered.add(name)
+            plan.coverage += 1
 
     def add_customer(self, customer: str) -> None:
         plan, source = self.plan, self.source
@@ -426,8 +435,14 @@ class _Planner:
     def thin_trades(self) -> None:
         source, plan = self.source, self.plan
         for batch in BATCH_IDS:
+            first = frozenset(
+                source.trade_symbol[tid]
+                for (rare_batch, _), ids in source.rare_trades.items()
+                if rare_batch == batch
+                for tid in ids
+            )
             target = max(1, _scaled(self.fraction, len(source.trade_batches[batch])))
-            pool, securities = _security_prefix(source.trades_by_symbol[batch], target, self.seed)
+            pool, securities = _security_prefix(source.trades_by_symbol[batch], target, self.seed, first)
             pool.sort(key=lambda tid: _rank(self.seed, "trade", f"{batch}:{tid}"))
             chosen = pool[:target]
             for tid in chosen:
@@ -496,8 +511,7 @@ class _Planner:
 
 
 def _plan(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> _Plan:
-    customers, coverage = _choose_customers(source, fraction, seed, covered_tax_rates)
-    planner = _Planner(source, fraction, seed, customers, coverage)
+    planner = _Planner(source, fraction, seed, _choose_customers(source, fraction, seed))
     planner.keep_rare_customers()
     planner.thin_accounts()
     planner.thin_cascade()
@@ -506,6 +520,7 @@ def _plan(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -
     planner.thin_holdings()
     planner.thin_cash()
     planner.thin_watches()
+    planner.cover_tax_rates(covered_tax_rates)
     return planner.plan
 
 
