@@ -121,7 +121,9 @@ def run_engine_context(engine: str | None) -> Iterator[None]:
 
 def _engine_omits_empty_rollup_row() -> bool:
     engine = _run_engine
-    return engine is not None and any(name in engine for name in TPCDS_EMPTY_ROLLUP_ENGINES)
+    return engine is not None and any(
+        engine == name or engine.startswith(f"{name}-") for name in TPCDS_EMPTY_ROLLUP_ENGINES
+    )
 
 
 def _native_run_backend() -> BoundDatagenBackend | None:
