@@ -30703,10 +30703,15 @@
       "title": "Cloud Platform Integration Test Infrastructure - Deferred Live Tests"
     },
     "cloud-local-review-runs-without-ptrace-isolation-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T03:59:43Z",
+        "generation": "e9945cbd734c4712bffa31bc224a82e1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Cloud-handoff local review runs without its ptrace isolation prerequisite"
     },
     "cloud-local-review-slot-2-fails-without-detail-20261208": {
