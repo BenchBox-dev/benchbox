@@ -34796,10 +34796,11 @@
         "datagen-lib-nyctaxi-flightdata-synthetic",
         "datagen-bb-native-multipart-header-loader",
         "datagen-bb-pin-030",
-        "datagen-lib-release-040"
+        "datagen-lib-release-040",
+        "datagen-library-tracker-bootstrap-20261209"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Use benchbox-datagen for nyctaxi and flightdata synthetic data; no silent synthetic fallback"
     },
     "datagen-bb-pin-030": {
