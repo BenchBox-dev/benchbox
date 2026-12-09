@@ -17,9 +17,8 @@ from benchbox.core.results.anonymization import (
     require_public_pseudonym_salt,
     resolve_public_pseudonym_salt,
 )
-from benchbox.core.results.canonical_json import canonical_json_text
+from benchbox.core.results.canonical_json import canonical_companion_text, canonical_json_text
 from benchbox.core.results.corpus_rule import sidecar_known_defects, tpcdi_public_refusal
-from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     export_anonymized_errors,
@@ -136,11 +135,7 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
     destination.mkdir(parents=True, exist_ok=True)
     written = {}
     for name, content in staged.items():
-        text = (
-            plans_companion_text(content, drop_platform_metadata=True)
-            if name.endswith(PLANS_SUFFIX)
-            else canonical_json_text(content)
-        )
+        text = canonical_companion_text(name, content)
         (destination / name).write_text(text, encoding="utf-8")
         written[name] = hashlib.sha256(text.encode("utf-8")).hexdigest()
     if internal_manifest or known_defects:

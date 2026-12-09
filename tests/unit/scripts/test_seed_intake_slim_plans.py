@@ -127,3 +127,14 @@ def test_power_scope_exempts_only_rows_naming_a_non_power_phase() -> None:
     for label in ("warmup-ish", "power"):
         with pytest.raises(verifier.Refusal, match="without plan evidence"):
             verifier.check_plan_attachments([dict(base, test_type=label)], payload, power_only=True)
+
+
+def test_power_scope_accepts_keys_without_a_phase_suffix_but_refuses_named_non_power_phases(
+    fixture_pair: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    primary, plans = fixture_pair
+    primary["config"]["plan_capture_scope"] = "power"
+    plans["queries"]["Q1#0:maintenance"] = plans["queries"]["Q1#0:power"]
+    with pytest.raises(verifier.Refusal, match="outside the power phase"):
+        verifier.check_plans(primary, plans)
+    assert verifier._power_only_capture(primary, {"Q1#0": {}, "Q2": {}}) is True

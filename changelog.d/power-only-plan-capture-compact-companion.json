@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Plan companions are written as compact JSON without null or empty fields and without physical operator `platform_metadata`, and embedded JSON EXPLAIN output is minified; fingerprints are unchanged. A companion that would still exceed 2,000,000 bytes omits `raw_explain_output` from every plan and sets the top-level `raw_explain_omitted` marker. Plan keys now always name the stream and test type (for example `Q1#0:power`), including TPC-DS."
+      "text": "Plan companions are written as compact JSON without null or empty fields, public (anonymized) companions omit physical operator `platform_metadata`; embedded JSON EXPLAIN output is minified; fingerprints are unchanged. A companion that would still exceed 2,000,000 bytes omits `raw_explain_output` from every plan and sets the top-level `raw_explain_omitted` marker. Plan keys now always name the stream and test type (for example `Q1#0:power`), including TPC-DS."
     }
   ]
 }

@@ -178,3 +178,21 @@ def test_over_cap_companion_drops_raw_explain_everywhere_and_sets_the_marker(mon
 
     monkeypatch.setattr(plans_companion, "PLANS_COMPANION_BYTE_CAP", len(full.encode()))
     assert RAW_EXPLAIN_OMITTED_KEY not in json.loads(plans_companion_text(payload))
+
+
+def test_published_companion_bytes_are_compact_and_keep_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
+
+    payload = build_plans_payload(_results([_row(_plan(), 0, "power", query_id=str(i)) for i in range(1, 4)]))
+    local = plans_companion_text(payload).encode()
+    published = canonical_companion_bytes("run.plans.json", json.loads(local))
+
+    assert len(published) < len(canonical_json_bytes(json.loads(local)))
+    assert published.count(b"\n") == 1
+    assert "platform_metadata" not in published.decode()
+
+    monkeypatch.setattr(plans_companion, "PLANS_COMPANION_BYTE_CAP", len(published) - 1)
+    capped = canonical_companion_bytes("run.plans.json", json.loads(local))
+    assert len(capped) < len(published)
+    assert json.loads(capped)[RAW_EXPLAIN_OMITTED_KEY] is True
+    assert canonical_companion_bytes("run.tuning.json", {"a": 1}) == canonical_json_bytes({"a": 1})

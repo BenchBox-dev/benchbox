@@ -435,7 +435,7 @@ def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> boo
     if scope is not None and scope not in PLAN_CAPTURE_SCOPES:
         raise Refusal(f"unknown plan_capture_scope {scope!r}")
     power_only = scope == PLAN_CAPTURE_SCOPE_POWER
-    if power_only and any(key.rpartition(":")[2] != "power" for key in queries):
+    if power_only and any(key.rpartition(":")[2] in NON_POWER_PHASES for key in queries):
         raise Refusal("companion declares power-only capture but holds entries outside the power phase")
     return power_only
 

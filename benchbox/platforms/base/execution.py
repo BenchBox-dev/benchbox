@@ -895,7 +895,9 @@ class TestDriversMixin:
         self._plan_capture_phase = "power" if test_execution_type == "standard" else test_execution_type
 
         if test_execution_type == "power":
-            return self._ensure_query_results_run_type(self._execute_power_test(benchmark, connection, run_config))
+            return self._ensure_query_results_run_type(
+                self._label_power_rows(self._execute_power_test(benchmark, connection, run_config))
+            )
         elif test_execution_type == "throughput":
             return self._ensure_query_results_run_type(self._execute_throughput_test(benchmark, connection, run_config))
         elif test_execution_type == "maintenance":
@@ -905,7 +907,16 @@ class TestDriversMixin:
         elif test_execution_type == "combined":
             return self._ensure_query_results_run_type(self._execute_combined_test(benchmark, connection, run_config))
         else:
-            return self._ensure_query_results_run_type(self._execute_all_queries(benchmark, connection, run_config))
+            return self._ensure_query_results_run_type(
+                self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+            )
+
+    @staticmethod
+    def _label_power_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        for row in rows:
+            if isinstance(row, dict):
+                row.setdefault("test_type", "power")
+        return rows
 
     @staticmethod
     def _infer_query_result_run_type(result: dict[str, Any]) -> str:
@@ -957,7 +968,7 @@ class TestDriversMixin:
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
         self._plan_capture_phase = "power"
-        return self._execute_all_queries(benchmark, connection, run_config)
+        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
 
     def _execute_maintenance_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -974,7 +985,7 @@ class TestDriversMixin:
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
         self._plan_capture_phase = "power"
-        return self._execute_all_queries(benchmark, connection, run_config)
+        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
 
     def _execute_combined_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -994,7 +1005,7 @@ class TestDriversMixin:
             console.print("[yellow]  Falling back to standard query execution[/yellow]")
             run_config["_effective_execution_type"] = "power"
             self._plan_capture_phase = "power"
-            return self._execute_all_queries(benchmark, connection, run_config)
+            return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
 
         console.print(f"[blue]Running combined {combined.label} test[/blue]")
 

@@ -161,6 +161,7 @@ def test_power_fallback_paths_set_the_power_phase(monkeypatch: pytest.MonkeyPatc
     seen: list[bool] = []
     adapter = _adapter("power", method.strip("_"), _resolve_benchmark_slug=lambda benchmark, run_config: "ssb")
     adapter._greybeam_routed = False
+    adapter._label_power_rows = TestDriversMixin._label_power_rows
 
     def run_all(benchmark, connection, run_config, *args):
         seen.append(adapter._plan_capture_in_scope())
@@ -177,6 +178,7 @@ def test_standard_dispatch_is_the_power_phase() -> None:
     seen: list[bool] = []
     adapter._execute_all_queries = lambda *args: seen.append(adapter._plan_capture_in_scope()) or []
     adapter._ensure_query_results_run_type = lambda rows: rows
+    adapter._label_power_rows = TestDriversMixin._label_power_rows
 
     TestDriversMixin._dispatch_queries_by_type(adapter, Mock(), Mock(), {"test_execution_type": "standard"})
 
@@ -198,3 +200,14 @@ def test_power_scope_is_rejected_on_dataframe_platforms() -> None:
     reject_unsupported_plan_scope("power", "sql", True)
     reject_unsupported_plan_scope("all", "dataframe", True)
     reject_unsupported_plan_scope("power", "dataframe", False)
+
+
+def test_standard_dispatch_rows_are_labeled_power() -> None:
+    adapter = _adapter("power")
+    adapter._execute_all_queries = lambda *args: [{"query_id": "Q1.1"}, {"query_id": "Q1.2", "test_type": "power"}]
+    adapter._ensure_query_results_run_type = lambda rows: rows
+    adapter._label_power_rows = TestDriversMixin._label_power_rows
+
+    rows = TestDriversMixin._dispatch_queries_by_type(adapter, Mock(), Mock(), {"test_execution_type": "standard"})
+
+    assert [row["test_type"] for row in rows] == ["power", "power"]
