@@ -51181,12 +51181,7 @@
       "title": "Run the Polars version matrix for SSB and ClickBench with three measured iterations"
     },
     "pvm-p2-publish-ssb-clickbench": {
-      "claim": {
-        "expires_at": "2026-12-10T19:47:30Z",
-        "generation": "a2755e958fcd44e98b511c4ce7f7f4c0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [
         "pvm-p1-run-ssb-clickbench",
         "crr-a5-published-results-mirror",
@@ -51195,7 +51190,7 @@
         "develop-trunk-red-data-organization-env-leak-20261209"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Publish the Polars SSB and ClickBench results to the corpus by the maintainer path"
     },
     "pvm-p3-run-and-publish-tpch": {
