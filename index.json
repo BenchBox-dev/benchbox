@@ -41620,9 +41620,9 @@
     },
     "fork-hold-bypass-and-label-race-owner-decision-20261209": {
       "claim": {
-        "expires_at": "2026-12-10T22:57:25Z",
-        "generation": "b611e0acf56b4df89d52df4bb0879aa0",
-        "renewals": 0,
+        "expires_at": "2026-12-10T22:57:31Z",
+        "generation": "6cae5a6c5cc745bcb2a0a1a3e05dd4d4",
+        "renewals": 1,
         "worker": "coreclose"
       },
       "needs": [],
