@@ -4,10 +4,14 @@
     "Record reviewed merged PR and deployed result IDs (or linked current blockers for skipped cells; do not close on partial results). If the first eligible schedule is missed, record the cause and observe the next, never substitute a dispatch.",
     "No relaxed validation, qualification, cohort size, timing coverage, or publication rules; a genuine engine mismatch leaves the affected cell ineligible and does not block work on the others."
   ],
-  "description": "Observe the first scheduled seed run containing both fixes. Preserve the original all-three-engine verification requirement separately from implementation; DuckDB admission and the ClickHouse Local/CedarDB execution failures are different layers.",
+  "context": "2026-12-09 audit: Still valid and correctly held via not_before until 2027-01-01T07:00:00Z (next monthly seed-corpus.yml schedule 0 7 1 * *). Dependency tpcds-sf1-seed-cells-insufficient-query-coverage-20261202 is done; remaining dependency seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206 is waiting on active SF1 qualification fixes clickhouse-sample-stddev-null-semantics-20261209 (Q17 stddevSamp NaN vs NULL) and cedardb-tpcds-qualification-mismatches-20261209 (13 statements).",
+  "description": "## Problem\nThe monthly scheduled `seed-corpus.yml` (`0 7 1 * *`) TPC-DS SF 1 cells previously failed on ClickHouse Local and CedarDB and lacked DuckDB query coverage. DuckDB admission (`tpcds-sf1-seed-cells-insufficient-query-coverage-20261202`) and ClickHouse/CedarDB execution & qualification (`seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206`) are distinct layers, so production scheduled-seed verification must be preserved separately from implementation.\n\n## Expected outcome\nObserve the first naturally scheduled `seed-corpus.yml` run containing both upstream fixes and record end-to-end evidence for DuckDB, ClickHouse Local, and CedarDB SF 1 official seed results through staging, reviewed PR merge, and deployment.\n\n## Decision gates\n- Wait until `seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206` is done AND the `2027-01-01T07:00:00Z` scheduled `seed-corpus.yml` run executes.\n- If the first eligible monthly schedule is missed or fails, record the exact cause and observe the next scheduled run — never substitute a manual `workflow_dispatch`.\n- If a genuine engine answer mismatch (e.g., an unfixable CedarDB engine behavior recorded on `cedardb-tpcds-qualification-mismatches-20261209`) leaves a cell ineligible by owner decision, link that recorded decision/blocker rather than relaxing qualification or cohort rules.\n\n## Verification rubric\n- Record scheduled `seed-corpus.yml` run ID, exact source SHA, opened seed PR URL, and staged candidate bundle paths for DuckDB, ClickHouse Local, and CedarDB.\n- Record reviewed merged PR SHA and deployed live result IDs (or linked recorded engine-ineligibility blockers for any intentionally skipped cell).\n\n## Guardrails\n- Read-only observation of scheduled runs; never dispatch `seed-corpus.yml` as a substitute for scheduled proof.\n- Never relax validation, qualification, cohort size, timing coverage, or publication rules, and never close on partial unlinked results.",
   "links": [
     ".github/workflows/seed-corpus.yml",
-    "https://github.com/BenchBox-dev/BenchBox/pull/4601"
+    "https://github.com/BenchBox-dev/BenchBox/pull/4601",
+    "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206",
+    "clickhouse-sample-stddev-null-semantics-20261209",
+    "cedardb-tpcds-qualification-mismatches-20261209"
   ],
   "not_before": "2027-01-01T07:00:00Z",
   "sessions": [
@@ -18,6 +22,14 @@
       "op": "create",
       "op_id": "bc78d4adc3fa4ce093ca530d73471370",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-09T22:46:06Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000059",
+      "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
 }
