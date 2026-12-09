@@ -34787,7 +34787,7 @@
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Preserve TPC sorting, partitioning, and clustering on native data"
     },
     "datagen-bb-nyctaxi-flightdata-native": {
