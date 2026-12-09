@@ -1,12 +1,19 @@
 {
   "acceptance": [
-    "The header comment names the workflow that actually runs the config",
-    "The change passes the comment-scope policy check"
+    "tests/uat/configs/uat-throughput-duckdb-nightly.yaml no longer references retired .github/workflows/nightly.yml and accurately identifies .github/workflows/nightly-v2.yml (or moves lifecycle classification out of comments if the owner approves Option B).",
+    "quality/comment-policy.json matches the updated file with zero stale or unregistered notice entries, and make comment-policy-check passes cleanly in strict mode.",
+    "tests/uat/test_config.py, tests/unit/workflows/test_nightly_throughput_uat_contract.py, and tests/unit/workflows/test_nightly_t3_workflow.py pass, and the PR merges through normal preflight and hosted review."
   ],
   "context": "Found when the legacy nightly throughput jobs were retired from nightly.yml (PR #3023). The comment-scope policy blocks a comment-only edit to this file unless the policy file allows it, so the fix needs that policy change or an allowed exception.\n\n2026-12-09: Bundled into feature branch feat/nightly-testing-remediation under nightly-testing-remediation-umbrella-20261209 (implemented alongside nightly-v2-fix-windows-security-reporter-20261209).\n\n2026-12-09 update: Unbundled from feat/nightly-testing-remediation because comment-policy strict mode treats editing a registered notice's text field in quality/comment-policy.json as a new unapproved exception that fails local pre-commit (--accept-same-commit-fixtures only allows fixture/expiry/consumer-only changes) and requires a post-review CI rerun or moving the UAT lifecycle marker out of comments.",
-  "description": "`tests/uat/configs/uat-throughput-duckdb-nightly.yaml` line 1 says it is the canonical nightly-CI throughput config for `.github/workflows/nightly.yml`. `nightly.yml` no longer runs it. The config is run from `.github/workflows/nightly-v2.yml` (around line 432, `make uat-sweep CONFIG=...`). Point the comment at `nightly-v2.yml`.",
+  "description": "## Problem\nLine 1 of `tests/uat/configs/uat-throughput-duckdb-nightly.yaml` still reads `# TEMPLATE — canonical nightly-CI throughput config (.github/workflows/nightly.yml);`, naming the retired workflow `.github/workflows/nightly.yml` instead of `.github/workflows/nightly-v2.yml` (whose `throughput` job runs `make uat-sweep CONFIG=tests/uat/configs/uat-throughput-duckdb-nightly.yaml`).\n\nThis 1-line fix was unbundled from PR #4878 (`feat/nightly-testing-remediation`) because `quality/comment-policy.json` registers all three header comment lines as `kind: \"notice\"` entries (consumed by `tests/uat/test_config.py`), and comment-policy strict mode treats editing a registered notice's `text` field as a new unapproved exception that fails local pre-commit (`--accept-same-commit-fixtures` only allows fixture/expiry/consumer-only updates).\n\n## Expected outcome\n`tests/uat/configs/uat-throughput-duckdb-nightly.yaml` accurately references `.github/workflows/nightly-v2.yml` (with matching `quality/comment-policy.json` metadata or a structured YAML lifecycle field) and passes strict `make comment-policy-check` and all UAT/workflow tests.\n\n## Decision gates\n- **Option A (smallest scoped fix, default):** Update line 1 of `tests/uat/configs/uat-throughput-duckdb-nightly.yaml` and its matching `notice` entry in `quality/comment-policy.json` in a dedicated PR; follow the documented notice-exception review flow in `docs/internal/comment-policy.md` (hosted review + post-review CI rerun if required by `comment-policy-check`).\n- **Option B (structural alternative — requires owner approval before implementing):** Move the UAT config lifecycle marker (`TEMPLATE` / historical record) out of YAML header comments into a structured top-level YAML key across `tests/uat/configs/`, `tests/uat/test_config.py`, and `_project/specs/uat-framework.md` Section 9, deleting all corresponding notice exceptions from `quality/comment-policy.json`.\n- If Option A is blocked by a mechanical pre-commit/CI exception gate that refuses notice-text edits even with review, stop and ask the owner whether to pursue Option B or amend the policy checker rather than bypassing hooks.\n\n## Verification rubric\n- `make comment-policy-check` passes cleanly with zero findings.\n- `uv run -- python -m pytest tests/uat/test_config.py tests/unit/workflows/test_nightly_throughput_uat_contract.py tests/unit/workflows/test_nightly_t3_workflow.py` passes.\n- `rg \"nightly\\.yml\" tests/uat/configs/uat-throughput-duckdb-nightly.yaml quality/comment-policy.json` returns zero matches.\n- `make pr-preflight` and hosted review pass before merge.\n\n## Guardrails\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone.\n- Never bypass `make comment-policy-check`, pre-commit hooks (`--no-verify`), or weaken `tests/uat/test_config.py`'s lifecycle header contract.\n- Keep scope strictly to this config header (and its `quality/comment-policy.json` entry) unless the owner explicitly approves Option B.",
   "links": [
-    "https://github.com/BenchBox-dev/benchbox/pull/3023"
+    "tests/uat/configs/uat-throughput-duckdb-nightly.yaml",
+    "quality/comment-policy.json",
+    ".github/workflows/nightly-v2.yml",
+    "tests/uat/test_config.py",
+    "docs/internal/comment-policy.md",
+    "https://github.com/BenchBox-dev/benchbox/pull/3023",
+    "https://github.com/BenchBox-dev/benchbox/pull/4878"
   ],
   "sessions": [
     {
@@ -32,6 +39,14 @@
       "op": "update",
       "op_id": "20261209000000000000000000000035",
       "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-09T22:45:58Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000057",
+      "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
 }
