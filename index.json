@@ -50856,17 +50856,12 @@
       "title": "Published pseudonyms are guess-confirmable and the fields they protect have no reader"
     },
     "published-results-attribution-check-missing-trusted-script-20261207": {
-      "claim": {
-        "expires_at": "2026-12-10T04:06:08Z",
-        "generation": "4dbde28ebd364c7aaed566e2866d7eb1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [
         "validate-submission-published-results-copy-never-runs-20261205"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "PR attribution check cannot run on slim published-results"
     },
     "published-results-contributing-broken-link-20261124": {
