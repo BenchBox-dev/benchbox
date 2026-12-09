@@ -448,6 +448,50 @@ class TestDirectHandleResult:
             "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
         )
 
+    @pytest.mark.parametrize(
+        ("statements", "expected"),
+        [
+            (
+                [
+                    {"statement": "16", "verdict": "match", "detail": None},
+                    {"statement": "17", "verdict": "mismatch", "detail": "unclassified_printed_mismatch"},
+                    {"statement": "18", "verdict": "classified:float_noise", "detail": None},
+                ],
+                "qualification failed: Q17 mismatch (unclassified_printed_mismatch)",
+            ),
+            (
+                [{"statement": "5", "verdict": "error", "detail": "connection\nlost"}],
+                "qualification failed: Q5 error (connection lost)",
+            ),
+            (
+                [{"statement": str(n), "verdict": "mismatch", "detail": "wrong rows"} for n in range(1, 6)],
+                "qualification failed in 5 statements: Q1 mismatch (wrong rows); Q2 mismatch (wrong rows); "
+                "Q3 mismatch (wrong rows); +2 more",
+            ),
+            (
+                [
+                    {
+                        "statement": "17",
+                        "sql_sha256": "ab",
+                        "rows": 3,
+                        "expected_rows": 4,
+                        "verdict": "mismatch",
+                        "elapsed_seconds": 0.1,
+                        "detail": "Q17: 3 rows, expected 4",
+                    }
+                ],
+                "qualification failed: Q17 mismatch (Q17: 3 rows, expected 4)",
+            ),
+            ([{"statement": "1", "verdict": "match"}], "qualification failed"),
+            (None, "qualification failed"),
+        ],
+    )
+    def test_qualification_failure_names_failing_statements(self, statements, expected):
+        receipt = {"status": "failed"} if statements is None else {"status": "failed", "statements": statements}
+        result = SimpleNamespace(validation_status="FAILED", validation_details={"qualification": receipt})
+
+        assert validation_failure_summary(result) == f"Benchmark failed: FAILED: {expected}"
+
     def test_failed_stream_check_reports_its_error_and_count_of_failed_queries(self):
         failed = {"status": "FAILED", "expected": None, "actual": None, "error": "stream 2 returned 0 rows, bound 1"}
         result = SimpleNamespace(

@@ -182,11 +182,46 @@ def _failed_query_validation_cause(query_results: Any) -> str | None:
     return f"{cause}: {', '.join(parts)}" if parts else cause
 
 
+QUALIFICATION_SUMMARY_STATEMENTS = 3
+QUALIFICATION_SUMMARY_DETAIL_CHARS = 160
+
+
+def _failing_qualification_statement(entry: Any) -> str | None:
+    if not isinstance(entry, Mapping):
+        return None
+    verdict = str(entry.get("verdict") or "").strip().lower()
+    if verdict in {"", "match"} or verdict.startswith("classified:"):
+        return None
+    text = f"Q{entry.get('statement') or '?'} {verdict}"
+    detail = " ".join(str(entry.get("detail") or "").split())
+    if detail:
+        if len(detail) > QUALIFICATION_SUMMARY_DETAIL_CHARS:
+            detail = detail[: QUALIFICATION_SUMMARY_DETAIL_CHARS - 3] + "..."
+        text += f" ({detail})"
+    return text
+
+
+def _qualification_failure_cause(details: Any) -> str:
+    receipt = details.get("qualification") if isinstance(details, Mapping) else None
+    statements = receipt.get("statements") if isinstance(receipt, Mapping) else None
+    if not isinstance(statements, (list, tuple)):
+        return "qualification failed"
+    failing = [text for entry in statements if (text := _failing_qualification_statement(entry))]
+    if not failing:
+        return "qualification failed"
+    shown = failing[:QUALIFICATION_SUMMARY_STATEMENTS]
+    if len(failing) == 1:
+        return f"qualification failed: {shown[0]}"
+    hidden = len(failing) - len(shown)
+    tail = f"; +{hidden} more" if hidden else ""
+    return f"qualification failed in {len(failing)} statements: {'; '.join(shown)}{tail}"
+
+
 def validation_failure_summary(result: Any) -> str:
     details = getattr(result, "validation_details", None)
     cause = details.get("error") if isinstance(details, dict) else None
     if not cause and qualification_failed(details):
-        cause = "qualification failed"
+        cause = _qualification_failure_cause(details)
     if not cause and isinstance(details, dict):
         cause = next(
             (_failed_stage_cause(stage) for stage in details.get("stages") or () if _stage_failed(stage)),
