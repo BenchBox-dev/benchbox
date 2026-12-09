@@ -177,8 +177,8 @@ seeded or not, and SSB at every scale with a reference. A scale with no recorded
 
 A pull request that adds or changes files under `results-data/bundles/` is
 accepted when it shows these five points, and a review applies exactly these
-points: it does not add a bar of its own, and it does not ask for a corpus
-note beyond point 4's limit.
+points: it does not add a bar of its own, and it never asks for a corpus note
+(point 4 keeps limitations out of the corpus notes).
 
 1. **Byte-identical to the canonical staging.** Every bundle, manifest and
    companion in the diff equals the file in the canonical staging directory
