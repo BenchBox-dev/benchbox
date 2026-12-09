@@ -485,6 +485,8 @@ def test_pinned_omp_hook_digest_matches_the_tracked_file() -> None:
         ".omp/extensions/evil.ts",
         ".codex/config.toml",
         ".codex/hooks/extra.py",
+        ".gemini/settings.json",
+        ".gemini/extensions/hook.js",
     ],
 )
 def test_extra_files_in_harness_hook_locations_fail(tmp_path: Path, extra: str) -> None:

@@ -239,7 +239,7 @@ APPROVED_HARNESS_HOOK_FILES = {
 }
 APPROVED_OMP_HOOK = ".omp/hooks/pre/primary-clone-write-guard.ts"
 APPROVED_OMP_HOOK_SHA256 = "e9d2e44371fe4fae9e99ae776d06a5f9f6205354e9912175c0b2dc10ecea52a0"
-HARNESS_HOOK_DIRS = (".codex", ".omp/hooks", ".omp/extensions")
+HARNESS_HOOK_DIRS = (".codex", ".gemini", ".omp/hooks", ".omp/extensions")
 RETIRED_REVIEW_DOCS = (
     LEGACY_REVIEW_DOC,
     "docs/development/review-protocol.md",
