@@ -3,6 +3,7 @@
     "Root cause of each failing canary test recorded.",
     "Fixes merged; a release-canary run under 48 hours old is green before the v0.6.0rc1 tag (owner decision 2026-12-08)."
   ],
+  "closing_note": "Release canary green: run 48201642321 (develop at 5d4366c97703, created 2026-12-09T01:04:28Z) succeeded on all 6 shards, pypi-latest installability, ruleset drift and release-canary-result. Three causes, one PR each: #4823 (bd0535ecbf61): the TPC-DS refresh/maintenance tests now pass adapter-wrapped connections, because #4606 refuses bare ones. #4827 (a34bc649b081): an official TPC-DS 11-digit mmddhhmmsss seed exceeded benchbox-datagen's 2147483646 limit; per the owner's option (b), the recorded seed keeps the full stamp and generator_seed folds it at each generator call. #4822 (5d4366c97703): the DataFrame two-run row count and the TPC-H per-query seed test now follow the #4623 contracts. Nothing pruned and no limits changed. Each PR had a hosted review SHIP and green required CI.",
   "context": "2026-12-08 owner decision: official TPC-DS seed keeps the full mmddhhmmsss load-end stamp in result, bundle and disclosure; one shared helper folds it into the generator range (<=2147483646) only at generator call sites (native dsqgen, refresh data, legacy dsqgen, qualification). Folding at the stamp (option a) and widening benchbox-datagen (option c) were rejected.",
   "description": "release-canary.yml runs 47543887724, 47675067526, 47921649108 failed in tests/integration/test_tpcds_maintenance_test.py, test_tpcds_refresh_functions_duckdb.py (fallback-insert: DF_CS stops / 'DF_CS on re... was changed'), test_tpcds_official_submission.py[tpcds], test_tpch_throughput_test.py per-query generator seed, test_dataframe_throughput_refresh_real.py bundle power/throughput rows (polars-df, datafusion-df).",
   "links": [
@@ -32,6 +33,15 @@
       "generation": "e64df1511b114a979bd321405ae88473",
       "op": "take",
       "op_id": "6673ce2d95da148ab29230de0ce6bcc5",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T03:19:59Z",
+      "client": "omp-coding-agent",
+      "generation": "e64df1511b114a979bd321405ae88473",
+      "op": "finish",
+      "op_id": "29d1e2998a98a53fee2ff276387d3868",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
