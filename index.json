@@ -46275,7 +46275,7 @@
         "perf-smoke-gate-verdict-follows-runner-cpu-model-20261124"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "dropped",
       "title": "Investigate the first real nightly perf comparison: 320 ms against the 270 ms baseline"
     },
     "nightly-py310-dataframe-options-mock-target": {
