@@ -892,6 +892,18 @@ def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
 
 
+@pytest.mark.parametrize(
+    ("scale", "recorded"), [(0.01, "unofficial_subscale"), (1, "unofficial_subscale"), (3, None), (5, None)]
+)
+def test_a_bundle_records_the_subscale_compliance_class_only_below_the_smallest_standard_scale(
+    scale: float, recorded: str | None
+) -> None:
+    payload = complete_payload(scale)
+
+    assert payload["benchmark"].get("compliance_class") == recorded
+    assert ("unofficial" in payload["summary"]["tpc_metrics"]) is (recorded is not None)
+
+
 def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

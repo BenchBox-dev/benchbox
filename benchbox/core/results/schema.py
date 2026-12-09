@@ -67,6 +67,7 @@ from benchbox.core.results.subscale_policy import (
     OFFICIAL_COMPLIANCE_CLASS,
     SUBSCALE_COMPLIANCE_CLASS,
     UNOFFICIAL_COMPLIANCE_CLASSES,
+    effective_compliance_class,
     platform_info_gateway,
     result_compliance_class,
     unofficial_metric_marker,
@@ -1924,6 +1925,9 @@ def _qualification_block(result: BenchmarkResults) -> dict[str, Any]:
 def _recorded_compliance_class(
     result: BenchmarkResults, phases_block: Mapping[str, Any], queries: list[dict[str, Any]]
 ) -> str | None:
+    if is_tpcdi_id(getattr(result, "benchmark_id", None)):
+        scale_class = effective_compliance_class(result.benchmark_id, result.scale_factor, None)
+        return scale_class if scale_class == SUBSCALE_COMPLIANCE_CLASS else None
     gateway = platform_info_gateway(getattr(result, "platform_info", None))
     validation = str(getattr(result, "validation_status", None) or "").strip().lower()
     receipt_block = _qualification_block(result)

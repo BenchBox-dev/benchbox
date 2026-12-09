@@ -1797,6 +1797,25 @@ jobs:
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
 
+      - name: Run TPC-DI at scale 0.01 from the built wheel and prove Java is never invoked
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: |
+          set -euo pipefail
+          uv build --wheel --out-dir "$RUNNER_TEMP/di-wheel"
+          uv venv "$RUNNER_TEMP/di-venv"
+          uv pip install --python "$RUNNER_TEMP/di-venv/bin/python" "$RUNNER_TEMP/di-wheel"/*.whl duckdb
+          shim="$PWD/scripts/tpcdi/no_java_shim"
+          marker="$RUNNER_TEMP/java-invoked"
+          out="$RUNNER_TEMP/di-out"
+          mkdir -p "$out"
+          unset JAVA_HOME BENCHBOX_JAVA_HOME JAVA_HOME_8_X64 JAVA_HOME_11_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64
+          export BENCHBOX_JAVA_MARKER="$marker" BENCHBOX_OUTPUT_DIR="$out"
+          export PATH="$shim:$RUNNER_TEMP/di-venv/bin:$PATH"
+          benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power --platform-option allow_third_party_extensions=true --non-interactive
+          if [ -e "$marker" ]; then echo "Java was invoked"; exit 1; fi
+          "$RUNNER_TEMP/di-venv/bin/python" scripts/tpcdi/check_subscale_result.py "$out"
+
       - name: Run the derived TPC consumer smoke suites on the shipped default
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'

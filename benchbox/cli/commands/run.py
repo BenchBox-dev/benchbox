@@ -1198,21 +1198,24 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
 
 
 _SUBSCALE_WARNING_TAILS = {
-    "tpch": ("TPC-H", "   QphH@Size is not computed."),
-    "tpcds": ("TPC-DS", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpch": ("TPC-H", 1.0, "Power@Size", "   QphH@Size is not computed."),
+    "tpcds": ("TPC-DS", 1.0, "Power@Size", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpcdi": ("TPC-DI", 3.0, "TPC_DI_RPS", "   The data is a downsample of native scale factor 3, not DIGen output."),
 }
 
 
 def _warn_unofficial_subscale(s: types.SimpleNamespace) -> None:
     warning = _SUBSCALE_WARNING_TAILS.get(s.benchmark)
-    if warning is None or s.scale >= 1.0 or s.quiet:
+    if warning is None or s.quiet:
         return
-    name, tail = warning
+    name, bound, metric, tail = warning
+    if s.scale >= bound:
+        return
     console.print(
         f"[yellow]⚠  {name} UNOFFICIAL SUBSCALE RUN[/yellow]\n"
-        f"   Scale factor: [bold]{s.scale}[/bold] (< 1.0 - not {name} compliant)\n"
+        f"   Scale factor: [bold]{s.scale}[/bold] (< {bound:g} - not {name} compliant)\n"
         "   Results are for development use only and must not be published or\n"
-        f"   submitted as official {name} results. Power@Size is recorded for\n"
+        f"   submitted as official {name} results. {metric} is recorded for\n"
         "   comparison with other subscale runs only and is marked unofficial.\n"
         f"{tail}"
     )
