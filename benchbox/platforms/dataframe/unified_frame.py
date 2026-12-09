@@ -1246,9 +1246,27 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         return UnifiedStructExpr(self._expr, self._is_pyspark, self._is_datafusion)
 
 
+def _pyspark_rank_function(method: str) -> Any:
+    from pyspark.sql import functions as F
+
+    if method == "dense":
+        return F.dense_rank()
+    if method == "ordinal":
+        return F.row_number()
+    return F.rank()
+
+
+def _pyspark_whole_frame_rank(expr: PySparkColumn, method: str, descending: bool) -> PySparkColumn:
+    from pyspark.sql.window import Window
+
+    order_expr = expr.desc_nulls_last() if descending else expr.asc_nulls_last()
+    return _pyspark_rank_function(method).over(Window.orderBy(order_expr))
+
+
 class _PySparkDeferredRank(UnifiedExpr):
     def __init__(self, expr: PySparkColumn, method: str, descending: bool) -> None:
-        super().__init__(expr)
+        super().__init__(_pyspark_whole_frame_rank(expr, method, descending))
+        self._rank_source = expr
         self._rank_method = method
         self._rank_descending = descending
 
@@ -1264,21 +1282,10 @@ class _PySparkDeferredRank(UnifiedExpr):
 
         window = Window.partitionBy(*[F.col(c) for c in partition_cols])
 
-        order_expr = self._expr.desc() if self._rank_descending else self._expr.asc()
+        order_expr = self._rank_source.desc() if self._rank_descending else self._rank_source.asc()
         window = window.orderBy(order_expr)
 
-        if self._rank_method == "min":
-            rank_expr = F.rank().over(window)
-        elif self._rank_method == "dense":
-            rank_expr = F.dense_rank().over(window)
-        elif self._rank_method == "ordinal":
-            rank_expr = F.row_number().over(window)
-        elif self._rank_method == "average":
-            rank_expr = F.rank().over(window)
-        else:
-            rank_expr = F.rank().over(window)
-
-        return UnifiedExpr(rank_expr)
+        return UnifiedExpr(_pyspark_rank_function(self._rank_method).over(window))
 
 
 _DATAFUSION_RANK_METHODS = frozenset({"min", "max", "dense", "ordinal", "average"})
