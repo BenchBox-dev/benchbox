@@ -34782,17 +34782,12 @@
       "title": "Generate native TPC data with explicit compression"
     },
     "datagen-bb-native-tpc-data-organization": {
-      "claim": {
-        "expires_at": "2026-12-10T14:41:50Z",
-        "generation": "9ba3fc3f43554159b671f5c42d49ad8a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
-      },
+      "claim": null,
       "needs": [
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve TPC sorting, partitioning, and clustering on native data"
     },
     "datagen-bb-nyctaxi-flightdata-native": {
