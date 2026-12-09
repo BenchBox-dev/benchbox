@@ -4,7 +4,7 @@
     "A local make pr-preflight completes on a corpus slice branch without cloud handoff",
     "The actions the owner took are recorded here"
   ],
-  "context": "Filed 2026-12-09. Heavy-work refusals recorded across the 2026-12-08 and 2026-12-09 sessions.",
+  "context": "Filed 2026-12-09. Heavy-work refusals recorded across the 2026-12-08 and 2026-12-09 sessions.\n\n2026-12-09 14:46Z live make heavy-status: admission REFUSED at memory pressure level 2 (admits level 1), memorystatus_level 35 (floor 35), swap used 89.3%, 5-minute load 4.68 on 10 CPUs; boot volume 133.03 GiB free against the 50 GiB floor, so disk is not binding. The datagen items blocked on host admission (datagen-bb-tpcds-native-subfloor, datagen-bb-ssb-local-rebaseline) stay blocked on this item's condition.",
   "description": "## Problem\nDuring the Polars publication slices heavy-work admission refused repeatedly: memory pressure level 2, memorystatus below the floor, and disk near 30 GiB free against the 50 GiB floor. Refusals forced cloud handoffs for pr-preflight and pr-open and blocked local reproduction of the red-develop test failure. At the last check (2026-12-09) the primary volume showed about 136 GiB free, so disk is no longer the binding limit; memory pressure was not re-measured.\n\n## Change (operational)\nThe maintainer takes the owner-only actions; an agent only reports measurements. Candidate actions: stop or pause other heavy sessions while a slice is preflighted; remove superseded scratch (see pvm-publication-closeout-cleanup-20261209 for the listed directories); close apps that hold memory; reboot if memory pressure stays at level 2 with nothing running. Tooling follow-ups already tracked and not part of this item: heavy-run-wait-for-admission-20261112, pr-preflight-honours-heavy-admit-wait-20261124, benchmark-run-output-retention-20261201.\n\n## Decision gates\n- Owner decides which actions to take and when; an agent does not stop another session or delete data to free capacity.\n- If admission still refuses after the actions, record the report text and keep using cloud handoff; do not override admission.\n\n## Guardrails\n- Never use BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or any lock override.\n- Never delete the staged results at ~/.cache/benchbox/crr/pvm-quiet-staged before all 106 are published and verified.",
   "links": [
     "docs/agent/heavy-work.md"
@@ -17,6 +17,14 @@
       "op": "create",
       "op_id": "0c08568419a44565bf407eb5030b4463",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-09T14:46:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "836dde9227c84dc39bf5132772e278be",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
 }
