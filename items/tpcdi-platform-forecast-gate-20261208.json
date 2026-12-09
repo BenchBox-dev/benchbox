@@ -2,6 +2,7 @@
   "acceptance": [
     "The per-platform measurements, the forecast and the branch taken (continue or owner answer quoted verbatim) are recorded here."
   ],
+  "context": "2026-12-09 tracker sync: core #4855 adopted benchbox-sqlglot 30.38.0.8, which clears the sqlglot dependency of batch 1. Still waiting on tpcdi-19, tpcdi-20 and tpcdi-21 to finish; no forecast can be computed until their take/finish timestamps and merged PR times exist. Status unchanged.",
   "description": "## Problem\nThe two-day plan counted TODOs, not qualification throughput. DataFusion alone took more than three days.\n\n## Change\nAfter batch 1 (DataFusion, ClickHouse Local, PostgreSQL) is finished, compute the mean elapsed time per qualified platform from tracker take/finish timestamps and merged PR times, and forecast the 8 remaining SQL and DataFrame platforms (tpcdi-22..27, tpcdi-31, pandas).\n\n## Decision gates\nOwner decision 2026-12-08 ask-if-over-14d: forecast <= 14 days: record it and continue to batch 2 without asking. Forecast > 14 days: stop before batch 2 and ask the owner through the blocking dialog to resequence or pause, with the measured per-platform times. Never drop a platform without that answer.\n\n## Guardrails\nUse measured timestamps only; no guessed durations. No tracker scope changes beyond recording the forecast.",
   "sessions": [
     {
@@ -10,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "730ff4659bcf42f9bba359a500c5384e",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-09T14:39:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ec051c73e37b417c9905ba81b18b30c8",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
     }
   ]
