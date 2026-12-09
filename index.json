@@ -60538,6 +60538,13 @@
       "status": "done",
       "title": "tests/unit/core/results/test_database.py::test_init_default_path fails on develop"
     },
+    "test-leak-detector-covers-only-unit-tier-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Extend process-state leak protection to the integration, e2e, uat and examples test tiers"
+    },
     "test-leak-guard-snowflake-arrow-env": {
       "claim": null,
       "needs": [],
