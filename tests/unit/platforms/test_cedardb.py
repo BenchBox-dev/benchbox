@@ -356,6 +356,17 @@ class TestCedarDBDecimalDivision:
 
         assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
 
+    def test_every_statement_of_a_batch_is_rewritten(self, cedardb_stubs):
+        prepared = CedarDBAdapter().prepare_sql_for_execution("SELECT 1; SELECT a / b FROM t")
+
+        assert prepared.count("DOUBLE PRECISION") == 1
+        assert prepared.startswith("SELECT 1;")
+
+    def test_unparseable_sql_is_executed_unchanged(self, cedardb_stubs):
+        sql = "SELECT / FROM ((("
+
+        assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
+
     def test_the_executed_query_is_the_prepared_one(self, cedardb_stubs):
         adapter = CedarDBAdapter()
         with patch.object(postgresql_module.PostgreSQLAdapter, "execute_query", return_value={}) as parent:

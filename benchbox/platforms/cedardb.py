@@ -75,11 +75,13 @@ class CedarDBAdapter(PostgreSQLAdapter):
     def prepare_sql_for_execution(self, sql: str) -> str:
         if "/" not in sql:
             return sql
-        from benchbox.utils.dialect_utils import apply_rewrite, contains_division
+        from benchbox.utils.dialect_utils import apply_rewrites
 
-        if not contains_division(sql, POSTGRES_DIALECT):
+        try:
+            return apply_rewrites(sql, POSTGRES_DIALECT, [("decimal_division_to_double", {})])
+        except Exception as e:
+            self.log_very_verbose(f"Division rewrite skipped (unparseable CedarDB SQL): {e}")
             return sql
-        return apply_rewrite("decimal_division_to_double", sql, POSTGRES_DIALECT)
 
     def execute_query(
         self,
