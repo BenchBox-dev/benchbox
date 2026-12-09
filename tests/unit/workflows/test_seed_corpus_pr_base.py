@@ -89,17 +89,14 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
     assert len(entries) == len(cells) == 21
 
 
-def test_tpcdi_cell_runs_the_gated_duckdb_workload_with_java_8() -> None:
+def test_tpcdi_cell_runs_the_gated_duckdb_workload_without_java() -> None:
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
-    from benchbox.core.tpcdi.sources.digen import SUPPORTED_JAVA_MAJORS
 
     job = _workflow()["jobs"]["generate-seed-corpus"]
     (cell,) = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
     phases = cell.get("phases", "generate,load,power")
     assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
-    (java,) = [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
-    assert "matrix.benchmark == 'tpcdi'" in java["if"]
-    assert int(java["with"]["java-version"]) in SUPPORTED_JAVA_MAJORS
+    assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
     assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
     assert "allow_third_party_extensions=true" in run["run"]

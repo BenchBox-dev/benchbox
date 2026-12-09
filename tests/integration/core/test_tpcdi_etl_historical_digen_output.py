@@ -5,7 +5,7 @@ import pytest
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import load_audit_table
 from benchbox.core.tpcdi.phases import run_historical_load, run_initialization
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -45,13 +45,13 @@ NEEDS_ALL_BATCHES = {
 
 VALUES_WIDER_THAN_DVALUE = ["ONE_YEAR_IN_MILLISECONDS"]
 
-OUTPUTS = digen_outputs()
+OUTPUTS = staging_outputs()
 
 
 @pytest.fixture(scope="module", params=sorted(OUTPUTS) or [None])
 def warehouse(request):
     if request.param is None:
-        pytest.skip(f"{OUTPUTS_ENV} lists no DIGen output")
+        pytest.skip(f"{OUTPUTS_ENV} lists no TPC-DI staging output")
     source_dir = OUTPUTS[request.param]
     connection = duckdb.connect()
     run_initialization(connection)
