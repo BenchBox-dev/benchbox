@@ -20,7 +20,7 @@ PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
     digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
 }
-DOWNSAMPLER_VERSION = "5"
+DOWNSAMPLER_VERSION = "6"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
@@ -242,14 +242,13 @@ def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> None:
 
 def _analyse_customers(source: _Source, batch: int) -> None:
     for record in recount.customer_records(source.root, batch):
-        if batch != HISTORICAL_BATCH or record.kind == "NEW":
-            for attribute, present in (
-                (recount.TIER_ATTRIBUTE, record.tier_invalid),
-                (recount.DOB_TOO_OLD_ATTRIBUTE, record.too_old),
-                (recount.DOB_TOO_YOUNG_ATTRIBUTE, record.too_young),
-            ):
-                if present:
-                    source.rare_customers[(batch, attribute)].add(record.customer_id)
+        for attribute, present in (
+            (recount.TIER_ATTRIBUTE, record.tier_invalid),
+            (recount.DOB_TOO_OLD_ATTRIBUTE, record.too_old),
+            (recount.DOB_TOO_YOUNG_ATTRIBUTE, record.too_young),
+        ):
+            if present:
+                source.rare_customers[(batch, attribute)].add(record.customer_id)
         source.universe.add(record.customer_id)
         if record.match_key is not None:
             source.customer_keys[record.customer_id].add(record.match_key)

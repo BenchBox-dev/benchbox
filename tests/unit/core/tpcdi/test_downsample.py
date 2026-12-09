@@ -87,7 +87,12 @@ def xml_action(
         )
     if account is not None:
         body += f'<Account CA_ID="{account}" CA_TAX_ST="1"><CA_B_ID>{broker}</CA_B_ID><CA_NAME>n</CA_NAME></Account>'
-    attributes = f'C_ID="{customer}" C_TIER="{tier}" C_DOB="{birth}"' if kind == "NEW" else f'C_ID="{customer}"'
+    if kind == "NEW":
+        attributes = f'C_ID="{customer}" C_TIER="{tier}" C_DOB="{birth}"'
+    elif tier != "1":
+        attributes = f'C_ID="{customer}" C_TIER="{tier}"'
+    else:
+        attributes = f'C_ID="{customer}"'
     return (
         f'\t<TPCDI:Action ActionType="{kind}" ActionTS="2007-07-07T16:07:49">\n'
         f"\t\t<Customer {attributes}>{body}</Customer>\n\t</TPCDI:Action>\n"
@@ -163,7 +168,7 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
     ]
     actions += [xml_action("ADDACCT", customer, 100 + customer, 100 + (customer + 3) % 10) for customer in range(10)]
     actions += [xml_action("UPDACCT", customer, customer, 100 + (customer + 1) % 10) for customer in range(10, 20)]
-    actions += [xml_action("UPDCUST", customer) for customer in (3, 4)]
+    actions += [xml_action("UPDCUST", customer, tier="9" if customer == 4 else "1") for customer in (3, 4)]
     write(one / "CustomerMgmt.xml", ACTIONS_OPEN + "".join(actions) + ACTIONS_CLOSE)
     accounts = [f"I|1|{account}|{100 + account % 10}|{account}||1|ACTV\n" for account in (60, 61)]
     accounts += [f"U|2|5|{100 + 6}|5||1|INAC\n", "U|3|7|107|7||1|ACTV\n"]
@@ -889,6 +894,7 @@ def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, 
     rare = digen.verify_staging(result.output_dir)["source"]["rare_cases"]
 
     assert len(rare["source_candidates"]) == len(downsample.RARE_ATTRIBUTES) * len(recount.BATCH_IDS)
+    assert rare["source_candidates"]["C_TIER_INV.Batch1"] == 2
     for name in rare["source_candidates"]:
         assert rare["kept_rows"][name] > 0, name
     for batch in recount.BATCH_IDS:

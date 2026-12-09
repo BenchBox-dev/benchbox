@@ -42,6 +42,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
     resolve_installed_package_version,
 )
+from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
@@ -279,6 +280,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
                 )
         return get_all_create_table_sql(dialect)
 
+    def shared_native_source_dir(self) -> Path:
+        version = resolve_installed_package_version(NATIVE_BACKEND_NAME) or "unversioned"
+        name = NATIVE_SOURCE_DIRECTORY.format(producer=NATIVE_BACKEND_NAME, version=version)
+        datagen_base = resolve_benchmark_runs_dir() / "datagen"
+        if Path(self.output_dir).parent == datagen_base:
+            return datagen_base / name
+        return self.config.source_dir / name
+
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
@@ -291,8 +300,4 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
                     f"TPC-DI scale factor {self.scale_factor:g} is derived from the native generator's scale "
                     f"factor {downsample.SOURCE_SCALE} output and is unavailable with the legacy backend."
                 )
-            version = resolve_installed_package_version(NATIVE_BACKEND_NAME) or "unversioned"
-            source = self.output_dir.parent / NATIVE_SOURCE_DIRECTORY.format(
-                producer=NATIVE_BACKEND_NAME, version=version
-            )
-            return downsample.generate(self.scale_factor, staging, source)
+            return downsample.generate(self.scale_factor, staging, self.shared_native_source_dir())
