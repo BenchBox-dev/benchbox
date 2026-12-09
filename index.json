@@ -32872,6 +32872,13 @@
       "status": "done",
       "title": "Classify Docker-hosted server engines on a macOS client as container runs"
     },
+    "corpus-data-pr-acceptance-bar-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Write down the acceptance bar for pull requests that add result bundles to the corpus"
+    },
     "corpus-datafusion-q15-zero-row-bundles-20261017": {
       "claim": null,
       "needs": [
