@@ -269,7 +269,9 @@ AUDIT_CONTROLS: dict[str, tuple[int, Callable[[Any], None], str]] = {
 
 @pytest.mark.parametrize("control", sorted(AUDIT_CONTROLS))
 @pytest.mark.parametrize("scale", SCALES)
-def test_audit_negative_controls_fail_the_run_and_refuse_publication(scale, control, tmp_path, monkeypatch):
+def test_audit_negative_controls_fail_the_run_and_refuse_publication(
+    scale, control, tmp_path, monkeypatch, staging_for
+):
     staging = staging_for(scale)
     batch, mutate, failing_test = AUDIT_CONTROLS[control]
     mutate_after_phase(monkeypatch, batch, mutate)
@@ -289,7 +291,9 @@ SOURCE_CONTROLS = {
 
 @pytest.mark.parametrize("control", sorted(SOURCE_CONTROLS))
 @pytest.mark.parametrize("scale", SCALES)
-def test_source_negative_controls_fail_the_run_and_refuse_publication(scale, control, tmp_path, monkeypatch):
+def test_source_negative_controls_fail_the_run_and_refuse_publication(
+    scale, control, tmp_path, monkeypatch, staging_for
+):
     relative_file, lines_kept, failing_test = SOURCE_CONTROLS[control]
     staging = copy_with_lines(staging_for(scale), tmp_path / "staging", relative_file, lines_kept)
     manifest = phases.verify_staging(staging_for(scale))
