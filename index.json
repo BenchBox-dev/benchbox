@@ -35030,9 +35030,9 @@
     },
     "datagen-lib-pypi-publisher-environment-constraint": {
       "claim": {
-        "expires_at": "2026-12-10T14:42:20Z",
-        "generation": "1939b4d18fd34fe68931d333cc807820",
-        "renewals": 0,
+        "expires_at": "2026-12-10T14:42:27Z",
+        "generation": "88c3b74b5133433cafe7570584ee6b85",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
       },
       "needs": [],
