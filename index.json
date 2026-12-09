@@ -62864,6 +62864,13 @@
       "status": "blocked",
       "title": "TPC-DI correction plan: owner decisions and step sequence (notes; not a work item)"
     },
+    "tpcdi-customermgmt-xpath-sf100-fix-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
+    },
     "tpcdi-dataframe-pandas-20261121": {
       "claim": null,
       "needs": [
