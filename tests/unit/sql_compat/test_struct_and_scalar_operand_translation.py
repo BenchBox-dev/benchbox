@@ -35,3 +35,12 @@ def test_questdb_scalar_subquery_is_not_an_arithmetic_operand(query):
     sql = rewrite_query(translate_sql_query(query, "questdb", source_dialect="netezza", strict=True))
     assert re.search(r"[*+/-]\s*\(\s*SELECT", sql, re.IGNORECASE) is None
     assert re.search(r"MAX\(\w+\.\w+\)", sql) is not None
+
+
+def test_questdb_scalar_subquery_that_may_return_several_rows_stays_a_scalar():
+    query = (
+        "SELECT ss_item_sk FROM store_sales GROUP BY ss_item_sk "
+        "HAVING AVG(ss_net_profit) > 0.9 * (SELECT AVG(ss_net_profit) FROM store_sales GROUP BY ss_store_sk)"
+    )
+    sql = rewrite_query(translate_sql_query(query, "questdb", source_dialect="netezza", strict=True))
+    assert re.search(r"\*\s*\(\s*SELECT", sql, re.IGNORECASE) is not None
