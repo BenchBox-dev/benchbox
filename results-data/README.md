@@ -129,9 +129,9 @@ regeneration procedure once the tuned path is fixed and verified
 
 ## Contributing via Pull Request (Phase 2)
 
-Community contributions use a pull request against the slim
-`published-results` branch. That branch intentionally does not contain the full
-documentation tree, so the complete runnable flow is included here:
+Community contributions use a pull request against the `develop` branch. A
+maintainer reviews and merges each submission. Accepted bundles appear in the
+next Results Explorer build after merge.
 
 1. Install BenchBox with the extra for your platform, then run a complete suite:
    `uv run -- benchbox run --platform <platform> --benchmark <benchmark> --scale <sf>`.
@@ -139,13 +139,13 @@ documentation tree, so the complete runnable flow is included here:
    on the first `benchbox submit`. Set `BENCHBOX_MACHINE_ID_SALT` only to
    override it; see "Pseudonym salt" below.
 3. Package the latest result: `uv run -- benchbox submit --last --output ./submission`.
-4. Fork [`BenchBox-dev/BenchBox`](https://github.com/BenchBox-dev/BenchBox), check out its
-   `published-results` branch, and copy `submission/bundle/` plus the generated
+4. Fork [`BenchBox-dev/BenchBox`](https://github.com/BenchBox-dev/BenchBox), branch from
+   `develop`, and copy `submission/bundle/` plus the generated
    `submission/<result>.manifest.json` into `results-data/bundles/`.
 5. Regenerate the inventory:
    `uv run -- python scripts/generate_corpus_inventory.py --write`.
 6. Commit the bundle, manifest, and inventory, then open a PR against
-   `BenchBox-dev/BenchBox:published-results` titled
+   `BenchBox-dev/BenchBox:develop` titled
    `results: <benchmark> <platform> sf<scale>`.
 7. CI validates schema conformance, hashes, bundle integrity, cohort
    compatibility, and inventory drift before maintainer review.
