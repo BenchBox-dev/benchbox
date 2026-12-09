@@ -1,10 +1,12 @@
 {
   "acceptance": [
-    "The inputs that made the run choose legacy are identified, with the shard ordering or Linux condition that triggers it reproduced in a test.",
-    "A default SSB run and resolve_datagen_backend agree on the backend for the same benchmark settings, or the difference is intended and documented in the datagen backend docs.",
-    "No test depends on order within a medium shard to pass."
+    "With data organization not requested, benchmark settings that make resolve_datagen_backend return native also make a default run on that benchmark record the native backend and hash, proven by a test that runs the lifecycle and the lookup with identical settings and that fails if the environment-variable leak is reintroduced.",
+    "_data_organization_in_effect (or its replacement) no longer depends on a variable a run command writes into os.environ, or the dependence is documented in the datagen backend docs and covered by a test that the variable is scoped to the run.",
+    "The native-hash assertion in the medium test is unchanged in meaning (native identity hash expected for a default run); #4863's recorded-backend form is not merged.",
+    "No test depends on order within a medium shard to pass (the same suite passes with the shard order reversed once)."
   ],
-  "description": "In develop trunk runs 48225739638 and 48228071430 (medium shard 0), tests/unit/core/test_datagen_hash_paths_medium.py::test_fresh_duckdb_run_exports_non_null_data_generation_hash ran run_benchmark_lifecycle for SSB SF 0.01 on DuckDB with no datagen backend requested. The run recorded the legacy base-constants hash (6c2327e5...), while resolve_datagen_backend(\"ssb\", requested=None, scale_factor=0.01) called afterwards in the same process returned native (identity hash aed12fb0...). The test passes alone on macOS. #4863 changed the test to check against the backend the run recorded, so the divergence is no longer caught. The default backend depends on scale_factor, data_organization and compression, so the run and the lookup likely passed different inputs, or earlier tests in the shard left state that changed the run's choice.",
+  "context": "2026-12-09: reconciled with develop-trunk-red-data-organization-env-leak-20261209 (root cause confirmed; #4861 merged). Acceptance replaced: the 'identify the inputs' criterion is answered there; what remains is removing the order-dependence and keeping the native assertion.",
+  "description": "In develop trunk runs 48225739638 and 48228071430 (medium shard 0), tests/unit/core/test_datagen_hash_paths_medium.py::test_fresh_duckdb_run_exports_non_null_data_generation_hash ran run_benchmark_lifecycle for SSB SF 0.01 on DuckDB with no datagen backend requested. The run recorded the legacy base-constants hash (6c2327e5...), while resolve_datagen_backend(\"ssb\", requested=None, scale_factor=0.01) called afterwards in the same process returned native (identity hash aed12fb0...). The test passes alone on macOS. #4863 changed the test to check against the backend the run recorded, so the divergence is no longer caught. The default backend depends on scale_factor, data_organization and compression, so the run and the lookup likely passed different inputs, or earlier tests in the shard left state that changed the run's choice.\n\n\n## Update 2026-12-09\nRoot cause of the Trunk failure is confirmed in develop-trunk-red-data-organization-env-leak-20261209: benchbox/cli/commands/run.py leaked BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON into os.environ and native_datagen._data_organization_in_effect reads it, so later default runs in the same process resolved legacy. #4861 restores the variable. What remains here is the design question: the backend resolver reads process-global state that a run command mutates, so the run and a later lookup can disagree.\n\n## Decision gates\n- Do not weaken test_fresh_duckdb_run_exports_non_null_data_generation_hash to the recorded backend (#4863's approach): a default run on a wheel platform must be asserted native.\n- If the resolver needs a signature change (explicit data-organization input instead of the environment variable), keep CLI, MCP and Python API results identical (tests) and stop for the owner if a published identity hash would change.\n\n## Guardrails\n- No skips, xfails, platform-named exceptions or hash pins; linked worktree; normal PR flow with hosted review; no CI waivers.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4863",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/48225739638"
@@ -17,6 +19,14 @@
       "op": "create",
       "op_id": "825519385e2fb49637aadbcabdb7b385",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-09T14:44:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d6941036f648496cab799edd98aa4d7c",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]
 }
