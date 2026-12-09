@@ -51282,11 +51282,11 @@
     "pvm-publication-closeout-cleanup-20261209": {
       "claim": null,
       "needs": [
-        "pvm-p4-run-and-publish-tpcds"
+        "pvm-p5-post-and-findings-from-published-runs"
       ],
       "priority": "low",
       "status": "open",
-      "title": "Clean up the Polars publication worktrees and scratch after all 106 runs are published"
+      "title": "Clean up Polars publication worktrees and scratch after the publication receipt passes"
     },
     "pvm-replay-december-sanitized-evidence": {
       "claim": null,
