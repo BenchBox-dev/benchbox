@@ -4,7 +4,7 @@
     "Verify online certification/deployment and actual IDs, versions, engines, counts, score directions, cohorts and limits. Report elapsed-time medians separately from Explorer scores. An unsupported comparison must say so, never substitute a different cohort. Provide site owner the exact snapshot and core revision; absence of eligible evidence is documented, never a fabricated publication."
   ],
   "context": "2026-12-08 UTC, owner choice dialogs: runner “wait for admission”; article “current”; comparison “four”; evidence “publish_completed”; scheduled-seed pilot “another agent session is working on this”. No changes to seed tasks, rules, or Theseus by this session.\n\nOwner decision 2 (2026-12-08): check each mirror after merge instead of waiting. Owner decision 6: this study goes to the post as a second site PR after polars-2-version-matrix-post-pr.",
-  "description": "Publish eligible completed 2.2-study results by the normal maintainer path, after the original five slices. Review-capacity-size each current diff, refresh inventory/compliance/ledger against accepted refs and wait for each mirror. Preserve all original 106 pairs. Supply certified inputs and a reproducible evidence crosswalk for the site.",
+  "description": "Publish eligible completed 2.2-study results by the normal maintainer path, after the original five slices. Review-capacity-size each current diff, refresh inventory/compliance/ledger against accepted refs and check each mirror after its merge without waiting (owner decision 2, 2026-12-08; a mirror failure stops the sequence). Preserve all original 106 pairs. Supply certified inputs and a reproducible evidence crosswalk for the site.\n\n## Decision gates\n- Runs only after pvm-current-22-qualify-and-measure. Absence of eligible evidence is documented, never fabricated.\n- Same review and dispute gates as pvm-p2; PR-body disclosure (Known limitation, ranking effect) per corpus-data-pr-acceptance-bar-20261209.\n- Owner decision 6: this study reaches the post as a second site PR after polars-2-version-matrix-post-pr.\n\n## Guardrails\n- Bytes of stored results unchanged; no corpus-note text about thread/memory fields; no stand-in, lock or admission override; the original 106 hashes are not touched.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/todo-state/items/polars-22-upgrade-evidence-draft.json"
   ],
@@ -23,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "97e672c17b2440e5834f262ef30ac46f",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:30:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "deb241e4b8ac4c2da2946b2a5c6b1407",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
