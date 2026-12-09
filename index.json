@@ -66365,7 +66365,9 @@
     },
     "uat-nightly-config-stale-workflow-comment-20261017": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "nightly-testing-remediation-umbrella-20261209"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Correct the workflow named in the nightly throughput UAT config's header comment"
