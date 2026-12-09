@@ -46156,15 +46156,10 @@
       "title": "Multi-Region Performance Testing"
     },
     "name-failing-qualification-queries-in-failure-summary-20261209": {
-      "claim": {
-        "expires_at": "2026-12-10T21:38:41Z",
-        "generation": "a50c7513ab824b298e2336546ca209e0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Name the failing qualification queries in the CLI failure summary instead of only 'qualification failed'"
     },
     "native-parity-measure-runner-cost-20261207": {
