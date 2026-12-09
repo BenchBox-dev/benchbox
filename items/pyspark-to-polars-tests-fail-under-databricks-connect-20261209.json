@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Both tests pass or skip with an explicit reason on a checkout with Databricks Connect installed, and pass on an environment with plain pyspark (command output for both)",
+    "No other PySpark test changes status"
+  ],
+  "context": "Observed 2026-12-09 on develop; reproduced by running pytest tests/unit/platforms/dataframe -k 'pyspark and polars' (2 failed, 7 passed). Searched the tracker for to_polars and Databricks Connect and found no existing item.",
+  "description": "## Problem\nIn the maintainer environment, tests/unit/platforms/dataframe/test_pyspark_df.py::TestPySparkSpecificFeatures::test_to_polars and tests/unit/platforms/dataframe/test_pyspark_df_session_branches.py::TestPySparkSessionBranches::test_to_polars_via_arrow fail with 'RuntimeError: Only remote Spark sessions using Databricks Connect are supported. Use DatabricksSession.builder to create a remote Spark session instead.' They fail the same way on develop, so they are environment-dependent and not caused by any branch.\n\n## Change\nFind why the tests create a local Spark session through the Databricks Connect build of pyspark and make them independent of which pyspark distribution is installed (skip with a reason when the environment cannot start a local session, or build the session in a way both distributions accept). Do not remove the tests.\n\n## Decision gates\n- Choose the fix: environment-aware skip with a visible reason vs a session factory that works on both. Prefer the second if it is a few lines; record the choice here.\n\n## Guardrails\n- Do not mock away the conversion the tests are meant to check; no platform-named exception outside the PySpark tests themselves.",
+  "links": [
+    "tests/unit/platforms/dataframe/test_pyspark_df.py",
+    "tests/unit/platforms/dataframe/test_pyspark_df_session_branches.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:28:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "abde0618f5e24552aabf2a1523829534",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    }
+  ]
+}
