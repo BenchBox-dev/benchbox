@@ -1,0 +1,15 @@
+{
+  "benchmark": "TPC-H",
+  "bundle_file": "tpch_sf1_duckdb_sql_20261203_220256_53e919aa.json",
+  "bundle_hash": "013d464fb3b21dc95352422abc7c11d1e4ad3a6fb4aaa52973571181eff8391e",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "phase": 2,
+  "platform": "DuckDB",
+  "result_source": "community",
+  "scale_factor": 1.0,
+  "submission_path": "PR-based",
+  "submission_tool_version": "benchbox/0.5.1",
+  "submitted_at": "2026-12-04T03:02:58.513529+00:00",
+  "submitted_by": "Joe Harris"
+}
