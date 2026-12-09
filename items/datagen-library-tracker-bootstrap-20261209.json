@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The owner has bootstrapped the library tracker: tractable list against BenchBox-dev/benchbox-datagen works and get_instructions with expect_store BenchBox-dev/benchbox-datagen is accepted (command output recorded here).",
+    "Library items exist for the native compressed-text writer and the 0.4.1 nyctaxi/flightdata bounded-writer memory fix, each with problem, change, decision gates, acceptance and guardrails; their ids are recorded in datagen-bb-native-tpc-compression and datagen-bb-nyctaxi-flightdata-native.",
+    "The owner's decision on moving or leaving the pre-split library items listed above is recorded here, and each is moved or left accordingly.",
+    "Negative check: no library implementation item was created in the BenchBox tracker, and no state-branch file was edited by hand."
+  ],
+  "context": "Filed 2026-12-09. Owner-only first step; indexed in human-action-required. Dependent BenchBox items: datagen-bb-nyctaxi-flightdata-native (0.4.1 bounded-writer fix), datagen-bb-native-tpc-compression (compressed-text writer).",
+  "description": "## Problem\nBenchBox-dev/benchbox-datagen has no tractable tracker (no todo-state branch). The owner decided on 2026-12-09 (task brief) that library work is never filed in the BenchBox tracker, so library follow-ups cannot be recorded where they belong: the native compressed-text writer that datagen-bb-native-tpc-compression waits for, the 0.4.1 bounded-writer memory fix that datagen-bb-nyctaxi-flightdata-native waits for, and the library-side items that were filed here before the split (datagen-lib-review-gate-and-publishing-setup, datagen-lib-tpcdi-digen-port, datagen-lib-tpcdi-sf100-throughput, datagen-review-chain-off-google-20261208, datagen-lib-remove-carried-scaling-patch, datagen-upstream-contributions-followup).\n\n## Outcome\nThe library has a verified tracker, and each pending library item exists there with its gates; BenchBox items that depend on library work name the library item.\n\n## Change (owner-only)\nThe owner runs: tractable bootstrap --state-remote https://github.com/BenchBox-dev/benchbox-datagen.git --state-branch todo-state (writing config only if the owner wants it). Afterwards an agent files the library items from the specs delivered with this reconciliation and records the library item ids on the dependent BenchBox items.\n\n## Decision gates\n- Owner-only: no agent creates, pushes or edits the library state branch or its config.\n- The library-side items already in this tracker are moved or re-filed only after the owner says so; until then they stay here unchanged.\n- If tractable validate reports a problem on the new branch, stop and report; do not hand-edit state-branch files.\n\n## Guardrails\n- Never write tracker state into repository files. Use MCP tools only for tracker writes.\n- Pass expect_store BenchBox-dev/benchbox-datagen on the first library tracker call and write nothing if it is refused.\n- No library implementation is tracked in the BenchBox tracker after this point.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen",
+    "human-action-required"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-09T14:45:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ba8dbd8e2b394e8084e3cbbbcd27ebf1",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
