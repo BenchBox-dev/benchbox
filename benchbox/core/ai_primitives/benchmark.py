@@ -98,6 +98,8 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         self.max_cost_usd = max_cost_usd
         self.dry_run = dry_run
         self.cost_tracker = CostTracker(budget_usd=max_cost_usd)
+        self._data_organization_config = config.get("data_organization")
+        self.force_regenerate = bool(config.get("force_regenerate", False))
 
         self.tables: dict[str, Any] = {}
 
@@ -119,12 +121,25 @@ class AIPrimitivesBenchmark(BaseBenchmark):
             tuning_config=tuning_config,
         )
 
-    def generate_data(self) -> list[Union[str, Path]]:
+    def _source_benchmark(self) -> Any:
         from benchbox.core.tpch.benchmark import TPCHBenchmark
 
-        tpch = TPCHBenchmark(scale_factor=self.scale_factor, output_dir=self.output_dir, **self._compression_kwargs)
+        tpch = TPCHBenchmark(
+            scale_factor=self.scale_factor,
+            output_dir=self.output_dir,
+            force_regenerate=self.force_regenerate,
+            data_organization=self._data_organization_config,
+            **self._compression_kwargs,
+        )
         bound_backend = resolve_bound_backend(self)
         bind_datagen_backend(tpch, bound_backend.name or "legacy", bound_backend.version)
+        return tpch
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        return self._source_benchmark().data_generator.manifest_matches_datagen_identity(manifest)
+
+    def generate_data(self) -> list[Union[str, Path]]:
+        tpch = self._source_benchmark()
         tpch.generate_data()
 
         self.tables = dict(tpch.tables)

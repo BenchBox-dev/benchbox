@@ -146,6 +146,7 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
         manifest["dimension_mode"] = benchmark.dimension_mode
         manifest["channels"] = list(benchmark.channels)
         manifest["output_format"] = benchmark.output_format
+        manifest["source_identity"] = benchmark._current_source_identity(benchmark._source_provenance())
         (tmp_path / f"{OBT_TABLE_NAME}_manifest.json").write_text(
             json.dumps(
                 {

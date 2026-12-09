@@ -10,12 +10,13 @@ from typing import Any, Union
 
 from benchbox.base import BaseBenchmark
 from benchbox.core.tpcds.compliance import validate_tpcds_scale
+from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
 from benchbox.core.tpcds.generator import TPCDSDataGenerator
 from benchbox.core.tpcds_obt.etl.transformer import SUPPORTED_CHANNELS, TPCDSOBTTransformer
 from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 from benchbox.utils.cloud_storage import normalize_output_dir
-from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_backend_output_dir, resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -90,6 +91,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.dimension_mode = dimension_mode
         self.channels = channels or list(SUPPORTED_CHANNELS)
         self.output_format = output_format
+        self._data_organization_config = kwargs.get("data_organization")
 
         self._compression_kwargs = {
             k: v for k, v in kwargs.items() if k in ("compress_data", "compression_type", "compression_level")
@@ -143,6 +145,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 output_dir=self.tpcds_source_dir,
                 parallel=self.parallel,
                 force_regenerate=self.force_regenerate,
+                data_organization=self._data_organization_config,
                 **self._compression_kwargs,
             )
             inherit_datagen_binding(self._data_generator, self)
@@ -175,6 +178,11 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         obt_output_format = output_format or self.output_format
+        source_refreshed = False
+        source_layout_current = self._source_layout_is_current()
+        if not self.force_regenerate and not source_layout_current:
+            self.data_generator.generate()
+            source_refreshed = True
 
         if not self.force_regenerate and self._existing_obt(obt_output_format):
             self._effective_output_format = obt_output_format
@@ -186,7 +194,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             self.scale_factor,
             self.tpcds_source_dir,
         )
-        self.data_generator.generate()
+        if not source_refreshed:
+            self.data_generator.generate()
 
         logger.info(
             "Transforming TPC-DS data from %s into OBT at %s...",
@@ -284,7 +293,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
             return False
         obt_manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
-        return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
+        return (
+            obt_manifest_path.exists()
+            and self._manifest_matches_model(obt_manifest_path)
+            and self._source_layout_is_current()
+            and manifest.get("source_identity") == self._current_source_identity(self._source_provenance())
+        )
 
     def _datagen_manifest_is_valid(self, output_format: str) -> bool:
         datagen_manifest_path = self.output_dir / "_datagen_manifest.json"
@@ -321,15 +335,34 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             expected_table_format=output_format,
         )
 
-    def _source_provenance(self) -> _SourceProvenance:
+    def _source_manifest(self) -> dict[str, Any]:
         manifest_path = self.tpcds_source_dir / "_datagen_manifest.json"
-        if not manifest_path.exists():
-            return _SourceProvenance()
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return _SourceProvenance()
-        if not isinstance(manifest, dict):
+            return {}
+        return manifest if isinstance(manifest, dict) else {}
+
+    def _source_layout_is_current(self) -> bool:
+        if not resolve_bound_backend(self).is_native:
+            return True
+        source = self._source_manifest()
+        generator = self.data_generator
+        if not isinstance(generator, TPCDSDataGenerator):
+            return True
+        config = generator._data_organization_config
+        if config is not None and any(
+            options.get(OBT_TABLE_NAME)
+            for options in (config.table_configs, config.table_partition_configs, config.table_cluster_configs)
+        ):
+            raise DatagenBackendError(
+                "Organization of the derived OBT output is not supported; configure its TPC-DS source tables."
+            )
+        return generator.manifest_matches_datagen_identity(source or {"tables": dict.fromkeys(TPCDS_TABLE_NAMES)})
+
+    def _source_provenance(self) -> _SourceProvenance:
+        manifest = self._source_manifest()
+        if not manifest:
             return _SourceProvenance()
         backend = _stripped(manifest.get("generator_backend"))
         return _SourceProvenance(
@@ -337,7 +370,11 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             backend=backend.lower() if backend else None,
             backend_version=_stripped(manifest.get("generator_backend_version")),
             binary_sha256=_stripped(manifest.get("generator_binary_sha256")),
-            identity=_stripped(manifest.get("data_generation_identity_hash") or manifest.get("data_generation_hash")),
+            identity=(
+                None
+                if manifest.get("data_organization")
+                else _stripped(manifest.get("data_generation_identity_hash") or manifest.get("data_generation_hash"))
+            ),
         )
 
     def _current_source_identity(self, source: _SourceProvenance) -> str:
