@@ -4,7 +4,7 @@
     "~/.cache/benchbox/crr contains no directory except those the owner chose to keep, each named with the open item that needs it",
     "All 106 staged SHA-256 values were verified on develop and published-results before pvm-quiet-staged was removed (recorded here)"
   ],
-  "context": "Filed 2026-12-09. Related and different scope: datagen-workspace-cleanup (datagen-library worktrees), benchmark-run-output-retention-20261201 (lifecycle policy).",
+  "context": "Filed 2026-12-09. Related and different scope: datagen-workspace-cleanup (datagen-library worktrees), benchmark-run-output-retention-20261201 (lifecycle policy).\n\nNeeds pvm-p4 because the cleanup is only safe once all 106 pairs are confirmed published.",
   "description": "## Problem\nThe Polars version-matrix publication left local state that is safe to remove only after the data is published and verified.\n\n## Change\nAfter the last slice (TPC-DS) and its mirror are merged and all 106 pairs are confirmed on develop and published-results:\n1. Remove superseded clean worktrees ~/Developer/worktrees/BenchBox.wt-chore-add-polars-ssb-sf10-runs and BenchBox.wt-chore-publish-polars-ssb-sf10 (the SSB slice merged as #4814 from another branch), after confirming each has no uncommitted or unpushed work.\n2. Remove the worktrees and local branches of the merged slices (BenchBox.wt-chore-december-polars-clickbench-1x and the ClickBench 2.x, TPC-H and TPC-DS slice worktrees) and the fix worktrees whose PRs merged or closed (BenchBox.wt-fix-datagen-hash-medium-test, BenchBox.wt-fix-datagen-hash-medium-trunk once #4863 is decided). List any worktree with uncommitted changes to the owner first.\n3. Remove ~/.cache/benchbox/crr scratch (about 19 GB at 2026-12-09) except pvm-quiet-staged and pvm-parts until all 106 are published; delete those last.\n\n## Decision gates\n- The owner confirms deletion of anything under ~/.cache/benchbox/crr other than the two named directories (the directory holds logs and evidence from earlier work).\n- If an open tracker item names a directory as evidence, keep it and name that item.\n\n## Guardrails\n- Never run git worktree prune or gc; remove with git worktree remove after listing changes.\n- Do not delete pvm-quiet-staged or pvm-parts before the final verification passes.\n- No lock or admission override.",
   "links": [
     "_project/analysis/polars-version-matrix/2026-12-04/README.md"
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "325fcf6825d14151a43a11613709e653",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:31:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "77c87b76c58b43fcbdabde99b9b496ca",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]

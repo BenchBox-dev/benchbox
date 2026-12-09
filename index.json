@@ -51152,7 +51152,9 @@
     },
     "pvm-publication-closeout-cleanup-20261209": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "pvm-p4-run-and-publish-tpcds"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Clean up the Polars publication worktrees and scratch after all 106 runs are published"
