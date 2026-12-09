@@ -36358,10 +36358,15 @@
       "title": "develop is red: agent instruction bytes 16088 exceed the 16000 budget, blocking all commits"
     },
     "develop-trunk-red-data-organization-env-leak-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T16:40:48Z",
+        "generation": "5e869a94843b42aaaa32f01e61e7574e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Return develop's trunk run to green after the data-organization environment leak and harden the remaining test"
     },
     "devloop-trunk-revert-nested-worktree": {
