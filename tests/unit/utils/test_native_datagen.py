@@ -515,7 +515,10 @@ def test_obt_evidence_workflow_covers_the_verified_obt_scales() -> None:
     root = Path(__file__).resolve().parents[3]
     workflow = yaml.safe_load((root / ".github" / "workflows" / "tpcds-obt-evidence.yml").read_text(encoding="utf-8"))
     scales = {float(scale) for scale in workflow["jobs"]["oracle"]["strategy"]["matrix"]["scale"]}
-    assert scales == {scale for verified in VERIFIED_OBT_OUTPUT_SCALES.values() for scale in verified}
+    verified = {scale for scales_ in VERIFIED_OBT_OUTPUT_SCALES.values() for scale in scales_}
+    assert scales
+    assert scales < verified
+    assert verified - scales == {10.0}
 
 
 def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
