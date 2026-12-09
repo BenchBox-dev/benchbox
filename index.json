@@ -46157,10 +46157,10 @@
     },
     "name-failing-qualification-queries-in-failure-summary-20261209": {
       "claim": {
-        "expires_at": "2026-12-10T16:49:09Z",
-        "generation": "14bd27105cb74ad683f18d850c5c87be",
+        "expires_at": "2026-12-10T21:38:41Z",
+        "generation": "a50c7513ab824b298e2336546ca209e0",
         "renewals": 0,
-        "worker": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9"
       },
       "needs": [],
       "priority": "high",

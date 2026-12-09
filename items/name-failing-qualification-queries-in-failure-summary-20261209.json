@@ -29,6 +29,17 @@
       "op": "take",
       "op_id": "ff06fc084cb94889bfc5ae16db9bdd86",
       "session_id": "4a4c209013d24a76b6eae7b65deff926"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9",
+      "at": "2026-12-09T21:38:41Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "generation": "a50c7513ab824b298e2336546ca209e0",
+      "op": "takeover",
+      "op_id": "dc384a33021a475abe7183c107d5491f",
+      "reason": "I (this session) took the claim through the corpusadr command, which is no longer mounted in my tool set; the work is merged and only finish remains.",
+      "session_id": "23d79cd930c74f739470a2939ae729fb"
     }
   ]
 }
