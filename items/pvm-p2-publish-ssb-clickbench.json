@@ -509,6 +509,17 @@
       "op": "take",
       "op_id": "d93512b0a4154359b6b11b181471a06c",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-09T19:47:30Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "generation": "a2755e958fcd44e98b511c4ce7f7f4c0",
+      "op": "takeover",
+      "op_id": "85992106ec714fcbb09a0b90e118fdc0",
+      "reason": "The holder is this agent's previous session; its process exited and cannot resume. Continuing the same work.",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }

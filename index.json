@@ -51182,10 +51182,10 @@
     },
     "pvm-p2-publish-ssb-clickbench": {
       "claim": {
-        "expires_at": "2026-12-10T16:40:56Z",
-        "generation": "0de5d4436c70414ba1c77cd784cc07be",
+        "expires_at": "2026-12-10T19:47:30Z",
+        "generation": "a2755e958fcd44e98b511c4ce7f7f4c0",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
       },
       "needs": [
         "pvm-p1-run-ssb-clickbench",
