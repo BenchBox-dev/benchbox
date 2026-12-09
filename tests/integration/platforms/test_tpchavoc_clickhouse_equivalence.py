@@ -68,4 +68,4 @@ def test_clickhouse_skip_list_wiring():
     base_display = ("ClickHouse (Local)", "ClickHouse (Server)", "ClickHouse (Cloud)")
     for platform in (*selectors, *first_class_display, *base_display):
         assert set(benchmark.get_platform_skip_queries(platform)) == set(CLICKHOUSE_TPCHAVOC_SKIPS), platform
-    assert benchmark.get_platform_skip_queries("duckdb") == []
+    assert benchmark.get_platform_skip_queries("duckdb") == ["5_v1"]

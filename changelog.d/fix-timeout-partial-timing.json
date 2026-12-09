@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A run that reaches its --timeout limit on a platform that reports server-side query timing now exports its partial timing evidence as a timed_out result. Previously the export failed schema validation with \"run.platform_timing is required when queries carry platform_timing\" and no result file was written."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 from typing import Callable
@@ -233,7 +234,7 @@ class TestThroughputGenerationContext:
         factory = _make_connection_factory(connections)
 
         test = TPCHThroughputTest(benchmark=benchmark, connection_factory=factory, scale_factor=1.0, num_streams=1)
-        test._execute_stream(stream_id=0, seed=seed, config=test.config)
+        test._execute_stream(stream_id=0, seed=seed, config=dataclasses.replace(test.config, base_seed=seed))
 
         calls = connections[0].set_query_context.call_args_list
         assert [call.kwargs["generation"].seed for call in calls] == [seed + position for position in range(22)]

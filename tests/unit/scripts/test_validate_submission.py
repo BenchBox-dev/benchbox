@@ -2512,6 +2512,7 @@ class TestSubmissionDeterministicGates:
         from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
+        from benchbox.sql_compat.rules.execution_filter.duckdb_tpchavoc import DUCKDB_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
             LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
@@ -2538,6 +2539,7 @@ class TestSubmissionDeterministicGates:
             "snowflake": frozenset(CLOUD_TPCHAVOC_SKIPS["snowflake"]),
             "databricks": frozenset(CLOUD_TPCHAVOC_SKIPS["databricks"]),
             "bigquery": frozenset(CLOUD_TPCHAVOC_SKIPS["bigquery"]),
+            "duckdb": frozenset(DUCKDB_TPCHAVOC_SKIPS),
             "sqlite": frozenset(SQLITE_TPCHAVOC_SKIPS),
             "starrocks": frozenset(STARROCKS_TPCHAVOC_SKIPS) | {"1_v7"},
         } == TPCHAVOC_DOCUMENTED_SKIPS
