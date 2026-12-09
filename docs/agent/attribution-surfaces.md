@@ -93,9 +93,10 @@ The attribution checks therefore accept exactly that footer when it is the
 last content of a pull request body: `make cloud-handoff ACTION=wait` reports
 it as a warning, and `make pr-arm` and the `pr-attribution` workflow pass it.
 Everything else is still refused: the footer anywhere but the end, a second
-copy, another wording, or any attribution in the title. `make pr-open` still
-refuses a body file that contains the footer, because a session never needs to
-write it. Remove the exception once the proxy can be told not to add it.
+copy, another wording, or any attribution in the title. `make pr-open` drops
+that exact trailing footer from any body it writes, so its local-review marker
+never lands after it; the proxy may append it again, which the exception
+allows. Remove the exception once the proxy can be told not to add it.
 The footer's text is the same whoever adds it, so the exception does not try
 to prove that the proxy added it: an identical line typed by hand carries no
 more attribution than the one the proxy appends.
