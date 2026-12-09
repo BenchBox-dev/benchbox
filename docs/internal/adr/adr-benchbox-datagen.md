@@ -457,7 +457,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
      `benchbox-datagen` — including TSBS configuration overrides, Vector Search
-     custom dimensions, and non-moderate or custom `tpch_skew` configurations —
+     dimensions above 65,536, and non-moderate or custom `tpch_skew` configurations —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC runs (`--official`):** Official runs use
