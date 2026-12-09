@@ -56165,6 +56165,16 @@
       "status": "open",
       "title": "Consolidate duplicate scheduled workflows into single owners and throttle trunk-coverage.yml"
     },
+    "scheduled-workflows-shift-crons-off-peak-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-testing-remediation-umbrella-20261209",
+        "trunk-uat-and-tpcds-qual-cadence-reporting-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Shift trunk-uat, nightly-v2, release-canary, and docker-integration crons ~9h earlier (17:00-22:00 UTC)"
+    },
     "schema-24-platform-timing-cloud-adapters-unverified-20261111": {
       "claim": null,
       "needs": [],

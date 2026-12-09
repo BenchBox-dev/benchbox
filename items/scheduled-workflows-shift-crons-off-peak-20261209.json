@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "trunk-uat.yml (Mon/Thu), nightly-v2.yml, release-canary.yml, and docker-integration.yml cron expressions are shifted ~9 hours earlier into the 17:00-22:00 UTC window (staggered to avoid simultaneous start).",
+    "Any workflow unit tests or docs quoting exact cron expressions for these four workflows are updated and pass cleanly.",
+    "No change is made to PR required checks or workflow trigger events beyond the cron schedule strings."
+  ],
+  "context": "Owner decision A6 (2026-12-09, choice dialog): \"(Recommended) Shift heavy daily schedules (trunk-uat, nightly-v2, release-canary, docker-integration) ~9h earlier to 17:00-22:00 UTC and measure 14-day actual start times\".\nFeature-branch member of nightly-testing-remediation-umbrella-20261209. Post-merge 14-day measurement is tracked in nightly-cleanup-post-merge-verification-20261209 and linked back to ci-queue-throughput-delays-arming-20261101.",
+  "description": "## Problem\nGitHub Free delays all scheduled workflow creations uniformly by ~8.5-9.9h median regardless of cron minute (`nightly-v2` 8.99h, `trunk-uat` 8.48h, `release-canary` 9.00h, `comment-policy-nightly` 9.85h, `batch-loop-e2e` 9.60h, `corpus-drift-check` 9.37h; `run_started_at - created_at = 0.0s`). As a result, 02:00-08:00 UTC crons systematically land at 11:00-18:00 UTC (US daytime PR peak), colliding with PR CI on the 20-runner Free pool.\n\n## Expected outcome\nShift the four heaviest scheduled code-testing workflows ~9 hours earlier into `17:00-22:00 UTC` (staggered: e.g., `trunk-uat.yml` `0 17 * * 1,4`, `docker-integration.yml` `0 20 * * *`, `nightly-v2.yml` `30 21 * * *`, `release-canary.yml` `0 22 * * *`) so empirical ~9h GitHub creation delays land them at `02:00-07:00 UTC` off-peak.\n\n## Decision gates\n- Owner decision A6 (2026-12-09) explicitly approves shifting these four crons into `17:00-22:00 UTC` and measuring 14-day actual start times.\n- Confirm `scripts/release_canary_freshness.py` and `scripts/scheduled_workflow_liveness.py` remain unaffected by the shifted UTC hours.\n- If `nightly-v2.yml` `t3:drift` weekday gate (`date -u +%u` == Monday) relies on UTC weekday, verify how a `21:30 UTC` cron + ~9h delay interacts with Monday detection (e.g., Sunday `21:30 UTC` + 9h -> Monday `06:30 UTC` vs Monday `21:30 UTC` + 9h -> Tuesday `06:30 UTC`!) and ensure weekly drift still runs once per week without being skipped.\n\n## Verification rubric\n- Workflow unit tests (`test_nightly_t3_workflow.py`, `test_scheduled_workflow_liveness.py`, `test_release_canary_sharding.py`, etc.) pass with updated cron expectations.\n- `t3:drift` weekday gate runs reliably once per week under the shifted cron (verified by unit test).\n- `docs/internal/nightly-t3.md` documents the new cron time.\n\n## Guardrails\n- Linked worktree `feat/nightly-testing-remediation` only; never edit primary clone.\n- Never alter PR required checks, release freshness rules, or `t3:liveness` cadence windows to hide delays.\n- No explanatory comments/docstrings in maintained code.",
+  "links": [
+    ".github/workflows/trunk-uat.yml",
+    ".github/workflows/nightly-v2.yml",
+    ".github/workflows/release-canary.yml",
+    ".github/workflows/docker-integration.yml",
+    "docs/internal/nightly-t3.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:09:36Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261209000000000000000000000024",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    }
+  ]
+}
