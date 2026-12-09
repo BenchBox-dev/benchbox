@@ -198,7 +198,7 @@ class TestCoverageEnforcement:
     def test_a_subscale_build_with_uncovered_days_is_accepted(self, tmp_path: Path) -> None:
         benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-        benchmark._enforce_coverage(self._manifest(tmp_path, enforced=False, missing_sold_dates=112))
+        assert benchmark._enforce_coverage(self._manifest(tmp_path, enforced=False, missing_sold_dates=112)) is None
 
     def test_a_cached_output_that_fails_coverage_is_regenerated(self, tmp_path: Path) -> None:
         import json
