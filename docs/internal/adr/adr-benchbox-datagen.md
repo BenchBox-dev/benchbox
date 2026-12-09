@@ -468,7 +468,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
      `benchbox-datagen` — including TSBS configuration overrides, Vector Search
-     custom dimensions, and non-moderate or custom `tpch_skew` configurations —
+     dimensions above 65,536, and non-moderate or custom `tpch_skew` configurations —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
@@ -733,6 +733,18 @@ every supported platform:
     time alone is recorded in the PR and does not block an opt-in backend PR;
     it blocks that benchmark's default switch until the owner decides. This
     is not a waiver: the measurement and the decision are both recorded.
+  - **Owner decisions (2026-12-08).** For Linux wall-time misses, the owner
+    ruled that native beating legacy on the same runner class clears the
+    default switch. Same-runner runs 48071897057 and 48114111619 (`ubuntu-latest`
+    x86_64, 4 CPUs, 0.3.0 wheel) show H2ODB Parquet at SF 1 7.2 s against
+    288.6 s and at SF 10 67.0 s against 2,813.9 s, and `vector_search` at 128
+    dimensions (delimited) at SF 1 6.1 s against 46.1 s and at SF 10 61.2 s
+    against 486.1 s, so H2ODB and `vector_search` default to `native`. For
+    `vector_search` at 1,536 dimensions the owner accepted the measured memory
+    miss as a documented exception and keeps it on `native`: SF 1 Parquet peak
+    RSS 958.7 MiB on macOS and 820.3 MiB on Linux against 512 MiB, wall time
+    56.5 s on macOS and 21.2 s on Linux, with SF 10 not measured. This
+    exception covers `vector_search` only.
 
 ## Consequences
 
