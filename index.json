@@ -53459,10 +53459,15 @@
       "title": "Replace personal identifiers in an incident record and the Explorer approver field"
     },
     "report-seed-non-query-validation-failure-20261207": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T14:39:34Z",
+        "generation": "d192bc29ec594ad0abbd6ff717b5142b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Report benchmark validation failures when benchmark queries succeed"
     },
     "reproduce-postgres-integration-needs-a-live-postgres-inside": {
