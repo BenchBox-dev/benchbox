@@ -3,6 +3,7 @@
     "Replicate the sampler checkout contract and run the actual provenance assertion against the pinned commit; an invalid/unreachable pin must still fail. Verify workflow syntax/contracts and keep unrelated checkout depths unchanged.",
     "After reviewed merge record the next naturally scheduled nightly evidence for the named test (JUnit or test result, not just job success). If the run is unavailable, leave open; no forced dispatch."
   ],
+  "closing_note": "Verified done (owner decision 2026-12-09 choice dialog A7): PR #4806 (c5cc2e55b4) is an ancestor of scheduled nightly-v2.yml run 48144542152 (2026-12-08T19:38:59Z, head 7058fc49e9, job 147754854974). Log lines L16124/L43429 and L50058 confirm tests/unit/scripts/test_fast_duration_ceiling_reconcile.py::test_the_ceiling_matches_the_baseline_it_names PASSED with 0 fast-tier failures (43410 passed, 62 skipped). (Prior Dec 9 08:30Z check missed it because Dec 8 fired 12h late.) Also superseded by t3:durations retirement under nightly-v2-retire-perf-and-dead-jobs-20261209.",
   "context": "2026-12-08 owner choice dialog (publication): \"wait until Claude usage limits reset in about 5 hours\" (approximately 07:51 UTC). No new Claude handoff before reset; check exact-head PR/checks first. Preserve host admission, no duplicate PR, no CI/review waivers, no new paid infrastructure. Apply the existing cloud-handoff exit contract, including reporting the session URL on exit 3.\n\nLocal commit 736709a1fd52bd4987bc9859e3123524fed4c49d on fix/nightly-duration-history. Actual pinned ancestry passed, full-history fixture accepted valid ancestor and rejected nonexistent pin; 146 focused pytest cases passed. Still needs publication after Claude reset and observation of this exact test in the next natural nightly after merge.\n\nPR #4806 (https://github.com/BenchBox-dev/BenchBox/pull/4806) merged as c5cc2e55b47e27bab29d810357d5b14596e8541e at 2026-12-08T13:16:48Z from head 736709a1fd; verify-fast-duration pass, preflight receipt for tree 7998ee68a0, local review SHIP. Remaining close condition: next scheduled nightly-v2 run on a develop SHA containing c5cc2e55b4 passes test_the_ceiling_matches_the_baseline_it_names. No dispatch.\n\nHeld until the 2026-12-09 07:30 UTC scheduled nightly-v2 run can finish; first run that includes c5cc2e55b4.\n\n2026-12-09 08:30 UTC: GitHub Actions listed no schedule-triggered nightly-v2.yml run on develop created at or after 2026-12-09 07:00 UTC. There was no run ID, head SHA, ancestry comparison, or result for test_the_ceiling_matches_the_baseline_it_names to record. PR #4806 remains merged. Leave this item open until after the next 07:30 UTC scheduled run and repeat the scheduled-run check. No dispatch or rerun.",
   "description": "The nightly duration sampler twice recorded test_the_ceiling_matches_the_baseline_it_names failing in a shallow Linux checkout while the sampling job stayed green. Supply the required history using an existing full-history or targeted-fetch convention. Do not change the ceiling, skip the test, swallow an error, or convert the observational sampler into a required gate.\n\n## Status (2026-12-08)\nFix merged in #4806 (c5cc2e55b4): the nightly-v2 durations-refresh checkout uses full history, with an exemption in docs/internal/ci-checkout-depth.md. Held until 2026-12-09T08:30Z, after the 07:30 UTC scheduled run.\n\n## Decision gates\n- If the first scheduled run containing c5cc2e55b4 still fails the named test, reopen investigation; do not change the ceiling, skip the test or make the sampler a required gate without an owner decision.\n- If no scheduled run occurs, leave the item open; no workflow_dispatch.\n\n## Verification rubric\nPass: a scheduled nightly-v2 run whose head contains c5cc2e55b4 (compare status ahead/identical) shows `test_the_ceiling_matches_the_baseline_it_names` passed in its JUnit or test log; run id recorded. Fail: job success alone, a dispatched run, or a run on an older head.\n\n## Guardrails\n- Follow BenchBox AGENTS.md worktree, identity and PR-flow rules for any follow-up change.\n- No forced dispatch, rerun loop, skip or threshold change.",
   "links": [
@@ -110,6 +111,15 @@
       "generation": "df57e8ba632647f0ada432b11dac1bcd",
       "op": "take",
       "op_id": "20261209000000000000000000000012",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:07:49Z",
+      "client": "antigravity-client",
+      "generation": "df57e8ba632647f0ada432b11dac1bcd",
+      "op": "finish",
+      "op_id": "20261209000000000000000000000013",
       "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
