@@ -957,7 +957,7 @@
   "tpcdi_source": {
     "downsample": {
       "downsampler_versions": [
-        "4"
+        "5"
       ],
       "provider": "benchbox-datagen-downsampled",
       "source_manifests": {

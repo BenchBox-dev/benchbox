@@ -234,6 +234,17 @@ def _remember_trade_type(codes: bytearray, trade_id: int, code: int, path: Path)
     codes[trade_id] = code
 
 
+def trade_flags(fields: list[str], offset: int, path: Path) -> tuple[bool, bool, bool]:
+    canceled = fields[TRADE_STATUS_COLUMN + offset] == CANCELED
+    price = fields[TRADE_PRICE_COLUMN + offset]
+    if not price:
+        return canceled, False, False
+    value = _decimal(price, path, "T_TRADE_PRICE") * _integer(fields[TRADE_QUANTITY_COLUMN + offset], path, "T_QTY")
+    commission = _decimal(fields[TRADE_COMMISSION_COLUMN + offset], path, "T_COMM") > value
+    charge = _decimal(fields[TRADE_CHARGE_COLUMN + offset], path, "T_CHRG") > value
+    return canceled, commission, charge
+
+
 def _trade_rows(path: Path, batch: int, codes: bytearray | None) -> tuple[AuditRow, ...]:
     offset = 0 if batch == 1 else INCREMENTAL_OFFSET
     records = new = canceled = invalid_commission = invalid_charge = 0
@@ -241,15 +252,10 @@ def _trade_rows(path: Path, batch: int, codes: bytearray | None) -> tuple[AuditR
         records += 1
         if batch == 1 or fields[0] == INSERT:
             new += 1
-        if fields[TRADE_STATUS_COLUMN + offset] == CANCELED:
-            canceled += 1
-        price = fields[TRADE_PRICE_COLUMN + offset]
-        if price:
-            value = _decimal(price, path, "T_TRADE_PRICE") * _integer(
-                fields[TRADE_QUANTITY_COLUMN + offset], path, "T_QTY"
-            )
-            invalid_commission += _decimal(fields[TRADE_COMMISSION_COLUMN + offset], path, "T_COMM") > value
-            invalid_charge += _decimal(fields[TRADE_CHARGE_COLUMN + offset], path, "T_CHRG") > value
+        flags = trade_flags(fields, offset, path)
+        canceled += flags[0]
+        invalid_commission += flags[1]
+        invalid_charge += flags[2]
         if codes is not None:
             _remember_trade_type(
                 codes,

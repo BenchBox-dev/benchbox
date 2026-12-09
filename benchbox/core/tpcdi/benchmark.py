@@ -45,7 +45,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
-NATIVE_SOURCE_DIRECTORY = "native-sf3"
+NATIVE_SOURCE_DIRECTORY = "tpcdi-{producer}-{version}-sf3"
 
 
 class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
@@ -291,4 +291,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
                     f"TPC-DI scale factor {self.scale_factor:g} is derived from the native generator's scale "
                     f"factor {downsample.SOURCE_SCALE} output and is unavailable with the legacy backend."
                 )
-            return downsample.generate(self.scale_factor, staging, self.config.source_dir / NATIVE_SOURCE_DIRECTORY)
+            version = resolve_installed_package_version(NATIVE_BACKEND_NAME) or "unversioned"
+            source = self.output_dir.parent / NATIVE_SOURCE_DIRECTORY.format(
+                producer=NATIVE_BACKEND_NAME, version=version
+            )
+            return downsample.generate(self.scale_factor, staging, source)

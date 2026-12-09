@@ -47,8 +47,34 @@ def address_of(customer: int) -> tuple[str, str, str]:
     return f"{customer} Main St", "", str(10000 + customer)
 
 
+RARE_HISTORICAL_CUSTOMERS = {7: {"tier": "9"}, 11: {"birth": "1800-01-01"}, 13: {"birth": "2030-01-01"}}
+RARE_INCREMENTAL_CUSTOMERS = {
+    (2, 60): {"tier": "9"},
+    (2, 61): {"birth": "1800-01-01"},
+    (3, 62): {"birth": "2030-01-01"},
+    (3, 63): {"tier": "9"},
+    (2, 5): {"birth": "2030-01-01"},
+    (3, 60): {"birth": "1800-01-01"},
+}
+RARE_HISTORICAL_TRADES = {17: {"status": "CNCL"}, 23: {"commission": "500.0"}, 29: {"charge": "500.0"}}
+RARE_INCREMENTAL_TRADES = {
+    (2, 201): {"status": "CNCL"},
+    (2, 202): {"commission": "500.0"},
+    (2, 203): {"charge": "500.0"},
+    (3, 221): {"status": "CNCL"},
+    (3, 222): {"commission": "500.0"},
+    (3, 223): {"charge": "500.0"},
+}
+
+
 def xml_action(
-    kind: str, customer: int, account: int | None = None, broker: int | None = None, tax_count: int = 12
+    kind: str,
+    customer: int,
+    account: int | None = None,
+    broker: int | None = None,
+    tax_count: int = 12,
+    tier: str = "1",
+    birth: str = "1980-01-01",
 ) -> str:
     first, last = name_of(customer)
     line1, line2, zip_code = address_of(customer)
@@ -61,27 +87,37 @@ def xml_action(
         )
     if account is not None:
         body += f'<Account CA_ID="{account}" CA_TAX_ST="1"><CA_B_ID>{broker}</CA_B_ID><CA_NAME>n</CA_NAME></Account>'
-    attributes = f'C_ID="{customer}" C_TIER="1" C_DOB="1980-01-01"' if kind == "NEW" else f'C_ID="{customer}"'
+    attributes = f'C_ID="{customer}" C_TIER="{tier}" C_DOB="{birth}"' if kind == "NEW" else f'C_ID="{customer}"'
     return (
         f'\t<TPCDI:Action ActionType="{kind}" ActionTS="2007-07-07T16:07:49">\n'
         f"\t\t<Customer {attributes}>{body}</Customer>\n\t</TPCDI:Action>\n"
     )
 
 
-def customer_row(flag: str, customer: int) -> str:
+def customer_row(flag: str, customer: int, tier: str = "1", birth: str = "1980-01-01") -> str:
     first, last = name_of(customer)
     line1, line2, zip_code = address_of(customer)
-    fields = [flag, str(1000 + customer), str(customer), "123-45-6789", "ACTV", last, first, "", "F", "1", "1980-01-01"]
+    fields = [flag, str(1000 + customer), str(customer), "123-45-6789", "ACTV", last, first, "", "F", tier, birth]
     return "|".join([*fields, line1, line2, zip_code, "City", f"T{customer % TAX_RATES}", "N1"]) + "\n"
 
 
-def trade_row(batch: int, trade: int, account: int, flag: str = "I") -> str:
+def trade_row(
+    batch: int,
+    trade: int,
+    account: int,
+    flag: str = "I",
+    status: str | None = None,
+    commission: str = "",
+    charge: str = "",
+) -> str:
     symbol = f"S{trade % SYMBOLS:02d}"
     if batch == 1:
-        fields = [str(trade), "2012-07-07 00:02:34", "CMPT", "TLB", "0", symbol, "10", "9.5", str(account), "exec"]
-        return "|".join([*fields, "10.0", "1.0", "1.0", "1.0"]) + "\n"
-    fields = [flag, str(5000 + trade), str(trade), "2017-07-08 00:57:49", "SBMT", "TLB", "0", symbol, "10", "9.5"]
-    return "|".join([*fields, str(account), "exec", "", "", "", ""]) + "\n"
+        fields = [str(trade), "2012-07-07 00:02:34", status or "CMPT", "TLB", "0", symbol, "10", "9.5", str(account)]
+        return "|".join([*fields, "exec", "10.0", charge or "1.0", commission or "1.0", "1.0"]) + "\n"
+    fields = [flag, str(5000 + trade), str(trade), "2017-07-08 00:57:49", status or "SBMT", "TLB", "0", symbol, "10"]
+    rare = bool(commission or charge)
+    money = ["10.0", charge or "1.0", commission or "1.0"] if rare else ["", "", ""]
+    return "|".join([*fields, "9.5", str(account), "exec", *money, ""]) + "\n"
 
 
 def prospect_row(agency: str, customer: int | None, index: int) -> str:
@@ -119,7 +155,12 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
         write(one / name, "a|b\n")
     write(one / "TaxRate.txt", "".join(f"T{rate}|Rate name {rate}|0.1\n" for rate in range(tax_count)))
     write(one / "Date.txt", "19500101|1950-01-01|x\n20201231|2020-12-31|x\n")
-    actions = [xml_action("NEW", customer, customer, 100 + customer % 10, tax_count) for customer in range(historical)]
+    actions = [
+        xml_action(
+            "NEW", customer, customer, 100 + customer % 10, tax_count, **RARE_HISTORICAL_CUSTOMERS.get(customer, {})
+        )
+        for customer in range(historical)
+    ]
     actions += [xml_action("ADDACCT", customer, 100 + customer, 100 + (customer + 3) % 10) for customer in range(10)]
     actions += [xml_action("UPDACCT", customer, customer, 100 + (customer + 1) % 10) for customer in range(10, 20)]
     actions += [xml_action("UPDCUST", customer) for customer in (3, 4)]
@@ -131,13 +172,22 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
     write(root / "Batch3" / "Account.txt", "".join(accounts) + "U|3|9|109|9||1|INAC\n")
     write(
         root / "Batch2" / "Customer.txt",
-        "".join(customer_row(f, c) for f, c in (("I", 60), ("I", 61), ("U", 5), ("U", 7))),
+        "".join(
+            customer_row(f, c, **RARE_INCREMENTAL_CUSTOMERS.get((2, c), {}))
+            for f, c in (("I", 60), ("I", 61), ("U", 5), ("U", 7))
+        ),
     )
     write(
         root / "Batch3" / "Customer.txt",
-        "".join(customer_row(f, c) for f, c in (("I", 62), ("I", 63), ("U", 60), ("U", 9))),
+        "".join(
+            customer_row(f, c, **RARE_INCREMENTAL_CUSTOMERS.get((3, c), {}))
+            for f, c in (("I", 62), ("I", 63), ("U", 60), ("U", 9))
+        ),
     )
-    write(one / "Trade.txt", "".join(trade_row(1, trade, trade % HISTORICAL_CUSTOMERS) for trade in range(200)))
+    write(
+        one / "Trade.txt",
+        "".join(trade_row(1, t, t % HISTORICAL_CUSTOMERS, **RARE_HISTORICAL_TRADES.get(t, {})) for t in range(200)),
+    )
     write(
         one / "TradeHistory.txt",
         "".join(
@@ -175,7 +225,10 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
     )
     for batch, first in ((2, 200), (3, 220)):
         directory = root / f"Batch{batch}"
-        trades = [trade_row(batch, trade, trade % CUSTOMERS) for trade in range(first, first + 20)]
+        trades = [
+            trade_row(batch, t, t % CUSTOMERS, **RARE_INCREMENTAL_TRADES.get((batch, t), {}))
+            for t in range(first, first + 20)
+        ]
         trades.append(trade_row(batch, 5, 5, "U"))
         write(directory / "Trade.txt", "".join(trades))
         write(
@@ -699,7 +752,13 @@ def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_i
         assert budget["target"] == max(1, round(fraction * budget["source_trades"])), key
         assert budget["kept"] == len(written), key
         assert budget["sampled"] == budget["target"], key
-        assert budget["kept"] == budget["sampled"] + budget["forced_by_holdings"] + budget["shared_with_other_batches"]
+        assert (
+            budget["kept"]
+            == budget["sampled"]
+            + budget["forced_by_holdings"]
+            + budget["forced_by_rare_cases"]
+            + budget["shared_with_other_batches"]
+        )
         assert budget["shared_with_other_batches"] >= 0, key
     assert recorded["trades_kept"] == result.trades_kept == len(kept_trades(result.output_dir))
     assert recorded["proportional_customers"] == round(fraction * recorded["customers_total"])
@@ -822,3 +881,23 @@ def test_generate_refuses_a_scale_other_than_the_test_scales(
     with pytest.raises(downsample.DownsampleError, match="not one of"):
         downsample.generate(0.5, tmp_path / "out", tmp_path / "sf3")
     assert native_calls == []
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, tmp_path: Path, scale: float) -> None:
+    result = run(source, tmp_path, "out", scale)
+    rare = digen.verify_staging(result.output_dir)["source"]["rare_cases"]
+
+    assert len(rare["source_candidates"]) == len(downsample.RARE_ATTRIBUTES) * len(recount.BATCH_IDS)
+    for name in rare["source_candidates"]:
+        assert rare["kept_rows"][name] > 0, name
+    for batch in recount.BATCH_IDS:
+        records = list(recount.customer_records(result.output_dir, batch))
+        assert any(record.tier_invalid for record in records), batch
+        assert any(record.too_old for record in records), batch
+        assert any(record.too_young for record in records), batch
+        offset = 0 if batch == 1 else answer_key.INCREMENTAL_OFFSET
+        trades = lines(result.output_dir / f"Batch{batch}" / "Trade.txt")
+        flags = [answer_key.trade_flags(fields, offset, Path("Trade.txt")) for fields in trades]
+        for position in range(3):
+            assert any(flag[position] for flag in flags), (batch, position)

@@ -20,11 +20,13 @@ PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
     digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
 }
-DOWNSAMPLER_VERSION = "4"
+DOWNSAMPLER_VERSION = "5"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
 COVERED_TAX_RATES = 301
+RARE_TRADE_ATTRIBUTES = ("T_CanceledTrades", "T_InvalidCommision", "T_InvalidCharge")
+RARE_ATTRIBUTES = (*recount.ATTRIBUTES, *RARE_TRADE_ATTRIBUTES)
 
 REFERENCE_FILES = ("Date.txt", "Time.txt", "StatusType.txt", "TaxRate.txt", "TradeType.txt", "Industry.txt")
 HISTORICAL_BATCH = 1
@@ -177,6 +179,8 @@ class _Source:
     watch_pairs: dict[int, set[tuple[str, str]]] = field(default_factory=lambda: defaultdict(set))
     first_account_batch: dict[str, int] = field(default_factory=dict)
     cascade: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    rare_customers: dict[tuple[int, str], set[str]] = field(default_factory=lambda: defaultdict(set))
+    rare_trades: dict[tuple[int, str], set[str]] = field(default_factory=lambda: defaultdict(set))
 
 
 def _owner_of_account(source: _Source, account: str, path: Path) -> str:
@@ -238,6 +242,14 @@ def _analyse_accounts(source: _Source, tax_names: dict[str, str]) -> None:
 
 def _analyse_customers(source: _Source, batch: int) -> None:
     for record in recount.customer_records(source.root, batch):
+        if batch != HISTORICAL_BATCH or record.kind == "NEW":
+            for attribute, present in (
+                (recount.TIER_ATTRIBUTE, record.tier_invalid),
+                (recount.DOB_TOO_OLD_ATTRIBUTE, record.too_old),
+                (recount.DOB_TOO_YOUNG_ATTRIBUTE, record.too_young),
+            ):
+                if present:
+                    source.rare_customers[(batch, attribute)].add(record.customer_id)
         source.universe.add(record.customer_id)
         if record.match_key is not None:
             source.customer_keys[record.customer_id].add(record.match_key)
@@ -252,11 +264,15 @@ def _analyse_facts(source: _Source, batch: int) -> None:
     trade_id, symbol, account_column = TRADE[batch]
     trades = _batch_path(root, batch, answer_key.TRADE_SOURCE)
     seen: set[str] = set()
-    for _, fields in _rows(trades, account_column + 1):
+    offset = 0 if batch == HISTORICAL_BATCH else answer_key.INCREMENTAL_OFFSET
+    for _, fields in _rows(trades, answer_key.TRADE_COLUMNS + offset):
         tid = fields[trade_id]
         _owner_of_account(source, fields[account_column], trades)
         source.trade_account[tid] = fields[account_column]
         source.trade_symbol[tid] = fields[symbol]
+        for name, present in zip(RARE_TRADE_ATTRIBUTES, answer_key.trade_flags(fields, offset, trades), strict=True):
+            if present:
+                source.rare_trades[(batch, name)].add(tid)
         if tid not in seen:
             seen.add(tid)
             source.trade_batches[batch].append(tid)
@@ -299,8 +315,10 @@ class _Plan:
     watches: set[tuple[str, str]] = field(default_factory=set)
     trade_targets: dict[int, int] = field(default_factory=dict)
     sampled_trades: dict[int, set[str]] = field(default_factory=dict)
-    held_trades: set[str] = field(default_factory=set)
+    forced_trades: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     customers_for_budget: int = 0
+    rare_customers_added: int = 0
+    rare_trades_added: int = 0
 
     def symbols(self, source: _Source) -> set[str]:
         return {source.trade_symbol[tid] for tid in self.trades} | {symbol for _, symbol in self.watches}
@@ -353,9 +371,9 @@ class _Planner:
         self.add_customer(self.source.account_owner[account])
         self.plan.accounts.add(account)
 
-    def require_trade(self, trade: str, for_holding: bool = False) -> None:
-        if for_holding and trade not in self.plan.trades:
-            self.plan.held_trades.add(trade)
+    def require_trade(self, trade: str, reason: str | None = None) -> None:
+        if reason is not None and trade not in self.plan.trades:
+            self.plan.forced_trades[reason].add(trade)
         self.require_account(self.source.trade_account[trade])
         self.plan.trades.add(trade)
 
@@ -406,13 +424,25 @@ class _Planner:
             plan.trade_targets[batch] = target
             plan.sampled_trades[batch] = set(chosen)
 
+    def keep_rare_customers(self) -> None:
+        for (batch, attribute), ids in sorted(self.source.rare_customers.items()):
+            if not ids & self.plan.customers:
+                self.add_customer(_first(ids, self.seed, f"rare-customer-{batch}-{attribute}"))
+                self.plan.rare_customers_added += 1
+
+    def keep_rare_trades(self) -> None:
+        for (batch, name), ids in sorted(self.source.rare_trades.items()):
+            if not ids & self.plan.trades:
+                self.require_trade(_first(ids, self.seed, f"rare-trade-{batch}-{name}"), "rare")
+                self.plan.rare_trades_added += 1
+
     def thin_holdings(self) -> None:
         for batch in BATCH_IDS:
             rows = self.source.holdings[batch]
             if not any(held in self.plan.trades and current in self.plan.trades for held, current in rows):
                 held, current = min(rows, key=lambda row: _rank(self.seed, "holding-batch", f"{row[0]}:{row[1]}"))
-                self.require_trade(held, for_holding=True)
-                self.require_trade(current, for_holding=True)
+                self.require_trade(held, "holding")
+                self.require_trade(current, "holding")
 
     def thin_cash(self) -> None:
         source, plan = self.source, self.plan
@@ -451,9 +481,11 @@ class _Planner:
 def _plan(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> _Plan:
     customers, coverage = _choose_customers(source, fraction, seed, covered_tax_rates)
     planner = _Planner(source, fraction, seed, customers, coverage)
+    planner.keep_rare_customers()
     planner.thin_accounts()
     planner.thin_cascade()
     planner.thin_trades()
+    planner.keep_rare_trades()
     planner.thin_holdings()
     planner.thin_cash()
     planner.thin_watches()
@@ -736,15 +768,31 @@ def _write_facts(
 def _trade_budget(trade_ids: list[str], plan: _Plan, batch: int) -> dict[str, int]:
     present = plan.trades.intersection(trade_ids)
     sampled = len(plan.sampled_trades[batch])
-    forced = len(plan.held_trades.intersection(trade_ids))
+    holdings = len(plan.forced_trades["holding"].intersection(trade_ids))
+    rare = len(plan.forced_trades["rare"].intersection(trade_ids))
     return {
         "source_trades": len(trade_ids),
         "target": plan.trade_targets[batch],
         "kept": len(present),
         "sampled": sampled,
-        "forced_by_holdings": forced,
-        "shared_with_other_batches": len(present) - sampled - forced,
+        "forced_by_holdings": holdings,
+        "forced_by_rare_cases": rare,
+        "shared_with_other_batches": len(present) - sampled - holdings - rare,
     }
+
+
+def _rare_cases(key: answer_key.AnswerKey, source: _Source) -> dict[str, dict[str, int]]:
+    kept = {
+        f"{row.attribute}.Batch{row.batch}": int(row.value)
+        for rows in key.values()
+        for row in rows
+        if row.attribute in RARE_ATTRIBUTES
+    }
+    found = {
+        f"{attribute}.Batch{batch}": len(ids)
+        for (batch, attribute), ids in {**source.rare_customers, **source.rare_trades}.items()
+    }
+    return {"source_candidates": dict(sorted(found.items())), "kept_rows": dict(sorted(kept.items()))}
 
 
 def _downsample(
@@ -791,7 +839,8 @@ def _downsample(
     for name, count in _finwire(root / "Batch1", out / "Batch1", symbols).items():
         rows[(HISTORICAL_BATCH, name)] = count
 
-    answer_key.write_answer_key(answer_key.build_answer_key(out, SOURCE_SCALE), out)
+    key = answer_key.build_answer_key(out, SOURCE_SCALE)
+    answer_key.write_answer_key(key, out)
     row_counts = {BATCH_ROW_KEYS[batch]: 0 for batch in BATCH_IDS}
     for (batch, name), count in rows.items():
         if name != recount.BATCH_DATE_FILE:
@@ -808,6 +857,9 @@ def _downsample(
             BATCH_ROW_KEYS[batch]: _trade_budget(analysed.trade_batches[batch], plan, batch) for batch in BATCH_IDS
         },
         "customers_added_for_trade_budget": plan.customers_for_budget,
+        "rare_customers_added": plan.rare_customers_added,
+        "rare_trades_added": plan.rare_trades_added,
+        "rare_cases": _rare_cases(key, analysed),
         "proportional_customers": _scaled(fraction, len(analysed.universe)),
         "source_scale_factor": SOURCE_SCALE,
         "generator_audit_scale_factor": SOURCE_SCALE,
