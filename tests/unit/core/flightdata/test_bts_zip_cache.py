@@ -126,3 +126,14 @@ def test_prefetch_refuses_to_run_without_a_cache_directory(monkeypatch):
 
     with pytest.raises(RuntimeError, match=zip_cache.BTS_ZIP_CACHE_ENV):
         prefetch.prefetch_pinned_zips()
+
+
+def test_prefetch_stops_starting_fetches_once_its_time_budget_is_spent(cache, monkeypatch):
+    other_url = "https://example.test/second.zip"
+    monkeypatch.setattr(dl, "PINNED_SOURCE_SHA256", {URL: DIGEST, other_url: "0" * 64})
+    clock = iter([0.0, 0.0, 100.0, 100.0, 100.0])
+    monkeypatch.setattr(prefetch, "_monotonic", lambda: next(clock))
+    calls = _network(monkeypatch, [DATA])
+
+    assert prefetch.prefetch_pinned_zips(rounds=5, pause_s=0, budget_s=50) == [other_url]
+    assert calls == [URL]

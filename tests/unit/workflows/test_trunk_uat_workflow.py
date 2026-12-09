@@ -217,6 +217,7 @@ def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later
     cache_job = _jobs()["bts-cache"]
     fill = _step(cache_job, "Download the pinned BTS archives")
     assert fill["id"] == "fill"
+    assert fill["timeout-minutes"] < cache_job["timeout-minutes"]
     partial = _step(cache_job, "Save the partial BTS archives")
     assert partial["if"] == "${{ steps.fill.outcome == 'failure' }}"
     lookup = _step(cache_job, "Look up the pinned BTS archives")

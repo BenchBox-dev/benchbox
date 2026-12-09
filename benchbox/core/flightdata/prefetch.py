@@ -8,18 +8,26 @@ from benchbox.utils.printing import emit
 
 PREFETCH_ROUNDS = 8
 PREFETCH_ROUND_PAUSE_S = 90.0
+PREFETCH_BUDGET_S = 2700.0
 
 _sleep = time.sleep
+_monotonic = time.monotonic
 logger = logging.getLogger(__name__)
 
 
-def prefetch_pinned_zips(*, rounds: int = PREFETCH_ROUNDS, pause_s: float = PREFETCH_ROUND_PAUSE_S) -> list[str]:
+def prefetch_pinned_zips(
+    *, rounds: int = PREFETCH_ROUNDS, pause_s: float = PREFETCH_ROUND_PAUSE_S, budget_s: float = PREFETCH_BUDGET_S
+) -> list[str]:
     if zip_cache.cache_directory() is None:
         raise RuntimeError(f"{zip_cache.BTS_ZIP_CACHE_ENV} must name the directory to fill")
+    deadline = _monotonic() + budget_s
     pending = [url for url, digest in downloader.PINNED_SOURCE_SHA256.items() if not zip_cache.has_verified(digest)]
     for round_number in range(1, rounds + 1):
         still_missing = []
-        for url in pending:
+        for position, url in enumerate(pending):
+            if _monotonic() >= deadline:
+                still_missing.extend(pending[position:])
+                break
             try:
                 downloader.fetch_bts_zip(url)
             except downloader.ChecksumMismatchError:
@@ -28,7 +36,7 @@ def prefetch_pinned_zips(*, rounds: int = PREFETCH_ROUNDS, pause_s: float = PREF
                 logger.warning("BTS prefetch of %s failed: %s", url, exc)
                 still_missing.append(url)
         pending = still_missing
-        if not pending or round_number == rounds:
+        if not pending or round_number == rounds or _monotonic() >= deadline:
             break
         _sleep(pause_s)
     return pending

@@ -138,6 +138,7 @@ jobs:
       - name: Download the pinned BTS archives
         id: fill
         if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        timeout-minutes: 60
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
         run: |
