@@ -220,6 +220,8 @@ def compute_obt_identity_hash(
     output_format: str,
     obt_schema_version: int,
     backend_version: str | None = None,
+    parquet_writer: str | None = None,
+    parquet_row_group_size: int | None = None,
 ) -> str:
     payload: dict[str, Any] = {
         "benchmark": "tpcds_obt",
@@ -230,6 +232,10 @@ def compute_obt_identity_hash(
         "output_format": str(output_format).lower(),
         "scale_factor": float(scale_factor),
     }
+    if parquet_writer is not None:
+        payload["parquet_writer"] = str(parquet_writer)
+    if parquet_row_group_size is not None:
+        payload["parquet_row_group_size"] = int(parquet_row_group_size)
     if not is_byte_identical_source_data("tpcds_obt", backend_version=backend_version, scale_factor=scale_factor):
         payload["generator_backend_version"] = None if backend_version is None else str(backend_version).strip()
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))

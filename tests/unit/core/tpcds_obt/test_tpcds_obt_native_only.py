@@ -158,3 +158,79 @@ def test_benchbox_column_list_and_types_equal_the_library_output(tmp_path: Path,
     for column, field in zip(expected, schema, strict=True):
         if not column.nullable:
             assert not field.nullable, column.name
+
+
+class TestCoverageEnforcement:
+    @staticmethod
+    def _manifest(tmp_path: Path, **coverage: object) -> Path:
+        import json
+
+        path = tmp_path / "tpcds_sales_returns_obt_manifest.json"
+        path.write_text(
+            json.dumps({"coverage": {"enforced": True, "missing_sold_dates": 0, "missing_items": 0, **coverage}})
+        )
+        return path
+
+    def test_a_full_width_build_with_uncovered_days_is_rejected(self, tmp_path: Path) -> None:
+        from benchbox.core.tpcds_obt.benchmark import OBTCoverageError
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
+
+        with pytest.raises(OBTCoverageError, match="15 calendar days"):
+            benchmark._enforce_coverage(self._manifest(tmp_path, missing_sold_dates=15))
+
+    def test_a_full_width_build_with_unsold_items_is_rejected(self, tmp_path: Path) -> None:
+        from benchbox.core.tpcds_obt.benchmark import OBTCoverageError
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
+
+        with pytest.raises(OBTCoverageError, match="3 items"):
+            benchmark._enforce_coverage(self._manifest(tmp_path, missing_items=3))
+
+    def test_a_manifest_that_does_not_enforce_where_the_rule_requires_it_is_rejected(self, tmp_path: Path) -> None:
+        from benchbox.core.tpcds_obt.benchmark import OBTCoverageError
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
+
+        with pytest.raises(OBTCoverageError, match="enforced"):
+            benchmark._enforce_coverage(self._manifest(tmp_path, enforced=False))
+
+    def test_a_subscale_build_with_uncovered_days_is_accepted(self, tmp_path: Path) -> None:
+        benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path)
+
+        benchmark._enforce_coverage(self._manifest(tmp_path, enforced=False, missing_sold_dates=112))
+
+    def test_a_cached_output_that_fails_coverage_is_regenerated(self, tmp_path: Path) -> None:
+        import json
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+        benchmark.generate_data()
+        path = tmp_path / "tpcds_sales_returns_obt_manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["coverage"]["enforced"] = True
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        assert (
+            TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")._existing_obt("parquet")
+            is False
+        )
+
+
+def test_parquet_layout_is_part_of_the_obt_identity() -> None:
+    from benchbox.utils.datagen_version import compute_obt_identity_hash
+
+    def digest(**layout: object) -> str:
+        return compute_obt_identity_hash(
+            scale_factor=1.0,
+            dimension_mode="full",
+            channels=["store"],
+            output_format="parquet",
+            obt_schema_version=1,
+            backend_version="0.4.0",
+            **layout,
+        )
+
+    library = digest(parquet_writer="benchbox-datagen-0", parquet_row_group_size=122880)
+    assert library != digest(parquet_writer="benchbox-datagen-0", parquet_row_group_size=65536)
+    assert library != digest(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122880)
+    assert library == digest(parquet_writer="benchbox-datagen-0", parquet_row_group_size=122880)

@@ -1,45 +1,35 @@
 name: tpcds-obt-evidence
 
 on:
-  push:
-    branches: [feat/tpcds-obt-native-generation]
-    paths: [.github/workflows/tpcds-obt-evidence.yml]
-
-env:
-  ORACLE_SCALE: "10"
-  REFERENCE_COMMIT: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
+  pull_request:
+    paths:
+      - benchbox/core/tpcds_obt/model.yaml
+      - benchbox/core/tpcds_obt/schema.py
+      - benchbox/utils/datagen_version.py
+      - scripts/tpcds_obt_literal_oracle.py
+      - .github/workflows/tpcds-obt-evidence.yml
+  workflow_dispatch:
+    inputs:
+      reference_commit:
+        description: BenchBox commit holding the reference transformer
+        default: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
 
 permissions:
   contents: read
 
 jobs:
-  memory:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev
-      - name: Measure default tpcds_obt generation at SF 1
-        run: |
-          nproc
-          free -m
-          for run in 1 2 3; do
-            rm -rf "$RUNNER_TEMP/obt"
-            uv run --no-sync -- python scripts/measure_tpcds_obt_generation.py 1 "$RUNNER_TEMP/obt" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-
   oracle:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [0.01, 1, 10]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ env.REFERENCE_COMMIT }}
+          ref: ${{ inputs.reference_commit || '8a78556bda5d4ffcc1732a736ebaa4780fd68908' }}
           path: reference
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -57,7 +47,7 @@ jobs:
           df -h / "$RUNNER_TEMP"
       - name: Literal oracle
         env:
-          SCALE: ${{ env.ORACLE_SCALE }}
+          SCALE: ${{ matrix.scale }}
         run: |
           uv run --no-sync -- python scripts/tpcds_obt_literal_oracle.py \
             --oracle library/tools/oracle_tpcds_obt.py --benchbox reference \
@@ -66,5 +56,5 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: ${{ always() }}
         with:
-          name: tpcds-obt-oracle
+          name: tpcds-obt-oracle-sf${{ matrix.scale }}
           path: ${{ runner.temp }}/oracle.json

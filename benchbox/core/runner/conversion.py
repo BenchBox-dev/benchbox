@@ -426,6 +426,8 @@ class FormatConversionOrchestrator:
                 output_format="parquet",
                 obt_schema_version=get_schema_version(),
                 backend_version=str(backend_version) if backend_version is not None else None,
+                parquet_writer=parquet_writer,
+                parquet_row_group_size=row_group_size,
             )
             return
         configuration: dict[str, Any] | None = None

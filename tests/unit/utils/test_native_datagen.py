@@ -514,6 +514,17 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     assert max(verified) in pin
 
 
+def test_obt_evidence_workflow_covers_the_verified_obt_scales() -> None:
+    import yaml
+
+    from benchbox.utils.datagen_version import VERIFIED_OBT_OUTPUT_SCALES
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github" / "workflows" / "tpcds-obt-evidence.yml").read_text(encoding="utf-8"))
+    scales = {float(scale) for scale in workflow["jobs"]["oracle"]["strategy"]["matrix"]["scale"]}
+    assert scales == {scale for verified in VERIFIED_OBT_OUTPUT_SCALES.values() for scale in verified}
+
+
 def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
     import yaml
 

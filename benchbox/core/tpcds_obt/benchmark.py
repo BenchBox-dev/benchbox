@@ -14,6 +14,7 @@ from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import (
     CHANNELS as SUPPORTED_CHANNELS,
     OBT_TABLE_NAME,
+    get_coverage,
     get_obt_columns,
     get_schema_version,
 )
@@ -58,6 +59,10 @@ _CLICKHOUSE_OBT_REWRITES = {
 
 
 _ALTERNATE_FORMAT: dict[str, str] = {"parquet": "dat", "dat": "parquet"}
+
+
+class OBTCoverageError(RuntimeError):
+    pass
 
 
 def _reject_source_dir(value: Any) -> None:
@@ -191,6 +196,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             table_format=obt_output_format.lower(),
         )
         self.manifest = generation.manifest
+        self._enforce_coverage(generation.manifest)
         self._write_datagen_manifest(generation, obt_output_format)
         self.tables[OBT_TABLE_NAME] = [file.path for file in generation.files]
         self.datagen_binding = BoundDatagenBackend(NATIVE_BACKEND_NAME, generation.version)
@@ -208,7 +214,13 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         for name in (f"{OBT_TABLE_NAME}_manifest.json", "_datagen_manifest.json"):
             (output_dir / name).unlink(missing_ok=True)
 
-    def _identity_hash(self, output_format: str, backend_version: str | None) -> str:
+    def _identity_hash(
+        self,
+        output_format: str,
+        backend_version: str | None,
+        parquet_writer: str | None = None,
+        parquet_row_group_size: int | None = None,
+    ) -> str:
         return compute_obt_identity_hash(
             scale_factor=self.scale_factor,
             dimension_mode=self.dimension_mode,
@@ -216,6 +228,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             output_format=output_format,
             obt_schema_version=get_schema_version(),
             backend_version=backend_version,
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
         )
 
     def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str) -> None:
@@ -223,7 +237,9 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         is_parquet = output_format.lower() == "parquet"
         parquet_writer = read_parquet_writer(generation.files[0].path) if is_parquet else None
-        identity_hash = self._identity_hash(output_format, generation.version)
+        identity_hash = self._identity_hash(
+            output_format, generation.version, parquet_writer, PARQUET_ROW_GROUP_ROWS if is_parquet else None
+        )
         extra_metadata: dict[str, Any] = {
             "dimension_mode": self.dimension_mode,
             "channels": list(self.channels),
@@ -292,7 +308,13 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         except (TypeError, ValueError):
             return False
         bound_backend = resolve_bound_backend(self)
-        if manifest.get("data_generation_identity_hash") != self._identity_hash(output_format, bound_backend.version):
+        recorded_writer = manifest.get("parquet_writer")
+        recorded_row_groups = manifest.get("parquet_row_group_size")
+        if manifest.get("data_generation_identity_hash") != self._identity_hash(
+            output_format, bound_backend.version, recorded_writer, recorded_row_groups
+        ):
+            return False
+        if output_format.lower() == "parquet" and recorded_row_groups != PARQUET_ROW_GROUP_ROWS:
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
@@ -316,6 +338,30 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             and sorted(manifest.get("channels") or []) == sorted(channel.lower() for channel in self.channels)
             and "coverage" in manifest
         )
+
+    def _enforce_coverage(self, manifest_path: Path) -> None:
+        coverage_spec = get_coverage()
+        recorded = json.loads(manifest_path.read_text(encoding="utf-8")).get("coverage")
+        if not isinstance(recorded, dict):
+            raise OBTCoverageError(f"{manifest_path} has no coverage record")
+        enforced = (
+            {str(channel).lower() for channel in self.channels} == set(SUPPORTED_CHANNELS)
+            and self.dimension_mode.lower() == "full"
+            and self.scale_factor >= 1.0
+        )
+        if bool(recorded.get("enforced")) != enforced:
+            raise OBTCoverageError(
+                f"{manifest_path} records coverage enforced={recorded.get('enforced')} but this build "
+                f"requires enforced={enforced}"
+            )
+        missing_dates = int(recorded.get("missing_sold_dates") or 0)
+        missing_items = int(recorded.get("missing_items") or 0) if coverage_spec.every_item_sold else 0
+        if enforced and (missing_dates or missing_items):
+            raise OBTCoverageError(
+                f"{OBT_TABLE_NAME} breaks the coverage the TPC-DS OBT queries rely on: {missing_dates} calendar days "
+                f"between {coverage_spec.sold_date_from} and {coverage_spec.sold_date_to} have no sale and "
+                f"{missing_items} items never appear"
+            )
 
     def _recorded_output_files(self, manifest_path: Path) -> list[Path] | None:
         try:
@@ -354,6 +400,13 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             files = self._recorded_output_files(manifest_path)
             if files is None:
                 logger.info("Existing OBT output at %s is incomplete. Regenerating.", existing_path)
+                return False
+            try:
+                self._enforce_coverage(manifest_path)
+            except OBTCoverageError as error:
+                logger.info(
+                    "Existing OBT output at %s fails the coverage check (%s). Regenerating.", existing_path, error
+                )
                 return False
             self.tables[OBT_TABLE_NAME] = files
             self.manifest = manifest_path
