@@ -64324,6 +64324,13 @@
       "status": "done",
       "title": "Keep branch edits from develop merges in final batch evidence"
     },
+    "tractable-finish-refuses-relative-path-when-evidence-omitted-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "tractable finish rejects a relative evidence path when the optional evidence is omitted"
+    },
     "tractable-large-write-ack-reports-failure-20261205": {
       "claim": null,
       "needs": [],
