@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -907,3 +908,31 @@ def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, 
         flags = [answer_key.trade_flags(fields, offset, Path("Trade.txt")) for fields in trades]
         for position in range(3):
             assert any(flag[position] for flag in flags), (batch, position)
+
+
+def test_a_corrupted_answer_key_is_refused_and_leaves_no_output(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = answer_key.build_answer_key
+
+    def corrupted(staging: Path, scale: float) -> answer_key.AnswerKey:
+        key = real(staging, scale)
+        file = "Batch1/Trade_audit.csv"
+        key[file] = tuple(
+            replace(row, value=str(int(row.value) + 1)) if row.attribute == "T_Records" else row for row in key[file]
+        )
+        return key
+
+    monkeypatch.setattr(answer_key, "build_answer_key", corrupted)
+
+    with pytest.raises(downsample.DownsampleError, match="T_Records for Batch1"):
+        run(source, tmp_path, "out", 0.1)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_key_whose_generator_rows_differ_from_the_source_generator_audit_is_refused(tmp_path: Path) -> None:
+    (tmp_path / answer_key.GENERATOR_AUDIT).write_bytes(b"DataSet, BatchID ,Date , Attribute , Value, DValue\r\n")
+    key = {answer_key.GENERATOR_AUDIT: (answer_key.AuditRow("Generator", 1, "", "SF", "", "3000.0"),)}
+
+    with pytest.raises(downsample.DownsampleError, match="Generator_audit.csv differs"):
+        downsample._check_key(tmp_path, key, {})

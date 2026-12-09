@@ -821,6 +821,13 @@ def _tpcdi_downsample_problems(
         problems.append("The downsampled manifest hash does not match the data generation hash.")
     if scale is not None and scale >= TPCDI_SUBSCALE_BELOW:
         problems.append("A downsampled source cannot supply a result at or above the smallest standard scale.")
+    test_scales = downsample.get("target_scales")
+    if scale is not None and not (
+        isinstance(test_scales, list)
+        and any(math.isclose(scale, float(option), rel_tol=1e-9) for option in test_scales)
+    ):
+        shown = ", ".join(f"{float(option):g}" for option in test_scales) if isinstance(test_scales, list) else ""
+        problems.append(f"A downsampled source supplies only the test scales {shown}.")
     return problems
 
 

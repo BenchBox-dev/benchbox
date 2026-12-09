@@ -964,7 +964,12 @@
         "0.3.0": "87faecb8faac0c02b1ecdebae600766dc6949cc6551c83cc2988fc26ce9bf572"
       },
       "source_provider": "benchbox-datagen",
-      "source_scale_factor": 3
+      "source_scale_factor": 3,
+      "target_scales": [
+        0.01,
+        0.1,
+        1.0
+      ]
     },
     "providers": [
       "digen",

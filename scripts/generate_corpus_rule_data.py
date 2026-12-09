@@ -24,7 +24,7 @@ from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_invent
 from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
-from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE
+from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
 from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
@@ -95,6 +95,7 @@ def build_data() -> dict[str, Any]:
                 "source_provider": NATIVE_PROVIDER,
                 "source_scale_factor": SOURCE_SCALE,
                 "downsampler_versions": [DOWNSAMPLER_VERSION],
+                "target_scales": list(TARGET_SCALES),
                 "source_manifests": {
                     version: scales[SOURCE_SCALE] for version, scales in sorted(NATIVE_SOURCE_MANIFEST_SHA256.items())
                 },

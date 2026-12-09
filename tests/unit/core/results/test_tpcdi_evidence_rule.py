@@ -1221,6 +1221,29 @@ def test_a_downsampled_source_cannot_claim_a_standard_scale() -> None:
     )
 
 
+@pytest.mark.parametrize("scale", [0.5, 2])
+def test_a_downsampled_source_is_refused_at_a_scale_that_is_not_a_test_scale(scale: float) -> None:
+    payload = complete_payload(0.01)
+    payload["benchmark"]["scale_factor"] = scale
+    _block(payload)["source"]["target_scale"] = scale
+
+    assert "A downsampled source supplies only the test scales 0.01, 0.1, 1." in (
+        corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+
+def test_the_downsample_test_scales_are_all_registered_scales() -> None:
+    reference = corpus_rule.load_data()["tpcdi_source"]["downsample"]
+    standard = corpus_rule.load_data()["scales"]["tpcdi"]["standard"]
+
+    assert reference["target_scales"] == [0.01, 0.1, 1.0]
+    assert set(reference["target_scales"]) <= set(standard)
+    assert all(
+        subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+        for scale in reference["target_scales"]
+    )
+
+
 def test_the_downsample_schema_requires_its_provenance_fields() -> None:
     from jsonschema import Draft202012Validator
 

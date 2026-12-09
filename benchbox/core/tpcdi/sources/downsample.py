@@ -27,6 +27,15 @@ TARGET_SCALES = (0.01, 0.1, 1.0)
 COVERED_TAX_RATES = 301
 RARE_TRADE_ATTRIBUTES = ("T_CanceledTrades", "T_InvalidCommision", "T_InvalidCharge")
 RARE_ATTRIBUTES = (*recount.ATTRIBUTES, *RARE_TRADE_ATTRIBUTES)
+RECORD_ATTRIBUTE_FILES = {
+    "T_Records": answer_key.TRADE_SOURCE,
+    "TH_Records": answer_key.TRADE_HISTORY_SOURCE,
+    "CT_Records": answer_key.CASH_SOURCE,
+    "WH_RECORDS": answer_key.WATCH_SOURCE,
+    "HH_RECORDS": answer_key.HOLDING_SOURCE,
+    "DM_RECORDS": answer_key.MARKET_SOURCE,
+    "P_RECORDS": answer_key.PROSPECT_SOURCE,
+}
 
 REFERENCE_FILES = ("Date.txt", "Time.txt", "StatusType.txt", "TaxRate.txt", "TradeType.txt", "Industry.txt")
 HISTORICAL_BATCH = 1
@@ -794,6 +803,23 @@ def _rare_cases(key: answer_key.AnswerKey, source: _Source) -> dict[str, dict[st
     return {"source_candidates": dict(sorted(found.items())), "kept_rows": dict(sorted(kept.items()))}
 
 
+def _check_key(root: Path, key: answer_key.AnswerKey, rows: dict[tuple[int, str], int]) -> None:
+    for audit_rows in key.values():
+        for row in audit_rows:
+            name = RECORD_ATTRIBUTE_FILES.get(row.attribute)
+            written = rows.get((row.batch, name)) if name is not None else None
+            if written is not None and int(row.value) != written:
+                raise DownsampleError(
+                    f"the answer key states {row.value} {row.attribute} for Batch{row.batch}, "
+                    f"but {written} {name} rows were written"
+                )
+    generator = root / answer_key.GENERATOR_AUDIT
+    if generator.is_file():
+        expected = answer_key.render_audit_file(key[answer_key.GENERATOR_AUDIT])
+        if generator.read_bytes().decode("utf-8") != expected:
+            raise DownsampleError(f"the answer key's {answer_key.GENERATOR_AUDIT} differs from the source's")
+
+
 def _downsample(
     root: Path,
     out: Path,
@@ -840,6 +866,7 @@ def _downsample(
 
     key = answer_key.build_answer_key(out, SOURCE_SCALE)
     answer_key.write_answer_key(key, out)
+    _check_key(root, key, rows)
     row_counts = {BATCH_ROW_KEYS[batch]: 0 for batch in BATCH_IDS}
     for (batch, name), count in rows.items():
         if name != recount.BATCH_DATE_FILE:
