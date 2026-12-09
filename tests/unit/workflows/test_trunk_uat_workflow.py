@@ -70,7 +70,7 @@ def test_workflow_level_env_matches_release_v2():
 @pytest.mark.parametrize("stage", STAGES)
 def test_every_shard_job_runs_the_admitted_trunk_distribution_of_the_selected_commit(stage):
     job = _jobs()[stage]
-    assert job["needs"] == ["plan", "admit"]
+    assert job["needs"] == ["plan", "admit", "bts-cache"]
     assert "needs.admit.result == 'success'" in job["if"]
     assert "!cancelled()" in job["if"]
     checkout = job["steps"][0]
@@ -180,3 +180,45 @@ def test_evidence_artifact_names_are_recognised_as_executed_cells_by_the_reuse_d
     for name in evidence:
         match = reuse.TRUNK_EXECUTED_ARTIFACT.match(name)
         assert match is not None and match.group(1) == sha
+
+
+def _cache_steps(job: dict) -> list[dict]:
+    return [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/cache/")]
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_before_hiding_the_checkout(stage):
+    job = _jobs()[stage]
+    assert "bts-cache" not in job["if"]
+    names = [step.get("name", "") for step in job["steps"]]
+    restore = names.index("Restore the pinned BTS archives")
+    assert restore < names.index("Prepare the admitted distribution")
+    assert job["steps"][restore]["uses"].startswith("actions/cache/restore@")
+    assert "downloader_specs.yaml" in job["steps"][restore]["with"]["key"]
+    assert "BENCHBOX_BTS_ZIP_CACHE_DIR" in _step(job, "Point the sweep at the BTS archive cache")["run"]
+
+
+def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages_restore_the_same_key():
+    jobs = _jobs()
+    cache_job = jobs["bts-cache"]
+    names = [step.get("name", "") for step in cache_job["steps"]]
+    assert names.index("Name the cache key") < names.index("Prepare the admitted distribution")
+    assert "hashFiles(" in _step(cache_job, "Name the cache key")["run"]
+    saves = [step for step in _cache_steps(cache_job) if "/save@" in step["uses"]]
+    assert saves
+    for save in saves:
+        assert "hashFiles" not in save["with"]["key"]
+        assert save["with"]["key"].startswith("${{ steps.key.outputs.key }}")
+    stage_key = _cache_steps(jobs["uat-stage1"])[0]["with"]["key"]
+    assert "downloader_specs.yaml" in stage_key
+
+
+def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():
+    cache_job = _jobs()["bts-cache"]
+    fill = _step(cache_job, "Download the pinned BTS archives")
+    assert fill["id"] == "fill"
+    partial = _step(cache_job, "Save the partial BTS archives")
+    assert partial["if"] == "${{ steps.fill.outcome == 'failure' }}"
+    lookup = _step(cache_job, "Look up the pinned BTS archives")
+    assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-partial-"
+    assert partial["with"]["key"].startswith(lookup["with"]["restore-keys"])
