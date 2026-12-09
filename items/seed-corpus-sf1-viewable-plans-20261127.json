@@ -1,11 +1,15 @@
 {
   "acceptance": [
-    "Read the measurement item; record per-target size, viewer parse and overhead evidence before enabling a cell. Qualify all targeted cells separately. If none qualify close as no rollout with measurements, not as published.",
-    "Use the unchanged companion schema/path, normal redaction and stage admission; the viewer explicitly identifies power-test evidence. Check the non-power phases do not capture, recorded query timing/official scope is unchanged, and admitted artifacts retain valid producer proof.",
-    "On the first scheduled run after deployment record actual benchbox.dev viewer URLs for one eligible TPC-H and TPC-DS result unless that family has no qualifying cells. Compare read load and bytes; no stand-in replaces proof."
+    "Power-only capture: the seed official cells capture plans only for the power phase (phase identity, not stream number); throughput and maintenance never capture. Unit tests cover TPC-H and TPC-DS phase selection.",
+    "Every companion key names stream and test type (for example Q1#0:power) for both benchmarks; scripts/verify_seed_intake.py accepts the new TPC-DS companion. A regression test fails on the old TPC-DS key shape.",
+    "Slimming: compact JSON, no null/empty fields, no physical platform_metadata, minified embedded raw EXPLAIN JSON; the viewer test fixtures still parse; round-trip fingerprints unchanged.",
+    "Over-cap fallback: if the slimmed companion would exceed 2,000,000 bytes, raw EXPLAIN text is omitted for every plan and a top-level marker records it; the companion stays under the cap; the benchbox-site viewer shows a visible note (site tracker item contributor-plan-viewer-raw-text-note-20261209).",
+    "Decision gate: re-run the measurement workflow with power-only capture and 3 paired on/off samples per cell; enable a cell only if median added wall time <= 10% and the companion <= 2,000,000 bytes with complete capture. Record run ids and per-sample numbers here. If a cell fails, leave it off and record why.",
+    "On the first scheduled run after rollout, record live benchbox.dev viewer URLs for one TPC-H and one TPC-DS SF 1 result.",
+    "Guardrails: no change to official timing, qualification, phase semantics or the viewer cap; heavy runs only on GitHub runners via the measurement dispatch or make heavy-run; normal preflight or cloud handoff, exact-head hosted review, make pr-arm."
   ],
-  "context": "Split from seed-corpus-capture-query-plans-20261127 by owner decision on 2026-11-27.\n\nBefore expanding official capture, also demonstrate batch reviewability and exact companion provenance at monthly publication scale; the viewer cap and timing budget are not the only constraints. Official cells remain out of scope for current seed intake.\n\nOwner decision pending: which SF 1 publication strategy may proceed after measurement, if any?\n\n2026-12-07 owner choice dialog: \"Measure both official benchmarks, then publish clearly labeled power-test plans only if every target companion fits the existing 2 MB cap and measured overhead is acceptable; otherwise leave the failing cells off and record why.\"\n\n2026-12-08: removed the dependency on seed-corpus-validated-review-policy-20261202. The receipt checks for plan companions already exist on develop (scripts/verify_seed_intake.py check_plans), and the owner requires full review of the monthly PR while that policy is on hold, so rollout does not need the reduced-review policy. Replay against the current verify_seed_intake.py rules before rollout.",
-  "description": "Extend the existing companion format with official power-test-only capture for SF 1 cells that clear measurement. Use phase identity, not stream number, and do not capture or present throughput plans. Apply the measured 2 MB and overhead gates to each enabled benchmark/platform cell and replay the monthly PR shape against the verified receipt rules before rollout. Oversize, unsupported or unmeasured cells stay disabled; record each. No format/cap change, no timer/qualification or strictness changes.",
+  "context": "Split from seed-corpus-capture-query-plans-20261127 by owner decision on 2026-11-27.\n\nBefore expanding official capture, also demonstrate batch reviewability and exact companion provenance at monthly publication scale; the viewer cap and timing budget are not the only constraints. Official cells remain out of scope for current seed intake.\n\nOwner decision pending: which SF 1 publication strategy may proceed after measurement, if any?\n\n2026-12-07 owner choice dialog: \"Measure both official benchmarks, then publish clearly labeled power-test plans only if every target companion fits the existing 2 MB cap and measured overhead is acceptable; otherwise leave the failing cells off and record why.\"\n\n2026-12-08: removed the dependency on seed-corpus-validated-review-policy-20261202. The receipt checks for plan companions already exist on develop (scripts/verify_seed_intake.py check_plans), and the owner requires full review of the monthly PR while that policy is on hold, so rollout does not need the reduced-review policy. Replay against the current verify_seed_intake.py rules before rollout.\n\nOwner decisions 2026-12-09 (choice dialog): both TPC-H and TPC-DS SF 1 power-test plans are required. Path: (1) official power-only capture selected by phase identity, never stream number; (2) fix TPC-DS companion keys to name the test type (Q1#0:power), which the intake verifier requires; (3) slimming without format change: compact JSON, omit null/empty fields, drop physical platform_metadata (unused by explorer/src/lib/queryPlans.ts), minify embedded raw EXPLAIN JSON; (4) when a companion would still exceed 2,000,000 bytes, omit raw EXPLAIN text and keep the operator tree, with a visible note in the viewer; (5) re-measure with 3 paired power-only on/off samples per cell; median added wall time within 10%.",
+  "description": "Publish official SF 1 power-test plans for both TPC-H and TPC-DS (owner 2026-12-09). Add official power-only capture chosen by phase identity, fix TPC-DS companion keys to name the test type, slim the companion without a format change (compact JSON, omit null/empty fields, drop physical platform_metadata, minify embedded raw EXPLAIN JSON), and when a companion would still exceed 2,000,000 bytes omit raw EXPLAIN text and keep the operator tree, with a visible viewer note (benchbox-site item). Re-measure with the #4832 workflow before enabling. No viewer cap change, no timing/qualification/strictness change.",
   "links": [
     ".github/workflows/seed-corpus.yml",
     "benchbox/core/results/schema.py",
@@ -50,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6186c17ed0924569b4cd5d7e068d055d",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T01:47:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e052e3ff63e142e0a8125dd2ffb4f879",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
     }
   ]
