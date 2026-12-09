@@ -172,15 +172,23 @@ result; not comparable to TPC Benchmark Results."
   own. Read the licence before you generate data.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
-  native scale factor 3 output by a seeded, deterministic downsample that keeps
-  every foreign key closed, at least 301 distinct local tax rates and the audit's
-  rare cases, so the full audit still passes. Test-scale data is not DIGen
+  native scale factor 3 output by a seeded, deterministic downsample. It first
+  picks a proportional set of securities per batch, then samples trades, cash
+  transactions, watch pairs and daily market rows inside that set, and keeps
+  every foreign key closed, the audit's rare cases and enough customers to cover
+  at least 301 distinct local tax rates, so the full audit still passes. Each
+  fact table gets one per-batch budget proportional to the scale; the staging
+  manifest records target, kept and forced counts for trades, cash transactions
+  and watch pairs. Test-scale data is not DIGen
   output and is not conformant to any TPC-DI scale factor. A test-scale result
   carries the label "Subscale" (compliance class `unofficial_subscale`), ranks
   only in the subscale lane and is never published. The staging manifest records
-  the source provider and version, the scale factor 3 manifest digest, the seed,
-  the target scale and the sampler version, and its `Generator_audit.csv` states
-  the source generator's parameters at scale factor 3. Other scales are
+  the source provider and version, the digest of the scale factor 3 data files,
+  the seed, the target scale and the sampler version, and its
+  `Generator_audit.csv` states the source generator's parameters at scale
+  factor 3. The sample's identity does not depend on the native library
+  version. Scales between 0 and 3 other than the test scales are refused.
+  Other scales are
   non-standard, including non-whole scales such as 3.5 supplied in a result
   bundle. They carry the label "Non-standard scale: compared only at the same
   scale" and are never ranked. BenchBox applies no scale floor in validation,
