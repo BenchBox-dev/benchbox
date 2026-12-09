@@ -29013,7 +29013,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "clickhouse-local (chdb) intermittently fails to initialise its embedded server with recursive_mutex lock failed"
     },
     "chdb-macos27-dlopen-linkedit-20261117": {
