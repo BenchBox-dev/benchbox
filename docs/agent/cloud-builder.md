@@ -112,15 +112,22 @@ environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
 `REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
 and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
 grounds as above, and because the provider's sandbox isolates the session from
-other sessions and holds the GitHub credential outside it. A value could leave
-through the review record, which `make pr-open` publishes in the pull request
-body without a manual step. The reviewer redacts the values of the session's
-credential variables from that record before it is written, but the tailnet
-node key exists only in `tailscaled`'s memory, so no redaction can match it.
-That residual is also accepted: the node is ephemeral, tagged to reach only the
-gateway port, and removed from the tailnet after it goes offline. Redact any findings text you
-copy into your own report. The hosted review keeps its fail-closed isolation
-check.
+other sessions and holds the GitHub credential outside it.
+
+Any of those values could leave through the review record, which
+`make pr-open` publishes in the pull request body without a manual step. The
+reviewer redacts the literal values of the session's credential variables from
+that record, but redaction is accident hygiene, not a control
+(`docs/internal/review-v2.md`): a reviewer that encodes a value it can read
+defeats it, and the node key, which exists only in `tailscaled`'s memory, is
+never matched at all. A workstation review has the same path for the values in
+its own environment: the check is skipped on macOS and only warns elsewhere.
+This residual is accepted because every value within reach is narrow and
+revocable: the `review-cloud` client token has its own quota and can be revoked
+alone, the Tailscale key and node are ephemeral and tagged to reach only the
+gateway port, and the TypeSafe key only classifies. Revoke the affected value
+if a published record ever shows one. Redact any findings text you copy into
+your own report. The hosted review keeps its fail-closed isolation check.
 
 The daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
