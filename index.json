@@ -55476,7 +55476,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "benchbox run --output does not hold local database files, so runs silently reuse a shared database"
     },
     "run-output-flag-does-not-place-result-files-20261117": {

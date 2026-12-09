@@ -7,7 +7,7 @@
     "Every other file-based platform using get_benchmark_runs_databases_path is listed in this item as fixed or as a linked follow-up item.",
     "No existing database under the shared databases root was moved or deleted, and no hash or provenance rule changed."
   ],
-  "context": "2026-12-09: blocked on the owner decision in the Decision gate section; option (c) added with a recommendation, acceptance made observable, guardrails added.",
+  "context": "2026-12-09: blocked on the owner decision in the Decision gate section; option (c) added with a recommendation, acceptance made observable, guardrails added.\n\nOwner decision 2026-12-09 (choice dialog): option (c). Place local database files under --output only when the user passes --output; a default run keeps the shared benchmark_runs/databases location. Implement next in this session.",
   "description": "## Problem\n`benchbox run --help` says `--output` is the \"Directory for generated data and databases\". For DuckDB, the orchestrator never passes the custom output root into the platform config, so `DuckDBAdapter.from_config` falls back to the shared default `benchmark_runs/databases/<benchmark>_<sf>/`. A run with a fresh `--output` regenerates data but then reuses whatever database already sits in the shared location, skips loading, and queries the old database. The runner then withholds data-generation provenance because the database was reused. Observed on 2026-12-08: DuckDB SSB SF 0.01 with a new --output reused a 2026-12-06 database (result ssb_sf001_duckdb_sql_20261208_155852_c02545e4, no data_generation_hash); the same run with --force datagen recorded the hash. Evidence is in the closing note of ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203.\n\n## Expected outcome\nA local run with --output either keeps its database under that directory or the help text states where databases go, and a run never presents freshly generated data while executing against a database loaded from other data without saying so.\n\n## Decision gate (owner, blocking)\nImplementation waits for the owner to choose one option. Record the answer here and move the item to open.\n- (a) Always place local database files under the run's output root. Isolates every run; loses cross-run database reuse and uses more disk.\n- (b) Keep the shared database location, correct the `--output` help text, and print a warning naming the reused database whenever a run skips loading.\n- (c) Recommended: place databases under `--output` only when the user passes `--output`; the default run keeps the shared location. Matches the help text for explicit output roots and keeps reuse for default runs.\n\n## Verification rubric\n- A focused unit test asserts the resolved DuckDB database path with and without `--output` for the chosen option.\n- A fresh `--output` run (DuckDB SSB SF 0.01 through `make heavy-run`) either creates its database under that root and records `data_generation_hash`, or, under (b), prints the reuse warning naming the shared database path.\n- `benchbox run --help` text matches the observed behavior.\n- Every other file-based platform that calls `get_benchmark_runs_databases_path` is listed here as fixed or as a recorded follow-up item.\n\n## Guardrails\n- Never move, delete or rewrite existing databases under the shared `benchmark_runs/databases/` root; no data migration.\n- Do not change data-generation hash or provenance rules; the runner keeps withholding the hash for a reused database.\n- Linked worktree only; pinned human identity, no agent attribution; stage named paths only.\n- Heavy runs only through `make heavy-run`; delete `datagen/` and `databases/` created under private roots.\n- User-facing change: add a changelog.d fragment. Land through pr-preflight (or cloud-handoff), pr-open, review, CI and pr-arm.\n",
   "links": [
     "benchbox/cli/orchestrator.py",
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e9481a19417230f9acedb0e67bd188e4",
+      "session_id": "400bc13619b94bccb4209c9619b5e36b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd",
+      "at": "2026-12-09T22:44:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5ace67af5a217c172789a634ea6611a2",
       "session_id": "400bc13619b94bccb4209c9619b5e36b"
     }
   ]
