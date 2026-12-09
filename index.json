@@ -49757,10 +49757,10 @@
     },
     "pr-body-stop-preflight-receipt-20261209": {
       "claim": {
-        "expires_at": "2026-12-10T15:04:43Z",
-        "generation": "a1b77488d3cb4c5ebce1016befefec0d",
+        "expires_at": "2026-12-10T20:19:33Z",
+        "generation": "5411dd134625478db8311e201c895dc7",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:74f1411892d85189d4c2ad91"
       },
       "needs": [],
       "priority": "medium",

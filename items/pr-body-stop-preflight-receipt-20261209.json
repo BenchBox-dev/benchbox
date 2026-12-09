@@ -40,6 +40,17 @@
       "op": "update",
       "op_id": "6942a016014b42c092f86b748727096d",
       "session_id": "960031a656ea4c33aa0cf72bea71a985"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:74f1411892d85189d4c2ad91",
+      "at": "2026-12-09T20:19:33Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "generation": "5411dd134625478db8311e201c895dc7",
+      "op": "takeover",
+      "op_id": "003a1c1106544d6192a7b28747c5450e",
+      "reason": "Holder was this same session's previous tractable MCP server process; the agent harness restarted at about 19:45Z on 2026-12-09, ending that server, so it cannot resume.",
+      "session_id": "960031a656ea4c33aa0cf72bea71a985"
     }
   ]
 }
