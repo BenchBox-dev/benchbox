@@ -40624,7 +40624,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Design recurring test duration refresh loop and unmeasured test policy"
     },
     "fast-lane-load-sensitive-tests-worktree-audit-disk-floor-20261005": {

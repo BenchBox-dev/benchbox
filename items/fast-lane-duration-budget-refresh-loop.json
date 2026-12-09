@@ -5,6 +5,7 @@
   ],
   "context": "Decision A2 in fast-lane remediation plan: design the durable duration budget refresh loop as a follow-up item.",
   "description": "Design and implement recurring refresh loop for tests/fixtures/test_durations.json and clarify duration policy contract for newly added tests.",
+  "drop_reason": "Owner decision 2026-12-09 (choice dialog A7): obsolete — tests/fixtures/test_durations.json was retired on 2026-10-27 (docs/internal/dev-loop-property-ledger.md:60) and replaced by fast-duration-baseline-refresh.yml + tests/fixtures/fast_tier_baseline/.",
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:583acf13c5bd57c889a0a6d0",
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "17ba6f09a4b54ec9b02050fb076a08a7",
       "session_id": "3d3966853b9243b9a8a4edf367cb475b"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:06:06Z",
+      "client": "antigravity-client",
+      "op": "drop",
+      "op_id": "20261209000000000000000000000003",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
 }
