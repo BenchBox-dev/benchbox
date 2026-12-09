@@ -121,7 +121,7 @@ The public site is built, compared and deployed in `BenchBox-dev/benchbox-site`.
 
 `scripts/ruleset_drift_check.py` compares the live rulesets with this runbook.
 With no merge queue it no longer runs inside `ci.yml`. Run it by hand after a
-settings change; the nightly workflow also runs it as the `ruleset-drift` domain.
+settings change; the daily `release-canary.yml` `ruleset-drift` job also runs it.
 
 To change the required contexts:
 
@@ -1010,11 +1010,10 @@ itself; the maintainer checks the latest `release-canary.yml` run before tagging
 then check out `develop` before running release evidence and recording
 `commit_sha` in `release-canary-summary.json`.
 
-The ruleset drift check runs as the `ruleset-drift` domain of `nightly-v2.yml`, on manual
-invocation, as a blocking release check in `release-canary.yml`, and during
-`release-v2.yml` admission. It is not part of the required develop
-`tooling` result. Nightly and canary drift jobs check out `develop`. Only the
-drift step gets the admin-visible token.
+The ruleset drift check runs on manual invocation, as a blocking release check
+in `release-canary.yml`, and during `release-v2.yml` admission. It is not part
+of the required develop `tooling` result. The canary drift job checks out
+`develop`. Only the drift step gets the admin-visible token.
 
 The script parses this runbook for `develop-squash-only` and `release-branches`,
 then compares the live rulesets for required status check contexts, strict-base

@@ -93,9 +93,8 @@ def test_triggers_are_schedule_and_dispatch_without_branch_filters() -> None:
 
 
 def test_schedule_does_not_collide_with_other_workflows() -> None:
-    crons = _triggers(_load())["schedule"]
-    assert len(crons) == 1
-    mine = crons[0]["cron"]
+    crons = [entry["cron"] for entry in _triggers(_load())["schedule"]]
+    assert crons == ["30 21 * * 0,2-6", "30 21 * * 1"]
     others: dict[str, str] = {}
     for path in sorted(WORKFLOWS_DIR.glob("*.yml")):
         if path == WORKFLOW:
@@ -106,7 +105,8 @@ def test_schedule_does_not_collide_with_other_workflows() -> None:
             continue
         for entry in triggers.get("schedule") or []:
             others[entry["cron"]] = path.name
-    assert mine not in others, f"cron {mine!r} already used by {others.get(mine)}"
+    for mine in crons:
+        assert mine not in others, f"cron {mine!r} already used by {others.get(mine)}"
 
 
 def test_every_domain_has_a_job() -> None:
@@ -416,8 +416,11 @@ def test_drift_job_is_weekly_gated_and_covers_all_checks() -> None:
     jobs = _load()["jobs"]
     assert jobs["drift"]["needs"] == ["drift-gate"]
     assert "needs.drift-gate.outputs.run == 'true'" in str(jobs["drift"]["if"])
+    select_step = next(step for step in _steps(jobs["drift-gate"]) if step.get("id") == "select")
+    assert select_step["env"]["EVENT_SCHEDULE"] == "${{ github.event.schedule }}"
     gate_text = _run_text(jobs["drift-gate"])
-    assert "date -u +%u" in gate_text and "workflow_dispatch" in gate_text
+    assert "30 21 * * 1" in gate_text and "workflow_dispatch" in gate_text
+    assert "date -u +%u" not in gate_text
     text = _run_text(jobs["drift"])
     for needle in (
         "results-data/bundles",

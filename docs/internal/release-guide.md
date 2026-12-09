@@ -944,7 +944,7 @@ list `uat-rubric` among their links, so the dashboard can count them. The
 ### Dev-loop dashboard
 
 `scripts/dev_loop_dashboard.py` writes one Markdown report for a date window from the
-read-only GitHub API, the nightly trunk UAT record artifacts and the tracker index. It
+read-only GitHub API, the trunk UAT record artifacts and the tracker index. It
 sets each dev-loop v2 target next to its baseline in
 `_project/archive/dev-loop-v2/baseline.md` and adds the per-cell infrastructure-failure
 rate, the trunk UAT run history, the share of red shards with a product signature, the

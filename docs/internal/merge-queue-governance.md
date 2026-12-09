@@ -242,8 +242,8 @@ lookup itself failed, so a broken query cannot pass as an absent map.
 A daily `coverage-map-staleness` job in the same workflow (cron
 `47 7 * * *`, `issues: write` only there) runs on its own cron, so the producer
 jobs and the monitor never run in the same workflow run. The monitor fires about
-two and a half hours after the 05:17 producer was scheduled, so that run has
-normally finished, and well before the 09:17 one starts. It opens or updates a single
+twelve and a half hours after the 19:17 UTC daily producer was scheduled, so
+that run has normally finished even under multi-hour cron queue delays. It opens or updates a single
 `ci-coverage-map` labelled issue when the newest map is more than 20 develop
 commits behind (the staleness limit, separate from the 50-commit distance
 selection tolerates between the map and the PR base) or the last 3 map-producing runs failed, and closes it once
@@ -258,11 +258,10 @@ monitor comments on an open issue and exits non-zero, so a broken interval is
 never counted healthy.
 
 Two limits are decided separately. Artifact discovery inspects the newest 60
-`trunk-coverage.yml` runs on `develop` (`MAX_DISCOVERY_RUNS`: six producers plus
-the monitor is seven runs a day, so 60 runs reach back about eight and a half
-days, and a few extra dispatches still leave the window longer than the 7-day
-map retention, so discovery runs out of unexpired artifacts before it runs out
-of runs). Selection
+`trunk-coverage.yml` runs on `develop` (`MAX_DISCOVERY_RUNS`: one daily producer
+plus the daily monitor is two runs a day, so 60 runs reach back about thirty
+days, well past the 7-day map retention even with extra manual dispatches, so
+discovery runs out of unexpired artifacts before it runs out of runs). Selection
 accepts a map at most 50 develop commits behind the PR base
 (`MAX_MAP_BEHIND_COMMITS`); a PR based further ahead of the newest map
 escalates with that reason instead of using stale impact data. Failed or

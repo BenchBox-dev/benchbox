@@ -9,7 +9,8 @@ env:
 
 on:
   schedule:
-    - cron: "30 21 * * *"
+    - cron: "30 21 * * 0,2-6"
+    - cron: "30 21 * * 1"
   workflow_dispatch:
     inputs:
       run_drift:
@@ -513,12 +514,13 @@ jobs:
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
           RUN_DRIFT: ${{ inputs.run_drift }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             run="$RUN_DRIFT"
-          elif [ "$(date -u +%u)" = "1" ]; then
+          elif [ "$EVENT_SCHEDULE" = "30 21 * * 1" ]; then
             run=true
           else
             run=false
