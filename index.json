@@ -30703,7 +30703,7 @@
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "medium-high",
       "status": "open",
       "title": "Make make cloud-handoff push safely after a rebase and fail fast when no session started"
     },
