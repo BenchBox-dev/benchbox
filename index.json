@@ -51138,6 +51138,13 @@
       "status": "open",
       "title": "Measure Polars performance across 1.x and 2.0 with a reproducible version matrix"
     },
+    "pvm-publication-closeout-cleanup-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Clean up the Polars publication worktrees and scratch after all 106 runs are published"
+    },
     "pvm-replay-december-sanitized-evidence": {
       "claim": null,
       "needs": [],
