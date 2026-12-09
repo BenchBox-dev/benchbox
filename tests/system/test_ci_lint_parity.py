@@ -131,6 +131,18 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "A heavy SF 1 DuckDB run, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='uv run -- python -m scripts.generator_volume_gate --base-ref origin/develop'."
     ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Run TPC-DI at scale 0.01 from the built wheel and prove Java is never invoked",
+    ): (
+        "Builds the wheel, installs it in a clean environment and runs the public scale 0.01 command with a failing "
+        "java shim first on PATH, so it has no Make target (the target count is capped); run it locally with "
+        "make heavy-run CMD='sh <script that puts scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and "
+        "BENCHBOX_JAVA_HOME, runs benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases "
+        "generate,load,power --platform-option allow_third_party_extensions=true, then "
+        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir>>'."
+    ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
         "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
         "benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
