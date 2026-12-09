@@ -3,7 +3,7 @@
     "A current ClickHouse release returns 1 row for SELECT a, sum(x) FROM (SELECT 1 a, 2 x) WHERE 0 GROUP BY ROLLUP(a).",
     "The empty-rollup skip is removed from the TPC-DS validation, and the clickhouse-local SF0.01 TPC-DS UAT cell passes with the exact q18 check."
   ],
-  "context": "Filed under the owner's 2026-11-24 rule: a cause outside BenchBox may be pruned only with measured evidence, a restoration item and an upstream report. Spark and StarRocks are not in the skip; add either one only after a current run confirms the same q18 0-vs-1 mismatch.",
+  "context": "Filed under the owner's 2026-11-24 rule: a cause outside BenchBox may be pruned only with measured evidence, a restoration item and an upstream report. Spark and StarRocks are not in the skip; add either one only after a current run confirms the same q18 0-vs-1 mismatch.\n\n2026-12-09: PR #4828 (merged as e670373322) extends the empty-rollup skip to Spark and StarRocks, measured on Spark 4.2.0 (local mode) and StarRocks 4.1.8-b16342f. On empty input, both return 0 rows for ROLLUP(a) and for GROUPING SETS ((a), ()). Upstream: StarRocks/starrocks#86448 and https://github.com/apache/spark/issues/61334. Restore each engine when its release returns the grand-total row. Preferred route: tpcds-q18-rollup-empty-input-rewrite-20261209 (the rollup_empty_input_row rewrite), which removes the skip altogether.",
   "description": "PR #4828 adds a documented 'empty rollup' skip to the TPC-DS row-count check: only q18, only when the reference count is 1 and the engine returned 0, and only on ClickHouse. ClickHouse omits the grand-total row for GROUP BY ROLLUP/CUBE over empty input (measured on 26.11.1.1 via chdb 4.5.1; GROUPING SETS ((a), ()) does return it). At SF0.01, q18 in parameter stream RNGSEED 1002 matches no rows, so the reference expects exactly that grand-total row. Upstream report: https://github.com/ClickHouse/ClickHouse/issues/139126",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4828",
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6224f2206703ec14e488acc8467e1c9a",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T14:40:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae648665ce76e1bc2a297d67e2c8c5e6",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
