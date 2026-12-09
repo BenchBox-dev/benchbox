@@ -69,6 +69,19 @@ jobs:
           rm -f "$CORPUS_CHANGED_PATHS_FILE" "$CORPUS_CHANGED_PATHS_FILE.tmp" "$CORPUS_SUBTREE_PATHS_FILE"
           echo "Cleaned $CORPUS_CHANGED_PATHS_FILE and $CORPUS_SUBTREE_PATHS_FILE"
 
+      - name: Refuse fork submissions that change files outside results data
+        if: ${{ github.event.pull_request.base.ref == 'develop' }}
+        run: |
+          set -euo pipefail
+          CHANGED_PATHS=$(git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" | tr '\0' '\n')
+          OUTSIDE=$(printf '%s\n' "$CHANGED_PATHS" | { grep -v -E '^(results-data/bundles/.+|results-data/corpus-inventory\.json)?$' || true; })
+          if [ -n "$OUTSIDE" ]; then
+            echo "::error::A fork submission to develop may change only results-data/bundles/ and results-data/corpus-inventory.json. Other changed paths:"
+            printf '%s\n' "$OUTSIDE"
+            exit 1
+          fi
+          echo "Only result data changed - proceeding."
+
       - name: Reject validator or workflow changes in a submission PR
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

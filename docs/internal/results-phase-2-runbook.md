@@ -407,7 +407,7 @@ dispatching a deploy.
 
 ## 7. Data Locations
 
-- Target branch: `published-results`
+- Target branch: `develop`
 - Corpus root: `results-data/`
 - Bundles: `results-data/bundles/`
 - Inventory: `results-data/corpus-inventory.json`

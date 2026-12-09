@@ -36,6 +36,7 @@ SCRIPTS = {
         _step_run(name="Check override approvals"), 'EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"', 'ASSOCIATED=""'
     ),
 }
+FORK_SCOPE = _step_run(name="Refuse fork submissions that change files outside results data")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -66,10 +67,10 @@ def _run(script: str, repo: Path, base_sha: str) -> subprocess.CompletedProcess[
     return run_posix_shell(script, cwd=repo, check=False, capture_output=True, text=True, env=env)
 
 
-@pytest.mark.parametrize("step", sorted(SCRIPTS))
+@pytest.mark.parametrize("step", sorted(SCRIPTS) + ["fork-scope"])
 def test_git_error_fails_the_step(step: str, repo: tuple[Path, str]) -> None:
     path, _ = repo
-    result = _run(SCRIPTS[step], path, MISSING_SHA)
+    result = _run({**SCRIPTS, "fork-scope": FORK_SCOPE}[step], path, MISSING_SHA)
     assert result.returncode != 0, f"{step} treated a failed git command as an empty change list"
 
 
@@ -78,3 +79,38 @@ def test_valid_empty_change_list_passes(step: str, repo: tuple[Path, str]) -> No
     path, base = repo
     result = _run(SCRIPTS[step], path, base)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("changed", "allowed"),
+    [
+        (
+            (
+                "results-data/bundles/run.json",
+                "results-data/bundles/run.manifest.json",
+                "results-data/corpus-inventory.json",
+            ),
+            True,
+        ),
+        (("results-data/bundles/run.json", "scripts/validate_submission.py"), False),
+        (("results-data/bundles/run.json", "README.md"), False),
+        (("results-data/corpus/notes.json",), False),
+    ],
+    ids=["data-only", "validator-edit", "unrelated-file", "curated-corpus"],
+)
+def test_fork_submission_may_change_only_result_data(tmp_path: Path, changed: tuple[str, ...], allowed: bool) -> None:
+    _git(tmp_path, "init", "--quiet")
+    _git(tmp_path, "config", "user.name", "Test")
+    _git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "base.txt").write_text("base\n", encoding="utf-8")
+    _git(tmp_path, "add", "base.txt")
+    _git(tmp_path, "commit", "--quiet", "-m", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    for name in changed:
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("{}\n", encoding="utf-8")
+    _git(tmp_path, "add", "--all")
+    _git(tmp_path, "commit", "--quiet", "-m", "submission")
+    result = _run(FORK_SCOPE, tmp_path, base)
+    assert (result.returncode == 0) is allowed, result.stdout + result.stderr
