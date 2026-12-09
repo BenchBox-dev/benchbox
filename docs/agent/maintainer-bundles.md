@@ -173,6 +173,57 @@ DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale
 seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records
 `no_reference`. Any other combination records `uncertain` or `not_run` and cannot be staged.
 
+## Acceptance bar for corpus-data pull requests
+
+A pull request that adds or changes files under `results-data/bundles/` is
+accepted when it shows these five points, and a review applies exactly these
+points: it does not add a bar of its own, and it does not ask for a corpus
+note beyond point 4's limit.
+
+1. **Byte-identical to the canonical staging.** Every bundle, manifest and
+   companion in the diff equals the file in the canonical staging directory
+   that the measurement archive pins. Compare each file:
+
+   ```bash
+   cmp <staging dir>/<file> results-data/bundles/<file>
+   ```
+
+   The PR body names the staging directory and the comparison result. A
+   published bundle is never edited to fit the PR.
+2. **Derived files regenerated, every corpus check green.** Regenerate the
+   inventory, the rule data, the compliance snapshot and the ledger seed, then
+   run the checks:
+
+   ```bash
+   uv run -- python scripts/generate_corpus_inventory.py --write
+   uv run -- python scripts/generate_corpus_rule_data.py --write
+   uv run -- python scripts/corpus_compliance_snapshot.py --write
+   make ledger-seed-recut
+   uv run -- python scripts/generate_corpus_inventory.py --check
+   uv run -- python scripts/generate_corpus_rule_data.py --check
+   uv run -- python scripts/corpus_compliance_snapshot.py --check
+   uv run -- python results-data/validate_corpus.py
+   uv run -- python scripts/check_mirror_validator_parity.py
+   uv run -- python scripts/publication/check_artifact_privacy.py results-data/bundles
+   make ledger-seed-gates
+   ```
+
+3. **Ranking effect.** A section lists every existing result whose rank, total,
+   class or lane changes because of the PR, with the old and new value, or
+   states that there is none. Take the list from the regenerated inventory and
+   compliance snapshot against the base branch:
+
+   ```bash
+   git diff origin/develop -- results-data/corpus-inventory.json results-data/compliance-classes.json
+   ```
+
+4. **Known limitations.** A section names each field that misdescribes the run
+   (for example a recorded setting that is not what the run used). The bundle
+   is never edited to correct it, and the text is not added to the corpus
+   notes.
+5. **Run-manifest exclusions.** Every attempt in the run manifest that is not
+   published is listed with the reason it was excluded.
+
 ## Guard refusals
 
 A guard refusal is never worked around: no bypass flag, no edited guard, no
