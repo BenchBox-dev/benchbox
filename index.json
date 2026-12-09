@@ -63076,7 +63076,8 @@
     "tpcdi-interval-visibility-real-evidence-20261204": {
       "claim": null,
       "needs": [
-        "datagen-bb-tpcdi-native-switch"
+        "datagen-bb-tpcdi-native-switch",
+        "tpcdi-reference-counts-sf10-sf100-20261204"
       ],
       "priority": "low",
       "status": "open",
