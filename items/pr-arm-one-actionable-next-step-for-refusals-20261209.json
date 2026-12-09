@@ -1,12 +1,13 @@
 {
   "acceptance": [
-    "For each of the three states above, a test of pr-arm's outcome line shows exactly one next command (or a wait) and no contradictory advice",
-    "A real test failure still produces fix-and-push advice and never triggers a rerun",
-    "Behaviour while a full CI run is in progress is unchanged (waits, no rerun advice)",
-    "The owner's choice between (a) and (b) is recorded on this item"
+    "Unit tests of the pr-arm outcome: stale-suite-behind-newer-success and fast-duration would-block each end with exactly one line naming make pr-rerun PR=<n> and nothing contradictory",
+    "A real test failure still gets fix-and-push advice, never a rerun",
+    "Behaviour while a full CI run is in progress is unchanged (waits)",
+    "pytest tests/unit/scripts/test_pr_arm.py passes",
+    "PR merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-09 from the landing of the Polars slices (#4814, #4851) where arming was refused for placeholder failure, stale suite hidden behind a newer success (needs make pr-rerun) and a slow-runner fast-duration would-block (cleared by a full rerun). PR #4851 additionally could not be armed while develop was red; see develop-trunk-red-data-organization-env-leak-20261209.",
-  "description": "## Problem\nDuring the Polars publication slices, make pr-arm refused the same PR repeatedly for different reasons that each needed a different manual step: (1) a placeholder 'CI (text edit)' failure (a PR body edit triggers verdict jobs that report failure placeholders); (2) a stale suite 'hidden behind a newer success', which needs make pr-rerun; (3) a fast-duration would-block verdict caused by a slow runner, cleared only by a full rerun. The operator had to work out which case applied each time.\n\n## Change\nDecide whether pr-arm should (a) run the safe rerun itself when the only blockers are stale, placeholder or duration-would-block states, or (b) keep its read-only behaviour and always print exactly one actionable next command. Build on the open items below rather than duplicating them: pr-arm-advises-rerun-for-real-test-failure-20261124 (never advise rerun for a real test failure), pr-arm-hidden-failure-rerun-advice-while-run-active-20261201 (wait, do not advise rerun, while that run is active), pr-rerun-reruns-stale-merge-ref-20261101.\n\n## Decision gates\n- Owner chooses (a) or (b). If (a), pr-arm must never rerun a job that failed on a real test and must never arm on a reused read; if (b), no extra automation.\n- If either open item above is implemented first, re-scope this item to the remaining cases.\n\n## Guardrails\n- Never arm over a failed real test, a missing required check or a red develop gate.\n- Never edit a PR body to clear a placeholder; no ruleset change; no bypass flag.",
+  "context": "Filed 2026-12-09 from the landing of the Polars slices (#4814, #4851) where arming was refused for placeholder failure, stale suite hidden behind a newer success (needs make pr-rerun) and a slow-runner fast-duration would-block (cleared by a full rerun). PR #4851 additionally could not be armed while develop was red; see develop-trunk-red-data-organization-env-leak-20261209.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 8 chose print-one-step (no auto rerun). Ready.",
+  "description": "## Problem\nmake pr-arm refuses the same PR repeatedly for states a full rerun clears: a stale suite hidden behind a newer success, and a fast-duration would-block caused by a slow runner (and body edits that trigger 'CI (text edit)' placeholder failures). The operator must work out which step applies each time.\n\n## Design (owner decision 8, 2026-12-09)\nFor refusals that a full rerun clears (stale suite behind a newer success; fast-duration would-block), pr-arm stays read-only and prints exactly one next step as its outcome line: make pr-rerun PR=<n>. It does not rerun itself. Builds on, and must not contradict, pr-arm-advises-rerun-for-real-test-failure-20261124 (no rerun advice for a real test failure), pr-arm-hidden-failure-rerun-advice-while-run-active-20261201 (wait while the run is active) and pr-rerun-reruns-stale-merge-ref-20261101.\n\n## Decision gates\n- None open. If either related item lands first, re-scope this item to the remaining cases.\n\n## Guardrails\n- Never arm over a real test failure, missing required check or red develop gate; never edit a PR body to clear a placeholder; no automatic rerun; no ruleset change or bypass.\n- One PR for this defect.",
   "links": [
     "scripts/pr_arm.py",
     "scripts/pr_rerun.py",
@@ -20,6 +21,14 @@
       "op": "create",
       "op_id": "6cc08b1a075c41ae896bd7acd43fadaa",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-09T22:19:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4ac9080addcf42e3b41c9ae14bb946ca",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }
