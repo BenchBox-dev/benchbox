@@ -3,8 +3,8 @@
     "A recorded decision on the lock version and the floor, citing the version-matrix results",
     "If changed, the lock and floor change in a PR that keeps the polars-2-compat job meaningful"
   ],
-  "context": "2026-12-08: still an owner decision; becomes answerable once pvm-p2..p4 publish and the 2.2.0 study lands. No action in the current plan.",
-  "description": "BenchBox runs on Polars 1.35.2 through 2.0.0, with the lock at 1.44.2 and the pyproject floor at 1.35.2. A required polars-2-compat CI job covers 2.0. After the Polars version matrix results exist, decide whether to move uv.lock to 2.0 and whether to raise the floor. This is a decision, not an implementation; the matrix work deliberately changes neither.",
+  "context": "2026-12-08: still an owner decision; becomes answerable once pvm-p2..p4 publish and the 2.2.0 study lands. No action in the current plan.\n\n2026-12-09: needs added so the decision becomes ready only after the original publication and the 2.2.0 study exist; previously it had no needs while its text said it waits for them.",
+  "description": "## Problem\nBenchBox runs on Polars 1.35.2 through 2.0.0, with uv.lock at 1.44.2 and the pyproject floor at 1.35.2. A required polars-2-compat CI job covers 2.0. After the version-matrix results exist, decide whether to move uv.lock to 2.0 or later and whether to raise the floor. This is a decision, not an implementation; the matrix work deliberately changes neither.\n\n## Decision gates (owner)\n- Inputs: the published 1.44.2 / 2.0.0 / 2.1.0 results (pvm-p2..p4), the analysis in pvm-december-analysis-findings, and the matched 2.2.0 study (pvm-current-22-publish-and-certify).\n- Outcomes: (a) keep lock and floor: record the reason and close; (b) move the lock only: one PR; (c) move lock and raise the floor: one PR that also keeps the polars-2-compat job meaningful (it must still run a Polars version different from the lock).\n\n## Guardrails\n- No lock or floor change inside any pvm-* item or the corpus publication PRs; do not give upgrade advice for workloads the study left inconclusive.",
   "links": [
     "pyproject.toml",
     "uv.lock"
@@ -24,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "678b2c2b8b41429592370b109fc647f0",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:30:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "090e114940ff4341ace5c72fb6bf7f0d",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
