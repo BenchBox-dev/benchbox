@@ -5,6 +5,7 @@
     "The next tagged release publishes successfully under the constrained publisher (run id recorded).",
     "Consumer receipt correction: PyPI 0.3.0 artifact provenance names wheels.yml and the pypi publisher environment, not an unconstrained publisher. This does not prove absence of any other registered publisher. Verify current constraints pre-tag and attach actual publish evidence afterward; no new release wait."
   ],
+  "closing_note": "Verified 2026-12-09: the owner saved the PyPI constraint (2026-12-07 choice dialog; GitHub pypi environment has a v* tag-only policy and no required reviewers, owner decision recorded). The next tagged release, v0.4.0 on merge commit 990c1e4078 (library PR #49), published through wheels workflow run 48103659180 (push, 2026-12-08T16:15:30Z): sdist, eight platform wheels and the publish job in environment pypi all succeeded. This is the forward gate this item was waiting on.",
   "context": "Blocked on the owner: the PyPI publisher constraint is an owner-only setting.\n\nOwner decision, 2026-12-07 choice dialog: “Authorize 0.4.0 for direct OBT and reviewed compatible migration fixes; allow one 0.4.x patch if later option fixes require it. Approve splitting pre-tag verification from post-publish proof (recommended).” Owner decision, 2026-12-07 choice dialog: “I have saved the PyPI constraint. Keep the existing GitHub tag rule; no additional environment reviewer (recommended).” GitHub reports custom v* tag-only policy and no required reviewers. Owner confirms saved PyPI settings. Ready to verify this forward gate; leave the item unclosed until the successful next tagged publish is recorded.\n\nVerified live: PyPI 0.3.0 lists 8 wheels and 1 sdist; wheels workflow 47655645883 succeeded at 9299dc33874c1986b4db19ca329942337e087b3d. This is publication proof, not completion of the 0.3.0 option measurement task. Settings verification is not blocked by the old option measurement item; closure still requires the successful next tag publish under the constrained publisher.",
   "description": "## Problem\nPyPI reported on 2026-12-04 that the benchbox-datagen Trusted Publisher accepts uploads from any GitHub environment. The only publishing job (wheels.yml, job publish) runs in environment pypi, whose deployment policy allows only v* tags. Unconstrained, a workflow change on a branch that drops the environment line could publish from that branch.\n\n## Outcome\nPyPI accepts benchbox-datagen uploads only from the wheels workflow in environment pypi.\n\n## Change\nOwner: use PyPI's \"constrain publisher\" link or recreate the Trusted Publisher with environment pypi. Optional owner choice: add required reviewers to the pypi environment so each publish waits for approval.\n\n## Decision gates\n- Owner-only: PyPI project settings and GitHub environment reviewers. Agents verify only.\n\n## Guardrails\n- Agents never change PyPI settings, environment protection rules or secrets.\n- Report only results observed on the live settings or a real publish run.",
   "sessions": [
@@ -81,6 +82,15 @@
       "generation": "660ca6a24cfb49a380f047576a44f2d6",
       "op": "take",
       "op_id": "0832e70442f54557a20055acbf47b532",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-09T14:42:48Z",
+      "client": "omp-coding-agent",
+      "generation": "660ca6a24cfb49a380f047576a44f2d6",
+      "op": "finish",
+      "op_id": "c16d9bb5f39b495886c43c7591c7c5ae",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
     }
   ]

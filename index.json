@@ -35029,15 +35029,10 @@
       "title": "Verify benchbox-datagen wheels where CI only import-tests them, and the macOS release load failure"
     },
     "datagen-lib-pypi-publisher-environment-constraint": {
-      "claim": {
-        "expires_at": "2026-12-10T14:42:42Z",
-        "generation": "660ca6a24cfb49a380f047576a44f2d6",
-        "renewals": 2,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Constrain the benchbox-datagen PyPI Trusted Publisher to the pypi environment"
     },
     "datagen-lib-pypi-publishing": {
