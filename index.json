@@ -46334,6 +46334,13 @@
       "status": "dropped",
       "title": "Nightly slow-tier test failures are recorded as durations and reported as success"
     },
+    "nightly-testing-remediation-umbrella-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Umbrella: remediate nightly and scheduled testing per 2026-12-09 adversarial review"
+    },
     "nightly-throughput-gate-restoration": {
       "claim": null,
       "needs": [
