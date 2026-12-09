@@ -63350,6 +63350,15 @@
       "status": "done",
       "title": "Check TPC-DI visibility gap labels, query mix and boundary position in admission"
     },
+    "tpcdi-withdraw-superseded-sf5-bundle-published-results-20261209": {
+      "claim": null,
+      "needs": [
+        "tpcdi-customermgmt-xpath-sf100-fix-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove the superseded DuckDB SF5 TPC-DI bundle from published-results and recut the ledger seed"
+    },
     "tpcds-below-floor-error-type-and-wording-20261120": {
       "claim": null,
       "needs": [
