@@ -4,6 +4,7 @@
     "Each cell's verdict against median added wall <= 10%, companion <= 2,000,000 B and zero capture failures is recorded; failing cells stay off with a stated reason.",
     "Follow-up PR enabling only passing cells merged through normal review; verifier replay of a measurement companion passes."
   ],
+  "context": "Owner decision 2026-12-09 (choice dialog): any cell that misses the gate (median added wall time over 10%, companion over 2,000,000 bytes, or any capture failure), by any margin, goes to the owner through the choice dialog with the three paired samples before a decision; it is not enabled, re-measured or dropped without that answer. Cells that pass enable without asking.",
   "description": "## Problem\nCore PR #4860 adds power-only plan capture (--plan-config scope:power), Q#stream:test_type companion keys, the slim companion writer with the raw_explain_omitted fallback, verifier power-scope checks and a measurement job taking 3 paired power-only samples. Merging it enables nothing: the scheduled official seed cells keep capturing no plans until a follow-up change turns capture on, and the owner allows that only for cells that pass the measured gate. The earlier single-sample, all-phase measurement (run 48197755335) did not qualify either cell: TPC-H DuckDB SF 1 companion 4,446,200 B, +11.23% wall; TPC-DS DuckDB SF 1 companion 84,002,552 B, 927 plans, 11 capture failures, +8.41%. Power-only estimates were far smaller, but estimates are not evidence.\n\n## Steps\n1. After #4860 merges, dispatch the measurement: gh workflow run seed-corpus.yml --ref develop -f plan_capture_measurement=true (GitHub-hosted, non-publishing, no PR, no bundle upload). Record the run id and the per-sample on/off wall times, companion bytes, plan counts and capture failures for each cell here.\n2. Apply the gate to each cell separately.\n3. Open one follow-up PR that enables scope:power capture in the scheduled official cells only for cells that passed; record each failing cell and why, and leave it off.\n\n## Decision gate (owner, 2026-12-09, already given)\nEnable a cell only if the median added wall time over 3 paired power-only on/off samples is at most 10%, the companion is at most 2,000,000 bytes, and capture is complete (zero capture failures). Anything else is a cell left off with the reason recorded. Borderline results (for example 10.1%) are not rounded; the owner decides any exception.\n\n## Verification rubric\n- The measurement run id, source SHA and all three paired samples per cell are recorded; the median is computed from them, not from a single sample.\n- The enabling PR's diff touches only the capture selection for passing cells; a test shows throughput and maintenance never capture and the scheduled byte-for-byte path for cells left off is unchanged.\n- scripts/verify_seed_intake.py accepts the companion produced by the enabled cells (replay a measurement companion through check_plans).\n\n## Guardrails\n- No change to official timing, qualification, phase semantics, the 2,000,000-byte viewer cap or the 10% rule; no forced scheduled dispatch to produce evidence (the scheduled run is observed in verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209).\n- The measurement path never opens, updates or labels a PR or uploads intake artifacts.\n- Do not enable capture for a cell whose seed cell is not otherwise producing a clean official result.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -20,6 +21,14 @@
       "op": "create",
       "op_id": "28c20ceee17d463d8c1c611d04253372",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9",
+      "at": "2026-12-09T22:56:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dcba075b4490470c8ff89361c279652f",
+      "session_id": "23d79cd930c74f739470a2939ae729fb"
     }
   ]
 }
