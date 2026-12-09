@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Per-host table (macOS arm64 and hosted Linux x86_64) of N=3 peak-RSS medians for tpcds_obt at SF 0.01 and SF 1 from the released wheel, with wheel version and digest, CPU count, worker setting and measurement command recorded on this item.",
+    "The sandbox figure (2.2-2.4 GiB) is attributed to a named cause with evidence (core-count or worker-count scaling, accounting method, or a reproduced defect), or the item states that it could not be reproduced and why the owner's approval for a sandbox reproduction is needed.",
+    "Verdict recorded: no defect (with the explaining measurement), or a defect with a ready library spec and the budget numbers reported to the owner; the approved budget row is unchanged.",
+    "No repository code or workflow changes are made by this item except an optional measurement note in the ADR budget table if the owner asks."
+  ],
+  "context": "Filed 2026-12-09 while reconciling the native OBT switch (#4854). The sandbox and hosted figures come from separate runs on different hosts, so they are not comparable until the method and core count are recorded.",
+  "description": "## Problem\nA default tpcds_obt generate at SF 0.01 in a cloud sandbox peaked at 2.2-2.4 GiB RSS, while the same path at SF 1 on hosted ubuntu-latest peaked at 863-882 MiB. A smaller scale should not use more memory than a larger one, and the approved memory row for the library OBT is stated for SF 1. Until explained, either the sandbox measurement is not comparable (core count and worker threads, RSS versus cgroup or footprint accounting, Python or wheel differences, page cache) or small scales pay a fixed or per-thread cost the SF 1 row hides.\n\n## Outcome\nA recorded verdict: the cause named with measurements, and either no defect or a defect handed to the library with numbers.\n\n## Change\nMeasure the released benchbox-datagen wheel pinned by BenchBox (0.4.0) on the BenchBox generate path for tpcds_obt at SF 0.01 and SF 1 on macOS arm64 (under make heavy-run) and hosted Linux x86_64, N=3 peak RSS medians, recording the wheel digest, CPU count, thread/worker setting and the measurement method. Compare with the sandbox numbers by method and core count; vary worker count to test the fixed or per-thread hypothesis. Reproducing inside the cloud sandbox itself needs the owner's approval of a cloud hand-off; do not start one otherwise.\n\n## Decision gates\n- If a released-wheel SF 0.01 or SF 1 median exceeds the approved library budget row on either host, stop and report the numbers to the owner; do not change the budget row. A library fix is specified in the benchbox-datagen tracker once it exists, never filed here.\n- If the difference is explained by measurement method or environment, close with that verdict and the evidence; no code change.\n- A discard sink, source-built or development wheel is not evidence.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Land through the normal PR flow (preflight receipt, hosted review, required CI); no CI waivers, stand-in reviews, forced dispatches, skipped or xfailed tests, or threshold changes. No unapproved cloud spend.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments. Report only observed results and name anything not run.",
+  "links": [
+    "docs/internal/adr/adr-benchbox-datagen.md",
+    "datagen-bb-tpcds-obt-native-switch"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c",
+      "at": "2026-12-09T14:43:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c0d9588b2d53442ba860b768498beb3a",
+      "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    }
+  ]
+}
