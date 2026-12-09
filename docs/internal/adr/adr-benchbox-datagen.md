@@ -425,6 +425,16 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `0.0102 <= SF < 0.0241` (carried supplier patch, `tpcgen-rs` fork commit
      `12a75b68`, upstream pull request 679) and has a separate cache identity
      in that range.
+   - **Data-organization request channel:** `benchbox run` passes its data
+     organization (from `--presort` or a tuning configuration) to the
+     generators through the process variable
+     `BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON`. The default backend lookup
+     (`native_datagen._data_organization_in_effect`) treats that variable as a
+     data-organization request and so resolves `legacy` while it is set. The
+     run command therefore sets it only for the duration of the run and
+     restores the previous value afterwards, on success and failure alike.
+     Any new writer must do the same, or later default runs in the same
+     process silently fall back to `legacy`.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
