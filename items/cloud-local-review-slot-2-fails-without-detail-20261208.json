@@ -4,6 +4,7 @@
     "A failed review slot reports a sanitized reason; a test pins it.",
     "One cloud handoff after the fix shows both slots ran, or the owner's recorded decision on single-slot clearance."
   ],
+  "context": "2026-12-09 occurrence: PR #4873 (branch ci/pr-body-no-preflight-receipt) had three cloud hand-offs. Slot 2 printed fail with no reason in an earlier hand-off while slot 1 carried the verdict; the third hand-off (head 8296a17c68) reported \"slot 1 medium: SHIP; slot 2: pass\". The failure is intermittent rather than permanent, which argues against a fixed configuration mismatch; record the gateway/model/timeout cause when reproduced.",
   "description": "## Problem\nIn the cloud pilot (pilot item 1) and the hand-off session for PR #4617, the `make pr-open` local review reported slot 2 as `fail` with no detail while slot 1's verdict covered both. pr-open proceeded on slot 1, so the head was cleared on one reviewer in a configuration that expects two. Cause unknown; seen twice.\n\n## Change\n1. Reproduce in a cloud session (or from the hand-off report and sanitized logs) and find why slot 2 never runs: model availability through the gateway, a missing client token, timeout, or a configuration slot mismatch.\n2. Make a slot failure carry a sanitized reason in the review output.\n3. Fix the cause if it is BenchBox configuration; if it is in Theseus, file it there and record the link.\n\n## Decision gate\nWhether the review may clear a head with one failed slot is an owner decision (choice dialog) if the fix changes the clearance rule. Never loosen the hosted review's slot rules.\n\n## Verification rubric\nPass: the root cause is recorded with evidence; a failed slot reports a reason (test); one cloud handoff after the fix shows both slots running, or an explicit owner-accepted single-slot outcome. Fail: slot failure still silent.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "1c39a0ab0ddaf14a4dc616b18ea9f77e",
       "session_id": "28b288a3683c41ed8b6cac82b1ad9a7f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:74f1411892d85189d4c2ad91",
+      "at": "2026-12-09T22:39:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4d8594419af14a83b9290817f878fb0b",
+      "session_id": "960031a656ea4c33aa0cf72bea71a985"
     }
   ]
 }
