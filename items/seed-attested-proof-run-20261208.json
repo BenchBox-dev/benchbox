@@ -3,7 +3,7 @@
     "Record run ID, PR, verdict URL, brief size and model usage.",
     "If the review cannot clear it, record why and leave the policy in place only if ordinary review still works for other PRs."
   ],
-  "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.\n\n2026-12-09 SeedReviewChain: this item dispatches seed-corpus.yml manually, a non-scheduled run needing its own owner answer (not yet asked: the 2026-12-03 owner choice was production-only proof, and the 2027-01-01T07:00Z scheduled run is the proof). Blocked on the policy item landing first.",
+  "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.\n\n2026-12-09 SeedReviewChain: this item dispatches seed-corpus.yml manually, a non-scheduled run needing its own owner answer (not yet asked: the 2026-12-03 owner choice was production-only proof, and the 2027-01-01T07:00Z scheduled run is the proof). Blocked on the policy item landing first.\n\nOwner decision 2026-12-09 (choice dialog): after the policy entry lands, dispatch seed-corpus.yml by hand once for a single benchmark as a negative and pipeline proof. Expected outcome: the run completes and opens its intake PR, and because a manual dispatch is not a trusted producer, the PR gets ordinary full review, not the metadata-only verdict. Record the run ID, PR, verdict URL and which review path ran, then close the PR unmerged. The positive proof of the lighter review is the 1 January 2027 scheduled run, observed in verify-tpcds-sf1-scheduled-seed-20261207; the policy PR must merge before 2027-01-01T07:00Z. This decision replaces this item's earlier expectation that the manual run itself receives the metadata-only verdict.",
   "description": "After the policy entry lands, dispatch seed-corpus.yml for one benchmark. The opened PR must receive a metadata-only verdict with payload diffs omitted, results-data green, and no stand-in. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "op": "update",
       "op_id": "16b76f0c10da4826b3ec2eb8020e3112",
       "session_id": "c933bd1076d544a3bee3bd1483dd2128"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-09T23:27:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fbbe99f9705e42d193e87be50665fa7f",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }
