@@ -45,7 +45,7 @@ def lift_explicit_options(platform: str, options: dict[str, Any], platform_confi
             platform_config[key] = value
 
 
-def _applied_system_defaults(platform: str) -> frozenset[str]:
+def applied_system_defaults(platform: str) -> frozenset[str]:
     try:
         adapter_class = PlatformRegistry.get_adapter_class(platform)
     except ValueError:
@@ -87,7 +87,7 @@ def get_platform_config(
         )
 
     if system_profile:
-        applied_defaults = _applied_system_defaults(database_config.type)
+        applied_defaults = applied_system_defaults(database_config.type)
         total_memory_gb = getattr(system_profile, "memory_total_gb", 4)
         try:
             total_memory_gb_val = float(total_memory_gb)

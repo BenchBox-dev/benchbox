@@ -41,6 +41,7 @@ from _project.scripts.explorer_pipeline.models import (
 )
 from _project.scripts.explorer_pipeline.ranking import rank_platforms
 from _project.scripts.explorer_pipeline.transformer import normalize_cpu_family
+from benchbox.core.results.resource_settings import RESOURCE_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -360,6 +361,17 @@ class DuckDBSnapshotBuilder:
                 statement_overhead_min_ms DOUBLE,
                 statement_overhead_median_ms DOUBLE,
                 link_status VARCHAR
+            )
+        """)
+        con.execute("""
+            CREATE TABLE result_resource_settings (
+                result_id             VARCHAR PRIMARY KEY,
+                thread_limit          VARCHAR,
+                thread_limit_applied  BOOLEAN,
+                thread_limit_note     VARCHAR,
+                memory_limit          VARCHAR,
+                memory_limit_applied  BOOLEAN,
+                memory_limit_note     VARCHAR
             )
         """)
         con.execute("""
@@ -1045,6 +1057,28 @@ class DuckDBSnapshotBuilder:
                 env_rows,
             )
 
+    def _populate_resource_settings(
+        self,
+        con: Any,
+        entries: list[ManifestEntry],
+        details_map: dict[str, DetailResult],
+    ) -> None:
+        rows: list[tuple] = []
+        for entry in entries:
+            detail = details_map.get(entry.result_id)
+            if detail is None or not detail.resource_settings:
+                continue
+            row: list[Any] = [entry.result_id]
+            for field in RESOURCE_FIELDS:
+                setting = detail.resource_settings.get(field)
+                if setting is None:
+                    row.extend((None, None, None))
+                else:
+                    row.extend((str(setting["value"]), setting["applied"], setting["note"]))
+            rows.append(tuple(row))
+        if rows:
+            con.executemany("INSERT INTO result_resource_settings VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
     def _populate_supporting_tables(
         self,
         con: Any,
@@ -1052,6 +1086,7 @@ class DuckDBSnapshotBuilder:
         details_map: dict[str, DetailResult],
     ) -> None:
         self._populate_environment(con, entries, details_map)
+        self._populate_resource_settings(con, entries, details_map)
         phase_rows: list[tuple] = []
         for entry in entries:
             detail = details_map.get(entry.result_id)

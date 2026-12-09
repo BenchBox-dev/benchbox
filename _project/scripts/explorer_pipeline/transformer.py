@@ -61,6 +61,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardware
 from benchbox.core.results.release_history import resolve_benchbox_version
+from benchbox.core.results.resource_settings import resource_settings
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
 from benchbox.core.results.status import bundle_failed_query_count, bundle_non_clean_reason, normalize_validation_status
 from benchbox.core.tuning.modes import is_canonical_mode
@@ -2084,6 +2085,9 @@ class BundleTransformer:
             display_exclusion_reason=timing_contract.display_exclusion_reason,
             comparison_exclusion_reason=timing_contract.comparison_exclusion_reason,
             environment=environment,
+            resource_settings=resource_settings(
+                _platform_id(platform), (bundle_data.get("platform") or {}).get("raw_config")
+            ),
             queries=timings,
             display_timings=display_timings,
             has_plans=has_plans,

@@ -435,6 +435,7 @@ class DetailResult(BaseModel):
     ranking_exclusion_reason: str | None = None
     known_defect_reason: str | None = None
     environment: ExplorerEnvironment
+    resource_settings: dict[str, dict[str, Any]] = {}
     queries: list[QueryTiming]
     display_timings: list[QueryDisplayTiming] = []
     has_plans: bool
