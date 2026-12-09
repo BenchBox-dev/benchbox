@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-08T13:42:15.438841+00:00",
-  "source": "cc6435bf338a94b98e6985457df7df6ce6ff3439",
+  "generated_at": "2026-12-08T22:28:02.115196+00:00",
+  "source": "83b4c8501821b010d25b4bc1f7cfe956b6e8d55f",
   "source_ref": "origin/published-results",
-  "source_resolved_at": "2026-12-08T13:42:15.438841+00:00",
+  "source_resolved_at": "2026-12-08T22:28:02.115196+00:00",
   "source_resolved_from": "origin/published-results",
   "main_source": "working-tree",
   "bidirectional": false,
@@ -380,6 +380,7 @@
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261013_011859_c5cbcc9f.json",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.json",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261206_064245_2f5029cd.json",
+    "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.json",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20260901_122911_dcb84b62.json",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261001_142058_a41c5d64.json",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261013_011903_1965c33f.json",
@@ -918,6 +919,7 @@
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261013_011859_c5cbcc9f.json": "accepted",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.json": "accepted",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261206_064245_2f5029cd.json": "accepted",
+    "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.json": "legacy_overlay",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20260901_122911_dcb84b62.json": "accepted",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261001_142058_a41c5d64.json": "accepted",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261013_011903_1965c33f.json": "accepted",
@@ -1456,6 +1458,7 @@
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261013_011859_c5cbcc9f.json": "b571409d07a7b98b03007561c22f00eec5fa2a5b5871d149bf7aab807b2095c7",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.json": "96158992eb2d3578bc78f8f6a6c7e0ff2409af7d453b825849f174c60516e891",
     "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261206_064245_2f5029cd.json": "3c5557f7114cbf2b94015cb8f2374de09eb664ba427342571109c18e716091ee",
+    "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.json": "bd1fa249f28797edb96b4cc066f94a15ec2dfa0ff56551921fe5f63c4f8c52d5",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20260901_122911_dcb84b62.json": "1fb2c135022446391e76aeab7826146d0591693cc30cf6b4224860861c33ae3f",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261001_142058_a41c5d64.json": "c5aed7dcd0fc62acc20fbd675edc5e89643c73b85adfe49c42282769a26f9d31",
     "results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261013_011903_1965c33f.json": "584d1349956a99a4da5eed9a6d12c856d68d39596e0400f4d51e276f86e26905",
@@ -1659,7 +1662,8 @@
     "results-data/bundles/polars-version-matrix/ssb_sf10_polars_df_20261204_195051_0741d8ab.json",
     "results-data/bundles/polars-version-matrix/ssb_sf10_polars_df_20261204_195300_0edaff34.json",
     "results-data/bundles/polars-version-matrix/ssb_sf10_polars_df_20261204_195437_99149e7d.json",
-    "results-data/bundles/polars-version-matrix/ssb_sf10_polars_df_20261204_195600_e8022840.json"
+    "results-data/bundles/polars-version-matrix/ssb_sf10_polars_df_20261204_195600_e8022840.json",
+    "results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.json"
   ],
-  "count": 536
+  "count": 537
 }
