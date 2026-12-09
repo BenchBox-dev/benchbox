@@ -1000,13 +1000,11 @@ def _resolve_run_request(
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
         compression=bool(s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()),
+        benchmark_options=s.parsed_benchmark_options,
     )
+    backend = s.resolved_datagen_backend.backend
     validate_seed_for_backend(
-        s.seed,
-        s.benchmark,
-        s.resolved_datagen_backend.backend,
-        streams=getattr(s, "concurrency", None),
-        scale_factor=s.scale,
+        s.seed, s.benchmark, backend, streams=getattr(s, "concurrency", None), scale_factor=s.scale
     )
     _resolve_compression_settings(s)
     _validate_output_dir(s)

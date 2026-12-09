@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +25,14 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import DataGenerationManifest, compute_entry_size
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
-DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl", "tpch_skew": ".tbl"}
+DELIMITED_EXTENSIONS: dict[str, str] = {
+    "tpch": ".tbl",
+    "tpcds": ".dat",
+    "ssb": ".tbl",
+    "tpch_skew": ".tbl",
+    "h2odb": ".tbl",
+    "vector_search": ".csv",
+}
 
 OBT_TABLE = "tpcds_sales_returns_obt"
 
@@ -68,11 +75,13 @@ def write_native_tables(
     table_format: str = "tbl",
     compression: str | None = None,
     threads: int | None = None,
+    options: Mapping[str, bool | float | int | str] | None = None,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
     module = load_benchbox_datagen()
     output_dir.mkdir(parents=True, exist_ok=True)
+    library_options = {"options": dict(options)} if options else {}
     stats = module.write_tables(
         benchmark_key,
         float(scale_factor),
@@ -80,6 +89,7 @@ def write_native_tables(
         format=table_format,
         compression=compression,
         threads=threads,
+        **library_options,
     )
     files: dict[str, NativeTableFile] = {}
     for stat in stats:
@@ -333,6 +343,15 @@ def data_organization_in_effect(benchmark: Any) -> bool:
     return _environment_data_organization_in_effect()
 
 
+def settle_default_datagen_binding(
+    benchmark: Any, generator: Any, generated: Collection[str], expected_tables: Collection[str]
+) -> None:
+    requested = resolve_bound_backend(generator)
+    if requested.is_default:
+        complete = set(generated) == set(expected_tables)
+        benchmark.datagen_binding = requested if complete else BoundDatagenBackend("legacy")
+
+
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
     generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
@@ -370,5 +389,6 @@ __all__ = [
     "load_benchbox_datagen",
     "read_parquet_writer",
     "write_native_obt",
+    "settle_default_datagen_binding",
     "write_native_tables",
 ]

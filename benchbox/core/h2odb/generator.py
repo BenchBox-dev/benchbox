@@ -13,6 +13,9 @@ from typing import TYPE_CHECKING, Union
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
+from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
+from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
 
 if TYPE_CHECKING:
     from cloudpathlib import CloudPath
@@ -20,8 +23,10 @@ if TYPE_CHECKING:
 
 PathLike = Union[Path, "CloudPath"]
 
+H2ODB_TABLES = ("trips",)
 
-class H2ODataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+
+class H2ODataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -73,11 +78,52 @@ class H2ODataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             lambda output_dir: self._generate_data_local(output_dir, tables),
             False,
         )
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
 
         return {table: str(path) for table, path in table_paths.items()}
 
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        if not self.uses_native_datagen:
+            return False
+        is_subset = tables is not None and set(tables) != set(H2ODB_TABLES)
+        return not (is_subset and resolve_bound_backend(self).is_default)
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        self.require_native_compatible_options()
+        if tables is not None and set(tables) != set(H2ODB_TABLES):
+            raise DatagenBackendError(
+                "--datagen-backend native generates all H2ODB tables together; "
+                "remove the table selection or pass --datagen-backend legacy."
+            )
+        generation = write_native_tables("h2odb", self.scale_factor, output_dir)
+        manifest = DataGenerationManifest(
+            output_dir=output_dir,
+            benchmark="h2odb",
+            scale_factor=self.scale_factor,
+            compression=resolve_compression_metadata(self),
+            extra_metadata={"row_counts_source": "measured"},
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=generation.version,
+        )
+        for table, table_file in generation.files.items():
+            manifest.add_entry(table, table_file.path, row_count=table_file.rows, size_bytes=table_file.size_bytes)
+        require_manifest_files(manifest.file_counts()[1], label="H2ODB", output_dir=output_dir)
+        expected = {"trips": int(self.base_trips * self.scale_factor)}
+        generated = {table: table_file.rows for table, table_file in generation.files.items()}
+        if generated != expected:
+            raise DatagenBackendError(
+                f"benchbox-datagen produced H2ODB row counts {generated} but the benchmark requires "
+                f"{expected} at scale factor {self.scale_factor:g}"
+            )
+        manifest.write()
+        return {table: table_file.path for table, table_file in generation.files.items()}
+
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, str]:
+
+        if self._native_applies(tables):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
 
         if tables is None:
             tables = ["trips"]

@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
+NATIVE_MAX_VECTOR_DIMENSIONS = 65_536
+
 DatagenBackend = Literal["legacy", "native"]
 
 VALID_DATAGEN_BACKENDS: tuple[DatagenBackend, ...] = ("legacy", "native")
@@ -74,6 +76,8 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
         "tpcdi": "native",
         "ssb": "native",
         "tpch_skew": "native",
+        "h2odb": "native",
+        "vector_search": "native",
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
@@ -131,8 +135,17 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
         "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
         "tpch_skew": replace(_TPCH_SPEC, benchmark="tpch_skew"),
+        "h2odb": replace(_TPCH_SPEC, benchmark="h2odb"),
+        "vector_search": replace(_TPCH_SPEC, benchmark="vector_search"),
     }
 )
+
+
+def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
+    if benchmark != "vector_search":
+        return True
+    dimensions = (options or {}).get("dimensions")
+    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
 
 
 def normalize_datagen_backend(value: str) -> DatagenBackend:
@@ -156,6 +169,7 @@ def get_default_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -169,6 +183,7 @@ def get_default_datagen_backend(
     if (
         spec is None
         or (compression and not spec.ignores_compression)
+        or not native_options_supported
         or (data_organization and key not in _NATIVE_ORGANIZATION_BENCHMARKS)
     ):
         return "legacy"
@@ -403,6 +418,7 @@ def resolve_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    benchmark_options: Mapping[str, Any] | None = None,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -416,6 +432,7 @@ def resolve_datagen_backend(
             scale_factor=scale_factor,
             data_organization=data_organization,
             compression=compression,
+            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
             platform_system=platform_system,
             platform_machine=platform_machine,
         )

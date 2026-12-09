@@ -74,7 +74,7 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
     with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
         write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("h2odb", 1.0, tmp_path)
+        write_native_tables("clickbench", 1.0, tmp_path)
     assert calls == []
 
 
@@ -497,7 +497,7 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
     per_pr = parity_scales(
         "native-datagen-parity",
-        "Verify native datagen parity, SSB and TPC-H Skew golden hashes and the query corpus replay",
+        "Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay",
     )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(
