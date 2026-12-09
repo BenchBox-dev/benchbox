@@ -52304,15 +52304,10 @@
       "title": "QuestDB cannot run TPC-DS Q16/Q94/Q95: correlated EXISTS, HAVING and IN (subquery) unsupported"
     },
     "questdb-tpcds-q23-q44-double-cursor-20261208": {
-      "claim": {
-        "expires_at": "2026-12-10T14:39:15Z",
-        "generation": "6cf472f99cd8469984024b6a36c5ab73",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "QuestDB TPC-DS Q23a, Q23b and Q44 fail with DOUBLE * CURSOR"
     },
     "questdb-uat-failures-20261030": {
