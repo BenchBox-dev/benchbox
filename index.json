@@ -66735,17 +66735,12 @@
       "title": "Validate Submission passes bundle paths to validator_parity, which rejects any path outside results-data/corpus/"
     },
     "validate-submission-published-results-copy-never-runs-20261205": {
-      "claim": {
-        "expires_at": "2026-12-10T04:05:52Z",
-        "generation": "3973129e3c2c47f3bb3ffa455021205c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [
         "corpus-intake-on-develop-20261124"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "pull_request_target runs develop's copy of validate-submission.yml, so the published-results copy and its owner-merged sync step decide nothing"
     },
     "validate-submission-shallow-merge-fetch-fails-open-20261204": {
