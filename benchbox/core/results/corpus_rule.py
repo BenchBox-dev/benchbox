@@ -91,7 +91,6 @@ TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks T
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
 TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0"})
-TPCDI_SUBSCALE_BELOW = 3.0
 TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
 TPCDI_TENTHS_PER_SECOND = 10
 TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")
@@ -345,6 +344,16 @@ def is_standard_scale(benchmark_id: Any, scale_factor: float, data: Mapping[str,
     if entry is None:
         return None
     return math.isfinite(scale_factor) and any(abs(scale_factor - option) < 1e-9 for option in entry["standard"])
+
+
+def is_test_scale(benchmark_id: Any, scale_factor: float, data: Mapping[str, Any] | None = None) -> bool:
+    data = data if data is not None else load_data()
+    entry = data["scales"].get(normalize_benchmark_id(benchmark_id))
+    return (
+        entry is not None
+        and math.isfinite(scale_factor)
+        and any(abs(scale_factor - option) < 1e-9 for option in entry.get("test", ()))
+    )
 
 
 def _scale_band(benchmark: str, scale: float, data: Mapping[str, Any]) -> str | None:
@@ -792,19 +801,15 @@ def _tpcdi_timing_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
 
 
 def _tpcdi_downsample_reference_problems(
-    block: Mapping[str, Any],
-    source: Mapping[str, Any],
-    downsample: Mapping[str, Any],
-    version: Any,
-    scale: float | None,
+    block: Mapping[str, Any], source: Mapping[str, Any], downsample: Mapping[str, Any], scale: float | None
 ) -> list[str]:
     sampler = source.get("downsampler_version")
-    if not isinstance(version, str) or not isinstance(sampler, str) or scale is None:
+    if not isinstance(sampler, str) or scale is None:
         return []
-    by_scale = _mapping(_mapping(_mapping(downsample.get("references")).get(version)).get(sampler))
+    by_scale = _mapping(_mapping(downsample.get("references")).get(sampler))
     pinned = _mapping(by_scale.get(repr(float(scale))))
     if not pinned:
-        return ["The downsampled result has no pinned reference for its source version, sampler version and scale."]
+        return ["The downsampled result has no pinned reference for its sampler version and scale."]
     problems: list[str] = []
     if source.get("seed") != pinned.get("seed") or isinstance(source.get("seed"), bool):
         problems.append("The downsampling seed is not the pinned seed.")
@@ -832,11 +837,10 @@ def _tpcdi_downsample_problems(
     if source.get("source_scale_factor") != downsample.get("source_scale_factor"):
         problems.append("The downsampled source is not the verified source scale factor.")
     version = source.get("source_library_version")
-    expected = _mapping(downsample.get("source_manifests")).get(version) if isinstance(version, str) else None
-    if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS or expected is None:
+    if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
         problems.append("The native TPC-DI library version has no verified source evidence.")
-    elif source.get("source_manifest_hash") != expected:
-        problems.append("The source staging manifest is not the verified native source for its scale factor.")
+    if source.get("source_data_sha256") != downsample.get("source_data_sha256"):
+        problems.append("The source staging data is not the verified native source for its scale factor.")
     if (
         benchmark.get("data_generator_backend") != downsample.get("source_provider")
         or benchmark.get("data_generator_backend_version") != version
@@ -844,8 +848,6 @@ def _tpcdi_downsample_problems(
         problems.append("The benchmark generator does not match the native TPC-DI source provider and version.")
     if source.get("manifest_hash") != benchmark.get("data_generation_hash"):
         problems.append("The downsampled manifest hash does not match the data generation hash.")
-    if scale is not None and scale >= TPCDI_SUBSCALE_BELOW:
-        problems.append("A downsampled source cannot supply a result at or above the smallest standard scale.")
     test_scales = downsample.get("target_scales")
     if scale is not None and not (
         isinstance(test_scales, list)
@@ -853,7 +855,7 @@ def _tpcdi_downsample_problems(
     ):
         shown = ", ".join(f"{float(option):g}" for option in test_scales) if isinstance(test_scales, list) else ""
         problems.append(f"A downsampled source supplies only the test scales {shown}.")
-    problems.extend(_tpcdi_downsample_reference_problems(block, source, downsample, version, scale))
+    problems.extend(_tpcdi_downsample_reference_problems(block, source, downsample, scale))
     return problems
 
 
@@ -875,8 +877,13 @@ def _tpcdi_source_problems(
     if provider == downsample.get("provider"):
         return _tpcdi_downsample_problems(data, block, source, downsample)
     scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))
-    if scale is not None and scale < TPCDI_SUBSCALE_BELOW:
-        return ["A scale factor below the smallest standard scale needs a downsampled source."]
+    test_scales = downsample.get("target_scales")
+    if (
+        scale is not None
+        and isinstance(test_scales, list)
+        and any(math.isclose(scale, float(option), rel_tol=1e-9) for option in test_scales)
+    ):
+        return ["A test scale factor needs a downsampled source."]
     provider_references = _mapping(references.get(provider))
     if not provider_references:
         return ["The expected TPC-DI source references are missing from the rule data."]
@@ -1141,19 +1148,19 @@ def tpcdi_admission(facts: Facts, data: Mapping[str, Any] | None = None) -> Outc
     if problems or not tpcdi_open(data):
         return Outcome(CLASS_NONE, False, False, (), None, (), None, (), "tpcdi")
     scale = _scale_value(facts.scale_factor)
+    if scale in data["scales"].get("tpcdi", {}).get("test", ()):
+        return Outcome(
+            CLASS_SUBSCALE,
+            False,
+            True,
+            (LANE_SUBSCALE,),
+            SCORE_TPC_DI_RPS,
+            (TPCDI_RESULT_LABEL, CLASS_WORDS[CLASS_SUBSCALE]),
+            None,
+            (),
+            "tpcdi",
+        )
     if scale in data["scales"].get("tpcdi", {}).get("standard", ()):
-        if scale < TPCDI_SUBSCALE_BELOW:
-            return Outcome(
-                CLASS_SUBSCALE,
-                False,
-                True,
-                (LANE_SUBSCALE,),
-                SCORE_TPC_DI_RPS,
-                (TPCDI_RESULT_LABEL, CLASS_WORDS[CLASS_SUBSCALE]),
-                None,
-                (),
-                "tpcdi",
-            )
         return Outcome(CLASS_NONE, True, True, (LANE_OWN,), SCORE_TPC_DI_RPS, (TPCDI_RESULT_LABEL,), None, (), "tpcdi")
     return Outcome(
         CLASS_NONE,

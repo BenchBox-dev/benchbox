@@ -185,6 +185,10 @@ benchmark_metadata:
     - 10.0
     - 100.0
     min_scale: 0.01
+    test_scales:
+    - 0.01
+    - 0.1
+    - 1.0
     complexity: High
     estimated_time_range:
     - 1

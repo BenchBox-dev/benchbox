@@ -19,7 +19,7 @@ SUBSCALE_COMPLIANCE_CLASS = "unofficial_subscale"
 NONSTANDARD_COMPLIANCE_CLASS = "unofficial_nonstandard"
 UNOFFICIAL_COMPLIANCE_CLASSES = frozenset({SUBSCALE_COMPLIANCE_CLASS, NONSTANDARD_COMPLIANCE_CLASS})
 RANKING_EXCLUDED_COMPLIANCE_CLASSES = frozenset({NONSTANDARD_COMPLIANCE_CLASS})
-SUBSCALE_UPPER_BOUNDS = {"tpch": 1.0, "tpcds": 1.0, "tpcdi": _corpus_rule.TPCDI_SUBSCALE_BELOW}
+SUBSCALE_UPPER_BOUNDS = {"tpch": 1.0, "tpcds": 1.0}
 
 
 def normalize_tpc_benchmark_id(benchmark_id: Any) -> str:
@@ -31,8 +31,11 @@ def is_subscale_tpc(benchmark_id: Any, scale_factor: Any) -> bool:
         scale = float(scale_factor)
     except (TypeError, ValueError):
         return False
-    bound = SUBSCALE_UPPER_BOUNDS.get(normalize_tpc_benchmark_id(benchmark_id))
-    return bound is not None and 0 < scale < bound
+    benchmark = normalize_tpc_benchmark_id(benchmark_id)
+    bound = SUBSCALE_UPPER_BOUNDS.get(benchmark)
+    if bound is not None:
+        return 0 < scale < bound
+    return benchmark == "tpcdi" and _corpus_rule.is_test_scale(benchmark, scale)
 
 
 def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
@@ -43,7 +46,9 @@ def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
     except (TypeError, ValueError):
         return False
     try:
-        return _corpus_rule.is_standard_scale(benchmark_id, scale) is False
+        return _corpus_rule.is_standard_scale(benchmark_id, scale) is False and not _corpus_rule.is_test_scale(
+            benchmark_id, scale
+        )
     except RuntimeError as error:
         try:
             from benchbox.core.benchmark_registry import get_scale_factor_rule
@@ -54,9 +59,9 @@ def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
         except ValueError:
             return False
         benchmark = _corpus_rule.normalize_benchmark_id(benchmark_id)
-        return (
-            _corpus_rule.is_standard_scale(benchmark, scale, {"scales": {benchmark: {"standard": rule.standard}}})
-            is False
+        scales = {"scales": {benchmark: {"standard": rule.standard, "test": rule.test}}}
+        return _corpus_rule.is_standard_scale(benchmark, scale, scales) is False and not _corpus_rule.is_test_scale(
+            benchmark, scale, scales
         )
 
 

@@ -131,6 +131,7 @@ def test_registry_scales_are_the_compliance_values():
         *(float(scale) for scale in compliance.DIGEN_STANDARD_SCALES),
     ]
     assert entry["min_scale"] == min(downsample.TARGET_SCALES)
+    assert entry["test_scales"] == list(downsample.TARGET_SCALES)
     assert entry["support_status"] == "experimental"
 
 

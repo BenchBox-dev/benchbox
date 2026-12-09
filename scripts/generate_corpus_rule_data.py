@@ -21,7 +21,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
-from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
@@ -54,6 +54,8 @@ def build_data() -> dict[str, Any]:
     for benchmark_id in sorted(list_benchmark_ids()):
         rule = get_scale_factor_rule(benchmark_id)
         scales[benchmark_id] = {"minimum": rule.minimum, "standard": sorted(rule.standard)}
+        if rule.test:
+            scales[benchmark_id]["test"] = sorted(rule.test)
     stream_minimum: dict[str, dict[str, int]] = {}
     for benchmark_id in TPC_BENCHMARKS:
         minima: dict[str, int] = {}
@@ -97,15 +99,10 @@ def build_data() -> dict[str, Any]:
                 "downsampler_versions": [DOWNSAMPLER_VERSION],
                 "target_scales": list(TARGET_SCALES),
                 "references": {
-                    version: {
-                        sampler: {_scale_key(scale): reference for scale, reference in sorted(scales.items())}
-                        for sampler, scales in sorted(samplers.items())
-                    }
-                    for version, samplers in sorted(DOWNSAMPLE_REFERENCES.items())
+                    sampler: {_scale_key(scale): reference for scale, reference in sorted(scales.items())}
+                    for sampler, scales in sorted(DOWNSAMPLE_REFERENCES.items())
                 },
-                "source_manifests": {
-                    version: scales[SOURCE_SCALE] for version, scales in sorted(NATIVE_SOURCE_MANIFEST_SHA256.items())
-                },
+                "source_data_sha256": NATIVE_SOURCE_DATA_SHA256[SOURCE_SCALE],
             },
             "references": {
                 provider: {_scale_key(scale): reference for scale, reference in sorted(references.items())}

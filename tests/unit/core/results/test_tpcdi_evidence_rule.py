@@ -1182,9 +1182,9 @@ DOWNSAMPLE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
         _downsample_field("source_library_version", "9.9.9"),
         "The native TPC-DI library version has no verified source evidence.",
     ),
-    "unknown source manifest": (
-        _downsample_field("source_manifest_hash", "0" * 64),
-        "The source staging manifest is not the verified native source for its scale factor.",
+    "unknown source data": (
+        _downsample_field("source_data_sha256", "0" * 64),
+        "The source staging data is not the verified native source for its scale factor.",
     ),
     "other manifest hash": (
         _downsample_field("manifest_hash", "1" * 64),
@@ -1202,23 +1202,11 @@ def test_an_altered_downsample_record_is_refused_by_the_evidence_rule(name: str)
     assert expected in corpus_rule.tpcdi_evidence_problems(payload)
 
 
-def test_a_full_generator_source_cannot_claim_a_scale_below_the_smallest_standard_scale() -> None:
+def test_a_full_generator_source_cannot_claim_a_test_scale() -> None:
     payload = complete_payload(0.01)
     _block(payload)["source"] = complete_payload(3)["benchmark"]["tpcdi"]["source"]
 
-    assert corpus_rule.tpcdi_evidence_problems(payload) == (
-        "A scale factor below the smallest standard scale needs a downsampled source.",
-    )
-
-
-def test_a_downsampled_source_cannot_claim_a_standard_scale() -> None:
-    payload = complete_payload(0.01)
-    payload["benchmark"]["scale_factor"] = 5
-    _block(payload)["source"]["target_scale"] = 5
-
-    assert "A downsampled source cannot supply a result at or above the smallest standard scale." in (
-        corpus_rule.tpcdi_evidence_problems(payload)
-    )
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ("A test scale factor needs a downsampled source.",)
 
 
 @pytest.mark.parametrize("scale", [0.5, 2])
@@ -1232,16 +1220,23 @@ def test_a_downsampled_source_is_refused_at_a_scale_that_is_not_a_test_scale(sca
     )
 
 
-def test_the_downsample_test_scales_are_all_registered_scales() -> None:
-    reference = corpus_rule.load_data()["tpcdi_source"]["downsample"]
-    standard = corpus_rule.load_data()["scales"]["tpcdi"]["standard"]
+def test_the_downsample_test_scales_are_registered_as_test_scales_and_not_as_standard_scales() -> None:
+    data = corpus_rule.load_data()
+    reference = data["tpcdi_source"]["downsample"]
+    scales = data["scales"]["tpcdi"]
 
-    assert reference["target_scales"] == [0.01, 0.1, 1.0]
-    assert set(reference["target_scales"]) <= set(standard)
+    assert reference["target_scales"] == scales["test"] == [0.01, 0.1, 1.0]
+    assert not set(scales["test"]) & set(scales["standard"])
     assert all(
         subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
         for scale in reference["target_scales"]
     )
+
+
+def test_the_pinned_references_are_keyed_by_sampler_version_and_never_by_library_version() -> None:
+    reference = corpus_rule.load_data()["tpcdi_source"]["downsample"]
+
+    assert sorted(reference["references"]) == reference["downsampler_versions"]
 
 
 PINNED_SEED_PROBLEM = "The downsampling seed is not the pinned seed."
@@ -1252,7 +1247,8 @@ PINNED_COUNTS_PROBLEM = "The downsampled row counts are not the pinned reference
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1])
 def test_the_pinned_downsample_references_are_accepted(scale: float) -> None:
     payload = complete_payload(scale)
-    pinned = corpus_rule.load_data()["tpcdi_source"]["downsample"]["references"]["0.3.0"]["6"][repr(float(scale))]
+    sampler = _block(payload)["source"]["downsampler_version"]
+    pinned = corpus_rule.load_data()["tpcdi_source"]["downsample"]["references"][sampler][repr(float(scale))]
 
     assert _block(payload)["source"]["manifest_hash"] == pinned["manifest_hash"]
     assert _block(payload)["row_counts"] == pinned["row_counts"]
@@ -1296,7 +1292,7 @@ def test_the_downsample_schema_requires_its_provenance_fields() -> None:
     validator = Draft202012Validator(build_result_bundle_schema())
     payload = complete_payload(0.01)
     assert validator.is_valid(payload)
-    del _block(payload)["source"]["source_manifest_hash"]
+    del _block(payload)["source"]["source_data_sha256"]
     assert not validator.is_valid(payload)
 
 

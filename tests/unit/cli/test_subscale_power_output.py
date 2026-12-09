@@ -18,6 +18,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
         ("tpcdi", 1.0, "TPC-DI UNOFFICIAL SUBSCALE RUN", "TPC_DI_RPS"),
         ("tpch", 1.0, None, None),
         ("tpcdi", 3.0, None, None),
+        ("tpcdi", 0.5, None, None),
+        ("tpcdi", 2.0, None, None),
         ("ssb", 0.01, None, None),
     ],
 )
