@@ -3,7 +3,7 @@
     "The answer-key builder reproduces DIGen's key at SF3 and SF5 apart from the approved corrections (C_TIER_INV count; DOB alert counts in Batches 2 and 3).",
     "Security-first sampling: per batch, a seeded proportional set of securities is chosen first with closure over the companies and FINWIRE records they need; trades, holdings, watches and DailyMarket are sampled only inside it. The PR body reports historical and incremental rows per table and staging bytes at 0.01, 0.1 and 1, against the v6 baseline (888,131 / 1,530,350 / 2,214,462 historical rows).",
     "The sampler adds tax-rate coverage customers only for local tax rates still missing after sampling, and ranks securities with commission, fee or cancelled-trade cases first; Date.txt and Time.txt stay complete (owner 2026-12-09 \"keep_full\").",
-    "WatchHistory and CashTransaction get the same per-batch proportional budget as trades; the deviation check covers trades, watches and cash and rejects unexplained deviation from the nearest whole proportional SF3 target, with every forced excess explained by table and reason.",
+    "A DuckDB TPC-DI run at 0.01, 0.1 and 1 passes the unmodified TPC-DI audit (every check OK, none excluded; owner 2026-12-09 \"A_unmodified_audit\") and reads PASSED with the TPC-H/TPC-DS subscale designation; a sampler test asserts that at each test scale the answer key has a value above zero for the DOB, invalid-tier, inactive-customer, cancelled-trade, commission and fee alert checks.",
     "A DuckDB TPC-DI run at 0.01, 0.1 and 1 passes the unmodified TPC-DI audit (every check OK, none excluded; owner 2026-12-09 \"A_unmodified_audit\") and reads PASSED with the TPC-H/TPC-DS subscale designation; the result reports, per rare-case check, whether its answer-key value is above zero at each scale.",
     "Two runs with the same seed and source produce byte-identical staging and audit files (Gate 2), run through make heavy-run or, after 2 hours of refused admission, a hosted Linux workflow_dispatch run whose URL is in the PR body.",
     "The sample identity and pinned references derive from the source data digest, sampler version, seed and scale, not the library version; a test shows a library version change with identical source bytes leaves the pins unchanged.",
@@ -255,6 +255,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "938fdfd5bf4f42908da12d4ce0a10018",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-09T22:30:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3132caf695764dfe826fcd4a74c7d6b7",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
