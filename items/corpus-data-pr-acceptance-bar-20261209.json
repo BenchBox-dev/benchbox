@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "The document exists in the repository's existing corpus publication guidance and names all five points with the exact commands",
-    "The cross-references test for docs passes and the document is linked from the PR template or the pr-open guidance used for corpus data PRs",
-    "A reader can apply the bar to #4814 and #4851 and reach SHIP without the corpus-note demand (state both PR numbers as worked examples in the PR body)",
-    "The owner's confirmation of the five points is recorded on this item"
+    "The document names all five points with exact commands, in the existing corpus publication guidance",
+    "pytest on the docs link and cross-reference tests passes; the document is linked from the pr-open guidance for corpus data PRs",
+    "Applying the five points to #4814, #4851 and the TPC-H slice PR reaches SHIP without a corpus-note demand (the PR body states this)",
+    "PR merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-09. Related open Theseus item about owner rulings not carrying to re-raised findings: theseus-owner-ruling-not-carried-to-reraised-finding-20261205 (Theseus tracker).",
-  "description": "## Problem\nNo document states what a corpus-data pull request must show before it can merge, so each hosted review invents its own bar. On BenchBox-dev/benchbox#4814 (37 Polars SSB runs) finding D1 demanded a corpus note about the thread_limit and memory_limit fields, contrary to the owner's recorded decision (publish bundles unchanged; disclose in the PR body, not in corpus notes). It was cleared only by a dispute and re-review (verdict 'SHIP, no open findings'; thread PRRT_kwDOQ7J64c7BRnwn then resolved). The same ambiguity will recur on every later slice.\n\n## Change\nAdd a short section to the repository's contributor or agent documentation (find the owner of corpus publication guidance first; extend it, do not start a second document) stating the bar for a PR that adds or changes files under results-data/bundles/:\n1. Byte identity: each result and manifest pair on the PR equals its staged source (name the staging location convention and the comparison command); no bundle edited.\n2. Regenerated derived files: corpus inventory, compliance snapshot, rule data and ledger seed regenerated on the PR head, with the check commands that must pass (generate_corpus_inventory, generate_corpus_rule_data, corpus_compliance_snapshot --check, validate_corpus.py, check_mirror_validator_parity, check_artifact_privacy, make ledger-seed-gates).\n3. Ranking-effect disclosure: the outcome snapshot diff is summarised, naming any change to an existing result's rank, cohort size, lane, class or score.\n4. Known-limitation disclosure: where stored fields do not describe what the engine applied, the PR body says so in a 'Known limitation' section; corpus notes do not carry it.\n5. Mirror check: the published-results mirror PR is checked after merge.\n\n## Decision gates\n- Owner confirms the five points (the resource-field disclosure rule is already decided 2026-12-08). If the owner wants a point dropped or added, record it here before writing.\n- Whether the hosted reviewer's guidance should cite the document (a Theseus consumer-policy change) is a separate item in the Theseus tracker; do not change reviewer behaviour here.\n\n## Guardrails\n- Documentation only: no rule, validator or reviewer change, no platform-named exception.\n- Do not restate Polars-specific numbers in the document; use them only as examples in this item's evidence.",
+  "context": "Filed 2026-12-09. Related open Theseus item about owner rulings not carrying to re-raised findings: theseus-owner-ruling-not-carried-to-reraised-finding-20261205 (Theseus tracker).\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 9 fixed the five points; the owner confirmation gate is closed. Ready.",
+  "description": "## Problem\nNo document states what a corpus-data pull request must show before it can merge, so each hosted review invents its own bar. On BenchBox-dev/benchbox#4814 (37 Polars SSB runs) finding D1 demanded a corpus note about thread_limit and memory_limit, contrary to the owner's recorded decision; it cleared only after a dispute and re-review (thread PRRT_kwDOQ7J64c7BRnwn resolved).\n\n## Design (owner decision 9, 2026-12-09)\nAdd a section to the existing corpus publication guidance (find its owner first; extend it, no second document) with exactly five points for any PR adding or changing files under results-data/bundles/:\n1. Every bundle and sidecar is byte-identical to the canonical staging pinned by the measurement archive; name the comparison command.\n2. Inventory, compliance snapshot and ledger seed are regenerated, and all corpus checks are green (generate_corpus_inventory, generate_corpus_rule_data, corpus_compliance_snapshot --check, validate_corpus.py, check_mirror_validator_parity, check_artifact_privacy, make ledger-seed-gates).\n3. A ranking-effect section lists every existing result whose rank, total, class or lane changes (or states there is none).\n4. A known-limitation section covers fields that misdescribe the run; the bundle is never edited and the text is not placed in corpus notes.\n5. Run-manifest exclusions (attempts not published) are explained with reasons.\n\n## Decision gates\n- None open: the owner confirmed all five points. Reviewer-side adoption (Theseus consumer policy) is a separate Theseus item and is not part of this PR.\n\n## Guardrails\n- Documentation only: no rule, validator or reviewer change; no platform-named exception.\n- One PR for this defect.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4814",
     "https://github.com/BenchBox-dev/benchbox/pull/4851"
@@ -19,6 +19,14 @@
       "op": "create",
       "op_id": "7136c6e533e443869ea0ad152a24c58c",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-09T22:18:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "21e3859e554b46e59241820b28f08f71",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }

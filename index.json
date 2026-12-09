@@ -32903,7 +32903,7 @@
     "corpus-data-pr-acceptance-bar-20261209": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "medium-high",
       "status": "open",
       "title": "Write down the acceptance bar for pull requests that add result bundles to the corpus"
     },
