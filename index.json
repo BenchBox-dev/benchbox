@@ -66930,17 +66930,12 @@
       "title": "todo create --verify splits on :: and silently truncates pytest node-id commands"
     },
     "verify-fork-submission-on-develop-20261124": {
-      "claim": {
-        "expires_at": "2026-12-10T04:06:31Z",
-        "generation": "aea8553fa79546a99d4b946a1db9264c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [
         "corpus-intake-on-develop-20261124"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Step 6: prove fork bundle submission flow into develop end to end"
     },
     "verify-fresh-install-first-command-20261113": {
