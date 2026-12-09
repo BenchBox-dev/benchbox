@@ -106,8 +106,8 @@ https://benchbox.dev/docs/contributing-results.html
 
        uv run -- python scripts/validate_submission.py path/to/bundle.json
 
-6. Open a pull request against the **`published-results`** branch (NOT
-   `main`) with the title:
+6. Open a pull request against the **`develop`** branch (NOT `main`) with
+   the title:
    `results: <benchmark> <platform> sf<scale>`
 7. CI (Validate Submission) verifies the bundle hash against the manifest
    and posts a summary comment on your PR.
@@ -622,7 +622,7 @@ def _print_submission_summary(
     console.print("  2. uv run -- python scripts/generate_corpus_inventory.py --write")
     console.print(f"  3. uv run -- python scripts/validate_submission.py {bundle_target}")
     console.print(f"  4. PR title:  [cyan]{pr_title}[/cyan]")
-    console.print("     PR target: [cyan]published-results[/cyan]")
+    console.print("     PR target: [cyan]develop[/cyan]")
     console.print("[dim]Full guide: https://benchbox.dev/docs/contributing-results.html[/dim]")
 
     if dry_run:

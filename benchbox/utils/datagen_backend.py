@@ -28,6 +28,7 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
+    ignores_compression: bool = False
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -70,6 +71,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
         "tpcds": "native",
+        "tpcdi": "native",
         "ssb": "native",
         "tpch_skew": "native",
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
@@ -118,10 +120,13 @@ _TPCDS_SPEC = NativeBackendSpec(
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
 
+_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi", ignores_compression=True)
+
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
         "tpch": _TPCH_SPEC,
         "tpcds": _TPCDS_SPEC,
+        "tpcdi": _TPCDI_SPEC,
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
         "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
@@ -161,7 +166,11 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or compression or (data_organization and key not in _NATIVE_ORGANIZATION_BENCHMARKS):
+    if (
+        spec is None
+        or (compression and not spec.ignores_compression)
+        or (data_organization and key not in _NATIVE_ORGANIZATION_BENCHMARKS)
+    ):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -451,7 +460,7 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
-    if compression:
+    if compression and not spec.ignores_compression:
         raise DatagenBackendError(
             "--datagen-backend native does not support delimited compression; "
             "remove the compression setting or pass --datagen-backend legacy."

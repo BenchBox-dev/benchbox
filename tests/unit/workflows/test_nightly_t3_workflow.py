@@ -452,7 +452,6 @@ def test_drift_job_is_weekly_gated_and_covers_all_checks() -> None:
     for needle in (
         "results-data/bundles",
         "find_public_path_leaks",
-        "check_submission_validator_sync.py",
         "cross_surface_baseline_autodetect.py",
         "generate_pricing_data.py --refresh",
     ):

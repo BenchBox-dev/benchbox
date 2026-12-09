@@ -38,7 +38,6 @@ tests/unit/scripts/test_check_make_targets.py
 tests/unit/scripts/test_check_project_references.py
 tests/unit/scripts/test_check_rerun_shard_retention.py
 tests/unit/scripts/test_check_sqlglot_repro_retirement.py
-tests/unit/scripts/test_check_submission_validator_sync.py
 tests/unit/scripts/test_check_uv_lock_revision.py
 tests/unit/scripts/test_changelog_fragments.py
 tests/unit/scripts/test_check_windows_antipatterns.py

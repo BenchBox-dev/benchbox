@@ -23,7 +23,7 @@ from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
-from benchbox.core.tpcdi.sources.digen import PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
 from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
@@ -88,8 +88,11 @@ def build_data() -> dict[str, Any]:
         },
         "tpcdi_etl": _etl_evidence(),
         "tpcdi_source": {
-            "providers": [DIGEN_PROVIDER],
-            "references": {_scale_key(scale): reference for scale, reference in sorted(REFERENCE_SOURCES.items())},
+            "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER],
+            "references": {
+                provider: {_scale_key(scale): reference for scale, reference in sorted(references.items())}
+                for provider, references in sorted(REFERENCE_SOURCES.items())
+            },
             "tools": {
                 "provider": DIGEN_PROVIDER,
                 "digen_version": TOOLS_DIGEN_VERSION,

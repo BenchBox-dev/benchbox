@@ -160,6 +160,15 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
+        "native-datagen-parity",
+        "Compare released native TPC-DI files against pinned DIGen hashes without Java",
+    ): (
+        "Generates TPC-DI staging at SF 3 and 5 and checks source counts, the report, and pinned DIGen file hashes. "
+        "Run locally with make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_native_staging_parity.py -k released_native_staging'."
+    ),
+    (
+        "ci.yml",
         "native-datagen-pin-parity",
         "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests",
     ): (
@@ -330,9 +339,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "short-checks", "Mirror and develop validators agree on the stored corpus"): (
         "Covered by the local unit test that compares both validators across the stored corpus."
-    ),
-    ("ci.yml", "short-checks", "Submission validator stays in sync"): (
-        "Hosted branch-copy comparison against published-results; the checker logic is covered by its unit tests."
     ),
     ("ci.yml", "short-checks", "Corpus, submission, and explorer-pipeline contract tests"): (
         "Covered by the local unit test lane running the same test files."

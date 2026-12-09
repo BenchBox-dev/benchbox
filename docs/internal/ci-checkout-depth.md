@@ -49,7 +49,6 @@ Checkouts are classified into four classes based on their actual git requirement
 | `trunk.yml` | `correctness-gate` | T | 0 | 1 | Make-driven correctness tests require only HEAD tree. |
 | `ci.yml` | `correctness-gate` | T | 0 | 1 | Same as trunk correctness-gate. |
 | `corpus-drift-check.yml` | `check` | T+X | 0 | 1 | Compares develop HEAD against explicitly fetched `published-results`. |
-| `submission-validator-drift-check.yml` | `check` | T+X | 0 | 1 | Compares develop against explicitly fetched `published-results`. |
 | `comment-policy-nightly.yml` | `scan` | T | 0 | 1 | Runs `scripts/run_comment_policy.py --full` which compares HEAD against HEAD. |
 | `nightly-v2.yml` | `drift` | T+X | 0 | 1 | Directional comparison against explicitly fetched `published-results`. |
 | `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; blocked by `test_check_corpus_bijection` needing recorded commit object. |
