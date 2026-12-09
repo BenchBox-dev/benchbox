@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "A seeded test in each non-unit tier that sets an os.environ key without restoring it is caught by the chosen mode, proven by a unit test of the detector (it fails if the non-unit coverage is removed)",
-    "The candidate modules listed in the description run under the detector with no new failures, or each leak found is fixed at its source in the same change",
-    "tests/unit/test_leak_detector.py still proves a leaking unit test fails and a legitimate chdir/restore passes",
-    "The chosen enforcement mode is recorded on this item"
+    "Detector unit test: a seeded test in each of tests/integration, tests/e2e, tests/uat and tests/examples that sets an os.environ key without restoring it fails at teardown and the key is restored (the test fails if non-unit coverage is removed)",
+    "pytest tests/unit/test_leak_detector.py passes, including the unit-tier leaking-test and legitimate chdir/restore cases",
+    "The six candidate modules above pass under the detector with no leak, each leak found fixed at its source in the PR",
+    "Hosted CI green on the PR and the PR is merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-09 after the data-organization environment leak. Related and done: dlv2-12-hermeticity-leak-detector (unit tier only).",
-  "description": "## Problem\ntests/utilities/leak_detector.py (_hermetic_state) restores and checks os.environ, cwd and registered globals only for tests under tests/unit or marked unit. Tests in tests/integration, tests/e2e, tests/uat and tests/examples run in the same worker processes in the medium tier but can leak state unchecked. On 2026-12-09 a tuned CLI run in such a module left BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON set, and a later unit-tier test recorded the wrong data-generation hash (see develop-trunk-red-data-organization-env-leak-20261209). The source leak is fixed in #4861; the class of bug remains.\n\n## Decision gates\n- Owner/leader chooses the enforcement mode for non-unit tiers: (a) restore silently, (b) restore and fail the leaking test, or (c) fail only. Default recommendation: (b), matching the unit tier. Record the choice here.\n- If enforcement fails existing non-unit tests, fix each leak at its source; do not allowlist a variable without a documented reason (see test-arrow-memory-pool-env-leak-cloud-extras for the allowlist precedent).\n\n## Guardrails\n- No env-var-specific or platform-named exceptions in the detector.\n- Do not mark tests unit to obtain coverage; do not weaken the unit-tier detector.\n- No BENCHBOX_SKIP_TEST_LOCK; run only the affected test modules while developing.\n\n## Scope\nCandidate modules known to run tuned or default CLI runs: tests/integration/test_execution_engine_recording.py, tests/uat/test_cli_dispatch.py, tests/uat/test_tuning_coverage.py, tests/integration/platforms/test_chdb_engine_load.py, tests/examples/test_unified_runner_smoke.py, tests/e2e/test_cli_options.py.",
+  "context": "Filed 2026-12-09 after the data-organization environment leak. Related and done: dlv2-12-hermeticity-leak-detector (unit tier only).\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 6 chosen design: restore and fail in non-unit tiers, fix leakers in the same PR. Ready, runs in parallel with publication.",
+  "description": "## Problem\ntests/utilities/leak_detector.py (_hermetic_state) restores and checks os.environ, cwd and registered globals only for tests under tests/unit or marked unit. Tests in tests/integration, tests/e2e, tests/uat and tests/examples run in the same worker processes in the medium tier but can leak state unchecked. On 2026-12-09 a tuned CLI run left BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON set and a later unit test recorded the wrong data-generation hash (develop-trunk-red-data-organization-env-leak-20261209, done; source fix #4861).\n\n## Design (owner decision 6, 2026-12-09)\nApply the same detector to the non-unit tiers in restore-and-fail mode: state is restored after the test and the leaking test fails, exactly as in the unit tier. Every leaker the detector exposes is fixed at its source in the same PR (candidates: tests/integration/test_execution_engine_recording.py, tests/uat/test_cli_dispatch.py, tests/uat/test_tuning_coverage.py, tests/integration/platforms/test_chdb_engine_load.py, tests/examples/test_unified_runner_smoke.py, tests/e2e/test_cli_options.py).\n\n## Decision gates\n- None open. If a non-unit test needs a variable set for the whole session, set it before collection or allowlist it with a documented reason (precedent: test-arrow-memory-pool-env-leak-cloud-extras); no silent allowlisting.\n\n## Guardrails\n- No variable-specific or platform-named exceptions in the detector; do not mark tests unit to gain coverage; do not weaken the unit-tier behaviour.\n- No BENCHBOX_SKIP_TEST_LOCK; run only the affected modules while developing; hosted CI is the full run.\n- One PR for this defect; no other defect work in it.",
   "links": [
     "tests/utilities/leak_detector.py",
     "tests/unit/test_leak_detector.py"
@@ -19,6 +19,14 @@
       "op": "create",
       "op_id": "3b29e0fb256f44bd98a24e9140eaa8c7",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-09T22:18:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "186876c6439946f792039cb8bc4b00c5",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }
