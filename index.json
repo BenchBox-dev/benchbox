@@ -30385,10 +30385,15 @@
       "title": "Fix ClickHouse read_primitives failures - dialect overrides, expected_failures, and error capture"
     },
     "clickhouse-sample-stddev-null-semantics-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T16:49:14Z",
+        "generation": "6fd3ba17d4464a96bcccd865492c78ab",
+        "renewals": 0,
+        "worker": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "ClickHouse returns NaN instead of NULL for sample standard deviation over one row (TPC-DS Q17 qualification)"
     },
     "clickhouse-server-tpcds-q10-memory-20261008": {
