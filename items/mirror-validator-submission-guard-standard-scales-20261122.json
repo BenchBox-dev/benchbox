@@ -6,6 +6,7 @@
   ],
   "context": "Blocked 2026-11-24: owner approved Option 1 (site-inputs-published-results-corpus-gap-20261124) to consolidate corpus intake onto develop and freeze published-results read-only post-release (retire-published-results-mirror-and-freeze-20261124). Do not invest further in published-results mirror validator guards; drop during Step 5 retirement.",
   "description": "## Problem\n#4463 (merged af84bc8a36; mirrored to published-results by #4478) added `benchbox/core/results/standard_scales.json` to the files mirrored to published-results; the standalone validator reads it to decide which scales are standard and so which bundles are rankable. The submission guard in `.github/workflows/validate-submission.yml` must stay byte-identical between develop and published-results, and the published-results copy changes only through a hand-opened PR there, so #4463 left the guard list unchanged. A community submission PR can therefore edit `standard_scales.json` without the guard rejecting it. If the validator reads that file from the submission's own checkout, an edited copy could make an off-list bundle rankable; a maintainer review is then the only defence.\n\n## Change\nFirst answer whether the published-results validator reads the file from the submission's tree. Then land a coordinated pair: add the file to the guard list on published-results (hand-opened PR) and on develop, in an order that keeps the validator sync check green.\n\n## Decision gates\n- The published-results PR is hand-opened and its merge follows the published-results process; the owner merges it unless the owner delegates.\n- Do not change which scales are standard or which bundles rank.\n\n## Verification rubric\nPass: both copies list the file; the sync check (\"Submission validator stays in sync\") passes on develop; a submission PR touching the file is rejected (test or recorded run).\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`, once per head. A second attempt only when the refusal named a cause that is now fixed; a third needs the owner. `make pr-rerun` only for a job the runner cancelled or never ran, never to re-roll a failed test.\n- Never post a stand-in review. Resolve a review thread only after the bot has reviewed the new head and did not raise the finding again.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Do not mark a test skip, xfail, quarantine or slow to make it pass.\n- Report only what merged and what was verified, with run ids and heads.",
+  "drop_reason": "Owner decision 2026-12-09 (choice dialog): drop as superseded. On develop, validate-submission.yml (since #4842) refuses any fork PR that changes paths outside results-data/bundles/ and results-data/corpus-inventory.json, which covers benchbox/core/results/standard_scales.json. The published-results route is removed by retire-published-results-mirror-and-freeze-20261124, and its PRs still need a maintainer merge until then.",
   "links": [
     ".github/workflows/validate-submission.yml",
     "benchbox/core/results/standard_scales.json",
@@ -36,6 +37,14 @@
       "op": "update",
       "op_id": "b1c2d3e4f5061728394a5b6c7d8e9f07",
       "session_id": "d77b5d45d6b4456c9340aa3323553d0a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd",
+      "at": "2026-12-09T22:45:06Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "920c5172c99bfe2248630a4057e4cb3b",
+      "session_id": "400bc13619b94bccb4209c9619b5e36b"
     }
   ]
 }
