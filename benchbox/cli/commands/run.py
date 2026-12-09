@@ -94,7 +94,11 @@ from benchbox.core.constants import (
     VALID_PHASES,
 )
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
-from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
+from benchbox.core.results.status import (
+    result_cli_failure_reason,
+    result_non_clean_reason,
+    validation_failure_summary,
+)
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
@@ -1534,17 +1538,12 @@ def _direct_handle_result(
             s.ctx.exit(1)
     else:
         _emit_load_failure_marker(result)
-        console.print(f"\n[red]❌ Benchmark failed: {result.validation_status}[/red]")
+        summary = validation_failure_summary(result)
         if s.quiet:
-            fatal(_failure_summary(result))
+            fatal(summary)
+        else:
+            console.print(f"\n[red]❌ {escape(summary)}[/red]")
         s.ctx.exit(1)
-
-
-def _failure_summary(result: Any) -> str:
-    details = getattr(result, "validation_details", None)
-    cause = details.get("error") if isinstance(details, dict) else None
-    summary = f"Benchmark failed: {result.validation_status}"
-    return f"{summary}: {cause}" if cause else summary
 
 
 def _data_or_load_build_db_config(s: types.SimpleNamespace, db_manager: DatabaseManager) -> DatabaseConfig | None:
@@ -2252,7 +2251,7 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
-    with replay_quiet_output_on_failure(bool(s.quiet)):
+    with run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV), replay_quiet_output_on_failure(bool(s.quiet)):
         try:
             _prepare_run_state(s)
 

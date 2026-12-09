@@ -1975,11 +1975,7 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
-    from benchbox.core.validation.stream_checks import (
-        UNESTABLISHED_DATA_STAMP,
-        run_data_stamp_context,
-        run_query_backend_context,
-    )
+    from benchbox.core.validation import stream_checks
 
     data_stamp = _pre_run_data_stamp(
         benchmark,
@@ -1990,8 +1986,11 @@ def run_benchmark_lifecycle(
     try:
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
-            run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
-            run_query_backend_context(
+            stream_checks.run_data_stamp_context(
+                lambda: data_stamp if identity_established() else stream_checks.UNESTABLISHED_DATA_STAMP
+            ),
+            stream_checks.run_engine_context(getattr(adapter, "canonical_platform_type", None)),
+            stream_checks.run_query_backend_context(
                 resolve_bound_backend(benchmark, benchmark_config.options),
                 lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
             ),
@@ -2273,7 +2272,11 @@ def _ensure_data_generated(
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
-    if native_backend:
+    if native_backend and config.name == "tpcdi":
+        from benchbox.core.tpcdi.phases import check_staging
+
+        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+    elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config
         )
