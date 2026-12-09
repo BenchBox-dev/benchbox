@@ -480,7 +480,15 @@ class TestDirectHandleResult:
                         "detail": "Q17: 3 rows, expected 4",
                     }
                 ],
-                "qualification failed: Q17 mismatch (Q17: 3 rows, expected 4)",
+                "qualification failed: Q17 mismatch (expected 4 rows, observed 3) (Q17: 3 rows, expected 4)",
+            ),
+            (
+                [{"statement": "9", "verdict": "mismatch", "rows": 0, "expected_rows": 2, "detail": None}],
+                "qualification failed: Q9 mismatch (expected 2 rows, observed 0)",
+            ),
+            (
+                [{"statement": "6", "verdict": "error", "rows": None, "expected_rows": 1, "detail": "boom"}],
+                "qualification failed: Q6 error (boom)",
             ),
             ([{"statement": "1", "verdict": "match"}], "qualification failed"),
             (None, "qualification failed"),

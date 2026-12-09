@@ -193,6 +193,9 @@ def _failing_qualification_statement(entry: Any) -> str | None:
     if verdict in {"", "match"} or verdict.startswith("classified:"):
         return None
     text = f"Q{entry.get('statement') or '?'} {verdict}"
+    rows, expected = entry.get("rows"), entry.get("expected_rows")
+    if rows is not None and expected is not None:
+        text += f" (expected {expected} rows, observed {rows})"
     detail = " ".join(str(entry.get("detail") or "").split())
     if detail:
         if len(detail) > QUALIFICATION_SUMMARY_DETAIL_CHARS:
