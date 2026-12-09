@@ -34905,10 +34905,10 @@
     },
     "datagen-bb-tpcdi-native-switch": {
       "claim": {
-        "expires_at": "2026-12-09T13:31:28Z",
-        "generation": "2fe4136cf165429eb1e8d6f00d1c88da",
+        "expires_at": "2026-12-10T22:36:15Z",
+        "generation": "2c66310989dd44cf8910713a42b1d67f",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0673dd84057035019c46c51c"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
       },
       "needs": [
         "datagen-p3-tpc-default-cutover",
