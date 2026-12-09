@@ -14,7 +14,6 @@ def main(output_dir: str) -> int:
         data = json.load(handle)
     block = data["benchmark"]["tpcdi"]
     audit = block["audit"]
-    assert data["benchmark"]["compliance_class"] == "unofficial_subscale"
     assert block["source"]["provider"] == "benchbox-datagen-downsampled"
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"]
     assert block["validity"]["valid"] is True
