@@ -136,7 +136,11 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
     destination.mkdir(parents=True, exist_ok=True)
     written = {}
     for name, content in staged.items():
-        text = plans_companion_text(content) if name.endswith(PLANS_SUFFIX) else canonical_json_text(content)
+        text = (
+            plans_companion_text(content, drop_platform_metadata=True)
+            if name.endswith(PLANS_SUFFIX)
+            else canonical_json_text(content)
+        )
         (destination / name).write_text(text, encoding="utf-8")
         written[name] = hashlib.sha256(text.encode("utf-8")).hexdigest()
     if internal_manifest or known_defects:

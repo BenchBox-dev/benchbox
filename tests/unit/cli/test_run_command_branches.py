@@ -140,10 +140,10 @@ class TestPlatformOptionParamType:
 
 class TestBuildExecutionContext:
     def test_basic(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["load", "power"],
             seed=42,
             compression=CompressionConfig(enabled=True, type="zstd", level=3),
@@ -173,10 +173,10 @@ class TestBuildExecutionContext:
         assert ctx.tuning_mode == "tuned"
 
     def test_mode_defaults_to_sql(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
             compression=CompressionConfig(enabled=False, type="none", level=None),
@@ -198,10 +198,10 @@ class TestBuildExecutionContext:
         assert ctx.force_datagen is True
 
     def test_absent_tuning_stays_not_recorded(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
             compression=CompressionConfig(enabled=False, type="none", level=None),
@@ -219,10 +219,10 @@ class TestBuildExecutionContext:
         assert ctx.tuning_mode is None
 
     def test_official_mode(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=12345,
             compression=CompressionConfig(enabled=True, type="gzip", level=6),

@@ -99,7 +99,10 @@ def test_slimming_drops_empty_fields_and_physical_metadata_only() -> None:
     entry = payload["queries"]["Q1#0:power"]
     assert entry["plan"]["logical_root"]["children"][0]["physical_operator"]["platform_metadata"]
 
-    slim_entry = slim_plans_payload(payload)["queries"]["Q1#0:power"]
+    local = slim_plans_payload(payload)["queries"]["Q1#0:power"]["plan"]["logical_root"]["children"][0]
+    assert local["physical_operator"]["platform_metadata"] == {"cardinality": 5, "path": "/tmp/x"}
+
+    slim_entry = slim_plans_payload(payload, drop_platform_metadata=True)["queries"]["Q1#0:power"]
     root = slim_entry["plan"]["logical_root"]
     physical = root["children"][0]["physical_operator"]
 

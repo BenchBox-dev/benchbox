@@ -23,15 +23,15 @@ def _slim_value(value: Any) -> Any:
     return value
 
 
-def _slim_operator(node: Any) -> Any:
+def _slim_operator(node: Any, drop_metadata: bool) -> Any:
     if not isinstance(node, dict):
         return _slim_value(node)
     slimmed: dict[str, Any] = {}
     for key, value in node.items():
         if key == "children" and isinstance(value, list):
-            item: Any = [_slim_operator(child) for child in value]
+            item: Any = [_slim_operator(child, drop_metadata) for child in value]
         elif key == "physical_operator" and isinstance(value, dict):
-            item = _slim_value({k: v for k, v in value.items() if k != "platform_metadata"})
+            item = _slim_value({k: v for k, v in value.items() if not (drop_metadata and k == "platform_metadata")})
         else:
             item = _slim_value(value)
         if not _is_empty(item):
@@ -51,13 +51,13 @@ def _minify_raw_explain(text: Any) -> Any:
     return json.dumps(parsed, separators=(",", ":"), ensure_ascii=False)
 
 
-def _slim_plan(plan: Any) -> Any:
+def _slim_plan(plan: Any, drop_metadata: bool) -> Any:
     if not isinstance(plan, dict):
         return plan
     slimmed: dict[str, Any] = {}
     for key, value in plan.items():
         if key == "logical_root":
-            item = _slim_operator(value)
+            item = _slim_operator(value, drop_metadata)
         elif key == "raw_explain_output":
             item = _minify_raw_explain(value)
         else:
@@ -67,22 +67,22 @@ def _slim_plan(plan: Any) -> Any:
     return slimmed
 
 
-def _slim_entry(entry: Any) -> Any:
+def _slim_entry(entry: Any, drop_metadata: bool) -> Any:
     if not isinstance(entry, dict):
         return entry
     slimmed: dict[str, Any] = {}
     for key, value in entry.items():
-        item = _slim_plan(value) if key == "plan" else _slim_value(value)
+        item = _slim_plan(value, drop_metadata) if key == "plan" else _slim_value(value)
         if key == "plan" or not _is_empty(item):
             slimmed[key] = item
     return slimmed
 
 
-def slim_plans_payload(payload: dict[str, Any]) -> dict[str, Any]:
+def slim_plans_payload(payload: dict[str, Any], *, drop_platform_metadata: bool = False) -> dict[str, Any]:
     queries = payload.get("queries")
     if not isinstance(queries, dict):
         return dict(payload)
-    return {**payload, "queries": {key: _slim_entry(entry) for key, entry in queries.items()}}
+    return {**payload, "queries": {key: _slim_entry(entry, drop_platform_metadata) for key, entry in queries.items()}}
 
 
 def _compact_text(payload: dict[str, Any]) -> str:
@@ -102,8 +102,8 @@ def _without_raw_explain(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, "queries": stripped, RAW_EXPLAIN_OMITTED_KEY: True}
 
 
-def plans_companion_text(payload: dict[str, Any]) -> str:
-    slimmed = slim_plans_payload(payload)
+def plans_companion_text(payload: dict[str, Any], *, drop_platform_metadata: bool = False) -> str:
+    slimmed = slim_plans_payload(payload, drop_platform_metadata=drop_platform_metadata)
     text = _compact_text(slimmed)
     if len(text.encode("utf-8")) <= PLANS_COMPANION_BYTE_CAP:
         return text

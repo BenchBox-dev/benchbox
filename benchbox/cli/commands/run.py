@@ -37,6 +37,7 @@ from benchbox.cli.exceptions import (
     ValidationRules,
     create_error_handler,
 )
+from benchbox.cli.execution_context import build_execution_context
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.help import BenchBoxCommand, advanced_option
 from benchbox.cli.host_lock_optin import host_guarded
@@ -216,46 +217,6 @@ def _render_post_run_charts(
             console.print(Text.from_ansi(chart))
     except Exception:
         logger.debug("Failed to render post-run summary charts", exc_info=True)
-
-
-def _build_execution_context(
-    phases_to_run: list[str],
-    seed: int | None,
-    compression: CompressionConfig,
-    mode: str | None,
-    official: bool,
-    validation: ValidationConfig,
-    force: ForceConfig,
-    queries_to_run: list[str] | None,
-    capture_plans: bool,
-    strict_plan_capture: bool,
-    non_interactive: bool,
-    tuning: str | None,
-    plan_capture_scope: str = PLAN_CAPTURE_SCOPE_ALL,
-    billable_acknowledgement: dict[str, object] | None = None,
-) -> ExecutionContext:
-    return ExecutionContext(
-        entry_point="cli",
-        phases=phases_to_run,
-        seed=seed,
-        compression_enabled=compression.enabled,
-        compression_type=compression.type,
-        compression_level=compression.level,
-        mode=mode or "sql",
-        official=official,
-        validation_mode=validation.mode if validation.mode != "exact" else None,
-        force_datagen=force.datagen,
-        force_upload=force.upload,
-        query_subset=queries_to_run,
-        capture_plans=capture_plans,
-        strict_plan_capture=strict_plan_capture,
-        plan_capture_scope=plan_capture_scope
-        if capture_plans and plan_capture_scope != PLAN_CAPTURE_SCOPE_ALL
-        else None,
-        non_interactive=non_interactive,
-        tuning_mode=tuning_modes.NOTUNING if tuning == tuning_modes.NOTUNING else tuning,
-        billable_platform_acknowledgement=billable_acknowledgement,
-    )
 
 
 def _canonical_tuning_mode(s: types.SimpleNamespace) -> str | None:
@@ -1151,7 +1112,7 @@ def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, obj
 
 def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionContext:
     plan: ResolvedRunPlan = s.resolved_run_plan
-    return _build_execution_context(
+    return build_execution_context(
         phases_to_run=list(plan.phases),
         seed=plan.seed,
         compression=CompressionConfig(
