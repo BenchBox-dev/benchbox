@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    "docker-integration.yml is the sole scheduled Docker integration workflow: includes postgres17 alongside its 7 existing engines, opens/updates/closes a GitHub issue on scheduled failure (never on feature-branch PR/dispatch), and t3:docker, mirror-images, and mirror-postgres17 are removed from nightly-v2.yml.",
+    "schedule: triggers are removed from extension-smoke.yml (retaining pull_request/workflow_dispatch) and pricing-data-drift-check.yml (retaining push/workflow_dispatch), while nightly-v2.yml retains t3:extension and Monday t3:drift pricing checks.",
+    "The duplicate cross-surface baseline check is removed from nightly-v2.yml t3:drift so Sunday cross-surface-baseline-autodetect.yml is the sole owner without Monday PR-merge race failures.",
+    "trunk-coverage.yml is throttled from 6-7x/day to 1x/day (or skips cleanly when develop HEAD matches the last green coverage-map SHA), while comment-policy-nightly.yml stays daily per owner decision A4.",
+    "Workflow contract tests and scripts/scheduled_workflow_liveness.py tests pass with zero stale workflow expectations."
+  ],
+  "context": "Owner decision A4 (2026-12-09, choice dialog): \"(Recommended) Consolidate to one owner per domain (keep docker-integration + add pg17 & reporter, drop t3:docker; drop schedule from extension-smoke & pricing-data-drift-check; drop duplicate baseline step from t3:drift; throttle trunk-coverage to 1x/day or SHA-skip; keep comment-policy-nightly daily)\".\nFeature-branch member of nightly-testing-remediation-umbrella-20261209. Note: corpus-drift-check.yml retirement remains owned by retire-published-results-mirror-and-freeze-20261124.",
+  "description": "## Problem\nFive duplicate scheduled workflows survived `dlv2-70` (`docker-integration.yml`, `extension-smoke.yml`, `pricing-data-drift-check.yml`, `cross-surface-baseline-autodetect.yml`, `corpus-drift-check.yml`), wasting runner slots and splitting alerting (`docker-integration.yml` tests 7 engines including Firebolt/Presto/SingleStore/CedarDB + ClickHouse plan capture, but has no issue reporter, while `t3:docker` duplicates 3 of them). Meanwhile `trunk-coverage.yml` runs 6-7x/day (~49m/run, 20/20 pass) even when `develop` has not moved.\n\n## Expected outcome\nOne clear scheduled owner per domain with issue alerting where missing, zero redundant schedule triggers for extension/pricing/baseline-drift/docker, and `trunk-coverage.yml` throttled to 1x/day (plus optional SHA-unchanged skip) while keeping `comment-policy-nightly.yml` daily as push-drop backstop.\n\n## Decision gates\n- Owner decision A4 (2026-12-09) settles consolidation boundaries and keeping `comment-policy-nightly.yml` daily.\n- Leave `corpus-drift-check.yml` untouched here so it retires cleanly with `retire-published-results-mirror-and-freeze-20261124` without creating a merge/contract conflict with the corpus consolidation plan.\n- Verify no `ci.yml` path filter or `trunk-coverage.yml` staleness check breaks when `trunk-coverage.yml` runs 1x/day.\n\n## Verification rubric\n- Workflow unit tests (`test_docker_integration_workflow.py`, `test_nightly_t3_workflow.py`, `test_scheduled_workflow_liveness.py`, `test_trunk_workflow.py`, etc.) pass and verify `postgres17` + schedule-only issue reporter in `docker-integration.yml`, removed schedules on `extension-smoke.yml`/`pricing-data-drift-check.yml`, removed baseline dupe in `t3:drift`, and `trunk-coverage.yml` daily schedule.\n- `docker-integration.yml` issue reporter test proves PR/feature-branch runs do not open/close issues.\n- `make comment-policy-check` passes cleanly.\n\n## Guardrails\n- Linked worktree `feat/nightly-testing-remediation` only; never edit primary clone.\n- Do not remove `pull_request` / `push` / `workflow_dispatch` triggers from `extension-smoke.yml`, `pricing-data-drift-check.yml`, or `docker-integration.yml`.\n- Preserve all 7 existing engines + ClickHouse plan capture in `docker-integration.yml` and add `postgres17` cleanly.\n- No explanatory comments/docstrings in maintained code.",
+  "links": [
+    ".github/workflows/docker-integration.yml",
+    ".github/workflows/nightly-v2.yml",
+    ".github/workflows/extension-smoke.yml",
+    ".github/workflows/pricing-data-drift-check.yml",
+    ".github/workflows/cross-surface-baseline-autodetect.yml",
+    ".github/workflows/trunk-coverage.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:08:52Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261209000000000000000000000020",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    }
+  ]
+}

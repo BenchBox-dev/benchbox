@@ -56155,6 +56155,16 @@
       "status": "done",
       "title": "Confirm the scheduled drift and nightly runs after the 2026-10-26 fixes"
     },
+    "scheduled-workflows-consolidate-and-throttle-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-testing-remediation-umbrella-20261209",
+        "nightly-v2-retire-perf-and-dead-jobs-20261209"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Consolidate duplicate scheduled workflows into single owners and throttle trunk-coverage.yml"
+    },
     "schema-24-platform-timing-cloud-adapters-unverified-20261111": {
       "claim": null,
       "needs": [],
