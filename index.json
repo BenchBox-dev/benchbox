@@ -63487,8 +63487,7 @@
       "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
-        "datagen-bb-tpcdi-native-switch",
-        "tpcdi-test-scale-audit-profile-20261209"
+        "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "high",
       "status": "open",
