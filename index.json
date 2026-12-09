@@ -51214,7 +51214,7 @@
       ],
       "priority": "medium-high",
       "status": "active",
-      "title": "Run and publish the Polars TPC-H results"
+      "title": "Publish the 26 completed Polars TPC-H quiet-host runs to the corpus by the maintainer path"
     },
     "pvm-p4-run-and-publish-tpcds": {
       "claim": null,
