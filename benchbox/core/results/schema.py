@@ -27,7 +27,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
-from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_POWER
+from benchbox.core.results.plans_companion import NON_POWER_PHASES, PLAN_CAPTURE_SCOPE_POWER
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -1467,7 +1467,7 @@ def compute_plan_capture_stats(
 
     success_rows = [qr for qr in rows if str(qr.get("status", "")).upper() == "SUCCESS"]
     if scope == PLAN_CAPTURE_SCOPE_POWER:
-        success_rows = [qr for qr in success_rows if qr.get("test_type") in (None, "", "power")]
+        success_rows = [qr for qr in success_rows if qr.get("test_type") not in NON_POWER_PHASES]
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
     candidate_rows = measurement_rows or success_rows
 

@@ -892,7 +892,7 @@ class TestDriversMixin:
 
     def _dispatch_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         test_execution_type = run_config.get("test_execution_type", "standard")
-        self._plan_capture_phase = test_execution_type
+        self._plan_capture_phase = "power" if test_execution_type == "standard" else test_execution_type
 
         if test_execution_type == "power":
             return self._ensure_query_results_run_type(self._execute_power_test(benchmark, connection, run_config))
@@ -956,6 +956,7 @@ class TestDriversMixin:
         console.print(f"[yellow]⚠️ Throughput test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
+        self._plan_capture_phase = "power"
         return self._execute_all_queries(benchmark, connection, run_config)
 
     def _execute_maintenance_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
@@ -972,6 +973,7 @@ class TestDriversMixin:
         console.print(f"[yellow]⚠️ Maintenance test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
+        self._plan_capture_phase = "power"
         return self._execute_all_queries(benchmark, connection, run_config)
 
     def _execute_combined_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
@@ -991,6 +993,7 @@ class TestDriversMixin:
             console.print(f"[yellow]⚠️ Combined test not supported for benchmark: {benchmark_name}[/yellow]")
             console.print("[yellow]  Falling back to standard query execution[/yellow]")
             run_config["_effective_execution_type"] = "power"
+            self._plan_capture_phase = "power"
             return self._execute_all_queries(benchmark, connection, run_config)
 
         console.print(f"[blue]Running combined {combined.label} test[/blue]")

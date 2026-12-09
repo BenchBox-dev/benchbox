@@ -153,3 +153,48 @@ def test_bigquery_inline_capture_honours_the_scope(phase: str, captures: bool) -
 
     assert plan is None
     assert adapter._record_plan_capture_failure.called is captures
+
+
+@pytest.mark.parametrize("method", ["_execute_throughput_test", "_execute_maintenance_test", "_execute_combined_test"])
+def test_power_fallback_paths_set_the_power_phase(monkeypatch: pytest.MonkeyPatch, method: str) -> None:
+    monkeypatch.setattr("benchbox.platforms.base.execution.quiet_console", Mock())
+    seen: list[bool] = []
+    adapter = _adapter("power", method.strip("_"), _resolve_benchmark_slug=lambda benchmark, run_config: "ssb")
+    adapter._greybeam_routed = False
+
+    def run_all(benchmark, connection, run_config, *args):
+        seen.append(adapter._plan_capture_in_scope())
+        return []
+
+    adapter._execute_all_queries = run_all
+    getattr(TestDriversMixin, method)(adapter, Mock(), Mock(), {})
+
+    assert seen == [True]
+
+
+def test_standard_dispatch_is_the_power_phase() -> None:
+    adapter = _adapter("power")
+    seen: list[bool] = []
+    adapter._execute_all_queries = lambda *args: seen.append(adapter._plan_capture_in_scope()) or []
+    adapter._ensure_query_results_run_type = lambda rows: rows
+
+    TestDriversMixin._dispatch_queries_by_type(adapter, Mock(), Mock(), {"test_execution_type": "standard"})
+
+    assert seen == [True]
+
+
+def test_capture_failure_stats_count_unexpected_labels_under_power_scope() -> None:
+    rows = [{"query_id": "1", "status": "SUCCESS", "test_type": "odd", "run_type": "measurement"}]
+    assert compute_plan_capture_stats(rows, True, existing_errors=[], scope="power")[1] == 1
+
+
+def test_power_scope_is_rejected_on_dataframe_platforms() -> None:
+    import click
+
+    from benchbox.cli.composite_params import reject_unsupported_plan_scope
+
+    with pytest.raises(click.UsageError, match="DataFrame"):
+        reject_unsupported_plan_scope("power", "dataframe", True)
+    reject_unsupported_plan_scope("power", "sql", True)
+    reject_unsupported_plan_scope("all", "dataframe", True)
+    reject_unsupported_plan_scope("power", "dataframe", False)

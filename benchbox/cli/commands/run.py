@@ -28,6 +28,7 @@ from benchbox.cli.composite_params import (
     PlanCaptureConfig,
     TableFormatConfig,
     ValidationConfig,
+    reject_unsupported_plan_scope,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.exceptions import (
@@ -548,11 +549,13 @@ def _strict_translation_config_entry(s: types.SimpleNamespace) -> dict[str, Any]
 
 
 def _plan_capture_override_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    scope = getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL)
+    reject_unsupported_plan_scope(scope, s.resolved_mode, s.capture_plans)
     return {
         "capture_plans": s.capture_plans,
         "strict_plan_capture": s.strict_plan_capture,
         "plan_queries": s.plan_queries,
-        "plan_capture_scope": getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        "plan_capture_scope": scope,
         "normalize_plan_literals": s.normalize_plan_literals,
         "execution_mode": s.resolved_mode,
     }
