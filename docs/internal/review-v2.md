@@ -433,8 +433,9 @@ sweep and health jobs. Steps:
    `results-data` job attests the bundles' structure and consistency (inventory,
    `validate_corpus.py`, mirror parity, results tests), not where the measurements came
    from. Any other change, including a modified or renamed bundle, an `.override.json`,
-   `.manifest.json`, `.tuning.json` or `.applied.json` companion, or a bundle matching a
-   soundness or data path, gets the ordinary full review. Every later
+   `.manifest.json`, `.tuning.json` or `.applied.json` companion, a vendor bundle under
+   `results-data/bundles/vendor/` (a data path), or a bundle matching a soundness or
+   data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,

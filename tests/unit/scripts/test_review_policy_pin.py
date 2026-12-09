@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fnmatch
 import json
 from pathlib import Path
 from typing import Any
@@ -222,33 +221,57 @@ def _validated_additions() -> list[dict]:
 def test_every_validated_addition_is_attested_by_the_results_data_job_that_must_run() -> None:
     jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
     aggregate = next(step for step in jobs["results-data"]["steps"] if step.get("id") == "aggregate")
+    units = yaml.safe_load((ROOT / ".github" / "ci-units.yml").read_text(encoding="utf-8"))
 
     for entry in _validated_additions():
         assert entry["attested_by"] == "results-data"
+        assert jobs["results-data"]["name"].endswith("&& 'results-data (text edit)' || 'results-data' }}")
         assert (
             "--expect short-checks.results-data-check=${{ needs.ci-paths.outputs.unit-results-data == 'true' }}"
             in aggregate["run"]
         )
+        assert "results-data/**" in units["results-data"]
+
+
+BUNDLE_DIR = "results-data/bundles/tpch/cedardb/sf1.0"
+BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
 
 
 @pytest.mark.parametrize(
-    ("name", "omitted"),
+    ("path", "omitted"),
     [
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.json", True),
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.plans.json", True),
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.override.json", False),
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.manifest.json", False),
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.tuning.json", False),
-        ("tpch_sf1_cedardb_sql_20261206_064641_a110d817.applied.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.plans.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.override.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.manifest.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.applied.json", False),
+        (f"results-data/bundles/{BUNDLE}.json", False),
+        (f"results-data/bundles/tpch/{BUNDLE}.json", False),
+        (f"{BUNDLE_DIR}/extra/{BUNDLE}.json", False),
+        ("results-data/corpus-inventory.json", False),
     ],
 )
-def test_validated_additions_leave_out_bundles_and_plans_but_never_companions_that_change_treatment(
-    name: str, omitted: bool
+def test_validated_additions_leave_out_only_bundles_and_plans_at_benchmark_platform_scale_depth(
+    theseus_engine, path: str, omitted: bool
 ) -> None:
-    path = f"results-data/bundles/tpch/cedardb/sf1.0/{name}"
-    matched = any(fnmatch.fnmatchcase(path, glob) for entry in _validated_additions() for glob in entry["added"])
+    import importlib
+
+    glob_match = importlib.import_module("theseus_reviewer.globs").glob_match
+    matched = any(glob_match(path, glob) for entry in _validated_additions() for glob in entry["added"])
 
     assert matched is omitted
+
+
+def test_a_vendor_bundle_is_a_data_path_so_it_is_always_read(theseus_engine) -> None:
+    import importlib
+
+    matching = importlib.import_module("theseus_reviewer.classifier").matching
+    glob_match = importlib.import_module("theseus_reviewer.globs").glob_match
+    vendor = f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json"
+
+    assert any(glob_match(vendor, glob) for entry in _validated_additions() for glob in entry["added"])
+    assert matching([vendor], POLICY["classifier"]["data_paths"]) == [vendor]
 
 
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:

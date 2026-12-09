@@ -192,6 +192,7 @@ classifier:
     - _sources/tpc-h/dbgen/answers/*
     - _sources/tpc-ds/answer_sets/*
     - results-data/bundles/*.override.json
+    - results-data/bundles/vendor/**
     - _project/joinorder/*.json
     - "*_specs.yaml"
 evidence:
