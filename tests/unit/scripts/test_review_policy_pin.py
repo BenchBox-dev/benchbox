@@ -263,15 +263,43 @@ def test_validated_additions_leave_out_only_bundles_and_plans_at_benchmark_platf
     assert matched is omitted
 
 
-def test_a_vendor_bundle_is_a_data_path_so_it_is_always_read(theseus_engine) -> None:
+def _file_diff(path: str, added: bool) -> str:
+    if added:
+        return f"diff --git a/{path} b/{path}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+{{}}\n"
+    return f'diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{{}}\n+{{"n": 1}}\n'
+
+
+def _seed_eligibility(engine_modules: dict[str, Any], bundle: str) -> list[Any]:
+    classifier, derived, protocol, policy_module = (
+        engine_modules[name] for name in ("classifier", "derived", "protocol", "policy")
+    )
+    policy = policy_module.load_policy(POLICY_PATH)
+    entries = policy.evidence.validated_additions
+    reviewed = list(entries[0].reviewed)
+    files = [classifier.ChangedFile(path, None, 1, 1, status="modified") for path in reviewed]
+    files.append(classifier.ChangedFile(bundle, None, 1, 0, status="added"))
+    states = [protocol.FileState(path, path, "100644", "100644", "1" * 7, "2" * 7) for path in reviewed]
+    states.append(protocol.FileState(bundle, bundle, "000000", "100644", "0" * 7, "1" * 7))
+    full_diff = "".join(_file_diff(path, False) for path in reviewed) + _file_diff(bundle, True)
+    classified = (*policy.classifier.gate_paths, *policy.classifier.logic_paths, *policy.classifier.data_paths)
+
+    return derived.assess_validated(
+        entries, files, states, full_diff, lambda path: bool(classifier.matching([path], classified))
+    )
+
+
+def test_the_engine_leaves_out_a_seed_bundle_but_reads_a_vendor_bundle_in_full(theseus_engine) -> None:
     import importlib
 
-    matching = importlib.import_module("theseus_reviewer.classifier").matching
-    glob_match = importlib.import_module("theseus_reviewer.globs").glob_match
-    vendor = f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json"
+    modules = {
+        name: importlib.import_module(f"theseus_reviewer.{name}")
+        for name in ("classifier", "derived", "protocol", "policy")
+    }
+    seed = _seed_eligibility(modules, f"{BUNDLE_DIR}/{BUNDLE}.json")
+    vendor = _seed_eligibility(modules, f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json")
 
-    assert any(glob_match(vendor, glob) for entry in _validated_additions() for glob in entry["added"])
-    assert matching([vendor], POLICY["classifier"]["data_paths"]) == [vendor]
+    assert [candidate.paths for candidate in seed] == [(f"{BUNDLE_DIR}/{BUNDLE}.json",)]
+    assert vendor == []
 
 
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
