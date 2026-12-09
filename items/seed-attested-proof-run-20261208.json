@@ -3,7 +3,7 @@
     "Record run ID, PR, verdict URL, brief size and model usage.",
     "If the review cannot clear it, record why and leave the policy in place only if ordinary review still works for other PRs."
   ],
-  "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.",
+  "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.\n\n2026-12-09 SeedReviewChain: this item dispatches seed-corpus.yml manually, a non-scheduled run needing its own owner answer (not yet asked: the 2026-12-03 owner choice was production-only proof, and the 2027-01-01T07:00Z scheduled run is the proof). Blocked on the policy item landing first.",
   "description": "After the policy entry lands, dispatch seed-corpus.yml for one benchmark. The opened PR must receive a metadata-only verdict with payload diffs omitted, results-data green, and no stand-in. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "op": "update",
       "op_id": "35208b7e87e443aaaf783bec75d7e612",
       "session_id": "23d79cd930c74f739470a2939ae729fb"
+    },
+    {
+      "actor": "SeedReviewChain",
+      "at": "2026-12-09T22:59:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "16b76f0c10da4826b3ec2eb8020e3112",
+      "session_id": "c933bd1076d544a3bee3bd1483dd2128"
     }
   ]
 }
