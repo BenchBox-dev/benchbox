@@ -112,10 +112,15 @@ environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
 `REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
 and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
 grounds as above, and because the provider's sandbox isolates the session from
-other sessions and holds the GitHub credential outside it. The way a value
-could leave is the review's findings text, so redact findings before copying
-them into a report, branch or pull request. The hosted review keeps its
-fail-closed isolation check.
+other sessions and holds the GitHub credential outside it. A value could leave
+through the review record, which `make pr-open` publishes in the pull request
+body without a manual step. The reviewer redacts the values of the session's
+credential variables from that record before it is written, but the tailnet
+node key exists only in `tailscaled`'s memory, so no redaction can match it.
+That residual is also accepted: the node is ephemeral, tagged to reach only the
+gateway port, and removed from the tailnet after it goes offline. Redact any findings text you
+copy into your own report. The hosted review keeps its fail-closed isolation
+check.
 
 The daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
