@@ -8,6 +8,8 @@ RAW_EXPLAIN_OMITTED_KEY = "raw_explain_omitted"
 PLAN_CAPTURE_SCOPE_ALL = "all"
 PLAN_CAPTURE_SCOPE_POWER = "power"
 PLAN_CAPTURE_SCOPES = (PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPE_POWER)
+NON_POWER_PHASES = frozenset({"throughput", "maintenance"})
+REQUIRED_EMPTY_PLAN_FIELDS = frozenset({"optimization_hints"})
 
 
 def _is_empty(value: Any) -> bool:
@@ -62,7 +64,7 @@ def _slim_plan(plan: Any, drop_metadata: bool) -> Any:
             item = _minify_raw_explain(value)
         else:
             item = _slim_value(value)
-        if not _is_empty(item):
+        if not _is_empty(item) or key in REQUIRED_EMPTY_PLAN_FIELDS:
             slimmed[key] = item
     return slimmed
 
