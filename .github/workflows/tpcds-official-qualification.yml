@@ -41,7 +41,7 @@ jobs:
         run: >-
           uv run -- python -m benchbox.core.tpcds.qualification.runner
           --output-dir "${{ runner.temp }}/tpcds-qualification"
-          --query-seconds 120 --overall-seconds 1200
+          --query-seconds 120 --overall-seconds 1200 --max-rss-gib 9
       - name: Summarize qualification results
         if: always()
         env:
@@ -61,3 +61,47 @@ jobs:
             ${{ runner.temp }}/tpcds-qualification/*.log
           if-no-files-found: warn
           retention-days: 14
+
+  report:
+    name: Report qualification result
+    needs: [qualification-report]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JOB_RESULT: ${{ needs.qualification-report.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update, or close qualification incident issue
+        shell: bash
+        run: |
+          set -euo pipefail
+          label="incident:tpcds-official-qualification-red"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
+            --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$JOB_RESULT" = "success" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+                --body "Scheduled TPC-DS official qualification run ${GITHUB_RUN_ID} passed: ${RUN_URL}"
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
+            fi
+          elif [ "$JOB_RESULT" = "failure" ]; then
+            comment="Scheduled TPC-DS official qualification run ${GITHUB_RUN_ID} failed on $(date -u +%F): ${RUN_URL} (result: ${JOB_RESULT})."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
+            else
+              gh label create "$label" --repo "$GITHUB_REPOSITORY" \
+                --description "TPC-DS official qualification report is red" --color B60205 >/dev/null 2>&1 || true
+              body="The scheduled TPC-DS official qualification workflow failed.
+
+          - Run: ${RUN_URL}
+          - Commit: ${GITHUB_SHA}
+          - Artifact: \`tpcds-official-qualification\` attached to the run"
+              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+                --title "TPC-DS official qualification report failing" --body "$body"
+            fi
+          fi

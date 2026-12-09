@@ -32,9 +32,14 @@ def test_workflow_exists_and_scheduled_nightly() -> None:
     assert "workflow_dispatch" in triggers, "docker-integration.yml must allow manual runs"
 
 
-def test_all_three_service_jobs_present() -> None:
-    jobs = _load_workflow()["jobs"]
-    assert {"postgres", "clickhouse", "trino"} <= set(jobs)
+def test_all_service_jobs_including_postgres17_and_schedule_report_are_present() -> None:
+    workflow = _load_workflow()
+    jobs = workflow["jobs"]
+    assert {"postgres", "postgres17", "clickhouse", "trino", "report"} <= set(jobs)
+    assert "github.event_name == 'schedule'" in jobs["report"]["if"]
+    assert jobs["report"]["permissions"] == {"contents": "read", "issues": "write"}
+    assert jobs["mirror-postgres17"]["with"]["images"] == '["postgres17"]'
+    assert "mirror-postgres17" in jobs["postgres17"]["needs"]
 
 
 def test_dispatch_input_validated_with_exact_tokens() -> None:
@@ -65,6 +70,7 @@ def test_each_job_uses_own_compose_stack_and_guards_skips() -> None:
     workflow = _load_workflow()
     expected = {
         "postgres": ("docker/postgresql/docker-compose.yml", "live_postgresql"),
+        "postgres17": ("docker/postgresql/docker-compose.yml", "live_postgresql"),
         "clickhouse": ("docker/clickhouse/docker-compose.yml", "live_clickhouse"),
         "trino": ("docker/trino/docker-compose.yml", "live_trino"),
     }
@@ -103,10 +109,8 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
     upstream_image = image[len(prefix) : -1]
     tag_and_digest = upstream_image.rsplit("/", 1)[-1].partition(":")[2]
     expected = f"ghcr.io/benchbox-dev/{service}:{tag_and_digest}"
-    nightly = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "nightly-v2.yml").read_text(encoding="utf-8"))
     integration = _load_workflow()
     assert "@sha256:" in tag_and_digest
-    assert nightly["jobs"]["docker"]["env"][image_variable] == expected
     assert integration["jobs"][service]["env"][image_variable] == expected
     if service == "clickhouse":
         measurement = yaml.safe_load(
@@ -214,9 +218,8 @@ def test_every_postgres_image_reference_is_pinned_by_sha256() -> None:
 
 
 def test_compose_workflows_do_not_pull_postgres_from_the_public_registry() -> None:
-    for workflow in ("docker-integration.yml", "nightly-v2.yml"):
-        text = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-        assert "POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:" in text, workflow
+    text = (REPO_ROOT / ".github" / "workflows" / "docker-integration.yml").read_text(encoding="utf-8")
+    assert "POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:" in text
 
 
 def test_compose_files_referenced_exist() -> None:

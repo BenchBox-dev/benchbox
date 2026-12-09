@@ -34,10 +34,21 @@ def _step(job: dict, name: str) -> dict:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def test_runs_on_the_nightly_schedule_and_on_dispatch_only():
+def test_runs_on_the_twice_weekly_schedule_and_on_dispatch_only():
     triggers = _load(TRUNK_UAT)[True]
     assert set(triggers) == {"schedule", "workflow_dispatch"}
-    assert triggers["schedule"] == [{"cron": "0 2 * * *"}]
+    assert triggers["schedule"] == [{"cron": "0 17 * * 1,4"}]
+
+
+def test_report_job_guards_schedule_only_and_scopes_issue_write_permission():
+    jobs = _jobs()
+    report = jobs["report"]
+    assert "github.event_name == 'schedule'" in report["if"]
+    assert "needs.plan.result != 'success'" in report["if"]
+    assert "needs.plan.outputs.action == 'run'" in report["if"]
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
+    issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues")}
+    assert issue_writers == {"report"}
 
 
 def test_runs_never_overlap_and_a_queued_run_never_cancels_a_running_one():

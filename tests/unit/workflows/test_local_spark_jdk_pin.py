@@ -14,7 +14,7 @@ PINNED_JOBS = {
     "ci.yml": {"code-test", "medium-test", "correctness-gate"},
     "trunk-coverage.yml": {"medium-test"},
     "trunk.yml": {"fast", "medium-test", "correctness-gate", "required-local-cases"},
-    "nightly-v2.yml": {"quarantine", "durations-refresh", "integration-smoke", "integration"},
+    "nightly-v2.yml": {"quarantine", "integration-smoke", "integration"},
 }
 
 

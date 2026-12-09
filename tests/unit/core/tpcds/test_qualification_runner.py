@@ -219,7 +219,11 @@ def test_scheduled_lane_fails_on_gate_failures_stays_private_and_preserves_failu
     report = next(step for step in job["steps"] if step.get("id") == "report")
     assert "continue-on-error" not in report
     assert "--overall-seconds 1200" in report["run"] and "--query-seconds 120" in report["run"]
+    assert "--max-rss-gib 9" in report["run"]
     assert "|| true" not in report["run"]
+    report_job = workflow["jobs"]["report"]
+    assert "github.event_name == 'schedule'" in report_job["if"]
+    assert report_job["permissions"] == {"contents": "read", "issues": "write"}
     uploads = [step for step in job["steps"] if "upload-artifact@" in step.get("uses", "")]
     assert len(uploads) == 1 and uploads[0]["if"] == "always()"
     assert "*.jsonl" in uploads[0]["with"]["path"]

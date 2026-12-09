@@ -273,7 +273,6 @@ with maintainer and release-manager escalation as described in
 | `test_mirror_partial_validation_policy.py` | pure-process |
 | `test_path_filter_decision.py` | tooling |
 | `test_preflight_targets.py` | pure-process |
-| `test_perf_smoke_baseline.py` | pure-process |
 | `test_pr_arm.py` | pure-process |
 | `test_pr_ready_make.py` | pure-process |
 | `test_pr_landing.py` | pure-process |
