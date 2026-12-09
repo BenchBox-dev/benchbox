@@ -5,7 +5,7 @@
     "tpcds-official-qualification.yml failure in run 47696376054 (job 146230188390) is diagnosed from live logs with exact root cause recorded in context; the workflow is either fixed with an added schedule-only issue reporter or cleanly retired with justification if 100% redundant with t3:fullspec-* and ci.yml qualification checks.",
     "All workflow unit tests and make comment-policy-check pass."
   ],
-  "context": "Owner decision A5 (2026-12-09, choice dialog): \"(Recommended) Add an issue reporter to trunk-uat.yml and move its schedule from daily to 2x/week (Mon/Thu); diagnose tpcds-official-qualification.yml and fix + add reporter (or retire if redundant)\".\nFeature-branch member of nightly-testing-remediation-umbrella-20261209.",
+  "context": "Owner decision A5 (2026-12-09, choice dialog): \"(Recommended) Add an issue reporter to trunk-uat.yml and move its schedule from daily to 2x/week (Mon/Thu); diagnose tpcds-official-qualification.yml and fix + add reporter (or retire if redundant)\".\nFeature-branch member of nightly-testing-remediation-umbrella-20261209.\n\nDiagnosis 2026-12-09 (run 47696376054, job 146230188390): polars 103/103 match, datafusion 103/103 match, pandas matched Q1-Q5 then hit memory_limit on Q6 (6,547,615,744 bytes = 6.10 GiB vs default 6 GiB cap). runner.py:298 allows --max-rss-gib up to 9 on 16 GiB ubuntu-latest; workflow kept (unique SF1 SQL-vs-DF printed-answer coverage), updated to pass --max-rss-gib 9, and given a schedule-only report job (incident:tpcds-official-qualification-red).",
   "description": "## Problem\n1. `trunk-uat.yml` burns 1,118.4 runner-min/run (15,658m over 14 runs = 6.2x all of `nightly-v2.yml`) while failing 17 of the last 20 scheduled runs (85% red) and opening zero GitHub issues.\n2. `tpcds-official-qualification.yml` failed 9 of the last 10 weekly runs (90% red) with zero GitHub issue reporting and no tracker item.\n\n## Expected outcome\n`trunk-uat.yml` runs 2x/week (Mon/Thu) and opens/updates/closes a tracked GitHub issue on scheduled failures; `tpcds-official-qualification.yml` is diagnosed from run 47696376054 logs and either repaired with schedule-only issue reporting or cleanly retired if redundant.\n\n## Decision gates\n- Owner decision A5 (2026-12-09) explicitly approves moving `trunk-uat.yml` to 2x/week (Mon/Thu), adding its issue reporter, and choosing fix+reporter vs retire for `tpcds-official-qualification.yml` based on live diagnosis.\n- Before changing `trunk-uat.yml` cadence, inspect `release-v2.yml` `uat-reuse` and `scripts/scheduled_workflow_liveness.py` cadence logic (`day_of_week != \"*\"` -> 9-day window) to ensure zero unintended breakage.\n- Do NOT relax any UAT validation, qualification, or row-count check to turn `tpcds-official-qualification.yml` green.\n\n## Verification rubric\n- Live log diagnosis of `tpcds-official-qualification.yml` run 47696376054 (job 146230188390) is recorded in context with exact error lines and decision rationale.\n- Unit tests verify `trunk-uat.yml` Mon/Thu cron, schedule-only issue reporter lifecycle, `release-v2.yml` compatibility, and `tpcds-official-qualification.yml` fix or clean retirement (including `scheduled_workflow_liveness.py`).\n- `make comment-policy-check` passes cleanly.\n\n## Guardrails\n- Linked worktree `feat/nightly-testing-remediation` only; never edit primary clone.\n- Never relax TPC-DS qualification or UAT assertions.\n- Issue reporters must strictly guard `github.event_name == 'schedule'` (never mutate issues on feature-branch dispatches).\n- No explanatory comments/docstrings in maintained code.",
   "links": [
     ".github/workflows/trunk-uat.yml",
@@ -20,6 +20,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "20261209000000000000000000000021",
+      "session_id": "75c09026efce440cba57c61ef4642d92"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "at": "2026-12-09T16:24:37Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000034",
       "session_id": "75c09026efce440cba57c61ef4642d92"
     }
   ]
