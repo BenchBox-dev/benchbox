@@ -33096,7 +33096,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Annotate historical thread_limit and memory_limit fields at read time without changing stored bundles"
+      "title": "Flag historical thread_limit and memory_limit fields as recorded-not-applied in the Explorer and exports"
     },
     "corpus-rule-fast-tier-test-cost-20261126": {
       "claim": null,
