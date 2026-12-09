@@ -70,6 +70,7 @@ class ManifestTableEntry:
     checksum: str | None = None
     format: str | None = None
     metadata: dict[str, Any] | None = None
+    is_directory: bool | None = None
 
     def to_json(self) -> dict[str, Any]:
 
@@ -222,6 +223,7 @@ class DataGenerationManifest:
             checksum=checksum,
             format=format,
             metadata=metadata,
+            is_directory=True if isinstance(resolved, Path) and resolved.is_dir() else None,
         )
 
         if table_name not in self._tables:
@@ -416,12 +418,20 @@ def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
         return json.load(f)
 
 
-def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
-    manifest_path = Path(str(source_dir)) / MANIFEST_FILENAME
+def select_source_provenance(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    return {key: source[key] for key in keys if key in source}
+
+
+def read_source_manifest(source_dir: PathLike) -> dict[str, Any]:
     try:
-        manifest = load_manifest(manifest_path)
+        manifest = load_manifest(Path(str(source_dir)) / MANIFEST_FILENAME)
     except (OSError, ValueError):
-        return None, None
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
+    manifest = read_source_manifest(source_dir)
     backend = manifest.get("generator_backend")
     version = manifest.get("generator_backend_version")
     return (

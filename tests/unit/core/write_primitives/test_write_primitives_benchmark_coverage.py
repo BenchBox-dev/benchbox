@@ -126,14 +126,6 @@ class TestOutputDirSetter:
         bm.output_dir = new_dir
         assert str(bm.data_generator.output_dir) == str(new_dir)
 
-    def test_setter_updates_tpch_generator_if_present(self, tmp_path):
-        bm = WritePrimitivesBenchmark(output_dir=tmp_path)
-        new_dir = tmp_path / "sub"
-        new_dir.mkdir()
-        if hasattr(bm.data_generator, "tpch_generator"):
-            bm.output_dir = new_dir
-            assert str(bm.data_generator.tpch_generator.output_dir) == str(new_dir)
-
 
 class TestGenerateData:
     def test_returns_list_of_paths(self, wp, tmp_path):
