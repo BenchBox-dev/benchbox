@@ -41622,7 +41622,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Owner decision: does the fork-PR hold need a trusted check, given the pr-hold.yml fork-copy and label-race findings"
     },
     "fork-pr-release-probe-base-only-job-20261204": {
