@@ -64837,6 +64837,16 @@
       "status": "open",
       "title": "Evaluate whether trimming post-merge Trunk work is worthwhile after coverage selection stabilizes"
     },
+    "trunk-uat-and-tpcds-qual-cadence-reporting-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-testing-remediation-umbrella-20261209",
+        "scheduled-workflows-consolidate-and-throttle-20261209"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Add issue reporter and Mon/Thu cadence to trunk-uat.yml and resolve tpcds-official-qualification.yml"
+    },
     "trunk-uat-cedardb-shard-failed-20261124": {
       "claim": null,
       "needs": [],
