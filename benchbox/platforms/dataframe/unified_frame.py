@@ -1246,26 +1246,34 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         return UnifiedStructExpr(self._expr, self._is_pyspark, self._is_datafusion)
 
 
-def _pyspark_rank_function(method: str) -> Any:
+_PYSPARK_RANK_METHODS = frozenset({"min", "max", "dense", "ordinal", "average"})
+
+
+def _pyspark_rank(
+    expr: PySparkColumn, method: str, descending: bool, partition_by: list[PySparkColumn]
+) -> PySparkColumn:
     from pyspark.sql import functions as F
-
-    if method == "dense":
-        return F.dense_rank()
-    if method == "ordinal":
-        return F.row_number()
-    return F.rank()
-
-
-def _pyspark_whole_frame_rank(expr: PySparkColumn, method: str, descending: bool) -> PySparkColumn:
     from pyspark.sql.window import Window
 
+    if method not in _PYSPARK_RANK_METHODS:
+        raise ValueError(f"Unsupported rank method: {method!r}")
     order_expr = expr.desc_nulls_last() if descending else expr.asc_nulls_last()
-    return _pyspark_rank_function(method).over(Window.orderBy(order_expr))
+    window = Window.partitionBy(*partition_by).orderBy(order_expr) if partition_by else Window.orderBy(order_expr)
+    if method == "dense":
+        ranked = F.dense_rank().over(window)
+    elif method == "ordinal":
+        ranked = F.row_number().over(window)
+    else:
+        ranked = F.rank().over(window)
+        if method in ("max", "average"):
+            ties = F.count(expr).over(Window.partitionBy(*partition_by, expr))
+            ranked = ranked + ties - 1 if method == "max" else ranked + (ties - 1) / 2
+    return F.when(expr.isNull(), F.lit(None)).otherwise(ranked)
 
 
 class _PySparkDeferredRank(UnifiedExpr):
     def __init__(self, expr: PySparkColumn, method: str, descending: bool) -> None:
-        super().__init__(_pyspark_whole_frame_rank(expr, method, descending))
+        super().__init__(_pyspark_rank(expr, method, descending, []))
         self._rank_source = expr
         self._rank_method = method
         self._rank_descending = descending
@@ -1276,16 +1284,10 @@ class _PySparkDeferredRank(UnifiedExpr):
         order_by: str | None = None,
     ) -> UnifiedExpr:
         from pyspark.sql import functions as F
-        from pyspark.sql.window import Window
 
         partition_cols = [partition_by] if isinstance(partition_by, str) else list(partition_by)
-
-        window = Window.partitionBy(*[F.col(c) for c in partition_cols])
-
-        order_expr = self._rank_source.desc() if self._rank_descending else self._rank_source.asc()
-        window = window.orderBy(order_expr)
-
-        return UnifiedExpr(_pyspark_rank_function(self._rank_method).over(window))
+        partition_exprs = [F.col(c) for c in partition_cols]
+        return UnifiedExpr(_pyspark_rank(self._rank_source, self._rank_method, self._rank_descending, partition_exprs))
 
 
 _DATAFUSION_RANK_METHODS = frozenset({"min", "max", "dense", "ordinal", "average"})

@@ -30,6 +30,8 @@ def spark(pyspark_test_environment):
         ("min", False, {1: 1, 2: 2, 3: 2, 4: 4}),
         ("min", True, {1: 4, 2: 2, 3: 2, 4: 1}),
         ("dense", False, {1: 1, 2: 2, 3: 2, 4: 3}),
+        ("max", False, {1: 1, 2: 3, 3: 3, 4: 4}),
+        ("average", False, {1: 1, 2: 2.5, 3: 2.5, 4: 4}),
     ],
 )
 def test_pyspark_rank_without_over_ranks_the_whole_frame(spark, method, descending, expected):
@@ -47,3 +49,22 @@ def test_pyspark_rank_without_over_ranks_the_whole_frame(spark, method, descendi
     ranked = frame.with_columns(UnifiedExpr(col("x")).rank(method=method, descending=descending).alias("r"))
 
     assert {row["id"]: row["r"] for row in ranked.native.collect()} == expected
+
+
+def test_pyspark_rank_leaves_null_inputs_null_and_rejects_unknown_methods(spark):
+    from types import SimpleNamespace
+
+    from pyspark.sql.functions import col
+
+    from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, UnifiedLazyFrame
+
+    frame = UnifiedLazyFrame(
+        spark.createDataFrame([(1, 10.5), (2, None), (3, 20.5)], "id int, x double"),
+        adapter=SimpleNamespace(platform_name="PySpark"),
+    )
+
+    ranked = frame.with_columns(UnifiedExpr(col("x")).rank(method="min").alias("r"))
+
+    assert {row["id"]: row["r"] for row in ranked.native.collect()} == {1: 1, 2: None, 3: 2}
+    with pytest.raises(ValueError, match="Unsupported rank method"):
+        UnifiedExpr(col("x")).rank(method="bogus")
