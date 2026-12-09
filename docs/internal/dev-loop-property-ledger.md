@@ -188,6 +188,7 @@ with maintainer and release-manager escalation as described in
 | `tpcds-official-qualification.yml` | product-safety | Weekly SF 1 TPC-DS qualification; fails on DataFrame-to-SQL divergence or an unclassified printed-answer difference |
 | `tpcds-platform-identity.yml` | product-safety | Bundled TPC-DS generators agree across platforms (data checksums and dsqgen parameters) |
 | `tpch-dbgen-intel-macos.yml` | product-safety | Bundled darwin-x86_64 TPC-H dbgen is executed on an Intel macOS runner and emits the canonical supplier and customer rows |
+| `tpcds-obt-evidence.yml` | product-safety | Runs the literal two-way EXCEPT ALL oracle of the library OBT against the reference BenchBox build at every scale in `VERIFIED_OBT_OUTPUT_SCALES` when the OBT model, schema or version table changes |
 
 ### `tests/unit/workflows/`
 
