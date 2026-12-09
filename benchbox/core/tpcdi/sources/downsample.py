@@ -5,9 +5,10 @@ import hashlib
 import itertools
 import re
 import shutil
+import tempfile
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 
 PROVIDERS = {digen.NATIVE_PROVIDER: "benchbox-datagen-downsampled", digen.PROVIDER: "digen-downsampled"}
-DOWNSAMPLER_VERSION = "2"
+DOWNSAMPLER_VERSION = "3"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
@@ -580,10 +581,18 @@ def downsample(
         raise DownsampleError(f"{out} is not empty; name a new output directory")
     source_manifest = _check_source(root)
     fraction = float(target_scale) / SOURCE_SCALE
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.", suffix=".partial", dir=out.parent))
     try:
-        return _downsample(root, out, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
+        result = _downsample(root, staging, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
+        if out.exists():
+            out.rmdir()
+        staging.rename(out)
     except RecountError as error:
         raise DownsampleError(str(error)) from None
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return replace(result, output_dir=out)
 
 
 def _write_facts(
@@ -703,7 +712,7 @@ def _downsample(
     for name, count in _finwire(root / "Batch1", out / "Batch1", symbols).items():
         rows[(HISTORICAL_BATCH, name)] = count
 
-    answer_key.write_answer_key(answer_key.build_answer_key(out, target_scale), out)
+    answer_key.write_answer_key(answer_key.build_answer_key(out, SOURCE_SCALE), out)
     row_counts = {BATCH_ROW_KEYS[batch]: 0 for batch in BATCH_IDS}
     for (batch, name), count in rows.items():
         if name != recount.BATCH_DATE_FILE:
@@ -717,6 +726,7 @@ def _downsample(
         "sampling_fraction": fraction,
         "trade_share": fraction,
         "source_scale_factor": SOURCE_SCALE,
+        "generator_audit_scale_factor": SOURCE_SCALE,
         "source_manifest_hash": source_manifest["manifest_hash"],
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),

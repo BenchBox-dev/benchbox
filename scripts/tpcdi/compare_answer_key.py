@@ -33,7 +33,8 @@ def scale_factor_of(staging: Path, requested: float | None) -> float:
         return requested
     manifest = staging / MANIFEST
     try:
-        return float(json.loads(manifest.read_text(encoding="utf-8"))["scale_factor"])
+        recorded = json.loads(manifest.read_text(encoding="utf-8"))
+        return float(recorded.get("source", {}).get("generator_audit_scale_factor", recorded["scale_factor"]))
     except (OSError, ValueError, KeyError) as error:
         raise SystemExit(f"cannot read scale_factor from {manifest}: {error}; pass --scale-factor") from None
 

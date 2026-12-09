@@ -440,15 +440,58 @@ def test_customer_xml_keeps_its_shape_and_only_kept_customers(source: Path, tmp_
     assert 0 < len(customers) < HISTORICAL_CUSTOMERS
 
 
-def test_the_audit_files_are_written_by_the_builder_at_the_target_scale(source: Path, tmp_path: Path) -> None:
+def test_the_audit_files_are_written_by_the_builder_from_the_sampled_files(source: Path, tmp_path: Path) -> None:
     run(source, tmp_path, "out", 0.1)
     out = tmp_path / "out"
-    key = answer_key.build_answer_key(out, 0.1)
+    key = answer_key.build_answer_key(out, downsample.SOURCE_SCALE)
     comparison = answer_key_compare.compare_answer_key(out, key)
     assert comparison.mismatches == ()
     assert comparison.byte_identical_files == len(key)
-    generator = {row.attribute: row.dvalue for row in key["Generator_audit.csv"]}
-    assert generator["SF"] == "100.0"
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_generator_audit_states_the_source_generator_parameters_and_the_manifest_says_so(
+    source: Path, tmp_path: Path, scale: float
+) -> None:
+    result = run(source, tmp_path, "out", scale)
+    manifest = digen.verify_staging(result.output_dir)
+    source_rows = answer_key.build_answer_key(source, downsample.SOURCE_SCALE)["Generator_audit.csv"]
+    written = (result.output_dir / "Generator_audit.csv").read_bytes().decode("utf-8")
+    assert written == answer_key.render_audit_file(source_rows)
+    declared = manifest["source"]["generator_audit_scale_factor"]
+    stated = {row.attribute: row.dvalue for row in source_rows}
+    assert declared == downsample.SOURCE_SCALE
+    assert float(stated["SF"]) == declared * answer_key.SCALE_FACTOR_UNITS
+    assert float(stated["SF"]) != scale * answer_key.SCALE_FACTOR_UNITS
+
+
+def test_a_failure_while_writing_leaves_no_output_and_an_ordinary_retry_succeeds(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = answer_key.write_answer_key
+
+    def failing(key, output_dir):
+        real(key, output_dir)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(answer_key, "write_answer_key", failing)
+    with pytest.raises(OSError, match="disk full"):
+        run(source, tmp_path, "out", 0.1)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["source"]
+    monkeypatch.setattr(answer_key, "write_answer_key", real)
+    result = run(source, tmp_path, "out", 0.1)
+    assert digen.verify_staging(result.output_dir)["manifest_hash"] == result.manifest_hash
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["out", "source"]
+
+
+def test_an_existing_empty_output_directory_is_replaced_and_its_siblings_are_untouched(
+    source: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "out").mkdir()
+    (tmp_path / "keep.txt").write_text("keep", encoding="utf-8")
+    result = run(source, tmp_path, "out", 0.1)
+    assert (result.output_dir / MANIFEST).is_file()
+    assert (tmp_path / "keep.txt").read_text(encoding="utf-8") == "keep"
 
 
 def test_same_seed_gives_byte_identical_staging_and_audit_files(source: Path, tmp_path: Path) -> None:
