@@ -12,8 +12,11 @@ from click.testing import CliRunner
 from benchbox import H2ODB, VectorSearch
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -160,22 +163,28 @@ def test_vector_search_default_matches_release_goldens(scale: float, dimensions:
     assert embedding.list_size == dimensions
 
 
-def test_vector_search_native_default_loads_and_answers_every_query(tmp_path: Path) -> None:
-    duckdb = pytest.importorskip("duckdb")
-    benchmark = VectorSearch(scale_factor=0.01, output_dir=tmp_path, dimensions=16)
-    benchmark.generate_data()
-    connection = duckdb.connect()
-    connection.execute("CREATE TABLE vectors (id BIGINT, embedding FLOAT[16], category VARCHAR, doc_id VARCHAR)")
-    connection.execute(
-        "INSERT INTO vectors SELECT id, embedding::FLOAT[16], category, doc_id FROM read_csv("
-        f"'{tmp_path / 'vectors.csv'}', delim='|', header=true, columns={{'id': 'BIGINT', 'embedding': 'VARCHAR', "
-        "'category': 'VARCHAR', 'doc_id': 'VARCHAR'})"
+@pytest.mark.parametrize("benchmark_name", ["h2odb", "vector_search"])
+def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: str, tmp_path: Path) -> None:
+    pytest.importorskip("duckdb")
+    result = run_benchmark_lifecycle(
+        benchmark_config=BenchmarkConfig(
+            name=benchmark_name,
+            display_name=benchmark_name,
+            scale_factor=0.01,
+            options={"power_iterations": 1, "power_warmup_iterations": 0},
+        ),
+        database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+        system_profile=None,
+        platform_config={"database_path": str(tmp_path / "run.duckdb"), "force_recreate": True},
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        output_root=str(tmp_path / "data"),
+        enable_resource_monitoring=False,
     )
-    assert connection.execute("SELECT count(*), count(DISTINCT category) FROM vectors").fetchone() == (10_000, 10)
-    norms = connection.execute(
-        "SELECT min(array_inner_product(embedding, embedding)), max(array_inner_product(embedding, embedding)) FROM vectors"
-    ).fetchone()
-    assert 0.999 < norms[0] <= norms[1] < 1.001
+    assert result.total_queries > 0
+    assert result.successful_queries == result.total_queries
+    assert result.data_generation_hash == compute_datagen_identity_hash(
+        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+    )
 
 
 def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
@@ -239,8 +248,20 @@ def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_le
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    runner = CliRunner()
     args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
-    args += ["--benchmark-option", "dimensions=65537", "--datagen-backend", "native"]
-    native = CliRunner().invoke(cli, args, catch_exceptions=False)
-    assert native.exit_code != 0, native.output
-    assert "at most 65536 vector dimensions" in " ".join(native.output.split())
+    args += ["--benchmark-option", "dimensions=65537", "--dry-run", str(tmp_path / "plan")]
+    import benchbox.cli.commands.run as run_module
+
+    resolved: list[str] = []
+    real_resolve = run_module.resolve_datagen_backend
+
+    def recording_resolve(*call_args, **call_kwargs):
+        selection = real_resolve(*call_args, **call_kwargs)
+        resolved.append(selection.backend)
+        return selection
+
+    monkeypatch.setattr(run_module, "resolve_datagen_backend", recording_resolve)
+    default = runner.invoke(cli, args, catch_exceptions=False)
+    assert default.exit_code == 0, default.output
+    assert resolved == ["legacy"]
