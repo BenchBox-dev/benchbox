@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Scheduled run id, source SHA, merged seed PR and deployed result ids recorded.",
+    "Live companion URL and served plan count recorded for one TPC-H and one TPC-DS SF 1 result; keys are power-phase only; viewer page URLs recorded.",
+    "No manual dispatch used as evidence; any miss recorded with cause."
+  ],
+  "description": "## Problem\nPlan capture enabled by enable-sf1-power-plan-capture-in-scheduled-seed-20261209 is proven only when a scheduled seed publishes plans that benchbox.dev serves and the viewer renders. The seed-corpus schedule is 0 7 1 * * (first of the month 07:00 UTC), so the earliest observation is the 2027-01-01 07:00 UTC run, the same run observed by verify-tpcds-sf1-scheduled-seed-20261207. If the enabling PR merges after that run, observe the next scheduled run instead and move the not_before hold to it.\n\n## Decision gate\nIf a cell's companion is missing, over the cap or rejected by the verifier, do not dispatch a substitute run: record the cause and either wait for the next schedule or open a fix item. A manual dispatch is never acceptable evidence.\n\n## Verification rubric\n- Record the scheduled run id and source SHA, the reviewed and merged seed PR, and the deployed result ids.\n- For one TPC-H SF 1 and one TPC-DS SF 1 result, record the live URL of the .plans.json companion under https://benchbox.dev/results/data/bundles/ and the plan count it serves (TPC-H power 22, TPC-DS power 103 minus any recorded capture failures), plus a rendered viewer page URL for each.\n- Confirm only power-phase plans are present (keys end in :power) and, if raw_explain_omitted is set, the viewer shows its note.\n\n## Guardrails\n- Observation only: no forced dispatch, no hold lift, no stand-in review, no edit of published results.\n- Do not close on partial evidence; if only one benchmark's plans appear, record the missing one with its cause and keep this item open.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
+  "links": [
+    ".github/workflows/seed-corpus.yml",
+    "https://benchbox.dev/results/",
+    "verify-tpcds-sf1-scheduled-seed-20261207"
+  ],
+  "not_before": "2027-01-01T07:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T14:42:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "03919912d1074a7cab22c58df7dd6de5",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}

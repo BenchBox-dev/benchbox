@@ -67109,6 +67109,15 @@
       "status": "done",
       "title": "Verify the documented install gives a working first benchmark command in a clean environment"
     },
+    "verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209": {
+      "claim": null,
+      "needs": [
+        "enable-sf1-power-plan-capture-in-scheduled-seed-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify live benchbox.dev plan-viewer URLs for one TPC-H and one TPC-DS SF 1 result after the next scheduled seed"
+    },
     "verify-pg-integration-after-baseline-fix-20261020": {
       "claim": null,
       "needs": [],
