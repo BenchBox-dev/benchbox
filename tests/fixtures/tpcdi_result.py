@@ -24,7 +24,7 @@ from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
 from benchbox.core.tpcdi.reference_counts import (
     DOWNSAMPLE_REFERENCES,
-    NATIVE_SOURCE_MANIFEST_SHA256,
+    NATIVE_SOURCE_DATA_SHA256,
     REFERENCE_SOURCES,
 )
 from benchbox.core.tpcdi.sources import downsample
@@ -60,7 +60,7 @@ def native_manifest(scale_factor: float = 3) -> dict[str, Any]:
 
 def downsampled_manifest(scale_factor: float) -> dict[str, Any]:
     _, counts = _source_reference(scale_factor, "benchbox-datagen")
-    pinned = DOWNSAMPLE_REFERENCES["0.3.0"][downsample.DOWNSAMPLER_VERSION].get(float(scale_factor))
+    pinned = DOWNSAMPLE_REFERENCES[downsample.DOWNSAMPLER_VERSION].get(float(scale_factor))
     if pinned is not None:
         counts = pinned["row_counts"]
     return {
@@ -73,7 +73,7 @@ def downsampled_manifest(scale_factor: float) -> dict[str, Any]:
             "seed": downsample.DEFAULT_SEED,
             "target_scale": scale_factor,
             "source_scale_factor": downsample.SOURCE_SCALE,
-            "source_manifest_hash": NATIVE_SOURCE_MANIFEST_SHA256["0.3.0"][downsample.SOURCE_SCALE],
+            "source_data_sha256": NATIVE_SOURCE_DATA_SHA256[downsample.SOURCE_SCALE],
             "source_provider": "benchbox-datagen",
             "source_library_version": "0.3.0",
             "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},

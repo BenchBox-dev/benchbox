@@ -102,8 +102,8 @@ REFERENCE_SOURCES: dict[str, dict[int, SourceReference]] = {
     "benchbox-datagen": NATIVE_SOURCE_REFERENCES,
 }
 
-NATIVE_SOURCE_MANIFEST_SHA256: dict[str, dict[int, str]] = {
-    "0.3.0": {3: "87faecb8faac0c02b1ecdebae600766dc6949cc6551c83cc2988fc26ce9bf572"},
+NATIVE_SOURCE_DATA_SHA256: dict[int, str] = {
+    3: "e425f25db3da7b0aa4e36a3bbe16b0e33ff0d3a7460d58266fbea6a73f483b72",
 }
 
 
@@ -113,24 +113,22 @@ class DownsampleReference(TypedDict):
     row_counts: dict[str, int]
 
 
-DOWNSAMPLE_REFERENCES: dict[str, dict[str, dict[float, DownsampleReference]]] = {
-    "0.3.0": {
-        "6": {
-            0.01: {
-                "seed": 20261201,
-                "manifest_hash": "18349e4e95bc0ef28266ca4b5c852c8c5932b3c30759d053f03bb5642449692c",
-                "row_counts": {"rh": 888131, "ri1": 1327, "ri2": 1324},
-            },
-            0.1: {
-                "seed": 20261201,
-                "manifest_hash": "e4ad2914743c2a0b960146338e8fff7562d81c8e8c4ac3a5a494df3d5b57b844",
-                "row_counts": {"rh": 1530350, "ri1": 2587, "ri2": 2599},
-            },
-            1.0: {
-                "seed": 20261201,
-                "manifest_hash": "9675e0702d76b27cb8191f33a052472466d52068205ec110a2f5edc504ac5d67",
-                "row_counts": {"rh": 2214462, "ri1": 8391, "ri2": 8353},
-            },
+DOWNSAMPLE_REFERENCES: dict[str, dict[float, DownsampleReference]] = {
+    "7": {
+        0.01: {
+            "seed": 20261201,
+            "manifest_hash": "3abb53fc67d352461ca66badf47e1e07971c80c21634941c722462e5cfca33bc",
+            "row_counts": {"rh": 141956, "ri1": 2108, "ri2": 2105},
+        },
+        0.1: {
+            "seed": 20261201,
+            "manifest_hash": "0" * 64,
+            "row_counts": {"rh": 0, "ri1": 0, "ri2": 0},
+        },
+        1.0: {
+            "seed": 20261201,
+            "manifest_hash": "0" * 64,
+            "row_counts": {"rh": 0, "ri1": 0, "ri2": 0},
         },
     },
 }

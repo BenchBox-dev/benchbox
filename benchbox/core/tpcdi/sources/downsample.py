@@ -3,24 +3,28 @@ from __future__ import annotations
 import csv
 import hashlib
 import itertools
+import os
 import re
 import shutil
 import tempfile
+import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
+from benchbox.utils import host_lock
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
     digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
 }
-DOWNSAMPLER_VERSION = "6"
+DOWNSAMPLER_VERSION = "7"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
@@ -70,7 +74,7 @@ SECURITY_REFERENCE = 160
 FINANCIAL_REFERENCE = 186
 CIK_WIDTH = 10
 DELIMITER = "|"
-SHARE_BITS = 64
+LOCK_POLL_SECONDS = 0.25
 
 
 class DownsampleError(RuntimeError):
@@ -84,7 +88,7 @@ class DownsampleResult:
     seed: int
     fraction: float
     manifest_hash: str
-    source_manifest_hash: str
+    source_data_sha256: str
     customers_kept: int
     coverage_customers: int
     customers_total: int
@@ -97,11 +101,6 @@ class DownsampleResult:
 
 def _rank(seed: int, stream: str, identifier: str) -> bytes:
     return hashlib.sha256(f"{seed}:{stream}:{identifier}".encode()).digest()
-
-
-def _share(seed: int, stream: str, identifier: str, fraction: float) -> bool:
-    value = int.from_bytes(_rank(seed, stream, identifier)[: SHARE_BITS // 8], "big")
-    return value < fraction * (1 << SHARE_BITS)
 
 
 def _first(identifiers: Iterable[str], seed: int, stream: str) -> str:
@@ -183,6 +182,9 @@ class _Source:
     trade_account: dict[str, str] = field(default_factory=dict)
     trade_symbol: dict[str, str] = field(default_factory=dict)
     trade_batches: dict[int, list[str]] = field(default_factory=lambda: defaultdict(list))
+    trades_by_symbol: dict[int, dict[str, list[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(list))
+    )
     holdings: dict[int, list[tuple[str, str]]] = field(default_factory=lambda: defaultdict(list))
     cash_accounts: dict[int, list[str]] = field(default_factory=lambda: defaultdict(list))
     watch_pairs: dict[int, set[tuple[str, str]]] = field(default_factory=lambda: defaultdict(set))
@@ -284,6 +286,7 @@ def _analyse_facts(source: _Source, batch: int) -> None:
         if tid not in seen:
             seen.add(tid)
             source.trade_batches[batch].append(tid)
+            source.trades_by_symbol[batch][fields[symbol]].append(tid)
     cash = _batch_path(root, batch, answer_key.CASH_SOURCE)
     for _, fields in _rows(cash, CASH_ACCOUNT[batch] + 1):
         _owner_of_account(source, fields[CASH_ACCOUNT[batch]], cash)
@@ -313,6 +316,13 @@ def _analyse(root: Path) -> _Source:
     return source
 
 
+@dataclass(frozen=True)
+class _Budget:
+    target: int
+    securities: int
+    sampled: frozenset[Any]
+
+
 @dataclass
 class _Plan:
     customers: set[str]
@@ -321,10 +331,8 @@ class _Plan:
     trades: set[str] = field(default_factory=set)
     cash: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     watches: set[tuple[str, str]] = field(default_factory=set)
-    trade_targets: dict[int, int] = field(default_factory=dict)
-    sampled_trades: dict[int, set[str]] = field(default_factory=dict)
+    budgets: dict[str, dict[int, _Budget]] = field(default_factory=lambda: defaultdict(dict))
     forced_trades: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    customers_for_budget: int = 0
     rare_customers_added: int = 0
     rare_trades_added: int = 0
 
@@ -354,6 +362,17 @@ def _choose_customers(source: _Source, fraction: float, seed: int, covered_tax_r
         if not owners & kept:
             kept.add(_first(owners, seed, "coverage"))
     return kept, coverage
+
+
+def _security_prefix(rows_by_symbol: dict[str, list[Any]], target: int, seed: int) -> tuple[list[Any], int]:
+    pool: list[Any] = []
+    securities = 0
+    for symbol in sorted(rows_by_symbol, key=lambda symbol: _rank(seed, "security", symbol)):
+        pool.extend(rows_by_symbol[symbol])
+        securities += 1
+        if len(pool) >= target:
+            break
+    return pool, securities
 
 
 class _Planner:
@@ -407,30 +426,13 @@ class _Planner:
     def thin_trades(self) -> None:
         source, plan = self.source, self.plan
         for batch in BATCH_IDS:
-            tids = source.trade_batches[batch]
-            target = max(1, _scaled(self.fraction, len(tids)))
-            by_customer: dict[str, list[str]] = defaultdict(list)
-            for tid in tids:
-                by_customer[source.account_owner[source.trade_account[tid]]].append(tid)
-            pool = sum(len(by_customer[customer]) for customer in plan.customers if customer in by_customer)
-            if pool < target:
-                outside = sorted(
-                    (customer for customer in by_customer if customer not in plan.customers),
-                    key=lambda customer: _rank(self.seed, "trade-customer", customer),
-                )
-                for customer in outside:
-                    self.add_customer(customer)
-                    plan.customers_for_budget += 1
-                    pool += len(by_customer[customer])
-                    if pool >= target:
-                        break
-            candidates = [tid for customer in plan.customers for tid in by_customer.get(customer, ())]
-            candidates.sort(key=lambda tid: _rank(self.seed, "trade", f"{batch}:{tid}"))
-            chosen = candidates[:target]
+            target = max(1, _scaled(self.fraction, len(source.trade_batches[batch])))
+            pool, securities = _security_prefix(source.trades_by_symbol[batch], target, self.seed)
+            pool.sort(key=lambda tid: _rank(self.seed, "trade", f"{batch}:{tid}"))
+            chosen = pool[:target]
             for tid in chosen:
                 self.require_trade(tid)
-            plan.trade_targets[batch] = target
-            plan.sampled_trades[batch] = set(chosen)
+            plan.budgets["trade"][batch] = _Budget(target, securities, frozenset(chosen))
 
     def keep_rare_customers(self) -> None:
         for (batch, attribute), ids in sorted(self.source.rare_customers.items()):
@@ -456,34 +458,41 @@ class _Planner:
         source, plan = self.source, self.plan
         for batch in BATCH_IDS:
             accounts = source.cash_accounts[batch]
+            target = max(1, _scaled(self.fraction, len(accounts)))
+            lines: dict[str, list[int]] = defaultdict(list)
             for number, account in enumerate(accounts, start=1):
-                if account in plan.accounts and _share(self.seed, "cash", f"{batch}:{number}", self.fraction):
-                    plan.cash[batch].add(number)
-            if not plan.cash[batch]:
-                reachable = [n for n, account in enumerate(accounts, start=1) if account in plan.accounts]
-                number = min(
-                    reachable or range(1, len(accounts) + 1),
-                    key=lambda n: _rank(self.seed, "cash-batch", f"{batch}:{n}"),
+                lines[account].append(number)
+            pool = sum(len(lines[account]) for account in plan.accounts if account in lines)
+            if pool < target:
+                outside = sorted(
+                    (account for account in lines if account not in plan.accounts),
+                    key=lambda account: _rank(self.seed, "cash-account", account),
                 )
-                self.require_account(accounts[number - 1])
-                plan.cash[batch].add(number)
+                for account in outside:
+                    self.require_account(account)
+                    pool += len(lines[account])
+                    if pool >= target:
+                        break
+            candidates = [number for account in plan.accounts for number in lines.get(account, ())]
+            candidates.sort(key=lambda number: _rank(self.seed, "cash", f"{batch}:{number}"))
+            chosen = candidates[:target]
+            plan.cash[batch].update(chosen)
+            plan.budgets["cash"][batch] = _Budget(target, 0, frozenset(chosen))
 
     def thin_watches(self) -> None:
-        plan = self.plan
+        source, plan = self.source, self.plan
         for batch in BATCH_IDS:
-            for pair in self.source.watch_pairs[batch]:
-                if pair[0] in plan.customers and _share(self.seed, "watch", f"{pair[0]}:{pair[1]}", self.fraction):
-                    plan.watches.add(pair)
-        for batch in BATCH_IDS:
-            pairs = self.source.watch_pairs[batch]
-            if not plan.watches & pairs:
-                reachable = [pair for pair in pairs if pair[0] in plan.customers]
-                self.require_pair(
-                    min(
-                        reachable or pairs,
-                        key=lambda pair: _rank(self.seed, "watch-batch", f"{pair[0]}:{pair[1]}"),
-                    )
-                )
+            pairs = source.watch_pairs[batch]
+            target = max(1, _scaled(self.fraction, len(pairs)))
+            by_symbol: dict[str, list[tuple[str, str]]] = defaultdict(list)
+            for pair in pairs:
+                by_symbol[pair[1]].append(pair)
+            pool, securities = _security_prefix(by_symbol, target, self.seed)
+            pool.sort(key=lambda pair: _rank(self.seed, "watch", f"{batch}:{pair[0]}:{pair[1]}"))
+            chosen = pool[:target]
+            for pair in chosen:
+                self.require_pair(pair)
+            plan.budgets["watch"][batch] = _Budget(target, securities, frozenset(chosen))
 
 
 def _plan(source: _Source, fraction: float, seed: int, covered_tax_rates: int) -> _Plan:
@@ -631,6 +640,22 @@ def _check_source(source_dir: Path) -> dict[str, Any]:
     return manifest
 
 
+@contextmanager
+def _exclusive(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        while not host_lock.try_lock(descriptor):
+            check_deadline()
+            time.sleep(LOCK_POLL_SECONDS)
+        try:
+            yield
+        finally:
+            host_lock.unlock(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def downsample(
     source_dir: Path | str,
     output_dir: Path | str,
@@ -660,7 +685,9 @@ def downsample(
     return replace(result, output_dir=out)
 
 
-def _reusable(out: Path, source: digen.DigenResult, target_scale: float, seed: int) -> dict[str, Any] | None:
+def _reusable(
+    out: Path, library_version: str, target_scale: float, seed: int, covered_tax_rates: int
+) -> dict[str, Any] | None:
     if not (out / digen.MANIFEST_FILENAME).is_file():
         return None
     try:
@@ -669,11 +696,12 @@ def _reusable(out: Path, source: digen.DigenResult, target_scale: float, seed: i
         return None
     recorded = manifest.get("source", {})
     same = (
-        recorded.get("provider") == PROVIDERS[source.provider]
+        recorded.get("provider") == digen.NATIVE_DOWNSAMPLED_PROVIDER
         and recorded.get("downsampler_version") == DOWNSAMPLER_VERSION
         and recorded.get("seed") == seed
         and recorded.get("target_scale") == target_scale
-        and recorded.get("source_manifest_hash") == source.manifest_hash
+        and recorded.get("covered_tax_rates") == covered_tax_rates
+        and recorded.get("source_library_version") == library_version
     )
     return manifest if same else None
 
@@ -690,13 +718,19 @@ def generate(
     if target not in TARGET_SCALES:
         raise DownsampleError(f"target scale {scale_factor!r} is not one of {', '.join(map(str, TARGET_SCALES))}")
     out = Path(output_dir).resolve()
-    source = digen.generate(SOURCE_SCALE, source_dir, backend="native")
-    manifest = _reusable(out, source, target, seed)
+    shared = Path(source_dir).resolve()
+    library_version = str(digen.load_benchbox_datagen().__version__)
+    manifest = _reusable(out, library_version, target, seed, covered_tax_rates)
     reused = manifest is not None
     if manifest is None:
-        digen.prepare_output_dir(out)
-        downsample(source.output_dir, out, target, seed, covered_tax_rates)
-        manifest = digen.verify_staging(out)
+        with _exclusive(shared.with_name(f".{shared.name}.lock")):
+            manifest = _reusable(out, library_version, target, seed, covered_tax_rates)
+            reused = manifest is not None
+            if manifest is None:
+                source = digen.generate(SOURCE_SCALE, shared, backend="native")
+                digen.prepare_output_dir(out)
+                downsample(source.output_dir, out, target, seed, covered_tax_rates)
+                manifest = digen.verify_staging(out)
     return digen.result_from_manifest(out, manifest, elapsed_seconds(started), reused=reused)
 
 
@@ -775,17 +809,42 @@ def _write_facts(
 
 def _trade_budget(trade_ids: list[str], plan: _Plan, batch: int) -> dict[str, int]:
     present = plan.trades.intersection(trade_ids)
-    sampled = len(plan.sampled_trades[batch])
+    budget = plan.budgets["trade"][batch]
+    sampled = len(budget.sampled)
     holdings = len(plan.forced_trades["holding"].intersection(trade_ids))
     rare = len(plan.forced_trades["rare"].intersection(trade_ids))
     return {
         "source_trades": len(trade_ids),
-        "target": plan.trade_targets[batch],
+        "target": budget.target,
+        "securities": budget.securities,
         "kept": len(present),
         "sampled": sampled,
         "forced_by_holdings": holdings,
         "forced_by_rare_cases": rare,
         "shared_with_other_batches": len(present) - sampled - holdings - rare,
+    }
+
+
+def _watch_budget(pairs: set[tuple[str, str]], plan: _Plan, batch: int) -> dict[str, int]:
+    budget = plan.budgets["watch"][batch]
+    kept = len(plan.watches & pairs)
+    return {
+        "source_pairs": len(pairs),
+        "target": budget.target,
+        "securities": budget.securities,
+        "kept": kept,
+        "sampled": len(budget.sampled),
+        "shared_with_other_batches": kept - len(budget.sampled),
+    }
+
+
+def _cash_budget(rows: int, plan: _Plan, batch: int) -> dict[str, int]:
+    budget = plan.budgets["cash"][batch]
+    return {
+        "source_rows": rows,
+        "target": budget.target,
+        "kept": len(plan.cash[batch]),
+        "sampled": len(budget.sampled),
     }
 
 
@@ -882,14 +941,20 @@ def _downsample(
         "trade_budget": {
             BATCH_ROW_KEYS[batch]: _trade_budget(analysed.trade_batches[batch], plan, batch) for batch in BATCH_IDS
         },
-        "customers_added_for_trade_budget": plan.customers_for_budget,
+        "watch_budget": {
+            BATCH_ROW_KEYS[batch]: _watch_budget(analysed.watch_pairs[batch], plan, batch) for batch in BATCH_IDS
+        },
+        "cash_budget": {
+            BATCH_ROW_KEYS[batch]: _cash_budget(len(analysed.cash_accounts[batch]), plan, batch) for batch in BATCH_IDS
+        },
+        "securities_kept": len(symbols),
         "rare_customers_added": plan.rare_customers_added,
         "rare_trades_added": plan.rare_trades_added,
         "rare_cases": _rare_cases(key, analysed),
         "proportional_customers": _scaled(fraction, len(analysed.universe)),
         "source_scale_factor": SOURCE_SCALE,
         "generator_audit_scale_factor": SOURCE_SCALE,
-        "source_manifest_hash": source_manifest["manifest_hash"],
+        "source_data_sha256": digen.source_data_sha256(source_manifest),
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),
         "source_tools_sha256": origin.get("tools_sha256"),
@@ -911,7 +976,7 @@ def _downsample(
         seed=seed,
         fraction=fraction,
         manifest_hash=manifest_hash,
-        source_manifest_hash=str(source_manifest["manifest_hash"]),
+        source_data_sha256=digen.source_data_sha256(source_manifest),
         customers_kept=len(plan.customers),
         coverage_customers=plan.coverage,
         customers_total=len(analysed.universe),

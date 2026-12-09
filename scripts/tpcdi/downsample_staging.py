@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
                 "coverage_customers": result.coverage_customers,
                 "customers_total": result.customers_total,
                 "manifest_hash": result.manifest_hash,
-                "source_manifest_hash": result.source_manifest_hash,
+                "source_data_sha256": result.source_data_sha256,
                 "file_count": result.file_count,
                 "size_bytes": result.size_bytes,
                 "row_counts": result.row_counts,

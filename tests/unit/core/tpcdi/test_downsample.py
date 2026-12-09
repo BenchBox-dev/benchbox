@@ -3,8 +3,12 @@ from __future__ import annotations
 import csv
 import json
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
@@ -587,7 +591,7 @@ def test_the_manifest_records_provider_seed_scale_version_and_source_hash(source
     assert recorded["seed"] == 7
     assert recorded["target_scale"] == 0.01
     assert recorded["downsampler_version"] == downsample.DOWNSAMPLER_VERSION
-    assert recorded["source_manifest_hash"] == source_manifest["manifest_hash"]
+    assert recorded["source_data_sha256"] == digen.source_data_sha256(source_manifest)
     assert recorded["source_scale_factor"] == 3
     assert manifest["scale_factor"] == 0.01
     assert manifest["manifest_hash"] == result.manifest_hash
@@ -766,6 +770,26 @@ def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_i
             + budget["shared_with_other_batches"]
         )
         assert budget["shared_with_other_batches"] >= 0, key
+        ranked = sorted(
+            {row[downsample.TRADE[batch][1]] for row in lines(source / f"Batch{batch}" / "Trade.txt")},
+            key=lambda symbol: downsample._rank(downsample.DEFAULT_SEED, "security", symbol),
+        )
+        kept_symbols = {
+            row[downsample.TRADE[batch][1]] for row in lines(result.output_dir / f"Batch{batch}" / "Trade.txt")
+        }
+        outside_prefix = kept_symbols - set(ranked[: budget["securities"]])
+        assert (
+            len(outside_prefix)
+            <= budget["forced_by_holdings"] + budget["forced_by_rare_cases"] + budget["shared_with_other_batches"]
+        ), key
+        watch = recorded["watch_budget"][key]
+        assert watch["target"] == max(1, round(fraction * watch["source_pairs"])), key
+        assert watch["sampled"] == watch["target"], key
+        assert watch["kept"] == watch["sampled"] + watch["shared_with_other_batches"], key
+        cash = recorded["cash_budget"][key]
+        written_cash = len(lines(result.output_dir / f"Batch{batch}" / "CashTransaction.txt"))
+        assert cash["target"] == max(1, round(fraction * cash["source_rows"])), key
+        assert cash["kept"] == cash["sampled"] == cash["target"] == written_cash, key
     assert recorded["trades_kept"] == result.trades_kept == len(kept_trades(result.output_dir))
     assert recorded["proportional_customers"] == round(fraction * recorded["customers_total"])
     _, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")
@@ -833,15 +857,29 @@ def test_a_kept_historical_customer_update_reaches_at_least_two_kept_accounts(so
     assert max(per_customer.values()) >= 2
 
 
+NATIVE_VERSION = "9.9.9"
+
+
+def as_native(source: Path, version: str = NATIVE_VERSION) -> None:
+    digen.write_manifest(
+        source,
+        3,
+        {"historical": 0, "incremental_1": 0, "incremental_2": 0},
+        {"provider": digen.NATIVE_PROVIDER, "library_version": version},
+    )
+
+
 @pytest.fixture
 def native_calls(source: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
     calls: list[tuple[object, ...]] = []
+    as_native(source)
 
     def fake_generate(scale, output, *, backend=None):
         calls.append((scale, Path(output), backend))
         return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
 
     monkeypatch.setattr(digen, "generate", fake_generate)
+    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
     return calls
 
 
@@ -865,6 +903,7 @@ def test_generate_reuses_matching_output_and_rebuilds_when_the_seed_or_scale_dif
     other_scale = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", seed=5, covered_tax_rates=3)
 
     assert again.reused and again.manifest_hash == first.manifest_hash
+    assert len(native_calls) == 3
     assert not other_seed.reused and other_seed.manifest_hash != first.manifest_hash
     assert not other_scale.reused and other_scale.scale_factor == 0.01
 
@@ -879,6 +918,65 @@ def test_generate_never_clears_a_directory_holding_files_it_did_not_write(
         downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
 
     assert (tmp_path / "out" / "mine.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_a_warm_run_reuses_a_valid_sample_without_touching_the_source(
+    native_calls: list[tuple[object, ...]], tmp_path: Path
+) -> None:
+    downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+    native_calls.clear()
+
+    again = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+
+    assert again.reused
+    assert native_calls == []
+
+
+def test_a_new_library_version_rebuilds_the_sample_but_keeps_its_identity(
+    native_calls: list[tuple[object, ...]], source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+    as_native(source, "9.9.10")
+    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__="9.9.10"))
+
+    second = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+
+    assert not second.reused
+    assert second.manifest_hash == first.manifest_hash
+    assert digen.verify_staging(tmp_path / "out")["source"]["source_library_version"] == "9.9.10"
+
+
+def test_concurrent_cold_runs_build_the_shared_source_and_the_sample_once(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    as_native(source)
+    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
+    state = {"active": 0, "peak": 0, "builds": 0}
+    guard = threading.Lock()
+
+    def slow_generate(scale, output, *, backend=None):
+        with guard:
+            state["active"] += 1
+            state["builds"] += 1
+            state["peak"] = max(state["peak"], state["active"])
+        time.sleep(0.3)
+        with guard:
+            state["active"] -= 1
+        return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
+
+    monkeypatch.setattr(digen, "generate", slow_generate)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(
+            pool.map(
+                lambda _: downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3),
+                range(3),
+            )
+        )
+
+    assert state["peak"] == 1
+    assert state["builds"] == 1
+    assert sorted(result.reused for result in results) == [False, True, True]
+    assert len({result.manifest_hash for result in results}) == 1
 
 
 def test_generate_refuses_a_scale_other_than_the_test_scales(
@@ -936,3 +1034,14 @@ def test_a_key_whose_generator_rows_differ_from_the_source_generator_audit_is_re
 
     with pytest.raises(downsample.DownsampleError, match="Generator_audit.csv differs"):
         downsample._check_key(tmp_path, key, {})
+
+
+def test_a_zero_tax_rate_floor_drops_the_coverage_customers_and_keeps_the_sample_closed(
+    source: Path, tmp_path: Path
+) -> None:
+    padded = run(source, tmp_path, "padded", 0.01, covered_tax_rates=12)
+    bare = run(source, tmp_path, "bare", 0.01, covered_tax_rates=0)
+
+    assert bare.coverage_customers == 0
+    assert bare.customers_kept < padded.customers_kept
+    assert_closed(bare.output_dir)

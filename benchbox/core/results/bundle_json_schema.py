@@ -698,7 +698,7 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "seed": integer,
                             "target_scale": {"type": "number", "exclusiveMinimum": 0},
                             "source_scale_factor": integer,
-                            "source_manifest_hash": digest,
+                            "source_data_sha256": digest,
                             "source_library_version": text,
                             "manifest_hash": digest,
                             "staging_unchanged": flag,

@@ -360,13 +360,34 @@ def _scale_token(scale_factor: Any) -> int | float:
     return int(value) if value.is_integer() else value
 
 
+DOWNSAMPLED_IDENTITY_KEYS = (
+    "provider",
+    "downsampler_version",
+    "seed",
+    "target_scale",
+    "source_scale_factor",
+    "source_data_sha256",
+)
+
+
+def source_data_sha256(manifest: Mapping[str, Any]) -> str:
+    listed = sorted(
+        (str(entry["path"]), int(entry["size_bytes"]), str(entry.get("checksum")), int(entry["row_count"]))
+        for table in manifest.get("tables", {}).values()
+        for entries in table.get("formats", {}).values()
+        for entry in entries
+        if entry["path"] != REPORT_NAME
+    )
+    return hashlib.sha256(json.dumps(listed, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 def _provenance(source: Mapping[str, Any]) -> dict[str, Any]:
     provider = source.get("provider")
     if provider == NATIVE_PROVIDER:
         return {"provider": provider, "library_version": source.get("library_version")}
     if provider == PROVIDER:
         return {"tools_sha256": TOOLS_ARCHIVE_SHA256}
-    return {key: value for key, value in source.items() if key != "row_counts"}
+    return {key: source.get(key) for key in DOWNSAMPLED_IDENTITY_KEYS}
 
 
 def _identity(

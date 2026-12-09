@@ -134,7 +134,7 @@
                     "seed",
                     "target_scale",
                     "source_scale_factor",
-                    "source_manifest_hash",
+                    "source_data_sha256",
                     "source_library_version",
                     "manifest_hash",
                     "staging_unchanged"
@@ -157,7 +157,7 @@
                     "source_scale_factor": {
                       "type": "integer"
                     },
-                    "source_manifest_hash": {
+                    "source_data_sha256": {
                       "type": "string",
                       "pattern": "^[0-9a-f]{64}$"
                     },

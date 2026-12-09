@@ -60,7 +60,7 @@ def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> di
             "seed": source["seed"],
             "target_scale": source["target_scale"],
             "source_scale_factor": source["source_scale_factor"],
-            "source_manifest_hash": source["source_manifest_hash"],
+            "source_data_sha256": source["source_data_sha256"],
             "source_library_version": source["source_library_version"],
             "manifest_hash": manifest["manifest_hash"],
             "staging_unchanged": staging_unchanged,
