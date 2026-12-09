@@ -46069,10 +46069,15 @@
       "title": "Modularize build orchestration by domain after quality contracts stabilize"
     },
     "monitor-nightly-cedardb-throughput-gate-and-floor": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T16:10:02Z",
+        "generation": "4509f46b1dd4414a9698299d8d9867d5",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify first unquarantined nightly throughput run and numeric floor baseline"
     },
     "motherduck-cloud-deployment-integration-testing": {
