@@ -1244,6 +1244,52 @@ def test_the_downsample_test_scales_are_all_registered_scales() -> None:
     )
 
 
+PINNED_SEED_PROBLEM = "The downsampling seed is not the pinned seed."
+PINNED_HASH_PROBLEM = "The downsampled manifest hash is not the pinned reference for this scale factor."
+PINNED_COUNTS_PROBLEM = "The downsampled row counts are not the pinned reference for this scale factor."
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1])
+def test_the_pinned_downsample_references_are_accepted(scale: float) -> None:
+    payload = complete_payload(scale)
+    pinned = corpus_rule.load_data()["tpcdi_source"]["downsample"]["references"]["0.3.0"]["6"][repr(float(scale))]
+
+    assert _block(payload)["source"]["manifest_hash"] == pinned["manifest_hash"]
+    assert _block(payload)["row_counts"] == pinned["row_counts"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+def test_a_downsample_with_another_seed_is_refused() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"]["seed"] = 7
+
+    assert PINNED_SEED_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_downsample_with_another_manifest_hash_is_refused() -> None:
+    payload = complete_payload(0.1)
+    _block(payload)["source"]["manifest_hash"] = "1" * 64
+    payload["benchmark"]["data_generation_hash"] = payload["benchmark"]["manifest_hash"] = "1" * 64
+
+    assert PINNED_HASH_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_downsample_with_other_row_counts_is_refused() -> None:
+    payload = complete_payload(1)
+    _block(payload)["row_counts"]["rh"] += 1
+
+    assert PINNED_COUNTS_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_list_valued_source_library_version_is_a_problem_not_an_error() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"]["source_library_version"] = ["0.3.0"]
+
+    assert "The native TPC-DI library version has no verified source evidence." in (
+        corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+
 def test_the_downsample_schema_requires_its_provenance_fields() -> None:
     from jsonschema import Draft202012Validator
 

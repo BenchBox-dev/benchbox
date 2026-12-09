@@ -791,8 +791,33 @@ def _tpcdi_timing_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
     return problems
 
 
+def _tpcdi_downsample_reference_problems(
+    block: Mapping[str, Any],
+    source: Mapping[str, Any],
+    downsample: Mapping[str, Any],
+    version: Any,
+    scale: float | None,
+) -> list[str]:
+    sampler = source.get("downsampler_version")
+    if not isinstance(version, str) or not isinstance(sampler, str) or scale is None:
+        return []
+    by_scale = _mapping(_mapping(_mapping(downsample.get("references")).get(version)).get(sampler))
+    pinned = _mapping(by_scale.get(repr(float(scale))))
+    if not pinned:
+        return ["The downsampled result has no pinned reference for its source version, sampler version and scale."]
+    problems: list[str] = []
+    if source.get("seed") != pinned.get("seed") or isinstance(source.get("seed"), bool):
+        problems.append("The downsampling seed is not the pinned seed.")
+    if source.get("manifest_hash") != pinned.get("manifest_hash"):
+        problems.append("The downsampled manifest hash is not the pinned reference for this scale factor.")
+    counts = _mapping(block.get("row_counts"))
+    if {key: counts.get(key) for key in TPCDI_ROW_COUNT_KEYS} != pinned.get("row_counts"):
+        problems.append("The downsampled row counts are not the pinned reference for this scale factor.")
+    return problems
+
+
 def _tpcdi_downsample_problems(
-    data: Mapping[str, Any], source: Mapping[str, Any], downsample: Mapping[str, Any]
+    data: Mapping[str, Any], block: Mapping[str, Any], source: Mapping[str, Any], downsample: Mapping[str, Any]
 ) -> list[str]:
     benchmark = _mapping(data.get("benchmark"))
     problems: list[str] = []
@@ -808,7 +833,7 @@ def _tpcdi_downsample_problems(
         problems.append("The downsampled source is not the verified source scale factor.")
     version = source.get("source_library_version")
     expected = _mapping(downsample.get("source_manifests")).get(version) if isinstance(version, str) else None
-    if version not in TPCDI_VERIFIED_NATIVE_VERSIONS or expected is None:
+    if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS or expected is None:
         problems.append("The native TPC-DI library version has no verified source evidence.")
     elif source.get("source_manifest_hash") != expected:
         problems.append("The source staging manifest is not the verified native source for its scale factor.")
@@ -828,6 +853,7 @@ def _tpcdi_downsample_problems(
     ):
         shown = ", ".join(f"{float(option):g}" for option in test_scales) if isinstance(test_scales, list) else ""
         problems.append(f"A downsampled source supplies only the test scales {shown}.")
+    problems.extend(_tpcdi_downsample_reference_problems(block, source, downsample, version, scale))
     return problems
 
 
@@ -847,7 +873,7 @@ def _tpcdi_source_problems(
         return [f"The data source provider {provider!r} is not one BenchBox accepts."]
     downsample = _mapping(reference.get("downsample"))
     if provider == downsample.get("provider"):
-        return _tpcdi_downsample_problems(data, source, downsample)
+        return _tpcdi_downsample_problems(data, block, source, downsample)
     scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))
     if scale is not None and scale < TPCDI_SUBSCALE_BELOW:
         return ["A scale factor below the smallest standard scale needs a downsampled source."]

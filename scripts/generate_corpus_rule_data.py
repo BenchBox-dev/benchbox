@@ -21,7 +21,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
-from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
@@ -96,6 +96,13 @@ def build_data() -> dict[str, Any]:
                 "source_scale_factor": SOURCE_SCALE,
                 "downsampler_versions": [DOWNSAMPLER_VERSION],
                 "target_scales": list(TARGET_SCALES),
+                "references": {
+                    version: {
+                        sampler: {_scale_key(scale): reference for scale, reference in sorted(scales.items())}
+                        for sampler, scales in sorted(samplers.items())
+                    }
+                    for version, samplers in sorted(DOWNSAMPLE_REFERENCES.items())
+                },
                 "source_manifests": {
                     version: scales[SOURCE_SCALE] for version, scales in sorted(NATIVE_SOURCE_MANIFEST_SHA256.items())
                 },

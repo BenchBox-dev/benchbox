@@ -22,7 +22,11 @@ from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, au
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
-from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_MANIFEST_SHA256, REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import (
+    DOWNSAMPLE_REFERENCES,
+    NATIVE_SOURCE_MANIFEST_SHA256,
+    REFERENCE_SOURCES,
+)
 from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
@@ -56,9 +60,12 @@ def native_manifest(scale_factor: float = 3) -> dict[str, Any]:
 
 def downsampled_manifest(scale_factor: float) -> dict[str, Any]:
     _, counts = _source_reference(scale_factor, "benchbox-datagen")
+    pinned = DOWNSAMPLE_REFERENCES["0.3.0"][downsample.DOWNSAMPLER_VERSION].get(float(scale_factor))
+    if pinned is not None:
+        counts = pinned["row_counts"]
     return {
         "scale_factor": scale_factor,
-        "manifest_hash": "c" * 64,
+        "manifest_hash": pinned["manifest_hash"] if pinned is not None else "c" * 64,
         "source": {
             "provider": "benchbox-datagen-downsampled",
             "data_generation_version": 1,
