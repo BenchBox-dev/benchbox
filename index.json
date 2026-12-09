@@ -33066,9 +33066,9 @@
       "needs": [
         "platform-config-records-unapplied-defaults"
       ],
-      "priority": "low",
+      "priority": "medium",
       "status": "open",
-      "title": "Decide how to correct unapplied thread and memory fields in stored bundles"
+      "title": "Annotate historical thread_limit and memory_limit fields at read time without changing stored bundles"
     },
     "corpus-rule-fast-tier-test-cost-20261126": {
       "claim": null,
