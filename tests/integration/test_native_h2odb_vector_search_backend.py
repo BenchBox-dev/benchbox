@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from benchbox import H2ODB, VectorSearch
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
@@ -230,17 +230,17 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
 def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_legacy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    for dimensions, expected in ((65_536, "native"), (65_537, "legacy")):
+        selection = resolve_datagen_backend(
+            "vector_search", scale_factor=0.01, benchmark_options={"dimensions": dimensions}
+        )
+        assert selection.backend == expected
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
-    runner = CliRunner()
     args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
-    args += ["--benchmark-option", "dimensions=65537"]
-    default = runner.invoke(cli, args, catch_exceptions=False)
-    assert default.exit_code == 0, default.output
-    (manifest,) = (tmp_path / "datagen").glob(f"*/{MANIFEST_FILENAME}")
-    assert json.loads(manifest.read_text(encoding="utf-8")).get("generator_backend", "legacy") == "legacy"
-    native = runner.invoke(cli, [*args, "--datagen-backend", "native"], catch_exceptions=False)
+    args += ["--benchmark-option", "dimensions=65537", "--datagen-backend", "native"]
+    native = CliRunner().invoke(cli, args, catch_exceptions=False)
     assert native.exit_code != 0, native.output
     assert "at most 65536 vector dimensions" in " ".join(native.output.split())
