@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Unit tests cover failed qualification with named queries, an expected=None error case, passed qualification and no receipt; ordinary and quiet paths exit 1 and publish nothing.",
+    "A real local official TPC-DS SF 1 clickhouse-local failure prints the failing qualification query ids; the ids are recorded on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206.",
+    "Qualification, row-count, scoring and corpus rules are unchanged."
+  ],
+  "description": "## Problem\nWhen the official qualification check fails, the CLI prints only \"Benchmark failed: FAILED: qualification failed\" (benchbox/core/results/status.py, validation_failure_summary). A local official TPC-DS SF 1 run on clickhouse-local reached power 103/103, throughput 2x4 streams 103/103 and maintenance 22/22, then ended with that line, so neither the operator nor the seed log can say which qualification query, expected value or observed value failed. The structured qualification receipt already carries the per-query outcome; the summary does not use it. This is the qualification counterpart of report-seed-non-query-validation-failure-20261207 (merged as #4825 for failed validation stages and row-count checks).\n\n## Change\nName the failing qualification queries (query id, and expected versus observed row count or the receipt's own error text when present), cap the list at a small fixed number and state how many failed in total. Read only fields already present in the qualification receipt on BenchmarkResults.\n\n## Decision gates\nNone for the reporting change. Whether a failed run should also write its receipt to disk is a separate owner decision in failed-official-runs-save-no-qualification-receipt-20261209.\n\n## Verification rubric\n- A unit test builds a result whose qualification receipt has two failed queries (one with expected=None and an error text) and asserts the summary names both query ids, the failed total, and the values only when present.\n- A test proves a result whose qualification passed, and a result with no qualification receipt, are unchanged.\n- Ordinary and quiet CLI paths still exit 1, still publish nothing, and print the named queries.\n- A real local official TPC-DS SF 1 run on clickhouse-local (via make heavy-run) prints the names; record them on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206.\n\n## Guardrails\n- Do not change qualification comparison, row-count rules, scoring, status, exit codes or corpus thresholds, and do not relax any check to make a run pass.\n- Do not print arbitrary receipt content or answer-set rows; only query ids, counts and the receipt's own short error text.\n- Heavy work only through make heavy-run; no cloud spend. Normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings (make comment-policy-check).",
+  "links": [
+    "benchbox/core/results/status.py",
+    "benchbox/core/runner/qualification.py",
+    "benchbox/core/tpcds/qualification/library.py",
+    "report-seed-non-query-validation-failure-20261207",
+    "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T14:40:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "008c450485c3402eb8c0207b5736d3a3",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}

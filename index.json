@@ -46091,6 +46091,13 @@
       "status": "done",
       "title": "Multi-Region Performance Testing"
     },
+    "name-failing-qualification-queries-in-failure-summary-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Name the failing qualification queries in the CLI failure summary instead of only 'qualification failed'"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [
