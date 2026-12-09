@@ -46216,6 +46216,19 @@
       "status": "done",
       "title": "Decide the next version and complete a verified BenchBox package release"
     },
+    "nightly-cleanup-post-merge-verification-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-v2-fix-windows-security-reporter-20261209",
+        "nightly-v2-retire-perf-and-dead-jobs-20261209",
+        "scheduled-workflows-consolidate-and-throttle-20261209",
+        "trunk-uat-and-tpcds-qual-cadence-reporting-20261209",
+        "scheduled-workflows-shift-crons-off-peak-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify post-merge scheduled nightly runs, #4387/#4388, and 14-day off-peak cron timing"
+    },
     "nightly-liveness-diagnose-harden-20261008": {
       "claim": null,
       "needs": [],
