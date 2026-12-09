@@ -4,6 +4,7 @@
     "If BenchBox SQL/translation: fixed. If DuckDB regression (owner decision 2026-12-08): only 5_v1 skipped on DuckDB in UAT with the measured reason, a restoration item to adopt the first stable fixed DuckDB, and an upstream report.",
     "Merged PR; duckdb shard passes the cell."
   ],
+  "closing_note": "Resolved by PR #4838, merged as 234a87b8cea7fd935c42146f6425965bdfde2d7c. The cause is a DuckDB 2.0.1 regression in the decorrelated plan for a correlated scalar subquery plus a correlated EXISTS. The SQL is byte-identical across versions. 2.0.0 runs it in 0.1 s; 2.0.1 and 2.0.2.dev2611230823 exhaust the temp directory. 5_v1 is skipped on DuckDB only, with the measured reason. Restoration: restore-tpchavoc-5v1-duckdb-20261208. Upstream: https://github.com/duckdb/duckdb/issues/30056. Verified by the PR's preflight (4167 tests), a hosted review SHIP and green CI.",
   "description": "Trunk UAT 47508266355 onward: duckdb tpchavoc SF1 5_v1 exhausts max_temp_directory_size (83 GiB) and the cell hits 1200 s; passed in 61 s on DuckDB 2.0.0 (47254852131). Lock moved to 2.0.1 in #4646; SQLGlot also changed in that window.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -24,6 +25,15 @@
       "generation": "141527af269043f1900cfc5d42954dd4",
       "op": "take",
       "op_id": "fbe725a623fdfccdda3ea403319df6f2",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T00:39:11Z",
+      "client": "omp-coding-agent",
+      "generation": "141527af269043f1900cfc5d42954dd4",
+      "op": "finish",
+      "op_id": "c744b16d3e64c273fdd16a3aca99bd25",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
