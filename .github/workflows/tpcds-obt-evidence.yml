@@ -14,6 +14,10 @@ on:
         description: BenchBox commit holding the reference transformer
         default: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
 
+concurrency:
+  group: tpcds-obt-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
