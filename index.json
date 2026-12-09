@@ -34905,9 +34905,9 @@
     },
     "datagen-bb-tpcdi-native-switch": {
       "claim": {
-        "expires_at": "2026-12-10T22:36:15Z",
-        "generation": "2c66310989dd44cf8910713a42b1d67f",
-        "renewals": 0,
+        "expires_at": "2026-12-10T22:36:30Z",
+        "generation": "9902e9a248414c84886383880e1cf080",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
       },
       "needs": [
