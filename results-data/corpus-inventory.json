@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-09T00:39:23.053609+00:00",
+  "generated_at": "2026-12-09T14:32:30.030194+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -738,6 +738,51 @@
       "bundle_sha256": "d16c01a4367b40ea6ff8998edec2cb74c626f6236aa22c35628fd4fefb8d6f12"
     },
     {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_192921_2e995ba3.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:29:12.292001",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "858d83055385901efabc47abec022d841b8540c0d27d360749434836c6fd2e8f"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_192959_3ad8cf17.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:29:41.364385",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "e40732190c1a44c5ba95b1ca4fba914e66172ca8f9b48b89960a7c9c610c4602"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193033_b4dc3029.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:30:24.209596",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "742105b49a0f2b6d4937937986264f4df53c8b6bfe1243832a8d75296f49380c"
+    },
+    {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193106_4d290327.json",
       "benchmark": "clickbench",
       "benchmark_name": "ClickBench",
@@ -751,6 +796,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "160e9e3dc88df0dd63a42c93e030dfdc0ce1135fa8d47088ece912ec5c2a2a68"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193119_21a001a9.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:31:10.390159",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "4405c9380996e6df54dd2f2f12f456aac89827806f6f3b860a567ea4b220fe1c"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193142_ed297bb0.json",
@@ -783,6 +843,36 @@
       "bundle_sha256": "5cbdfe59ce6daead4adcc26b3274b9f9d05c6b9ad67b57fb9e6c2c81868fbc30"
     },
     {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193249_626003d1.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:32:39.459879",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "888aee1a51a001dd0d235bb5faa84e4a8c9730a1221c02b68c770fb4bd6e2549"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193441_98fcc9e2.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:34:22.957079",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "50a6ebb657ebabbfb7719ef56d09d6ed912e951b2e56dca9194970e2f927a448"
+    },
+    {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193552_a0b00a51.json",
       "benchmark": "clickbench",
       "benchmark_name": "ClickBench",
@@ -796,6 +886,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "e039209f419a89fc9a920b8d8879b4ded8103e15164ac2bb8b819d6658e898d2"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193705_96ad337b.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:36:54.998339",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "c30fb6601757a4eb0a500cfa35db550f9e5990e1321c1fb87bd4a8654ab89b6f"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193722_66973221.json",
@@ -813,6 +918,36 @@
       "bundle_sha256": "fbefb82733825714759cb4f50cd7d4df423e120dc28fa3e62452ad9a8c65963e"
     },
     {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193750_77659baf.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:37:26.633834",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "30acfeeacbad7a3758402f0599a6456e8709aaac44a019d9aa66c4147c1e9647"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193841_8410c872.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:38:19.651855",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "80bc0792d3d19a7a87c2a6795be30df34a2fe52622b07a4c74d6d61c31958efd"
+    },
+    {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_193924_15d7e26b.json",
       "benchmark": "clickbench",
       "benchmark_name": "ClickBench",
@@ -826,6 +961,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "6bfda2d52ca8c556bae608b7621f6367149362dc5872eee02ea5187e05b7eb78"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194112_29fcb40c.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:41:03.644408",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "2e32d249f9e568ccc085da1439d89f65b6208407e74f945acbffe83721967efe"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194157_94c92e6a.json",
@@ -843,6 +993,21 @@
       "bundle_sha256": "8b071a37c698445271034bb0f1414679b2bb55e95d342b7656db87a3f966881a"
     },
     {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194253_b73dcfc8.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:42:42.953460",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "c31cebae059d0382db880626d8e4b4e9eeb1363f6aed39bfa2b2cf23a542d41c"
+    },
+    {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194336_7d11c609.json",
       "benchmark": "clickbench",
       "benchmark_name": "ClickBench",
@@ -856,6 +1021,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "c047a867b48ab9440d9dcfe6e14a79f65a7ca02fe275415e1a6bc3f0ddf58f6b"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194349_93d89254.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:43:40.815430",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "34e58863e772714485e4cd4829d93a631366c48685edd34516ff51bdf5725065"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194457_dd28b1d2.json",
@@ -886,6 +1066,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "e4f5c695ea2a6feb84e8f869e4e4c03785353f8515d2270eb2664eb5c7bc6a4a"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194622_be5b43ac.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:46:12.863871",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "aa75d45d3a5b3b75b1d4a58bfc2291c229966b35a2698f8284fbe76645f8ee3f"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_194734_d2ee008e.json",
@@ -933,6 +1128,66 @@
       "bundle_sha256": "a9e90a7eef17abf2ca3b9b400b48f6b84ae6805cca00c1ea8c54bc2fe090065d"
     },
     {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195112_ffb7bae8.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:50:54.522655",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "b3a9efaadba5f6f45466baa192e05238e2cf45436776676af9c5f3f535046123"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195125_85874020.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:51:16.509038",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "c7a7ea9b9bd9dedfda0f571634335ec48e179ad4ba0a3fa090487a0cee1d1bc2"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195137_09000b66.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:51:28.095039",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "ee8b7afd7566a8b1261d5ba0ee7dce66f430c7c62804aef8eea81c30148637ba"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195149_270a5efd.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:51:40.099072",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "48bcc471c9d4ad70ea293c8c549042ad3923759a8847bd4674d6052d78bf3a61"
+    },
+    {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195323_ea56b394.json",
       "benchmark": "clickbench",
       "benchmark_name": "ClickBench",
@@ -976,6 +1231,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "7ba37404eb61f00e332fbc0369768e04ab4bb8ea2a6fa1a9f7007ce776006350"
+    },
+    {
+      "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195504_50650fb6.json",
+      "benchmark": "clickbench",
+      "benchmark_name": "ClickBench",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-04T19:54:42.726682",
+      "query_count": 129,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "32681c0be634626e065e2d3071aec186373e18dd463566fe246f61428d850746"
     },
     {
       "file": "polars-version-matrix/clickbench_sf10_polars_df_20261204_195521_42da11e9.json",
@@ -8846,10 +9116,10 @@
     ]
   },
   "summary": {
-    "total_bundles": 558,
+    "total_bundles": 576,
     "by_benchmark": {
       "amplab": 25,
-      "clickbench": 46,
+      "clickbench": 64,
       "coffeeshop": 32,
       "datavault": 18,
       "flightdata": 21,
@@ -8881,7 +9151,7 @@
       "DuckLake": 1,
       "LakeSail": 3,
       "Pandas": 17,
-      "Polars": 97,
+      "Polars": 115,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -8890,14 +9160,14 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 558
+      "maintainer-run": 576
     },
     "by_funding": {
-      "unspecified": 558
+      "unspecified": 576
     },
     "by_phase": {
       "combined": 6,
-      "power": 549,
+      "power": 567,
       "throughput": 3
     }
   }
