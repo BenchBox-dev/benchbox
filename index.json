@@ -34487,6 +34487,15 @@
       "status": "done",
       "title": "DataFrame Platform Example Scripts"
     },
+    "dataframe-platforms-ignore-plan-scope-power-20261209": {
+      "claim": null,
+      "needs": [
+        "seed-corpus-sf1-viewable-plans-20261127"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "DataFrame platforms reject or ignore --plan-config scope:power; document and decide whether to support it"
+    },
     "dataframe-read-primitives": {
       "claim": null,
       "needs": [],

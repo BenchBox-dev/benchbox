@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Behavior of each DataFrame platform family under scope:power is recorded from a real invocation.",
+    "Chosen option (a) or (b) implemented with the tests in the rubric; default behavior unchanged."
+  ],
+  "description": "## Problem\nPower-only plan capture (--plan-config scope:power, added with the SF 1 plans work) is implemented for SQL platforms. DataFrame platforms reject the option, and their native profiling path (for example capture_spark_dataframe_plan in benchbox/platforms/base/result_capture.py) captures per query regardless of scope. The seed official cells are SQL-only, so nothing in the corpus workflow is affected today; the limitation is only visible to a user who passes scope:power to a DataFrame run. Confirm the exact behavior per DataFrame platform once the SF 1 plans change has merged.\n\n## Decision gate\nMaintainer decides, after confirming behavior: (a) keep SQL-only and make the DataFrame refusal a clear, tested error that names the SQL-only scope; (b) implement scope selection for the DataFrame profiling path. Neither blocks seed work; default is (a).\n\n## Verification rubric\n- (a): a CLI test per DataFrame platform family shows scope:power yields one explicit message naming SQL-only support and a non-zero exit before any benchmark work starts; docs list the limitation.\n- (b): a test per platform shows throughput and maintenance phases capture no plans under scope:power, power captures all, with unchanged default (no scope) behavior.\n\n## Guardrails\n- No change to default capture behavior, official timing, phase semantics or companion format.\n- No platform-named exception in shared rules.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
+  "links": [
+    "benchbox/platforms/base/result_capture.py",
+    "benchbox/cli/composite_params.py",
+    "seed-corpus-sf1-viewable-plans-20261127"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T14:40:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "261f1ee9b98a42e8a853b89bf8c14827",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}
