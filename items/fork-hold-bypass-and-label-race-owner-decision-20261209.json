@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The owner's option is recorded here with its basis before any workflow change.",
+    "Option 1: closed with reasoning. Options 2-3: hosted probe evidence (run ids and PR numbers) and workflow tests as in the rubric; no existing hold weakened.",
+    "The original deferral on retire-published-results-mirror-and-freeze-20261124 is resolved by promotion to this item."
+  ],
+  "description": "## Problem\nTwo security reviews of the develop intake branch (feat/corpus-intake-on-develop, 7f7f80b610) reported: (1) pr-hold.yml runs the PR's own copy of the workflow on pull_request, so a fork PR can alter or remove its own hold check; (2) label-only holds race, because a label applied after the PR opens leaves a window before the hold takes effect. The develop intake merged as #4842 and #4843 without a fix: on 2026-12-08 the owner found no evidence that fork auto-merge is a live risk (GitHub requires write access to enable auto-merge, pr-arm is run only by maintainers on their own PRs) and kept it out of intake scope. The branch holds a candidate implementation. The original deferral lived on retire-published-results-mirror-and-freeze-20261124 and is promoted here so the decision has a home that does not block that retirement.\n\n## Decision gate (owner decides; this item stays blocked until answered)\nOptions:\n1. Accept the residual risk and close with the reasoning recorded (no incident, maintainer-only arming, write access required for auto-merge).\n2. Adopt the candidate trusted check: a pull_request_target hold that reads the base-branch copy of the hold logic and closes the label race by holding by default until the label state is confirmed.\n3. Narrower hardening only for the race (default-hold), leaving the fork-copy question to GitHub's required-workflow and base-branch semantics.\nDecider: the owner. Inputs to attach before deciding: the two review findings' exact text, the candidate diff on the branch, and whether any fork PR has ever reached auto-merge.\n\n## Verification rubric\n- Option 1: the owner's decision and its basis are recorded here and the deferral resolved.\n- Options 2 and 3: a hosted fork-PR probe from a maintainer-owned throwaway fork shows a PR that edits pr-hold.yml cannot clear its own hold, and a late-applied label cannot let the PR merge before the hold applies; probe PRs are closed unmerged and the fork deleted; workflow tests pin the behavior.\n\n## Guardrails\n- Do not run or check out fork code in a pull_request_target job; no new secrets, tokens or permissions beyond the existing hold's; no ruleset, credential or merge-setting changes without the owner's explicit decision.\n- Do not weaken any existing hold, review or required-check rule; no stand-in review.\n- Probe forks need the owner's authorization and are deleted afterwards.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
+  "links": [
+    "benchbox/cli/commands/run.py",
+    "retire-published-results-mirror-and-freeze-20261124",
+    "corpus-intake-on-develop-20261124",
+    "https://github.com/BenchBox-dev/benchbox/pull/4842",
+    "https://github.com/BenchBox-dev/benchbox/pull/4843"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T14:40:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "233d2acaacc641439b83e9a08538b46f",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}

@@ -41571,6 +41571,13 @@
       "status": "done",
       "title": "Foreign-table guard refuses to reset databases that sibling benchmarks share in one sweep"
     },
+    "fork-hold-bypass-and-label-race-owner-decision-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Owner decision: does the fork-PR hold need a trusted check, given the pr-hold.yml fork-copy and label-race findings"
+    },
     "fork-pr-release-probe-base-only-job-20261204": {
       "claim": null,
       "needs": [],
