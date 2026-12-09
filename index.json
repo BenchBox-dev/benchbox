@@ -63493,6 +63493,15 @@
       "status": "open",
       "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled native SF 3 data, with the TPC-H/TPC-DS subscale designation"
     },
+    "tpcdi-test-scale-audit-profile-20261209": {
+      "claim": null,
+      "needs": [
+        "datagen-bb-tpcdi-native-switch"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI test-scale audit profile: keep each audit check's intent without forcing large samples"
+    },
     "tpcdi-validator-admission-and-results-database-20261121": {
       "claim": null,
       "needs": [

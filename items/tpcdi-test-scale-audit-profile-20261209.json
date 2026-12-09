@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A classification table of every audit check (name, class a/b/c, intent, data forced, file location) is in the PR body.",
+    "The owner's option choice is recorded verbatim on this item before implementation starts.",
+    "At scale 3 and above the audit run is byte-for-byte the unmodified standard audit (test asserts no substitution applies at 3, 5 and 10).",
+    "At 0.01, 0.1 and 1 every substituted check is listed in one registry with standard form, test-scale form and intent; a test fails if a substituted check is missing from the registry or a registry entry matches no check.",
+    "For each substituted check an injected-defect test shows the test-scale form still fails on the defect class the standard check exists to catch.",
+    "Result bundles record audit_profile; test-scale bundles show test_scale and standard-scale bundles show standard; corpus rule tests cover both.",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nTPC-DI test scales (0.01, 0.1, 1) are produced by downsampling native SF 3. The full TPC-DI audit contains absolute thresholds and rare-case checks that assume SF 3 or more, for example `count(distinct LocalTaxRateDesc) > 300` in tpcdi_audit.sql. To pass them the sampler pads the sample (about 311 customers, every rare customer and Prospect case), which, together with foreign-key closure, keeps 0.01 at 888,131 historical rows (19.6% of SF 3; measured on #4874 at 6e37077d1d).\n\nOwner request 2026-12-09: \"Investigate how we could use a modified audit to preserve it's intention while not requiring larger than intended data scales.\"\n\n## Change\n1. Classify every audit check: (a) relative checks that hold at any scale, (b) absolute thresholds or coverage literals that assume SF >= 3, (c) checks that require a rare case to exist. Record each (b)/(c) check's intent and the data it forces.\n2. Put the options, sizes and tradeoffs to the owner through the blocking dialog. Record the answer verbatim on this item.\n3. Implement the chosen test-scale profile as an explicit overlay that applies only at test scales (0.01, 0.1, 1): each substituted check is listed by name with its standard form, its test-scale form and the intent it keeps. Derive substituted thresholds from the sample's own source answer key, never from ETL output.\n4. Record the audit profile in result bundles (for example `audit_profile: standard | test_scale`) so a reader can tell which profile ran.\n\n## Decision gates\n- Gate A (owner, before any implementation): the owner chooses the profile option. No implementation before the answer is recorded here.\n- Gate B: if a chosen substitution cannot be expressed without editing the TPC-provided appendix SQL text, stop and report to the owner with the check and the reason.\n- Gate C: if the profile would let a known ETL defect pass at test scale that the standard audit catches at SF 3 (shown by an injected-defect test), stop and report.\n\n## Guardrails\n- Standard scales (3 and above) always run the unmodified TPC-DI audit; the overlay never applies there (test).\n- Never edit the TPC appendix SQL or DIGen staging files; the overlay substitutes parameters at run time.\n- No TPC-DI scale floor in validation, admission or ranking; never ask about one.\n- Test-scale results keep the Subscale designation (owner 2026-12-05 \"same-word\").\n- Linked worktree only; heavy work only through make heavy-run, or a hosted Linux runner after 2 hours of refused admission (owner 2026-12-09 \"hosted_after_2h\").\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-09T22:11:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3037367f587a446698a889d812ccfa9a",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    }
+  ]
+}
