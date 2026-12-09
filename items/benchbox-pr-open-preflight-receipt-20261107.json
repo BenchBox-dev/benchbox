@@ -5,6 +5,7 @@
     "Docs and the agent guide are updated.",
     "First-CI failure rate is re-measured 4 weeks after merge; target ≤10%."
   ],
+  "context": "2026-12-09: owner decision superseded the acceptance criterion \"The PR body shows the receipt summary\". The body copy is removed under pr-body-stop-preflight-receipt-20261209; the receipt JSON and pr-open refusal stay.",
   "description": "Owner decision D7 (2026-11-07), plan P4 in local://review-practice-integration-plan.md. Today 47 of 286 first CI runs failed and 35% of PRs had a failed CI run. `make pr-preflight` writes a receipt (commands, exit codes, test counts, tree hash). `make pr-open` refuses without a receipt matching the exact tree being pushed, and renders it into the PR body. The receipt is a claim, never an input to the gate.",
   "links": [
     "/Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-11-02T02-04-38-450Z_01a19a00-60b2-70a6-b56d-6f666415a725/local/review-practice-integration-plan.md"
@@ -35,6 +36,14 @@
       "op": "finish",
       "op_id": "a79c12c3896f493bb3e59d2439c1c765",
       "session_id": "8d9ba932107b4322b2417b8af61c160c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
+      "at": "2026-12-09T15:04:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bc56d4cdd6ea454a98a9f2e63cf951cb",
+      "session_id": "d0f7cd26acb640129986e4920c279b6c"
     }
   ]
 }
