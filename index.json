@@ -63500,7 +63500,7 @@
         "datagen-bb-tpcdi-native-switch"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "TPC-DI test-scale audit profile: keep each audit check's intent without forcing large samples"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {
