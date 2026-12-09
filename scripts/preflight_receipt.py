@@ -197,10 +197,13 @@ def run_step(args: argparse.Namespace) -> int:
         )
     if outcome == "known-failure":
         print(
-            f"preflight-receipt: {args.name} failed only on allowlisted environment-only failures; "
-            "they are listed in the receipt",
+            f"preflight-receipt: {args.name} failed only on allowlisted environment-only failures:",
             file=sys.stderr,
         )
+        for entry in known:
+            print(
+                f"preflight-receipt:   {entry['test']}: {entry['reason']} (tracker {entry['tracker']})", file=sys.stderr
+            )
         return 0
     return code
 

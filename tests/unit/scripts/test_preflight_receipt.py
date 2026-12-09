@@ -239,6 +239,8 @@ def test_an_allowlisted_environment_failure_is_accepted_and_listed(repo, tmp_pat
     stage, codes = _steps(root, env, tmp_path, [("linux-pytest", LINUX_FAILURE, 1)], allow)
     assert codes[0].returncode == 0
     assert "allowlisted environment-only failures" in codes[0].stderr
+    assert f"{KNOWN_TEST}: the Linux VM has no uv on the test PATH" in codes[0].stderr
+    assert "(tracker pr-preflight-linux-vm-env-failures-20261102)" in codes[0].stderr
     assert _finalize(root, env, stage, 0, allow).returncode == 0
     receipt = _receipt(root, env, tmp_path)
     assert receipt["steps"][0]["outcome"] == "known-failure"
