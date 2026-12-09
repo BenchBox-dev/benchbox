@@ -3,6 +3,7 @@
     "The docs distinguish the locked DuckDB reference from supported older installs and name only verified affected versions.",
     "Exact tie-case output from 2.0.0 and 2.0.1 is recorded; no dependency, rounding, or parity-gate change."
   ],
+  "closing_note": "Merged in #4840 at 0276189fca. docs/internal/result-validation-triage.md now states that Q78 parity assumes the locked DuckDB 2.0.1, which gives round(19::double/40, 2) = 0.47, while verified 2.0.0 and 1.5.0 give 0.48; names the core, duckdb, ducklake (>=1.5.0,<3.0.0) and explorer (>=1.0.0,<3.0.0) ranges; and says other versions are unchecked. Evidence in context. No dependency, rounding, tolerance or parity-gate change. Hosted review SHIP; CI passed.",
   "context": "Owner decision: keep the dependency range and document the verified Q78 parity exception. No version-conditional code, higher minimum, or gate tolerance change. Name only versions verified, distinguish the locked reference from supported installs, and cite the exact tie examples. Separate from current delivery.\n\nObserved 2026-12-08 with `uv run --isolated --no-project --with duckdb==<v> python -c \"duckdb.sql(\\\"select round(19::double/40, 2), round(0.125::double, 2), round(1::double/8, 2)\\\")\"`: 1.5.0 -> (0.48, 0.13, 0.13); 2.0.0 -> (0.48, 0.13, 0.13); 2.0.1 -> (0.47, 0.13, 0.13). uv.lock pins 2.0.1. Docs change on branch docs/duckdb-q78-rounding-versions at ad6888cf68.",
   "description": "## Problem\n#4646 made the DataFrame TPC-DS Q78 ratio round like DuckDB 2.0.1, which rounds a DOUBLE by its stored binary value (19/40 -> 0.47; DuckDB 2.0.0 gives 0.48). uv.lock pins 2.0.1, but pyproject.toml still declares duckdb>=1.5.0,<3.0.0 (core, duckdb and ducklake extras) and duckdb>=1.0.0 in the explorer extra. A supported install using DuckDB 2.0.0 can see Q78 ordering differences on exact-half ratios, as tpcds-parity-draws did in trunk run 47129384020 (with the roles reversed). The closing note of duckdb-2-0-1-trunk-tpcds-q78-parity-divergence-20261203 records this only as a known limit.\n\n## Expected outcome\nA supported DuckDB version never produces a Q78 cross-surface divergence, or the supported range says which versions do.\n\n## Decision gate\nThe owner chose to keep the dependency range and document the verified Q78 parity exception. Reproduce the tie examples against DuckDB 2.0.0 and 2.0.1 before naming affected versions. Do not infer results for untested versions or change implementation or dependencies.\n\n## Verification rubric\nThe Q78 paragraph in docs/internal/result-validation-triage.md separates the core, duckdb, ducklake and explorer ranges and the locked reference from other supported installs and gives the verified tie behavior. Cite the command and observed output for each named version and verify documentation checks. Do not loosen comparison tolerances or suppress parity failures.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only; the primary clone is read-only. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- Dependency changes go through `uv add`/`uv lock`, never hand edits of uv.lock. A user-facing change adds a changelog.d fragment.\n- Do not loosen tpcds-parity-draws or the cross-surface comparator tolerance.\n- Land through pr-preflight (or cloud-handoff), pr-open, hosted review, CI and pr-arm; heavy runs only through make heavy-run.\n- Report only observed results with run ids and heads.",
   "links": [
@@ -86,6 +87,15 @@
       "generation": "721e2b70feb342578811407faa324ff5",
       "op": "take",
       "op_id": "3a29eca0087e7bdd60dc4571349afbdc",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-09T00:39:39Z",
+      "client": "omp-coding-agent",
+      "generation": "721e2b70feb342578811407faa324ff5",
+      "op": "finish",
+      "op_id": "0666e54b8df6338aa94a8e2d3ef30cbe",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
