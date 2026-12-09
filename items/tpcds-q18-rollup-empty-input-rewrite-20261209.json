@@ -4,7 +4,7 @@
     "SF0.01 TPC-DS runs on all three engines pass the exact q18 check, and ROLLUP query timings show no material regression (measured before and after).",
     "The empty-rollup skip is removed, and restore-tpcds-q18-clickhouse-empty-rollup-check-20261208 is closed."
   ],
-  "context": "Owner approved 2026-12-09 as a post-release follow-up; not a 0.6.0 blocker.\n\n2026-12-09 owner decision: do it now, not after the release. Delegated to the RollupRewrite subagent. The rewrite already exists in the fork, so the work is wiring it in benchbox/utils/dialect_utils.py (BenchBox, not the fork); a fork item is needed only if measurement shows the rewrite is wrong for a dialect.",
+  "context": "Owner approved 2026-12-09 as a post-release follow-up; not a 0.6.0 blocker.\n\n2026-12-09 owner decision: do it now, not after the release. Delegated to the RollupRewrite subagent. The rewrite already exists in the fork, so the work is wiring it in benchbox/utils/dialect_utils.py (BenchBox, not the fork); a fork item is needed only if measurement shows the rewrite is wrong for a dialect.\n\n2026-12-09 measurement: on ClickHouse (chdb) at SF0.01, the existing rollup_empty_input_row fixes q18, but a controlled A/B shows +70-100% median time on every ROLLUP query it touches (q5 12.6->21.2 ms, q18 7.2->13.6, q22 3.0->6.0, q67 7.3->12.6, q77 13.5->23.0, q80 15.1->26.5; q14 touched but not cleanly measured), because its NOT EXISTS branch evaluates the ROLLUP a second time. Owner decision: get a cheaper fork rewrite that evaluates the ROLLUP once (a one-row driver LEFT JOIN, or GROUPING SETS expansion on ClickHouse), measured on ClickHouse, Spark and StarRocks; land only if every touched query stays within about 20%. The #4828 skip stays until then. Velox maps to the spark dialect and is covered by it.",
   "description": "PR #4828 skips the exact q18 row-count check (reference 1, observed 0) on ClickHouse, Spark and StarRocks, because those engines omit the grand-total row for ROLLUP over empty input. The vendored benchbox-sqlglot fork already has the named rewrite rollup_empty_input_row, which Doris and SingleStore apply; it makes ROLLUP return the grand-total row on empty input. Applying it on these three engines would fix q18 without a skip, but it changes the SQL of every ROLLUP query on them (it adds a UNION ALL), and it has not been measured there.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4828",
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e949ddb216349e3d9dbc2eef5a404b9",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T15:59:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "085582ad55cc4bf340b457bba6be2818",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
