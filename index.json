@@ -30071,6 +30071,15 @@
       "status": "done",
       "title": "Expose the result integrity validator in the CLI"
     },
+    "cli-run-leaks-non-interactive-env-20261209": {
+      "claim": null,
+      "needs": [
+        "develop-trunk-red-data-organization-env-leak-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Restore BENCHBOX_NON_INTERACTIVE after in-process run commands and guard CLI state in every test tier"
+    },
     "cli-test-coverage-enhancement-to-80": {
       "claim": null,
       "needs": [],
