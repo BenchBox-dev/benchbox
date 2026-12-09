@@ -34667,15 +34667,10 @@
       "title": "Add DataFusion SQL query transformer for TPC-H Q11, Q16, Q18, Q20"
     },
     "datafusion-struct-access-drops-field-names-20261208": {
-      "claim": {
-        "expires_at": "2026-12-10T14:39:04Z",
-        "generation": "502a5d37ade74b0c8a0d55b9cd5d0c2c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "DataFusion translation drops struct field names, failing Read Primitives struct_access"
     },
     "datafusion-subquery-dml-over-delete-recheck-20261117": {

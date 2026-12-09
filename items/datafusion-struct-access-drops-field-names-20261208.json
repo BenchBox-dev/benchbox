@@ -3,6 +3,7 @@
     "DataFusion generator emits named structs (fork patch with test), released and adopted.",
     "struct_access passes at SF0.01 and SF0.1 in trunk UAT."
   ],
+  "closing_note": "Fixed via fork PR BenchBox-dev/benchbox-sqlglot#223 (DataFusion struct_sql emits NAMED_STRUCT so field access by name works; verified on a live DataFusion) and adopted with release 30.38.0.8 in BenchBox PR #4839, merged as 9453ed5aa0. Includes a regression test in tests/unit/sql_compat/test_struct_and_scalar_operand_translation.py. Confirmation on a scheduled trunk UAT is pending.",
   "description": "Trunk UAT 47805536934: datafusion read_primitives struct_access at SF0.01 and SF0.1 fails 'Field name not found in struct'. The fork release adopted in #4746 makes DataFusion inherit PostgreSQL struct_sql (ROW(...)), dropping the names info.name and info.balance read.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/47805536934"
@@ -23,6 +24,15 @@
       "generation": "502a5d37ade74b0c8a0d55b9cd5d0c2c",
       "op": "take",
       "op_id": "524b85e91274141fc4ef1a093b770c0b",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T14:39:08Z",
+      "client": "omp-coding-agent",
+      "generation": "502a5d37ade74b0c8a0d55b9cd5d0c2c",
+      "op": "finish",
+      "op_id": "297dd920356434471ffc504549e41d69",
       "session_id": "a18297edf5884f86a50ac61d6ef0136d"
     }
   ]
