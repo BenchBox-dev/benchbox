@@ -38377,9 +38377,9 @@
     },
     "duckdb-floor-allows-versions-with-old-round-semantics-20261205": {
       "claim": {
-        "expires_at": "2026-12-10T00:39:00Z",
-        "generation": "114659b22b024189a70cb78dbca34caa",
-        "renewals": 0,
+        "expires_at": "2026-12-10T00:39:33Z",
+        "generation": "721e2b70feb342578811407faa324ff5",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
       },
       "needs": [],
