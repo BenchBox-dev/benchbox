@@ -1467,7 +1467,7 @@ def compute_plan_capture_stats(
 
     success_rows = [qr for qr in rows if str(qr.get("status", "")).upper() == "SUCCESS"]
     if scope == PLAN_CAPTURE_SCOPE_POWER:
-        success_rows = [qr for qr in success_rows if qr.get("test_type") == "power"]
+        success_rows = [qr for qr in success_rows if qr.get("test_type") in (None, "", "power")]
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
     candidate_rows = measurement_rows or success_rows
 

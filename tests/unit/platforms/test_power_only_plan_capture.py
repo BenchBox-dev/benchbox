@@ -129,3 +129,27 @@ def test_capture_failure_stats_ignore_phases_outside_the_scope() -> None:
 
     assert scoped[:2] == (1, 0)
     assert unscoped[1] == 2
+
+
+def test_capture_failure_stats_count_unlabeled_rows_under_power_scope() -> None:
+    rows = [
+        {"query_id": "1", "status": "SUCCESS", "run_type": "measurement"},
+        {"query_id": "2", "status": "SUCCESS", "test_type": "throughput", "run_type": "measurement"},
+    ]
+
+    assert compute_plan_capture_stats(rows, True, existing_errors=[], scope="power")[1] == 1
+    assert compute_plan_capture_stats(rows, True, existing_errors=[])[1] == 2
+
+
+@pytest.mark.parametrize(("phase", "captures"), [("power", True), ("throughput", False)])
+def test_bigquery_inline_capture_honours_the_scope(phase: str, captures: bool) -> None:
+    from benchbox.platforms.bigquery import BigQueryAdapter
+
+    adapter = _adapter("power", phase, plan_query_filter=None)
+    adapter._record_plan_capture_failure = Mock()
+    job = SimpleNamespace(query_plan=[])
+
+    plan, ms = BigQueryAdapter._capture_bq_plan(adapter, job, "1")
+
+    assert plan is None
+    assert adapter._record_plan_capture_failure.called is captures

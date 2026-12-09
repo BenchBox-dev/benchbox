@@ -582,7 +582,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         )
         qid = normalize_query_id(execution.query_id)
         stream, test_type = row.get("stream", 0), row.get("test_type")
-        if power_only and test_type != "power":
+        if power_only and test_type not in (None, "", "power"):
             eligible = False
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:

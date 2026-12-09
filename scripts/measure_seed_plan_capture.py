@@ -41,6 +41,8 @@ def measure_companion(path: Path) -> dict[str, Any]:
         "capture_error_entries": len(errors) if isinstance(errors, list) else 0,
         "capture_failures": reported_failures if isinstance(reported_failures, int) else 0,
         "truncated": bool(payload.get("truncated")) if isinstance(payload, dict) else False,
+        "raw_explain_omitted": isinstance(payload, dict) and payload.get("raw_explain_omitted") is True,
+        "raw_text_kept": not (isinstance(payload, dict) and payload.get("raw_explain_omitted") is True),
         "capture_time_ms_total": round(sum(capture_ms), 1),
     }
 

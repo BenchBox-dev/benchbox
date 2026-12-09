@@ -67,3 +67,11 @@ def test_power_only_capture_requires_evidence_only_for_power_rows() -> None:
     verifier.check_plan_attachments(rows, payload, power_only=True)
     with pytest.raises(verifier.Refusal, match="without plan evidence"):
         verifier.check_plan_attachments(rows, payload)
+
+
+def test_power_only_capture_fails_closed_for_unlabeled_rows() -> None:
+    row = {"id": "Q1", "ms": 1, "status": "SUCCESS", "run_type": "measurement", "stream": 0, "iter": 1}
+    payload = {"queries": {}, "errors": []}
+
+    with pytest.raises(verifier.Refusal, match="without plan evidence"):
+        verifier.check_plan_attachments([row], payload, power_only=True)

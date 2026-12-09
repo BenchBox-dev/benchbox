@@ -2085,7 +2085,7 @@ class BigQueryAdapter(PlatformAdapter):
         return _lazy_query_parser("benchbox.core.query_plans.parsers.bigquery", "BigQueryQueryPlanParser")
 
     def _capture_bq_plan(self, job: Any, query_id: str) -> tuple[Any, float]:
-        if not self.capture_plans:
+        if not self.capture_plans or not self._plan_capture_in_scope():
             return None, 0.0
         if self.plan_query_filter and query_id not in self.plan_query_filter:
             return None, 0.0

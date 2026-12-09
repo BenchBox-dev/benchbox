@@ -146,3 +146,17 @@ def test_overhead_gate_uses_the_median_of_paired_samples(tmp_path: Path) -> None
 def test_unpaired_wall_times_are_rejected() -> None:
     with pytest.raises(ValueError, match="paired"):
         build_report("c", [100.0, 100.0], [101.0], None)
+
+
+@pytest.mark.parametrize(("marker", "omitted"), [(None, False), (True, True)])
+def test_report_says_whether_the_raw_text_fallback_fired(tmp_path: Path, marker: object, omitted: bool) -> None:
+    companion = tmp_path / "run.plans.json"
+    payload: dict = {"queries": {"1#0:power": {"fingerprint": "a"}}}
+    if marker is not None:
+        payload["raw_explain_omitted"] = marker
+    companion.write_text(json.dumps(payload), encoding="utf-8")
+
+    report = build_report("c", [100.0], [101.0], companion)
+
+    assert report["raw_explain_omitted"] is omitted
+    assert report["raw_text_kept"] is (not omitted)
