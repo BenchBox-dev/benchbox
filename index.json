@@ -56375,7 +56375,8 @@
       "claim": null,
       "needs": [
         "report-seed-non-query-validation-failure-20261207",
-        "name-failing-qualification-queries-in-failure-summary-20261209"
+        "name-failing-qualification-queries-in-failure-summary-20261209",
+        "clickhouse-sample-stddev-null-semantics-20261209"
       ],
       "priority": "medium",
       "status": "open",
