@@ -51008,9 +51008,9 @@
     },
     "pvm-p2-publish-ssb-clickbench": {
       "claim": {
-        "expires_at": "2026-12-09T21:56:32Z",
+        "expires_at": "2026-12-10T00:38:40Z",
         "generation": "4ed5e12fdf7f4ddca31a54381de47297",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60"
       },
       "needs": [
