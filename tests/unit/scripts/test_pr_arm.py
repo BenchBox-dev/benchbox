@@ -446,13 +446,60 @@ def test_a_related_develop_change_after_the_tested_base_refuses_and_is_never_arm
     assert "outcome: waiting: PR #7 is not armed yet:" in capsys.readouterr().out
 
 
-def test_a_would_block_refusal_names_the_full_rerun_remedy() -> None:
+def test_a_would_block_outcome_ends_with_the_one_rerun_step(capsys: pytest.CaptureFixture[str]) -> None:
     gh = FakeGh(verdict=WOULD_BLOCK)
-    reasons = pr_arm.duration_verdict_refusals(gh, pr_arm.REPOSITORY, 7, HEAD)
-    assert len(reasons) == 1
-    assert "make pr-rerun PR=7" in reasons[0]
-    assert "re-runs the whole CI run" in reasons[0]
-    assert "gh workflow run fast-duration-baseline-refresh.yml" in reasons[0]
+    assert _arm(gh) == 2
+    assert gh.merged() == []
+    captured = capsys.readouterr()
+    outcome = [line for line in captured.out.splitlines() if line.startswith("pr-arm: outcome:")]
+    assert len(outcome) == 1
+    assert outcome[0].startswith("pr-arm: outcome: refused: PR #7 was not armed:")
+    assert outcome[0].endswith(" | next step: make pr-rerun PR=7")
+    assert outcome[0].count("make pr-rerun") == 1
+    assert "make pr-rerun" not in captured.err
+    assert not any(call[:3] == ["gh", "run", "rerun"] for call in map(list, gh.calls))
+
+
+def test_a_hidden_failure_outcome_ends_with_the_one_rerun_step(capsys: pytest.CaptureFixture[str]) -> None:
+    gh = FakeGh()
+    records = [
+        {
+            "name": "core",
+            "status": "completed",
+            "conclusion": "failure",
+            "check_suite": {"id": 1},
+            "started_at": "2026-10-24T09:00:00Z",
+            "html_url": "https://github.com/o/r/actions/runs/501/job/1",
+            "id": 1,
+        },
+        {
+            "name": "core",
+            "status": "completed",
+            "conclusion": "success",
+            "check_suite": {"id": 2},
+            "started_at": "2026-10-24T10:00:00Z",
+            "html_url": "https://github.com/o/r/actions/runs/502/job/2",
+            "id": 2,
+        },
+    ]
+    check_suites = pr_arm.pr_landing.check_suites
+    reason = check_suites.hidden_failure_reasons(check_suites.evaluate(records, ["core"]), remedy="")
+    assert len(reason) == 1
+    assert "make pr-rerun" not in reason[0]
+    assert _arm(gh, hidden=reason) == 2
+    outcome = [line for line in capsys.readouterr().out.splitlines() if line.startswith("pr-arm: outcome:")]
+    assert len(outcome) == 1
+    assert "is hidden behind a newer success" in outcome[0]
+    assert outcome[0].endswith(" | next step: make pr-rerun PR=7")
+    assert outcome[0].count("make pr-rerun") == 1
+
+
+def test_a_rerun_clearable_refusal_next_to_another_refusal_gets_no_rerun_step(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gh = FakeGh(verdict=WOULD_BLOCK)
+    assert _arm(gh, hidden=["required check 'core' failed: tests broke"]) == 2
+    assert "make pr-rerun" not in capsys.readouterr().out
 
 
 def test_makefile_exposes_pr_arm_through_the_helper_and_declares_it_phony() -> None:
@@ -670,7 +717,6 @@ def test_a_would_block_verdict_refuses_with_the_ratios_and_the_baseline_route(
         "summed-time ratio 1.457",
         "median per-test ratio 1.234",
         "The duration gate blocks `core` on a would-block verdict",
-        "fast-duration-baseline-refresh.yml",
         "tests/fixtures/fast_tier_baseline",
     ):
         assert expected in err

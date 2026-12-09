@@ -38,6 +38,7 @@ VIEW_FIELDS = (
 BASELINE_DIRECTORY = "tests/fixtures/fast_tier_baseline"
 VERDICT_ARTIFACT_PREFIX = "fast-duration-verdict"
 VERDICT_FILE = "fast-duration-verdict.json"
+WOULD_BLOCK_PHRASE = "reported would-block for "
 PROCEEDING_VERDICTS = frozenset({"pass", "neutral", "not-applicable"})
 PRODUCER_CHECK = "core"
 WAITING_MARKERS = (
@@ -307,7 +308,7 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
         remaining[name] = pr_landing.check_suites.NameEvaluation(
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
-    return [*waiting, *pr_landing.check_suites.hidden_failure_reasons(remaining)]
+    return [*waiting, *pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
@@ -383,14 +384,10 @@ def duration_verdict_refusals(run: Runner, repo: str, number: int, head: str, la
         )
         return []
     return [
-        f"verify-fast-duration reported would-block for {head[:9]}: normalized summed-time ratio "
+        f"verify-fast-duration {WOULD_BLOCK_PHRASE}{head[:9]}: normalized summed-time ratio "
         f"{_ratio(report.get('sum_ratio'))}, median per-test ratio {_ratio(report.get('median_test_ratio'))}. "
         f"The duration gate blocks `core` on a would-block verdict, and arming refuses it unless the PR changes "
-        f"{BASELINE_DIRECTORY}. If the change does not slow the fast tier (a slow runner alone can cause this), "
-        f"run make pr-rerun PR={number}: it re-runs the whole CI run so the fast tier is timed again, and a "
-        "failed-jobs-only re-run would re-read the same timings. Otherwise remove the slowdown, or refresh the "
-        "baseline by dispatching the refresh workflow (gh workflow run fast-duration-baseline-refresh.yml --ref "
-        "develop): it builds the baseline and its SUMMARY.md from merged source runs, which CI reproduces"
+        f"{BASELINE_DIRECTORY}; a slow runner alone can cause this"
     ]
 
 
@@ -736,6 +733,10 @@ def _conflict_outcome(view: dict, base: str) -> int:
     )
 
 
+def _rerun_clears(reason: str) -> bool:
+    return pr_landing.check_suites.HIDDEN_FAILURE_PHRASE in reason or WOULD_BLOCK_PHRASE in reason
+
+
 def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_review: bool, refused: str) -> int:
     for reason in reasons:
         print(f"pr-arm: refusing to arm PR #{number}: {reason}", file=sys.stderr)
@@ -744,7 +745,10 @@ def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_
         return flaky
     kind = "waiting" if _held(reasons, head, wait_on_pending_review) else "refused"
     text = refused if kind == "refused" else "is not armed yet"
-    return _outcome(f"{kind}: PR #{number} {text}: {' | '.join(reasons)}", 2)
+    line = f"{kind}: PR #{number} {text}: {' | '.join(reasons)}"
+    if kind == "refused" and all(_rerun_clears(reason) for reason in reasons):
+        line += f" | next step: make pr-rerun PR={number}"
+    return _outcome(line, 2)
 
 
 def _held(reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
