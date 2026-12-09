@@ -51195,10 +51195,10 @@
     },
     "pvm-p3-run-and-publish-tpch": {
       "claim": {
-        "expires_at": "2026-12-07T22:52:51Z",
-        "generation": "4bf93b5b0dce4453a09cc62ac4d409a3",
-        "renewals": 2,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2953d4ab5719bacfb470060e"
+        "expires_at": "2026-12-10T19:47:44Z",
+        "generation": "69d472c0bf7844719f146f8bc070d5c8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
       },
       "needs": [
         "crr-c2-row-count-references-tpc-and-ssb",
