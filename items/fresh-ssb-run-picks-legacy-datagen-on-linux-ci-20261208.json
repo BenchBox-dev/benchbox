@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The inputs that made the run choose legacy are identified, with the shard ordering or Linux condition that triggers it reproduced in a test.",
+    "A default SSB run and resolve_datagen_backend agree on the backend for the same benchmark settings, or the difference is intended and documented in the datagen backend docs.",
+    "No test depends on order within a medium shard to pass."
+  ],
+  "description": "In develop trunk runs 48225739638 and 48228071430 (medium shard 0), tests/unit/core/test_datagen_hash_paths_medium.py::test_fresh_duckdb_run_exports_non_null_data_generation_hash ran run_benchmark_lifecycle for SSB SF 0.01 on DuckDB with no datagen backend requested. The run recorded the legacy base-constants hash (6c2327e5...), while resolve_datagen_backend(\"ssb\", requested=None, scale_factor=0.01) called afterwards in the same process returned native (identity hash aed12fb0...). The test passes alone on macOS. #4863 changed the test to check against the backend the run recorded, so the divergence is no longer caught. The default backend depends on scale_factor, data_organization and compression, so the run and the lookup likely passed different inputs, or earlier tests in the shard left state that changed the run's choice.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4863",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/48225739638"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-09T14:29:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "825519385e2fb49637aadbcabdb7b385",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    }
+  ]
+}

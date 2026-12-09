@@ -41613,6 +41613,13 @@
       "status": "done",
       "title": "Runs without a load phase (the CLI default) record an empty data stamp, so row-count validation is skipped and benchbox submit refuses the result"
     },
+    "fresh-ssb-run-picks-legacy-datagen-on-linux-ci-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "A fresh SSB DuckDB run on Linux CI generated with the legacy backend while the default lookup picks native"
+    },
     "full-public-site-visual-regression-suite": {
       "claim": null,
       "needs": [],
