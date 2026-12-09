@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +41,8 @@ def test_all_service_jobs_including_postgres17_and_schedule_report_are_present()
     jobs = workflow["jobs"]
     assert {"postgres", "postgres17", "clickhouse", "trino", "report"} <= set(jobs)
     assert "github.event_name == 'schedule'" in jobs["report"]["if"]
-    assert jobs["report"]["permissions"] == {"contents": "read", "issues": "write"}
+    assert jobs["report"]["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert "timeout:${job}" in jobs["report"]["steps"][0]["run"]
     assert jobs["mirror-postgres17"]["with"]["images"] == '["postgres17"]'
     assert "mirror-postgres17" in jobs["postgres17"]["needs"]
 
@@ -319,3 +324,58 @@ def test_firebolt_job_runs_native_load_verification_against_pinned_image() -> No
     assert re.fullmatch(r"ghcr\.io/firebolt-db/firebolt-core:[\w.-]+@sha256:[0-9a-f]{64}", job["env"]["FIREBOLT_IMAGE"])
     select = next(step for step in workflow["jobs"]["validate-input"]["steps"] if step.get("id") == "select")
     assert "firebolt" in select["run"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "expect_create"),
+    [
+        ([{"name": "Run PostgreSQL 17 live integration tests"}], True),
+        ([], False),
+    ],
+)
+def test_report_elevates_execution_timeout_cancelled_job_to_incident(
+    tmp_path: Path, steps: list[dict[str, str]], expect_create: bool
+) -> None:
+    skip_without_posix_shell()
+    if shutil.which("jq") is None:
+        pytest.skip("report execution requires jq")
+    calls_path = tmp_path / "gh-calls.jsonl"
+    gh = tmp_path / "gh"
+    gh.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "with Path(os.environ['GH_CALLS']).open('a', encoding='utf-8') as out:\n"
+        "    out.write(json.dumps(args) + '\\n')\n"
+        "if args[:1] == ['api']:\n"
+        "    print(os.environ['RUN_JOBS_JSON'])\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    script = _load_workflow()["jobs"]["report"]["steps"][0]["run"]
+    result = run_posix_shell(
+        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + script,
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GH_CALLS": str(calls_path),
+            "RUN_JOBS_JSON": json.dumps([{"name": "postgres17", "conclusion": "cancelled", "steps": steps}]),
+            "NEEDS_JSON": json.dumps({"postgres17": {"result": "cancelled"}, "postgres": {"result": "success"}}),
+            "GITHUB_REPOSITORY": "example/repo",
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_SHA": "abc",
+            "RUN_URL": "https://example.test/run/123",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
+    creates = [args for args in calls if args[:2] == ["issue", "create"]]
+    if expect_create:
+        assert len(creates) == 1
+        assert "timeout:postgres17" in creates[0][creates[0].index("--body") + 1]
+    else:
+        assert creates == []
