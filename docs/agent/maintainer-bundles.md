@@ -70,7 +70,7 @@ file. A passed run may carry `SKIPPED` row counts when the skip has a documented
 reason and at least one row count was checked: the data was refreshed, the count
 was within a tolerance or range, the reference data differs from the run's, or the
 query's count depends on the substitution parameters (`parameter sensitive:`), or TPC-DS query 18's
-reference is the grand-total row of an empty ROLLUP input that ClickHouse, Spark and StarRocks do not return
+reference is the grand-total row of an empty ROLLUP input that StarRocks does not return
 (`empty rollup:`).
 SQL and DataFrame runs follow the same rule.
 

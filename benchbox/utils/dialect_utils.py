@@ -89,6 +89,16 @@ QUALIFY_ELIMINATING_DIALECTS = frozenset(
     }
 )
 
+ROLLUP_EMPTY_INPUT_ROW_STRATEGIES = {"clickhouse": "grouping_sets", "spark": "join", "singlestore": "union"}
+
+
+def _restore_rollup_row(expression, tgt: str):
+    strategy = ROLLUP_EMPTY_INPUT_ROW_STRATEGIES.get(tgt)
+    if strategy is None:
+        return expression
+    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy)
+
+
 NO_IDENTIFY_DIALECTS = frozenset(
     {"clickhouse", "postgres", "snowflake", "exasol", "questdb", "netezza", "greenplum", "vertica", "datafusion"}
 )
@@ -564,7 +574,7 @@ def translate_sql_query(
                     expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
             if tgt == "singlestore":
                 _keep_full_outer_join("singlestore")
-                expression = apply_rewrite("rollup_empty_input_row", expression, tgt)
+            expression = _restore_rollup_row(expression, tgt)
             if tgt == "sqlite":
                 expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
                 if date_columns:
