@@ -20,6 +20,15 @@
       "op": "create",
       "op_id": "008c450485c3402eb8c0207b5736d3a3",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "mcp:omp-corpus-authority:407F0CD2-898F-4B6B-8372-5C955C1C32C0",
+      "at": "2026-12-09T16:49:09Z",
+      "client": "omp-coding-agent",
+      "generation": "14bd27105cb74ad683f18d850c5c87be",
+      "op": "take",
+      "op_id": "ff06fc084cb94889bfc5ae16db9bdd86",
+      "session_id": "4a4c209013d24a76b6eae7b65deff926"
     }
   ]
 }
