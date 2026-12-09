@@ -66710,12 +66710,17 @@
       "title": "Validate isolated runtime importability before treating as cache hit"
     },
     "validate-submission-diff-steps-mask-git-failures-20261205": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T04:17:45Z",
+        "generation": "42998162faf247649637f8963ab80b69",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
+      },
       "needs": [
         "verify-fork-submission-on-develop-20261124"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Validate Submission's change-list steps still turn any git failure into \"no changes\" with || true"
     },
     "validate-submission-empty-bundle-arg-scans-live-corpus": {
