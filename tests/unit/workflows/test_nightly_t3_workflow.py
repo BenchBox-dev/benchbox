@@ -119,8 +119,10 @@ def test_every_domain_has_a_job() -> None:
 
 def test_workflow_dispatch_accepts_domain_selector_and_gates_domains() -> None:
     workflow = _load()
-    dispatch_inputs = _triggers(workflow)["workflow_dispatch"]["inputs"]
-    assert dispatch_inputs["domain"]["default"] == "all"
+    domain_input = _triggers(workflow)["workflow_dispatch"]["inputs"]["domain"]
+    assert domain_input["type"] == "choice"
+    assert domain_input["default"] == "all"
+    assert set(domain_input["options"]) == {"all"} | set(DOMAIN_JOBS) | {"mirror-questdb", "mirror-postgres17"}
     for job_id in DOMAIN_JOBS:
         if job_id == "drift":
             assert "'drift'" in str(workflow["jobs"]["drift-gate"]["if"])

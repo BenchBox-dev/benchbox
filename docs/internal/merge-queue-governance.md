@@ -155,8 +155,8 @@ measured seconds, busiest-shard-to-average ratio) and the ratio projected with
 the refreshed weights. The PR goes through the normal pre-merge trunk lane
 because the file is a trunk-lane path.
 
-`.github/workflows/trunk-coverage.yml` runs on a schedule (six producer runs a
-day at `17 1,5,9,13,17,21 * * *` UTC) and on `workflow_dispatch`, not on every
+`.github/workflows/trunk-coverage.yml` runs on a schedule (one daily producer
+run at `17 19 * * *` UTC) and on `workflow_dispatch`, not on every
 push to `develop`, and publishes the coverage map that PR selection reads; it
 is not a required PR check and no arming gate consults it (`trunk.yml` runs on
 every push that is not replaced while waiting and remains what `scripts/trunk_revert.py` reads). A

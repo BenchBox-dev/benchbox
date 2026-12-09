@@ -19,9 +19,31 @@ on:
         default: true
       domain:
         description: "Run only one domain (default: all)"
-        type: string
+        type: choice
         required: false
         default: all
+        options:
+          - all
+          - matrix
+          - extension
+          - throughput
+          - throughput-cedardb
+          - fullspec-chdb
+          - fullspec-cedardb
+          - drift
+          - quarantine
+          - liveness
+          - windows
+          - tpcds-obt
+          - sql-execution-gate-obt
+          - security
+          - cross-engine
+          - integration-smoke
+          - integration
+          - parity
+          - sqlglot-generator
+          - mirror-questdb
+          - mirror-postgres17
 
 concurrency:
   group: nightly-t3-${{ github.ref }}

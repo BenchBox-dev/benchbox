@@ -993,7 +993,7 @@ Release readiness has one scheduled and manual canary:
 
 ```text
 workflow: .github/workflows/release-canary.yml
-schedule: daily at 08:00 UTC
+schedule: daily at 22:00 UTC
 freshness_sla: 48h
 blocking_suite: (slow or resource_heavy) and not (stress or live_integration)
 advisory_suites: stress, live_integration, live cloud credentials
@@ -1089,7 +1089,7 @@ Admin steps (maintainer action, never an agent push):
    admin and release flow.
 2. Confirm registration: the workflow appears in
    `gh api repos/BenchBox-dev/BenchBox/actions/workflows --jq '.workflows[].path'`.
-3. Trigger `workflow_dispatch` (or wait for the next 08:00 UTC cron) and
+3. Trigger `workflow_dispatch` (or wait for the next 22:00 UTC cron) and
    record the run URL here as proof of life.
 4. **Expect the first result to be RED.** pypi-latest-installability correctly
    fails on the broken 0.3.0 PyPI release (`ModuleNotFoundError: pandas` on a
