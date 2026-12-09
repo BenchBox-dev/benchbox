@@ -575,6 +575,16 @@ def _resolve_effective_table_format(
     return None
 
 
+def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
+    implementation = getattr(benchmark, "_impl", benchmark)
+    generator = getattr(implementation, "data_generator", None)
+    for owner in (benchmark, implementation, generator):
+        check = getattr(owner, "manifest_matches_datagen_identity", None)
+        if callable(check):
+            return bool(check(manifest))
+    return True
+
+
 def _attach_datagen_version(
     result: BenchmarkResults,
     benchmark: Any = None,
@@ -618,8 +628,7 @@ def _attach_datagen_version(
             return result
         if not _manifest_matches_result(manifest, result, benchmark, config=config):
             return result
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_identity_matches(benchmark, manifest):
             return result
         result.data_generation_version = manifest.get("data_generation_version")
         result.data_generation_hash = resolve_manifest_datagen_hash(
@@ -659,8 +668,7 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
             expected_table_format=table_format,
         ):
             return UNESTABLISHED_DATA_STAMP
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_identity_matches(benchmark, manifest):
             return UNESTABLISHED_DATA_STAMP
         source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
         return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
@@ -2483,8 +2491,7 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
 def _manifest_matches_effective_configuration(
     benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any]
 ) -> bool:
-    identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-    if callable(identity_matches) and not identity_matches(manifest):
+    if not _manifest_identity_matches(benchmark, manifest):
         return False
     manifest_benchmark = manifest["benchmark"].lower()
     if manifest_benchmark not in {

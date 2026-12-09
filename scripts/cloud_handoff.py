@@ -17,7 +17,7 @@ from pathlib import Path
 from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pr_open_rest import prohibited_attribution_line
+from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
@@ -241,8 +241,14 @@ def opened_pr_problem(description: str, sha: str, branch: str) -> str | None:
             f"PR #{number} is {head_branch or 'an unknown branch'} at {head[:12] or 'an unknown head'}, "
             f"not the handed-off {branch} at {sha[:12]}"
         )
-    line = prohibited_attribution_line(title, body)
+    line = published_attribution_line(title, body)
     if line is None:
+        if without_cloud_proxy_footer(body) != body.replace("\r\n", "\n"):
+            print(
+                f"cloud-handoff: warning: PR #{number} ends with the footer the Claude cloud proxy appends; "
+                "it is exempt (anthropics/claude-code#111636)",
+                flush=True,
+            )
         return None
     return f"PR #{number} carries a prohibited agent or service attribution (AGENTS.md [COMMIT-IDENTITY-001]): {line}"
 

@@ -108,6 +108,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.dimension_mode = dimension_mode
         self.channels = channels or list(SUPPORTED_CHANNELS)
         self.output_format = output_format
+        self._data_organization_config = kwargs.get("data_organization")
 
         self._query_manager: TPCDSOBTQueryManager | None = None
         self.tables: dict[str, list[Path]] = {}

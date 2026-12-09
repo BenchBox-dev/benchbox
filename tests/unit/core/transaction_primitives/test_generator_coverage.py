@@ -200,7 +200,7 @@ def test_write_manifest_skips_empty_staging_tables(
     generator: TransactionPrimitivesDataGenerator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import benchbox.core.transaction_primitives.generator as gen_mod
+    import benchbox.core.primitives.generator_base as gen_mod
 
     added_entries: list[tuple[str, int]] = []
     wrote = {"value": False}
@@ -238,7 +238,7 @@ def test_write_manifest_writes_entries_and_file(
     generator: TransactionPrimitivesDataGenerator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import benchbox.core.transaction_primitives.generator as gen_mod
+    import benchbox.core.primitives.generator_base as gen_mod
 
     entries_added: list[tuple[str, Path, int]] = []
     wrote = {"value": False}

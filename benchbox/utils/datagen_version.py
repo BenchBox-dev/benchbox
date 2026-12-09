@@ -358,11 +358,21 @@ def _parquet_layout_staleness(manifest: Mapping[str, Any], *, expected_table_for
         return None
     parquet_writer = manifest.get("parquet_writer")
     parquet_rg = manifest.get("parquet_row_group_size")
+    table_layouts = manifest.get("parquet_table_layouts")
     if (
         not isinstance(parquet_writer, str)
         or not parquet_writer.strip()
-        or not isinstance(parquet_rg, int)
-        or isinstance(parquet_rg, bool)
+        or (
+            (not isinstance(parquet_rg, int) or isinstance(parquet_rg, bool))
+            and not (
+                isinstance(table_layouts, Mapping)
+                and table_layouts
+                and all(
+                    isinstance(layout, Mapping) and type(layout.get("row_group_size")) is int
+                    for layout in table_layouts.values()
+                )
+            )
+        )
     ):
         return (
             "cached Parquet files predate streaming row-group layout stamping; "

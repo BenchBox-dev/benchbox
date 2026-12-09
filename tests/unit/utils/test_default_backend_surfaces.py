@@ -45,10 +45,10 @@ def test_python_api_stays_legacy_with_compression(benchmark_class, name: str) ->
 
 
 @pytest.mark.parametrize(("benchmark_class", "name"), [(TPCH, "tpch"), (TPCDS, "tpcds")])
-def test_python_api_default_stays_legacy_with_data_organization(benchmark_class, name: str) -> None:
-    organized = benchmark_class(scale_factor=1.0, data_organization=object())
-    assert not resolve_bound_backend(organized).is_native
-    assert resolve_datagen_backend(name, requested=None, scale_factor=1.0, data_organization=True).backend == "legacy"
+def test_python_api_default_stays_native_with_data_organization(benchmark_class, name: str) -> None:
+    organized = benchmark_class(scale_factor=1.0, data_organization={"partition_by": ["example_key"]})
+    assert resolve_bound_backend(organized).is_native
+    assert resolve_datagen_backend(name, requested=None, scale_factor=1.0, data_organization=True).backend == "native"
 
 
 def test_tpcds_maintenance_with_the_default_backend_is_native() -> None:
