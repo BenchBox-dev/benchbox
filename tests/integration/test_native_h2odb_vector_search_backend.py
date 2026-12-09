@@ -235,7 +235,7 @@ def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_le
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     runner = CliRunner()
-    args = ["run", "--benchmark", "vector_search", "--scale", "0.0001", "--phases", "generate", "--non-interactive"]
+    args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
     args += ["--benchmark-option", "dimensions=65537"]
     default = runner.invoke(cli, args, catch_exceptions=False)
     assert default.exit_code == 0, default.output
