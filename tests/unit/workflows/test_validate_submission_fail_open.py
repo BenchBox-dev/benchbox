@@ -16,10 +16,6 @@ _VALIDATOR_CALL = (
     "xargs -d '\\n' uv run -- python scripts/validate_submission.py "
     "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
 )
-_VALIDATOR_CALL_WITH_CORPUS = (
-    "xargs -d '\\n' uv run -- python scripts/validate_submission.py "
-    "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
-)
 
 
 def _validate_step() -> dict:
@@ -29,12 +25,11 @@ def _validate_step() -> dict:
 
 def _run_step_with_validator_exiting(status: int, tmp_path: Path):
     script = _validate_step()["run"]
-    matched = _VALIDATOR_CALL_WITH_CORPUS if _VALIDATOR_CALL_WITH_CORPUS in script else _VALIDATOR_CALL
-    assert matched in script, (
+    assert _VALIDATOR_CALL in script, (
         "the validator invocation in validate-submission.yml no longer matches what this test "
         "substitutes; update _VALIDATOR_CALL so the rung keeps exercising the real block"
     )
-    script = script.replace(matched, f"(exit {status})")
+    script = script.replace(_VALIDATOR_CALL, f"(exit {status})")
     _PARITY_CALL = (
         'uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" '
         '--merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" '

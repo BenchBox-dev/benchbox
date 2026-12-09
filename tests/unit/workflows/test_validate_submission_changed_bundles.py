@@ -20,7 +20,7 @@ def _changed_bundle_discovery_script() -> str:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     step = next(step for step in workflow["jobs"]["validate"]["steps"] if step.get("id") == "changed")
     run = step["run"]
-    start = run.index("CHANGED=$(git diff")
+    start = run.index("BUNDLE_DIFF=$(git diff")
     end = run.index('if [ -z "$CHANGED" ]')
     snippet = run[start:end]
     snippet = snippet.replace("${{ github.event.pull_request.base.sha }}", "$BASE_SHA")

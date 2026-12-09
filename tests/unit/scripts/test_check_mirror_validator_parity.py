@@ -27,7 +27,7 @@ def _rejected_paths() -> set[str]:
     steps = yaml.safe_load(VALIDATE_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["validate"]["steps"]
     script = next(step["run"] for step in steps if step.get("name") == REJECT_STEP)
     start = script.index("-- \\\n") + len("-- \\\n")
-    end = script.index("|| true", start)
+    end = script.index(")\n", start)
     return {line.strip().rstrip("\\").strip() for line in script[start:end].splitlines() if line.strip()}
 
 

@@ -19,8 +19,7 @@ origin/develop` SHAs with no matching workflow run.
 
 That is a silent failure mode, and every workflow that fires on `push` to
 develop shares it: `trunk.yml`, `review-gate.yml`, `review-verdict.yml`,
-`sync-results-data-to-published.yml`, `pricing-data-drift-check.yml` and
-`submission-validator-drift-check.yml`.
+`sync-results-data-to-published.yml` and `pricing-data-drift-check.yml`.
 
 ## What changed with trunk.yml
 
