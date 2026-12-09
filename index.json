@@ -60236,15 +60236,10 @@
       "title": "Close the plans and tuning companion bypass in submission validation"
     },
     "submit-cli-target-develop-20261124": {
-      "claim": {
-        "expires_at": "2026-12-10T04:05:45Z",
-        "generation": "02823c41a8f24e5f87d8546abc9baeed",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Step 3: point benchbox submit CLI and results-data/README.md at develop"
     },
     "submit-contract-uncertain-with-translation-fallback": {

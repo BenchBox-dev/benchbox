@@ -3,6 +3,7 @@
     "Focused CLI assertions cover console and generated README; neither points to published-results; results-data/README.md points contributors at develop.",
     "Lands in the corpus intake PR with a user-facing changelog fragment and passes its checks; closes when that PR merges."
   ],
+  "closing_note": "Delivered inside #4842 (merged at 1112dc2881): benchbox submit console next steps and generated CONTRIBUTING name develop, results-data/README.md directs contributors to branch from and open PRs against develop, with maintainer review. tests/unit/cli/commands/test_submit.py asserts develop appears and published-results does not. Changelog fragment changelog.d/ci-develop-submission-intake.json.",
   "context": "Step 3 of the owner-approved Option 1 corpus consolidation plan (2026-11-24). Must ship in a core release before Step 5 freezes published-results so released CLI users are not sent to a frozen branch.\n\n2026-12-07 owner choice dialog: \"Do not retain legacy support. SHip the cleanest move forward approach. Older CLI users are not a concern. BenchBox is still in beta.\"\n\nSuperseded 2026-12-07/08: no core release before retirement; merge is sufficient.\n\nOwner decisions 2026-12-08 (blocking dialog): workstream ends at SF10 removal, narrowed develop intake, green fork proof, closing proven items, and the DuckDB-docs and SSB PRs; site docs and retirement stay follow-on. Trigger validate-submission.yml on [develop, published-results] until retirement. No fork auto-merge guard: the owner asked what evidence shows it is a risk; none exists (no incident, GitHub requires write access to enable auto-merge, pr-arm is run only by maintainers on their own PRs), so it is not built. Probe fork joeharris76/benchbox-submission-probe is created, used for the positive and mixed-path negative probes, then deleted. Delete scripts/tuning_evidence/duckdb_arms.py and its test with the SF10 cells. Close the legacy attribution-check item as moot when #4784 closes. Do not track the cloud PR-body attribution line; revisit when upstream makes it fixable.",
   "description": "## Problem\n`benchbox submit` tells contributors to open a PR against `published-results` (`benchbox/cli/commands/submit.py` around lines 109 and 625; also `results-data/README.md`). That route is being retired and develop becomes the intake branch.\n\n## Decision gate\nPer the 2026-12-08 adjudicated plan, this lands in the same PR as corpus-intake-on-develop-20261124, which makes develop a validated target. Both copies of the workflow accept PRs until retirement, so the old instruction is not urgently broken, but new contributors should target develop. Keep CLI flags, schema, status and validation unchanged. Do not claim or open a PR for this item separately; finish it when the corpus-intake PR merges.\n\n## Verification rubric\nFocused CLI tests assert the console next steps and generated README name develop and do not name published-results. Changelog fragment present.\n\n## Guardrails\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`); never edit the primary clone. Commit as the pinned human identity with no agent attribution; stage named paths only.\n- No skip, xfail, rerun marker, raised timeout or weakened assertion to turn a check green. No admission, lock, watchdog, hold or review bypass.\n- Heavy work only through `make heavy-run` or a lock-taking entry point. If local `pr-preflight` stalls on the lock or memory, use `make cloud-handoff`.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Lands only inside the corpus-intake PR.",
   "links": [
@@ -73,6 +74,15 @@
       "generation": "02823c41a8f24e5f87d8546abc9baeed",
       "op": "take",
       "op_id": "ff06b25fca113b321a0dff285c1f0ade",
+      "session_id": "c415f2c219344f31a528e1adbd6b9572"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:280f5a981daf1faf26229dae",
+      "at": "2026-12-09T04:05:49Z",
+      "client": "omp-coding-agent",
+      "generation": "02823c41a8f24e5f87d8546abc9baeed",
+      "op": "finish",
+      "op_id": "98616373f14e8f4f33a786ab20c4522a",
       "session_id": "c415f2c219344f31a528e1adbd6b9572"
     }
   ]
