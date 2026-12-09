@@ -3,8 +3,8 @@
     "Six distinct raw result digests match source attempts, outcome, query status and observed resource measurements. Cross-check published hashes for each eligible pair, nonadmissions with reason, and original 106 hashes unchanged.",
     "Recompute affected corpus medians/counts and compare with matrix three-qualified-round rules. Update core notes and evidence crosswalk with actual IDs and limits. No ranking override, fabricated success, or unverified claim that host-wide swap was caused by Polars."
   ],
-  "context": "2026-12-08 owner choice dialog “separate”: keep the original five slices and bytes; publish any eligible extra successful runs separately after those slices, before the matched 2.2 study. Document per-attempt source outcomes, source hashes and staged hashes, including non-admissions. Matrix qualification remains separate from corpus admission.",
-  "description": "Use the original quiet-host December manifests to enumerate 2 SSB, 1 TPC-H, 3 TPC-DS successful output files outside the fixed set. Map raw bytes to the existing privacy-preserving staging operation. Report validation and reason for every disposition. No rerun, edited result or relaxation of limits. Follow ordinary capacity-sized review, mirror, and verify certified revisions.",
+  "context": "2026-12-08 owner choice dialog “separate”: keep the original five slices and bytes; publish any eligible extra successful runs separately after those slices, before the matched 2.2 study. Document per-attempt source outcomes, source hashes and staged hashes, including non-admissions. Matrix qualification remains separate from corpus admission.\n\n2026-12-09: unchanged scope; waits for pvm-p4. The 2026-12-08 SSB slice already documented the two late swap exclusions in the 39-attempt outcome table (commit cc8465c4c1 on the SSB branch).",
+  "description": "## Problem\nSome December quiet-host attempts completed successfully but were outside the fixed 106-pair set (two late swap exclusions). Their outputs exist in the original runner directories and may be eligible for the corpus.\n\n## Change\nUse the original quiet-host December manifests to enumerate 2 SSB, 1 TPC-H and 3 TPC-DS successful output files outside the fixed set. Map raw bytes to the existing privacy-preserving staging operation. Report validation and a reason for every disposition. No rerun, edited result or relaxed limit. Follow ordinary capacity-sized review, mirror and certified-revision checks. Runs after all original slices (pvm-p4) and before the matched 2.2 study.\n\n## Decision gates\n- Matrix qualification (three comparable rounds) is separate from corpus admission; an attempt that is admitted but unqualified, or qualified but not admitted, is recorded as such.\n- If staging cannot reproduce a raw file's digest, or a file carries data the staging operation does not remove, stop and ask the owner; do not publish.\n- Owner decision 2026-12-08 'separate': keep the original five slices and bytes; publish extra successful runs separately.\n\n## Guardrails\n- Original 106 pair hashes unchanged; no ranking override, no fabricated success, no unverified claim that host-wide swap was caused by Polars.\n- No corpus-note text about the thread/memory fields; PR-body disclosure only; no stand-in, lock or admission override.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
@@ -12,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ea86bb5960e3469f89084908b3b6d0fd",
+      "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1ea242978d8d936172a9cd60",
+      "at": "2026-12-09T14:30:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e1c4aa623804e409483adf351fbd963",
       "session_id": "ae899220887f4453b684a507f102937b"
     }
   ]
