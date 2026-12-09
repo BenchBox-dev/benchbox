@@ -642,22 +642,27 @@ def test_gateway_failed_join_cleans_up_the_daemon(tmp_path: Path) -> None:
     _assert_no_secrets(result.stdout, result.stderr)
 
 
-def test_gateway_failed_daemon_start_prints_the_log_without_tailnet_details(tmp_path: Path) -> None:
+@pytest.mark.parametrize("gateway_url", [FAKE_URL, "https://gw:4000"])
+def test_gateway_failed_daemon_start_prints_the_log_without_tailnet_details(tmp_path: Path, gateway_url: str) -> None:
     repo = _gateway_clone(tmp_path)
     leaked = (
         "gateway.tail1a2b3.ts.net",
         "100.101.102.103",
+        "100.127.0.0.1",
         "fd7a:115c:a1e0::1234",
         "tskey-auth-kLEAK123CNTRL-abcdef0123456789",
         "0123456789abcdef0123456789abcdef",
+        gateway_url,
+        f"{gateway_url.split('//')[1]} ",
     )
     daemon_log = (
-        f"2026/12/09 15:00:01 control: login to {leaked[0]} at {leaked[1]}\n"
-        f"2026/12/09 15:00:01 peer {leaked[2]} nodekey:{leaked[4]}\n"
-        f"2026/12/09 15:00:01 auth {leaked[3]} for {FAKE_URL} with {FAKE_TOKEN}\n"
+        f"2026/12/09 15:00:01 control: login to {leaked[0]} at {leaked[1]} via {leaked[2]}\n"
+        f"2026/12/09 15:00:01 peer {leaked[3]} nodekey:{leaked[5]}\n"
+        f"2026/12/09 15:00:01 auth {leaked[4]} for {gateway_url} with {FAKE_TOKEN}\n"
+        f"2026/12/09 15:00:01 dial {leaked[7]}refused\n"
         "2026/12/09 15:00:02 listen tcp 127.0.0.1:1055: bind: address already in use\n"
     )
-    env = _gateway_env(tmp_path, STUB_DAEMON_LOG=daemon_log)
+    env = _gateway_env(tmp_path, STUB_DAEMON_LOG=daemon_log, REVIEW_GATEWAY_URL=gateway_url)
 
     result = _run(GATEWAY, cwd=repo, env=env)
 

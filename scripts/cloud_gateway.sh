@@ -195,7 +195,7 @@ redacted_daemon_log() {
       line = $0
       for (i = 1; i <= count; i++) {
         value = ENVIRON[names[i]]
-        if (length(value) < 4) continue
+        if (value == "") continue
         kept = ""
         while ((at = index(line, value)) > 0) {
           kept = kept substr(line, 1, at - 1) "<redacted>"
@@ -208,7 +208,7 @@ redacted_daemon_log() {
     -e 's/tskey-[A-Za-z0-9_-]+/<key>/g' \
     -e 's/(nodekey|mkey|discokey|privkey|nlpriv|nlpub|tlpub):[0-9A-Fa-f]+/\1:<key>/g' \
     -e 's/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.ts\.net/<host>/g' \
-    -e 's/127\.0\.0\.1/@loopback@/g' \
+    -e 's/(^|[^0-9.])127\.0\.0\.1([^0-9.]|$)/\1@loopback@\2/g' \
     -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<addr>/g' \
     -e 's/@loopback@/127.0.0.1/g' \
     -e 's/[0-9A-Fa-f:]*::[0-9A-Fa-f:]*/<addr>/g' \
