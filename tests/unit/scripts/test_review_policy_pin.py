@@ -274,7 +274,29 @@ def _file_diff(path: str, added: bool) -> str:
     return f'diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{{}}\n+{{"n": 1}}\n'
 
 
-def _seed_eligibility(engine_modules: dict[str, Any], bundle: str) -> list[Any]:
+def _bundle_change(engine_modules: dict[str, Any], bundle: str, change: str) -> tuple[Any, Any, str]:
+    classifier, protocol = engine_modules["classifier"], engine_modules["protocol"]
+    if change == "added":
+        return (
+            classifier.ChangedFile(bundle, None, 1, 0, status="added"),
+            protocol.FileState(bundle, bundle, "000000", "100644", "0" * 7, "1" * 7),
+            _file_diff(bundle, True),
+        )
+    if change == "modified":
+        return (
+            classifier.ChangedFile(bundle, None, 1, 1, status="modified"),
+            protocol.FileState(bundle, bundle, "100644", "100644", "1" * 7, "2" * 7),
+            _file_diff(bundle, False),
+        )
+    old = bundle.replace("_a110d817", "_b220e928")
+    return (
+        classifier.ChangedFile(bundle, old, 0, 0, status="renamed"),
+        protocol.FileState(old, bundle, "100644", "100644", "1" * 7, "1" * 7),
+        f"diff --git a/{old} b/{bundle}\nsimilarity index 100%\nrename from {old}\nrename to {bundle}\n",
+    )
+
+
+def _seed_eligibility(engine_modules: dict[str, Any], bundle: str, change: str = "added") -> list[Any]:
     classifier, derived, protocol, policy_module = (
         engine_modules[name] for name in ("classifier", "derived", "protocol", "policy")
     )
@@ -282,10 +304,11 @@ def _seed_eligibility(engine_modules: dict[str, Any], bundle: str) -> list[Any]:
     entries = policy.evidence.validated_additions
     reviewed = list(entries[0].reviewed)
     files = [classifier.ChangedFile(path, None, 1, 1, status="modified") for path in reviewed]
-    files.append(classifier.ChangedFile(bundle, None, 1, 0, status="added"))
     states = [protocol.FileState(path, path, "100644", "100644", "1" * 7, "2" * 7) for path in reviewed]
-    states.append(protocol.FileState(bundle, bundle, "000000", "100644", "0" * 7, "1" * 7))
-    full_diff = "".join(_file_diff(path, False) for path in reviewed) + _file_diff(bundle, True)
+    bundle_file, bundle_state, bundle_diff = _bundle_change(engine_modules, bundle, change)
+    files.append(bundle_file)
+    states.append(bundle_state)
+    full_diff = "".join(_file_diff(path, False) for path in reviewed) + bundle_diff
     classified = (*policy.classifier.gate_paths, *policy.classifier.logic_paths, *policy.classifier.data_paths)
 
     return derived.assess_validated(
@@ -305,6 +328,18 @@ def test_the_engine_leaves_out_a_seed_bundle_but_reads_a_vendor_bundle_in_full(t
 
     assert [candidate.paths for candidate in seed] == [(f"{BUNDLE_DIR}/{BUNDLE}.json",)]
     assert vendor == []
+
+
+@pytest.mark.parametrize("change", ["modified", "renamed"])
+def test_the_engine_reads_a_changed_seed_bundle_in_full(theseus_engine, change: str) -> None:
+    import importlib
+
+    modules = {
+        name: importlib.import_module(f"theseus_reviewer.{name}")
+        for name in ("classifier", "derived", "protocol", "policy")
+    }
+
+    assert _seed_eligibility(modules, f"{BUNDLE_DIR}/{BUNDLE}.json", change) == []
 
 
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
