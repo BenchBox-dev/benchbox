@@ -46396,10 +46396,15 @@
       "title": "Add a Windows unit-test domain to nightly-v2 so retiring nightly.yml keeps Windows coverage"
     },
     "nightly-windows-cli-reconstruct-test-truncated-panel-20261112": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T16:07:54Z",
+        "generation": "db3a234418804861bd537f8b4c35f6b7",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Nightly t3:windows fails: test_show_cli_reconstructs_legacy_command reads a truncated Rich panel"
     },
     "nightly-windows-mcp-durable-fsync-followup": {
