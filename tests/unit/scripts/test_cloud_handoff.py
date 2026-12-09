@@ -271,6 +271,86 @@ def test_start_leaves_the_branch_tracking_its_pushed_remote_branch(tmp_path: Pat
     assert _git(repo, "status", "-sb").splitlines()[0] == "## fix/example...origin/fix/example"
 
 
+def _published_repo(tmp_path: Path) -> tuple[Path, str]:
+    repo = _with_bare_origin(tmp_path)
+    _git(repo, "push", "--quiet", "origin", "HEAD:refs/heads/fix/example")
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+def _remote_head(repo: Path) -> str:
+    return _git(repo, "ls-remote", "origin", "refs/heads/fix/example").split()[0]
+
+
+def test_push_branch_fast_forwards_without_a_lease(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo, _ = _published_repo(tmp_path)
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "next")
+    new = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.chdir(repo)
+    commands: list[list[str]] = []
+    run = handoff._run
+    monkeypatch.setattr(handoff, "_run", lambda cmd, *a, **k: commands.append(list(cmd)) or run(cmd, *a, **k))
+
+    handoff.push_branch("fix/example", new)
+
+    assert _remote_head(repo) == new
+    assert not any(arg.startswith("--force") for cmd in commands for arg in cmd)
+    assert "rewrote" not in capsys.readouterr().out
+
+
+def test_push_branch_rewrites_a_rebased_branch_under_a_lease(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo, old = _published_repo(tmp_path)
+    _git(repo, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rebased")
+    new = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.chdir(repo)
+    commands: list[list[str]] = []
+    run = handoff._run
+    monkeypatch.setattr(handoff, "_run", lambda cmd, *a, **k: commands.append(list(cmd)) or run(cmd, *a, **k))
+
+    handoff.push_branch("fix/example", new)
+
+    assert _remote_head(repo) == new
+    assert f"--force-with-lease=refs/heads/fix/example:{old}" in sum(commands, [])
+    assert "--force" not in sum(commands, [])
+    out = capsys.readouterr().out
+    assert "rewrote fix/example" in out and old in out and new in out
+
+
+def test_push_branch_refuses_when_the_remote_moved_after_it_was_read(tmp_path: Path, monkeypatch) -> None:
+    repo, old = _published_repo(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "--quiet", "--branch", "fix/example", str(tmp_path / "origin.git"), str(other))
+    _git(other, "commit", "--quiet", "--allow-empty", "-m", "elsewhere")
+    _git(other, "push", "--quiet", "origin", "HEAD:refs/heads/fix/example")
+    moved = _remote_head(repo)
+    _git(repo, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rebased")
+    new = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "remote_head", lambda ref: old)
+
+    with pytest.raises(handoff.HandoffError, match="refs/heads/fix/example"):
+        handoff.push_branch("fix/example", new)
+
+    assert _remote_head(repo) == moved
+
+
+def test_start_stops_before_any_session_when_the_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+
+    def refuse(branch: str, sha: str) -> None:
+        raise handoff.HandoffError("git push failed: stale info")
+
+    def no_session(*args, **kwargs):
+        raise AssertionError("a session must not start")
+
+    monkeypatch.setattr(handoff, "push_branch", refuse)
+    monkeypatch.setattr(handoff, "create_session", no_session)
+
+    assert handoff.main(["start"]) == 2
+    assert "stale info" in capsys.readouterr().err
+
+
 def _start(repo: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "cloud_handoff.py"), "start", "--dry-run"],

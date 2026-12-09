@@ -197,6 +197,33 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
     raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
 
 
+def remote_head(ref: str) -> str | None:
+    listed = _run(["git", "ls-remote", "origin", ref]).split()
+    return listed[0] if listed else None
+
+
+def is_ancestor(old: str, new: str) -> bool:
+    return (
+        subprocess.run(["git", "merge-base", "--is-ancestor", old, new], capture_output=True, check=False).returncode
+        == 0
+    )
+
+
+def push_branch(branch: str, sha: str) -> None:
+    ref = f"refs/heads/{branch}"
+    read = remote_head(ref)
+    command = ["git", "push", "--quiet", "--set-upstream"]
+    rewrite = read is not None and not is_ancestor(read, sha)
+    if rewrite:
+        command.append(f"--force-with-lease={ref}:{read}")
+    try:
+        _run([*command, "origin", f"HEAD:{ref}"])
+    except HandoffError as exc:
+        raise HandoffError(f"could not push {ref}: {exc}") from exc
+    if rewrite:
+        print(f"cloud-handoff: rewrote {branch} on origin from {read} to {sha}")
+
+
 def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
@@ -206,7 +233,7 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     if dry_run:
         print(prompt)
         return 0
-    _run(["git", "push", "--quiet", "--set-upstream", "origin", f"HEAD:refs/heads/{branch}"])
+    push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
