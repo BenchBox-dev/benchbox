@@ -127,9 +127,12 @@ class TestDataFrameFullSpecRun:
         assert full_spec_result.throughput_at_size and full_spec_result.throughput_at_size > 0
 
     def test_the_bundle_lists_power_and_throughput_rows_separately(self, full_spec_result: Any) -> None:
-        by_type: dict[str, int] = {}
+        by_run_and_type: dict[tuple[int, str], int] = {}
         for row in full_spec_result.query_results:
-            by_type[row.get("test_type", "power")] = by_type.get(row.get("test_type", "power"), 0) + 1
+            key = (row.get("run", 1), row.get("test_type", "power"))
+            by_run_and_type[key] = by_run_and_type.get(key, 0) + 1
 
-        assert by_type["throughput"] == 22 * _STREAMS
-        assert by_type["power"] == 22 * _POWER_ITERATIONS
+        for run in (1, 2):
+            assert by_run_and_type[(run, "throughput")] == 22 * _STREAMS
+            assert by_run_and_type[(run, "power")] == 22 * _POWER_ITERATIONS
+        assert {run for run, _ in by_run_and_type} == {1, 2}

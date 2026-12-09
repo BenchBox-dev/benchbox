@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import os
+import shutil
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import mkdtemp
 from types import ModuleType
 from typing import Any
 
@@ -12,14 +16,19 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
     manifest_backend_name,
+    require_native_organization_support,
     resolve_bound_backend,
     resolve_installed_package_version,
     validate_native_scale,
 )
+from benchbox.utils.datagen_manifest import DataGenerationManifest, compute_entry_size
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl", "tpch_skew": ".tbl"}
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
+NATIVE_ORGANIZATION_VERSION = 2
+ORGANIZED_PARQUET_WRITER = "pyarrow-organized-v2"
 PARQUET_ROW_GROUP_ROWS = 122_880
 
 
@@ -104,10 +113,116 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 "--datagen-backend native writes uncompressed delimited files; "
                 "remove the compression setting or pass --datagen-backend legacy."
             )
-        if getattr(self, "_data_organization_config", None) is not None:
-            raise DatagenBackendError(
-                "--datagen-backend native does not support data organization (sorting, partitioning, clustering); "
-                "remove it or pass --datagen-backend legacy."
+
+    def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
+        config = getattr(self, "_data_organization_config", None)
+        if config is None:
+            return None
+        layout = {}
+        for table in tables:
+            sort = config.get_sort_columns_for_table(table)
+            partition = config.get_partition_columns_for_table(table)
+            cluster = config.get_cluster_columns_for_table(table)
+            if sort or partition or cluster:
+                layout[table] = {
+                    "sort": [column.to_dict() for column in sort],
+                    "partition": partition,
+                    "cluster": cluster,
+                    **({"clustering_method": config.get_clustering_method_for_table(table)} if cluster else {}),
+                }
+        if not layout:
+            return None
+        return {
+            "version": NATIVE_ORGANIZATION_VERSION,
+            "tables": layout,
+            "format": config.output_format,
+            "compression": config.compression,
+            **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
+        }
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        expected_layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
+        return manifest.get("data_organization") == expected_layout
+
+    def _native_layout_metadata(
+        self, benchmark: str, scale: float, generation: NativeGeneration
+    ) -> tuple[list[str], dict[str, Any]]:
+        layout = self._native_layout(generation.files)
+        if layout is None:
+            return ["tbl"], {}
+        identity = compute_datagen_identity_hash(
+            benchmark,
+            scale_factor=scale,
+            backend=NATIVE_BACKEND_NAME,
+            backend_version=generation.version,
+            configuration={"data_organization": layout},
+        )
+        output_format = layout["format"]
+        return [output_format], {
+            "data_organization": layout,
+            "data_generation_identity_hash": identity,
+            **(
+                {
+                    "parquet_writer": ORGANIZED_PARQUET_WRITER,
+                    "parquet_data_generation_identity_hash": compute_datagen_identity_hash(
+                        benchmark,
+                        scale_factor=scale,
+                        backend=NATIVE_BACKEND_NAME,
+                        backend_version=generation.version,
+                        configuration={"data_organization": layout},
+                        parquet_writer=ORGANIZED_PARQUET_WRITER,
+                        parquet_row_group_size=layout["row_group_size"],
+                    ),
+                }
+                if output_format == "parquet"
+                else {}
+            ),
+        }
+
+    @staticmethod
+    @contextmanager
+    def _native_organization_dir(target_dir: Path, output_format: str) -> Iterator[Path]:
+        if output_format == "parquet":
+            yield target_dir
+            return
+        output_dir = target_dir / "organized" / output_format
+        if output_format == "iceberg":
+            output_dir.mkdir(parents=True, exist_ok=True)
+            generation_dir = Path(mkdtemp(dir=output_dir))
+            try:
+                yield generation_dir
+            except BaseException:
+                shutil.rmtree(generation_dir)
+                raise
+        else:
+            yield output_dir
+
+    def _add_native_manifest_entry(
+        self, manifest: DataGenerationManifest, table: str, file: NativeTableFile, output: Path, output_format: str
+    ) -> None:
+        if output == file.path:
+            manifest.add_entry(table, output, row_count=file.rows, size_bytes=file.size_bytes)
+        else:
+            metadata = None
+            if output_format == "parquet":
+                import pyarrow.parquet as pq
+
+                parquet = pq.read_metadata(output)
+                config = getattr(self, "_data_organization_config", None)
+                assert config is not None
+                metadata = {
+                    "parquet_writer": (parquet.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
+                    "row_group_size": config.row_group_size,
+                    "row_groups": parquet.num_row_groups,
+                    "compression": config.compression,
+                }
+            manifest.add_entry(
+                table,
+                output,
+                row_count=file.rows,
+                size_bytes=compute_entry_size(output),
+                format=output_format,
+                metadata=metadata,
             )
 
 
@@ -146,6 +261,9 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
     implementation = benchmark.__dict__.get("_impl")
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
+            benchmark_name = getattr(target, "_get_benchmark_name", None)
+            if callable(benchmark_name) and _data_organization_in_effect(target):
+                require_native_organization_support(benchmark_name())
             generator = _instance_component(target, "data_generator")
             check_options = getattr(generator, "require_native_compatible_options", None)
             if callable(check_options):
@@ -166,6 +284,7 @@ def _environment_data_organization_in_effect() -> bool:
 def _data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
+        benchmark,
         generator,
         _instance_component(generator, "tpch_generator"),
         _instance_component(benchmark, "_tpch_generator"),

@@ -114,20 +114,19 @@ def test_default_backend_stays_legacy_for_tpcds_below_the_floor() -> None:
         resolve_datagen_backend("tpcds", requested="native", scale_factor=0.005, **kwargs)
 
 
-def test_default_backend_stays_legacy_with_data_organization_and_explicit_native_does_not() -> None:
+def test_core_tpc_backend_stays_native_with_data_organization() -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
     for benchmark in ("tpch", "tpcds"):
-        assert get_default_datagen_backend(benchmark, data_organization=True, **kwargs) == "legacy"
-        assert get_default_datagen_backend(benchmark, data_organization=False, **kwargs) == "native"
+        assert get_default_datagen_backend(benchmark, data_organization=True, **kwargs) == "native"
         selection = resolve_datagen_backend(
             benchmark,
-            requested="native",
+            requested=None,
             scale_factor=1.0,
             data_organization=True,
             extra_checker=lambda _: True,
             **kwargs,
         )
-        assert (selection.backend, selection.source) == ("native", "explicit")
+        assert (selection.backend, selection.source) == ("native", "default")
 
 
 def test_compression_keeps_legacy_except_where_the_spec_ignores_it() -> None:
