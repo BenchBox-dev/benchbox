@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "rollup_empty_input_row is applied through apply_rewrite for ClickHouse, Spark and StarRocks.",
+    "SF0.01 TPC-DS runs on all three engines pass the exact q18 check, and ROLLUP query timings show no material regression (measured before and after).",
+    "The empty-rollup skip is removed, and restore-tpcds-q18-clickhouse-empty-rollup-check-20261208 is closed."
+  ],
+  "context": "Owner approved 2026-12-09 as a post-release follow-up; not a 0.6.0 blocker.",
+  "description": "PR #4828 skips the exact q18 row-count check (reference 1, observed 0) on ClickHouse, Spark and StarRocks, because those engines omit the grand-total row for ROLLUP over empty input. The vendored benchbox-sqlglot fork already has the named rewrite rollup_empty_input_row, which Doris and SingleStore apply; it makes ROLLUP return the grand-total row on empty input. Applying it on these three engines would fix q18 without a skip, but it changes the SQL of every ROLLUP query on them (it adds a UNION ALL), and it has not been measured there.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4828",
+    "https://github.com/ClickHouse/ClickHouse/issues/139126"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T14:38:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "71719ff424251f044fc2c3382d447692",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}

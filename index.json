@@ -63660,6 +63660,13 @@
       "status": "done",
       "title": "TPC-DS PySpark Compatibility - Add missing UnifiedExpr methods and context functions"
     },
+    "tpcds-q18-rollup-empty-input-rewrite-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Replace the TPC-DS q18 empty-ROLLUP skip with the rollup_empty_input_row rewrite on ClickHouse, Spark and StarRocks"
+    },
     "tpcds-q28-redundant-null-filter-20261112": {
       "claim": null,
       "needs": [],
