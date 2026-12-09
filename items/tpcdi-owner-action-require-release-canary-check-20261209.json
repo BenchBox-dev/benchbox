@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The owner answer (verbatim) and the resulting required-check state, read live from branch protection, are recorded here; if declined, the reason is recorded and the audit item notes it."
+  ],
+  "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.",
+  "description": "## Problem\nThe release canary now generates native SF3 data and runs the full TPC-DI audit check without Java (see tpcdi-dedicated-audit-check-automatic-20261204). Making that canary job a required status check is a repository setting and is owner-only; no agent changes it.\n\n## Owner decision needed\nWhether the release canary job running the TPC-DI audit check is added to the required checks, once it has run green in CI and the broken-staging demonstration on that item is recorded. The owner answers through the blocking question dialog; the answer is recorded here and on the audit item.\n\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; never override the lock, watchdog or memory budgets; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+      "at": "2026-12-09T14:40:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8b7859b9c70b4590b3e17360d070b581",
+      "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    }
+  ]
+}

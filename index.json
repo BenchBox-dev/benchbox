@@ -63117,6 +63117,15 @@
       "status": "done",
       "title": "Owner action: place the official TPC-DI Tools zip and Appendix archive under ~/Developer/tpc-tools/"
     },
+    "tpcdi-owner-action-require-release-canary-check-20261209": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dedicated-audit-check-automatic-20261204"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Owner action: decide whether the release canary TPC-DI audit check becomes a required check"
+    },
     "tpcdi-parallel-phase-truthful-outcome": {
       "claim": null,
       "needs": [
