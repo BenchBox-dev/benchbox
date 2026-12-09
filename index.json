@@ -63248,7 +63248,8 @@
     "tpcdi-reference-counts-sf10-sf100-20261204": {
       "claim": null,
       "needs": [
-        "datagen-bb-tpcdi-native-switch"
+        "datagen-bb-tpcdi-native-switch",
+        "tpcdi-customermgmt-xpath-sf100-fix-20261209"
       ],
       "priority": "medium",
       "status": "open",
