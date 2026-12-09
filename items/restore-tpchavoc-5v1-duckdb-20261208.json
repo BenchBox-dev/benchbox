@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A stable DuckDB release runs the upstream repro in seconds without exhausting the temp directory.",
+    "BenchBox adopts that release, removes 5_v1 from DUCKDB_TPCHAVOC_SKIPS, and the duckdb tpchavoc UAT cells pass at every scale."
+  ],
+  "context": "Filed under the owner's 2026-11-24 prune rule and the 2026-12-08 decision: adopt the first fixed stable DuckDB, report upstream, do not hold 0.6.0.",
+  "description": "PR #4838 (merged as 234a87b8) skips TPC-Havoc query 5_v1 on DuckDB (DUCKDB_TPCHAVOC_SKIPS) at every scale factor. The SQL BenchBox sends is byte-identical at cebb4d75, 2a7a8a86 and head. Measured at TPC-H SF1 with 2 threads, a 2 GiB memory limit and an 8 GiB temp cap: DuckDB 2.0.0 returns 5 rows in 0.1 s; 2.0.1 and 2.0.2.dev2611230823 exhaust the temp directory. In UAT run 47805536934 it filled 83 GiB and the shard hit its 1200 s deadline. Upstream report: https://github.com/duckdb/duckdb/issues/30056",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4838",
+    "https://github.com/duckdb/duckdb/issues/30056"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da",
+      "at": "2026-12-09T00:38:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9d473bbd2193b472108233575db99757",
+      "session_id": "a18297edf5884f86a50ac61d6ef0136d"
+    }
+  ]
+}

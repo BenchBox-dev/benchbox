@@ -53525,6 +53525,13 @@
       "status": "open",
       "title": "Restore the exact TPC-DS q18 row check on ClickHouse (empty-ROLLUP skip)"
     },
+    "restore-tpchavoc-5v1-duckdb-20261208": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Re-enable TPC-Havoc 5_v1 on DuckDB once DuckDB fixes the 2.0.1 decorrelation regression"
+    },
     "restrict-primary-foreign-key-configuration-to-tuning-yaml-only": {
       "claim": null,
       "needs": [],
