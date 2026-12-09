@@ -250,6 +250,11 @@ BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
         (f"results-data/bundles/tpch/{BUNDLE}.json", False),
         (f"{BUNDLE_DIR}/extra/{BUNDLE}.json", False),
         ("results-data/corpus-inventory.json", False),
+        (f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/duckdb-version-matrix/duckdb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/ssb/datafusion/sf0.01/{BUNDLE}.json", True),
+        (f"results-data/bundles/tpcds/duckdb/sf1.0/{BUNDLE}.json", True),
+        (f"results-data/bundles/tpcdi/duckdb/sf1.0/{BUNDLE}.plans.json", True),
     ],
 )
 def test_validated_additions_leave_out_only_bundles_and_plans_at_benchmark_platform_scale_depth(
