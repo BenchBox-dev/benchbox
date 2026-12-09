@@ -194,6 +194,7 @@ def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_befor
     restore = names.index("Restore the pinned BTS archives")
     assert restore < names.index("Prepare the admitted distribution")
     assert job["steps"][restore]["uses"].startswith("actions/cache/restore@")
+    assert job["steps"][restore]["continue-on-error"] is True
     assert "downloader_specs.yaml" in job["steps"][restore]["with"]["key"]
     assert "BENCHBOX_BTS_ZIP_CACHE_DIR" in _step(job, "Point the sweep at the BTS archive cache")["run"]
 
