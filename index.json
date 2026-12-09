@@ -49756,15 +49756,10 @@
       "title": "make pr-arm waits its whole WAIT budget on a PR that conflicts with develop instead of reporting the conflict"
     },
     "pr-body-stop-preflight-receipt-20261209": {
-      "claim": {
-        "expires_at": "2026-12-10T20:19:33Z",
-        "generation": "5411dd134625478db8311e201c895dc7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:74f1411892d85189d4c2ad91"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop writing the preflight receipt into pull-request descriptions"
     },
     "pr-changed-tests-miss-name-mismatched-tests": {
