@@ -38531,10 +38531,15 @@
       "title": "DuckDB TPC-H SF 1 --official --seed 42 fails at export on a PASSED row-count record with unequal counts"
     },
     "duckdb-tpchavoc-5v1-sf1-spill-timeout-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T00:38:50Z",
+        "generation": "141527af269043f1900cfc5d42954dd4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4902b0cd291ccf124387d2da"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "DuckDB TPC-Havoc 5_v1 at SF1 fills 83 GiB of temp space and times out since DuckDB 2.0.1"
     },
     "duckdb-tuned-template-ablation-20261008": {
