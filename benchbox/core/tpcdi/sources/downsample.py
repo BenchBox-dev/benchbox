@@ -14,12 +14,13 @@ from typing import Any
 
 from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
     digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
 }
-DOWNSAMPLER_VERSION = "3"
+DOWNSAMPLER_VERSION = "4"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
 TARGET_SCALES = (0.01, 0.1, 1.0)
@@ -296,6 +297,9 @@ class _Plan:
     trades: set[str] = field(default_factory=set)
     cash: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     watches: set[tuple[str, str]] = field(default_factory=set)
+    trade_targets: dict[int, int] = field(default_factory=dict)
+    forced_trades: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    customers_for_budget: int = 0
 
     def symbols(self, source: _Source) -> set[str]:
         return {source.trade_symbol[tid] for tid in self.trades} | {symbol for _, symbol in self.watches}
@@ -341,7 +345,6 @@ class _Planner:
         plan.customers.add(customer)
         plan.accounts |= source.new_accounts.get(customer, set())
         owned = source.accounts_of.get(customer, [])
-        plan.accounts |= {a for a in owned if _share(self.seed, "account", a, self.fraction)}
         if owned and not plan.accounts & set(owned):
             plan.accounts.add(_first(owned, self.seed, "account-minimum"))
 
@@ -349,7 +352,9 @@ class _Planner:
         self.add_customer(self.source.account_owner[account])
         self.plan.accounts.add(account)
 
-    def require_trade(self, trade: str) -> None:
+    def require_trade(self, trade: str, reason: str | None = None) -> None:
+        if reason is not None and trade not in self.plan.trades:
+            self.plan.forced_trades[reason] += 1
         self.require_account(self.source.trade_account[trade])
         self.plan.trades.add(trade)
 
@@ -375,22 +380,36 @@ class _Planner:
     def thin_trades(self) -> None:
         source, plan = self.source, self.plan
         for batch in BATCH_IDS:
-            for tid in source.trade_batches[batch]:
-                if source.trade_account[tid] in plan.accounts and _share(self.seed, "trade", tid, self.fraction):
-                    plan.trades.add(tid)
-        for batch in BATCH_IDS:
             tids = source.trade_batches[batch]
-            if not plan.trades.intersection(tids):
-                reachable = [tid for tid in tids if source.trade_account[tid] in plan.accounts]
-                self.require_trade(_first(reachable or tids, self.seed, "trade-batch"))
+            target = max(1, _scaled(self.fraction, len(tids)))
+            by_customer: dict[str, list[str]] = defaultdict(list)
+            for tid in tids:
+                by_customer[source.account_owner[source.trade_account[tid]]].append(tid)
+            pool = sum(len(by_customer[customer]) for customer in plan.customers if customer in by_customer)
+            if pool < target:
+                outside = sorted(
+                    (customer for customer in by_customer if customer not in plan.customers),
+                    key=lambda customer: _rank(self.seed, "trade-customer", customer),
+                )
+                for customer in outside:
+                    self.add_customer(customer)
+                    plan.customers_for_budget += 1
+                    pool += len(by_customer[customer])
+                    if pool >= target:
+                        break
+            candidates = [tid for customer in plan.customers for tid in by_customer.get(customer, ())]
+            candidates.sort(key=lambda tid: _rank(self.seed, "trade", f"{batch}:{tid}"))
+            for tid in candidates[:target]:
+                self.require_trade(tid)
+            plan.trade_targets[batch] = target
 
     def thin_holdings(self) -> None:
         for batch in BATCH_IDS:
             rows = self.source.holdings[batch]
             if not any(held in self.plan.trades and current in self.plan.trades for held, current in rows):
                 held, current = min(rows, key=lambda row: _rank(self.seed, "holding-batch", f"{row[0]}:{row[1]}"))
-                self.require_trade(held)
-                self.require_trade(current)
+                self.require_trade(held, "holding")
+                self.require_trade(current, "holding")
 
     def thin_cash(self) -> None:
         source, plan = self.source, self.plan
@@ -598,6 +617,46 @@ def downsample(
     return replace(result, output_dir=out)
 
 
+def _reusable(out: Path, source: digen.DigenResult, target_scale: float, seed: int) -> dict[str, Any] | None:
+    if not (out / digen.MANIFEST_FILENAME).is_file():
+        return None
+    try:
+        manifest = digen.verify_staging(out)
+    except (OSError, ValueError, KeyError, digen.DigenError):
+        return None
+    recorded = manifest.get("source", {})
+    same = (
+        recorded.get("provider") == PROVIDERS[source.provider]
+        and recorded.get("downsampler_version") == DOWNSAMPLER_VERSION
+        and recorded.get("seed") == seed
+        and recorded.get("target_scale") == target_scale
+        and recorded.get("source_manifest_hash") == source.manifest_hash
+    )
+    return manifest if same else None
+
+
+def generate(
+    scale_factor: float,
+    output_dir: Path | str,
+    source_dir: Path | str,
+    seed: int = DEFAULT_SEED,
+    covered_tax_rates: int = COVERED_TAX_RATES,
+) -> digen.DigenResult:
+    started = mono_time()
+    target = float(scale_factor)
+    if target not in TARGET_SCALES:
+        raise DownsampleError(f"target scale {scale_factor!r} is not one of {', '.join(map(str, TARGET_SCALES))}")
+    out = Path(output_dir).resolve()
+    source = digen.generate(SOURCE_SCALE, source_dir, backend="native")
+    manifest = _reusable(out, source, target, seed)
+    reused = manifest is not None
+    if manifest is None:
+        digen.prepare_output_dir(out)
+        downsample(source.output_dir, out, target, seed, covered_tax_rates)
+        manifest = digen.verify_staging(out)
+    return digen.result_from_manifest(out, manifest, elapsed_seconds(started), reused=reused)
+
+
 def _write_facts(
     root: Path, out: Path, plan: _Plan, symbols: set[str], brokers: set[str]
 ) -> dict[tuple[int, str], int]:
@@ -728,7 +787,17 @@ def _downsample(
         "seed": seed,
         "target_scale": target_scale,
         "sampling_fraction": fraction,
-        "trade_share": fraction,
+        "trade_budget": {
+            BATCH_ROW_KEYS[batch]: {
+                "source_trades": len(analysed.trade_batches[batch]),
+                "target": plan.trade_targets[batch],
+                "kept": len(plan.trades.intersection(analysed.trade_batches[batch])),
+            }
+            for batch in BATCH_IDS
+        },
+        "trades_forced_by_holdings": plan.forced_trades["holding"],
+        "customers_added_for_trade_budget": plan.customers_for_budget,
+        "proportional_customers": _scaled(fraction, len(analysed.universe)),
         "source_scale_factor": SOURCE_SCALE,
         "generator_audit_scale_factor": SOURCE_SCALE,
         "source_manifest_hash": source_manifest["manifest_hash"],

@@ -127,7 +127,7 @@ class DigenReport:
 @dataclass(frozen=True)
 class DigenResult:
     output_dir: Path
-    scale_factor: int
+    scale_factor: int | float
     manifest_path: Path
     manifest_hash: str
     row_counts: dict[str, int]
@@ -147,7 +147,7 @@ class DigenResult:
 
     @property
     def is_native(self) -> bool:
-        return self.provider == NATIVE_PROVIDER
+        return self.provider in (NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER)
 
     def as_record(self) -> dict[str, Any]:
         record: dict[str, Any] = {
@@ -542,12 +542,11 @@ def source_generator(source: Mapping[str, Any]) -> tuple[str, str | None]:
     return "legacy", None
 
 
-def _result_from_manifest(
-    output_dir: Path, manifest: Mapping[str, Any], seconds: float, *, reused: bool
-) -> DigenResult:
+def result_from_manifest(output_dir: Path, manifest: Mapping[str, Any], seconds: float, *, reused: bool) -> DigenResult:
     source = manifest.get("source", {})
     provider = str(source.get("provider"))
-    native = provider == NATIVE_PROVIDER
+    generator, library_version = source_generator(source)
+    native = generator == NATIVE_BACKEND_NAME
     sizes = [
         int(entry["size_bytes"])
         for table in manifest.get("tables", {}).values()
@@ -556,12 +555,12 @@ def _result_from_manifest(
     ]
     return DigenResult(
         output_dir=output_dir,
-        scale_factor=int(manifest["scale_factor"]),
+        scale_factor=_scale_token(manifest["scale_factor"]),
         manifest_path=output_dir / MANIFEST_FILENAME,
         manifest_hash=str(manifest["manifest_hash"]),
         row_counts=dict(source.get("row_counts", {})),
         provider=provider,
-        library_version=source.get("library_version") if native else None,
+        library_version=library_version,
         digen_version=None if native else str(source.get("digen_version")),
         pdgf_version=None if native else str(source.get("pdgf_version")),
         tools_sha256=None if native else str(source.get("tools_sha256")),
@@ -603,7 +602,7 @@ def _is_digen_output(name: str) -> bool:
     return name in REQUIRED_ENTRIES or name == MANIFEST_FILENAME or name.endswith("_audit.csv")
 
 
-def _prepare_output_dir(output_dir: Path) -> None:
+def prepare_output_dir(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     children = [child for child in output_dir.iterdir() if child.name != GENERATION_IN_PROGRESS_MARKER]
     foreign = sorted(child.name for child in children if not _is_digen_output(child.name))
@@ -661,9 +660,9 @@ def _generate_native(scale: int, output: Path, started: float) -> DigenResult:
     library_version = str(module.__version__)
     reusable = _reusable_staging(output, scale, library_version=library_version)
     if reusable is not None:
-        return _result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
+        return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
     with track_generation(output):
-        _prepare_output_dir(output)
+        prepare_output_dir(output)
         _check_deadline()
         deadline = current_run_deadline()
         if deadline is None:
@@ -746,7 +745,7 @@ def generate(
         return _generate_native(scale, output, started)
     reusable = _reusable_staging(output, scale)
     if reusable is not None:
-        return _result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
+        return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
 
     environment = os.environ if environ is None else environ
     java = find_supported_java(environment)
@@ -758,7 +757,7 @@ def generate(
     try:
         shutil.copytree(tools_dir, workdir / tools_dir.name)
         with track_generation(output):
-            _prepare_output_dir(output)
+            prepare_output_dir(output)
             completed = _run_digen(_digen_command(java, scale, output, environment), workdir / tools_dir.name)
             if completed.returncode != 0:
                 tail = f"{completed.stdout or ''}{completed.stderr or ''}"[-OUTPUT_TAIL_CHARACTERS:]

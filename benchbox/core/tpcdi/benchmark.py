@@ -31,6 +31,7 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
+from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
@@ -44,6 +45,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
+NATIVE_SOURCE_DIRECTORY = "native-sf3"
 
 
 class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
@@ -280,8 +282,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
-            return generate_digen_sources(
-                self.scale_factor,
-                self.config.source_dir / DIGEN_SOURCE_DIRECTORY,
-                backend=resolve_bound_backend(self).name,
-            )
+            backend = resolve_bound_backend(self).name
+            staging = self.config.source_dir / DIGEN_SOURCE_DIRECTORY
+            if self.scale_factor >= downsample.SOURCE_SCALE:
+                return generate_digen_sources(self.scale_factor, staging, backend=backend)
+            if backend not in (None, "native"):
+                raise ValueError(
+                    f"TPC-DI scale factor {self.scale_factor:g} is derived from the native generator's scale "
+                    f"factor {downsample.SOURCE_SCALE} output and is unavailable with the legacy backend."
+                )
+            return downsample.generate(self.scale_factor, staging, self.config.source_dir / NATIVE_SOURCE_DIRECTORY)

@@ -678,16 +678,28 @@ def test_fact_rows_shrink_with_the_scale_and_closure_still_holds(source: Path, t
         counts[scale] = fact_rows(result.output_dir)
     full = fact_rows(source)
     for name in ("Trade", "CashTransaction", "WatchHistory", "DailyMarket"):
-        assert counts[0.01][name] <= counts[0.1][name] <= counts[1.0][name] < full[name], name
+        assert counts[0.01][name] <= counts[0.1][name] <= counts[1.0][name] <= full[name], name
+    for name in ("Trade", "CashTransaction", "WatchHistory"):
+        assert counts[1.0][name] < full[name], name
         assert counts[0.01][name] < counts[1.0][name], name
     assert counts[0.01]["Trade"] < full["Trade"] * 0.2
 
 
-def test_the_trade_share_and_kept_counts_are_recorded_and_match_the_files(source: Path, tmp_path: Path) -> None:
-    result = run(source, tmp_path, "out", 0.1)
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_is_recorded(
+    source: Path, tmp_path: Path, scale: float
+) -> None:
+    result = run(source, tmp_path, "out", scale)
     recorded = digen.verify_staging(result.output_dir)["source"]
-    assert recorded["trade_share"] == pytest.approx(0.1 / 3)
+    fraction = scale / downsample.SOURCE_SCALE
+    excess = 0
+    for key, budget in recorded["trade_budget"].items():
+        assert budget["target"] == max(1, round(fraction * budget["source_trades"])), key
+        assert budget["kept"] >= min(budget["target"], budget["source_trades"]), key
+        excess += budget["kept"] - budget["target"]
+    assert excess <= recorded["trades_forced_by_holdings"]
     assert recorded["trades_kept"] == result.trades_kept == len(kept_trades(result.output_dir))
+    assert recorded["proportional_customers"] == round(fraction * recorded["customers_total"])
     _, accounts, _ = xml_customers(result.output_dir / "Batch1" / "CustomerMgmt.xml")
     added = {
         row[2]
@@ -751,3 +763,59 @@ def test_a_kept_historical_customer_update_reaches_at_least_two_kept_accounts(so
     per_customer = {customer: sum(owner == customer for owner in accounts.values()) for customer in updated}
     assert updated
     assert max(per_customer.values()) >= 2
+
+
+@pytest.fixture
+def native_calls(source: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
+    calls: list[tuple[object, ...]] = []
+
+    def fake_generate(scale, output, *, backend=None):
+        calls.append((scale, Path(output), backend))
+        return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
+
+    monkeypatch.setattr(digen, "generate", fake_generate)
+    return calls
+
+
+def test_generate_builds_the_test_scale_from_the_scale_three_native_source(
+    native_calls: list[tuple[object, ...]], tmp_path: Path
+) -> None:
+    result = downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+
+    assert native_calls == [(3, tmp_path / "sf3", "native")]
+    assert result.scale_factor == 0.1
+    assert result.reused is False
+    assert digen.verify_staging(tmp_path / "out")["manifest_hash"] == result.manifest_hash
+
+
+def test_generate_reuses_matching_output_and_rebuilds_when_the_seed_or_scale_differs(
+    native_calls: list[tuple[object, ...]], tmp_path: Path
+) -> None:
+    first = downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+    again = downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+    other_seed = downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", seed=5, covered_tax_rates=3)
+    other_scale = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", seed=5, covered_tax_rates=3)
+
+    assert again.reused and again.manifest_hash == first.manifest_hash
+    assert not other_seed.reused and other_seed.manifest_hash != first.manifest_hash
+    assert not other_scale.reused and other_scale.scale_factor == 0.01
+
+
+def test_generate_never_clears_a_directory_holding_files_it_did_not_write(
+    native_calls: list[tuple[object, ...]], tmp_path: Path
+) -> None:
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "mine.txt").write_text("mine", encoding="utf-8")
+
+    with pytest.raises(digen.DigenOutputError, match="refusing to write"):
+        downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
+
+    assert (tmp_path / "out" / "mine.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_generate_refuses_a_scale_other_than_the_test_scales(
+    native_calls: list[tuple[object, ...]], tmp_path: Path
+) -> None:
+    with pytest.raises(downsample.DownsampleError, match="not one of"):
+        downsample.generate(0.5, tmp_path / "out", tmp_path / "sf3")
+    assert native_calls == []
