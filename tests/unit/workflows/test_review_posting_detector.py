@@ -95,7 +95,15 @@ def _run(
     gh.write_text(FAKE_GH, encoding="utf-8")
     gh.chmod(0o755)
     (fake_dir / "pull.json").write_text(
-        json.dumps({"state": "open", "draft": False, "base": {"ref": "develop"}, "head": {"sha": HEAD}} | (pull or {})),
+        json.dumps(
+            {
+                "state": "open",
+                "draft": False,
+                "base": {"ref": "develop"},
+                "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+            }
+            | (pull or {})
+        ),
         encoding="utf-8",
     )
     for sha, entries in (statuses or {}).items():
@@ -336,6 +344,15 @@ def test_the_line_dispatch_names_the_base_branch_as_the_only_ref(detector: Detec
     (dispatch,) = _dispatches(tmp_path)
     assert " --ref release/10.20.x " in dispatch
     assert dispatch.count("--ref") == 1
+
+
+@requires_tools
+@pytest.mark.parametrize("head_repo", [{"full_name": "someone/fork"}, None], ids=["fork", "deleted-fork"])
+def test_a_fork_into_a_line_gets_no_verdict_dispatch(head_repo: dict[str, str] | None, tmp_path: Path) -> None:
+    done = _run(VERDICT, tmp_path, pull={**LINE_PULL, "head": {"sha": HEAD, "repo": head_repo}})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _dispatches(tmp_path) == []
+    assert "/review <head sha>" in done.stdout
 
 
 @requires_tools
