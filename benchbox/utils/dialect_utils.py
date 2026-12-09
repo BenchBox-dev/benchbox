@@ -572,6 +572,7 @@ def translate_sql_query(
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             if tgt == "starrocks":
                 _eliminate_starrocks_qualify()
+                expression = apply_rewrite("date_column_integer_arithmetic", expression, tgt, suffix="_date")
             statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)

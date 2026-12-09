@@ -1000,6 +1000,18 @@ def test_starrocks_order_by_references_projection_aliases_for_grouping_and_windo
     assert "`rank_within_parent`" in order_by
 
 
+def test_starrocks_adds_days_to_date_columns_with_date_add_and_leaves_other_integer_sums():
+    translated = translate_sql_query(
+        "select 1 from t d3 join t d1 on 1 = 1 where d3.d_date > d1.d_date + 5 and x = y + 5",
+        "starrocks",
+        source_dialect="netezza",
+        identify=False,
+    )
+
+    assert "DATE_ADD(d1.d_date, INTERVAL 5 DAY)" in translated
+    assert "x = y + 5" in translated
+
+
 def test_starrocks_order_by_alias_pass_leaves_other_queries_unchanged():
     query = "select g, sum(a) as total from x group by g order by total desc, g"
 
