@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "The Results Explorer read model now includes a result_resource_settings table that keeps the recorded thread limit and memory limit of each result, adds a companion boolean saying whether the platform applies that setting, and labels values the platform does not apply as 'recorded, not applied by this platform'. Stored result bundles are unchanged."
+      "text": "The Results Explorer read model (version 24) now includes a result_resource_settings table that keeps the recorded thread limit and memory limit of each result, adds a companion boolean saying whether the platform applies that setting, and labels values the platform does not apply as 'recorded, not applied by this platform'. Stored result bundles are unchanged."
     }
   ]
 }

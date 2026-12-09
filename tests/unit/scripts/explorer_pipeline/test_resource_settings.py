@@ -73,6 +73,15 @@ def test_each_field_follows_its_own_capability(built: tuple[Path, dict[str, byte
     assert row == ("4", False, RECORDED_NOT_APPLIED_NOTE, "12GB", True, None)
 
 
+def test_effective_value_reported_by_the_writer_is_applied(tmp_path: Path) -> None:
+    data = tmp_path / "data" / "bundles"
+    data.mkdir(parents=True)
+    bundle = _bundle("effective", "Polars", {"thread_limit": 10, "tuning_source": "baseline"})
+    (data / "b.json").write_text(json.dumps(bundle), encoding="utf-8")
+    ExplorerPipeline().run(data.parent, tmp_path / "out", bundle_url_prefix="/b")
+    assert _rows(tmp_path / "out" / "results.duckdb")["Polars"] == ("10", True, None, None, None, None)
+
+
 def test_result_without_recorded_values_has_no_settings_row(built: tuple[Path, dict[str, bytes]]) -> None:
     row = _rows(built[0])["SQLite"]
     assert row == (None,) * 6
@@ -82,6 +91,16 @@ def test_stored_bundles_are_unchanged_by_the_build(built: tuple[Path, dict[str, 
     db_path, stored = built
     data_dir = db_path.parent.parent / "data" / "bundles"
     assert {path.name: path.read_bytes() for path in data_dir.glob("*.json")} == stored
+
+
+def test_older_read_models_have_no_resource_settings_table(tmp_path: Path) -> None:
+    data = tmp_path / "data" / "bundles"
+    data.mkdir(parents=True)
+    (data / "b.json").write_text(json.dumps(_bundle("old", "DuckDB", RAW_CONFIG)), encoding="utf-8")
+    ExplorerPipeline().run(data.parent, tmp_path / "out", bundle_url_prefix="/b", read_model_version=23)
+    with duckdb.connect(str(tmp_path / "out" / "results.duckdb"), read_only=True) as con:
+        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+    assert "result_resource_settings" not in tables
 
 
 def test_classification_follows_adapter_capability_not_platform_name(monkeypatch: pytest.MonkeyPatch) -> None:

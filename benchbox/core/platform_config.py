@@ -45,12 +45,16 @@ def lift_explicit_options(platform: str, options: dict[str, Any], platform_confi
             platform_config[key] = value
 
 
-def applied_system_defaults(platform: str) -> frozenset[str]:
+def adapter_capability(platform: str, attribute: str) -> frozenset[str]:
     try:
         adapter_class = PlatformRegistry.get_adapter_class(platform)
     except ValueError:
         return frozenset()
-    return frozenset(getattr(adapter_class, "applied_system_defaults", ()))
+    return frozenset(getattr(adapter_class, attribute, ()))
+
+
+def applied_system_defaults(platform: str) -> frozenset[str]:
+    return adapter_capability(platform, "applied_system_defaults")
 
 
 def get_platform_config(

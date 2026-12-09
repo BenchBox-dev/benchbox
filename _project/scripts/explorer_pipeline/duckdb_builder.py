@@ -14,6 +14,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_HARDWARE_READ_MODEL_VERSION,
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
+    EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
     EXPLORER_SEQUENCE_READ_MODEL_VERSION,
     EXPLORER_TRANSLATOR_READ_MODEL_VERSION,
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
@@ -311,6 +312,8 @@ class DuckDBSnapshotBuilder:
                 self._populate_cohort_metadata(con, meta, summaries, entries_by_result)
                 self._populate_meta_leaderboard(con, meta)
                 self._populate_short_ids(con, short_id_map)
+                if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
+                    self._populate_resource_settings(con, entries, details_map)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
                     self._populate_identity_medians(con, medians or [])
@@ -361,17 +364,6 @@ class DuckDBSnapshotBuilder:
                 statement_overhead_min_ms DOUBLE,
                 statement_overhead_median_ms DOUBLE,
                 link_status VARCHAR
-            )
-        """)
-        con.execute("""
-            CREATE TABLE result_resource_settings (
-                result_id             VARCHAR PRIMARY KEY,
-                thread_limit          VARCHAR,
-                thread_limit_applied  BOOLEAN,
-                thread_limit_note     VARCHAR,
-                memory_limit          VARCHAR,
-                memory_limit_applied  BOOLEAN,
-                memory_limit_note     VARCHAR
             )
         """)
         con.execute("""
@@ -800,6 +792,13 @@ class DuckDBSnapshotBuilder:
                 result_id  VARCHAR  NOT NULL UNIQUE
             )
         """)
+        if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
+            con.execute(
+                "CREATE TABLE result_resource_settings ("
+                "result_id VARCHAR PRIMARY KEY, thread_limit VARCHAR, thread_limit_applied BOOLEAN, "
+                "thread_limit_note VARCHAR, memory_limit VARCHAR, memory_limit_applied BOOLEAN, "
+                "memory_limit_note VARCHAR)"
+            )
         if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
             con.execute(
                 "CREATE TABLE result_lane_scores ("
@@ -1086,7 +1085,6 @@ class DuckDBSnapshotBuilder:
         details_map: dict[str, DetailResult],
     ) -> None:
         self._populate_environment(con, entries, details_map)
-        self._populate_resource_settings(con, entries, details_map)
         phase_rows: list[tuple] = []
         for entry in entries:
             detail = details_map.get(entry.result_id)
