@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Owner's choice among options 1-3 is recorded on this item before any implementation.",
+    "Chosen option verified with the tests named in the rubric; no failed result can reach submit, seed staging, corpus validation or the explorer.",
+    "Status, exit code and scoring behavior unchanged."
+  ],
+  "description": "## Problem\nIn the direct CLI path, a run whose validation status is FAILED prints the failure and exits 1 before the result export (benchbox/cli/commands/run.py, the failure branch after the run; _export_orchestrated_result is not reached). So an official run that fails qualification after a long power, throughput and maintenance sequence saves no result JSON: the qualification receipt (which queries matched the answer sets and which did not), timings and plan evidence are lost, and the only record is the console line. The 2026-12-09 local SF 1 TPC-DS clickhouse-local failure showed this: the failing qualification queries could not be read back afterwards. It is unknown whether this is intended (a failed run must never be mistaken for a publishable result) or an unplanned side effect.\n\n## Decision gate (owner decides; this item stays blocked until answered)\nOptions:\n1. Keep current behavior: failed runs save nothing; diagnostics come only from the console summary (see name-failing-qualification-queries-in-failure-summary-20261209). Record the rationale in the CLI docs.\n2. Write a clearly marked failed-run artifact in a separate location or under a name no ingest, submit, corpus, ranking or explorer path can read (for example a .failed.json suffix excluded by every loader glob), carrying the validation details and qualification receipt only.\n3. Write only the qualification receipt (no timings or plans) beside the console failure, under the same exclusion.\nDecider: the owner. Recommended to evaluate: option 2 or 3 only if a test proves no loader, submit command, seed staging script or corpus validator can ever pick the artifact up.\n\n## Verification rubric (for the chosen option)\n- Option 1: a CLI test pins that a FAILED run exports nothing and exits 1; docs state it.\n- Options 2 and 3: tests prove the artifact is written on a FAILED qualification and FAILED stage, contains the receipt, is rejected by benchbox submit, scripts/stage_seed_corpus_bundle.py, results-data/validate_corpus.py and the results loader, and that a PASSED run is byte-identical to today's output.\n\n## Guardrails\n- A failed result must never be published, ingested, ranked or counted toward corpus cohorts; no change to qualification, scoring, status, exit code 1, or the official-mode stamp rules.\n- Do not make failed runs eligible for corpus admission to work around a failing cell.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
+  "links": [
+    "benchbox/cli/commands/run.py",
+    "benchbox/core/runner/qualification.py",
+    "name-failing-qualification-queries-in-failure-summary-20261209"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
+      "at": "2026-12-09T14:40:36Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "23f3984b6de449688a07c01542e00ec8",
+      "session_id": "a3aff8e369154c508434baa399a08ef1"
+    }
+  ]
+}

@@ -40308,6 +40308,13 @@
       "status": "done",
       "title": "Architecture hardening: define fail-open vs fail-closed policy for translation and validation"
     },
+    "failed-official-runs-save-no-qualification-receipt-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Owner decision: failed official runs write no result file, so the qualification receipt that explains the failure is lost"
+    },
     "fast-baseline-4381-keep-or-refresh-owner-decision-20261120": {
       "claim": null,
       "needs": [],
