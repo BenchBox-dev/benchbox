@@ -1,14 +1,13 @@
 name: tpcds-obt-evidence
 
 on:
-  workflow_dispatch:
-    inputs:
-      oracle_scale:
-        description: Scale factor of the literal oracle (empty skips it)
-        default: ""
-      reference_commit:
-        description: BenchBox commit holding the reference transformer
-        default: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
+  push:
+    branches: [feat/tpcds-obt-native-generation]
+    paths: [.github/workflows/tpcds-obt-evidence.yml]
+
+env:
+  ORACLE_SCALE: "10"
+  REFERENCE_COMMIT: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
 
 permissions:
   contents: read
@@ -34,14 +33,13 @@ jobs:
           done
 
   oracle:
-    if: ${{ inputs.oracle_scale != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ inputs.reference_commit }}
+          ref: ${{ env.REFERENCE_COMMIT }}
           path: reference
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -59,7 +57,7 @@ jobs:
           df -h / "$RUNNER_TEMP"
       - name: Literal oracle
         env:
-          SCALE: ${{ inputs.oracle_scale }}
+          SCALE: ${{ env.ORACLE_SCALE }}
         run: |
           uv run --no-sync -- python scripts/tpcds_obt_literal_oracle.py \
             --oracle library/tools/oracle_tpcds_obt.py --benchbox reference \
