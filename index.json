@@ -48996,6 +48996,15 @@
       "status": "done",
       "title": "Pin reproducible external-source contracts for nyctaxi and flightdata before any stable promotion"
     },
+    "pip-audit-remove-ignored-cves-sqlparse-setuptools-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-v2-fix-windows-security-reporter-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove ignored pip-audit CVEs (sqlparse, setuptools) in ci.yml and nightly-v2.yml once upstream constraints lift"
+    },
     "placeholder-rows-fetch-safety": {
       "claim": null,
       "needs": [

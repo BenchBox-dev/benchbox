@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "`uv lock --upgrade-package sqlparse --dry-run` and `uv lock --upgrade-package setuptools --dry-run` are checked against all extras (`firebolt-sdk`, `databricks-connect`, `redshift-connector`, `snowflake-snowpark-python`, `torch`) and every CVE whose patched release resolves cleanly has its ignore removed.",
+    "Both `.github/workflows/ci.yml` (`dependency-audit`) and `.github/workflows/nightly-v2.yml` (`security`) carry the identical updated `PIP_AUDIT_IGNORE_VULNS` value (or omit it when empty) and pass `test_security_domain_shares_ci_pip_audit_ignore_list`.",
+    "`make security-audit`, `uv lock --check`, and `pip-audit` against the exported dev/extras dependency set pass with zero unignored findings for the retired CVEs while unignored test vulnerabilities still fail."
+  ],
+  "context": "Follow-up to PR #4878 (nightly-v2-fix-windows-security-reporter-20261209), which switched make security-audit to 'uv run --with pip-audit -- pip-audit' and aligned nightly-v2.yml t3:security with ci.yml's PIP_AUDIT_IGNORE_VULNS list. Live uv.lock / pip-audit check (2026-12-09): sqlparse 0.5.5 (pulled in by firebolt-sdk 1.18.6) triggers PYSEC-2026-3696, PYSEC-2026-3697, PYSEC-2026-3698, PYSEC-2026-3699, and PYSEC-2026-3923 (fixed in sqlparse 0.6.0); setuptools 81.0.0 (pulled in by databricks-connect, redshift-connector, snowflake-snowpark-python, spacy, thinc, torch) triggers PYSEC-2026-3447 (fixed in setuptools 83.0.0).",
+  "description": "## Problem\n`.github/workflows/ci.yml` (`dependency-audit`) and `.github/workflows/nightly-v2.yml` (`security`) suppress six CVEs in `PIP_AUDIT_IGNORE_VULNS`: `PYSEC-2026-3696,PYSEC-2026-3697,PYSEC-2026-3698,PYSEC-2026-3699,PYSEC-2026-3923` (`sqlparse` 0.5.5 -> 0.6.0, pulled in by `firebolt-sdk` 1.18.6) and `PYSEC-2026-3447` (`setuptools` 81.0.0 -> 83.0.0, pulled in by cloud/ML extras). Leaving these ignores indefinitely hides real vulnerability exposure once upstream constraints lift.\n\n## Expected outcome\nUpgrade `sqlparse` (>= 0.6.0) and `setuptools` (>= 83.0.0) in `uv.lock` once upstream package constraints allow it, and remove the resolved CVE IDs from `PIP_AUDIT_IGNORE_VULNS` in both `.github/workflows/ci.yml` and `.github/workflows/nightly-v2.yml` together.\n\n## Decision gates\n- Test dependency resolution first with `uv lock --upgrade-package sqlparse --dry-run` and `uv lock --upgrade-package setuptools --dry-run` without dropping any platform or extra.\n- If `sqlparse` 0.6.0 or `setuptools` 83.0.0+ resolves cleanly while keeping all supported extras intact, apply the lockfile upgrade and remove the corresponding CVE IDs from both workflows.\n- If an upstream connector (`firebolt-sdk`, `databricks-connect`, `redshift-connector`, `snowflake-snowpark-python`, or `torch`) still blocks upgrading one package, remove only the unblocked CVE IDs, record the exact blocker version constraint in context, and defer the remainder via `not_before` rather than dropping extras or pinning down dependencies.\n\n## Verification rubric\n- `uv lock --check` passes and `uv run --with pip-audit -- pip-audit` (plus `pip-audit` against exported `--all-extras --group dev` requirements) exits 0 with the removed CVE IDs no longer ignored.\n- `uv run -- python -m pytest tests/unit/workflows/test_nightly_t3_workflow.py -k security` passes, confirming `test_security_domain_shares_ci_pip_audit_ignore_list` parity between `ci.yml` and `nightly-v2.yml`.\n- `make security-audit`, `make comment-policy-check`, `make pr-preflight`, and CI `dependency-audit` pass.\n\n## Guardrails\n- Always update `.github/workflows/ci.yml` (`dependency-audit`) and `.github/workflows/nightly-v2.yml` (`security`) together; `test_security_domain_shares_ci_pip_audit_ignore_list` enforces exact parity.\n- Never drop supported platform extras or weaken `make security-audit` to silence a CVE.\n- Both `ci.yml` and `nightly-v2.yml` are soundness paths: work in a linked worktree (`make worktree-create`, `make agent-write-preflight`) and complete normal hosted review and CI before arming.",
+  "links": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/nightly-v2.yml",
+    "make/quality.mk",
+    "tests/unit/workflows/test_nightly_t3_workflow.py",
+    "uv.lock",
+    "pyproject.toml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T00:49:50Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261209000000000000000000000070",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    }
+  ]
+}
