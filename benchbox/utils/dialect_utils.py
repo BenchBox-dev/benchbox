@@ -58,6 +58,11 @@ def _eliminate_starrocks_qualify() -> None:
     _install_select_transforms(StarRocksGenerator, _STARROCKS_STEPS)
 
 
+def _prepare_starrocks_expression(expression):
+    _eliminate_starrocks_qualify()
+    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date")
+
+
 SCHEMA_DDL_SCOPE = "schema_ddl"
 WORKLOAD_QUERY_SCOPE = "workload_query"
 
@@ -571,8 +576,7 @@ def translate_sql_query(
                     expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             if tgt == "starrocks":
-                _eliminate_starrocks_qualify()
-                expression = apply_rewrite("date_column_integer_arithmetic", expression, tgt, suffix="_date")
+                expression = _prepare_starrocks_expression(expression)
             statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)
