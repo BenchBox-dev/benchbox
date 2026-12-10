@@ -53191,6 +53191,7 @@
         "tpcdi-settle-appendix-sql-source-20261121",
         "trino-presto-release-gate-cell-restoration",
         "uat-clickbench-sf001-advisory-all-platforms-20261208",
+        "uat-flightdata-bts-outage-cache-20261209",
         "uat-tpcds-cells-fail-without-failed-query-20261208",
         "velox-image-download-transient-failure-20261208"
       ],
