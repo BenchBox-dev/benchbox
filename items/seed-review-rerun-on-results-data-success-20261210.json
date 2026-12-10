@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "review-verdict is dispatched once results-data succeeds on the exact current head of an add-only data PR, and not for a stale head or a failed job; workflow tests pin both directions.",
+    "Proven on a real data PR: its verdict reads 'metadata reviewed · data attested by results-data, not read'; run IDs recorded here.",
+    "Lands before 2027-01-01T07:00Z."
+  ],
+  "context": "Owner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution.",
+  "description": "Theseus 0.3.4 grants the metadata-only verdict only if the attesting results-data job has already succeeded on the exact head when the review plans, and never re-plans. seed-intake-handoff.yml re-dispatches review-verdict on completion of Verify seed intake, which by construction finishes before results-data (whose guard waits for the verifier). So both review attempts on a seed PR can plan before results-data is green and fall back to a full review of a too-large PR. Retarget the re-dispatch to fire when the results-data job succeeds on the PR's current head, for any add-only data PR.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:05:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5c19bc1c9886411c8f2aa15c33d968af",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}
