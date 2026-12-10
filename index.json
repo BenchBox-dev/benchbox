@@ -34999,7 +34999,9 @@
     },
     "data-pr-metadata-only-review-all-producers-20261210": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "seed-review-rerun-on-results-data-success-20261210"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Metadata-only review for every add-only data PR, with verified provenance labels"
