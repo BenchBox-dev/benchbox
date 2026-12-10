@@ -111,7 +111,7 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             raise ValueError(f"Invalid table names: {sorted(unknown_tables)}")
 
         generated = self.data_generator.generate_data(sorted(requested))
-        settle_default_datagen_binding(self, self.data_generator, generated, TABLES)
+        settle_default_datagen_binding(self, self.data_generator, requested, TABLES)
         self.tables = generated
         return generated
 

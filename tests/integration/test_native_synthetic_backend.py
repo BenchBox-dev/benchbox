@@ -25,6 +25,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_SYNTHETIC_BENCHMARKS,
     DatagenBackendError,
+    resolve_bound_backend,
     resolve_datagen_backend,
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
@@ -51,7 +52,7 @@ BENCHMARK_CLASSES = {
     "tsbs_devops": TSBSDevOpsBenchmark,
 }
 GOLDEN_SCALES = [0.01, 0.1]
-SUBSET_SELECTIONS = {"coffeeshop": (CoffeeShopBenchmark, ["dim_products"]), "amplab": (AMPLabBenchmark, ["rankings"])}
+SUBSET_SELECTIONS = {"coffeeshop": (CoffeeShopBenchmark, ["order_lines"]), "amplab": (AMPLabBenchmark, ["rankings"])}
 
 
 def _manifest(directory: Path) -> dict[str, Any]:
@@ -143,8 +144,10 @@ def test_partial_table_selection_stays_on_legacy_and_is_refused_on_explicit_nati
     benchmark_name: str, tmp_path: Path
 ) -> None:
     cls, tables = SUBSET_SELECTIONS[benchmark_name]
-    cls(scale_factor=0.01, output_dir=tmp_path / "default").generate_data(tables)
+    benchmark = cls(scale_factor=0.01, output_dir=tmp_path / "default")
+    benchmark.generate_data(tables)
     assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
+    assert resolve_bound_backend(benchmark).name == "legacy"
     with pytest.raises(DatagenBackendError, match="all .* tables together.*--datagen-backend legacy"):
         cls(scale_factor=0.01, output_dir=tmp_path / "native", datagen_backend="native").generate_data(tables)
 
