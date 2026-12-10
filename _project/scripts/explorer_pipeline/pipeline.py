@@ -759,7 +759,6 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
-                    producers[result_id] = _manifest_producer(bundle_path)
                     entry = entry.model_copy(update={"applied_receipt": public_receipt})
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(
@@ -815,6 +814,7 @@ class ExplorerPipeline:
                         skipped_bundles += 1
                         continue
 
+                    producers[result_id] = _manifest_producer(bundle_path)
                     dest_bundle.write_bytes(public_raw)
 
                     detail.plans_published = False
