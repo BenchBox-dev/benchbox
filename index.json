@@ -36545,6 +36545,13 @@
       "status": "done",
       "title": "Measure the released benchbox-datagen wheel for SSB and the eight synthetic benchmarks on macOS arm64 and hosted Linux x86-64"
     },
+    "datagen-theseus-lock-0-3-7-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Move benchbox-datagen to Theseus 0.3.7 and settle the lock trust findings"
+    },
     "datagen-tpcgen-adopt-no-trailing-delimiter": {
       "claim": null,
       "needs": [
