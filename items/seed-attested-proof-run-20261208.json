@@ -3,6 +3,7 @@
     "Record run ID, PR, verdict URL, brief size and model usage.",
     "If the review cannot clear it, record why and leave the policy in place only if ordinary review still works for other PRs."
   ],
+  "closing_note": "Owner-approved manual negative/pipeline proof (2026-12-10). Policy #4900 merged as 14f3f691e19b. Dispatched seed-corpus.yml once, benchmark=ssb: run 3108 https://github.com/BenchBox-dev/benchbox/actions/runs/48514491282 (workflow_dispatch, success). Intake PR #4925 (head ef8fc36f1e, 7 bundles + 7 plans). Verify seed intake run 48522148868: verify failed (not a scheduled producer). results-data run 48522149679 failed at 10:37:51Z, listing all 14 added seed-glob files and refusing: 'seed intake verifier did not match this head with a scheduled seed-corpus run' - so the required check blocks the merge. FINDING: the hosted review (verdict run 48522150223, https://github.com/BenchBox-dev/benchbox/pull/4925#issuecomment-7583002870, medium omp @default) took the METADATA-ONLY path ('metadata reviewed · data attested by results-data, not read') and shipped at 10:30:13Z, before results-data failed; Theseus never consults the attesting check, so a manual run does NOT get ordinary full review as expected - safety rests solely on results-data being a required check (it is, and it refused). Consider that the review should not skip payloads for a head without verifier success; a follow-up item for Theseus/owner. PR closed unmerged. Positive proof remains the 2027-01-01T07:00Z scheduled run.",
   "context": "Owner decision 2026-12-09 (choice dialog): lift the hold on the verified seed review chain now, so it can be ready before the 1 January 2027 scheduled seed run. This is the owner's explicit decision to resume the chain under the existing review, merge-authority and proof rules: work resumes with ordinary hosted review, exact-head pr-arm, and the scheduled-positive proof gate. Decisions recorded separately still stand and still need their own owner answer: changing the producer trust model, allowing a manual (non-scheduled) run, any ruleset or merge-setting change, stand-in reviews, or replacement PRs.\n\n2026-12-09 SeedReviewChain: this item dispatches seed-corpus.yml manually, a non-scheduled run needing its own owner answer (not yet asked: the 2026-12-03 owner choice was production-only proof, and the 2027-01-01T07:00Z scheduled run is the proof). Blocked on the policy item landing first.\n\nOwner decision 2026-12-09 (choice dialog): after the policy entry lands, dispatch seed-corpus.yml by hand once for a single benchmark as a negative and pipeline proof. Expected outcome: the run completes and opens its intake PR, and because a manual dispatch is not a trusted producer, the PR gets ordinary full review, not the metadata-only verdict. Record the run ID, PR, verdict URL and which review path ran, then close the PR unmerged. The positive proof of the lighter review is the 1 January 2027 scheduled run, observed in verify-tpcds-sf1-scheduled-seed-20261207; the policy PR must merge before 2027-01-01T07:00Z. This decision replaces this item's earlier expectation that the manual run itself receives the metadata-only verdict.\n\n2026-12-10 SeedReviewChain: policy merged (#4900, 14f3f691e19b). Dispatched seed-corpus.yml once by hand for benchmark=ssb per owner answer: run https://github.com/BenchBox-dev/benchbox/actions/runs/48514491282 (negative/pipeline proof; expect ordinary full review since a manual run is not a trusted producer). Next: record PR, verdict URL, review path; close the PR unmerged; finish.",
   "description": "After the policy entry lands, dispatch seed-corpus.yml for one benchmark. The opened PR must receive a metadata-only verdict with payload diffs omitted, results-data green, and no stand-in. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
@@ -53,6 +54,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "db2ab7542ebf4ba8b8e9f65912867233",
+      "session_id": "c933bd1076d544a3bee3bd1483dd2128"
+    },
+    {
+      "actor": "SeedReviewChain",
+      "at": "2026-12-10T10:56:58Z",
+      "client": "omp-coding-agent",
+      "generation": "a030e28f517f4fc9b55d9927415394d0",
+      "op": "finish",
+      "op_id": "01a27b4b00db4a36943dc1d1083a45ee",
       "session_id": "c933bd1076d544a3bee3bd1483dd2128"
     }
   ]

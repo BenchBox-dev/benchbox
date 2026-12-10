@@ -56296,17 +56296,12 @@
       "title": "Seed a richer QA fixture corpus (multi-tier trust, tuned/notuned pairs, ≥4 platforms in one cohort)"
     },
     "seed-attested-proof-run-20261208": {
-      "claim": {
-        "expires_at": "2026-12-11T09:26:33Z",
-        "generation": "a030e28f517f4fc9b55d9927415394d0",
-        "renewals": 0,
-        "worker": "SeedReviewChain"
-      },
+      "claim": null,
       "needs": [
         "seed-corpus-validated-review-policy-20261202"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Prove a real seed PR gets metadata-only review attested by results-data"
     },
     "seed-corpus-capture-query-plans-20261127": {
