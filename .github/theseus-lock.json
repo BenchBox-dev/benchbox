@@ -1,20 +1,20 @@
 {
   "schema": 1,
   "package": "theseus-reviewer",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "repository": "joeharris76/theseus",
-  "source_commit": "a70127869fede634e4942d3292038e742f21750b",
-  "source_sha256": "a5e5d88827eaf9b5ef2dfd10900b71ab42fab09a74b3abf32cfa3470c78a9edf",
-  "delta_sha256": "dc62bd85335e7fc2803b7f2637222110a4bea8a5392ae14829a801f20c8b58ab",
+  "source_commit": "3ff78aa874e8583ae5ee13fcf031bf7a9f116443",
+  "source_sha256": "e977c5fd88ca0184cc1bc5491494d9d9e3cf4505210b779f285d860405c8ded5",
+  "delta_sha256": "df1d5b0d445d2dee526d9bad06ae937a09cbccfe303f60ca4eea37308384a39d",
   "artifact": {
-    "sha256": "ccec2181f5453b57e22e7334839c5f49058f6e3ba2df63b762e48cb2df233b12",
+    "sha256": "64d135b872f4fb5c92eb5b957ccebbc9714c0bd23d3550f2a6492559212d2266",
     "urls": [
-      "https://github.com/joeharris76/theseus/releases/download/v0.3.6/theseus_reviewer-0.3.6-py3-none-any.whl",
-      "https://github.com/joeharris76/theseus/releases/download/v0.3.6/theseus_reviewer-0.3.6-py3-none-any.retained.whl"
+      "https://github.com/joeharris76/theseus/releases/download/v0.3.7/theseus_reviewer-0.3.7-py3-none-any.whl",
+      "https://github.com/joeharris76/theseus/releases/download/v0.3.7/theseus_reviewer-0.3.7-py3-none-any.retained.whl"
     ]
   },
   "dependencies": [],
-  "workflow_sha": "a70127869fede634e4942d3292038e742f21750b",
+  "workflow_sha": "3ff78aa874e8583ae5ee13fcf031bf7a9f116443",
   "matcher": {
     "path": "_project/scripts/soundness_paths.py",
     "sha256": "eab7c989245187504215795af169ed0cd6ba2006b8d2fac9ae4b25417283124c"
