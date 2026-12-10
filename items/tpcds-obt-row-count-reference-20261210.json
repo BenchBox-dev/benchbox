@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "OBT reference files exist for SF 0.01, 0.1 and 1 with generator and query-identity stamps; make row-count-references-regen regenerates them; the agreement check passes (test).",
+    "The 11 native OBT bundles from #4913 re-validate with status passed; a deliberately wrong count fails (test).",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nUnder current rollup logic tpcds_obt results show validation status no_reference (\"Row counts not checked\"): benchbox/core/expected_results has references only for tpch, tpcds and ssb, and make row-count-references-regen supports only those. Older OBT bundles show passed only because benchbox 0.5.0 rollup logic did not need per-query row-count evidence. TPC-DS references cannot stand in: OBT queries use different parameters (28, 18 and 19 queries differ at SF 0.01, 0.1 and 1). The 11 native OBT re-run bundles (#4913) match published 372-query row counts exactly in every cell, but cannot show passed.\n\n## Change\nBuild an OBT row-count reference the way tpch/tpcds/ssb references are built: reference files per scale (0.01, 0.1, 1) stamped with generator and query identity, the DuckDB/DataFusion agreement check used by the existing references (512 draws), extend make row-count-references-regen to tpcds_obt, and wire the OBT provider into expected_results. Re-validate the 11 native OBT bundles.\n\n## Decision gates\n- If DuckDB and DataFusion disagree on any OBT query count, stop and report the query and counts; do not pick one.\n- Do not loosen validation for any benchmark to reach passed.\n\n## Guardrails\n- Linked worktree only; the primary clone is read-only.\n- No gate, budget or baseline edits without a recorded owner decision; no stand-in approvals or hold-label changes.\n- Commits as Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T14:48:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ed78fe23f9044a4d851bfb485ece76f7",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    }
+  ]
+}

@@ -64813,6 +64813,13 @@
       "status": "done",
       "title": "Rerun the six published TPC-DS OBT SF1 results with correct queries and restore their rankings"
     },
+    "tpcds-obt-row-count-reference-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add an OBT row-count reference so native tpcds_obt results validate as passed instead of no_reference"
+    },
     "tpcds-obt-sf001-peak-rss-explanation-20261209": {
       "claim": null,
       "needs": [],
