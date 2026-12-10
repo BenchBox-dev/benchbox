@@ -792,6 +792,10 @@ class DuckDBSnapshotBuilder:
                 result_id  VARCHAR  NOT NULL UNIQUE
             )
         """)
+        self._create_versioned_tables(con, read_model_version)
+
+    @staticmethod
+    def _create_versioned_tables(con: Any, read_model_version: int) -> None:
         if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
             con.execute(
                 "CREATE TABLE result_resource_settings ("
