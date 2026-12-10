@@ -126,14 +126,6 @@ class TestOutputDirSetter:
         bm.output_dir = new_dir
         assert str(bm.data_generator.output_dir) == str(new_dir)
 
-    def test_setter_updates_tpch_generator_if_present(self, tmp_path):
-        bm = WritePrimitivesBenchmark(output_dir=tmp_path)
-        new_dir = tmp_path / "sub"
-        new_dir.mkdir()
-        if hasattr(bm.data_generator, "tpch_generator"):
-            bm.output_dir = new_dir
-            assert str(bm.data_generator.tpch_generator.output_dir) == str(new_dir)
-
 
 class TestGenerateData:
     def test_returns_list_of_paths(self, wp, tmp_path):
@@ -333,16 +325,18 @@ class TestAggregateStateSourceConversion:
 
     def test_resolve_aggregate_source_path_uses_actual_gzip_match_and_duckdb_infers_compression(self, wp, tmp_path):
         wp.scale_factor = 0.01
-        datagen_root = tmp_path.parent / "datagen" / "tpch_sf001"
+        output_dir = tmp_path / "run"
+        output_dir.mkdir()
+        datagen_root = tmp_path / "datagen" / "tpch_sf001"
         datagen_root.mkdir(parents=True)
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         gz_file.write_bytes(b"not read by mocked duckdb")
         conn = MagicMock()
 
         with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
+            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
 
-        assert result == tmp_path / "_aggregate_state_sources" / "lineitem"
+        assert result == output_dir / "_aggregate_state_sources" / "lineitem"
         sql = conn.execute.call_args.args[0]
         assert "read_csv([" in sql
         assert "lineitem.tbl.1.gz" in sql

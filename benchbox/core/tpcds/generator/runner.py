@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from benchbox.core.exceptions import RunTimeoutError
+from benchbox.core.tpc_spec import generator_seed
 from benchbox.core.tpcds.c_tools import tpcds_option
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.printing import emit
@@ -98,7 +99,7 @@ class DsdgenRunnerMixin:
         output_dir.mkdir(parents=True, exist_ok=True)
         update_args = [tpcds_option("update"), str(set_id)]
         if rng_seed is not None:
-            update_args += [tpcds_option("rngseed"), str(int(rng_seed))]
+            update_args += [tpcds_option("rngseed"), str(generator_seed(int(rng_seed)))]
         with tempfile.TemporaryDirectory(prefix="dsdgen-") as scratch:
             scratch_dir = Path(scratch)
             self._run_file_based_dsdgen(scratch_dir, update_args)

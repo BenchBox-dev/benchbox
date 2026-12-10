@@ -25,6 +25,7 @@ from benchbox.core.datavault.schema import (
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
+from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -59,6 +60,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         compression_type: str = kwargs.pop("compression_type", "none")
         compression_level: Optional[int] = kwargs.pop("compression_level", None)
+        self._data_organization_config = kwargs.get("data_organization")
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
         self._name = "Data Vault Benchmark"
@@ -124,6 +126,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 compress_data=self.compress_data,
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
+                data_organization=self._data_organization_config,
             )
             inherit_datagen_binding(self._tpch_generator, self)
         return self._tpch_generator
@@ -153,10 +156,37 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             )
         return self._query_manager
 
+    def _source_layout_is_current(self, source: dict[str, Any]) -> bool:
+        from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
+
+        return not generation_in_progress(
+            self.tpch_source_dir
+        ) and self.tpch_generator.manifest_matches_datagen_identity(
+            source or {"tables": dict.fromkeys(table.name.lower() for table in TPCH_TABLES)}
+        )
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        from benchbox.core.datavault.etl.transformer import datavault_source_provenance
+
+        if not resolve_bound_backend(self).is_native:
+            return True
+        source = read_source_manifest(self.tpch_source_dir)
+        return (
+            source.get("benchmark") == "tpch"
+            and self._source_layout_is_current(source)
+            and manifest.get("source_provenance") == datavault_source_provenance(source)
+        )
+
     def _check_existing_manifest(self) -> Optional[dict[str, Path]]:
         if generation_in_progress(self.output_dir):
             return None
-        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
+        from benchbox.utils.datagen_manifest import (
+            MANIFEST_FILENAME,
+            get_table_files,
+            load_manifest,
+            manifest_matches_compression,
+            resolve_compression_metadata,
+        )
 
         manifest_path = self.output_dir / MANIFEST_FILENAME
         if not manifest_path.exists():
@@ -176,6 +206,8 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             from benchbox.utils.datagen_version import manifest_datagen_is_current
 
             bound_backend = resolve_bound_backend(self)
+            if not manifest_matches_compression(manifest, resolve_compression_metadata(self.etl_transformer)):
+                return None
             if not manifest_datagen_is_current(
                 manifest,
                 benchmark="datavault",
@@ -183,6 +215,9 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 expected_backend_version=bound_backend.version,
             ):
                 logger.debug("Manifest datagen provenance is missing or stale, regenerating")
+                return None
+
+            if not self.manifest_matches_datagen_identity(manifest):
                 return None
 
             tables = manifest.get("tables", {})
@@ -219,6 +254,13 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
+        source_refreshed = False
+        if not self.force_regenerate and resolve_bound_backend(self).is_native:
+            source = read_source_manifest(self.tpch_source_dir)
+            if not self._source_layout_is_current(source):
+                self.tpch_generator.generate()
+                source_refreshed = True
+
         if not self.force_regenerate:
             existing_files = self._check_existing_manifest()
             if existing_files:
@@ -236,8 +278,9 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         logger.info("Step 1/2: Generating TPC-H source data...")
         logger.info(f"  TPC-H source directory: {self.tpch_source_dir}")
-        tpch_files = self.tpch_generator.generate()
-        logger.info(f"Generated {len(tpch_files)} TPC-H source files")
+        if not source_refreshed:
+            tpch_files = self.tpch_generator.generate()
+            logger.info(f"Generated {len(tpch_files)} TPC-H source files")
 
         logger.info("Step 2/2: Transforming to Data Vault format...")
         dv_files = self.etl_transformer.transform(

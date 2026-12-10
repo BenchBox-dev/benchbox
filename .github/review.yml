@@ -179,6 +179,11 @@ classifier:
     - scripts/build_fast_duration_baseline.py
     - scripts/ci_unit_result.py
     - tests/unit/workflows/test_ci_reproduce_fast_baseline.py
+    - .github/workflows/verify-seed-intake.yml
+    - .github/workflows/seed-corpus.yml
+    - scripts/seed_addition_guard.py
+    - scripts/verify_seed_intake.py
+    - tests/unit/scripts/test_seed_addition_guard.py
   logic_paths:
     - benchbox/core/equivalence/*
     - benchbox/core/expected_results/*
@@ -208,6 +213,22 @@ evidence:
         - tests/fixtures/fast_tier_baseline/tests-[0-9][0-9].json
       summary: tests/fixtures/fast_tier_baseline/SUMMARY.md
       attested_by: Reproduce the fast-tier duration baseline
+  validated_additions:
+    - name: results-seed-bundles
+      added:
+        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/tpcds/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpcds/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/tpcdi/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpcdi/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/ssb/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/ssb/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+      reviewed:
+        - results-data/corpus-inventory.json
+        - results-data/compliance-classes.json
+        - publication/ledger-seed.json
+      attested_by: results-data
 promotion:
   package: theseus-reviewer
   repository: joeharris76/theseus

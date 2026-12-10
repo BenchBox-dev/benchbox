@@ -2066,7 +2066,7 @@ class TestTPCExecutionRouting:
         results = adapter._execute_throughput_test(benchmark, connection, run_config)
 
         adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     @patch("benchbox.platforms.base.execution.quiet_console")
@@ -2082,7 +2082,7 @@ class TestTPCExecutionRouting:
 
         adapter._execute_tpcds_throughput_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     def test_execute_maintenance_test_routes_tpch_via_run_config_benchmark_name(self):
@@ -2114,7 +2114,7 @@ class TestTPCExecutionRouting:
 
         adapter._execute_tpcds_maintenance_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Maintenance test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     def test_execute_combined_test_defaults_to_all_tpch_phases(self):
@@ -2162,7 +2162,7 @@ class TestTPCExecutionRouting:
 
         adapter._execute_tpcds_power_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Combined test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     @patch("benchbox.platforms.base.execution.quiet_console")
@@ -2176,7 +2176,7 @@ class TestTPCExecutionRouting:
         results = adapter._execute_combined_test(benchmark, connection, run_config)
 
         adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "standard"}]
+        assert results == [{"query_id": "standard", "test_type": "power"}]
         assert any("Combined test not supported" in str(call) for call in mock_console.print.call_args_list)
 
 
@@ -2238,7 +2238,7 @@ class TestDerivedBenchmarkRouting:
 
         adapter._execute_tpch_throughput_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once()
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
 
     @patch("benchbox.platforms.base.adapter.quiet_console")
     @pytest.mark.parametrize("benchmark_name", ["tpchavoc", "tpch_skew"])
@@ -2254,7 +2254,7 @@ class TestDerivedBenchmarkRouting:
 
         adapter._execute_tpch_maintenance_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once()
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
 
     @patch("benchbox.platforms.base.adapter.quiet_console")
     @pytest.mark.parametrize("benchmark_name", ["tpchavoc", "tpch_skew"])
@@ -2270,7 +2270,7 @@ class TestDerivedBenchmarkRouting:
 
         adapter._execute_tpch_power_test.assert_not_called()
         adapter._execute_all_queries.assert_called_once()
-        assert results == [{"query_id": "fallback"}]
+        assert results == [{"query_id": "fallback", "test_type": "power"}]
 
 
 class TestFallbackEffectiveExecutionType:

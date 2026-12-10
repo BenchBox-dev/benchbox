@@ -46,6 +46,7 @@ class BenchmarkMeta(BaseModel):
     data_source: str | None
     supports_dataframe: bool
     min_scale: float | None = None
+    test_scales: list[float] = Field(default_factory=list)
     scale_policy: Literal["fixed"] | None = None
     surface: Surface | None = None
     data_manifest: str | None = None

@@ -4,7 +4,9 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_digen_scale
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+from benchbox.core.tpcdi.sources.downsample import TARGET_SCALES as TPCDI_TEST_SCALES
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
 
 
@@ -106,8 +108,11 @@ _AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE = (
     "benchbox/platforms/base/execution.py zero-query run failure"
 )
 
-_TPCDI_JAVA_DIGEN_REASON = "needs Java 8 and DIGen; run it through make heavy-run"
-_TPCDI_JAVA_DIGEN_EVIDENCE = "benchbox/core/tpcdi/sources/digen.py; make heavy-run"
+_TPCDI_SCALE_REASON = (
+    "TPC-DI generates the test scales {test_scales} by downsampling scale factor 3 and whole standard scales "
+    "of 3 or more; scale {scale} has no source."
+)
+_TPCDI_SCALE_EVIDENCE = "benchbox/core/tpcdi/sources/downsample.py; benchbox/core/tpcdi/compliance.py"
 _TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
@@ -411,6 +416,21 @@ _TRUNK_UAT_PRUNES = {
 }
 
 
+_BTS_OUTAGE_PRUNED_SCALES: tuple[float, ...] = (0.1, 1.0)
+_BTS_OUTAGE_REASON = (
+    "Temporary prune until the BTS archive cache is seeded: flightdata at SF0.1 and above needs the 41 pinned BTS "
+    "On-Time archives, and transtats.bts.gov resets every connection (Errno 104 and RemoteDisconnected). Trunk UAT "
+    "run 48322031923 failed every flightdata cell at these scales on every platform; both runs of the "
+    "bts-cache-seed workflow (48533503407, 48541607603) fetched none of the archives from a GitHub-hosted runner, "
+    "and curl from the development host fails the same way. The pinned sha256 values and the real-data "
+    "requirement are unchanged, and SF0.01 uses synthetic data and stays in the gate. Set "
+    "_BTS_OUTAGE_PRUNED_SCALES to () to restore the cells."
+)
+_BTS_OUTAGE_EVIDENCE = (
+    "trunk UAT run 48322031923; bts-cache-seed runs 48533503407 and 48541607603; dev-host curl to "
+    "transtats.bts.gov PREZIP returns exit 56 (2026-12-10)"
+)
+
 _RELEASE_GATE_RUNTIME_ENVELOPES = (
     _SF1_TIMEOUT_RUNTIME_ENVELOPES
     | _PANDAS_DF_SF1_MEMORY_RUNTIME_ENVELOPES
@@ -527,7 +547,7 @@ def compatibility_rule_for(
             evidence=_AI_PRIMITIVES_NO_AI_FUNCTIONS_EVIDENCE,
         )
     if benchmark == "tpcdi":
-        return _tpcdi_rule(platform)
+        return _tpcdi_rule(platform, scale)
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:
@@ -554,6 +574,18 @@ def compatibility_rule_for(
             envelope_key = (platform, benchmark, float(scale))
             scale_suffix = f".sf{float(scale):g}"
             runtime_envelope_reason = _RELEASE_GATE_RUNTIME_ENVELOPES.get(envelope_key)
+        if (
+            runtime_envelope_reason is None
+            and benchmark == "flightdata"
+            and scale is not None
+            and float(scale) in _BTS_OUTAGE_PRUNED_SCALES
+        ):
+            return CompatibilityRule(
+                rule_id=f"uat.compat.{platform}.flightdata.sf{float(scale):g}.bts_outage_prune",
+                status="blocked",
+                reason=_BTS_OUTAGE_REASON,
+                evidence=_BTS_OUTAGE_EVIDENCE,
+            )
         if runtime_envelope_reason:
             runtime_envelope_evidence = _RELEASE_GATE_RUNTIME_ENVELOPE_EVIDENCE.get(
                 envelope_key,
@@ -578,11 +610,26 @@ def compatibility_rule_for(
     return None
 
 
-def _tpcdi_rule(platform: str) -> CompatibilityRule:
+def _tpcdi_scale_generable(scale: float) -> bool:
+    if scale in TPCDI_TEST_SCALES:
+        return True
+    try:
+        validate_digen_scale(scale)
+    except TPCDIScaleError:
+        return False
+    return True
+
+
+def _tpcdi_rule(platform: str, scale: float | None) -> CompatibilityRule | None:
     platform_reason = tpcdi_refusal(platform=platform)
     if platform_reason is not None:
         return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)
-    return _benchmark_gate_rule(platform, "tpcdi", reason=_TPCDI_JAVA_DIGEN_REASON, evidence=_TPCDI_JAVA_DIGEN_EVIDENCE)
+    if scale is not None and not _tpcdi_scale_generable(scale):
+        reason = _TPCDI_SCALE_REASON.format(
+            test_scales=", ".join(f"{s:g}" for s in TPCDI_TEST_SCALES), scale=f"{scale:g}"
+        )
+        return _benchmark_gate_rule(platform, "tpcdi", reason=reason, evidence=_TPCDI_SCALE_EVIDENCE)
+    return None
 
 
 def _benchmark_gate_rule(platform: str, benchmark: str, *, reason: str, evidence: str) -> CompatibilityRule:

@@ -21,6 +21,7 @@ from benchbox.core.tpcdi.compliance import (
     validate_digen_scale,
 )
 from benchbox.core.tpcdi.sources import digen
+from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.run_deadline import RunTimeoutError, own_run_deadline
@@ -160,7 +161,7 @@ def child(monkeypatch: pytest.MonkeyPatch) -> Child:
 
 def test_java_absent_is_refused_with_the_owner_message(tmp_path: Path, tools_dir: Path, child: Child) -> None:
     with pytest.raises(digen.DigenJavaError) as excinfo:
-        digen.generate(3, tmp_path / "out", environ={"PATH": str(tmp_path / "empty-path")})
+        digen.generate(3, tmp_path / "out", environ={"PATH": str(tmp_path / "empty-path")}, backend="legacy")
     assert str(excinfo.value) == OWNER_JAVA_MESSAGE.format(versions="8", found="no java")
     assert child.calls == []
 
@@ -169,7 +170,7 @@ def test_unsupported_java_is_refused_with_the_owner_message(tmp_path: Path, tool
     home = tmp_path / "jdk17"
     executable = write_fake_java(home, "17.0.21")
     with pytest.raises(digen.DigenJavaError) as excinfo:
-        digen.generate(3, tmp_path / "out", environ={"JAVA_HOME": str(home), "PATH": ""})
+        digen.generate(3, tmp_path / "out", environ={"JAVA_HOME": str(home), "PATH": ""}, backend="legacy")
     assert str(excinfo.value) == OWNER_JAVA_MESSAGE.format(versions="8", found=f"Java 17 at {executable}")
     assert child.calls == []
 
@@ -246,7 +247,7 @@ def test_notice_is_printed_with_an_existing_path_before_the_child_starts(
     fake = Child(order)
     patch_child(monkeypatch, fake)
 
-    result = digen.generate(3, tmp_path / "out", environ=environment)
+    result = digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
 
     printed = capsys.readouterr().out
     notice_path = tools.TOOLS_ARCHIVE_PATH.parent
@@ -271,7 +272,7 @@ def test_notice_is_printed_even_when_output_is_quiet(
     before = is_quiet()
     set_quiet(True)
     try:
-        digen.generate(3, tmp_path / "out", environ=environment)
+        digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
     finally:
         set_quiet(before)
     assert "DIGen tool" in capsys.readouterr().out
@@ -304,7 +305,7 @@ def test_manifest_is_written_with_a_checksum_per_file(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
     out = tmp_path / "out"
-    result = digen.generate(3, out, environ=environment)
+    result = digen.generate(3, out, environ=environment, backend="legacy")
 
     assert result.reused is False
     assert result.manifest_path == out.resolve() / MANIFEST_FILENAME
@@ -354,8 +355,8 @@ def test_manifest_is_written_with_a_checksum_per_file(
 def test_manifest_ignores_the_report_fields_that_change_between_runs(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
-    first = digen.generate(3, tmp_path / "one", environ=environment)
-    second = digen.generate(3, tmp_path / "a-longer-directory-name", environ=environment)
+    first = digen.generate(3, tmp_path / "one", environ=environment, backend="legacy")
+    second = digen.generate(3, tmp_path / "a-longer-directory-name", environ=environment, backend="legacy")
     assert first.manifest_hash == second.manifest_hash
     manifests = []
     for result in (first, second):
@@ -372,7 +373,7 @@ def test_tampered_staging_is_refused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child, damage: str
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, environ=environment)
+    digen.generate(3, out, environ=environment, backend="legacy")
     root = out.resolve()
     if damage == "change":
         (root / "Batch1" / "DailyMarket.txt").write_text("tampered\n")
@@ -394,7 +395,7 @@ def test_tampered_staging_is_refused(
 def test_edited_row_counts_are_refused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
-    result = digen.generate(3, tmp_path / "out", environ=environment)
+    result = digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
     original = result.manifest_path.read_text(encoding="utf-8")
     manifest = json.loads(original)
     manifest["source"]["row_counts"]["historical"] += 1
@@ -412,7 +413,7 @@ def test_edited_row_counts_are_refused(
 def test_verification_checks_the_run_deadline_per_file(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
-    result = digen.generate(3, tmp_path / "out", environ=environment)
+    result = digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
     with own_run_deadline(1) as deadline:
         deadline._started -= 10
         with pytest.raises(RunTimeoutError):
@@ -422,7 +423,7 @@ def test_verification_checks_the_run_deadline_per_file(
 def test_tampered_manifest_hash_is_refused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
-    result = digen.generate(3, tmp_path / "out", environ=environment)
+    result = digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
     manifest["manifest_hash"] = "0" * 64
     result.manifest_path.write_text(json.dumps(manifest))
@@ -434,9 +435,9 @@ def test_tampered_staging_is_regenerated_instead_of_reused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, environ=environment)
+    digen.generate(3, out, environ=environment, backend="legacy")
     (out / "Batch1" / "DailyMarket.txt").write_text("tampered\n")
-    result = digen.generate(3, out, environ=environment)
+    result = digen.generate(3, out, environ=environment, backend="legacy")
     assert result.reused is False
     assert len(child.calls) == 2
     digen.verify_staging(out)
@@ -446,8 +447,8 @@ def test_complete_staging_is_reused_without_starting_the_child(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
     out = tmp_path / "out"
-    first = digen.generate(3, out, environ=environment)
-    again = digen.generate(3, out, environ={"PATH": ""})
+    first = digen.generate(3, out, environ=environment, backend="legacy")
+    again = digen.generate(3, out, environ={"PATH": ""}, backend="legacy")
     assert again.reused is True
     assert again.manifest_hash == first.manifest_hash
     assert again.row_counts == first.row_counts
@@ -458,9 +459,9 @@ def test_staging_marked_in_progress_is_never_reused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, environ=environment)
+    digen.generate(3, out, environ=environment, backend="legacy")
     (out / GENERATION_IN_PROGRESS_MARKER).touch()
-    result = digen.generate(3, out, environ=environment)
+    result = digen.generate(3, out, environ=environment, backend="legacy")
     assert result.reused is False
     assert len(child.calls) == 2
     assert not (out / GENERATION_IN_PROGRESS_MARKER).exists()
@@ -470,8 +471,8 @@ def test_staging_of_another_scale_is_regenerated(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, environ=environment)
-    result = digen.generate(5, out, environ=environment)
+    digen.generate(3, out, environ=environment, backend="legacy")
+    result = digen.generate(5, out, environ=environment, backend="legacy")
     assert result.reused is False
     assert result.scale_factor == 5
     assert len(child.calls) == 2
@@ -481,9 +482,9 @@ def test_staging_from_other_tools_is_not_reused(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, environ=environment)
+    digen.generate(3, out, environ=environment, backend="legacy")
     monkeypatch.setattr(digen, "TOOLS_ARCHIVE_SHA256", "f" * 64)
-    result = digen.generate(3, out, environ=environment)
+    result = digen.generate(3, out, environ=environment, backend="legacy")
     assert result.reused is False
     assert len(child.calls) == 2
 
@@ -506,14 +507,16 @@ def test_the_legacy_tpcdi_stamp_is_not_relabelled_as_digen_output() -> None:
 def test_java_options_reach_the_child_command_line(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child
 ) -> None:
-    digen.generate(3, tmp_path / "one", environ={**environment, "BENCHBOX_TPCDI_JAVA_OPTS": "-Xms1g -Xmx2g"})
+    digen.generate(
+        3, tmp_path / "one", environ={**environment, "BENCHBOX_TPCDI_JAVA_OPTS": "-Xms1g -Xmx2g"}, backend="legacy"
+    )
     command = child.calls[0]["command"]
     assert command[command.index("-jvm") + 1] == "-Xms1g -Xmx2g"
     assert command[1:3] == ["-jar", "DIGen.jar"]
     assert command[command.index("-sf") + 1] == "3"
     assert Path(command[command.index("-o") + 1]) == (tmp_path / "one").resolve()
 
-    digen.generate(3, tmp_path / "two", environ=environment)
+    digen.generate(3, tmp_path / "two", environ=environment, backend="legacy")
     assert "-jvm" not in child.calls[1]["command"]
 
 
@@ -531,7 +534,7 @@ def test_child_runs_in_a_copy_and_the_unpacked_tools_stay_untouched(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     patch_child(monkeypatch, run)
-    digen.generate(3, tmp_path / "out", environ=environment)
+    digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
 
     assert seen["cwd"] != tools_dir
     assert not seen["cwd"].exists()
@@ -562,7 +565,7 @@ def test_invalid_scales_are_refused_before_any_child_starts(
     tmp_path: Path, tools_dir: Path, environment: dict[str, str], child: Child, scale: Any
 ) -> None:
     with pytest.raises(TPCDIScaleError) as excinfo:
-        digen.generate(scale, tmp_path / "out", environ=environment)
+        digen.generate(scale, tmp_path / "out", environ=environment, backend="legacy")
     assert str(excinfo.value) == OWNER_SCALE_MESSAGE.format(sf=scale)
     assert SCALE_REFUSAL_MESSAGE == OWNER_SCALE_MESSAGE
     assert child.calls == []
@@ -596,7 +599,7 @@ def test_a_failing_child_is_reported_and_leaves_the_in_progress_marker(
     patch_child(monkeypatch, Child(returncode=1))
     out = tmp_path / "out"
     with pytest.raises(digen.DigenRunError, match="status 1: outerr"):
-        digen.generate(3, out, environ=environment)
+        digen.generate(3, out, environ=environment, backend="legacy")
     assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
     assert not (out / MANIFEST_FILENAME).exists()
 
@@ -612,7 +615,7 @@ def test_missing_required_entries_are_refused(
 
     patch_child(monkeypatch, run)
     with pytest.raises(digen.DigenOutputError, match="Batch3, digen_report.txt"):
-        digen.generate(3, tmp_path / "out", environ=environment)
+        digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
 
 
 @pytest.mark.parametrize(
@@ -642,7 +645,7 @@ def test_incomplete_or_inconsistent_output_is_refused_before_the_manifest(
     patch_child(monkeypatch, run)
     out = tmp_path / "out"
     with pytest.raises(digen.DigenOutputError, match=r"Batch\d|well-formed"):
-        digen.generate(3, out, environ=environment)
+        digen.generate(3, out, environ=environment, backend="legacy")
     assert not (out / MANIFEST_FILENAME).exists()
     assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
 
@@ -656,7 +659,7 @@ def test_report_for_another_scale_is_refused(
 
     patch_child(monkeypatch, run)
     with pytest.raises(digen.DigenOutputError, match="states scale factor 5, but 3 was requested"):
-        digen.generate(3, tmp_path / "out", environ=environment)
+        digen.generate(3, tmp_path / "out", environ=environment, backend="legacy")
 
 
 def test_a_directory_that_is_not_ours_is_never_cleared(
@@ -666,11 +669,15 @@ def test_a_directory_that_is_not_ours_is_never_cleared(
     out.mkdir()
     (out / "mine.txt").write_text("keep\n")
     with pytest.raises(digen.DigenOutputError, match="refusing to write into it"):
-        digen.generate(3, out, environ=environment)
+        digen.generate(3, out, environ=environment, backend="legacy")
     assert (out / "mine.txt").read_text(encoding="utf-8") == "keep\n"
     assert child.calls == []
 
 
+@pytest.mark.skipif(
+    get_default_datagen_backend("tpcdi", scale_factor=5) != "native",
+    reason="the native backend is not the default on this platform",
+)
 def test_the_benchmark_generate_phase_runs_digen_into_its_source_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -678,11 +685,13 @@ def test_the_benchmark_generate_phase_runs_digen_into_its_source_directory(
 
     calls: list[tuple[Any, Path]] = []
     monkeypatch.setattr(
-        benchmark_module, "generate_digen_sources", lambda scale, target: calls.append((scale, target)) or "result"
+        benchmark_module,
+        "generate_digen_sources",
+        lambda scale, target, backend: calls.append((scale, target, backend)) or "result",
     )
     bench = TPCDIBenchmark(scale_factor=5, output_dir=tmp_path / "bench")
     assert bench.generate_digen_source_data() == "result"
-    assert calls == [(5, bench.config.source_dir / "digen")]
+    assert calls == [(5, bench.config.source_dir / "digen", "native")]
 
 
 def test_the_benchmark_generate_phase_honours_the_run_time_limit(
@@ -693,12 +702,38 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
 
     seen: list[Any] = []
     monkeypatch.setattr(
-        benchmark_module, "generate_digen_sources", lambda scale, target: seen.append(current_run_deadline())
+        benchmark_module, "generate_digen_sources", lambda scale, target, backend: seen.append(current_run_deadline())
     )
     bench = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     bench.generate_digen_source_data(timeout_seconds=120)
     assert seen[0] is not None
     assert seen[0].timeout_seconds == 120
+
+
+@pytest.mark.parametrize("layout", ["default", "custom"])
+def test_the_shared_scale_three_source_stays_inside_the_datagen_base_or_the_custom_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str
+) -> None:
+    from benchbox.core.tpcdi import benchmark as benchmark_module
+
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(benchmark_module, "resolve_benchmark_runs_dir", lambda: runs)
+    monkeypatch.setattr(benchmark_module, "resolve_installed_package_version", lambda _name: "9.9.9")
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        benchmark_module.downsample, "generate", lambda scale, target, source: calls.append((scale, target, source))
+    )
+    base = runs / "datagen" if layout == "default" else tmp_path / "volume"
+    bench = TPCDIBenchmark(scale_factor=0.01, output_dir=base / "tpcdi_sf001__backend_native")
+
+    bench.generate_digen_source_data()
+
+    name = "tpcdi-benchbox-datagen-9.9.9-sf3"
+    expected = base / name if layout == "default" else bench.config.source_dir / name
+    assert calls == [(0.01, bench.config.source_dir / "digen", expected)]
+    if layout == "custom":
+        assert not (tmp_path / name).exists()
+        assert Path(calls[0][2]).is_relative_to(base)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="non-blocking pipe reads are POSIX only")

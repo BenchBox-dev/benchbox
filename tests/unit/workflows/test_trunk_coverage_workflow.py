@@ -35,17 +35,16 @@ def test_produces_maps_on_a_schedule_and_on_demand_but_not_on_push() -> None:
     assert len(triggers["schedule"]) == 2
 
 
-def test_six_producer_runs_a_day_and_a_monitor_after_a_finished_producer() -> None:
+def test_six_daily_producer_slots_and_a_monitor_separated_from_them() -> None:
     minute, hours, *_ = PRODUCER_CRON.split()
     produced = [int(hour) for hour in hours.split(",")]
     assert len(produced) == 6
     monitor_minute, monitor_hour, *_ = MONITOR_CRON.split()
     monitor = int(monitor_hour) * 60 + int(monitor_minute)
-    started = [hour * 60 + int(minute) for hour in produced]
-    previous = max(start for start in started if start < monitor)
-    following = min(start for start in started if start > monitor)
-    assert monitor - previous >= 90
-    assert following - monitor >= 60
+    for hour in produced:
+        producer = hour * 60 + int(minute)
+        gap = min(abs(producer - monitor), 1440 - abs(producer - monitor))
+        assert gap >= 90
 
 
 def test_scheduled_producers_and_monitor_do_not_cancel_each_other() -> None:

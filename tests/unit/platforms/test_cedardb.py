@@ -345,6 +345,36 @@ class TestCedarDBBaselineSessionLedger:
             assert all(entry.status == "executed" for entry in ledger.statements)
 
 
+class TestCedarDBDecimalDivision:
+    def test_a_decimal_quotient_divides_in_double_precision(self, cedardb_stubs):
+        prepared = CedarDBAdapter().prepare_sql_for_execution("SELECT SUM(a) / SUM(b) AS ratio FROM t")
+
+        assert "CAST(SUM(a) AS DOUBLE PRECISION) / SUM(b)" in prepared
+
+    def test_a_statement_without_division_is_unchanged(self, cedardb_stubs):
+        sql = "SELECT a FROM t WHERE b = 1"
+
+        assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
+
+    def test_every_statement_of_a_batch_is_rewritten(self, cedardb_stubs):
+        prepared = CedarDBAdapter().prepare_sql_for_execution("SELECT 1; SELECT a / b FROM t")
+
+        assert prepared.count("DOUBLE PRECISION") == 1
+        assert prepared.startswith("SELECT 1;")
+
+    def test_unparseable_sql_is_executed_unchanged(self, cedardb_stubs):
+        sql = "SELECT / FROM ((("
+
+        assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
+
+    def test_the_executed_query_is_the_prepared_one(self, cedardb_stubs):
+        adapter = CedarDBAdapter()
+        with patch.object(postgresql_module.PostgreSQLAdapter, "execute_query", return_value={}) as parent:
+            adapter.execute_query(Mock(), "SELECT a / b FROM t", "Q1")
+
+        assert "DOUBLE PRECISION" in parent.call_args.args[1]
+
+
 class TestCedarDBVersion:
     @pytest.mark.parametrize(
         ("version_string", "expected"),

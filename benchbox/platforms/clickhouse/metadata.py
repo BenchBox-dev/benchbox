@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
@@ -40,7 +41,11 @@ class ClickHouseMetadataMixin:
                 from benchbox.utils.database_naming import generate_database_filename
                 from benchbox.utils.path_utils import get_benchmark_runs_databases_path
 
-                data_dir = get_benchmark_runs_databases_path(config["benchmark"], config["scale_factor"])
+                data_dir = get_benchmark_runs_databases_path(
+                    config["benchmark"],
+                    config["scale_factor"],
+                    base_dir=Path(config["output_dir"]) / "databases" if config.get("output_dir") else None,
+                )
                 db_filename = generate_database_filename(
                     benchmark_name=config["benchmark"],
                     scale_factor=config["scale_factor"],

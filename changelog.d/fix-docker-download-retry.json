@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The Velox Docker image build retries transient failures when downloading the Spark Connect jar and the Apache Gluten release archive. A single failed download no longer aborts the build."
+    }
+  ]
+}

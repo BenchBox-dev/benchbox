@@ -155,8 +155,9 @@ measured seconds, busiest-shard-to-average ratio) and the ratio projected with
 the refreshed weights. The PR goes through the normal pre-merge trunk lane
 because the file is a trunk-lane path.
 
-`.github/workflows/trunk-coverage.yml` runs on a schedule (six producer runs a
-day at `17 1,5,9,13,17,21 * * *` UTC) and on `workflow_dispatch`, not on every
+`.github/workflows/trunk-coverage.yml` runs on a schedule (six producer slots a
+day at `17 1,5,9,13,17,21 * * *` UTC, which under GitHub Free cron coalescing
+delivers roughly two map builds a day) and on `workflow_dispatch`, not on every
 push to `develop`, and publishes the coverage map that PR selection reads; it
 is not a required PR check and no arming gate consults it (`trunk.yml` runs on
 every push that is not replaced while waiting and remains what `scripts/trunk_revert.py` reads). A
@@ -242,8 +243,8 @@ lookup itself failed, so a broken query cannot pass as an absent map.
 A daily `coverage-map-staleness` job in the same workflow (cron
 `47 7 * * *`, `issues: write` only there) runs on its own cron, so the producer
 jobs and the monitor never run in the same workflow run. The monitor fires about
-two and a half hours after the 05:17 producer was scheduled, so that run has
-normally finished, and well before the 09:17 one starts. It opens or updates a single
+two and a half hours after the 05:17 producer slot and well before the 09:17
+slot, keeping staleness checks aligned with the 20-commit behind limit. It opens or updates a single
 `ci-coverage-map` labelled issue when the newest map is more than 20 develop
 commits behind (the staleness limit, separate from the 50-commit distance
 selection tolerates between the map and the PR base) or the last 3 map-producing runs failed, and closes it once
@@ -258,11 +259,11 @@ monitor comments on an open issue and exits non-zero, so a broken interval is
 never counted healthy.
 
 Two limits are decided separately. Artifact discovery inspects the newest 60
-`trunk-coverage.yml` runs on `develop` (`MAX_DISCOVERY_RUNS`: six producers plus
-the monitor is seven runs a day, so 60 runs reach back about eight and a half
-days, and a few extra dispatches still leave the window longer than the 7-day
-map retention, so discovery runs out of unexpired artifacts before it runs out
-of runs). Selection
+`trunk-coverage.yml` runs on `develop` (`MAX_DISCOVERY_RUNS`: up to six producer
+slots plus the daily monitor is at most seven runs a day, so 60 runs reach back
+at least eight and a half days — longer under GitHub coalescing — well past the
+7-day map retention even with extra manual dispatches, so discovery runs out of
+unexpired artifacts before it runs out of runs). Selection
 accepts a map at most 50 develop commits behind the PR base
 (`MAX_MAP_BEHIND_COMMITS`); a PR based further ahead of the newest map
 escalates with that reason instead of using stale impact data. Failed or
@@ -530,10 +531,10 @@ does not defend against it.
 ## 7. Nightly Run
 
 `.github/workflows/nightly-v2.yml` (Nightly T3) runs daily and on dispatch. It
-runs the slow and scheduled checks no required check covers, plus the advisory
-ruleset drift check, which is also run by hand after a settings change and no
-longer runs in `ci.yml` (it ran only in merge groups). A nightly failure never
-blocks a merge.
+runs the slow and scheduled checks no required check covers. Scheduled ruleset
+drift verification lives in `.github/workflows/release-canary.yml` (and can be
+run by hand after a settings change); it no longer runs in `ci.yml` or
+`nightly-v2.yml`. A nightly failure never blocks a merge.
 
 ---
 

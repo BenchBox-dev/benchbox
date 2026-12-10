@@ -69,11 +69,20 @@ def _diff_module() -> Any:
     return module
 
 
-def test_security_domain_runs_an_existing_make_target() -> None:
-    job = _jobs()["security"]
-    assert job["name"].startswith("t3:security")
-    assert "make security-audit" in _run_text(job)
+def test_security_domain_and_ci_delegate_to_single_source_make_target() -> None:
+    nightly_job = _jobs()["security"]
+    ci_job = _load(WORKFLOWS_DIR / "ci.yml")["jobs"]["dependency-audit"]
+    assert nightly_job["name"].startswith("t3:security")
+    assert "make security-audit" in _run_text(nightly_job)
+    assert "make security-audit" in _run_text(ci_job)
+    assert "PIP_AUDIT_IGNORE_VULNS" not in (nightly_job.get("env") or {})
+    assert "PIP_AUDIT_IGNORE_VULNS" not in (ci_job.get("env") or {})
     assert "security-audit" in _make_targets()
+    makefile = make_targets.makefile_sources(REPO_ROOT)
+    assert "PIP_AUDIT_IGNORE_VULNS ?=" in makefile
+    security_body = makefile.split("security-audit:", 1)[1].split(".PHONY:", 1)[0]
+    assert "uv run --with pip-audit -- pip-audit" in security_body
+    assert "uvx pip-audit" not in security_body
 
 
 def test_integration_smoke_runs_the_make_target_marker_on_ubuntu_and_windows() -> None:

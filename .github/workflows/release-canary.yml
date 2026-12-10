@@ -3,7 +3,7 @@ name: Release Canary
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "0 22 * * *"
 
 concurrency:
   group: release-canary-${{ github.ref }}
@@ -314,6 +314,7 @@ jobs:
         with:
           ref: ${{ env.RELEASE_CANARY_REF }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Record checked ref
         id: drift-ref

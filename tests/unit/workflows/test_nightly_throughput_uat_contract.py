@@ -114,9 +114,16 @@ def test_duckdb_assert_resolves_through_cells_jsonl_not_a_results_glob() -> None
 
 def test_throughput_jobs_fail_on_workload_errors() -> None:
     jobs = _jobs()
-    for name in ("throughput", "throughput-cedardb"):
-        assert "continue-on-error" not in jobs[name]
-        assert "if" not in jobs[name]
+    assert "continue-on-error" not in jobs["throughput"]
+    assert (
+        _condition(jobs["throughput"])
+        == "${{github.event_name!='workflow_dispatch'||inputs.domain==''||inputs.domain=='all'||inputs.domain=='throughput'}}"
+    )
+    assert "continue-on-error" not in jobs["throughput-cedardb"]
+    assert (
+        _condition(jobs["throughput-cedardb"])
+        == "${{success()&&(github.event_name!='workflow_dispatch'||inputs.domain==''||inputs.domain=='all'||inputs.domain=='throughput-cedardb')}}"
+    )
 
 
 def test_duckdb_throughput_does_not_depend_on_cedardb_mirror() -> None:
@@ -208,7 +215,10 @@ def test_baseline_record_is_uploaded_only_after_a_successful_duckdb_sweep() -> N
 def test_failure_signal_waits_for_both_independent_jobs() -> None:
     job = _jobs()["throughput-signal"]
     assert set(job["needs"]) == {"throughput", "throughput-cedardb"}
-    assert "".join(str(job["if"]).split()) == "${{always()}}"
+    assert (
+        "".join(str(job["if"]).split())
+        == "${{always()&&(github.event_name!='workflow_dispatch'||inputs.domain==''||inputs.domain=='all')}}"
+    )
     assert job["permissions"] == {"statuses": "write"}
     assert "continue-on-error" not in job
     assert "needs.throughput.result" in yaml.safe_dump(job)

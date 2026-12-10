@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 import re
 from collections import Counter
-from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -120,6 +119,10 @@ def _load_model() -> dict[str, Any]:
         return yaml.safe_load(handle)
 
 
+def get_schema_version() -> int:
+    return int(_load_model()["version"])
+
+
 def _fact_from_spec(spec: dict[str, Any]) -> FactSpec:
     column = OBTColumn(
         name=spec["name"],
@@ -189,19 +192,6 @@ def get_coverage() -> OBTCoverage:
     spec = _load_model()["coverage"]
     date_from, date_to = spec["sold_date_range"]
     return OBTCoverage(sold_date_from=date_from, sold_date_to=date_to, every_item_sold=bool(spec["every_item_sold"]))
-
-
-def source_tables(channels: Iterable[str], mode: str = DEFAULT_MODE) -> set[str]:
-    selected = list(channels)
-    channel_specs = get_channels()
-    tables: set[str] = {INCOME_BAND_TABLE}
-    for channel in selected:
-        spec = channel_specs[channel]
-        tables.update({spec.sales_table, spec.returns_table})
-    for role in get_dimension_roles(mode):
-        if role.via_role is not None or any(channel in (role.keys or {}) for channel in selected):
-            tables.add(role.table.name)
-    return tables
 
 
 def _prefixed_columns(role: DimensionRole) -> list[OBTColumn]:
@@ -317,7 +307,7 @@ __all__ = [
     "get_coverage",
     "get_dimension_roles",
     "get_fact_specs",
+    "get_schema_version",
     "get_obt_columns",
     "get_obt_table",
-    "source_tables",
 ]

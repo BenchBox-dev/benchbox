@@ -14,6 +14,7 @@ from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.fetch_mode import FETCH_MODE_ROWS, resolve_fetch_mode
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.query_plan_models import DEFAULT_PLAN_MAX_DEPTH
 from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.run_cleanup_warning import adapter_cleanup_warning
@@ -151,6 +152,11 @@ class PlatformAdapter(
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
+    applied_system_defaults: frozenset[str] = frozenset()
+    effective_config_fields: frozenset[str] = frozenset()
+
+    def effective_config_values(self) -> dict[str, Any]:
+        return {}
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -180,6 +186,8 @@ class PlatformAdapter(
         self.plan_query_filter: set[str] | None = (
             {q.strip() for q in plan_queries_str.split(",") if q.strip()} if plan_queries_str else None
         )
+        self.plan_capture_scope: str = config.get("plan_capture_scope") or PLAN_CAPTURE_SCOPE_ALL
+        self._plan_capture_phase: str | None = None
         self._plan_capture_lock = threading.Lock()
         self._plan_capture_phase_active: bool = False
         self._phase_recorded_queries: dict[str, str] = {}
@@ -573,6 +581,14 @@ class PlatformAdapter(
         self.plan_capture_timeout_seconds = new_plan_capture_timeout_seconds
         return snapshot
 
+    def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
+        return compute_plan_capture_stats(
+            query_results,
+            self.capture_plans,
+            existing_errors=list(self.plan_capture_errors),
+            scope=self.plan_capture_scope,
+        )
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
@@ -761,11 +777,7 @@ class PlatformAdapter(
             eet = run_config.get("_effective_execution_type")
             execution_type = eet if eet is not None else run_config.get("test_execution_type", "standard")
 
-            _plans_captured, _failures, _plan_errors = compute_plan_capture_stats(
-                query_results,
-                self.capture_plans,
-                existing_errors=list(self.plan_capture_errors),
-            )
+            _plans_captured, _failures, _plan_errors = self._plan_capture_stats(query_results)
 
             (
                 final_tuning_status,

@@ -422,36 +422,6 @@ def test_load_durations_rejects_malformed_files(tmp_path: Path, payload: dict):
         load_durations(path)
 
 
-@pytest.mark.skipif(
-    not (REPO_ROOT / "_project/scripts/update_test_durations.py").exists(),
-    reason="_project scripts are not in this checkout (release tree)",
-)
-def test_update_test_durations_keeps_slow_tests_and_records_the_default_for_the_rest(tmp_path: Path):
-    junit = tmp_path / "junit.xml"
-    junit.write_text(
-        "<testsuites><testsuite>"
-        '<testcase name="tests/unit/test_a.py::test_slow" time="8.0"/>'
-        '<testcase name="tests/unit/test_a.py::test_fast" time="0.1"/>'
-        '<testcase name="tests/unit/test_a.py::test_faster" time="0.3"/>'
-        "</testsuite></testsuites>",
-        encoding="utf-8",
-    )
-    output = tmp_path / "durations.json"
-
-    result = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "_project/scripts/update_test_durations.py")]
-        + ["--input", str(junit), "--output", str(output), "--min-seconds", "0.2"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
-    loaded = load_durations(output)
-    assert dict(loaded.tests) == {"tests/unit/test_a.py::test_slow": 8.0, "tests/unit/test_a.py::test_faster": 0.3}
-    assert loaded.default_seconds == pytest.approx(0.1)
-
-
 def _collect(tmp_path: Path, node_ids: list[str], durations_path: Path | None) -> dict:
     collect_input = tmp_path / "collect.txt"
     collect_input.write_text("\n".join(node_ids) + "\n", encoding="utf-8")

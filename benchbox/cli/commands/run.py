@@ -37,7 +37,9 @@ from benchbox.cli.exceptions import (
     ValidationRules,
     create_error_handler,
 )
+from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 from benchbox.cli.exit_codes import ExitCode
+from benchbox.cli.failed_run_report import report_failed_run_artifact
 from benchbox.cli.help import BenchBoxCommand, advanced_option
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.logo import rich_logo
@@ -93,8 +95,14 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
-from benchbox.core.results.status import result_cli_failure_reason, result_non_clean_reason
+from benchbox.core.results.status import (
+    result_cli_failure_reason,
+    result_non_clean_reason,
+    validation_failure_summary,
+)
+from benchbox.core.results.subscale_policy import is_subscale_tpc
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
@@ -211,42 +219,6 @@ def _render_post_run_charts(
             console.print(Text.from_ansi(chart))
     except Exception:
         logger.debug("Failed to render post-run summary charts", exc_info=True)
-
-
-def _build_execution_context(
-    phases_to_run: list[str],
-    seed: int | None,
-    compression: CompressionConfig,
-    mode: str | None,
-    official: bool,
-    validation: ValidationConfig,
-    force: ForceConfig,
-    queries_to_run: list[str] | None,
-    capture_plans: bool,
-    strict_plan_capture: bool,
-    non_interactive: bool,
-    tuning: str | None,
-    billable_acknowledgement: dict[str, object] | None = None,
-) -> ExecutionContext:
-    return ExecutionContext(
-        entry_point="cli",
-        phases=phases_to_run,
-        seed=seed,
-        compression_enabled=compression.enabled,
-        compression_type=compression.type,
-        compression_level=compression.level,
-        mode=mode or "sql",
-        official=official,
-        validation_mode=validation.mode if validation.mode != "exact" else None,
-        force_datagen=force.datagen,
-        force_upload=force.upload,
-        query_subset=queries_to_run,
-        capture_plans=capture_plans,
-        strict_plan_capture=strict_plan_capture,
-        non_interactive=non_interactive,
-        tuning_mode=tuning_modes.NOTUNING if tuning == tuning_modes.NOTUNING else tuning,
-        billable_platform_acknowledgement=billable_acknowledgement,
-    )
 
 
 def _canonical_tuning_mode(s: types.SimpleNamespace) -> str | None:
@@ -530,6 +502,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
     s.strict_plan_capture = plan_cfg.strict
+    s.plan_capture_scope = plan_cfg.scope
     s.plan_queries_str = ",".join(plan_cfg.queries) if plan_cfg.queries else None
     s.show_query_plans = s.show_plans
 
@@ -577,10 +550,12 @@ def _strict_translation_config_entry(s: types.SimpleNamespace) -> dict[str, Any]
 
 
 def _plan_capture_override_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    scope = getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL)
     return {
         "capture_plans": s.capture_plans,
         "strict_plan_capture": s.strict_plan_capture,
         "plan_queries": s.plan_queries,
+        "plan_capture_scope": scope,
         "normalize_plan_literals": s.normalize_plan_literals,
         "execution_mode": s.resolved_mode,
     }
@@ -875,6 +850,10 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
 
+def _env_disables_compression() -> bool:
+    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
+
+
 def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
     if s.no_compression:
         s.compress_data = False
@@ -883,8 +862,7 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.debug("Compression disabled via --no-compression flag")
     else:
-        env_no_compression = os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in ["true", "1", "yes", "on"]
-        if env_no_compression:
+        if _env_disables_compression():
             s.compress_data = False
             s.compression_type = "none"
             if s.logger:
@@ -910,6 +888,8 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         manager = CompressionManager()
         available = manager.get_available_compressors()
         if s.compression_type not in available:
+            if s.compression_cli_set:
+                raise DatagenBackendError(f"Compression type '{s.compression_type}' is not available.")
             warning = (
                 f"[yellow]⚠️ Compression type '{s.compression_type}' is not available. "
                 "Falling back to uncompressed output.[/yellow]"
@@ -990,14 +970,12 @@ def _resolve_run_request(
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
-        compression=bool(s.compression_cli_set and s.comp_config.enabled),
+        compression=bool(s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()),
+        benchmark_options=s.parsed_benchmark_options,
     )
+    backend = s.resolved_datagen_backend.backend
     validate_seed_for_backend(
-        s.seed,
-        s.benchmark,
-        s.resolved_datagen_backend.backend,
-        streams=getattr(s, "concurrency", None),
-        scale_factor=s.scale,
+        s.seed, s.benchmark, backend, streams=getattr(s, "concurrency", None), scale_factor=s.scale
     )
     _resolve_compression_settings(s)
     _validate_output_dir(s)
@@ -1114,6 +1092,7 @@ def _build_benchmark_config(
         capture_plans=s.capture_plans,
         analyze_plans=s.analyze_plans,
         strict_plan_capture=s.strict_plan_capture,
+        plan_capture_scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
         stats_reset=s.stats_reset,
         stats_per_table_timing=s.stats_per_table_timing,
         official=s.official,
@@ -1137,23 +1116,28 @@ def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, obj
 
 def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionContext:
     plan: ResolvedRunPlan = s.resolved_run_plan
-    return _build_execution_context(
+    return build_execution_context(
         phases_to_run=list(plan.phases),
         seed=plan.seed,
-        compression=CompressionConfig(
-            enabled=plan.compression_enabled,
-            type=plan.compression_type,
-            level=plan.compression_level,
-        ),
         mode=plan.resolved_mode,
-        official=s.official,
-        validation=s.val_config,
-        force=s.force_config,
         queries_to_run=list(plan.queries) if plan.queries is not None else None,
-        capture_plans=s.capture_plans,
-        strict_plan_capture=s.strict_plan_capture,
-        non_interactive=s.non_interactive,
         tuning=plan.canonical_tuning_mode,
+        options=RunOptions(
+            compression=CompressionConfig(
+                enabled=plan.compression_enabled,
+                type=plan.compression_type,
+                level=plan.compression_level,
+            ),
+            validation=s.val_config,
+            force=s.force_config,
+            official=s.official,
+            non_interactive=s.non_interactive,
+        ),
+        plan_capture=PlanCaptureSettings(
+            capture_plans=s.capture_plans,
+            strict=s.strict_plan_capture,
+            scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        ),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )
 
@@ -1189,21 +1173,21 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
 
 
 _SUBSCALE_WARNING_TAILS = {
-    "tpch": ("TPC-H", "   QphH@Size is not computed."),
-    "tpcds": ("TPC-DS", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpch": ("TPC-H", "Power@Size", "   QphH@Size is not computed."),
+    "tpcds": ("TPC-DS", "Power@Size", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3, not DIGen output."),
 }
 
 
 def _warn_unofficial_subscale(s: types.SimpleNamespace) -> None:
-    warning = _SUBSCALE_WARNING_TAILS.get(s.benchmark)
-    if warning is None or s.scale >= 1.0 or s.quiet:
+    name, metric, tail = _SUBSCALE_WARNING_TAILS.get(s.benchmark, (None, None, None))
+    if name is None or s.quiet or not is_subscale_tpc(s.benchmark, s.scale):
         return
-    name, tail = warning
     console.print(
         f"[yellow]⚠  {name} UNOFFICIAL SUBSCALE RUN[/yellow]\n"
-        f"   Scale factor: [bold]{s.scale}[/bold] (< 1.0 - not {name} compliant)\n"
+        f"   Scale factor: [bold]{s.scale}[/bold] (below the standard scales - not {name} compliant)\n"
         "   Results are for development use only and must not be published or\n"
-        f"   submitted as official {name} results. Power@Size is recorded for\n"
+        f"   submitted as official {name} results. {metric} is recorded for\n"
         "   comparison with other subscale runs only and is marked unofficial.\n"
         f"{tail}"
     )
@@ -1531,17 +1515,13 @@ def _direct_handle_result(
             s.ctx.exit(1)
     else:
         _emit_load_failure_marker(result)
-        console.print(f"\n[red]❌ Benchmark failed: {result.validation_status}[/red]")
+        summary = validation_failure_summary(result)
         if s.quiet:
-            fatal(_failure_summary(result))
+            fatal(summary)
+        else:
+            console.print(f"\n[red]❌ {escape(summary)}[/red]")
+        report_failed_run_artifact(s, result, orchestrator)
         s.ctx.exit(1)
-
-
-def _failure_summary(result: Any) -> str:
-    details = getattr(result, "validation_details", None)
-    cause = details.get("error") if isinstance(details, dict) else None
-    summary = f"Benchmark failed: {result.validation_status}"
-    return f"{summary}: {cause}" if cause else summary
 
 
 def _data_or_load_build_db_config(s: types.SimpleNamespace, db_manager: DatabaseManager) -> DatabaseConfig | None:
@@ -1781,8 +1761,10 @@ def _data_or_load_handle_result(
     "--output",
     type=str,
     help=(
-        "Directory for generated data and databases; works for local paths and is how a run with its own "
-        "BENCHBOX_OUTPUT_DIR reuses shared generated data. Required for cloud platforms (s3://, gs://, abfss://, "
+        "Directory for generated data and local database files; works for local paths and is how a run with its own "
+        "BENCHBOX_OUTPUT_DIR reuses shared generated data. Without --output, local database files go to the shared "
+        "databases directory under $BENCHBOX_OUTPUT_DIR (default benchmark_runs) and later runs reuse them. "
+        "Required for cloud platforms (s3://, gs://, abfss://, "
         "dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
         "else $BENCHBOX_OUTPUT_DIR/results, else the default benchmark_runs/results directory. "
         "The absolute result path is printed when the run finishes."
@@ -1899,7 +1881,10 @@ def _data_or_load_handle_result(
     "--plan-config",
     type=PLAN_CONFIG,
     default=None,
-    help="Plan capture config: queries:1,6,17,strict:true (capture is once-per-query; use --analyze-plans for detail)",
+    help=(
+        "Plan capture config: queries:1,6,17,strict:true,scope:power (capture is once-per-query; "
+        "scope:power captures only the power test; use --analyze-plans for detail)"
+    ),
 )
 @advanced_option(
     "--normalize-plan-literals",
@@ -2249,7 +2234,11 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
-    with replay_quiet_output_on_failure(bool(s.quiet)):
+    with (
+        run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
+        run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),
+        replay_quiet_output_on_failure(bool(s.quiet)),
+    ):
         try:
             _prepare_run_state(s)
 

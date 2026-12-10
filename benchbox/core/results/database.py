@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +79,10 @@ def _validate_backup_table_name(table_name: str) -> str:
     return table_name
 
 
+def _stored_benchmark(display_name: str, facts: corpus_rule.Facts | None) -> str:
+    return (facts.benchmark if facts else None) or display_name
+
+
 @dataclass
 class StoredResult:
     id: int
@@ -103,13 +107,13 @@ class StoredResult:
     facts_json: str | None = None
 
     def __post_init__(self) -> None:
-        self.validation_status = audited_validation_status(
-            (self.benchmark,), self.validation_status, lambda: self._stored_tpcdi_problems()
-        )
-
-    def _stored_tpcdi_problems(self) -> tuple[str, ...] | None:
         facts = facts_from_json(self.facts_json)
-        return None if facts is None else facts.tpcdi_problems
+        problems = None if facts is None else facts.tpcdi_problems
+        if facts is not None and facts.validation_failed:
+            problems = (corpus_rule.HELD_FAILED_VALIDATION,)
+        self.validation_status = audited_validation_status(
+            (_stored_benchmark(self.benchmark, facts),), self.validation_status, lambda: problems
+        )
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> StoredResult:
@@ -238,6 +242,11 @@ class RankingConfig:
     min_samples: int = 1
     lookback_days: int = 90
     require_success: bool = True
+
+
+def _workload_metadata(result: Any) -> dict[str, Any]:
+    effective_revisions, _ = effective_results_query_revisions(result)
+    return {"query_revisions": effective_revisions} if effective_revisions else {}
 
 
 class ResultDatabase:
@@ -423,9 +432,7 @@ class ResultDatabase:
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
         }
-        effective_revisions, _ = effective_results_query_revisions(result)
-        if effective_revisions:
-            metadata["query_revisions"] = effective_revisions
+        metadata.update(_workload_metadata(result))
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -731,14 +738,9 @@ class ResultDatabase:
         fetch_mode: str | None = None,
         timing_method: int | None = None,
     ) -> list[PlatformRanking]:
-        if is_tpcdi_id(benchmark):
-            return []
         config = config or RankingConfig()
 
-        cutoff = datetime.now(timezone.utc)
-        from datetime import timedelta
-
-        cutoff = cutoff - timedelta(days=config.lookback_days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=config.lookback_days)
 
         with self._connection() as conn:
             cursor = conn.cursor()
@@ -757,7 +759,10 @@ class ResultDatabase:
             conn.execute("CREATE TEMP TABLE ranking_groups (result_id INTEGER, lane TEXT, variant TEXT, version TEXT)")
             groups = []
             for row in cursor.fetchall():
-                outcome = outcome_from_stored_facts(row["facts_json"])
+                facts = facts_from_json(row["facts_json"])
+                if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
+                    continue
+                outcome = corpus_rule.derive_outcome(facts) if facts is not None else outcome_from_stored_facts(None)
                 if not admitted_for_ranking(outcome, include_unofficial, config.metric):
                     continue
                 metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
@@ -947,7 +952,7 @@ class ResultDatabase:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT timestamp, geometric_mean_ms, metadata_json
+                SELECT timestamp, geometric_mean_ms, metadata_json, facts_json
                 FROM results
                 WHERE platform = ?
                     AND benchmark = ?
@@ -961,6 +966,7 @@ class ResultDatabase:
             parsed = [
                 (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"))
                 for row in cursor.fetchall()
+                if not is_tpcdi_id(_stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
             ]
         newest_mode = stored_fetch_mode(parsed[0][2]) if parsed else None
         if newest_mode == MIXED_FETCH_MODE:
@@ -992,8 +998,6 @@ class ResultDatabase:
         period_days: int = 30,
         variant: ExecutionVariant | None = None,
     ) -> list[PerformanceTrend]:
-        if is_tpcdi_id(benchmark):
-            return []
         rows = self._variant_rows(platform, benchmark, scale_factor)
         if variant is None and rows:
             variant = rows[0][2]
@@ -1164,8 +1168,8 @@ class ResultDatabase:
 
     def count_tpcdi_results(self) -> int:
         with self._connection() as conn:
-            rows = conn.execute("SELECT benchmark FROM results").fetchall()
-        return sum(1 for row in rows if is_tpcdi_id(row["benchmark"]))
+            rows = conn.execute("SELECT benchmark, facts_json FROM results").fetchall()
+        return sum(is_tpcdi_id(_stored_benchmark(row["benchmark"], facts_from_json(row["facts_json"]))) for row in rows)
 
     def count_undetermined(self) -> int:
         with self._connection() as conn:

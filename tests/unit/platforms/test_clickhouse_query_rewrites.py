@@ -153,3 +153,12 @@ class TestUnparseableSql:
     def test_unparseable_query_fails_before_reaching_the_engine(self):
         with pytest.raises(ParseError):
             rewrite_query_for_clickhouse("SELECT SR_FEE / ((( FROM")
+
+
+class TestSampleAggregates:
+    def test_sample_aggregates_return_null_below_two_rows(self):
+        result = rewrite_query_for_clickhouse("SELECT g, STDDEV_SAMP(x) / AVG(x) FROM t GROUP BY g")
+        assert "CASE WHEN COUNT(x) > 1 THEN STDDEV_SAMP(x) ELSE NULL END" in result
+
+    def test_population_aggregates_are_unchanged(self):
+        assert "CASE" not in rewrite_query_for_clickhouse("SELECT STDDEV_POP(x), VAR_POP(x) FROM t")

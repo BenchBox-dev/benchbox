@@ -12,10 +12,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
+from benchbox.core.results.corpus_rule import tpcdi_public_refusal
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
 from benchbox.core.results.status import bundle_non_clean_reason, result_non_clean_reason
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import COMPANION_SUFFIXES, NON_RESULT_SUFFIXES
 
 from .store import PublicationRecord, PublicationStore, build_reference
 
@@ -62,7 +63,7 @@ class BundlePublisher:
                 errors=[f"Source bundle not found: {source_bundle}"],
             )
 
-        if bundle_path.suffix != ".json" or bundle_path.name.endswith(COMPANION_SUFFIXES):
+        if bundle_path.suffix != ".json" or bundle_path.name.endswith(NON_RESULT_SUFFIXES):
             return BundlePublishResult(
                 success=False,
                 errors=[
@@ -131,7 +132,7 @@ def _validate_source_bundle_for_publication(bundle_path: Path) -> list[str]:
     except Exception as exc:
         return [f"Source bundle is not a loadable schema-v2 result bundle: {exc}"]
 
-    reason = bundle_non_clean_reason(data) or result_non_clean_reason(result)
+    reason = bundle_non_clean_reason(data) or result_non_clean_reason(result) or tpcdi_public_refusal(data)
     if reason:
         return [f"Source bundle is not a clean pass: {reason}"]
     return []

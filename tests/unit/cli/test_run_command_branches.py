@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.run_resolution import ResolvedRunPlan, RunRequest
+from benchbox.core.results.status import validation_failure_summary
 
 __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
@@ -139,22 +140,23 @@ class TestPlatformOptionParamType:
 
 class TestBuildExecutionContext:
     def test_basic(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["load", "power"],
             seed=42,
-            compression=CompressionConfig(enabled=True, type="zstd", level=3),
             mode="sql",
-            official=False,
-            validation=ValidationConfig(mode="exact"),
-            force=ForceConfig(datagen=False, upload=False),
             queries_to_run=["Q1", "Q6"],
-            capture_plans=True,
-            strict_plan_capture=False,
-            non_interactive=True,
             tuning="tuned",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=True, type="zstd", level=3),
+                validation=ValidationConfig(mode="exact"),
+                force=ForceConfig(datagen=False, upload=False),
+                official=False,
+                non_interactive=True,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=True, strict=False),
         )
         assert ctx.entry_point == "cli"
         assert ctx.phases == ["load", "power"]
@@ -172,22 +174,23 @@ class TestBuildExecutionContext:
         assert ctx.tuning_mode == "tuned"
 
     def test_mode_defaults_to_sql(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
-            compression=CompressionConfig(enabled=False, type="none", level=None),
             mode=None,
-            official=False,
-            validation=ValidationConfig(mode="loose"),
-            force=ForceConfig(datagen=True, upload=False),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=False,
-            non_interactive=False,
             tuning="notuning",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=False, type="none", level=None),
+                validation=ValidationConfig(mode="loose"),
+                force=ForceConfig(datagen=True, upload=False),
+                official=False,
+                non_interactive=False,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=False),
         )
         assert ctx.mode == "sql"
         assert ctx.seed is None
@@ -197,43 +200,45 @@ class TestBuildExecutionContext:
         assert ctx.force_datagen is True
 
     def test_absent_tuning_stays_not_recorded(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
-            compression=CompressionConfig(enabled=False, type="none", level=None),
             mode=None,
-            official=False,
-            validation=ValidationConfig(mode="exact"),
-            force=ForceConfig(datagen=False, upload=False),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=False,
-            non_interactive=False,
             tuning=None,
+            options=RunOptions(
+                compression=CompressionConfig(enabled=False, type="none", level=None),
+                validation=ValidationConfig(mode="exact"),
+                force=ForceConfig(datagen=False, upload=False),
+                official=False,
+                non_interactive=False,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=False),
         )
 
         assert ctx.tuning_mode is None
 
     def test_official_mode(self):
-        from benchbox.cli.commands.run import _build_execution_context
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
-        ctx = _build_execution_context(
+        ctx = build_execution_context(
             phases_to_run=["power"],
             seed=12345,
-            compression=CompressionConfig(enabled=True, type="gzip", level=6),
             mode="dataframe",
-            official=True,
-            validation=ValidationConfig(mode="full"),
-            force=ForceConfig(datagen=False, upload=True),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=True,
-            non_interactive=True,
             tuning="auto",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=True, type="gzip", level=6),
+                validation=ValidationConfig(mode="full"),
+                force=ForceConfig(datagen=False, upload=True),
+                official=True,
+                non_interactive=True,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=True),
         )
         assert ctx.official is True
         assert ctx.mode == "dataframe"
@@ -398,6 +403,137 @@ class TestRenderPostRunCharts:
 
 
 class TestDirectHandleResult:
+    @pytest.mark.parametrize("quiet", [False, True])
+    @pytest.mark.parametrize(
+        ("details", "expected"),
+        [
+            ({"qualification": {"status": "failed"}}, "Benchmark failed: FAILED: qualification failed"),
+            (
+                {"stages": [{"stage": "pre_run", "status": "PASSED"}, {"stage": "post_load", "status": "FAILED"}]},
+                "Benchmark failed: FAILED: post load validation failed",
+            ),
+            (
+                {"stages": [{"stage": "post_load", "status": "FAILED", "errors": ["store_sales is empty"]}]},
+                "Benchmark failed: FAILED: post load validation failed: store_sales is empty",
+            ),
+            ({}, "Benchmark failed: FAILED"),
+        ],
+    )
+    def test_failed_validation_reports_its_cause_without_publishing(self, quiet, details, expected, capsys):
+        ctx = MagicMock()
+        ctx.exit.side_effect = SystemExit
+        settings = SimpleNamespace(ctx=ctx, quiet=quiet, publish=True)
+        result = SimpleNamespace(validation_status="FAILED", validation_details=details, failed_queries=0)
+
+        with (
+            patch.object(_run_module, "_export_orchestrated_result") as export,
+            patch.object(_run_module, "report_failed_run_artifact"),
+            pytest.raises(SystemExit),
+        ):
+            _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
+
+        ctx.exit.assert_called_once_with(1)
+        export.assert_not_called()
+        output = capsys.readouterr()
+        stream = output.err if quiet else output.out
+        assert stream.strip().removeprefix("❌ ") == expected
+
+    def test_failed_query_row_validation_names_stream_query_and_counts(self):
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "1", "stream_id": 0, "row_count_validation": {"status": "PASSED"}},
+                {
+                    "query_id": "42",
+                    "stream_id": 3,
+                    "row_count_validation": {"status": "FAILED", "expected": 100, "actual": 7},
+                },
+            ],
+        )
+
+        assert validation_failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
+        )
+
+    @pytest.mark.parametrize(
+        ("statements", "expected"),
+        [
+            (
+                [
+                    {"statement": "16", "verdict": "match", "detail": None},
+                    {"statement": "17", "verdict": "mismatch", "detail": "unclassified_printed_mismatch"},
+                    {"statement": "18", "verdict": "classified:float_noise", "detail": None},
+                ],
+                "qualification failed: Q17 mismatch (unclassified_printed_mismatch)",
+            ),
+            (
+                [{"statement": "5", "verdict": "error", "detail": "connection\nlost"}],
+                "qualification failed: Q5 error (connection lost)",
+            ),
+            (
+                [
+                    {"statement": str(n), "verdict": "mismatch", "rows": n, "expected_rows": n + 1, "detail": "wrong"}
+                    for n in range(1, 6)
+                ]
+                + [{"statement": "6", "verdict": "error", "detail": "boom"}],
+                "qualification failed in 6 statements: "
+                "Q1 mismatch (expected 2 rows, observed 1) (wrong); Q2 mismatch (expected 3 rows, observed 2) (wrong); "
+                "Q3 mismatch (expected 4 rows, observed 3) (wrong); "
+                "+3 more: Q4 (expected 5 rows, observed 4), Q5 (expected 6 rows, observed 5), Q6",
+            ),
+            (
+                [
+                    {
+                        "statement": "17",
+                        "sql_sha256": "ab",
+                        "rows": 3,
+                        "expected_rows": 4,
+                        "verdict": "mismatch",
+                        "elapsed_seconds": 0.1,
+                        "detail": "Q17: 3 rows, expected 4",
+                    }
+                ],
+                "qualification failed: Q17 mismatch (expected 4 rows, observed 3) (Q17: 3 rows, expected 4)",
+            ),
+            (
+                [{"statement": "9", "verdict": "mismatch", "rows": 0, "expected_rows": 2, "detail": None}],
+                "qualification failed: Q9 mismatch (expected 2 rows, observed 0)",
+            ),
+            (
+                [{"statement": "6", "verdict": "error", "rows": None, "expected_rows": 1, "detail": "boom"}],
+                "qualification failed: Q6 error (boom)",
+            ),
+            ([{"statement": "1", "verdict": "match"}], "qualification failed"),
+            (None, "qualification failed"),
+        ],
+    )
+    def test_qualification_failure_names_failing_statements(self, statements, expected):
+        receipt = {"status": "failed"} if statements is None else {"status": "failed", "statements": statements}
+        result = SimpleNamespace(validation_status="FAILED", validation_details={"qualification": receipt})
+
+        assert validation_failure_summary(result) == f"Benchmark failed: FAILED: {expected}"
+
+    def test_failed_stream_check_reports_its_error_and_count_of_failed_queries(self):
+        failed = {"status": "FAILED", "expected": None, "actual": None, "error": "stream 2 returned 0 rows, bound 1"}
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "7", "stream_id": 2, "row_count_validation": failed},
+                {
+                    "query_id": "9",
+                    "stream_id": 2,
+                    "row_count_validation": {"status": "FAILED", "expected": 5, "actual": 4},
+                },
+            ],
+        )
+
+        assert validation_failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed in 2 queries: "
+            "stream 2, query 7, stream 2 returned 0 rows, bound 1"
+        )
+
     def test_partial_query_failure_exports_but_exits_and_skips_publish(self):
         from benchbox.cli.commands.run import _direct_handle_result
 

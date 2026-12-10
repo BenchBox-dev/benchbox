@@ -13,7 +13,12 @@ from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
 from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
-from benchbox.core.tpcdi.sources.digen import REPORT_NAME
+from benchbox.core.tpcdi.sources.digen import (
+    DIGEN_DOWNSAMPLED_PROVIDER,
+    NATIVE_DOWNSAMPLED_PROVIDER,
+    NATIVE_PROVIDER,
+    REPORT_NAME,
+)
 from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
@@ -25,7 +30,7 @@ def _etl_evidence() -> dict[str, Any]:
     provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
     departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
     digest = hashlib.sha256()
-    for path in sorted(ETL_DIR.rglob("*.sql")):
+    for path in sorted(ETL_DIR.rglob("*.sql"), key=lambda entry: entry.parts):
         digest.update(path.relative_to(ETL_DIR).as_posix().encode())
         digest.update(b"\0")
         digest.update(path.read_bytes())
@@ -46,7 +51,28 @@ def _etl_evidence() -> dict[str, Any]:
 
 def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> dict[str, Any]:
     source = manifest["source"]
+    if source["provider"] == DIGEN_DOWNSAMPLED_PROVIDER:
+        raise ValueError("A downsample of DIGen output has no result evidence; downsample the native source instead.")
+    if source["provider"] == NATIVE_DOWNSAMPLED_PROVIDER:
+        return {
+            "provider": source["provider"],
+            "downsampler_version": source["downsampler_version"],
+            "seed": source["seed"],
+            "target_scale": source["target_scale"],
+            "source_scale_factor": source["source_scale_factor"],
+            "source_data_sha256": source["source_data_sha256"],
+            "source_library_version": source["source_library_version"],
+            "manifest_hash": manifest["manifest_hash"],
+            "staging_unchanged": staging_unchanged,
+        }
     (report,) = manifest["tables"][REPORT_NAME.removesuffix(".txt")]["formats"]["txt"]
+    if source["provider"] == NATIVE_PROVIDER:
+        return {
+            "provider": source["provider"],
+            "library_version": source["library_version"],
+            "report_sha256": report["checksum"],
+            "staging_unchanged": staging_unchanged,
+        }
     return {
         "provider": source["provider"],
         "digen_version": source["digen_version"],

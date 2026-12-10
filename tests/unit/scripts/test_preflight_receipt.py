@@ -144,7 +144,7 @@ def test_verify_refuses_when_no_receipt_exists(repo, tmp_path: Path) -> None:
     assert "no preflight receipt for tree" in done.stderr and "make pr-preflight" in done.stderr
 
 
-def test_verify_accepts_a_matching_passing_receipt_and_renders_it(repo, tmp_path: Path) -> None:
+def test_verify_accepts_a_matching_passing_receipt(repo, tmp_path: Path) -> None:
     root, env = repo
     stage, codes = _steps(
         root,
@@ -160,13 +160,8 @@ def test_verify_accepts_a_matching_passing_receipt_and_renders_it(repo, tmp_path
     assert receipt["tree"] == _git(root, env, "rev-parse", "HEAD^{tree}")
     assert receipt["steps"][1]["counts"] == {"passed": 12, "skipped": 2}
     assert [step["exit_code"] for step in receipt["steps"][:2]] == [0, 0]
-    summary = tmp_path / "summary.md"
-    done = _verify(root, env, None, "--summary-out", str(summary))
+    done = _verify(root, env, None)
     assert done.returncode == 0, done.stderr
-    text = summary.read_text(encoding="utf-8")
-    assert text.startswith(f"<!-- preflight-receipt: v1 begin tree={receipt['tree']} -->")
-    assert "`pytest` exit 0: passed (12 passed, 2 skipped)" in text
-    assert text.rstrip().endswith("<!-- preflight-receipt: v1 end -->")
 
 
 def test_verify_refuses_a_stale_receipt_after_the_tree_changes(repo, tmp_path: Path) -> None:
@@ -244,17 +239,14 @@ def test_an_allowlisted_environment_failure_is_accepted_and_listed(repo, tmp_pat
     stage, codes = _steps(root, env, tmp_path, [("linux-pytest", LINUX_FAILURE, 1)], allow)
     assert codes[0].returncode == 0
     assert "allowlisted environment-only failures" in codes[0].stderr
+    assert f"{KNOWN_TEST}: the Linux VM has no uv on the test PATH" in codes[0].stderr
+    assert "(tracker pr-preflight-linux-vm-env-failures-20261102)" in codes[0].stderr
     assert _finalize(root, env, stage, 0, allow).returncode == 0
     receipt = _receipt(root, env, tmp_path)
     assert receipt["steps"][0]["outcome"] == "known-failure"
     assert [entry["test"] for entry in receipt["known_failures"]] == [KNOWN_TEST]
     assert receipt["allowlist_sha256"]
-    summary = tmp_path / "summary.md"
-    assert _verify(root, env, allow, "--summary-out", str(summary)).returncode == 0
-    text = summary.read_text(encoding="utf-8")
-    assert "known environment-only failure" in text
-    assert f"`linux-pytest` `{KNOWN_TEST}`" in text
-    assert "pr-preflight-linux-vm-env-failures-20261102" in text
+    assert _verify(root, env, allow).returncode == 0
 
 
 def test_a_failure_outside_the_allowlist_is_never_accepted(repo, tmp_path: Path) -> None:
@@ -316,16 +308,14 @@ def test_a_malformed_allowlist_is_refused(tmp_path: Path, payload: object) -> No
         preflight_receipt.load_allowlist(_write_allowlist(tmp_path, payload))
 
 
-def test_an_unverified_linux_leg_is_recorded_and_rendered(repo, tmp_path: Path) -> None:
+def test_an_unverified_linux_leg_is_recorded(repo, tmp_path: Path) -> None:
     root, env = repo
     output = "WARNING: Linux not verified -- container is not installed."
     stage, codes = _steps(root, env, tmp_path, [("linux-pytest", output, 0)], None)
     assert codes[0].returncode == 0
     assert _finalize(root, env, stage, 0, None).returncode == 0
     assert _receipt(root, env, tmp_path)["steps"][0]["outcome"] == "unverified"
-    summary = tmp_path / "summary.md"
-    assert _verify(root, env, None, "--summary-out", str(summary)).returncode == 0
-    assert "was not verified: Linux not verified" in summary.read_text(encoding="utf-8")
+    assert _verify(root, env, None).returncode == 0
 
 
 def test_pytest_exit_five_is_a_pass_with_its_raw_code(repo, tmp_path: Path) -> None:
@@ -360,13 +350,7 @@ STUB_UV = """#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case "$*" in
 *pr_base.py*) echo "${PR_OPEN_BASE:-develop}" ;;
-*pr_open_rest.py*)
-  while [ "$#" -gt 0 ]; do
-    if [ "$1" = --receipt-file ]; then cp "$2" "$STUB_RECEIPT_COPY"; fi
-    shift
-  done
-  echo "created 7 https://github.com/BenchBox-dev/BenchBox/pull/7"
-  ;;
+*pr_open_rest.py*) echo "created 7 https://github.com/BenchBox-dev/BenchBox/pull/7" ;;
 esac
 exit 0
 """
@@ -416,7 +400,6 @@ def open_world(tmp_path: Path) -> dict[str, object]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "uv.log"
-    copy = tmp_path / "receipt-copy.md"
     real_git = shutil.which("git")
     assert real_git is not None
     stubs = {
@@ -432,11 +415,10 @@ def open_world(tmp_path: Path) -> dict[str, object]:
         {
             "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
             "STUB_LOG": str(log),
-            "STUB_RECEIPT_COPY": str(copy),
             "BENCHBOX_ALLOW_MAIN_CLONE_WRITE": "1",
         }
     )
-    return {"work": work, "origin": origin, "env": env, "log": log, "copy": copy, "tmp": tmp_path}
+    return {"work": work, "origin": origin, "env": env, "log": log, "tmp": tmp_path}
 
 
 def _pr_open(world: dict[str, object]) -> subprocess.CompletedProcess[str]:
@@ -467,7 +449,6 @@ def test_pr_open_refuses_without_a_receipt_and_pushes_nothing(open_world) -> Non
     assert "no preflight receipt for tree" in proc.stderr
     assert "Refusing to open PR: no passing preflight receipt matches the tree being pushed" in proc.stderr
     assert "feat/receipt" not in _origin_branches(open_world)
-    assert not open_world["copy"].exists()
 
 
 def test_pr_open_refuses_a_stale_receipt_and_pushes_nothing(open_world) -> None:
@@ -491,15 +472,13 @@ def test_pr_open_refuses_a_failed_receipt_and_pushes_nothing(open_world) -> None
     assert "feat/receipt" not in _origin_branches(open_world)
 
 
-def test_pr_open_proceeds_on_a_matching_receipt_and_renders_it_into_the_pr_body(open_world) -> None:
+def test_pr_open_proceeds_on_a_matching_receipt_without_writing_it_into_the_pr_body(open_world) -> None:
     _record_receipt(open_world, [("ruff-check", "ok", 0), ("pytest", "3 passed in 0.10s", 0)], 0)
     proc = _pr_open(open_world)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "feat/receipt" in _origin_branches(open_world)
-    body = open_world["copy"].read_text(encoding="utf-8")
-    tree = _git(open_world["work"], open_world["env"], "rev-parse", "HEAD^{tree}")
-    assert f"<!-- preflight-receipt: v1 begin tree={tree} -->" in body
-    assert "`pytest` exit 0: passed (3 passed)" in body
+    publish = [line for line in open_world["log"].read_text(encoding="utf-8").splitlines() if "pr_open_rest.py" in line]
+    assert publish and all("--receipt-file" not in line for line in publish)
     assert "https://github.com/BenchBox-dev/BenchBox/pull/7" in proc.stdout
 
 
@@ -556,7 +535,44 @@ def test_pr_open_accepts_the_title_given_as_a_make_variable(open_world) -> None:
     assert "feat/receipt" in _origin_branches(open_world)
 
 
-def test_pr_open_accepts_an_allowlisted_failure_from_the_committed_allowlist_and_names_it(open_world) -> None:
+@pytest.mark.parametrize("name", ["BODY_FILE", "BODY", "PR_BODY", "PR_OPEN_BODY_FILE"])
+@pytest.mark.parametrize("via", ["argument", "environment"])
+def test_pr_open_refuses_a_body_given_under_a_name_it_does_not_read(open_world, name: str, via: str) -> None:
+    _record_receipt(open_world, [("ruff-check", "ok", 0), ("pytest", "3 passed in 0.10s", 0)], 0)
+    body = open_world["tmp"] / "body.md"
+    body.write_text("Reviewed body.\n", encoding="utf-8")
+    env = dict(open_world["env"])
+    args = ["make", "-s", "pr-open", "TITLE=fix(x): a title"]
+    if via == "argument":
+        args.append(f"{name}={body}")
+    else:
+        env[name] = str(body)
+    proc = subprocess.run(
+        args, cwd=open_world["work"], env=env, check=False, capture_output=True, text=True, timeout=180
+    )
+    assert proc.returncode == 2
+    assert f"{name} is set but pr-open reads PR_BODY_FILE" in proc.stderr
+    assert "feat/receipt" not in _origin_branches(open_world)
+
+
+def test_pr_open_opens_the_pull_request_with_the_body_given_as_pr_body_file(open_world) -> None:
+    _record_receipt(open_world, [("ruff-check", "ok", 0), ("pytest", "3 passed in 0.10s", 0)], 0)
+    body = open_world["tmp"] / "body.md"
+    body.write_text("Reviewed body.\n", encoding="utf-8")
+    proc = subprocess.run(
+        ["make", "-s", "pr-open", "TITLE=fix(x): a title", f"PR_BODY_FILE={body}", f"BODY_FILE={body}"],
+        cwd=open_world["work"],
+        env=open_world["env"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert f"--body-file {body} " in open_world["log"].read_text(encoding="utf-8")
+
+
+def test_pr_open_accepts_an_allowlisted_failure_from_the_committed_allowlist(open_world) -> None:
     work, env, tmp = open_world["work"], open_world["env"], open_world["tmp"]
     (work / ".github").mkdir()
     allow = work / ".github" / "preflight-known-failures.json"
@@ -567,10 +583,7 @@ def test_pr_open_accepts_an_allowlisted_failure_from_the_committed_allowlist_and
     assert _finalize(work, env, stage, 0, allow).returncode == 0
     proc = _pr_open(open_world)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    body = open_world["copy"].read_text(encoding="utf-8")
-    assert "known environment-only failure" in body
-    assert f"`linux-pytest` `{KNOWN_TEST}`" in body
-    assert "pr-preflight-linux-vm-env-failures-20261102" in body
+    assert "feat/receipt" in _origin_branches(open_world)
 
 
 def test_pr_open_refuses_an_allowlisted_failure_when_the_committed_allowlist_lacks_the_entry(open_world) -> None:
@@ -845,11 +858,8 @@ def test_skipped_theseus_tests_are_named_as_not_run_locally_and_never_reported_a
     step = _receipt(root, env, tmp_path)["steps"][0]
     assert step["outcome"] == "unverified"
     assert step["theseus_skipped"] == 10
-    summary = tmp_path / "summary.md"
-    assert _verify(root, env, None, "--summary-out", str(summary)).returncode == 0
-    text = summary.read_text(encoding="utf-8")
-    assert "10 tests that need the verified Theseus install were skipped" in text
-    assert "not run locally" in text
+    assert "not run locally" in codes[0].stderr
+    assert _verify(root, env, None).returncode == 0
 
 
 def test_a_pytest_run_without_theseus_skips_stays_passed(repo, tmp_path: Path) -> None:
@@ -870,9 +880,7 @@ def test_a_theseus_prefetch_that_could_not_fetch_is_recorded_as_not_verified(rep
     assert codes[0].returncode == 0
     assert _finalize(root, env, stage, 0, None).returncode == 0
     assert _receipt(root, env, tmp_path)["steps"][0]["outcome"] == "unverified"
-    summary = tmp_path / "summary.md"
-    assert _verify(root, env, None, "--summary-out", str(summary)).returncode == 0
-    assert "was not verified: Theseus install not verified locally" in summary.read_text(encoding="utf-8")
+    assert _verify(root, env, None).returncode == 0
 
 
 def _unmapped_ok_codes(text: str) -> list[tuple[int, str]]:
