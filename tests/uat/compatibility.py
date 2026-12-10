@@ -416,6 +416,21 @@ _TRUNK_UAT_PRUNES = {
 }
 
 
+_BTS_OUTAGE_PRUNED_SCALES: tuple[float, ...] = (0.1, 1.0)
+_BTS_OUTAGE_REASON = (
+    "Temporary prune until the BTS archive cache is seeded: flightdata at SF0.1 and above needs the 41 pinned BTS "
+    "On-Time archives, and transtats.bts.gov resets every connection (Errno 104 and RemoteDisconnected). Trunk UAT "
+    "run 48322031923 failed every flightdata cell at these scales on every platform; both runs of the "
+    "bts-cache-seed workflow (48533503407, 48541607603) fetched none of the archives from a GitHub-hosted runner, "
+    "and curl from the development host fails the same way. The pinned sha256 values and the real-data "
+    "requirement are unchanged, and SF0.01 uses synthetic data and stays in the gate. Set "
+    "_BTS_OUTAGE_PRUNED_SCALES to () to restore the cells."
+)
+_BTS_OUTAGE_EVIDENCE = (
+    "trunk UAT run 48322031923; bts-cache-seed runs 48533503407 and 48541607603; dev-host curl to "
+    "transtats.bts.gov PREZIP returns exit 56 (2026-12-10)"
+)
+
 _RELEASE_GATE_RUNTIME_ENVELOPES = (
     _SF1_TIMEOUT_RUNTIME_ENVELOPES
     | _PANDAS_DF_SF1_MEMORY_RUNTIME_ENVELOPES
@@ -559,6 +574,18 @@ def compatibility_rule_for(
             envelope_key = (platform, benchmark, float(scale))
             scale_suffix = f".sf{float(scale):g}"
             runtime_envelope_reason = _RELEASE_GATE_RUNTIME_ENVELOPES.get(envelope_key)
+        if (
+            runtime_envelope_reason is None
+            and benchmark == "flightdata"
+            and scale is not None
+            and float(scale) in _BTS_OUTAGE_PRUNED_SCALES
+        ):
+            return CompatibilityRule(
+                rule_id=f"uat.compat.{platform}.flightdata.sf{float(scale):g}.bts_outage_prune",
+                status="blocked",
+                reason=_BTS_OUTAGE_REASON,
+                evidence=_BTS_OUTAGE_EVIDENCE,
+            )
         if runtime_envelope_reason:
             runtime_envelope_evidence = _RELEASE_GATE_RUNTIME_ENVELOPE_EVIDENCE.get(
                 envelope_key,
