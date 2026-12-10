@@ -75,8 +75,9 @@ submission. The ordinary hold and required checks still apply.
 
 ## Data threat model
 
-Data pull requests need protection from five threats. Each is covered by a
-control that does not depend on a model reading the payload.
+Data pull requests need protection from five threats, plus two residual risks
+that the controls reduce but cannot remove. Each is covered by a control that
+does not depend on a model reading the payload.
 
 | Threat | Control |
 |---|---|
@@ -84,7 +85,9 @@ control that does not depend on a model reading the payload.
 | Malformed data | Schema and integrity validators run by the required `results-data` job; regeneration checks for the inventory, outcome snapshot and ledger seed |
 | Private data (paths, hostnames, credentials) | The whole-corpus privacy invariant in required code CI, applied to every bundle |
 | Data that violates the ranking or admission rule | The derived outcome rule; the outcome snapshot is committed with the change and its diff is reviewed |
-| Falsely labelled origin (hand-made data presented as produced by CI) | The verified provenance label below |
+| Falsely labelled origin (hand-made data presented as produced by CI) | The verified `producer` field below |
+| Residual: choosing which dispatch run to publish (running the seed workflow repeatedly and publishing only the favourable run) | The `producer` check proves origin, not selection. Controls: every run is recorded in the workflow history, the pull request description must name the run it publishes, the outcome snapshot diff shows the ranking effect for review, and withdrawal and readmission stay available if a selection is found to be biased |
+| Residual: an agent adding fabricated bundles labelled `manual` under the maintainer's identity | A `manual` label asserts nothing about measurement. Controls: the Explorer states "Submitted by maintainer" rather than implying CI measurement, the schema, integrity and privacy validators still run, the outcome snapshot diff is reviewed, and the added bundles are listed in the pull request metadata review. Closing the gap needs a distinct agent identity, which also gates CODEOWNERS below |
 
 A model reading bundle JSON cannot tell real timings from wrong ones. The
 defects found in the corpus so far, including untuned results labelled tuned,
@@ -107,18 +110,25 @@ policy. This decision defines it.
   attested by the required `results-data` job and is not read by the model. The
   review is dispatched again when that job succeeds on the exact head, so the
   verdict never depends on job timing.
-- **Verified provenance label.** Every bundle carries `result_source` of `ci`,
-  `maintainer` or `community`. A bundle claiming `ci` must match a
+- **Verified provenance.** The sidecar manifest of every new addition carries a
+  required `producer` field, `ci` or `manual`. `result_source` (`internal`,
+  `community`, `vendor`) is unchanged and describes who submitted, not how the
+  bytes were made. A bundle claiming `producer: ci` must match a
   `seed-corpus.yml` run on `develop`, from a schedule or a dispatch and on any
   attempt, or `results-data` fails; a false claim of CI origin cannot merge.
-  `maintainer` needs no proof and merges under the same metadata-only review.
-  The seed workflow stamps `ci`, and `benchbox run` without the option records
-  `maintainer`. The label appears in the reviewed inventory diff and the read
-  model; the Explorer shows the origin label on each result's detail page.
+  `manual` needs no proof and merges under the same metadata-only review. The
+  seed workflow stamps `ci`; a manifest written any other way records `manual`.
   Dispatches run the same workflow file at the same commit as the schedule, so
   they prove origin equally.
-- **Existing bundles.** Bundles accepted before the label existed show "origin
-  not recorded". They are not rewritten and no origin is inferred for them.
+- **Explorer wording.** Each result's detail page shows one origin label, chosen
+  in this order: when `producer` is absent, "Origin not recorded", whatever
+  `result_source` says; otherwise `producer: ci` shows "Produced by CI";
+  `result_source: internal` with `producer: manual` shows "Submitted by
+  maintainer"; `community` shows "Community submission"; `vendor` shows
+  "Vendor submission".
+- **Existing bundles.** Bundles accepted before `producer` existed have no
+  value and show "Origin not recorded". They are not rewritten and no origin is
+  inferred for them.
 - **Full review** remains for modified or deleted bundles, `.override.json`
   files, `vendor/` bundles, mixed code and data pull requests, and fork pull
   requests. The 200-added-file limit per pull request stays.
@@ -141,12 +151,29 @@ measured as follows:
 |---|---|---|
 | External submissions | At least five pull requests a month from forks of the repository for three consecutive calendar months | `gh pr list --state all --search "created:<month>"` filtered to head repositories other than this one; mirror and bot branches do not count |
 | Corpus size | Over 250 MB | `du -sb results-data/` on `develop` |
-| Data merges delay code CI | Over a calendar month, the median queue plus run time of required code CI on code pull requests in ISO weeks that merged at least one `results-data/` change exceeds the median in weeks that merged none by at least 20%, with at least five code pull requests in each group, in two consecutive months | Actions API: required-check completion time minus workflow creation time per code pull request (head touching no `results-data/` path), grouped by whether that ISO week merged a `results-data/` change into `develop` |
+| Data merges delay code CI | Median time from CI start to completion of the required checks, for code pull requests, is at least 25% higher in ISO weeks with three or more `results-data/` merges into `develop` than in weeks with none, in two consecutive months, with at least five code pull requests in each group | Actions API: required-check completion time minus workflow creation time per code pull request (head touching no `results-data/` path), grouped by the count of `results-data/` merges into `develop` in that ISO week |
 
 The earlier trigger counted all pull requests into `published-results`, which
 mirror bots satisfy without any contributor demand, so it is withdrawn. A
 re-evaluation is also due if bounded verification of data ever requires
 weakening general code review.
+
+The older [trigger analysis](../../../_project/analysis/results-data-extraction-trigger.md)
+is superseded by this section.
+
+## Answer to the May 2026 objection
+
+The [slim corpus branch decision](adr-published-results-slim-corpus-branch.md)
+rejected keeping the corpus on `develop` because its CI surface is much heavier
+and the corpus needs its own lightweight gate. That objection was correct about
+the cost and wrong about the remedy. The gate it feared did appear: data pull
+requests were read in full by a code-oriented reviewer, sliced to fit and
+approved by stand-ins. The data review policy above is that lightweight gate,
+applied inside core: add-only data gets metadata review, deterministic
+validators and a verified `producer`, while code CI is unchanged. Separating the
+branch instead produced a vendored validator, mirrors and drift checks, which
+cost more than the gate. The extraction trigger measures exactly this objection:
+if data merges make code CI measurably slower, the corpus moves.
 
 ## Fork intake
 
