@@ -4,8 +4,9 @@
     "Tests pin both directions; no existing review, hold or required-check rule is weakened.",
     "Whichever repository owns the fix (Theseus or BenchBox review wiring), the change is pinned in BenchBox through the normal release adoption."
   ],
-  "context": "Guardrails: no stand-in review, no ruleset or merge-setting change, and no new required status without an owner decision; do not make attestation optional or trust actor names. Decision gate: if the fix needs a Theseus release, implement it there under that repository's rules; if it needs a ruleset change or a new required status, ask the owner through the choice dialog first. Until fixed, results-data must stay required on develop and release/*; any change to that requirement needs this item resolved first. Evidence: run 48514491282, PR #4925 (closed unmerged), #4900 merge 14f3f691e1.",
+  "context": "Guardrails: no stand-in review, no ruleset or merge-setting change, and no new required status without an owner decision; do not make attestation optional or trust actor names. Decision gate: if the fix needs a Theseus release, implement it there under that repository's rules; if it needs a ruleset change or a new required status, ask the owner through the choice dialog first. Until fixed, results-data must stay required on develop and release/*; any change to that requirement needs this item resolved first. Evidence: run 48514491282, PR #4925 (closed unmerged), #4900 merge 14f3f691e1.\n\nFix landed in Theseus: joeharris76/theseus#166, merge 977df117127a, released as v0.3.4 (wheel sha256 22771a9fa952...). attest() reads the Actions job named attested_by for the exact head (paged, fail-closed); a missing, pending, failed or unreadable job means no metadata-only verdict and an ordinary full review. Adopted in BenchBox by #4934 (merge 925ed02a97): lock, both callers, review-v2.md. Tests pin both directions (green job grants the scoped plan; pending/failed/missing/wrong-head/other-run/unreadable/over-paged do not). Evidence for the negative case is PR #4925 (run 48514491282) plus those unit tests; no hosted negative dispatch was run (needs owner approval for a manual seed dispatch). Remaining: positive proof on the 2027-01-01 scheduled seed run (a seed PR whose results-data job is green should get the metadata-only verdict; note it must be green when the review runs, since the verdict is not re-planned when the job finishes later). Finish after that run.",
   "description": "The proof run for the seed review policy (#4900) showed that the hosted review gives a seed-intake PR the metadata-only verdict ('metadata reviewed · data attested by results-data, not read') whenever its files match the results-seed-bundles validated_additions entry, even when the producer is untrusted. Manual dispatch run 48514491282 opened PR #4925, which received a SHIP metadata-only verdict at 10:30:13Z, before results-data finished; results-data then failed (the seed-addition guard found no scheduled producer match) and blocked the merge. Theseus 0.3.3 records attested_by but never consults that check, so the only control keeping an unverified seed payload out of develop is that results-data is a required check. A misconfigured guard, a renamed job or a ruleset change would let unread payload merge.",
+  "not_before": "2027-01-01T07:00:00Z",
   "sessions": [
     {
       "actor": "coreclose",
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "dd7e2311b6b14effb843179ef7fd9b92",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "ScopedVerdictTrust",
+      "at": "2026-12-10T13:24:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ba82592cf3f644968b7cf571871ac8ec",
+      "session_id": "2c5e8a112a3246bfa9c342f1337b84b4"
     }
   ]
 }
