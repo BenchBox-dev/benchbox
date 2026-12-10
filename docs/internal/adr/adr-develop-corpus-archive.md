@@ -114,8 +114,11 @@ policy. This decision defines it.
   `maintainer` needs no proof and merges under the same metadata-only review.
   The seed workflow stamps `ci`, and `benchbox run` without the option records
   `maintainer`. The label appears in the reviewed inventory diff and the read
-  model, so Explorer shows where each result came from. Dispatches run the same
-  workflow file at the same commit as the schedule, so they prove origin equally.
+  model; the Explorer shows the origin label on each result's detail page.
+  Dispatches run the same workflow file at the same commit as the schedule, so
+  they prove origin equally.
+- **Existing bundles.** Bundles accepted before the label existed show "origin
+  not recorded". They are not rewritten and no origin is inferred for them.
 - **Full review** remains for modified or deleted bundles, `.override.json`
   files, `vendor/` bundles, mixed code and data pull requests, and fork pull
   requests. The 200-added-file limit per pull request stays.
@@ -131,13 +134,14 @@ policy. This decision defines it.
 
 Re-evaluate moving the corpus out of core, using the
 [extraction template](TEMPLATE-results-data-extraction.md), when any one signal
-holds. Each is measured as follows:
+holds. A monthly scheduled workflow computes and reports the signals; each is
+measured as follows:
 
 | Signal | Threshold | Measurement |
 |---|---|---|
 | External submissions | At least five pull requests a month from forks of the repository for three consecutive calendar months | `gh pr list --state all --search "created:<month>"` filtered to head repositories other than this one; mirror and bot branches do not count |
 | Corpus size | Over 250 MB | `du -sb results-data/` on `develop` |
-| Data merges delay code CI | Median queue time of required code CI on pull requests that touched no `results-data/` path rises by at least 20% in a calendar month with a data-merge share of at least a quarter of merged pull requests, against the preceding three-month median | Required-check start time minus the workflow creation time from the Actions API, grouped by whether the head touched `results-data/` |
+| Data merges delay code CI | Over a calendar month, the median queue plus run time of required code CI on code pull requests in ISO weeks that merged at least one `results-data/` change exceeds the median in weeks that merged none by at least 20%, with at least five code pull requests in each group, in two consecutive months | Actions API: required-check completion time minus workflow creation time per code pull request (head touching no `results-data/` path), grouped by whether that ISO week merged a `results-data/` change into `develop` |
 
 The earlier trigger counted all pull requests into `published-results`, which
 mirror bots satisfy without any contributor demand, so it is withdrawn. A
@@ -147,8 +151,10 @@ weakening general code review.
 ## Fork intake
 
 The trusted fork intake workflow is built and proven with a non-publishing
-probe. It is frozen: add no further work to it, and do not let it drive the
-location decision, until real fork submissions arrive. The extraction trigger
+probe. Development of it is frozen: add no further work to it, and do not let it
+drive the location decision, until real fork submissions arrive. The
+contributor documentation for submitting to `develop` is published now and is
+not part of the freeze. The extraction trigger
 above is the signal that submission volume has become real.
 
 ## Rejected options
