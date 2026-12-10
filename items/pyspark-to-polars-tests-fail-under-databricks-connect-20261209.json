@@ -4,6 +4,7 @@
     "In an environment with plain pyspark both tests still run and pass",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Fixed in BenchBox-dev/benchbox#4886 (merge 2b8a503a92). tests/utilities/optional_engines.py adds pyspark_is_databricks_connect() (module detection: databricks.connect importable) and a shared skip reason; the two to_polars tests skip with that reason under Databricks Connect and run under classic PySpark. Local run under Connect: 7 passed, 2 skipped. Hosted review SHIP after three spurious invisible-character findings were disputed (no non-ASCII bytes in the files) and cleared on re-review.",
   "context": "Observed 2026-12-09 on develop; reproduced by running pytest tests/unit/platforms/dataframe -k 'pyspark and polars' (2 failed, 7 passed). Searched the tracker for to_polars and Databricks Connect and found no existing item.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 11 chose skip-with-reason by module detection. Ready.",
   "description": "## Problem\ntests/unit/platforms/dataframe/test_pyspark_df.py::TestPySparkSpecificFeatures::test_to_polars and test_pyspark_df_session_branches.py::TestPySparkSessionBranches::test_to_polars_via_arrow fail with 'RuntimeError: Only remote Spark sessions using Databricks Connect are supported' when the installed pyspark is the Databricks Connect distribution. They fail the same way on develop (environment-dependent).\n\n## Design (owner decision 11, 2026-12-09)\nSkip both tests with a visible reason when the installed pyspark is Databricks Connect, detected by module (for example the importability of the databricks.connect module or the distribution metadata), not by platform name. Do not remove the tests or mock the conversion they check.\n\n## Decision gates\n- None open.\n\n## Guardrails\n- Detection by module only; no platform-named condition; no other PySpark test changes status.\n- One PR for this defect.",
   "links": [
@@ -34,6 +35,15 @@
       "generation": "a12579dee9074f318dd154c307569d6f",
       "op": "take",
       "op_id": "18f36b011e3143e9a9ee68e747a72860",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T07:12:43Z",
+      "client": "omp-coding-agent",
+      "generation": "a12579dee9074f318dd154c307569d6f",
+      "op": "finish",
+      "op_id": "4577a293e7cc456eb074f74245e7433e",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]

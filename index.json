@@ -51577,15 +51577,10 @@
       "title": "Add comprehensive tests for PySpark SQL adapter"
     },
     "pyspark-to-polars-tests-fail-under-databricks-connect-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T07:12:40Z",
-        "generation": "a12579dee9074f318dd154c307569d6f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Two PySpark to_polars unit tests fail locally when Databricks Connect is installed"
     },
     "pyspark-unified-expr-methods": {
