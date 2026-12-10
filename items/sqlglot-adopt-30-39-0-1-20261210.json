@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "develop pins benchbox-sqlglot 30.39.0.1 in benchbox/_vendor/sqlglot.json",
+    "the mysql-percentile-decorator baseline case is updated with a cited reason and evidence",
+    "PR #4901 is closed as superseded by the 30.39.0.1 adoption PR"
+  ],
+  "context": "Decision gates: (a) any shipped query whose MySQL-family translation changes behaviour on 30.39.0.1 goes to the owner in a choice dialog (named fork rewrite via apply_rewrite, BenchBox variant, or reviewed waiver) before acceptance; (b) if the deadline cannot be met, tell the owner at least 4 hours before it; the fallback is a reviewed waiver for v30.39.0 in scripts/sqlglot_refresh_waiver.json, applied only on the owner's choice.\nVerification rubric: make release-check (or the ci-paths subset for a pin change) incl. freshness for v30.39.0; make sqlglot-repro-retirement-check (SKIP_LOCAL_QUESTDB=1 only for the QuestDB case); tests/unit/utils/test_apply_rewrite.py; translation and golden suites named by the adoption command; h2odb percentile cases; code review self-review with Critical/Required fixed; hosted benchbox-review on the exact head.\nGuardrails: no check bypass, no waiver without owner choice, no text replacement or per-platform SQL for translator gaps, no fork repo changes, no tobymao/sqlglot posts, no settings/ruleset changes, no stand-in reviews, heavy work only via lock-taking entry points, never git add -A, no session labels in durable text.",
+  "description": "Pin benchbox-sqlglot 30.39.0.1 (fork merge 680e7232692925f7f317b549ffb654c81202f059, fork PR #231; upstream v30.39.0 e43bababbeb93cfe3449c2d5c4e313ec34d16bfa; wheel sha256 0321875ae36233390818e9f43b29a2265814198a7a4cdde9f7acaa9f4b690f68; fork delivery run 48434510515) on develop before 2026-12-11 17:13 UTC, when the 72-hour freshness grace for upstream v30.39.0 in scripts/check_sqlglot_upstream_freshness.py ends.\n\nProblems:\n1. sqlglot-delivery.yml refuses 30.39.0.1 (e.g. run 48543029520): retirement case mysql-percentile-decorator now observes UnsupportedError instead of SyntheticPercentileDecorator, likely upstream ced0244a (tobymao/sqlglot#9524).\n2. Automatic adoption PR #4901 (30.38.0.10) is stale; superseded by this adoption.\n3. The App-opened adoption PR cannot carry expectation updates, so adopt manually with make sqlglot-adopt-wheel.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-10T13:02:51Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3ed798a13ab64678bb6ad59ce4cc5009",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}
