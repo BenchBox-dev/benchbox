@@ -423,8 +423,27 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. Theseus 0.2.28 also adds `evidence.validated_additions`, which BenchBox
-   does not configure. Every later
+   behaviour. `evidence.validated_additions` (Theseus 0.3.3) declares one entry,
+   `results-seed-bundles`: a pull request that only adds result bundles
+   (`*_<8 hex>.json`) and their `.plans.json` files under
+   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for the seeded benchmarks
+   `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
+   inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
+   those three files, with the added bundle diffs left out of the brief and the status
+   reading "metadata reviewed · data attested by results-data, not read". The required
+   `results-data` job attests them. Besides the structure and consistency checks
+   (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
+   the entry covers (`scripts/seed_addition_guard.py`, counting a renamed-in file as added)
+   and fails unless the `verify` job of `.github/workflows/verify-seed-intake.yml` (a
+   `pull_request_target` run for that head on a `chore/seed-corpus-*` branch) succeeded,
+   having matched every added file, plans included, byte for byte with the artifacts of the
+   scheduled `seed-corpus.yml` run; it waits up to 15 minutes for that run. So only a
+   scheduled seed intake branch can add such files. The check proves where the files came
+   from, not that the measurements are right; they are not reproduced. Any other change,
+   including a modified or renamed bundle, an `.override.json`,
+   `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
+   subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a
+   soundness or data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,
@@ -1082,7 +1101,11 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   the local runner. A plan without that list treats every required file as protected.
   Exemptions never waive the baseline: a verdict that ships still needs at least one successful read
   or grep in its trace.
-  Generated baseline data is the one case where changed files are not read at all.
+  Two cases leave changed files unread, and their attestations differ. Generated baseline
+  data (`evidence.derived_paths`, below) is rebuilt byte for byte from verified source
+  runs. Added seed bundles and plans (`evidence.validated_additions`, `results-seed-bundles`)
+  are matched byte for byte with the scheduled producer run's artifacts by the required
+  `results-data` job; their numbers are not reproduced.
   `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
   `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
   `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte
