@@ -112,6 +112,30 @@ def test_wait_bound_ends_as_timeout_with_exit_2(capsys: pytest.CaptureFixture[st
     assert sum(clock.sleeps) == pytest.approx(7 * 60)
 
 
+def test_a_last_interval_shorter_than_the_poll_interval_sleeps_instead_of_spinning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    clock = Clock()
+    github = Github(_pr("open"))
+    ticking = clock.clock
+
+    def clock_that_moves() -> float:
+        clock.now += 0.001
+        return ticking()
+
+    code = gw.main(
+        ["--pr", "12", "--for", "merged", "--wait-minutes", "7"],
+        env={},
+        run=github,
+        sleep=clock.sleep,
+        clock=clock_that_moves,
+    )
+
+    assert code == 2
+    assert len(github.calls) <= 4
+    capsys.readouterr()
+
+
 def test_rate_limit_and_server_errors_back_off_then_succeed(capsys: pytest.CaptureFixture[str]) -> None:
     clock = Clock()
     github = Github(
@@ -157,6 +181,7 @@ def test_a_permanent_failure_is_an_error_not_a_retry(capsys: pytest.CaptureFixtu
         ["--trunk-sha", SHA, "--for", "merged"],
         ["--pr", "12", "--trunk-sha", SHA, "--for", "merged"],
         ["--pr", "12", "--for", "bogus"],
+        ["--pr", "12", "--for", "merged", "--repo", "o/r/../../x"],
         ["--pr", "12", "--for", "merged", "--wait-minutes", "0"],
         ["--pr", "12", "--for", "merged", "--wait-minutes", "121"],
     ],

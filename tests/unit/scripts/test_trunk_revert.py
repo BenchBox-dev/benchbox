@@ -69,6 +69,16 @@ class FakeRun:
         return 0, ""
 
 
+def test_a_failed_read_keeps_its_standard_output_for_the_conditional_layer(monkeypatch: pytest.MonkeyPatch) -> None:
+    reply = subprocess.CompletedProcess([], 1, "HTTP/2.0 304 Not Modified\r\n\r\n", "unexpected end of JSON input")
+    monkeypatch.setattr(trunk_revert.subprocess, "run", lambda *args, **kwargs: reply)
+
+    code, out = trunk_revert.live_run(["gh", "api", "x"])
+
+    assert code == 1
+    assert out.startswith("HTTP/2.0 304") and out.endswith("unexpected end of JSON input")
+
+
 def _runs_request(cmd: list[str]) -> tuple[int, int] | None:
     if cmd[:3] != ["gh", "api", "--jq"] or "/actions/workflows/trunk.yml/runs?branch=develop" not in cmd[-1]:
         return None

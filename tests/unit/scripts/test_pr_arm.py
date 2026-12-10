@@ -2796,6 +2796,19 @@ def test_a_reason_the_probes_do_not_cover_is_never_skipped() -> None:
     assert [pr_arm.still_blocked(reads, pr_arm.REPOSITORY) for _ in range(3)] == [False] * 3
 
 
+def test_a_named_run_is_probed_by_its_own_status_not_by_the_core_check_run() -> None:
+    server = ProbeServer()
+    reads = _probing(server, pr_arm._waiting_reason("core", 91, pr_arm.FULL_RUN), REVIEW_WAIT)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+    assert any("/actions/runs/91" in cmd[-1] for cmd in server.sent)
+    assert not any("check_name=core" in cmd[-1] for cmd in server.sent)
+
+    server.change("/actions/runs/91")
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
 def test_a_head_that_moved_is_never_skipped() -> None:
     server = ProbeServer()
     reads = _probing(server)

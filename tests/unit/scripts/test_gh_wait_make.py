@@ -15,8 +15,10 @@ pytestmark = [
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _make(*args: str) -> subprocess.CompletedProcess[str]:
+def _make(*args: str, path: str | None = None) -> subprocess.CompletedProcess[str]:
     env = {key: value for key, value in os.environ.items() if not key.startswith(("GH_WAIT_", "MAKE"))}
+    if path is not None:
+        env["PATH"] = path + os.pathsep + env["PATH"]
     return subprocess.run(["make", "-s", *args], cwd=ROOT, capture_output=True, text=True, check=False, env=env)
 
 
@@ -36,9 +38,12 @@ def test_trunk_status_with_for_runs_the_wait_with_the_sha_variable() -> None:
     assert "40-hex commit SHA" in result.stderr
 
 
-@pytest.mark.parametrize(("target", "script"), [("pr-status", "ci_failures.py"), ("trunk-status", "trunk_revert.py")])
-def test_without_for_the_targets_keep_their_own_command(target: str, script: str) -> None:
-    result = _make("-n", target, "PR=7")
+@pytest.mark.parametrize("args", [("pr-status", "PR=7"), ("trunk-status", "SHA=abc")])
+def test_without_for_the_targets_never_start_the_wait(args: tuple[str, ...], tmp_path: Path) -> None:
+    fake = tmp_path / "gh"
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o755)
 
-    assert script in result.stdout
-    assert result.returncode == 0
+    result = _make(*args, path=str(tmp_path))
+
+    assert "gh-wait:" not in result.stdout + result.stderr

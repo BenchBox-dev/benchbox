@@ -801,7 +801,10 @@ def _probe_endpoints(repo: str) -> list[str] | None:
         f"repos/{repo}/pulls/{number}/comments?per_page=100",
     ]
     for reason in _last_reasons:
-        if NAMED_RUN_RE.search(reason) or CORE_PENDING in reason:
+        named = NAMED_RUN_RE.search(reason)
+        if named is not None:
+            endpoints.append(f"repos/{repo}/actions/runs/{named.group(1)}")
+        elif CORE_PENDING in reason:
             endpoints.append(f"repos/{repo}/commits/{_last_head}/check-runs?check_name={PRODUCER_CHECK}")
         elif not (_review_verdict_pending(reason, _last_head) or "has not computed whether" in reason):
             return None

@@ -23,6 +23,7 @@ CLI_DESCRIPTION = "Wait until a pull request is merged or closed, or a trunk run
 
 PR_STATES = ("merged", "closed")
 TRUNK_STATES = ("completed",)
+REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 DEFAULT_WAIT_MINUTES = 30
 REACHED_EXIT = 0
@@ -115,7 +116,7 @@ def wait(
             if problem:
                 return TRANSIENT_EXIT, result_line(TRANSIENT, target, last.sha, _one_line(problem))
             return TIMEOUT_EXIT, result_line(TIMEOUT, target, last.sha, last.state)
-        budget.wait(min(interval, budget.remaining()))
+        budget.sleep(min(interval, budget.remaining()))
 
 
 def _one_line(text: str) -> str:
@@ -154,6 +155,8 @@ def main(
     )
     args = parser.parse_args(argv)
     try:
+        if not REPOSITORY_RE.fullmatch(args.repo):
+            raise ValueError(f"REPO must be owner/name, got {args.repo!r}")
         if (args.pr is None) == (args.trunk_sha is None):
             raise ValueError("name exactly one of PR=<number> or SHA=<40-hex sha>")
         if args.pr is not None and (not re.fullmatch(r"[1-9][0-9]*", args.pr) or args.wanted not in PR_STATES):
