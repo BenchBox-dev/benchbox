@@ -33,6 +33,15 @@
       "op": "update",
       "op_id": "b94eb2200b1549ce81acd04b939fdd4e",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T11:23:12Z",
+      "client": "omp-coding-agent",
+      "generation": "4b31fa3cba274da5ab5dd2376898e22a",
+      "op": "take",
+      "op_id": "34d466c1a3f14149b30049cd4338c483",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }
