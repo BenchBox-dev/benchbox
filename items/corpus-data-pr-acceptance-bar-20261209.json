@@ -5,6 +5,7 @@
     "Applying the five points to #4814, #4851 and the TPC-H slice PR reaches SHIP without a corpus-note demand (the PR body states this)",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Documented in BenchBox-dev/benchbox#4887 (merge 6ce277c5a2): docs/agent/maintainer-bundles.md \"Acceptance bar for corpus-data pull requests\" states the five owner-confirmed points as the minimum evidence, with commands (byte identity and digests, regenerate and check, ranking-effect diff, known-limitation section, manifest exclusions accounted by attempt). Linked from results-data/README.md and docs/agent/README.md. Hosted review findings D1-D3 fixed before merge. Reviewer-side adoption of the bar in .github review guidance stays with the separate Theseus item.",
   "context": "Filed 2026-12-09. Related open Theseus item about owner rulings not carrying to re-raised findings: theseus-owner-ruling-not-carried-to-reraised-finding-20261205 (Theseus tracker).\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 9 fixed the five points; the owner confirmation gate is closed. Ready.",
   "description": "## Problem\nNo document states what a corpus-data pull request must show before it can merge, so each hosted review invents its own bar. On BenchBox-dev/benchbox#4814 (37 Polars SSB runs) finding D1 demanded a corpus note about thread_limit and memory_limit, contrary to the owner's recorded decision; it cleared only after a dispute and re-review (thread PRRT_kwDOQ7J64c7BRnwn resolved).\n\n## Design (owner decision 9, 2026-12-09)\nAdd a section to the existing corpus publication guidance (find its owner first; extend it, no second document) with exactly five points for any PR adding or changing files under results-data/bundles/:\n1. Every bundle and sidecar is byte-identical to the canonical staging pinned by the measurement archive; name the comparison command.\n2. Inventory, compliance snapshot and ledger seed are regenerated, and all corpus checks are green (generate_corpus_inventory, generate_corpus_rule_data, corpus_compliance_snapshot --check, validate_corpus.py, check_mirror_validator_parity, check_artifact_privacy, make ledger-seed-gates).\n3. A ranking-effect section lists every existing result whose rank, total, class or lane changes (or states there is none).\n4. A known-limitation section covers fields that misdescribe the run; the bundle is never edited and the text is not placed in corpus notes.\n5. Run-manifest exclusions (attempts not published) are explained with reasons.\n\n## Decision gates\n- None open: the owner confirmed all five points. Reviewer-side adoption (Theseus consumer policy) is a separate Theseus item and is not part of this PR.\n\n## Guardrails\n- Documentation only: no rule, validator or reviewer change; no platform-named exception.\n- One PR for this defect.",
   "links": [
@@ -35,6 +36,15 @@
       "generation": "f25d3ecaf371436495d21e6d56525a81",
       "op": "take",
       "op_id": "0d5984fb0e0e4cff990a8868d5eba720",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T05:13:28Z",
+      "client": "omp-coding-agent",
+      "generation": "f25d3ecaf371436495d21e6d56525a81",
+      "op": "finish",
+      "op_id": "73db9c1b63014dbc86e974226489f483",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
