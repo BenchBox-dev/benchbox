@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 DATA_PATH_PREFIXES = ("results-data/bundles/", "results-data/corpus/")
-REQUIRED_CI_CHECKS = ("core", "explorer", "results-data", "docs", "tooling")
+REQUIRED_CI_CHECKS = ["core", "explorer", "results-data", "docs", "tooling"]
 FORK_PRS_PER_MONTH = 5
 FORK_CONSECUTIVE_MONTHS = 3
 RESULTS_DATA_LIMIT_BYTES = 250 * 1024 * 1024
@@ -99,9 +99,7 @@ def results_data_signal(size_bytes: int) -> Signal:
     )
 
 
-def required_gate_seconds(
-    check_runs: list[dict[str, Any]], required: tuple[str, ...] = REQUIRED_CI_CHECKS
-) -> float | None:
+def required_gate_seconds(check_runs: list[dict[str, Any]], required: list[str] = REQUIRED_CI_CHECKS) -> float | None:
     starts: list[datetime] = []
     ends: list[datetime] = []
     for name in required:

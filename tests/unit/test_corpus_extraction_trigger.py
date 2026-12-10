@@ -72,7 +72,7 @@ def _run(name: str, start: str, end: str, conclusion: str = "success") -> dict[s
 
 
 def test_required_gate_spans_first_start_to_last_required_end() -> None:
-    runs = [_run("core", "10:00", "10:20"), _run("docs", "10:05", "10:30"), _run("unrelated", "09:00", "11:00")]
+    runs = [_run("core", "10:00", "10:20"), _run("tooling", "10:05", "10:30"), _run("unrelated", "09:00", "11:00")]
     assert trigger.required_gate_seconds(runs) == 30 * 60
 
 
