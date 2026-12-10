@@ -33822,17 +33822,12 @@
       "title": "Let corpus drift pass for 24 hours while a validated mirror PR covers it"
     },
     "corpus-extraction-trigger-monthly-signals-20261210": {
-      "claim": {
-        "expires_at": "2026-12-11T23:32:53Z",
-        "generation": "14aa37b2e6224688885f967a029f0ba3",
-        "renewals": 1,
-        "worker": "ExtractionTriggerWorkflow"
-      },
+      "claim": null,
       "needs": [
         "adr-develop-corpus-archive-real-reasons-20261210"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Compute and post the corpus extraction trigger signals monthly"
     },
     "corpus-hardware-aware-ranking-identity": {
