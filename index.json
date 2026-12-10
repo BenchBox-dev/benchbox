@@ -51257,7 +51257,12 @@
       "title": "Publish the 4 completed Polars TPC-DS quiet-host runs to the corpus by the maintainer path"
     },
     "pvm-p5-post-and-findings-from-published-runs": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T05:42:59Z",
+        "generation": "8890af65a41d4ecfa6269d153323889e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [
         "pvm-p2-publish-ssb-clickbench",
         "pvm-p3-run-and-publish-tpch",
@@ -51267,7 +51272,7 @@
         "site-summary-spec-sequence-parity"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Verify corpus-to-site evidence for the Polars post (all four benchmarks)"
     },
     "pvm-p6-post-tpch-from-published-run": {
