@@ -233,19 +233,6 @@ def _resolve_output_column(
 _OUTPUT_COLUMN_PLACEHOLDER = re.compile(r"__c\d+")
 
 
-def _substitute_projection_expressions(target: Any, projections: Sequence[Any]) -> Any:
-    from benchbox._vendor.sqlglot import exp
-
-    replacements = {}
-    for index, projection in enumerate(projections):
-        inner = projection.this if isinstance(projection, exp.Alias) else projection
-        if not isinstance(inner, exp.Column):
-            replacements.setdefault(inner, exp.column(f"__c{index}"))
-    if not replacements:
-        return target
-    return target.transform(lambda node: replacements[node].copy() if node in replacements else node)
-
-
 def _rewrite_order_term(
     target: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> Any:
@@ -259,7 +246,12 @@ def _rewrite_order_term(
     if target.find(exp.Subquery, exp.Select):
         return "an ORDER BY term contains a subquery"
     if projections is not None and len(projections) == len(names):
-        target = _substitute_projection_expressions(target, projections)
+        replacements = {}
+        for index, projection in enumerate(projections):
+            inner = projection.this if isinstance(projection, exp.Alias) else projection
+            if not isinstance(inner, exp.Column):
+                replacements.setdefault(inner, exp.column(f"__c{index}"))
+        target = target.transform(lambda node: replacements[node].copy() if node in replacements else node)
     if not target.find(exp.Column):
         return "an ORDER BY term has no column reference"
     for column in list(target.find_all(exp.Column)):
