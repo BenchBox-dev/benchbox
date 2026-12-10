@@ -5,7 +5,7 @@
     "Guardrails: no accepted or withdrawn bytes dropped; no change to receipt rules, review policy or the seed schedule. Exact-head hosted review and make pr-arm.",
     "Decision gate: if the January proof slips to a later schedule, wait for it; any accepted/withdrawn mismatch at the migration base stops the change. If the held seed review-policy work is editing verify_seed_intake.py at that time, coordinate with its owner before changing the same file."
   ],
-  "context": "2026-12-08: removed the need on seed-corpus-validated-review-policy-20261202 (owner hold). The owner placed (b) after the January proof only; the hold must not block it.",
+  "context": "2026-12-08: removed the need on seed-corpus-validated-review-policy-20261202 (owner hold). The owner placed (b) after the January proof only; the hold must not block it.\n\nOwner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI. Review finding F8 (2026-12-10): during this migration decide whether a checked-in ledger seed is still needed once the mirror retires, or whether inventory digests plus an explicit withdrawal list satisfy history retention and the corpus_bijection attestation.",
   "description": "Second half of the retirement split (owner decision 2026-12-08). After the scheduled TPC-DS SF 1 proof and retirement of the mirror automation, move the ledger generator, checkers, checked-in ledger, and the seed producer/verifier references from published-results to develop accepted/withdrawn authority in one change. Done after the January proof so receipt inputs do not change under it.",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "d364339394cd487f8280e61a068fa2e9",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:05:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f9a41c4995214e2c9221bfa91369b4c1",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }
