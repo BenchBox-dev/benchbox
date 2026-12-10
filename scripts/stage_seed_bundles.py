@@ -54,11 +54,12 @@ def stage(
     download: Callable[[str, Path], None],
 ) -> list[Path]:
     staged = []
-    for name in names:
+    for name in dict.fromkeys(names):
         target = destination(root, name)
         target.mkdir(parents=True, exist_ok=True)
+        before = set(target.glob("*.json"))
         download(name, target)
-        if not any(target.glob("*.json")):
+        if set(target.glob("*.json")) == before:
             raise RuntimeError(f"{name}: no bundle landed in {target}")
         staged.append(target)
     return staged
