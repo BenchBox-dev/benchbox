@@ -45,6 +45,12 @@ gh workflow run seed-corpus.yml
 
 To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the benchmark name.
 
+Every bundle a run produces records `provenance.source` `ci` (the lane passes `--result-source ci`).
+The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
+run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
+from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+A seed PR is reviewed on its metadata only; see [Result origin](../agent/maintainer-bundles.md#result-origin).
+
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
 the only accepted corpus.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -39,29 +40,103 @@ def _commit(repo: Path, message: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-def test_added_and_renamed_in_files_under_the_checks_own_globs_are_reported(tmp_path: Path) -> None:
+def _bundle(origin: str | None, run: int = 1) -> str:
+    payload: dict = {"run": run}
+    if origin is not None:
+        payload["provenance"] = {"source": origin}
+    return json.dumps(payload) + "\n"
+
+
+def _other(run_id: str) -> str:
+    return f"{BUNDLE.replace('a110d817', run_id)}.json"
+
+
+def _seed(repo: Path, files: dict[str, str]) -> str:
+    for name, text in files.items():
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return _commit(repo, "change")
+
+
+def _repo(tmp_path: Path, base_files: dict[str, str] | None = None) -> tuple[Path, str]:
     _git(tmp_path, "init", "-q")
-    old = tmp_path / f"{BUNDLE.replace('a110d817', 'b220e928')}.json"
-    edited = tmp_path / f"{BUNDLE.replace('a110d817', 'c330fa39')}.json"
-    old.parent.mkdir(parents=True)
-    old.write_text('{"run": 1}\n', encoding="utf-8")
-    edited.write_text('{"run": 2}\n', encoding="utf-8")
-    base = _commit(tmp_path, "base")
+    base = _seed(tmp_path, {"README": "x\n", **(base_files or {})})
+    return tmp_path, base
 
-    added = tmp_path / f"{BUNDLE}.json"
-    added.write_text('{"run": 3}\n', encoding="utf-8")
-    renamed = tmp_path / f"{BUNDLE.replace('a110d817', 'd440ab4a')}.json"
-    old.rename(renamed)
-    edited.write_text('{"run": 4}\n', encoding="utf-8")
-    (tmp_path / "other").mkdir()
-    (tmp_path / "other" / "x.json").write_text("{}\n", encoding="utf-8")
-    head = _commit(tmp_path, "head")
 
-    reported = guard.unread_additions(
-        guard.added_paths(tmp_path, base, head), guard.added_globs(POLICY, "results-data")
+GLOBS = guard.added_globs(POLICY, "results-data")
+
+
+def test_a_maintainer_bundle_needs_no_proof_and_a_ci_claim_is_reported(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle("maintainer"), _other("d440ab4a"): _bundle("ci")})
+
+    found = guard.origin_findings(repo, base, head, GLOBS)
+
+    assert found.claims_ci == [_other("d440ab4a")]
+    assert found.unrecorded == []
+
+
+@pytest.mark.parametrize("origin", [None, "internal", "community", "bogus", ""])
+def test_a_new_scoped_bundle_must_record_ci_or_maintainer(tmp_path: Path, origin: str | None) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle(origin)})
+
+    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == [f"{BUNDLE}.json"]
+
+
+def test_a_bundle_outside_the_scoped_globs_is_not_required_to_record_an_origin(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {"results-data/bundles/flat_20261206_064641_a110d817.json": _bundle(None)})
+
+    found = guard.origin_findings(repo, base, head, GLOBS)
+
+    assert found.unrecorded == [] and found.claims_ci == []
+
+
+def test_a_pure_move_keeps_the_bytes_and_needs_no_recorded_origin(tmp_path: Path) -> None:
+    flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+    repo, base = _repo(tmp_path, {flat: _bundle(None)})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / flat).rename(repo / f"{BUNDLE}.json")
+    head = _commit(repo, "move")
+
+    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == []
+
+
+def test_a_copy_of_unrecorded_bytes_is_not_a_move(tmp_path: Path) -> None:
+    flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+    repo, base = _repo(tmp_path, {flat: _bundle(None)})
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle(None)})
+
+    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == [f"{BUNDLE}.json"]
+
+
+def test_a_modified_bundle_that_claims_ci_is_reported_and_a_modified_maintainer_bundle_is_not(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": _bundle(None), _other("d440ab4a"): _bundle(None)})
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle("ci", 2), _other("d440ab4a"): _bundle("maintainer", 2)})
+
+    found = guard.origin_findings(repo, base, head, GLOBS)
+
+    assert found.claims_ci == [f"{BUNDLE}.json"]
+    assert found.unrecorded == []
+
+
+def test_companions_and_unparseable_files_are_not_bundles(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(
+        repo,
+        {
+            f"{BUNDLE}.plans.json": _bundle("ci"),
+            f"{BUNDLE}.manifest.json": _bundle("ci"),
+            _other("d440ab4a"): "not json\n",
+        },
     )
 
-    assert reported == sorted([f"{BUNDLE}.json", f"{BUNDLE.replace('a110d817', 'd440ab4a')}.json"])
+    found = guard.origin_findings(repo, base, head, GLOBS)
+
+    assert found.claims_ci == [] and found.unrecorded == [_other("d440ab4a")]
 
 
 def test_a_recursive_glob_is_refused_rather_than_matched_differently_from_the_reviewer() -> None:
@@ -134,16 +209,7 @@ def test_a_missing_or_failed_verifier_fails_after_waiting_and_a_matching_one_pas
     )
 
 
-def test_main_fails_a_seed_glob_addition_without_a_verified_run_and_passes_with_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _git(tmp_path, "init", "-q")
-    (tmp_path / "README").write_text("x\n", encoding="utf-8")
-    base = _commit(tmp_path, "base")
-    bundle = tmp_path / f"{BUNDLE}.json"
-    bundle.parent.mkdir(parents=True)
-    bundle.write_text("{}\n", encoding="utf-8")
-    head = _commit(tmp_path, "head")
+def _main_argv(tmp_path: Path, base: str, head: str) -> list[str]:
     policy = tmp_path / "policy.yml"
     policy.write_text(
         "evidence:\n  validated_additions:\n    - name: s\n      added:\n"
@@ -151,8 +217,16 @@ def test_main_fails_a_seed_glob_addition_without_a_verified_run_and_passes_with_
         "      attested_by: results-data\n",
         encoding="utf-8",
     )
-    monkeypatch.chdir(tmp_path)
-    argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
+    return ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
+
+
+def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle("ci")})
+    monkeypatch.chdir(repo)
+    argv = _main_argv(repo, base, head)
 
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head)]})
     monkeypatch.setattr(
@@ -163,6 +237,26 @@ def test_main_fails_a_seed_glob_addition_without_a_verified_run_and_passes_with_
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head, conclusion="failure")]})
     assert guard.main(argv) == 1
     assert f"{BUNDLE}.json" in capsys.readouterr().out
+
+
+def test_main_passes_an_honest_maintainer_bundle_without_asking_for_a_verifier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle("maintainer")})
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: pytest.fail("a maintainer bundle needs no verifier"))
+
+    assert guard.main(_main_argv(repo, base, head)) == 0
+
+
+def test_main_fails_a_new_bundle_that_records_no_origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": _bundle(None)})
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: pytest.fail("no claim to prove"))
+
+    assert guard.main(_main_argv(repo, base, head)) == 1
 
 
 ROOT = Path(__file__).resolve().parents[3]

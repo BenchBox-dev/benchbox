@@ -45,9 +45,12 @@ def canon(payload: Any) -> bytes:
     return (json.dumps(payload, indent=1, sort_keys=True) + "\n").encode()
 
 
-def primary_bytes(run_id: str) -> bytes:
+def primary_bytes(run_id: str, origin: str | None = "ci") -> bytes:
     payload = json.loads(FIXTURE.read_bytes())
     payload["run"]["id"] = run_id
+    payload.pop("provenance", None)
+    if origin is not None:
+        payload["provenance"] = {"source": origin}
     return canon(payload)
 
 
@@ -288,6 +291,13 @@ def test_primary_run_id_must_match_file_name(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build(files_tweak=lambda files: files.update({NEW: primary_bytes("dddddddd")}))
     failing(world, "does not match the file name run ID")
+
+
+@pytest.mark.parametrize("origin", [None, "maintainer", "community", "internal"])
+def test_a_seed_bundle_must_record_the_ci_origin(tmp_path: Path, origin: str | None) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.update({NEW: primary_bytes("bbbbbbbb", origin)}))
+    failing(world, "must record provenance.source 'ci'")
 
 
 @pytest.mark.parametrize(
@@ -757,9 +767,10 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
     world = World(tmp_path)
     world.build()
     path = FIXTURE.parent.parent / "sf1.0/tpch_sf1_duckdb_sql_20261206_064720_7fffccbc.json"
+    stamped = canon({**json.loads(path.read_bytes()), "provenance": {"source": "ci"}})
     cell = verifier.Cell(
         "tpch--duckdb--sf1.0",
-        {path.name: path.read_bytes()},
+        {path.name: stamped},
         {"tpch--duckdb--sf1.0.txt": b"tpch / duckdb / sf1.0\teligible\n"},
     )
     errors: list[str] = []

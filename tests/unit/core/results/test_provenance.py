@@ -21,6 +21,8 @@ class TestSourceToTrustLabel:
     @pytest.mark.parametrize(
         ("source", "label"),
         [
+            ("ci", "maintainer-run"),
+            ("maintainer", "maintainer-run"),
             ("internal", "maintainer-run"),
             ("community", "community-submission"),
             ("vendor", "vendor-supplied"),
@@ -37,6 +39,23 @@ class TestSourceToTrustLabel:
         assert p.normalize_source("  VENDOR ") == "vendor"
         assert p.is_valid_source("Community") is True
         assert p.is_valid_source("partner") is False
+
+
+class TestResultOrigin:
+    @pytest.mark.parametrize(
+        ("payload", "origin"),
+        [
+            ({"provenance": {"source": "ci"}}, "ci"),
+            ({"provenance": {"source": "Maintainer"}}, "maintainer"),
+            ({"provenance": {"source": "internal"}}, "not_recorded"),
+            ({"provenance": {}}, "not_recorded"),
+            ({"provenance": "ci"}, "not_recorded"),
+            ({}, "not_recorded"),
+            (None, "not_recorded"),
+        ],
+    )
+    def test_origin_is_only_ever_the_recorded_ci_or_maintainer(self, payload: object, origin: str) -> None:
+        assert p.result_origin(payload) == origin
 
 
 class TestVisibilityAndRanking:

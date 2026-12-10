@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "benchbox run records provenance.source maintainer unless --result-source says otherwise, and the corpus inventory reports each bundle's recorded origin (ci, maintainer or not_recorded)."
+    }
+  ]
+}

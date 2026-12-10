@@ -210,6 +210,7 @@ jobs:
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
             --phases "$SEED_PHASES" \
+            --result-source ci \
             --compression zstd:9)
           if [ "${{ matrix.official }}" = "true" ]; then
             command+=(--official)

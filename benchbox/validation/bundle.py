@@ -84,7 +84,7 @@ except ImportError:
     FUNDING_SOURCES = ("employer", "personal", "free-trial", "vendor-sponsored", "grant", "unspecified")
     PLAN_TIERS = ("paid", "free", "trial", "unspecified")
     VENDOR_PROVENANCE_FIELDS = ("plan_tier", "preview_features", "vendor_permission", "vendor_notice", "self_run")
-    RESULT_SOURCES = ("internal", "community", "vendor")
+    RESULT_SOURCES = ("ci", "maintainer", "internal", "community", "vendor")
 
 try:
     from benchbox.utils.environment import EXECUTION_CLASSES

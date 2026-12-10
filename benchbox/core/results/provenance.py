@@ -1,10 +1,18 @@
 from __future__ import annotations
 
-RESULT_SOURCES: tuple[str, ...] = ("internal", "community", "vendor")
+RESULT_SOURCES: tuple[str, ...] = ("ci", "maintainer", "internal", "community", "vendor")
+
+RESULT_ORIGINS: tuple[str, ...] = ("ci", "maintainer")
+
+ORIGIN_NOT_RECORDED = "not_recorded"
 
 DEFAULT_RESULT_SOURCE = "internal"
 
+DEFAULT_RECORDED_SOURCE = "maintainer"
+
 SOURCE_TO_TRUST_LABEL: dict[str, str] = {
+    "ci": "maintainer-run",
+    "maintainer": "maintainer-run",
     "internal": "maintainer-run",
     "community": "community-submission",
     "vendor": "vendor-supplied",
@@ -71,6 +79,12 @@ def is_valid_source(value: object) -> bool:
     return _normalize_token(value) in SOURCE_TO_TRUST_LABEL
 
 
+def result_origin(payload: object) -> str:
+    provenance = payload.get("provenance") if isinstance(payload, dict) else None
+    source = _normalize_token(provenance.get("source")) if isinstance(provenance, dict) else ""
+    return source if source in RESULT_ORIGINS else ORIGIN_NOT_RECORDED
+
+
 def normalize_funding(value: object) -> str:
     token = _normalize_token(value)
     return token if token in FUNDING_SOURCES else DEFAULT_FUNDING
@@ -100,7 +114,11 @@ def is_ranking_eligible_visibility(visibility: object) -> bool:
 
 __all__ = [
     "RESULT_SOURCES",
+    "RESULT_ORIGINS",
+    "ORIGIN_NOT_RECORDED",
+    "result_origin",
     "DEFAULT_RESULT_SOURCE",
+    "DEFAULT_RECORDED_SOURCE",
     "SOURCE_TO_TRUST_LABEL",
     "TRUST_LABELS",
     "TRUST_LABEL_DISPLAY",

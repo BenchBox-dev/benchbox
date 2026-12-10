@@ -230,6 +230,27 @@ asks for a corpus note; point 4 keeps limitations out of the corpus notes.
    excluded; published plus excluded attempts equal the attempts in the
    manifest. A manifest with no exclusions says so.
 
+## Result origin
+
+Every bundle added under `results-data/bundles/<benchmark>/<platform>/<scale>/` records its
+origin in `provenance.source`:
+
+- `ci` is written by the `seed-corpus.yml` lane (`benchbox run --result-source ci`). A `ci`
+  claim passes the required `results-data` job only when the `verify` job of
+  `.github/workflows/verify-seed-intake.yml` matched the head with the producer artifacts of a
+  `seed-corpus.yml` run on `develop`, from the schedule or a dispatch and from any run attempt.
+  Any added or modified bundle claiming `ci` without that proof fails `results-data`.
+- `maintainer` is what `benchbox run` records when `--result-source` is not given, so a bundle
+  staged from a local run needs no extra step. It needs no proof.
+- A new bundle at that depth that records neither fails `results-data`. A byte-identical move of
+  an existing bundle to the nested layout is not a new bundle and needs no origin.
+- The 618 bundles accepted before origins were recorded keep their bytes. The inventory
+  (`result_source` per bundle and `summary.by_result_source`) and the Explorer read model report
+  them as `not_recorded`; nothing is inferred and no bundle is rewritten.
+
+The label is separate from `trust_label` (`maintainer-run`, `community-submission`,
+`vendor-supplied`), which still comes from the manifest sidecar.
+
 ## Guard refusals
 
 A guard refusal is never worked around: no bypass flag, no edited guard, no

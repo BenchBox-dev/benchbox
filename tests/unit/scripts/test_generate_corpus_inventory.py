@@ -66,6 +66,7 @@ class TestGenerateInventory:
             "by_benchmark": {},
             "by_platform": {},
             "by_trust_label": {},
+            "by_result_source": {},
             "by_funding": {},
             "by_phase": {},
         }
@@ -180,6 +181,33 @@ class TestGenerateInventory:
         inventory = script.generate_inventory(tmp_path)
 
         assert inventory["bundles"][0]["funding"] == "free-trial"
+
+    @pytest.mark.parametrize(
+        ("provenance", "expected"),
+        [
+            ({"source": "ci"}, "ci"),
+            ({"source": " Maintainer "}, "maintainer"),
+            (None, "not_recorded"),
+            ({"funding": "employer"}, "not_recorded"),
+            ({"source": "internal"}, "not_recorded"),
+            ({"source": "community"}, "not_recorded"),
+            ({"source": ""}, "not_recorded"),
+        ],
+    )
+    def test_result_source_is_the_recorded_origin_and_never_inferred(
+        self, tmp_path: Path, provenance: dict | None, expected: str
+    ) -> None:
+        _write_bundle(tmp_path / "result.json", provenance=provenance)
+
+        inventory = script.generate_inventory(tmp_path)
+
+        assert inventory["bundles"][0]["result_source"] == expected
+        assert inventory["summary"]["by_result_source"] == {expected: 1}
+
+    def test_result_source_does_not_change_the_trust_label(self, tmp_path: Path) -> None:
+        _write_bundle(tmp_path / "result.json", provenance={"source": "ci"})
+
+        assert script.generate_inventory(tmp_path)["bundles"][0]["trust_label"] == "maintainer-run"
 
     def test_funding_defaults_to_unspecified(self, tmp_path: Path) -> None:
         _write_bundle(tmp_path / "result.json")

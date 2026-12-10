@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve the scheduled producer and download its immutable artifacts
+      - name: Resolve the seed-corpus producer run and download its immutable artifacts
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,17 +44,16 @@ jobs:
           git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop
           accepted=$(git rev-parse --verify 'origin/develop^{commit}')
           id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
-            -f head_sha="$parent" -f branch=develop -f event=schedule --paginate --slurp \
-            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n)] | select(length == 1) | .[0].id')
+            -f head_sha="$parent" -f branch=develop --paginate --slurp \
+            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n and (.event == "schedule" or .event == "workflow_dispatch"))] | select(length == 1) | .[0].id')
           for _ in $(seq 60); do
             [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)" = completed ] && break
             sleep 10
           done
           attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
             | jq -er --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
-              select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and .event == "schedule" and
+              select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and (.event == "schedule" or .event == "workflow_dispatch") and
                 .path == ".github/workflows/seed-corpus.yml" and (.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase)) | .run_attempt')
-          test "$attempt" = 1
           jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs" --paginate --slurp)
           status_names=$(printf '%s\n' "$jobs" | jq -ec '
             [.[].jobs[]] |
@@ -81,6 +80,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .run_attempt)" = "$attempt"
           {
             echo "run=$id"
+            echo "attempt=$attempt"
             echo "parent=$parent"
             echo "accepted=$accepted"
           } >> "$GITHUB_OUTPUT"
@@ -92,6 +92,7 @@ jobs:
         env:
           SOURCE_PARENT: ${{ steps.source.outputs.parent }}
           SOURCE_RUN: ${{ steps.source.outputs.run }}
+          SOURCE_ATTEMPT: ${{ steps.source.outputs.attempt }}
           ACCEPTED_SHA: ${{ steps.source.outputs.accepted }}
         run: |
           set -euo pipefail
@@ -103,8 +104,8 @@ jobs:
           added=$(jq -er '.roles | to_entries | map(select(.value == "primary" or .value == "plans") | .key) | sort | .[]' \
             "$RUNNER_TEMP/evidence.json" | sha256sum | cut -d' ' -f1)
           jq -cn --arg repo "$GITHUB_REPOSITORY" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg producer "$SOURCE_PARENT" --arg added "$added" \
-            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --slurpfile report "$RUNNER_TEMP/evidence.json" \
-            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:1,verified:$report[0]}' \
+            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --argjson attempt "$SOURCE_ATTEMPT" --slurpfile report "$RUNNER_TEMP/evidence.json" \
+            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:$attempt,verified:$report[0]}' \
             > "$RUNNER_TEMP/seed-receipt.json"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -132,7 +133,7 @@ jobs:
           receipt="$RUNNER_TEMP/receipt/seed-receipt.json"
           test "$(wc -c < "$receipt")" -lt 62000
           {
-            echo 'Scheduled seed intake verified (measurements validated, not reproduced).'
+            echo 'Seed intake verified (measurements validated, not reproduced).'
             echo
             echo '```json'
             cat "$receipt"

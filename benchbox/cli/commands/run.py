@@ -96,7 +96,7 @@ from benchbox.core.constants import (
     VALID_PHASES,
 )
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
-from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
+from benchbox.core.results.provenance import DEFAULT_RECORDED_SOURCE, FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
     result_cli_failure_reason,
     result_non_clean_reason,
@@ -328,8 +328,7 @@ def _export_orchestrated_result(
     if funding:
         result.funding = funding
     vendor_options.record_vendor_provenance(result, plan_tier, preview_features)
-    if result_source:
-        result.result_source = result_source
+    result.result_source = result_source or DEFAULT_RECORDED_SOURCE
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     result_path = orchestrator.directory_manager.get_result_path(
@@ -2082,9 +2081,10 @@ def _data_or_load_handle_result(
     type=click.Choice(RESULT_SOURCES, case_sensitive=False),
     default=None,
     help=(
-        "Advisory producer hint (internal, community, vendor) recorded in the "
-        "bundle's provenance block. NOT the authoritative trust label — the "
-        "vendor label is assigned downstream under maintainer control."
+        "Producer origin (ci, maintainer, internal, community, vendor) recorded in the "
+        "bundle's provenance block; maintainer when omitted. A ci claim is accepted into "
+        "the corpus only from a verified seed-corpus run. NOT the authoritative trust "
+        "label — the vendor label is assigned downstream under maintainer control."
     ),
 )
 @click.option(

@@ -71,6 +71,7 @@ ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
 SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
+CI_ORIGIN = "ci"
 
 
 class Refusal(Exception):
@@ -306,6 +307,9 @@ def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -
     run_id = payload["run"]["id"]
     if not isinstance(run_id, str) or not RUN_ID_RE.fullmatch(run_id) or not name.endswith(f"_{run_id}.json"):
         raise Refusal(f"run.id {run_id!r} does not match the file name run ID")
+    provenance = payload.get("provenance")
+    if not isinstance(provenance, dict) or provenance.get("source") != CI_ORIGIN:
+        raise Refusal(f"a seed-corpus bundle must record provenance.source {CI_ORIGIN!r}")
     benchmark = payload["benchmark"]
     scale = benchmark["scale_factor"]
     config = payload["config"]
