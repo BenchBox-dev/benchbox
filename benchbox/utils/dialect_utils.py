@@ -776,6 +776,19 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
     return result
 
 
+def apply_rewrites_or_original(
+    sql: str,
+    dialect: str,
+    rewrites: Sequence[tuple[str, dict]],
+    on_unparseable: Callable[[Exception], None],
+) -> str:
+    try:
+        return apply_rewrites(sql, dialect, rewrites)
+    except Exception as error:
+        on_unparseable(error)
+        return sql
+
+
 def sql_expressions():
     from benchbox._vendor.sqlglot import exp
 

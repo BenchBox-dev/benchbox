@@ -73,35 +73,19 @@ class CedarDBAdapter(PostgreSQLAdapter):
         return cls(**adapter_config)
 
     def prepare_sql_for_execution(self, sql: str) -> str:
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original
+
         if "/" not in sql:
             return sql
-        from benchbox.utils.dialect_utils import apply_rewrites
-
-        try:
-            return apply_rewrites(sql, POSTGRES_DIALECT, [("decimal_division_to_double", {})])
-        except Exception as e:
-            self.log_very_verbose(f"Division rewrite skipped (unparseable CedarDB SQL): {e}")
-            return sql
-
-    def execute_query(
-        self,
-        connection: Any,
-        query: str,
-        query_id: str,
-        benchmark_type: str | None = None,
-        scale_factor: float | None = None,
-        validate_row_count: bool = True,
-        stream_id: int | None = None,
-    ) -> dict[str, Any]:
-        return super().execute_query(
-            connection,
-            self.prepare_sql_for_execution(query),
-            query_id,
-            benchmark_type=benchmark_type,
-            scale_factor=scale_factor,
-            validate_row_count=validate_row_count,
-            stream_id=stream_id,
+        return apply_rewrites_or_original(
+            sql,
+            POSTGRES_DIALECT,
+            [("decimal_division_to_double", {})],
+            lambda error: self.log_very_verbose(f"Division rewrite skipped (unparseable CedarDB SQL): {error}"),
         )
+
+    def execute_query(self, connection: Any, query: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return super().execute_query(connection, self.prepare_sql_for_execution(query), *args, **kwargs)
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = super().get_platform_info(connection)
