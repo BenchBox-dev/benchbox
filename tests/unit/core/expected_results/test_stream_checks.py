@@ -141,13 +141,13 @@ def test_an_empty_rollup_answer_is_a_documented_skip_only_for_query_18_on_an_eng
     reference_dir,
 ) -> None:
     generation = QueryGeneration(seed=1002)
-    with stream_checks.run_engine_context("clickhouse-local"):
+    with stream_checks.run_engine_context("starrocks"):
         empty = _decide("tpcds", "18", 0, generation=generation)
         other_rows = _decide("tpcds", "18", 2, generation=generation)
         detail_reference = _decide("tpcds", "18", 0, generation=QueryGeneration(seed=1001))
         not_q18 = _decide("tpcds", "3", 0, generation=generation)
-    with stream_checks.run_engine_context("starrocks"):
-        starrocks = _decide("tpcds", "18", 0, generation=generation)
+    with stream_checks.run_engine_context("clickhouse-local"):
+        clickhouse = _decide("tpcds", "18", 0, generation=generation)
     with stream_checks.run_engine_context("spark"):
         spark = _decide("tpcds", "18", 0, generation=generation)
     with stream_checks.run_engine_context("pyspark-df"):
@@ -156,8 +156,7 @@ def test_an_empty_rollup_answer_is_a_documented_skip_only_for_query_18_on_an_eng
         other_engine = _decide("tpcds", "18", 0, generation=generation)
     other_engine_unset = _decide("tpcds", "18", 0, generation=generation)
 
-    assert spark.is_valid and not dataframe_spark.is_valid
-    assert starrocks.is_valid and starrocks.warning_message.startswith("empty rollup:")
+    assert not spark.is_valid and not clickhouse.is_valid and not dataframe_spark.is_valid
     assert empty.is_valid and row_count_skip_is_documented({"warning": empty.warning_message})
     assert empty.warning_message.startswith("empty rollup:")
     assert not any(r.is_valid for r in (other_rows, detail_reference, not_q18, other_engine, other_engine_unset))
