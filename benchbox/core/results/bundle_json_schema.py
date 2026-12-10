@@ -691,6 +691,19 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "staging_unchanged": flag,
                         }
                     ),
+                    record(
+                        {
+                            "provider": {"const": "benchbox-datagen-downsampled"},
+                            "downsampler_version": text,
+                            "seed": integer,
+                            "target_scale": {"type": "number", "exclusiveMinimum": 0},
+                            "source_scale_factor": integer,
+                            "source_data_sha256": digest,
+                            "source_library_version": text,
+                            "manifest_hash": digest,
+                            "staging_unchanged": flag,
+                        }
+                    ),
                 ]
             },
             "row_counts": record(dict.fromkeys(("rh", "ri1", "ri2"), _NON_NEGATIVE_INT)),

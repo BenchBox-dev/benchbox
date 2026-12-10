@@ -103,6 +103,7 @@ from benchbox.core.results.status import (
     result_non_clean_reason,
     validation_failure_summary,
 )
+from benchbox.core.results.subscale_policy import is_subscale_tpc
 from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
@@ -1173,21 +1174,21 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
 
 
 _SUBSCALE_WARNING_TAILS = {
-    "tpch": ("TPC-H", "   QphH@Size is not computed."),
-    "tpcds": ("TPC-DS", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpch": ("TPC-H", "Power@Size", "   QphH@Size is not computed."),
+    "tpcds": ("TPC-DS", "Power@Size", "   See _sources/tpcds-subscale-contract.md for the data contract."),
+    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3, not DIGen output."),
 }
 
 
 def _warn_unofficial_subscale(s: types.SimpleNamespace) -> None:
-    warning = _SUBSCALE_WARNING_TAILS.get(s.benchmark)
-    if warning is None or s.scale >= 1.0 or s.quiet:
+    name, metric, tail = _SUBSCALE_WARNING_TAILS.get(s.benchmark, (None, None, None))
+    if name is None or s.quiet or not is_subscale_tpc(s.benchmark, s.scale):
         return
-    name, tail = warning
     console.print(
         f"[yellow]⚠  {name} UNOFFICIAL SUBSCALE RUN[/yellow]\n"
-        f"   Scale factor: [bold]{s.scale}[/bold] (< 1.0 - not {name} compliant)\n"
+        f"   Scale factor: [bold]{s.scale}[/bold] (below the standard scales - not {name} compliant)\n"
         "   Results are for development use only and must not be published or\n"
-        f"   submitted as official {name} results. Power@Size is recorded for\n"
+        f"   submitted as official {name} results. {metric} is recorded for\n"
         "   comparison with other subscale runs only and is marked unofficial.\n"
         f"{tail}"
     )

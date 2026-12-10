@@ -18,7 +18,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         description="Run TPC-DI initialization, the historical load, both incremental updates with visibility "
         "queries, and the audit on DuckDB in one invocation."
     )
-    parser.add_argument("--scale-factor", type=int, required=True)
+    parser.add_argument("--scale-factor", type=float, required=True)
     parser.add_argument("--staging", type=Path, required=True, help="DIGen output directory with its manifest")
     parser.add_argument("--database", type=Path, required=True, help="new DuckDB database file")
     parser.add_argument("--output", type=Path, required=True, help="result JSON file")

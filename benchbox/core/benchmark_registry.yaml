@@ -169,7 +169,7 @@ benchmark_metadata:
     supports_dataframe: true
   tpcdi:
     display_name: TPC-DI
-    description: 'TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on DIGen data.'
+    description: 'TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on native generator data; scales 0.01, 0.1 and 1 are deterministic downsamples of scale factor 3.'
     category: TPC
     support_status: experimental
     num_queries: 0
@@ -177,11 +177,18 @@ benchmark_metadata:
     supports_streams: false
     default_scale: 5.0
     scale_options:
+    - 0.01
+    - 0.1
+    - 1.0
     - 3.0
     - 5.0
     - 10.0
     - 100.0
-    min_scale: 3.0
+    min_scale: 0.01
+    test_scales:
+    - 0.01
+    - 0.1
+    - 1.0
     complexity: High
     estimated_time_range:
     - 1

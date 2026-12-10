@@ -125,6 +125,55 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "provider",
+                    "downsampler_version",
+                    "seed",
+                    "target_scale",
+                    "source_scale_factor",
+                    "source_data_sha256",
+                    "source_library_version",
+                    "manifest_hash",
+                    "staging_unchanged"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "const": "benchbox-datagen-downsampled"
+                    },
+                    "downsampler_version": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "seed": {
+                      "type": "integer"
+                    },
+                    "target_scale": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "source_scale_factor": {
+                      "type": "integer"
+                    },
+                    "source_data_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "source_library_version": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "manifest_hash": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "staging_unchanged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
                 }
               ]
             },

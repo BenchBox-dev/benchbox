@@ -31,7 +31,8 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
-from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, staging_source_identity
+from benchbox.core.tpcdi.sources import downsample
+from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
 from benchbox.utils.datagen_backend import (
@@ -41,9 +42,11 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
     resolve_installed_package_version,
 )
+from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
+NATIVE_SOURCE_DIRECTORY = "tpcdi-{producer}-{version}-sf3"
 
 
 class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
@@ -221,10 +224,9 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             assert manifest is not None
             result.data_generation_version = manifest["source"]["data_generation_version"]
             result.data_generation_hash = manifest["manifest_hash"]
-            identity = staging_source_identity(manifest)
-            native = identity["provider"] == NATIVE_BACKEND_NAME
-            result.data_generator_backend = NATIVE_BACKEND_NAME if native else "legacy"
-            result.data_generator_backend_version = identity["library_version"] if native else None
+            backend, backend_version = source_generator(manifest["source"])
+            result.data_generator_backend = backend
+            result.data_generator_backend_version = backend_version
             result.manifest_hash = manifest["manifest_hash"]
             result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
             if applied_status is not None:
@@ -278,11 +280,24 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
                 )
         return get_all_create_table_sql(dialect)
 
+    def shared_native_source_dir(self) -> Path:
+        version = resolve_installed_package_version(NATIVE_BACKEND_NAME) or "unversioned"
+        name = NATIVE_SOURCE_DIRECTORY.format(producer=NATIVE_BACKEND_NAME, version=version)
+        datagen_base = resolve_benchmark_runs_dir() / "datagen"
+        if Path(self.output_dir).parent == datagen_base:
+            return datagen_base / name
+        return self.config.source_dir / name
+
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
-            return generate_digen_sources(
-                self.scale_factor,
-                self.config.source_dir / DIGEN_SOURCE_DIRECTORY,
-                backend=resolve_bound_backend(self).name,
-            )
+            backend = resolve_bound_backend(self).name
+            staging = self.config.source_dir / DIGEN_SOURCE_DIRECTORY
+            if self.scale_factor >= downsample.SOURCE_SCALE:
+                return generate_digen_sources(self.scale_factor, staging, backend=backend)
+            if backend not in (None, "native"):
+                raise ValueError(
+                    f"TPC-DI scale factor {self.scale_factor:g} is derived from the native generator's scale "
+                    f"factor {downsample.SOURCE_SCALE} output and is unavailable with the legacy backend."
+                )
+            return downsample.generate(self.scale_factor, staging, self.shared_native_source_dir())

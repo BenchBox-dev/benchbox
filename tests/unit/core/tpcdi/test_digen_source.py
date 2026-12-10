@@ -710,6 +710,32 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
     assert seen[0].timeout_seconds == 120
 
 
+@pytest.mark.parametrize("layout", ["default", "custom"])
+def test_the_shared_scale_three_source_stays_inside_the_datagen_base_or_the_custom_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str
+) -> None:
+    from benchbox.core.tpcdi import benchmark as benchmark_module
+
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(benchmark_module, "resolve_benchmark_runs_dir", lambda: runs)
+    monkeypatch.setattr(benchmark_module, "resolve_installed_package_version", lambda _name: "9.9.9")
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        benchmark_module.downsample, "generate", lambda scale, target, source: calls.append((scale, target, source))
+    )
+    base = runs / "datagen" if layout == "default" else tmp_path / "volume"
+    bench = TPCDIBenchmark(scale_factor=0.01, output_dir=base / "tpcdi_sf001__backend_native")
+
+    bench.generate_digen_source_data()
+
+    name = "tpcdi-benchbox-datagen-9.9.9-sf3"
+    expected = base / name if layout == "default" else bench.config.source_dir / name
+    assert calls == [(0.01, bench.config.source_dir / "digen", expected)]
+    if layout == "custom":
+        assert not (tmp_path / name).exists()
+        assert Path(calls[0][2]).is_relative_to(base)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="non-blocking pipe reads are POSIX only")
 def test_digen_standard_input_stays_open_while_the_tool_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[Any] = []
