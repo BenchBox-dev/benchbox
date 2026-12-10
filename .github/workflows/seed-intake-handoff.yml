@@ -36,7 +36,8 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Install the policy reader
-        run: python3 -m pip install --quiet pyyaml
+        run: |
+          python3 -m pip install --quiet --only-binary :all:  pyyaml==6.0.3
 
       - name: Request review when results-data succeeded on the current data head
         run: python3 scripts/seed_review_handoff.py --event "$GITHUB_EVENT_PATH" --repository "$GITHUB_REPOSITORY"
