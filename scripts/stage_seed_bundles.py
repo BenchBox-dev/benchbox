@@ -54,7 +54,10 @@ def stage(
     download: Callable[[str, Path], None],
 ) -> list[Path]:
     staged = []
-    for name in dict.fromkeys(names):
+    duplicated = sorted({name for name in names if names.count(name) > 1})
+    if duplicated:
+        raise RuntimeError(f"duplicate bundle artifacts in one run: {duplicated}")
+    for name in names:
         target = destination(root, name)
         target.mkdir(parents=True, exist_ok=True)
         before = set(target.glob("*.json"))

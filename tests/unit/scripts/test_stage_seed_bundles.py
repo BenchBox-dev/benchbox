@@ -87,16 +87,15 @@ def test_download_that_adds_nothing_fails_even_when_the_directory_holds_bundles(
         stage_seed_bundles.stage(["seed-bundle--tpch--duckdb--sf1"], tmp_path, lambda name, target: None)
 
 
-def test_repeated_artifact_names_download_once(tmp_path: Path) -> None:
+def test_repeated_artifact_names_fail_before_any_download(tmp_path: Path) -> None:
     calls: list[str] = []
 
-    def download(name: str, target: Path) -> None:
-        calls.append(name)
-        (target / "b.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="duplicate bundle artifacts"):
+        stage_seed_bundles.stage(
+            ["seed-bundle--tpch--duckdb--sf1"] * 2, tmp_path, lambda name, target: calls.append(name)
+        )
 
-    stage_seed_bundles.stage(["seed-bundle--tpch--duckdb--sf1"] * 2, tmp_path, download)
-
-    assert calls == ["seed-bundle--tpch--duckdb--sf1"]
+    assert calls == []
 
 
 def test_empty_download_fails_staging(tmp_path: Path) -> None:
