@@ -5,9 +5,12 @@ import argparse
 import json
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from fnmatch import fnmatchcase
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +42,98 @@ def added_paths(repo: Path, base: str, head: str) -> list[str]:
         capture_output=True,
     ).stdout.decode()
     return [path for path in listed.split("\0") if path]
+
+
+BUNDLE_ROOT = "results-data/bundles/"
+MANIFEST_SUFFIX = ".manifest.json"
+COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", ".override.json", MANIFEST_SUFFIX)
+VALIDATOR_TREE_PATHS = ("pyproject.toml", "uv.lock", "README.md", "LICENSE", "scripts", "benchbox")
+
+Validator = Callable[[Mapping[str, bytes]], bool]
+
+
+def sidecar_path(bundle: str) -> str:
+    return f"{bundle.removesuffix('.json')}{MANIFEST_SUFFIX}"
+
+
+def owner_submission_bundles(unread: Sequence[str], added: Iterable[str]) -> list[str] | None:
+    added_set = set(added)
+    bundles: list[str] = []
+    for path in unread:
+        if not path.startswith(BUNDLE_ROOT):
+            return None
+        if path.endswith(MANIFEST_SUFFIX):
+            if f"{path.removesuffix(MANIFEST_SUFFIX)}.json" not in added_set:
+                return None
+        elif path.endswith(COMPANION_SUFFIXES):
+            return None
+        else:
+            bundles.append(path)
+    if not bundles or any(sidecar_path(bundle) not in added_set for bundle in bundles):
+        return None
+    return bundles
+
+
+def file_at(repo: Path, rev: str, path: str) -> bytes:
+    return subprocess.run(["git", "-C", str(repo), "show", f"{rev}:{path}"], check=True, capture_output=True).stdout
+
+
+def declares_internal_source(bundle: str, manifest: bytes) -> bool:
+    try:
+        declared = json.loads(manifest)
+    except ValueError:
+        return False
+    return (
+        isinstance(declared, dict)
+        and declared.get("result_source") == "internal"
+        and declared.get("bundle_file") == Path(bundle).name
+    )
+
+
+def base_validator(repo: Path, base: str) -> Validator:
+    def validate(files: Mapping[str, bytes]) -> bool:
+        archive = subprocess.run(
+            ["git", "-C", str(repo), "archive", "--format=tar", base, "--", *VALIDATOR_TREE_PATHS],
+            capture_output=True,
+        ).stdout
+        with tempfile.TemporaryDirectory() as scratch:
+            tree, payload = Path(scratch, "validator"), Path(scratch, "payload")
+            tree.mkdir()
+            with tarfile.open(fileobj=BytesIO(archive)) as tar:
+                tar.extractall(tree, filter="data")
+            for name, content in files.items():
+                target = payload / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            bundles = [str(payload / name) for name in files if not name.endswith(MANIFEST_SUFFIX)]
+            return (
+                subprocess.run(
+                    [
+                        "uv",
+                        "run",
+                        "--frozen",
+                        "python",
+                        "scripts/validate_submission.py",
+                        "--require-manifest",
+                        *bundles,
+                    ],
+                    cwd=tree,
+                ).returncode
+                == 0
+            )
+
+    return validate
+
+
+def internal_submission_files(repo: Path, head: str, bundles: Sequence[str]) -> dict[str, bytes] | None:
+    files: dict[str, bytes] = {}
+    for bundle in bundles:
+        manifest = file_at(repo, head, sidecar_path(bundle))
+        if not declares_internal_source(bundle, manifest):
+            return None
+        files[bundle] = file_at(repo, head, bundle)
+        files[sidecar_path(bundle)] = manifest
+    return files
 
 
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
@@ -112,11 +207,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     policy = yaml.safe_load(args.policy.read_text(encoding="utf-8"))
-    unread = unread_additions(added_paths(Path.cwd(), args.base, args.head), added_globs(policy, args.check))
+    repo = Path.cwd()
+    added = added_paths(repo, args.base, args.head)
+    unread = unread_additions(added, added_globs(policy, args.check))
     if not unread:
         print("No added file is one the review policy leaves unread.")
         return 0
     print("\n".join(unread))
+    owner_bundles = owner_submission_bundles(unread, added)
+    internal = None if owner_bundles is None else internal_submission_files(repo, args.head, owner_bundles)
+    if internal is not None:
+        if base_validator(repo, args.base)(internal):
+            print("Every added file is an internally staged bundle that passed validation against its manifest.")
+            return 0
+        print("::error::An internally staged bundle failed validation against its manifest.")
+        return 1
     if await_verifier(args.repository, args.head):
         print("The seed intake verifier matched every added file with the scheduled producer artifacts.")
         return 0

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -163,6 +164,122 @@ def test_main_fails_a_seed_glob_addition_without_a_verified_run_and_passes_with_
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head, conclusion="failure")]})
     assert guard.main(argv) == 1
     assert f"{BUNDLE}.json" in capsys.readouterr().out
+
+
+PLANS_GLOB = "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json\n"
+
+
+def _owner_submission(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    manifest: dict | None,
+    plans: bool = False,
+    scheduled_verified: bool = False,
+    validator_accepts: bool = True,
+) -> tuple[int, list[dict[str, bytes]]]:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "README").write_text("x\n", encoding="utf-8")
+    base = _commit(tmp_path, "base")
+    bundle = tmp_path / f"{BUNDLE}.json"
+    bundle.parent.mkdir(parents=True)
+    bundle.write_text('{"run": 1}\n', encoding="utf-8")
+    if manifest is not None:
+        (tmp_path / f"{BUNDLE}.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    if plans:
+        (tmp_path / f"{BUNDLE}.plans.json").write_text("{}\n", encoding="utf-8")
+    head = _commit(tmp_path, "head")
+    policy = tmp_path / "policy.yml"
+    policy.write_text(
+        "evidence:\n  validated_additions:\n    - name: s\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json\n"
+        + PLANS_GLOB
+        + "      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+    validated: list[dict[str, bytes]] = []
+
+    def validate(files: dict[str, bytes]) -> bool:
+        validated.append(files)
+        return validator_accepts
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(guard, "base_validator", lambda *_: validate)
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: scheduled_verified)
+    argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
+    return guard.main(argv), validated
+
+
+def _internal_manifest(**overrides: object) -> dict:
+    return {
+        "bundle_file": f"{Path(BUNDLE).name}.json",
+        "bundle_hash": "0" * 64,
+        "manifest_version": "1.0",
+        "result_source": "internal",
+        "submitted_by": "maintainer",
+        **overrides,
+    }
+
+
+def test_an_internally_staged_bundle_with_its_manifest_is_validated_against_the_manifest_and_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, validated = _owner_submission(tmp_path, monkeypatch, manifest=_internal_manifest())
+
+    assert code == 0
+    assert [sorted(files) for files in validated] == [[f"{BUNDLE}.json", f"{BUNDLE}.manifest.json"]]
+
+
+def test_an_internally_staged_bundle_that_fails_validation_against_its_manifest_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, validated = _owner_submission(
+        tmp_path, monkeypatch, manifest=_internal_manifest(), validator_accepts=False, scheduled_verified=True
+    )
+
+    assert code == 1
+    assert len(validated) == 1
+
+
+def test_a_bundle_without_a_manifest_is_refused_without_a_scheduled_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, validated = _owner_submission(tmp_path, monkeypatch, manifest=None)
+
+    assert code == 1
+    assert validated == []
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        _internal_manifest(result_source="community"),
+        _internal_manifest(bundle_file="tpch_sf1_duckdb_sql_20261206_064641_ffffffff.json"),
+    ],
+)
+def test_a_manifest_that_does_not_declare_this_bundle_internal_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: dict
+) -> None:
+    code, validated = _owner_submission(tmp_path, monkeypatch, manifest=manifest)
+
+    assert code == 1
+    assert validated == []
+
+
+def test_a_bundle_beside_another_unread_file_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, validated = _owner_submission(tmp_path, monkeypatch, manifest=_internal_manifest(), plans=True)
+
+    assert code == 1
+    assert validated == []
+
+
+def test_the_scheduled_path_still_accepts_a_verified_branch_without_validating_a_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, validated = _owner_submission(tmp_path, monkeypatch, manifest=None, scheduled_verified=True)
+
+    assert code == 0
+    assert validated == []
 
 
 ROOT = Path(__file__).resolve().parents[3]

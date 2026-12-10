@@ -2333,6 +2333,8 @@ jobs:
             scripts/ci_unit_result.py
           sparse-checkout-cone-mode: false
 
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
       - name: Refuse seed additions the review leaves unread unless the seed intake verifier matched them
         env:
           GH_TOKEN: ${{ github.token }}
