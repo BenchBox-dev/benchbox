@@ -717,6 +717,11 @@ def test_normal_interactive_finalization_refreshes_plan_when_selectors_and_phase
     assert preview.call_args.kwargs["table_mode"] == plan.table_mode
     assert preview.call_args.kwargs["tuning"] is None
     assert preview.call_args.kwargs["seed"] == plan.seed
+    assert preview.call_args.kwargs["plan_config"] is None
+
+    state.plan_config = PlanCaptureConfig(strict=True, scope="power")
+    _interactive_module._interactive_show_preview(state)
+    assert preview.call_args.kwargs["plan_config"] == "strict:true,scope:power"
 
     state.val_config = ValidationConfig()
     state.force_config = ForceConfig()

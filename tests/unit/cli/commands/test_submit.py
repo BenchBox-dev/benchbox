@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
-from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.core.results.models import QueryExecution
 from tests.fixtures.result_dict_fixtures import make_power_only_phases
 
@@ -101,7 +101,7 @@ def _sha256(data: bytes) -> str:
 
 
 def _canonical_file_bytes(path: Path) -> bytes:
-    return canonical_json_bytes(json.loads(path.read_text(encoding="utf-8")))
+    return canonical_companion_bytes(path.name, json.loads(path.read_text(encoding="utf-8")))
 
 
 def _hostname_bundle(path: Path) -> None:
@@ -1292,7 +1292,7 @@ def test_submit_redacts_raw_plans_and_applied_ledger_companions(
     packaged_applied = (out_dir / "bundle" / "tpch_duckdb.applied.json").read_text(encoding="utf-8")
     assert "/Users/developer" not in packaged_plans + packaged_applied
     assert "developer-macbook-pro" not in packaged_plans
-    assert json.loads(packaged_plans)["queries"]["q1"]["plan"]["raw_explain_output"] is None
+    assert "raw_explain_output" not in json.loads(packaged_plans)["queries"]["q1"]["plan"]
     assert json.loads(packaged_applied)["statements"][0]["statement_redacted"] is True
 
 

@@ -160,10 +160,10 @@ def test_exported_plans_companion_has_no_local_paths(tmp_path, anonymize):
     for forbidden in _forbidden(tmp_path):
         assert forbidden not in text
     assert find_public_path_leaks(payload) == []
-    entry = payload["queries"]["Q1"]
+    entry = payload["queries"]["Q1#0:power"]
     assert entry["plan"]["plan_text"] == plan.plan_text
     assert "fingerprint" not in entry
-    assert build_plans_payload(result)["queries"]["Q1"]["plan"]["plan_text"] == plan.plan_text
+    assert build_plans_payload(result)["queries"]["Q1#0:power"]["plan"]["plan_text"] == plan.plan_text
 
 
 def test_loaded_data_directories_are_redaction_roots_outside_the_detector(tmp_path):

@@ -27,6 +27,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
+from benchbox.core.results.plans_companion import NON_POWER_PHASES, PLAN_CAPTURE_SCOPE_POWER
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -982,7 +983,13 @@ _EXEC_CTX_TRUTHY = [
     ("strict_plan_capture", "strict_plan_capture", True),
     ("non_interactive", "non_interactive", True),
 ]
-_EXEC_CTX_VALUE = ["validation_mode", "query_subset", "tuning_mode", "billable_platform_acknowledgement"]
+_EXEC_CTX_VALUE = [
+    "validation_mode",
+    "query_subset",
+    "tuning_mode",
+    "billable_platform_acknowledgement",
+    "plan_capture_scope",
+]
 
 
 def _build_execution_from_context(result: BenchmarkResults, driver_metadata: dict[str, Any]) -> dict[str, Any]:
@@ -1201,6 +1208,9 @@ def _build_config_block(result: BenchmarkResults) -> dict[str, Any]:
     for key in _CONFIG_RUN_ONLY:
         if run_cfg.get(key):
             config[key] = run_cfg[key]
+
+    if ctx.get("capture_plans") and ctx.get("plan_capture_scope"):
+        config["plan_capture_scope"] = ctx["plan_capture_scope"]
 
     exec_mode = None
     if isinstance(result.execution_metadata, Mapping):
@@ -1446,6 +1456,7 @@ def compute_plan_capture_stats(
     capture_plans: bool,
     *,
     existing_errors: list[dict[str, Any]] | None = None,
+    scope: str | None = None,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     rows = [qr for qr in query_results if isinstance(qr, dict)]
     ids_with_plan: set[str] = {str(qr.get("query_id", "")) for qr in rows if qr.get("query_plan") is not None}
@@ -1455,6 +1466,8 @@ def compute_plan_capture_stats(
         return plans_captured, 0, []
 
     success_rows = [qr for qr in rows if str(qr.get("status", "")).upper() == "SUCCESS"]
+    if scope == PLAN_CAPTURE_SCOPE_POWER:
+        success_rows = [qr for qr in success_rows if qr.get("test_type") not in NON_POWER_PHASES]
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
     candidate_rows = measurement_rows or success_rows
 
@@ -1605,12 +1618,15 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         stream_id_disambiguates = len(set(stream_ids)) == len(stream_ids)
         rows_by_key: dict[str, list[dict[str, Any]]] = {}
         for qr in rows:
-            if not multi_stream:
+            test_type = qr.get("test_type")
+            if test_type:
+                key = f"{query_id}#{qr.get('stream_id', 0)}:{test_type}"
+            elif not multi_stream:
                 key = query_id
             elif stream_id_disambiguates:
                 key = f"{query_id}#{qr.get('stream_id', 0)}"
             else:
-                key = f"{query_id}#{qr.get('stream_id', 0)}:{qr.get('test_type', '')}"
+                key = f"{query_id}#{qr.get('stream_id', 0)}:"
             rows_by_key.setdefault(key, []).append(qr)
 
         for key, key_rows in rows_by_key.items():

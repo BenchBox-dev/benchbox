@@ -33,6 +33,7 @@ from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.normalizer import get_query_map, normalize_result_dict
+from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
@@ -305,10 +306,11 @@ class ResultExporter:
         plans_payload = build_plans_payload(result)
         if not plans_payload:
             return
-        if self.anonymize and self.anonymization_manager:
+        public = bool(self.anonymize and self.anonymization_manager)
+        if public:
             plans_payload = anonymize_plans_payload(plans_payload, self._plan_redaction_roots(result))
         plans_path = self._create_file_path(f"{filename_base}.plans.json")
-        self._write_file(plans_path, canonical_json_text(plans_payload))
+        self._write_file(plans_path, plans_companion_text(plans_payload, drop_platform_metadata=public))
         self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
 
     def _record_plan_history(self, result: ResultLike) -> None:

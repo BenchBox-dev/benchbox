@@ -85,8 +85,17 @@ def test_measurement_job_uses_seed_phases_streams_and_estimated_capture() -> Non
         )
         assert cell["phases"] == scheduled["phases"]
         assert cell["streams"] == scheduled["streams"]
-    run = next(s for s in job["steps"] if s.get("name") == "Run with plan capture on, then off")["run"]
-    assert "--capture-plans --no-analyze-plans" in run
+    run = next(s for s in job["steps"] if str(s.get("name", "")).startswith("Run three paired samples"))["run"]
+    assert "--capture-plans --no-analyze-plans --plan-config scope:power" in run
     assert "--official" in run
     assert "strict:true" not in run
+    assert "for sample in 1 2 3" in run
     assert run.index("run_cell on") < run.index("run_cell off")
+
+
+def test_measurement_job_reports_all_samples_and_checks_the_final_companion() -> None:
+    job = _workflow()["jobs"]["measure-plan-capture"]
+    measure = next(s for s in job["steps"] if s.get("name") == "Measure capture overhead and companion size")["run"]
+    assert "--wall-seconds-off" in measure and "--wall-seconds-on" in measure
+    assert "wall-off-$sample.txt" in measure and "wall-on-$sample.txt" in measure
+    assert '--results-dir "$MEASURE_DIR/on-3/results"' in measure

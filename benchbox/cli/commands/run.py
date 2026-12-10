@@ -28,6 +28,7 @@ from benchbox.cli.composite_params import (
     PlanCaptureConfig,
     TableFormatConfig,
     ValidationConfig,
+    reject_unsupported_plan_scope,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.exceptions import (
@@ -37,6 +38,7 @@ from benchbox.cli.exceptions import (
     ValidationRules,
     create_error_handler,
 )
+from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.failed_run_report import report_failed_run_artifact
 from benchbox.cli.help import BenchBoxCommand, advanced_option
@@ -94,6 +96,7 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
     result_cli_failure_reason,
@@ -216,42 +219,6 @@ def _render_post_run_charts(
             console.print(Text.from_ansi(chart))
     except Exception:
         logger.debug("Failed to render post-run summary charts", exc_info=True)
-
-
-def _build_execution_context(
-    phases_to_run: list[str],
-    seed: int | None,
-    compression: CompressionConfig,
-    mode: str | None,
-    official: bool,
-    validation: ValidationConfig,
-    force: ForceConfig,
-    queries_to_run: list[str] | None,
-    capture_plans: bool,
-    strict_plan_capture: bool,
-    non_interactive: bool,
-    tuning: str | None,
-    billable_acknowledgement: dict[str, object] | None = None,
-) -> ExecutionContext:
-    return ExecutionContext(
-        entry_point="cli",
-        phases=phases_to_run,
-        seed=seed,
-        compression_enabled=compression.enabled,
-        compression_type=compression.type,
-        compression_level=compression.level,
-        mode=mode or "sql",
-        official=official,
-        validation_mode=validation.mode if validation.mode != "exact" else None,
-        force_datagen=force.datagen,
-        force_upload=force.upload,
-        query_subset=queries_to_run,
-        capture_plans=capture_plans,
-        strict_plan_capture=strict_plan_capture,
-        non_interactive=non_interactive,
-        tuning_mode=tuning_modes.NOTUNING if tuning == tuning_modes.NOTUNING else tuning,
-        billable_platform_acknowledgement=billable_acknowledgement,
-    )
 
 
 def _canonical_tuning_mode(s: types.SimpleNamespace) -> str | None:
@@ -535,6 +502,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
     s.strict_plan_capture = plan_cfg.strict
+    s.plan_capture_scope = plan_cfg.scope
     s.plan_queries_str = ",".join(plan_cfg.queries) if plan_cfg.queries else None
     s.show_query_plans = s.show_plans
 
@@ -582,10 +550,13 @@ def _strict_translation_config_entry(s: types.SimpleNamespace) -> dict[str, Any]
 
 
 def _plan_capture_override_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    scope = getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL)
+    reject_unsupported_plan_scope(scope, s.resolved_mode, s.capture_plans)
     return {
         "capture_plans": s.capture_plans,
         "strict_plan_capture": s.strict_plan_capture,
         "plan_queries": s.plan_queries,
+        "plan_capture_scope": scope,
         "normalize_plan_literals": s.normalize_plan_literals,
         "execution_mode": s.resolved_mode,
     }
@@ -1145,23 +1116,28 @@ def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, obj
 
 def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionContext:
     plan: ResolvedRunPlan = s.resolved_run_plan
-    return _build_execution_context(
+    return build_execution_context(
         phases_to_run=list(plan.phases),
         seed=plan.seed,
-        compression=CompressionConfig(
-            enabled=plan.compression_enabled,
-            type=plan.compression_type,
-            level=plan.compression_level,
-        ),
         mode=plan.resolved_mode,
-        official=s.official,
-        validation=s.val_config,
-        force=s.force_config,
         queries_to_run=list(plan.queries) if plan.queries is not None else None,
-        capture_plans=s.capture_plans,
-        strict_plan_capture=s.strict_plan_capture,
-        non_interactive=s.non_interactive,
         tuning=plan.canonical_tuning_mode,
+        options=RunOptions(
+            compression=CompressionConfig(
+                enabled=plan.compression_enabled,
+                type=plan.compression_type,
+                level=plan.compression_level,
+            ),
+            validation=s.val_config,
+            force=s.force_config,
+            official=s.official,
+            non_interactive=s.non_interactive,
+        ),
+        plan_capture=PlanCaptureSettings(
+            capture_plans=s.capture_plans,
+            strict=s.strict_plan_capture,
+            scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        ),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )
 
@@ -1903,7 +1879,10 @@ def _data_or_load_handle_result(
     "--plan-config",
     type=PLAN_CONFIG,
     default=None,
-    help="Plan capture config: queries:1,6,17,strict:true (capture is once-per-query; use --analyze-plans for detail)",
+    help=(
+        "Plan capture config: queries:1,6,17,strict:true,scope:power (capture is once-per-query; "
+        "scope:power captures only the power test; use --analyze-plans for detail)"
+    ),
 )
 @advanced_option(
     "--normalize-plan-literals",
