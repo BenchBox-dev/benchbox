@@ -4,6 +4,7 @@
   ],
   "context": "Draft branch feat/seed-dispatch-intake, commit b2cdd9a2f5, worktree ~/Developer/worktrees/BenchBox.wt-feat-seed-dispatch-intake; not pushed. It adds dispatch admission, the single-run rule and a not_selected status for unselected cells.",
   "description": "Develop (#4900) lets a seed PR skip reading added bundles only when verify-seed-intake.yml matched them with a scheduled seed-corpus.yml run. A manual dispatch, for example of one benchmark, does not qualify. Admitting dispatch makes the producer repeatable. The draft rule 'the only seed-corpus run at its commit' was refused by local review: c1-D1 (High) deletion of earlier runs or waiting for develop to move lets a maintainer choose the run whose numbers they like; c1-D2 (Medium) the docs claimed otherwise. Options: verify dispatched runs but review their PRs in full; harden with run-number gap detection and newest-run-since-last-intake; or keep schedule only. The owner chose to take no action for now (2026-12-10).",
+  "drop_reason": "Superseded by the owner decisions of 2026-12-10: any seed-corpus.yml run on develop, scheduled or dispatched, any attempt, may prove producer 'ci', and data PRs no longer need producer admission to merge. Its run-choice risk (choosing which dispatch run to publish) is carried into the threat model of adr-develop-corpus-archive-real-reasons-20261210. Its unpushed branch feat/seed-dispatch-intake and worktree should be removed by their owner.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
@@ -20,6 +21,14 @@
       "op": "update",
       "op_id": "d35beac46c73401e97cbf24102195b54",
       "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:47:02Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "682ca2a835dc412dbfa6a23edeb111cd",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }
