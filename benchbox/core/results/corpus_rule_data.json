@@ -943,7 +943,7 @@
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
     ],
-    "sql_sha256": "549c8a5c867f06446c5851793ac7ff36d7db32bb6fae5f05a8f054fcbaf53645",
+    "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
     "strategies": {
       "apply": "update_insert_transaction",
       "boolean": "schema_emit",
