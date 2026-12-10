@@ -20,6 +20,7 @@ from benchbox.cli.config import DirectoryManager
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.failed_run import FAILED_RUN_DIRNAME
 from benchbox.core.results.loader import find_latest_result, load_result_file
+from benchbox.core.schemas import ExecutionContext
 from benchbox.core.visualization.result_plotter import ResultPlotter
 from benchbox.validation.bundle import FAILED_RUN_SUFFIX, validate_bundles
 from tests.fixtures.qualification_receipts import RUN_TIMESTAMP, make_receipt
@@ -94,6 +95,15 @@ def test_failed_qualification_writes_the_receipt_and_timings(tmp_path, capsys):
     assert f"Failed-run artifact: {artifact}" in capsys.readouterr().out.replace("\n", "")
 
 
+def test_failed_run_with_a_real_execution_context_serializes_its_timestamp(tmp_path):
+    context = ExecutionContext(entry_point="cli").model_dump()
+    result = _failed_qualification_result(execution_context=context)
+
+    payload = json.loads(_run_failed(tmp_path, result).read_text(encoding="utf-8"))
+
+    assert payload["result"]["execution"]["timestamp"] == context["invocation_timestamp"].isoformat()
+
+
 def test_failed_stage_writes_the_artifact_and_names_it_on_stderr_when_quiet(tmp_path, capsys):
     stages = [{"stage": "post_load", "status": "FAILED", "errors": ["store_sales is empty"]}]
     result = make_benchmark_results(
@@ -131,7 +141,9 @@ def test_unwritable_artifact_still_exits_one_without_a_path(tmp_path, capsys):
     with pytest.raises(SystemExit):
         run_module._direct_handle_result(settings, _failed_qualification_result(), orchestrator, MagicMock())
     settings.ctx.exit.assert_called_once_with(1)
-    assert "Failed-run artifact" not in capsys.readouterr().out
+    output = capsys.readouterr()
+    assert "Failed-run artifact" not in output.out
+    assert "Could not write the failed-run artifact" in output.err
 
 
 def test_passed_run_output_is_the_exported_path_and_writes_no_failed_artifact(tmp_path, capsys):

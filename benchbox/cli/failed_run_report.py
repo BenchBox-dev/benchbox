@@ -31,6 +31,7 @@ def report_failed_run_artifact(s: types.SimpleNamespace, result: Any, orchestrat
         artifact_path = write_failed_run_artifact(result, directories.results_dir, result_path.stem)
     except Exception as exc:
         logger.warning("Could not write the failed-run artifact: %s", exc)
+        fatal(f"Could not write the failed-run artifact: {exc}")
         return
     if s.quiet:
         fatal(f"Failed-run artifact: {artifact_path}")
