@@ -33761,6 +33761,13 @@
       "status": "done",
       "title": "Corpus bundles carry no EOL attribute, so a CRLF checkout breaks byte identity"
     },
+    "corpus-cohort-depth-gate-ignores-vanished-documented-cohort-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide whether the shallow-cohort gate must fail when a documented shallow cohort disappears"
+    },
     "corpus-container-server-engines-execution-class": {
       "claim": null,
       "needs": [],
