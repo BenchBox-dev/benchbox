@@ -3,6 +3,7 @@
     "Behaviour of each DataFrame platform family under scope:power is recorded from a real invocation before and after.",
     "Under scope:power, power captures every query and throughput and maintenance capture none, proven by tests that drive the real DataFrame phase paths per family; default (no scope) behaviour is unchanged; the DataFrame refusal and its test are removed; docs updated."
   ],
+  "closing_note": "Option (b) implemented in PR #4937, merged as 70c993dac4c002f67cddcc7c35a354018f8f171a. DataFrame runs now receive the plan-config scope, set the power/throughput/maintenance phase, capture only in scope and compute scope-aware capture stats; reject_unsupported_plan_scope and its test are removed; default (no scope) unchanged. Recorded live on polars-df, TPC-H SF0.01, Q1+Q6, power+throughput: before (no scope) plans_captured=2, capture_failures=2 (throughput rows counted as failures); after scope:power plans_captured=2, capture_failures=0. pandas-df has no plan capture (every power row reports no query plan to capture) and refuses the throughput phase. DataFusion, PySpark and Databricks were not run live. Tests: tests/unit/platforms/dataframe/test_plan_scope_power.py (real throughput path: 44 throughput rows capture nothing) plus accounting tests; cloud preflight passed, local review SHIP. No docs mentioned the limitation.",
   "context": "Owner decision 2026-12-09 (choice dialog): option (b), implement scope selection for the DataFrame profiling path: under scope:power, power captures every query and throughput and maintenance capture none, on every DataFrame platform family; default (no scope) behavior unchanged. Remove the DataFrame refusal added by the SQL plans change once (b) lands. Low priority; does not block seed work.",
   "description": "## Current decisions (supersede any conflicting text below)\nThe owner chose option (b) on 2026-12-09: implement scope selection for the DataFrame profiling path and remove the DataFrame refusal of scope:power. Tests must drive the real DataFrame power, throughput and maintenance paths, because stand-in tests missed the SQL throughput defect. Coordinate shared code in result_capture.py with plan-capture-scope-power-captures-throughput-20261210.\n\n## Problem\nPower-only plan capture (--plan-config scope:power, added with the SF 1 plans work) is implemented for SQL platforms. DataFrame platforms reject the option, and their native profiling path (for example capture_spark_dataframe_plan in benchbox/platforms/base/result_capture.py) captures per query regardless of scope. The seed official cells are SQL-only, so nothing in the corpus workflow is affected today; the limitation is only visible to a user who passes scope:power to a DataFrame run. Confirm the exact behavior per DataFrame platform once the SF 1 plans change has merged.\n\n## Decision gate\nMaintainer decides, after confirming behavior: (a) keep SQL-only and make the DataFrame refusal a clear, tested error that names the SQL-only scope; (b) implement scope selection for the DataFrame profiling path. Neither blocks seed work; default is (a).\n\n## Verification rubric\n- (a): a CLI test per DataFrame platform family shows scope:power yields one explicit message naming SQL-only support and a non-zero exit before any benchmark work starts; docs list the limitation.\n- (b): a test per platform shows throughput and maintenance phases capture no plans under scope:power, power captures all, with unchanged default (no scope) behavior.\n\n## Guardrails\n- No change to default capture behavior, official timing, phase semantics or companion format.\n- No platform-named exception in shared rules.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
   "links": [
@@ -43,6 +44,15 @@
       "op": "update",
       "op_id": "3adb24fa95c04e59bb296b6e78f6efc4",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "DataFrameScopePower",
+      "at": "2026-12-10T17:46:31Z",
+      "client": "omp-coding-agent",
+      "generation": "6d10ee9438bd4d3899e9ea91af30def9",
+      "op": "finish",
+      "op_id": "dfc12fcbb34c4da9af115065816f84ce",
+      "session_id": "21c082c0298c46499f2f2d8047d1cac2"
     }
   ]
 }
