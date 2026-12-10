@@ -46436,17 +46436,12 @@
       "title": "Nightly throughput UAT fails silently: run-official exits 1 with no message since full-spec enforcement"
     },
     "nightly-v2-fix-windows-security-reporter-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T03:44:33Z",
-        "generation": "9fa1d86b860947419c637750122b383e",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b"
-      },
+      "claim": null,
       "needs": [
         "nightly-testing-remediation-umbrella-20261209"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fix t3:windows worker cap, t3:security pip-audit scan, and Report T3 guards in nightly-v2.yml"
     },
     "nightly-v2-liveness-port-20261008": {
