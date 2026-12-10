@@ -57313,10 +57313,11 @@
       "claim": null,
       "needs": [
         "tpcdi-verified-native-version-040-20261210",
-        "data-pr-metadata-only-review-all-producers-20261210"
+        "data-pr-metadata-only-review-all-producers-20261210",
+        "seed-owner-submission-provenance-20261210"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Seed corpus generates TPC-DI natively without Java and the tpcdi/duckdb/sf5 cell is re-dispatched"
     },
     "seed-corpus-tpch-official-20261016": {
