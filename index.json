@@ -57306,7 +57306,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide whether a dispatched seed-corpus run may produce seed bundles that review leaves unread"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
