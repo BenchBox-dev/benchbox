@@ -57323,10 +57323,15 @@
       "title": "Prove a genuine scheduled seed through the bounded review and verification paths"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T14:06:51Z",
+        "generation": "a40fae9031f4476595926551847718ac",
+        "renewals": 0,
+        "worker": "SeedRerunAndLayout"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Re-run the data PR review when results-data succeeds, not when the seed verifier finishes"
     },
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
