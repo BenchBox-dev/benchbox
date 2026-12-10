@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The workflow computes: fork data PRs per month for the last three months; results-data/ size on develop; and the CI-delay signal as defined in the ADR (for example median queue plus run time of code PRs in weeks with versus without data merges), each with its threshold and a met/not-met verdict.",
+    "Unit tests cover the signal computation and thresholds with fixtures; a manual workflow_dispatch run on develop succeeds and its summary is recorded here.",
+    "When a signal holds, exactly one issue is opened or updated; it never changes repository content."
+  ],
+  "context": "Owner decisions 2026-12-10 (choice dialog, second round): (1) the 618 existing bundles keep their bytes untouched and show as 'origin not recorded' in the inventory and Explorer; no rewrite and no inferred labels; (2) move the flat TPC-DI bundle from #4923 to the nested layout in one fully reviewed PR, bytes unchanged, ledger and inventory updated; (3) the Explorer shows a small origin label on each result's detail page: 'Produced by CI', 'Submitted by maintainer' or 'Origin not recorded'; no list filter; (4) publish the contributor docs that point submissions at develop now, while fork intake stays frozen for further development; (5) the extraction trigger is checked by a scheduled workflow that computes and posts the three signals monthly.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; accepted bundle bytes are never changed or purged; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets without an owner decision; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution; no session or tracker labels in durable text. The workflow is read-only: contents read, pull-requests read, issues write only; it must not dispatch other workflows.",
+  "description": "The ADR's extraction trigger reconsiders moving the corpus out of core when any signal holds: five or more fork data submissions a month for three consecutive months; results-data/ larger than 250 MB; or data merges measurably delaying code CI. Add a scheduled workflow (monthly, read-only, no secrets beyond the default token) that computes the three signals from the GitHub API and the develop tree, writes them to the job summary and a retained artifact, and opens or updates one issue when a signal holds.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:12:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c4cc12c01caf46d1a2a5f78c6120575e",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}
