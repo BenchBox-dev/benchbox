@@ -25,7 +25,6 @@ def _adapter(scope: str, phase: str | None = None, **extra) -> SimpleNamespace:
         **extra,
     )
     adapter._plan_capture_in_scope = lambda: ResultCaptureMixin._plan_capture_in_scope(adapter)
-    adapter._enter_plan_phase = lambda key, labels: TestDriversMixin._enter_plan_phase(adapter, key, labels)
     adapter._execute_power_fallback = lambda *args: TestDriversMixin._execute_power_fallback(adapter, *args)
     adapter._label_power_rows = TestDriversMixin._label_power_rows
     return adapter

@@ -206,6 +206,11 @@ def _greybeam_routed(adapter: Any) -> bool:
     return is_greybeam_gateway(getattr(getattr(adapter, "gateway_endpoint", None), "name", None))
 
 
+def _enter_plan_phase(adapter: Any, phase_key: str, labels: dict[str, Any]) -> Any:
+    adapter._plan_capture_phase = phase_key
+    return labels[phase_key]
+
+
 class _CapturedPlan(NamedTuple):
     plan: Any
     fingerprint: str | None
@@ -915,10 +920,6 @@ class TestDriversMixin:
         self._plan_capture_phase = "power"
         return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
 
-    def _enter_plan_phase(self, phase_key: str, labels: dict[str, Any]) -> Any:
-        self._plan_capture_phase = phase_key
-        return labels[phase_key]
-
     @staticmethod
     def _label_power_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for row in rows:
@@ -1032,7 +1033,7 @@ class TestDriversMixin:
         for phase_key, phase_round in plan:
             if run_stop_requested():
                 break
-            phase_label, method_name = self._enter_plan_phase(phase_key, labels)
+            phase_label, method_name = _enter_plan_phase(self, phase_key, labels)
             phase_config = run_config
             if phase_round is not None:
                 phase_label = f"{phase_label} {phase_round}"
