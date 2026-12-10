@@ -408,3 +408,55 @@ def test_dry_run_refuses_uncommitted_work(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "uncommitted or untracked files" in result.stderr
+
+
+REVIEW_OUTPUT = (
+    "Local review: reviewer omp, decision DO NOT SHIP.\n"
+    "Summary text with [High] mentions.\n"
+    "  [Critical] C1-F1 benchbox/core/a.py:12 Unbounded read of input\n"
+    "      The body quotes TOKEN=abcd1234 and https://gw.example.ts.net/v1 and says more.\n"
+    "  [High] C1-F2 scripts/b.py:7 Lock leaked on error path\n"
+    "      Body detail two.\n"
+    "  [Medium] tests/c.py:3 Missing assertion\n"
+    "      Body detail three.\n"
+    "Refusing to open the PR: the local review decided DO NOT SHIP.\n"
+)
+
+
+def test_findings_report_has_one_line_per_finding_without_bodies() -> None:
+    lines = handoff.review_finding_lines(REVIEW_OUTPUT)
+    assert lines == [
+        "C1-F1 Critical benchbox/core/a.py:12 Unbounded read of input",
+        "C1-F2 High scripts/b.py:7 Lock leaked on error path",
+        "- Medium tests/c.py:3 Missing assertion",
+    ]
+
+
+def test_findings_report_redacts_secret_shaped_titles() -> None:
+    output = (
+        "  [High] C1-F1 a.py:1 Leaks token=sk-live-123 to https://gw.internal.ts.net/x via 100.64.0.5\n"
+        f"  [High] C1-F2 a.py:2 Echoes {'A' * 40}\n"
+    )
+    report = "\n".join(handoff.review_finding_lines(output))
+    for leaked in ("sk-live-123", "gw.internal", "100.64.0.5", "A" * 40):
+        assert leaked not in report
+    assert len(report.splitlines()) == 2
+
+
+def test_findings_command_prints_only_finding_lines(tmp_path: Path, capsys) -> None:
+    log = tmp_path / "pr-open.log"
+    log.write_text(REVIEW_OUTPUT, encoding="utf-8")
+    assert handoff.main(["findings", str(log)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 3
+    assert "body" not in "".join(printed).lower()
+
+
+def test_findings_command_refuses_an_unreadable_log(tmp_path: Path, capsys) -> None:
+    assert handoff.main(["findings", str(tmp_path / "missing.log")]) == 2
+
+
+def test_prompt_reports_findings_through_the_extractor_not_the_log() -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
+    assert "scripts/cloud_handoff.py findings /tmp/cloud-handoff-pr-open.log" in prompt
+    assert "> /tmp/cloud-handoff-pr-open.log 2>&1" in prompt

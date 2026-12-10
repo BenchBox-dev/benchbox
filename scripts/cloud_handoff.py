@@ -35,6 +35,18 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+FINDING_HEADER = re.compile(
+    r"^  \[(?P<severity>Critical|High|Medium|Low|Info)\] "
+    r"(?:(?P<id>[^\s:]+) )?(?P<file>\S+):(?P<line>[0-9]+) (?P<title>\S.*)$",
+    re.IGNORECASE,
+)
+SECRET_SHAPED = re.compile(
+    r"[A-Za-z][A-Za-z0-9+-]*://\S+|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\w-]+(?:\.[\w-]+)*\.(?:ts\.net|local|internal)\b"
+    r"|\b(?:[A-Za-z0-9_-]*(?:key|token|secret|password)[A-Za-z0-9_-]*)\s*[=:]\s*\S+"
+    r"|\b[A-Za-z0-9_+/=-]{32,}\b",
+    re.IGNORECASE,
+)
+TITLE_LIMIT = 200
 
 
 class HandoffError(Exception):
@@ -89,6 +101,17 @@ def parse_report(message: str) -> tuple[str, str]:
     if state.strip() not in (*FINAL_STATES, "pending"):
         return "error", f"unreadable report: {first[:200]!r}"
     return state.strip(), description.strip()
+
+
+def review_finding_lines(output: str) -> list[str]:
+    lines = []
+    for raw in ANSI.sub("", output).replace("\r", "\n").splitlines():
+        match = FINDING_HEADER.match(raw)
+        if match is None:
+            continue
+        title = SECRET_SHAPED.sub("<redacted>", match["title"].strip())[:TITLE_LIMIT]
+        lines.append(f"{match['id'] or '-'} {match['severity'].title()} {match['file']}:{match['line']} {title}")
+    return lines
 
 
 def final_exit(state: str) -> int | None:
@@ -341,8 +364,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     wait_parser.add_argument("--sha", required=True)
     wait_parser.add_argument("--timeout-minutes", type=float, default=90.0)
     wait_parser.add_argument("--interval-seconds", type=float, default=60.0)
+    findings_parser = commands.add_parser("findings")
+    findings_parser.add_argument("log", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "findings":
+            try:
+                output = args.log.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                raise HandoffError(f"cannot read {args.log}: {exc.strerror}") from exc
+            print("\n".join(review_finding_lines(output)))
+            return 0
         if args.command == "start":
             return start(args.dry_run, args.model, args.effort or "")
         return wait(args.sha, args.timeout_minutes, args.interval_seconds)
