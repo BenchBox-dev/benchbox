@@ -244,16 +244,6 @@ class RankingConfig:
     require_success: bool = True
 
 
-def _workload_metadata(result: Any) -> dict[str, Any]:
-    effective_revisions, _ = effective_results_query_revisions(result)
-    fields = {
-        "query_revisions": effective_revisions,
-        "data_generator_backend": getattr(result, "data_generator_backend", None),
-        "data_generation_hash": getattr(result, "data_generation_hash", None),
-    }
-    return {key: value for key, value in fields.items() if value}
-
-
 class ResultDatabase:
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
@@ -437,7 +427,9 @@ class ResultDatabase:
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
         }
-        metadata.update(_workload_metadata(result))
+        effective_revisions, _ = effective_results_query_revisions(result)
+        if effective_revisions:
+            metadata["query_revisions"] = effective_revisions
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
