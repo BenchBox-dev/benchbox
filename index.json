@@ -56469,15 +56469,10 @@
       "title": "Make an invalid execution.timeout_seconds a usage error in run-official"
     },
     "run-output-does-not-hold-local-databases-20261208": {
-      "claim": {
-        "expires_at": "2026-12-11T22:37:21Z",
-        "generation": "fdb279c15ea647d49b3e3d55c2493d41",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "benchbox run --output does not hold local database files, so runs silently reuse a shared database"
     },
     "run-output-flag-does-not-place-result-files-20261117": {
