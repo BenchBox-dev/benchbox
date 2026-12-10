@@ -222,9 +222,10 @@ result; not comparable to TPC Benchmark Results."
   over 3600 s, or a late visibility query, makes the run not valid.
 - **Rankings.** `benchbox report rankings` never ranks TPC-DI. The Results
   Explorer ranks by TPC_DI_RPS at the standard scale factors 3, 5, 10 and 100.
-  At 10 and 100, ranking rests on internal consistency alone.
 - **Publication evidence.** BenchBox checks that the bundle agrees with itself
-  and that source evidence at 3 and 5 matches the measured DIGen references.
+  and that its source evidence (report hash and row counts) matches a measured
+  reference: for `benchbox-datagen` at 3, 5, 10 and 100, and for DIGen at 3 and 5.
+  A DIGen bundle at 10 or 100 has no reference and rests on internal consistency.
   Neither check attests that the run happened as recorded. The evidence is
   self-reported both where it matches a reference and where no reference exists.
   Publishing a result needs a full audit pass, a valid run and the owner's approval.

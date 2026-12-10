@@ -16,7 +16,7 @@ from benchbox.core.results.corpus_rule import tpcdi_public_refusal
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
 from benchbox.core.results.status import bundle_non_clean_reason, result_non_clean_reason
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import COMPANION_SUFFIXES, NON_RESULT_SUFFIXES
 
 from .store import PublicationRecord, PublicationStore, build_reference
 
@@ -63,7 +63,7 @@ class BundlePublisher:
                 errors=[f"Source bundle not found: {source_bundle}"],
             )
 
-        if bundle_path.suffix != ".json" or bundle_path.name.endswith(COMPANION_SUFFIXES):
+        if bundle_path.suffix != ".json" or bundle_path.name.endswith(NON_RESULT_SUFFIXES):
             return BundlePublishResult(
                 success=False,
                 errors=[

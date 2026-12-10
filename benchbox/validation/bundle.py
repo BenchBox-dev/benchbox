@@ -465,7 +465,9 @@ STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
 )
 
 OVERRIDE_SUFFIX = ".override.json"
+FAILED_RUN_SUFFIX = ".failed.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", OVERRIDE_SUFFIX)
+NON_RESULT_SUFFIXES = (*COMPANION_SUFFIXES, FAILED_RUN_SUFFIX)
 SUBMISSION_MANIFEST_FILENAME = "submission-manifest.json"
 SUBMISSION_MANIFEST_SUFFIX = ".manifest.json"
 PUBLIC_CLEAN_VALIDATION_STATUS = "passed"

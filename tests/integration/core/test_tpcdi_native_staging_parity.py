@@ -23,6 +23,8 @@ REFERENCE_ENV = "BENCHBOX_TPCDI_DIGEN_REFERENCE_DIR"
 REFERENCE_SUMMARY = "tpcdi_digen_sha256.json"
 REFERENCE_RUN_DIRECTORY = "sf{scale}-w10"
 DIGEST_ORACLE = Path(__file__).with_name("tpcdi_digen_file_sha256.json")
+ORACLE_SCALES = sorted(int(scale) for scale in json.loads(DIGEST_ORACLE.read_text(encoding="utf-8"))["scale_factors"])
+HOST_REFERENCE_SCALES = sorted(scale for scale in NATIVE_SOURCE_REFERENCES if scale <= 10)
 SCALES = (3, 5, 10)
 NATIVE_ONLY_REPORT_PREFIXES = ("Generator:",)
 DIGEN_ONLY_REPORT_PREFIXES = ("PDGF Version:",)
@@ -56,8 +58,8 @@ def java_free_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
 
 
-@pytest.mark.parametrize("scale", sorted(NATIVE_SOURCE_REFERENCES))
-def test_released_native_staging_matches_the_recorded_source(
+@pytest.mark.parametrize("scale", HOST_REFERENCE_SCALES)
+def test_native_generation_matches_the_recorded_source_reference(
     scale: int, tmp_path: Path, java_free_environment: None
 ) -> None:
     reference = NATIVE_SOURCE_REFERENCES[scale]
@@ -71,6 +73,13 @@ def test_released_native_staging_matches_the_recorded_source(
     }
     report = (result.output_dir / digen.REPORT_NAME).read_text(encoding="utf-8")
     assert hashlib.sha256(digen.normalise_report(report).encode("utf-8")).hexdigest() == reference["report_sha256"]
+
+
+@pytest.mark.parametrize("scale", ORACLE_SCALES)
+def test_released_native_staging_matches_the_recorded_files(
+    scale: int, tmp_path: Path, java_free_environment: None
+) -> None:
+    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_digen_source_data()
 
     oracle = json.loads(DIGEST_ORACLE.read_text(encoding="utf-8"))["scale_factors"][str(scale)]
     files = {

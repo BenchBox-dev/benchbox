@@ -421,7 +421,11 @@ class TestDirectHandleResult:
         settings = SimpleNamespace(ctx=ctx, quiet=quiet, publish=True)
         result = SimpleNamespace(validation_status="FAILED", validation_details=details, failed_queries=0)
 
-        with patch.object(_run_module, "_export_orchestrated_result") as export, pytest.raises(SystemExit):
+        with (
+            patch.object(_run_module, "_export_orchestrated_result") as export,
+            patch.object(_run_module, "report_failed_run_artifact"),
+            pytest.raises(SystemExit),
+        ):
             _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
 
         ctx.exit.assert_called_once_with(1)
@@ -464,9 +468,15 @@ class TestDirectHandleResult:
                 "qualification failed: Q5 error (connection lost)",
             ),
             (
-                [{"statement": str(n), "verdict": "mismatch", "detail": "wrong rows"} for n in range(1, 6)],
-                "qualification failed in 5 statements: Q1 mismatch (wrong rows); Q2 mismatch (wrong rows); "
-                "Q3 mismatch (wrong rows); +2 more",
+                [
+                    {"statement": str(n), "verdict": "mismatch", "rows": n, "expected_rows": n + 1, "detail": "wrong"}
+                    for n in range(1, 6)
+                ]
+                + [{"statement": "6", "verdict": "error", "detail": "boom"}],
+                "qualification failed in 6 statements: "
+                "Q1 mismatch (expected 2 rows, observed 1) (wrong); Q2 mismatch (expected 3 rows, observed 2) (wrong); "
+                "Q3 mismatch (expected 4 rows, observed 3) (wrong); "
+                "+3 more: Q4 (expected 5 rows, observed 4), Q5 (expected 6 rows, observed 5), Q6",
             ),
             (
                 [
@@ -480,7 +490,15 @@ class TestDirectHandleResult:
                         "detail": "Q17: 3 rows, expected 4",
                     }
                 ],
-                "qualification failed: Q17 mismatch (Q17: 3 rows, expected 4)",
+                "qualification failed: Q17 mismatch (expected 4 rows, observed 3) (Q17: 3 rows, expected 4)",
+            ),
+            (
+                [{"statement": "9", "verdict": "mismatch", "rows": 0, "expected_rows": 2, "detail": None}],
+                "qualification failed: Q9 mismatch (expected 2 rows, observed 0)",
+            ),
+            (
+                [{"statement": "6", "verdict": "error", "rows": None, "expected_rows": 1, "detail": "boom"}],
+                "qualification failed: Q6 error (boom)",
             ),
             ([{"statement": "1", "verdict": "match"}], "qualification failed"),
             (None, "qualification failed"),

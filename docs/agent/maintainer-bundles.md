@@ -173,6 +173,63 @@ DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale
 seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records
 `no_reference`. Any other combination records `uncertain` or `not_run` and cannot be staged.
 
+## Acceptance bar for corpus-data pull requests
+
+A pull request that adds or changes files under `results-data/bundles/` is
+accepted when it shows these five points. They are the minimum evidence: a
+review checks each one rather than inventing a different bar, and it still
+reports any other correctness, provenance or privacy defect it finds. It never
+asks for a corpus note; point 4 keeps limitations out of the corpus notes.
+
+1. **Byte-identical to the canonical staging.** Every bundle, manifest and
+   companion in the diff equals the file in the canonical staging directory
+   that the measurement archive pins for the run. Compare each file, then
+   check each file against the SHA-256 digest the archive records for it:
+
+   ```bash
+   cmp <staging dir>/<file> results-data/bundles/<file>
+   shasum -a 256 results-data/bundles/<file>
+   ```
+
+   The PR body names the staging directory, the archive entry that pins it, and
+   one line per file with the digest and the `cmp` result. A published bundle is
+   never edited to fit the PR.
+2. **Derived files regenerated, every corpus check green.** Regenerate the
+   inventory, the rule data, the compliance snapshot and the ledger seed, then
+   run the checks:
+
+   ```bash
+   uv run -- python scripts/generate_corpus_inventory.py --write
+   uv run -- python scripts/generate_corpus_rule_data.py --write
+   uv run -- python scripts/corpus_compliance_snapshot.py --write
+   make ledger-seed-recut
+   uv run -- python scripts/generate_corpus_inventory.py --check
+   uv run -- python scripts/generate_corpus_rule_data.py --check
+   uv run -- python scripts/corpus_compliance_snapshot.py --check
+   uv run -- python results-data/validate_corpus.py
+   uv run -- python scripts/check_mirror_validator_parity.py
+   uv run -- python scripts/publication/check_artifact_privacy.py results-data/bundles
+   make ledger-seed-gates
+   ```
+
+3. **Ranking effect.** A section lists every existing result whose rank, total,
+   class or lane changes because of the PR, with the old and new value, or
+   states that there is none. Take the list from the regenerated inventory and
+   compliance snapshot against the base branch:
+
+   ```bash
+   git diff origin/develop -- results-data/corpus-inventory.json results-data/compliance-classes.json
+   ```
+
+4. **Known limitations.** A section names each field that misdescribes the run
+   (for example a recorded setting that is not what the run used). The bundle
+   is never edited to correct it, and the text is not added to the corpus
+   notes.
+5. **Run-manifest exclusions.** The PR body lists every attempt in the run
+   manifest that is not published, by attempt id, with the reason it was
+   excluded; published plus excluded attempts equal the attempts in the
+   manifest. A manifest with no exclusions says so.
+
 ## Guard refusals
 
 A guard refusal is never worked around: no bypass flag, no edited guard, no

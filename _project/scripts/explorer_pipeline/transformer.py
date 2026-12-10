@@ -61,6 +61,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardware
 from benchbox.core.results.release_history import resolve_benchbox_version
+from benchbox.core.results.resource_settings import resource_settings
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
 from benchbox.core.results.status import bundle_failed_query_count, bundle_non_clean_reason, normalize_validation_status
 from benchbox.core.tuning.modes import is_canonical_mode
@@ -1777,6 +1778,14 @@ def _to_finite_float_or_none(value: Any) -> float | None:
         return None
 
 
+def _resource_settings(platform: str, bundle_data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    return resource_settings(
+        _platform_id(platform),
+        _mapping(bundle_data.get("platform")).get("raw_config"),
+        _mapping(bundle_data.get("run")).get("timestamp"),
+    )
+
+
 def _detail_environment(
     bundle: BundleDocument, bundle_data: Mapping[str, Any], bundle_path: Path
 ) -> ExplorerEnvironment:
@@ -2037,9 +2046,7 @@ class BundleTransformer:
         platform = str(bundle.platform.name)
         run_date = _utc_run_date_from_timestamp(bundle.run.timestamp)
         total_duration_s = float(bundle.run.total_duration_ms) / 1000.0
-
         environment = _detail_environment(bundle, bundle_data, bundle_path)
-
         stem = bundle_path.stem
         has_plans = _companion_has_captured_plans(bundle_path)
         has_tuning = _has_requested_tuning(bundle) or bundle_path.with_name(f"{stem}.tuning.json").exists()
@@ -2084,6 +2091,7 @@ class BundleTransformer:
             display_exclusion_reason=timing_contract.display_exclusion_reason,
             comparison_exclusion_reason=timing_contract.comparison_exclusion_reason,
             environment=environment,
+            resource_settings=_resource_settings(platform, bundle_data),
             queries=timings,
             display_timings=display_timings,
             has_plans=has_plans,

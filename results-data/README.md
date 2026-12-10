@@ -149,6 +149,9 @@ next Results Explorer build after merge.
    `results: <benchmark> <platform> sf<scale>`.
 7. CI validates schema conformance, hashes, bundle integrity, cohort
    compatibility, and inventory drift before maintainer review.
+8. A PR that adds or changes files under `results-data/bundles/` is reviewed
+   against the five-point acceptance bar in
+   [`docs/agent/maintainer-bundles.md`](../docs/agent/maintainer-bundles.md#acceptance-bar-for-corpus-data-pull-requests).
 
 The full maintained guide is published at
 <https://benchbox.dev/docs/contributing-results.html>.

@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "explorer_read_model" / "next_read_model_contract.json"
 CHECKER = REPO_ROOT / "scripts" / "publication" / "check_explorer_compat.py"
-NEXT_VERSION = 23
+NEXT_VERSION = 24
 REQUIRED_RESULT_FIELDS = (
     "corpus_class",
     "corpus_lanes",

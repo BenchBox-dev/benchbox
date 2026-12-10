@@ -48,7 +48,7 @@ from benchbox.core.results.schema_policy import (
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def find_latest_result(
     if not directory_path.exists() or not directory_path.is_dir():
         return None
 
-    result_files = [f for f in directory_path.glob("*.json") if not f.name.endswith(COMPANION_SUFFIXES)]
+    result_files = [f for f in directory_path.glob("*.json") if not f.name.endswith(NON_RESULT_SUFFIXES)]
 
     if not result_files:
         return None
