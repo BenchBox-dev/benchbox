@@ -2723,6 +2723,67 @@ def test_the_arming_attempt_never_sends_a_conditional_request(monkeypatch: pytes
     assert sent == [read, read]
 
 
+REVIEW_WAIT = "a fresh review-gate evaluation of aaaaaaaaa does not pass: Waiting for review-verdict"
+
+
+class ProbeServer:
+    def __init__(self) -> None:
+        self.versions: dict[str, int] = {}
+        self.sent: list[list[str]] = []
+
+    def change(self, fragment: str) -> None:
+        self.versions[fragment] = self.versions.get(fragment, 0) + 1
+
+    def __call__(self, cmd: list[str]) -> tuple[int, str]:
+        self.sent.append(cmd)
+        if cmd[:2] == ["git", "rev-parse"]:
+            return 0, HEAD + "\n"
+        endpoint = cmd[-1]
+        version = sum(count for fragment, count in self.versions.items() if fragment in endpoint)
+        etag = f'"{endpoint}-{version}"'
+        if f"If-None-Match: {etag}" in cmd:
+            return 1, f"HTTP/2.0 304 Not Modified\r\nEtag: {etag}\r\n\r\n"
+        return 0, f"HTTP/2.0 200 OK\r\nEtag: {etag}\r\n\r\n[]"
+
+
+def _probing(server: ProbeServer) -> pr_arm.gh_conditional.ConditionalReads:
+    pr_arm._remember_waiting([REVIEW_WAIT], HEAD, 7)
+    return pr_arm.gh_conditional.ConditionalReads(server)
+
+
+def test_a_wait_with_nothing_changed_skips_the_full_check_until_the_refresh_limit() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+    assert [pr_arm.still_blocked(reads, pr_arm.REPOSITORY) for _ in range(pr_arm.MAX_UNCHANGED_CYCLES)] == [True] * 5
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
+@pytest.mark.parametrize("fragment", ["/pulls/7", "/check-runs", "/status", "/issues/7/comments", "/reviews"])
+def test_any_change_to_what_the_check_reads_ends_the_skip(fragment: str) -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+    server.change(fragment)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+
+def test_a_head_that_moved_is_never_skipped() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+
+    pr_arm._remember_waiting([REVIEW_WAIT], "b" * 40, 7)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
 def test_the_retry_budget_is_the_wait_or_a_short_default() -> None:
     assert pr_arm.new_budget(60).remaining() == pytest.approx(3600.0, abs=5.0)
     assert pr_arm.new_budget(None).remaining() == pytest.approx(pr_arm.gh_transient.DEFAULT_BUDGET_SECONDS, abs=5.0)

@@ -59,10 +59,13 @@ READ_FAILURE_MARKERS = (
 WAIT_INTERVAL_SECONDS = 180.0
 ALREADY_CLEAN = "clean status"
 WAIT_MAX_MINUTES = 120
+MAX_UNCHANGED_CYCLES = 5
 
 _last_outcome = ""
 _last_reasons: tuple[str, ...] = ()
 _last_head = ""
+_last_number = ""
+_unchanged_streak = 0
 _last_transient_kind = ""
 
 Runner = Callable[[list[str]], tuple[int, str]]
@@ -689,10 +692,12 @@ def trunk_gate_refusal(
         return f"the trunk state could not be read: {exc}"
 
 
-def _remember_waiting(reasons: Sequence[str], head: str) -> None:
-    global _last_reasons, _last_head
+def _remember_waiting(reasons: Sequence[str], head: str, number: object = "") -> None:
+    global _last_reasons, _last_head, _last_number, _unchanged_streak
     _last_reasons = tuple(reasons)
     _last_head = head
+    _last_number = str(number)
+    _unchanged_streak = 0
 
 
 def transient_cause(text: str) -> tuple[str, str] | None:
@@ -753,7 +758,7 @@ def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_
     flaky = _transient_reasons(number, reasons, head, wait_on_pending_review)
     if flaky is not None:
         return flaky
-    kind = "waiting" if _held(reasons, head, wait_on_pending_review) else "refused"
+    kind = "waiting" if _held(number, reasons, head, wait_on_pending_review) else "refused"
     text = refused if kind == "refused" else "is not armed yet"
     line = f"{kind}: PR #{number} {text}: {' | '.join(reasons)}"
     if kind == "refused" and all(isinstance(reason, RerunClearable) for reason in reasons):
@@ -761,10 +766,10 @@ def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_
     return _outcome(line, 2)
 
 
-def _held(reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
+def _held(number: object, reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
     waiting = all(_is_waiting(reason, head, wait_on_pending_review) for reason in reasons)
     if waiting:
-        _remember_waiting(reasons, head)
+        _remember_waiting(reasons, head, number)
     return waiting
 
 
@@ -786,6 +791,27 @@ def _ci_run_open(run: Runner, repo: str, head: str) -> bool:
     return code == 0 and any(status.strip() in OPEN_RUN_STATUSES for status in out.splitlines())
 
 
+def _unchanged(run: Runner, repo: str) -> bool:
+    global _unchanged_streak
+    probe = getattr(run, "unchanged", None)
+    if probe is None or not _last_number:
+        return False
+    number = _last_number
+    endpoints = (
+        f"repos/{repo}/pulls/{number}",
+        f"repos/{repo}/commits/{_last_head}/check-runs?per_page=100",
+        f"repos/{repo}/commits/{_last_head}/status",
+        f"repos/{repo}/issues/{number}/comments?per_page=100",
+        f"repos/{repo}/pulls/{number}/reviews?per_page=100",
+        f"repos/{repo}/pulls/{number}/comments?per_page=100",
+    )
+    settled = [probe(["gh", "api", endpoint]) for endpoint in endpoints]
+    if not all(settled) or _unchanged_streak >= MAX_UNCHANGED_CYCLES:
+        return False
+    _unchanged_streak += 1
+    return True
+
+
 def still_blocked(run: Runner, repo: str) -> bool:
     if not _last_reasons or not _last_head:
         return False
@@ -801,7 +827,7 @@ def still_blocked(run: Runner, repo: str) -> bool:
         elif CORE_PENDING in reason:
             core_pending = True
         else:
-            return False
+            return _unchanged(run, repo)
     if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids)):
         return False
     return not core_pending or _ci_run_open(run, repo, _last_head)

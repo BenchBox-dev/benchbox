@@ -156,6 +156,7 @@ def test_a_permanent_failure_is_an_error_not_a_retry(capsys: pytest.CaptureFixtu
         ["--trunk-sha", "abc", "--for", "completed"],
         ["--trunk-sha", SHA, "--for", "merged"],
         ["--pr", "12", "--trunk-sha", SHA, "--for", "merged"],
+        ["--pr", "12", "--for", "bogus"],
         ["--pr", "12", "--for", "merged", "--wait-minutes", "0"],
         ["--pr", "12", "--for", "merged", "--wait-minutes", "121"],
     ],

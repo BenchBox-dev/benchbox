@@ -145,7 +145,7 @@ def main(
     parser.add_argument(
         "--trunk-sha", default=selected["trunk_sha"], help="full commit SHA whose trunk run to wait for"
     )
-    parser.add_argument("--for", dest="wanted", default=selected["for"], choices=(*PR_STATES, *TRUNK_STATES))
+    parser.add_argument("--for", dest="wanted", default=selected["for"])
     parser.add_argument("--repo", default=selected["repo"] or pr_arm.REPOSITORY)
     parser.add_argument(
         "--wait-minutes",
