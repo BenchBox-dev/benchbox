@@ -8,7 +8,7 @@ import hashlib
 import inspect
 import logging
 from abc import abstractmethod
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -66,6 +66,7 @@ from benchbox.core.results.models import (
     BenchmarkResults,
     TableLoadingStats,
 )
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, plan_capture_in_scope
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY, outside_query_timer
@@ -96,7 +97,7 @@ from benchbox.utils.run_deadline import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from benchbox.core.dataframe.query import DataFrameQuery
     from benchbox.core.results.timer_scope import RequestLedger
@@ -320,6 +321,27 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def tpch_refresh_backend(self) -> Any | None:
         return None
 
+    def _begin_plan_capture(self, benchmark_config: BenchmarkConfig) -> None:
+        self.plan_capture_errors: list[dict[str, Any]] = []
+        self._plan_capture_warning_emitted = False
+        self.strict_plan_capture = bool(getattr(benchmark_config, "strict_plan_capture", False))
+        self.plan_capture_scope = getattr(benchmark_config, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL)
+        self._plan_capture_phase: str | None = None
+
+    def _plan_capture_in_scope(self) -> bool:
+        return plan_capture_in_scope(
+            getattr(self, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL), getattr(self, "_plan_capture_phase", None)
+        )
+
+    @contextmanager
+    def _plan_capture_phase_scope(self, phase: str) -> Iterator[None]:
+        previous = getattr(self, "_plan_capture_phase", None)
+        self._plan_capture_phase = phase
+        try:
+            yield
+        finally:
+            self._plan_capture_phase = previous
+
     def _record_engine_observation(self, result: dict[str, Any], lazy: Any) -> None:
         if self.OBSERVED_ENGINE_SOURCE == "none" or self.engine_observation_gap() is not None:
             return
@@ -533,9 +555,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         builder.set_validation_status("NOT_RUN")
         builder.set_system_profile(_client_host_profile(system_profile))
 
-        self.plan_capture_errors: list[dict[str, Any]] = []
-        self._plan_capture_warning_emitted = False
-        self.strict_plan_capture = bool(getattr(benchmark_config, "strict_plan_capture", False))
+        self._begin_plan_capture(benchmark_config)
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
@@ -669,6 +689,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     query_results,
                     getattr(benchmark_config, "capture_plans", False),
                     existing_errors=list(getattr(self, "plan_capture_errors", [])) or None,
+                    scope=self.plan_capture_scope,
                 )
                 builder.add_plan_capture_stats(
                     plans_captured=plans_captured,
@@ -1037,13 +1058,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         run_options: DataFrameRunOptions | None = None,
     ) -> list[dict[str, Any]]:
         if not phases.throughput and not _refresh_requested(benchmark_config, benchmark_instance):
-            results = self._execute_queries_phase(
-                ctx=ctx,
-                benchmark_config=benchmark_config,
-                benchmark_instance=benchmark_instance,
-                monitor=monitor,
-                run_options=run_options,
-            )
+            with self._plan_capture_phase_scope("power"):
+                results = self._execute_queries_phase(
+                    ctx=ctx,
+                    benchmark_config=benchmark_config,
+                    benchmark_instance=benchmark_instance,
+                    monitor=monitor,
+                    run_options=run_options,
+                )
             builder.set_phase_status("power_test", "COMPLETED")
             _record_power_stop(builder)
             return results
@@ -1084,14 +1106,15 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     run_plan = second_run_plan(plan, benchmark_instance, benchmark_config) if plan is not None else None
                 if phases.power:
                     power_refresh = PowerRefresh(run_plan) if run_plan is not None else None
-                    power_rows = self._execute_queries_phase(
-                        ctx=ctx,
-                        benchmark_config=benchmark_config,
-                        benchmark_instance=benchmark_instance,
-                        monitor=monitor,
-                        run_options=run_options,
-                        power_refresh=power_refresh,
-                    )
+                    with self._plan_capture_phase_scope("power"):
+                        power_rows = self._execute_queries_phase(
+                            ctx=ctx,
+                            benchmark_config=benchmark_config,
+                            benchmark_instance=benchmark_instance,
+                            monitor=monitor,
+                            run_options=run_options,
+                            power_refresh=power_refresh,
+                        )
                     if run == 1:
                         builder.set_phase_status("power_test", "COMPLETED")
                         _record_power_stop(builder)
@@ -1106,9 +1129,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 if phases.throughput and not run_stop_requested():
                     console.print(f"\n[cyan]Running throughput phase{' (run 2)' if run == 2 else ''}...[/cyan]")
                     qgen = None if benchmark_instance is None else resolve_native_query_generator(benchmark_instance)
-                    phase, throughput_rows = run_throughput(
-                        self, ctx, benchmark_config, run_plan, verbose, qgen=qgen, run=run
-                    )
+                    with self._plan_capture_phase_scope("throughput"):
+                        phase, throughput_rows = run_throughput(
+                            self, ctx, benchmark_config, run_plan, verbose, qgen=qgen, run=run
+                        )
                     builder.set_throughput_phase(phase, run=run)
                     query_results.extend(throughput_rows)
                 if run == 2 and run_plan is not None:
@@ -1453,8 +1477,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
             iteration_results: list[dict[str, Any]] = []
             refresh = power_refresh if iteration == measurement_iterations - 1 else None
-            if refresh is not None and not refresh.start():
-                break
+            if refresh is not None:
+                with self._plan_capture_phase_scope("maintenance"):
+                    refresh_started = refresh.start()
+                if not refresh_started:
+                    break
             try:
                 with self._stream_parameter_scope(benchmark_config, measurement_stream_id, benchmark_instance):
                     for i, query in enumerate(measurement_queries, 1):
@@ -1466,7 +1493,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         result = self._execute_single_measurement_query(
                             ctx=ctx,
                             query=query,
-                            capture_plans=capture_plans,
+                            capture_plans=capture_plans and self._plan_capture_in_scope(),
                             supports_profiled=supports_profiled,
                             supports_capture_plan_kw=supports_capture_plan_kw,
                             profiled_runner=profiled_runner,
@@ -1481,7 +1508,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         iteration_results.append(result)
             finally:
                 if refresh is not None:
-                    refresh.finish()
+                    with self._plan_capture_phase_scope("maintenance"):
+                        refresh.finish()
 
             self._print_iteration_summary(
                 iteration + 1,

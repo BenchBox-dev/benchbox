@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`--plan-config scope:power` now works on DataFrame platforms: the power test captures every query's plan, throughput and maintenance capture none, and capture-failure counts ignore those phases. Runs without a scope are unchanged."
+    }
+  ]
+}
