@@ -61639,7 +61639,7 @@
         "published-results-slim-down-and-corpus-mirror"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Clean up stale auto-mirror branches/PRs after sync workflow runs in prod"
     },
     "t3-drift-corpus-mismatch-20261009": {
