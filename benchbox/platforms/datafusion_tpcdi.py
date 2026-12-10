@@ -54,8 +54,13 @@ def _csv_schema(spec: IngestSpec) -> pa.Schema:
 def _snapshot(frame: DataFrame) -> list[list[pa.RecordBatch]]:
     import pyarrow as pa
 
-    partitions = [partition for partition in frame.collect_partitioned() if partition]
-    return partitions or [[pa.RecordBatch.from_pylist([], schema=frame.schema())]]
+    schema = frame.schema()
+    partitions = [
+        [pa.RecordBatch.from_arrays(batch.columns, schema=schema) for batch in partition]
+        for partition in frame.collect_partitioned()
+        if partition
+    ]
+    return partitions or [[pa.RecordBatch.from_pylist([], schema=schema)]]
 
 
 def _bound_ctas(

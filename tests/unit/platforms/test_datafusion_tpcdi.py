@@ -159,6 +159,17 @@ def test_failed_shadows_preserve_rows_even_when_an_insert_precedes_a_rebuild(war
     ]
 
 
+def test_a_table_whose_inserts_differ_in_nullability_can_be_shadow_swapped_again(warehouse):
+    connection, runtime = warehouse
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    apply.shadow_swap(connection, "INSERT INTO FactWatches SELECT 4, 5, 6, 7, 1", runtime, {})
+    apply.shadow_swap(connection, "UPDATE FactWatches SET BatchID = $batch_id", runtime, {"batch_id": 3})
+    assert connection.execute("SELECT SK_CustomerID, BatchID FROM FactWatches ORDER BY 1").fetchall() == [
+        (1, 3),
+        (4, 3),
+    ]
+
+
 def test_visibility_query_cannot_plan_in_the_middle_of_publication(warehouse, monkeypatch):
     connection, runtime = warehouse
     hooks = runtime.hooks
