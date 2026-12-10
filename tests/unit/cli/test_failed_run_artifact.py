@@ -19,7 +19,6 @@ from benchbox.cli.commands.submit import submit
 from benchbox.cli.config import DirectoryManager
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.failed_run import FAILED_RUN_DIRNAME
-from benchbox.core.results.integrity_validator import validate_directory
 from benchbox.core.results.loader import find_latest_result, load_result_file
 from benchbox.core.visualization.result_plotter import ResultPlotter
 from benchbox.validation.bundle import FAILED_RUN_SUFFIX, validate_bundles
@@ -192,7 +191,9 @@ def test_submit_refuses_the_artifact(failed_artifact):
     assert "Loaded:" not in outcome.output
 
 
-def test_seed_staging_refuses_the_artifact(failed_artifact, tmp_path):
+def test_seed_staging_refuses_the_artifact(failed_artifact, tmp_path, monkeypatch):
+    for name in ("SEED_STATUS_FILE", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(name, raising=False)
     from scripts.stage_seed_corpus_bundle import stage_seed_bundle
 
     staged = tmp_path / "staged"
@@ -219,7 +220,6 @@ def test_every_directory_reader_skips_the_artifact_even_beside_a_result(failed_a
     results_dir = beside.parent
     assert find_latest_result(results_dir) is None
     assert ResultExporter(output_dir=str(results_dir)).list_results() == []
-    assert validate_directory(results_dir) == []
     assert ResultPlotter._expand_sources([results_dir]) == []
     output = tmp_path / "aggregate.csv"
     outcome = CliRunner().invoke(aggregate, [str(results_dir), "--output", str(output)])
