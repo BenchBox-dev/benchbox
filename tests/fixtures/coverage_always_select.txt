@@ -116,6 +116,7 @@ tests/unit/scripts/test_dev_loop_pr_metrics.py
 tests/unit/scripts/test_export_docs_data.py
 tests/unit/scripts/test_fast_tier_calibration_plugin.py
 tests/unit/scripts/test_generate_changelog_entry.py
+tests/unit/scripts/test_gh_wait_make.py
 tests/unit/scripts/test_green_unmerged_sweep.py
 tests/unit/scripts/test_heavy_run_events.py
 tests/unit/scripts/test_heavy_tier_needed.py
