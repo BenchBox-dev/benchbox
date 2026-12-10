@@ -6,6 +6,7 @@
     "pytest tests/unit/scripts/test_pr_arm.py passes",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Fixed in BenchBox-dev/benchbox#4890 (merge e61279cdd7). When every refusal is one a full CI rerun clears (a required failure hidden behind a newer success, or a fast-duration would-block), the pr-arm outcome line ends with \"| next step: make pr-rerun PR=<n>\"; pr-arm never starts the rerun, and any other refusal suppresses the step. Reasons are typed (RerunClearable), not matched by text; remote close-out appends the same step; docs/agent/merge-authority.md updated. tests/unit/scripts/test_pr_arm.py 307 passed; hosted re-review SHIP after D1-D3 fixes.",
   "context": "Filed 2026-12-09 from the landing of the Polars slices (#4814, #4851) where arming was refused for placeholder failure, stale suite hidden behind a newer success (needs make pr-rerun) and a slow-runner fast-duration would-block (cleared by a full rerun). PR #4851 additionally could not be armed while develop was red; see develop-trunk-red-data-organization-env-leak-20261209.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 8 chose print-one-step (no auto rerun). Ready.",
   "description": "## Problem\nmake pr-arm refuses the same PR repeatedly for states a full rerun clears: a stale suite hidden behind a newer success, and a fast-duration would-block caused by a slow runner (and body edits that trigger 'CI (text edit)' placeholder failures). The operator must work out which step applies each time.\n\n## Design (owner decision 8, 2026-12-09)\nFor refusals that a full rerun clears (stale suite behind a newer success; fast-duration would-block), pr-arm stays read-only and prints exactly one next step as its outcome line: make pr-rerun PR=<n>. It does not rerun itself. Builds on, and must not contradict, pr-arm-advises-rerun-for-real-test-failure-20261124 (no rerun advice for a real test failure), pr-arm-hidden-failure-rerun-advice-while-run-active-20261201 (wait while the run is active) and pr-rerun-reruns-stale-merge-ref-20261101.\n\n## Decision gates\n- None open. If either related item lands first, re-scope this item to the remaining cases.\n\n## Guardrails\n- Never arm over a real test failure, missing required check or red develop gate; never edit a PR body to clear a placeholder; no automatic rerun; no ruleset change or bypass.\n- One PR for this defect.",
   "links": [
@@ -37,6 +38,15 @@
       "generation": "97e804b0b9f14bdc9dc84572f3341f6e",
       "op": "take",
       "op_id": "40a503525a1a416fa6b696e8070f4d3f",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T05:42:55Z",
+      "client": "omp-coding-agent",
+      "generation": "97e804b0b9f14bdc9dc84572f3341f6e",
+      "op": "finish",
+      "op_id": "094e1544d1a54d49b05cb933a5d51b76",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
