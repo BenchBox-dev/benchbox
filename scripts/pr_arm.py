@@ -791,21 +791,30 @@ def _ci_run_open(run: Runner, repo: str, head: str) -> bool:
     return code == 0 and any(status.strip() in OPEN_RUN_STATUSES for status in out.splitlines())
 
 
-def _unchanged(run: Runner, repo: str) -> bool:
-    global _unchanged_streak
-    probe = getattr(run, "unchanged", None)
-    if probe is None or not _last_number:
-        return False
+def _probe_endpoints(repo: str) -> list[str] | None:
     number = _last_number
-    endpoints = (
+    endpoints = [
         f"repos/{repo}/pulls/{number}",
-        f"repos/{repo}/commits/{_last_head}/check-runs?per_page=100",
         f"repos/{repo}/commits/{_last_head}/status",
         f"repos/{repo}/issues/{number}/comments?per_page=100",
         f"repos/{repo}/pulls/{number}/reviews?per_page=100",
         f"repos/{repo}/pulls/{number}/comments?per_page=100",
-    )
-    settled = [probe(["gh", "api", endpoint]) for endpoint in endpoints]
+    ]
+    for reason in _last_reasons:
+        if NAMED_RUN_RE.search(reason) or CORE_PENDING in reason:
+            endpoints.append(f"repos/{repo}/commits/{_last_head}/check-runs?check_name={PRODUCER_CHECK}")
+        elif not (_review_verdict_pending(reason, _last_head) or "has not computed whether" in reason):
+            return None
+    return endpoints
+
+
+def _unchanged(run: Runner, repo: str) -> bool:
+    global _unchanged_streak
+    probe = getattr(run, "unchanged", None)
+    endpoints = _probe_endpoints(repo) if probe is not None and _last_number else None
+    if endpoints is None or probe is None:
+        return False
+    settled = [probe(["gh", "api", endpoint]) for endpoint in dict.fromkeys(endpoints)]
     if not all(settled) or _unchanged_streak >= MAX_UNCHANGED_CYCLES:
         return False
     _unchanged_streak += 1

@@ -2723,7 +2723,10 @@ def test_the_arming_attempt_never_sends_a_conditional_request(monkeypatch: pytes
     assert sent == [read, read]
 
 
-REVIEW_WAIT = "a fresh review-gate evaluation of aaaaaaaaa does not pass: Waiting for review-verdict"
+REVIEW_WAIT = (
+    f"a fresh review-gate evaluation of {HEAD[:9]} does not pass: "
+    f"review: waiting for the review's verdict on {HEAD}, not yet posted"
+)
 
 
 class ProbeServer:
@@ -2746,8 +2749,11 @@ class ProbeServer:
         return 0, f"HTTP/2.0 200 OK\r\nEtag: {etag}\r\n\r\n[]"
 
 
-def _probing(server: ProbeServer) -> pr_arm.gh_conditional.ConditionalReads:
-    pr_arm._remember_waiting([REVIEW_WAIT], HEAD, 7)
+CORE_WAIT = f"no verify-fast-duration verdict is recorded for {HEAD[:9]}: {pr_arm.CORE_PENDING}{HEAD[:9]}"
+
+
+def _probing(server: ProbeServer, *reasons: str) -> pr_arm.gh_conditional.ConditionalReads:
+    pr_arm._remember_waiting(list(reasons) or [CORE_WAIT, REVIEW_WAIT], HEAD, 7)
     return pr_arm.gh_conditional.ConditionalReads(server)
 
 
@@ -2773,13 +2779,30 @@ def test_any_change_to_what_the_check_reads_ends_the_skip(fragment: str) -> None
     assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
 
 
+def test_a_check_run_the_wait_is_not_about_does_not_end_the_skip() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+
+    server.change("/check-runs?per_page")
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+
+def test_a_reason_the_probes_do_not_cover_is_never_skipped() -> None:
+    server = ProbeServer()
+    reads = _probing(server, CORE_WAIT, "1 unresolved review thread(s) block the merge")
+
+    assert [pr_arm.still_blocked(reads, pr_arm.REPOSITORY) for _ in range(3)] == [False] * 3
+
+
 def test_a_head_that_moved_is_never_skipped() -> None:
     server = ProbeServer()
     reads = _probing(server)
     pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
     pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
 
-    pr_arm._remember_waiting([REVIEW_WAIT], "b" * 40, 7)
+    pr_arm._remember_waiting([CORE_WAIT, REVIEW_WAIT], "b" * 40, 7)
 
     assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
 
