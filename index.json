@@ -58142,7 +58142,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Stop superseded site-inputs runs from delaying the newest deploy"
     },
     "site-landing-cards-from-bundle-20261017": {
