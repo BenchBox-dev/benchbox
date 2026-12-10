@@ -186,6 +186,15 @@ says, and amend the runbook in the same PR to say this release exists". The rele
 only those 33 bundles and their sidecars. Every other path stays under the restrictions
 above, and the rest of this runbook is unchanged.
 
+On 2026-12-09 the owner released the A0 deletion restriction for one more TPC-DI bundle, the
+superseded DuckDB scale factor 5 result
+`results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json` and its
+`.manifest.json`, on `develop` and on `published-results`: "I release the A0 deletion
+restriction for this one bundle and its manifest: keep the develop deletion, open the
+deletion-only published-results PR, and amend the runbook to record this release (as for the
+33)". The `develop` deletion had already landed with the CustomerMgmt XPath fix, before the
+release was given. This release covers only that bundle and its manifest.
+
 If the workflow's heuristics ever miss a path (or a one-off mirror is
 needed outside the trigger conditions), trigger it manually via
 `workflow_dispatch` from the Actions tab.

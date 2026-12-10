@@ -1017,6 +1017,22 @@ def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
 
 
+@pytest.mark.parametrize(("measured", "claimed"), [(3, 10), (5, 10), (3, 100), (5, 100), (10, 100)])
+def test_lower_scale_native_evidence_relabelled_upward_is_refused(measured: int, claimed: int) -> None:
+    payload = complete_payload(measured, native=True)
+    payload["benchmark"]["scale_factor"] = claimed
+
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert f"The native report hash does not match the reference for scale factor {float(claimed)!r}." in problems
+    assert f"The source row counts do not match the reference for scale factor {float(claimed)!r}." in problems
+    assert (
+        f"The native report hash is the reference for scale factor {float(measured)!r}, not this scale factor."
+        in problems
+    )
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+    assert outcome.public_admission is False
+
+
 def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
     payload = complete_payload(native=True)
@@ -1235,3 +1251,18 @@ def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_rank
     flat = " ".join(output.split())
     assert "never ranked in the local results database" in flat
     assert "https://benchbox.dev/results/" in flat
+
+
+def test_pinned_native_datagen_version_is_verified() -> None:
+    import re
+    import tomllib
+
+    root = Path(__file__).resolve().parents[4]
+    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = [
+        match.group(1)
+        for dependency in dependencies
+        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
+    ]
+    assert pins
+    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS

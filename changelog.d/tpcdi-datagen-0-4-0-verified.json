@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI runs generated with benchbox-datagen 0.4.0 are validated again instead of being reported as NOT_VALIDATED.",
+      "benchmarks": ["tpcdi"]
+    }
+  ]
+}

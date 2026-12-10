@@ -78,6 +78,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/publication_guard.py",
     "benchbox/cli/vendor_provenance_options.py",
     "benchbox/cli/run_time_limit.py",
+    "benchbox/cli/failed_run_report.py",
     "benchbox/cli/exit_codes.py",
     "benchbox/cli/run_refusal.py",
     "benchbox/cli/unavailable_benchmark.py",

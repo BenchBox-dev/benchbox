@@ -211,6 +211,122 @@ def test_every_derived_path_is_attested_by_a_tooling_job_that_must_always_succee
             assert f"--always {job_id} " in aggregate["run"], job_id
 
 
+def _validated_additions() -> list[dict]:
+    entries = POLICY["evidence"].get("validated_additions", [])
+    if not entries:
+        pytest.skip("this policy declares no validated additions")
+    return entries
+
+
+BUNDLE_DIR = "results-data/bundles/tpch/cedardb/sf1.0"
+BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
+
+
+@pytest.mark.parametrize(
+    ("path", "omitted"),
+    [
+        (f"{BUNDLE_DIR}/{BUNDLE}.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.plans.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.override.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.manifest.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.applied.json", False),
+        (f"results-data/bundles/{BUNDLE}.json", False),
+        (f"results-data/bundles/tpch/{BUNDLE}.json", False),
+        (f"{BUNDLE_DIR}/extra/{BUNDLE}.json", False),
+        ("results-data/corpus-inventory.json", False),
+        (f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/duckdb-version-matrix/duckdb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/ssb/datafusion/sf0.01/{BUNDLE}.json", True),
+        (f"results-data/bundles/tpcds/duckdb/sf1.0/{BUNDLE}.json", True),
+        (f"results-data/bundles/tpcdi/duckdb/sf1.0/{BUNDLE}.plans.json", True),
+    ],
+)
+def test_validated_additions_leave_out_only_bundles_and_plans_at_benchmark_platform_scale_depth(
+    theseus_engine, path: str, omitted: bool
+) -> None:
+    import importlib
+
+    glob_match = importlib.import_module("theseus_reviewer.globs").glob_match
+    matched = any(glob_match(path, glob) for entry in _validated_additions() for glob in entry["added"])
+
+    assert matched is omitted
+
+
+def _file_diff(path: str, added: bool) -> str:
+    if added:
+        return f"diff --git a/{path} b/{path}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+{{}}\n"
+    return f'diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{{}}\n+{{"n": 1}}\n'
+
+
+def _bundle_change(engine_modules: dict[str, Any], bundle: str, change: str) -> tuple[Any, Any, str]:
+    classifier, protocol = engine_modules["classifier"], engine_modules["protocol"]
+    if change == "added":
+        return (
+            classifier.ChangedFile(bundle, None, 1, 0, status="added"),
+            protocol.FileState(bundle, bundle, "000000", "100644", "0" * 7, "1" * 7),
+            _file_diff(bundle, True),
+        )
+    if change == "modified":
+        return (
+            classifier.ChangedFile(bundle, None, 1, 1, status="modified"),
+            protocol.FileState(bundle, bundle, "100644", "100644", "1" * 7, "2" * 7),
+            _file_diff(bundle, False),
+        )
+    old = bundle.replace("_a110d817", "_b220e928")
+    return (
+        classifier.ChangedFile(bundle, old, 0, 0, status="renamed"),
+        protocol.FileState(old, bundle, "100644", "100644", "1" * 7, "1" * 7),
+        f"diff --git a/{old} b/{bundle}\nsimilarity index 100%\nrename from {old}\nrename to {bundle}\n",
+    )
+
+
+def _seed_eligibility(engine_modules: dict[str, Any], bundle: str, change: str = "added") -> list[Any]:
+    classifier, derived, protocol, policy_module = (
+        engine_modules[name] for name in ("classifier", "derived", "protocol", "policy")
+    )
+    policy = policy_module.load_policy(POLICY_PATH)
+    entries = policy.evidence.validated_additions
+    reviewed = list(entries[0].reviewed)
+    files = [classifier.ChangedFile(path, None, 1, 1, status="modified") for path in reviewed]
+    states = [protocol.FileState(path, path, "100644", "100644", "1" * 7, "2" * 7) for path in reviewed]
+    bundle_file, bundle_state, bundle_diff = _bundle_change(engine_modules, bundle, change)
+    files.append(bundle_file)
+    states.append(bundle_state)
+    full_diff = "".join(_file_diff(path, False) for path in reviewed) + bundle_diff
+    classified = (*policy.classifier.gate_paths, *policy.classifier.logic_paths, *policy.classifier.data_paths)
+
+    return derived.assess_validated(
+        entries, files, states, full_diff, lambda path: bool(classifier.matching([path], classified))
+    )
+
+
+def test_the_engine_leaves_out_a_seed_bundle_but_reads_a_vendor_bundle_in_full(theseus_engine) -> None:
+    import importlib
+
+    modules = {
+        name: importlib.import_module(f"theseus_reviewer.{name}")
+        for name in ("classifier", "derived", "protocol", "policy")
+    }
+    seed = _seed_eligibility(modules, f"{BUNDLE_DIR}/{BUNDLE}.json")
+    vendor = _seed_eligibility(modules, f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json")
+
+    assert [candidate.paths for candidate in seed] == [(f"{BUNDLE_DIR}/{BUNDLE}.json",)]
+    assert vendor == []
+
+
+@pytest.mark.parametrize("change", ["modified", "renamed"])
+def test_the_engine_reads_a_changed_seed_bundle_in_full(theseus_engine, change: str) -> None:
+    import importlib
+
+    modules = {
+        name: importlib.import_module(f"theseus_reviewer.{name}")
+        for name in ("classifier", "derived", "protocol", "policy")
+    }
+
+    assert _seed_eligibility(modules, f"{BUNDLE_DIR}/{BUNDLE}.json", change) == []
+
+
 def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
     if not POLICY["evidence"].get("derived_paths", []):
         pytest.skip("this policy declares no derived paths")
@@ -220,5 +336,19 @@ def test_the_code_that_attests_derived_paths_is_a_gate_path() -> None:
         "scripts/build_fast_duration_baseline.py",
         "scripts/ci_unit_result.py",
         "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",
+    ):
+        assert path in gate_paths
+
+
+def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
+    _validated_additions()
+    gate_paths = POLICY["classifier"]["gate_paths"]
+
+    for path in (
+        ".github/workflows/verify-seed-intake.yml",
+        ".github/workflows/seed-corpus.yml",
+        "scripts/seed_addition_guard.py",
+        "scripts/verify_seed_intake.py",
+        "tests/unit/scripts/test_seed_addition_guard.py",
     ):
         assert path in gate_paths
