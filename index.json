@@ -63070,15 +63070,10 @@
       "title": "TPC-DI correction plan: owner decisions and step sequence (notes; not a work item)"
     },
     "tpcdi-customermgmt-xpath-sf100-fix-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T04:20:26Z",
-        "generation": "bc128ef5dc40484f938fa7549d375a7d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
     },
     "tpcdi-dataframe-pandas-20261121": {

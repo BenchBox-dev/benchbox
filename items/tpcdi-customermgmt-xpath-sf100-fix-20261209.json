@@ -4,6 +4,7 @@
     "The DuckDB SF5 bundle 3b8904ad is absent from results-data/bundles/tpcdi/duckdb/sf5 on develop and the 76f52b33 bundle passes the bundle validator, integrity validator and evidence rule on the merged head.",
     "uv run -- python scripts/generate_corpus_rule_data.py --check, make comment-policy-check and make pr-preflight pass; CORPUS_NOTES records the replacement."
   ],
+  "closing_note": "Done. #4870 merged as f4c4e2c468: customer_mgmt.sql selects actions with /*/*[local-name()=Action] (identical rows and order at SF3/SF5/SF10; SF100 no longer exceeds libxml2 10M-node limit), golden-corpus entry updated, rule-data ETL sql_sha256 7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9 (generate_corpus_rule_data.py --check OK), DuckDB SF5 bundle 3b8904ad replaced by native run 76f52b33 (258/258, PASSED). Published-results removal of 3b8904ad tracked on tpcdi-withdraw-superseded-sf5-bundle-published-results-20261209 (PR #4910).",
   "context": "2026-12-09: created by tracker sync from local branch state (fix head 8af596e26c, preflight running). #4690 (native default) merged as 418f5e88de, so this branch no longer waits on it. Stacked branches feat/tpcdi-native-references (tpcdi-reference-counts-sf10-sf100-20261204) and later work build on this fix, so merge order is this PR first. SF100 DuckDB load still exceeds this host's 8 GiB heavy-work budget (watchdog kill at 8.65 GiB); per owner decision source-only the budget is not raised and SF100 warehouse counts are a deferral on the references item, not part of this item.",
   "description": "## Problem\nThe DuckDB TPC-DI ETL selects CustomerMgmt actions with //*[local-name()='Action'], which exceeds libxml2's 10-million-node limit on the 312 MB SF100 CustomerMgmt.xml (14.1M elements), so native SF100 fails in the historical load. The corrected path /*/*[local-name()='Action'] changes the single accepted ETL sql_sha256, so every earlier DuckDB TPC-DI bundle, including the SF5 result 3b8904ad merged on develop, fails the provenance check until replaced (owner decision fix-rerun-sf5, 2026-12-08).\n\n## Change\nLocal branch fix/tpcdi-customermgmt-xml-path (stacked on merged #4690; 2a833560ba fix, 73472449f8 SF5 replacement run 76f52b33, 8af596e26c golden-corpus frozen entry and results-data/CORPUS_NOTES.md entry) is not yet a PR. Open it through the normal worktree/preflight path, review, merge. It removes tpcdi_sf5_duckdb_20261208_042229_3b8904ad from develop and adds tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33. The old file also leaves published-results through the separate deletion item tpcdi-withdraw-superseded-sf5-bundle-published-results-20261209.\n\n## Decision gates\n- If any accepted ETL hash other than the single corrected one remains in rule data or the golden corpus, stop and report it.\n- If the replacement SF5 bundle fails validation, integrity or the evidence rule, stop and report the first failing check; do not edit the bundle.\n\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last (notably \"fix-rerun-sf5\" and \"source-only\"). No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; never override the lock, watchdog or memory budgets; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "bc128ef5dc40484f938fa7549d375a7d",
       "op": "take",
       "op_id": "ee57820a502b4f4c9450913abf796bf8",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T04:20:31Z",
+      "client": "omp-coding-agent",
+      "generation": "bc128ef5dc40484f938fa7549d375a7d",
+      "op": "finish",
+      "op_id": "a0ea8bb0c1ca48f1a5f5b45653ba2828",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
