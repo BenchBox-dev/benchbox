@@ -2342,13 +2342,16 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
           git show "$BASE_SHA:.github/review.yml" > "$RUNNER_TEMP/base-review.yml"
-          if ! grep -q '^  validated_additions:' "$RUNNER_TEMP/base-review.yml"; then
+          if git cat-file -e "$BASE_SHA:scripts/seed_addition_guard.py" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/seed_addition_guard.py" > "$RUNNER_TEMP/seed_addition_guard.py"
+            python "$RUNNER_TEMP/seed_addition_guard.py" --check results-data \
+              --policy "$RUNNER_TEMP/base-review.yml" --base "$BASE_SHA" --head "$HEAD_SHA" --repository "$GITHUB_REPOSITORY"
+          elif [ "$(yq '(.evidence.validated_additions // []) | length' "$RUNNER_TEMP/base-review.yml")" = 0 ]; then
             echo 'The base review policy declares no validated additions.'
-            exit 0
+          else
+            echo '::error::The base review policy declares validated additions but the base has no seed addition guard.'
+            exit 1
           fi
-          git show "$BASE_SHA:scripts/seed_addition_guard.py" > "$RUNNER_TEMP/seed_addition_guard.py"
-          python "$RUNNER_TEMP/seed_addition_guard.py" --check results-data \
-            --policy "$RUNNER_TEMP/base-review.yml" --base "$BASE_SHA" --head "$HEAD_SHA" --repository "$GITHUB_REPOSITORY"
 
       - name: Aggregate results-data result
         id: aggregate
