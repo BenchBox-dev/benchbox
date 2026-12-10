@@ -31564,15 +31564,10 @@
       "title": "Support cloud updates to an already-reviewed pull request"
     },
     "cloud-handoff-local-review-hides-findings-20261210": {
-      "claim": {
-        "expires_at": "2026-12-11T23:56:03Z",
-        "generation": "e68d833e660a47068e054ddb31681689",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Make a cloud-handoff local review DO NOT SHIP actionable by showing its findings"
     },
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {

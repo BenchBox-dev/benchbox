@@ -5,6 +5,7 @@
     "Existing exit codes 0, 1 and 3 unchanged",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Merged in BenchBox-dev/benchbox#4957 (merge 0567c1a1): the cloud handoff now reports each local-review finding as a bounded, redacted line (id, severity, file:line, title) plus note lines for the local review verdict and for pr-open refusal and blocker lines, whatever pr-open exit status, without displaying the hidden log. File paths keep their full text; URL, IP, host and key=value shapes are redacted. tests/unit/scripts/test_cloud_handoff.py covers each case (64 passed); hosted review SHIP on the merged head. Known limit: hostnames with an unlisted suffix are not redacted.",
   "context": "Filed 2026-12-10. Owner decision 3 (2026-12-09) says retry once, then stop and report; that rule exists because findings are invisible.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.\n\nOwner decisions 2026-12-10 (choice dialog): (1) post_edits = apply_now: the three TPC-DS sentence edits are applied to site PR #340 now (wording only; figures, charts and TL;DR unchanged); the post item stays blocked on owner review of #340. (2) handoff_findings = report_lines: the cloud-handoff report lists each local-review finding's id, severity, file:line and title, never log bodies; secret rules unchanged. (3) site_inputs = newest_head_only: a site-inputs run skips (success, no artifact, clear log line) when develop has moved past its commit and a newer site-inputs run is queued; deploy ordering and certified-bundle gates unchanged. (4) cohort_gate = keep: dropping the item; the #4892 behaviour stays. (5) reviewer_binding = decision_binding: the hosted reviewer treats an owner decision recorded in the repository as binding and may raise only findings that contradict the evidence; chat-only decisions do not bind. (6) Scope of this delivery: the PRs listed in the items below, each its own PR in its own repo; tractable-finish-refuses-relative-path-when-evidence-omitted-20261209 (upstream), the swap supplement and the 2.2.0 study are not in scope. Unblocked: gate (2) resolved.",
   "description": "## Problem\nA cloud-handoff local review can return DO NOT SHIP without its findings being visible (TPC-H slice first handoff 2026-12-09). The handoff prompt forbids printing log bodies, and a second review slot printed 'fail' with 'isolation prerequisite not met'. The local session cannot act on findings and can only retry.\n\n## Decision (owner, 2026-12-10: report_lines)\nThe handoff report lists each local-review finding as one line with its id, severity, file:line and title. Log bodies are never printed and the existing secret-handling rules stay enforced. Related and separate: cloud-local-review-runs-without-ptrace-isolation-20261208 (the isolation prerequisite); do not widen into it.\n\n## Verification\nUnit tests of the report builder and the prompt contract (scripts/cloud_handoff.py, scripts/cloud_handoff_prompt.txt), or a forced DO NOT SHIP handoff, show one line per finding.\n\n## Guardrails\nNo platform-named exceptions; no review, lock, admission or ruleset bypass; no secrets; plain-English durable text; commit as Joe Harris with no agent attribution; one PR in its own repository; hosted review SHIP before merge.",
   "links": [
@@ -43,6 +44,15 @@
       "generation": "e68d833e660a47068e054ddb31681689",
       "op": "take",
       "op_id": "ff96ae8538e64dffa1851bb86b7a62d2",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T23:56:07Z",
+      "client": "omp-coding-agent",
+      "generation": "e68d833e660a47068e054ddb31681689",
+      "op": "finish",
+      "op_id": "40c9f9374ba14f9597833421e342d768",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
