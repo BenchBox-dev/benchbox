@@ -42641,10 +42641,15 @@
       "title": "Switch post-run histogram to horizontal bars when query names are long"
     },
     "host-capacity-heavy-work-admission-refusals-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T06:25:35Z",
+        "generation": "730c2d952fb24d0fa5748606b2e353d0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Restore enough host capacity for heavy work to be admitted locally"
     },
     "host-disk-exhaustion-enospc-20261006": {
