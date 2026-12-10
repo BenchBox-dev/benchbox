@@ -57374,7 +57374,8 @@
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
       "claim": null,
       "needs": [
-        "seed-review-rerun-on-results-data-success-20261210"
+        "seed-review-rerun-on-results-data-success-20261210",
+        "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
       "status": "open",
