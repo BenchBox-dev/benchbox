@@ -37,7 +37,7 @@ jobs:
       comment-policy: ${{ steps.comment-policy.conclusion == 'success' && steps.notice-drift.conclusion == 'success' && 'success' || 'failure' }}
       copy-guard: ${{ steps.copy-guard.conclusion == 'success' && 'success' || 'failure' }}
       spellcheck: ${{ steps.spellcheck.conclusion || 'skipped' }}
-      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
+      results-data-check: ${{ contains(format('{0} {1} {2} {3} {4} {5}', steps.results-python.conclusion, steps.results-install.conclusion, steps.results-inventory.conclusion, steps.results-corpus.conclusion, steps.results-permits.conclusion, steps.results-tests.conclusion), 'failure') && 'failure' || steps.results-tests.conclusion == 'success' && 'success' || 'skipped' }}
       example-validation: ${{ contains(format('{0} {1} {2} {3} {4}', steps.docs-python.conclusion, steps.docs-install.conclusion, steps.docs-validate.conclusion, steps.docs-urls.conclusion, steps.docs-generate.conclusion), 'failure') && 'failure' || steps.docs-generate.conclusion == 'success' && 'success' || 'skipped' }}
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -167,9 +167,22 @@ jobs:
         env:
           UV_PYTHON: "3.12"
         run: uv run -- python results-data/validate_corpus.py
+      - name: Corpus path permits and deleted-bundle companions
+        id: results-permits
+        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
+        env:
+          UV_PYTHON: "3.12"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          live="$RUNNER_TEMP/corpus-live-paths.txt"
+          deleted="$RUNNER_TEMP/corpus-deleted-paths.txt"
+          git diff --no-renames --name-only --diff-filter=d "$BASE_SHA...HEAD" -- results-data/bundles > "$live"
+          git diff --no-renames --name-only --diff-filter=D "$BASE_SHA...HEAD" -- results-data/bundles > "$deleted"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted"
       - name: Corpus, submission, and explorer-pipeline contract tests
         id: results-tests
-        if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.results-permits.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
         run: |

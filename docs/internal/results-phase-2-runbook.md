@@ -38,10 +38,12 @@ schedule and on-demand (`workflow_dispatch`) refresh (see
 updates — land on `develop` through an ordinary reviewed PR. There is no second
 branch to sync: merging to `develop` is the acceptance step. `Validate Submission`
 runs only for fork PRs, so a same-repository PR gets the `ci.yml` corpus checks
-instead (inventory, rule data, compliance snapshot and
-`results-data/validate_corpus.py`). Its reviewer confirms by hand that every added
-primary bundle has its `.manifest.json` and that no file outside `results-data/`
-changes in a data-only PR.
+instead: inventory, rule data, compliance snapshot, `results-data/validate_corpus.py`,
+and `scripts/validate_submission.py` over the PR's corpus diff, which refuses
+symlinks, executable, hidden or non-data files under `results-data/bundles/` and a
+deleted primary bundle whose same-stem companion remains. Its reviewer confirms by
+hand that every added primary bundle has its `.manifest.json` and that no file
+outside `results-data/` changes in a data-only PR.
 
 #### Public deletion / privacy takedown (intentional path removal)
 
@@ -49,8 +51,8 @@ For a maintainer-approved removal from the public corpus, open a PR against
 `develop` that is **deletion-only**: it may remove the affected primary bundle,
 every same-stem `.manifest.json`, `.plans.json`, `.tuning.json`, and
 `.applied.json` companion, and regenerate the inventory, but it must not add or
-replace bundles. `Validate Submission` does not run on a same-repository PR, so the
-reviewer confirms that no companion of a deleted primary bundle remains. PRs #1882 and #1940 are worked examples (they targeted the
+replace bundles. CI refuses a primary deletion while any of those companions
+remains. PRs #1882 and #1940 are worked examples (they targeted the
 former archive branch). During the A0 freeze, do not delete paths from
 `develop`; use the presentation withdrawal and artifact-access suppression
 procedure below.
@@ -92,8 +94,8 @@ release was given. This release covers only that bundle and its manifest.
 
 Fork submissions are validated by `Validate Submission`: a manifest is required, the
 query list must be non-empty, and `summary.validation` must be `passed` with no failed
-measurement evidence. Same-repository PRs run the `ci.yml` corpus checks and the
-manual review described in section 1.2. A scheduled corpus privacy scan runs in `nightly-v2.yml` (the
+measurement evidence. Same-repository PRs run the `ci.yml` corpus checks described in
+section 1.2. A scheduled corpus privacy scan runs in `nightly-v2.yml` (the
 `t3:drift` job, step "Corpus privacy scan (develop results-data)"), and
 `tests/unit/scripts/test_corpus_privacy_invariant.py` scans the whole corpus on every
 code CI run.

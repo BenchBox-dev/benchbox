@@ -193,3 +193,46 @@ def test_cli_corpus_gate_runs_without_bundle_paths(tmp_path, monkeypatch, capsys
 
     assert rc == 1
     assert "disallowed corpus path" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("leftover", ["run.manifest.json", "run.PLANS.json", "run.override.json"])
+def test_cli_fails_when_a_deleted_bundle_leaves_a_companion(tmp_path, monkeypatch, capsys, leftover: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles" / "tpch"
+    bundles.mkdir(parents=True)
+    (bundles / leftover).write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/tpch/run.json"])
+    rc = main(["--deleted-corpus-paths", deleted])
+
+    assert rc == 1
+    assert (
+        f"results-data/bundles/tpch/{leftover}: deleting results-data/bundles/tpch/run.json" in capsys.readouterr().out
+    )
+
+
+def test_cli_allows_a_deletion_that_removes_every_companion(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "other.json").write_text("{}")
+    (bundles / "other.manifest.json").write_text("{}")
+    (bundles / "run-2.manifest.json").write_text("{}")
+
+    deleted = _write_changed_paths(
+        tmp_path, ["results-data/bundles/run.json", "results-data/bundles/run.manifest.json"]
+    )
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+def test_cli_allows_deleting_only_a_companion(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
+    (bundles / "run.manifest.json").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/run.plans.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
