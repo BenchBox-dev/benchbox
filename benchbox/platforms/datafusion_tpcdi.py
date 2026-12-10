@@ -192,4 +192,8 @@ class DataFusionTPCDIHooks(TPCDIHooks):
         connection.deregister_table(table.lower())
 
     def export_arrow(self, connection: DataFusionConnectionCompat, table: str) -> pa.Table:
-        return connection.table(table.lower()).to_arrow_table()
+        import pyarrow as pa
+
+        frame = connection.table(table.lower())
+        batches = [batch for partition in _snapshot(frame) for batch in partition]
+        return pa.Table.from_batches(batches, schema=frame.schema())
