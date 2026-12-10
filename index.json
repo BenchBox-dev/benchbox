@@ -33823,9 +33823,9 @@
     },
     "corpus-extraction-trigger-monthly-signals-20261210": {
       "claim": {
-        "expires_at": "2026-12-11T23:32:48Z",
-        "generation": "05a4c5178ceb40678a546f12639a702d",
-        "renewals": 0,
+        "expires_at": "2026-12-11T23:32:53Z",
+        "generation": "14aa37b2e6224688885f967a029f0ba3",
+        "renewals": 1,
         "worker": "ExtractionTriggerWorkflow"
       },
       "needs": [

@@ -39,6 +39,15 @@
       "op": "take",
       "op_id": "fb33d1e01e4d4b63b7eed18c968e19d4",
       "session_id": "6da61512b1e24addb264f24c50a46bb3"
+    },
+    {
+      "actor": "ExtractionTriggerWorkflow",
+      "at": "2026-12-10T23:32:53Z",
+      "client": "omp-coding-agent",
+      "generation": "14aa37b2e6224688885f967a029f0ba3",
+      "op": "take",
+      "op_id": "0adfb92809404edfa9ee42ab7aeac8c0",
+      "session_id": "6da61512b1e24addb264f24c50a46bb3"
     }
   ]
 }
