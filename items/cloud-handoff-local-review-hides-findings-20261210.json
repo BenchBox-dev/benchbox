@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A forced DO NOT SHIP cloud handoff report or artifact lists each finding id, severity and file:line, and no log body or secret",
+    "Unit tests for the new report format pass and existing cloud_handoff tests are unchanged",
+    "The owner's choice (a) or (b) is recorded here"
+  ],
+  "context": "Filed 2026-12-10. Owner decision 3 (2026-12-09) says retry once, then stop and report; that rule exists because findings are invisible.",
+  "description": "## Problem\nA cloud-handoff local review can return DO NOT SHIP without its findings being visible (TPC-H slice first handoff 2026-12-09). The handoff prompt forbids printing log bodies, and a second review slot printed 'fail' with 'isolation prerequisite not met'. The local session cannot act on findings and can only retry.\n\n## Decision gate (owner, open question)\nWhere should findings go: (a) printed in the handoff report as finding id, severity and file:line (no secrets, no log bodies), or (b) stored in a retrievable artifact the local session fetches? Blocked until answered. Outcome (a): change the prompt and report format. Outcome (b): add the artifact and a fetch step. Related: cloud-local-review-runs-without-ptrace-isolation-20261208 (isolation prerequisite); do not duplicate it.\n\n## Verification\nA forced DO NOT SHIP handoff whose report (a) or artifact (b) lists every finding id and severity; scripts/cloud_handoff tests cover it; existing exit codes unchanged.\n## Guardrails\nNo secrets in any output; no stored-bundle edits; no lock, admission or review overrides; one PR per defect; hosted review SHIP before merge.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "scripts/cloud_handoff_prompt.txt"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T15:44:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e5792fda82074598bea191b5f06f92ea",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    }
+  ]
+}

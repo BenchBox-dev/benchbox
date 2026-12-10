@@ -31556,6 +31556,13 @@
       "status": "done",
       "title": "Support cloud updates to an already-reviewed pull request"
     },
+    "cloud-handoff-local-review-hides-findings-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Make a cloud-handoff local review DO NOT SHIP actionable by showing its findings"
+    },
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {
       "claim": null,
       "needs": [],
