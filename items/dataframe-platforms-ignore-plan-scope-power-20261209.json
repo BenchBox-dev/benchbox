@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Behavior of each DataFrame platform family under scope:power is recorded from a real invocation.",
-    "Chosen option (a) or (b) implemented with the tests in the rubric; default behavior unchanged."
+    "Behaviour of each DataFrame platform family under scope:power is recorded from a real invocation before and after.",
+    "Under scope:power, power captures every query and throughput and maintenance capture none, proven by tests that drive the real DataFrame phase paths per family; default (no scope) behaviour is unchanged; the DataFrame refusal and its test are removed; docs updated."
   ],
   "context": "Owner decision 2026-12-09 (choice dialog): option (b), implement scope selection for the DataFrame profiling path: under scope:power, power captures every query and throughput and maintenance capture none, on every DataFrame platform family; default (no scope) behavior unchanged. Remove the DataFrame refusal added by the SQL plans change once (b) lands. Low priority; does not block seed work.",
-  "description": "## Problem\nPower-only plan capture (--plan-config scope:power, added with the SF 1 plans work) is implemented for SQL platforms. DataFrame platforms reject the option, and their native profiling path (for example capture_spark_dataframe_plan in benchbox/platforms/base/result_capture.py) captures per query regardless of scope. The seed official cells are SQL-only, so nothing in the corpus workflow is affected today; the limitation is only visible to a user who passes scope:power to a DataFrame run. Confirm the exact behavior per DataFrame platform once the SF 1 plans change has merged.\n\n## Decision gate\nMaintainer decides, after confirming behavior: (a) keep SQL-only and make the DataFrame refusal a clear, tested error that names the SQL-only scope; (b) implement scope selection for the DataFrame profiling path. Neither blocks seed work; default is (a).\n\n## Verification rubric\n- (a): a CLI test per DataFrame platform family shows scope:power yields one explicit message naming SQL-only support and a non-zero exit before any benchmark work starts; docs list the limitation.\n- (b): a test per platform shows throughput and maintenance phases capture no plans under scope:power, power captures all, with unchanged default (no scope) behavior.\n\n## Guardrails\n- No change to default capture behavior, official timing, phase semantics or companion format.\n- No platform-named exception in shared rules.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
+  "description": "## Current decisions (supersede any conflicting text below)\nThe owner chose option (b) on 2026-12-09: implement scope selection for the DataFrame profiling path and remove the DataFrame refusal of scope:power. Tests must drive the real DataFrame power, throughput and maintenance paths, because stand-in tests missed the SQL throughput defect. Coordinate shared code in result_capture.py with plan-capture-scope-power-captures-throughput-20261210.\n\n## Problem\nPower-only plan capture (--plan-config scope:power, added with the SF 1 plans work) is implemented for SQL platforms. DataFrame platforms reject the option, and their native profiling path (for example capture_spark_dataframe_plan in benchbox/platforms/base/result_capture.py) captures per query regardless of scope. The seed official cells are SQL-only, so nothing in the corpus workflow is affected today; the limitation is only visible to a user who passes scope:power to a DataFrame run. Confirm the exact behavior per DataFrame platform once the SF 1 plans change has merged.\n\n## Decision gate\nMaintainer decides, after confirming behavior: (a) keep SQL-only and make the DataFrame refusal a clear, tested error that names the SQL-only scope; (b) implement scope selection for the DataFrame profiling path. Neither blocks seed work; default is (a).\n\n## Verification rubric\n- (a): a CLI test per DataFrame platform family shows scope:power yields one explicit message naming SQL-only support and a non-zero exit before any benchmark work starts; docs list the limitation.\n- (b): a test per platform shows throughput and maintenance phases capture no plans under scope:power, power captures all, with unchanged default (no scope) behavior.\n\n## Guardrails\n- No change to default capture behavior, official timing, phase semantics or companion format.\n- No platform-named exception in shared rules.\n- Work only in a linked worktree (make worktree-create, make agent-write-preflight); heavy work only through make heavy-run or a lock-taking entry point; normal preflight or cloud handoff, exact-head hosted review, make pr-arm.\n- No skips, xfails, loosened assertions, admission overrides, stand-in reviews or CI waivers; no agent attribution in commits or PR text. No explanatory comments or docstrings (make comment-policy-check).",
   "links": [
     "benchbox/platforms/base/result_capture.py",
     "benchbox/cli/composite_params.py",
@@ -35,6 +35,14 @@
       "op": "take",
       "op_id": "5e757689fceb473da17e66f98f76d6de",
       "session_id": "21c082c0298c46499f2f2d8047d1cac2"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:46:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3adb24fa95c04e59bb296b6e78f6efc4",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }
