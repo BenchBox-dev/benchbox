@@ -266,16 +266,6 @@ def run_audit(
     runtime = runtime or default_runtime()
     enter_run_phase(AUDIT_PHASE)
     corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
-    return evaluate_audit(connection, runtime, latest_batch, corrections, not_stored)
-
-
-def evaluate_audit(
-    connection: Any,
-    runtime: TPCDIRuntime,
-    latest_batch: int,
-    corrections: Sequence[dict[str, Any]] = (),
-    not_stored: Sequence[dict[str, Any]] = (),
-) -> AuditOutcome:
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     rows: Sequence[tuple] = []
     for statement in appendix.statements():
