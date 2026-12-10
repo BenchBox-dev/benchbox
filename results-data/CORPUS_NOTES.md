@@ -15,9 +15,10 @@ validates.
 
 The replacement is a native `benchbox-datagen` run under the corrected ETL: 258 of 258 audit
 tests OK and validation PASSED. The replaced bundle is removed from `results-data/bundles`, the
-corpus inventory and the compliance snapshot. It must also be removed from `published-results`
-by a deletion-only PR, because the mirror's union overlay does not carry develop-side deletions;
-until then the ledger seed lists it as `published_only`.
+corpus inventory and the compliance snapshot. The owner released the A0 deletion restriction for
+this bundle and its manifest on 2026-12-09 (see `docs/internal/results-phase-2-runbook.md`), so it
+is also removed from `published-results` by a deletion-only PR, because the mirror's union overlay
+does not carry develop-side deletions; until then the ledger seed lists it as `published_only`.
 
 ## Polars SSB at scale factor 10, December 2026
 
