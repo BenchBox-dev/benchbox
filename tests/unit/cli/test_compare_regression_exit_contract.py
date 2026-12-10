@@ -502,7 +502,7 @@ class TestMissingAndFailedQueriesFailClosed:
         assert payload["failed_queries"][0]["status"] == "FAILED"
         assert payload["summary"]["failed_queries"] == 1
 
-    def test_valid_incomparable_query_transition_does_not_false_fail_when_absent_on_one_side(self, tmp_path: Path):
+    def test_transitioned_baseline_query_absent_from_current_run_fails_as_missing(self, tmp_path: Path):
         from benchbox.core.results.query_workload_policy import (
             CLICKBENCH_Q43_QUERY_ID,
             CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
@@ -557,11 +557,48 @@ class TestMissingAndFailedQueriesFailClosed:
             cli,
             ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
         )
-        assert result.exit_code == ExitCode.SUCCESS, result.output
+        assert result.exit_code == ExitCode.REGRESSION, result.output
         payload = json.loads(json_out.read_text(encoding="utf-8"))
-        assert "missing_queries" not in payload
+        assert [q["query_id"] for q in payload["missing_queries"]] == ["43"]
         assert "failed_queries" not in payload
         assert [q["query_id"] for q in payload["incomparable_queries"]] == ["43"]
+
+    @pytest.mark.parametrize(
+        ("baseline_status", "expected_exit", "expected_failed"),
+        [("SKIPPED", ExitCode.SUCCESS, []), ("SUCCESS", ExitCode.REGRESSION, ["Q2"])],
+    )
+    def test_skipped_current_query_fails_only_when_the_baseline_ran_it(
+        self, tmp_path: Path, baseline_status: str, expected_exit: ExitCode, expected_failed: list[str]
+    ):
+        def row(query_id: str, ms: float | None, status: str) -> dict[str, Any]:
+            return {
+                "id": query_id,
+                "ms": ms,
+                "rows": 1,
+                "iter": 1,
+                "stream": 0,
+                "run_type": "measurement",
+                "status": status,
+            }
+
+        baseline_ms = None if baseline_status == "SKIPPED" else 100.0
+        baseline = _write_custom_result(
+            tmp_path / "baseline.json", [row("Q1", 50.0, "SUCCESS"), row("Q2", baseline_ms, baseline_status)]
+        )
+        current = _write_custom_result(
+            tmp_path / "current.json", [row("Q1", 50.0, "SUCCESS"), row("Q2", None, "SKIPPED")]
+        )
+
+        json_out = tmp_path / "comparison.json"
+        result = CliRunner().invoke(
+            cli,
+            ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
+        )
+        assert result.exit_code == expected_exit, result.output
+        payload = json.loads(json_out.read_text(encoding="utf-8"))
+        assert [q["query_id"] for q in payload.get("failed_queries", [])] == expected_failed
+        assert "missing_queries" not in payload
+        assert [q["query_id"] for q in payload["query_comparisons"]] == ["Q1"]
 
     def test_passing_comparison_remains_green_without_missing_or_failed_keys(self, tmp_path: Path):
         baseline = _write_result(tmp_path / "baseline.json", {"Q1": 50.0, "Q2": 100.0})

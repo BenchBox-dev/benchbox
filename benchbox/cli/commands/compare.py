@@ -1606,6 +1606,26 @@ def _append_markdown_missing_and_failed_queries(lines: list[str], comparison: di
     lines.append("")
 
 
+def _append_markdown_summary(lines: list[str], summary: dict[str, Any]) -> None:
+    if not summary:
+        return
+    rows = [
+        ("Total Queries", summary.get("total_queries_compared", 0)),
+        ("Improved", summary.get("improved_queries", 0)),
+        ("Regressed", summary.get("regressed_queries", 0)),
+        ("Unchanged", summary.get("unchanged_queries", 0)),
+    ]
+    rows += [
+        (label, summary[key])
+        for label, key in (("Missing", "missing_queries"), ("Failed", "failed_queries"))
+        if key in summary
+    ]
+    rows.append(("Assessment", summary.get("overall_assessment", "unknown")))
+    lines.extend(["## Summary", "", "| Metric | Value |", "| --- | ---: |"])
+    lines.extend(f"| {label} | {_markdown_cell(value)} |" for label, value in rows)
+    lines.append("")
+
+
 def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, current: Any, show_all: bool) -> str:
     lines = [
         "# Benchmark Comparison Report",
@@ -1628,22 +1648,7 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
             ]
         )
 
-    summary = comparison.get("summary", {})
-    if summary:
-        lines.extend(
-            [
-                "## Summary",
-                "",
-                "| Metric | Value |",
-                "| --- | ---: |",
-                f"| Total Queries | {_markdown_cell(summary.get('total_queries_compared', 0))} |",
-                f"| Improved | {_markdown_cell(summary.get('improved_queries', 0))} |",
-                f"| Regressed | {_markdown_cell(summary.get('regressed_queries', 0))} |",
-                f"| Unchanged | {_markdown_cell(summary.get('unchanged_queries', 0))} |",
-                f"| Assessment | {_markdown_cell(summary.get('overall_assessment', 'unknown'))} |",
-                "",
-            ]
-        )
+    _append_markdown_summary(lines, comparison.get("summary", {}))
 
     performance_changes = comparison.get("performance_changes", {})
     if performance_changes:
