@@ -236,6 +236,23 @@ def _manifest_trust_label(bundle_path: Path, default: str) -> str:
     return COMMUNITY_TRUST_LABEL
 
 
+PRODUCERS = ("ci", "manual")
+PRODUCER_NOT_RECORDED = "not_recorded"
+
+
+def _manifest_producer(bundle_path: Path) -> str:
+    manifest_path = _find_submission_manifest(bundle_path)
+    if manifest_path is None:
+        return PRODUCER_NOT_RECORDED
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return PRODUCER_NOT_RECORDED
+    recorded = manifest.get("producer") if isinstance(manifest, dict) else None
+    token = recorded.strip().lower() if isinstance(recorded, str) else ""
+    return token if token in PRODUCERS else PRODUCER_NOT_RECORDED
+
+
 def _public_applied_receipt(
     bundle_path: Path,
     bundle_data: dict[str, Any] | None,
@@ -702,6 +719,7 @@ class ExplorerPipeline:
             summary_accum: _SummaryAccum = defaultdict(list)
             details_map: dict[str, DetailResult] = {}
             data_by_result: dict[str, dict[str, Any]] = {}
+            producers: dict[str, str] = {}
             skipped_bundles = 0
             seen_bundles: dict[tuple[str, str], tuple[Path, str]] = {}
 
@@ -741,6 +759,7 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
+                    producers[result_id] = _manifest_producer(bundle_path)
                     entry = entry.model_copy(update={"applied_receipt": public_receipt})
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(
@@ -864,6 +883,7 @@ class ExplorerPipeline:
                 output_path=duckdb_path,
                 read_model_version=read_model_version,
                 medians=medians,
+                producers=producers,
             )
             invariant_errors = check_snapshot(duckdb_path)
             if invariant_errors:

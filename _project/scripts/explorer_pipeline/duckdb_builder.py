@@ -12,6 +12,7 @@ from _project.scripts.explorer_pipeline.contract import (
     CORPUS_RESULT_COLUMNS,
     EXPLORER_CORPUS_READ_MODEL_VERSION,
     EXPLORER_HARDWARE_READ_MODEL_VERSION,
+    EXPLORER_PRODUCER_READ_MODEL_VERSION,
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
     EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
@@ -279,6 +280,7 @@ class DuckDBSnapshotBuilder:
         output_path: Path,
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
         medians: list[IdentityMedian] | None = None,
+        producers: dict[str, str] | None = None,
     ) -> None:
         if read_model_version not in SELECTABLE_READ_MODEL_VERSIONS:
             raise ValueError(
@@ -314,6 +316,8 @@ class DuckDBSnapshotBuilder:
                 self._populate_short_ids(con, short_id_map)
                 if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
                     self._populate_resource_settings(con, entries, details_map)
+                if read_model_version >= EXPLORER_PRODUCER_READ_MODEL_VERSION:
+                    self._populate_result_producer(con, entries, producers or {})
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
                     self._populate_identity_medians(con, medians or [])
@@ -803,6 +807,8 @@ class DuckDBSnapshotBuilder:
                 "thread_limit_note VARCHAR, memory_limit VARCHAR, memory_limit_applied BOOLEAN, "
                 "memory_limit_note VARCHAR)"
             )
+        if read_model_version >= EXPLORER_PRODUCER_READ_MODEL_VERSION:
+            con.execute("CREATE TABLE result_producer (result_id VARCHAR PRIMARY KEY, producer VARCHAR NOT NULL)")
         if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
             con.execute(
                 "CREATE TABLE result_lane_scores ("
@@ -1059,6 +1065,12 @@ class DuckDBSnapshotBuilder:
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 env_rows,
             )
+
+    @staticmethod
+    def _populate_result_producer(con: Any, entries: list[ManifestEntry], producers: dict[str, str]) -> None:
+        rows = [(entry.result_id, producers.get(entry.result_id, "not_recorded")) for entry in entries]
+        if rows:
+            con.executemany("INSERT INTO result_producer VALUES (?, ?)", rows)
 
     def _populate_resource_settings(
         self,
