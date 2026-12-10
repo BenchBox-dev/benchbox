@@ -57110,9 +57110,7 @@
     },
     "scheduled-secondary-workflows-reporting-and-cadence-20261209": {
       "claim": null,
-      "needs": [
-        "nightly-cleanup-post-merge-verification-20261209"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Add schedule-only issue reporting and review weekly cadence for secondary scheduled workflows"
