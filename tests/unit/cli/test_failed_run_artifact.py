@@ -196,12 +196,9 @@ def test_seed_staging_refuses_the_artifact(failed_artifact, tmp_path):
     from scripts.stage_seed_corpus_bundle import stage_seed_bundle
 
     staged = tmp_path / "staged"
-    try:
-        admitted = stage_seed_bundle(failed_artifact, staged)
-    except Exception:
-        admitted = False
-    assert not admitted
-    assert not list(staged.glob("*.json")) if staged.exists() else True
+
+    assert stage_seed_bundle(failed_artifact, staged) is False
+    assert not list(staged.glob("*.json"))
 
 
 def test_corpus_validator_does_not_discover_the_artifact(failed_artifact):
