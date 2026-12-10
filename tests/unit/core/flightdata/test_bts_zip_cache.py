@@ -131,9 +131,54 @@ def test_prefetch_refuses_to_run_without_a_cache_directory(monkeypatch):
 def test_prefetch_stops_starting_fetches_once_its_time_budget_is_spent(cache, monkeypatch):
     other_url = "https://example.test/second.zip"
     monkeypatch.setattr(dl, "PINNED_SOURCE_SHA256", {URL: DIGEST, other_url: "0" * 64})
-    clock = iter([0.0, 0.0, 100.0, 100.0, 100.0])
-    monkeypatch.setattr(prefetch, "_monotonic", lambda: next(clock))
-    calls = _network(monkeypatch, [DATA])
+    clock = [0.0]
+    monkeypatch.setattr(dl, "_monotonic", lambda: clock[0])
+    calls = []
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req.full_url)
+
+        class _Slow(_Response):
+            def __exit__(self, *exc):
+                clock[0] += 100.0
+                return False
+
+        return _Slow(DATA)
+
+    monkeypatch.setattr(dl.tls, "urlopen", fake_urlopen)
 
     assert prefetch.prefetch_pinned_zips(rounds=5, pause_s=0, budget_s=50) == [other_url]
     assert calls == [URL]
+
+
+def test_a_fetch_that_trickles_past_its_deadline_is_cut_off_and_not_retried(cache, monkeypatch):
+    class _Trickle(_Response):
+        def read(self, size=-1):
+            clock[0] += 40.0
+            return b"x"
+
+    clock = [0.0]
+    monkeypatch.setattr(dl, "_monotonic", lambda: clock[0])
+    calls = []
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        return _Trickle(b"")
+
+    monkeypatch.setattr(dl.tls, "urlopen", fake_urlopen)
+
+    with pytest.raises(dl.FetchDeadlineExceeded):
+        dl.fetch_bts_zip(URL, deadline=100.0)
+    assert len(calls) == 1
+    assert not cache.exists() or not list(cache.glob("*"))
+
+
+def test_prefetch_returns_the_unfetched_urls_when_a_download_overruns_the_budget(cache, monkeypatch):
+    monkeypatch.setattr(dl, "PINNED_SOURCE_SHA256", {URL: DIGEST})
+
+    def overrun(url, deadline=None):
+        raise dl.FetchDeadlineExceeded("fetch deadline reached")
+
+    monkeypatch.setattr(dl, "fetch_bts_zip", overrun)
+
+    assert prefetch.prefetch_pinned_zips(rounds=3, pause_s=0, budget_s=50) == [URL]
