@@ -13,6 +13,14 @@
       "op": "create",
       "op_id": "5309e8676478485399c5881d683fa4ef",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T14:48:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d1109f69cec45d3a8ad92325cc2d153",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
 }
