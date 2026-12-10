@@ -355,11 +355,21 @@ jobs:
         id: check
         shell: bash
         run: |
-          git add results-data/bundles/ results-data/corpus-inventory.json results-data/compliance-classes.json
-          if git diff --cached --quiet; then
+          git add results-data/bundles/
+          if git diff --cached --quiet -- results-data/bundles/; then
+            {
+              echo '### No bundle was staged'
+              echo
+              echo 'No pull request was opened because no cell produced a bundle.'
+              echo
+              if [ -d seed-status ]; then
+                find seed-status -type f -name '*.txt' -exec cat {} + | LC_ALL=C sort \
+                  | awk -F '\t' '$2 != "eligible" {print "- `" $1 "`: `" $2 "`"}'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
             echo "no_changes=true" >> "$GITHUB_OUTPUT"
           else
-            git add publication/ledger-seed.json
+            git add results-data/corpus-inventory.json results-data/compliance-classes.json publication/ledger-seed.json
             echo "no_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
