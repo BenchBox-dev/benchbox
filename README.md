@@ -171,18 +171,41 @@ result; not comparable to TPC Benchmark Results."
   modifying, decompiling or disassembling PDGF, and redistributing it on its
   own. Read the licence before you generate data.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
-  default. Other scales are non-standard, including non-whole scales such as
-  3.5 supplied in a result bundle. They carry the label "Non-standard scale:
-  compared only at the same scale" and are never ranked. BenchBox applies no
-  scale floor in validation, publication or ranking. Generation still uses the
-  producer's supported range; DIGen requires whole-number scales of 3 or more.
+  default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
+  native scale factor 3 output by a seeded, deterministic downsample. For each
+  batch it picks securities in seeded order until the proportional trade budget
+  is met (securities with cancelled, commission or fee trades first), samples
+  trades inside them, and keeps every daily market row of the securities the kept
+  trades and watch pairs reach. Watch pairs are sampled the same way and cash
+  transactions by account, each under its own per-batch budget proportional to
+  the scale. It keeps every foreign key closed, the audit's rare cases and, only
+  where the sample still lacks them, customers for enough local tax rates to
+  reach 301, so the full audit still passes. The staging manifest records
+  target, sampled and kept counts for trades, cash transactions and watch pairs,
+  and the forced counts for trades. Test-scale data is not DIGen
+  output and is not conformant to any TPC-DI scale factor. A test-scale result
+  carries the label "Subscale" (compliance class `unofficial_subscale`), ranks
+  only in the subscale lane and is never published. The staging manifest records
+  the source provider and version, the digest of the scale factor 3 data files,
+  the seed, the target scale and the sampler version, and its
+  `Generator_audit.csv` states the source generator's parameters at scale
+  factor 3. The sample's identity does not depend on the native library
+  version. Scales between 0 and 3 other than the test scales are refused.
+  Other scales are
+  non-standard, including non-whole scales such as 3.5 supplied in a result
+  bundle. They carry the label "Non-standard scale: compared only at the same
+  scale" and are never ranked. BenchBox applies no scale floor in validation,
+  publication or ranking. Generation still uses the producer's supported range:
+  0.01, 0.1, 1 and whole-number scales of 3 or more.
 - **One command.** TPC-DI times the historical load from the end of
   initialization, so BenchBox refuses a power phase whose initialization ran in
   another invocation. Run the phases together:
 
   ```bash
-  benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true
+  benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power --platform-option allow_third_party_extensions=true
   ```
+
+  The legacy backend does not generate test scales.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
@@ -191,7 +214,7 @@ result; not comparable to TPC Benchmark Results."
   extension only when `allow_third_party_extensions` is true and never enables
   the setting for you. Without it, the run stops with a message that names the
   setting.
-- **Result.** A TPC-DI run writes result schema 2.10. The `benchmark.tpcdi` block
+- **Result.** A TPC-DI run writes result schema 2.11. The `benchmark.tpcdi` block
   holds the source, timing, audit, visibility and validity evidence, and
   `summary.tpc_metrics` holds `th`, `ti1`, `ti2` and `tpc_di_rps`. The timed rows
   are `TDI_HISTORICAL`, `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2`. The metric

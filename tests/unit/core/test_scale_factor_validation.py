@@ -125,6 +125,22 @@ def test_proven_generation_scales_are_standard(benchmark_id: str, standard: tupl
     assert validate_scale_factor(benchmark_id, 100) is False
 
 
+def test_tpcdi_test_scales_are_accepted_without_a_note_and_are_not_standard_scales() -> None:
+    rule = get_scale_factor_rule("tpcdi")
+
+    assert rule.test == (0.01, 0.1, 1.0)
+    assert rule.standard == (3.0, 5.0, 10.0, 100.0)
+    for sf in rule.test:
+        assert validate_scale_factor("tpcdi", sf) is True
+        assert nonstandard_scale_note("tpcdi", sf) is None
+
+
+@pytest.mark.parametrize("sf", [0.02, 0.5, 2])
+def test_tpcdi_refuses_a_scale_below_three_that_is_not_a_test_scale_with_the_test_scales_named(sf: float) -> None:
+    with pytest.raises(ScaleFactorOutOfRangeError, match="only the test scales 0.01, 0.1, 1"):
+        validate_scale_factor("tpcdi", sf)
+
+
 def test_tpcds_official_points_are_standard() -> None:
     assert validate_scale_factor("tpcds", 300) is True
     assert validate_scale_factor("tpcds", 1000) is True

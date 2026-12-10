@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -27,14 +27,25 @@ CLAUSES = {
     2: {TIER_ATTRIBUTE: "4.6.4.4", DOB_TOO_OLD_ATTRIBUTE: "4.6.4.5", DOB_TOO_YOUNG_ATTRIBUTE: "4.6.4.5"},
     3: {TIER_ATTRIBUTE: "4.6.4.4", DOB_TOO_OLD_ATTRIBUTE: "4.6.4.5", DOB_TOO_YOUNG_ATTRIBUTE: "4.6.4.5"},
 }
+INCREMENTAL_STATUS_COLUMN = 4
 INCREMENTAL_TIER_COLUMN = 9
 INCREMENTAL_DOB_COLUMN = 10
-INCREMENTAL_COLUMNS = 11
+INCREMENTAL_ID_COLUMN = 2
+INCREMENTAL_NAME_COLUMNS = (6, 5)
+INCREMENTAL_ADDRESS_COLUMNS = (11, 12, 13)
+INCREMENTAL_COLUMNS = 14
 HISTORICAL_LIFETIME_YEARS = 100
 CHECK_EVERY_RECORDS = 4096
 _ACTION_TAG = "{http://www.tpc.org/tpc-di}Action"
 _NEW = "NEW"
 _UPDATE = "UPDCUST"
+_MATCH_FIELDS = (
+    ("Name", "C_F_NAME"),
+    ("Name", "C_L_NAME"),
+    ("Address", "C_ADLINE1"),
+    ("Address", "C_ADLINE2"),
+    ("Address", "C_ZIPCODE"),
+)
 
 
 class RecountError(RuntimeError):
@@ -61,13 +72,24 @@ class Difference:
         }
 
 
-def _check_deadline() -> None:
+@dataclass(frozen=True, slots=True)
+class CustomerRecord:
+    kind: str
+    status: str
+    tier_invalid: bool
+    too_old: bool
+    too_young: bool
+    match_key: tuple[str, str, str, str, str] | None
+    customer_id: str
+
+
+def check_deadline() -> None:
     deadline = current_run_deadline()
     if deadline is not None:
         deadline.check()
 
 
-def _batch_dir(staging_dir: Path, batch: int) -> Path:
+def batch_dir(staging_dir: Path, batch: int) -> Path:
     path = staging_dir / f"Batch{batch}"
     if not path.is_dir():
         raise RecountError(f"{staging_dir} has no Batch{batch} directory")
@@ -75,11 +97,15 @@ def _batch_dir(staging_dir: Path, batch: int) -> Path:
 
 
 def read_batch_date(staging_dir: Path | str, batch: int) -> date:
-    path = _batch_dir(Path(staging_dir), batch) / BATCH_DATE_FILE
+    path = batch_dir(Path(staging_dir), batch) / BATCH_DATE_FILE
     try:
         return date.fromisoformat(path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError) as error:
         raise RecountError(f"{path} does not hold a YYYY-MM-DD date: {error}") from None
+
+
+def normalize_match_text(text: str | None) -> str:
+    return (text or "").strip().lower()
 
 
 def _parse_birth_date(text: str, where: str) -> date:
@@ -107,7 +133,7 @@ def _historical_tier_is_invalid(action_type: str, tier: str | None) -> bool:
     return action_type == _UPDATE and bool(tier) and tier not in VALID_TIERS
 
 
-def _historical_customers(path: Path) -> Iterator[tuple[str, Mapping[str, str]]]:
+def historical_customers(path: Path) -> Iterator[tuple[str, ElementTree.Element | None]]:
     seen = 0
     root = None
     try:
@@ -116,17 +142,59 @@ def _historical_customers(path: Path) -> Iterator[tuple[str, Mapping[str, str]]]
                 root = element
             if event != "end" or element.tag != _ACTION_TAG:
                 continue
-            customer = element.find("Customer")
-            yield element.get("ActionType", ""), (customer.attrib if customer is not None else {})
+            yield element.get("ActionType", ""), element.find("Customer")
             root.clear()
             seen += 1
             if seen % CHECK_EVERY_RECORDS == 0:
-                _check_deadline()
+                check_deadline()
     except ElementTree.ParseError as error:
         raise RecountError(f"{path} is not well-formed XML: {error}") from None
 
 
-def _incremental_customers(path: Path) -> Iterator[tuple[str, str]]:
+def _historical_match_key(
+    states: dict[str, list[str]], action_type: str, customer: ElementTree.Element | None
+) -> tuple[str, str, str, str, str] | None:
+    if customer is None or action_type not in (_NEW, _UPDATE):
+        return None
+    customer_id = customer.get("C_ID", "")
+    if action_type == _NEW:
+        state = states[customer_id] = [""] * len(_MATCH_FIELDS)
+    else:
+        state = states.get(customer_id)
+        if state is None:
+            return None
+    for index, (group, tag) in enumerate(_MATCH_FIELDS):
+        node = customer.find(f"{group}/{tag}")
+        if node is not None:
+            state[index] = normalize_match_text(node.text)
+    first, last, line1, line2, zip_code = state
+    return first, last, line1, line2, zip_code
+
+
+def _historical_records(path: Path, batch_date: date) -> Iterator[CustomerRecord]:
+    states: dict[str, list[str]] = {}
+    for action_type, customer in historical_customers(path):
+        attributes = customer.attrib if customer is not None else {}
+        too_old = too_young = False
+        birth = attributes.get("C_DOB")
+        if birth and action_type in (_NEW, _UPDATE):
+            born = _parse_birth_date(birth, f"{path} customer {attributes.get('C_ID')}")
+            too_old = _is_too_old(born, batch_date)
+            too_young = _is_too_young(born, batch_date)
+        yield CustomerRecord(
+            action_type,
+            "",
+            _historical_tier_is_invalid(action_type, attributes.get("C_TIER")),
+            too_old,
+            too_young,
+            _historical_match_key(states, action_type, customer),
+            attributes.get("C_ID", ""),
+        )
+
+
+def _incremental_records(path: Path, batch_date: date) -> Iterator[CustomerRecord]:
+    first_column, last_column = INCREMENTAL_NAME_COLUMNS
+    line1, line2, zip_code = INCREMENTAL_ADDRESS_COLUMNS
     with path.open("r", encoding="utf-8", newline="") as handle:
         for number, line in enumerate(handle, start=1):
             fields = line.rstrip("\r\n").split("|")
@@ -134,42 +202,53 @@ def _incremental_customers(path: Path) -> Iterator[tuple[str, str]]:
                 raise RecountError(
                     f"{path} line {number} has {len(fields)} fields, expected at least {INCREMENTAL_COLUMNS}"
                 )
-            yield fields[INCREMENTAL_TIER_COLUMN], fields[INCREMENTAL_DOB_COLUMN]
+            too_old = too_young = False
+            birth = fields[INCREMENTAL_DOB_COLUMN]
+            if birth:
+                born = _parse_birth_date(birth, f"{path} line {number}")
+                too_old = _is_too_old(born, batch_date)
+                too_young = _is_too_young(born, batch_date)
+            yield CustomerRecord(
+                fields[0],
+                fields[INCREMENTAL_STATUS_COLUMN],
+                fields[INCREMENTAL_TIER_COLUMN] not in VALID_TIERS,
+                too_old,
+                too_young,
+                (
+                    normalize_match_text(fields[first_column]),
+                    normalize_match_text(fields[last_column]),
+                    normalize_match_text(fields[line1]),
+                    normalize_match_text(fields[line2]),
+                    normalize_match_text(fields[zip_code]),
+                ),
+                fields[INCREMENTAL_ID_COLUMN],
+            )
             if number % CHECK_EVERY_RECORDS == 0:
-                _check_deadline()
+                check_deadline()
+
+
+def customer_records(staging_dir: Path | str, batch: int) -> Iterator[CustomerRecord]:
+    root = Path(staging_dir)
+    directory = batch_dir(root, batch)
+    batch_date = read_batch_date(root, batch)
+    if batch == 1:
+        yield from _historical_records(directory / HISTORICAL_SOURCE, batch_date)
+    else:
+        yield from _incremental_records(directory / INCREMENTAL_SOURCE, batch_date)
 
 
 def count_customer_attributes(staging_dir: Path | str, batch: int) -> dict[str, int]:
-    root = Path(staging_dir)
-    batch_dir = _batch_dir(root, batch)
-    batch_date = read_batch_date(root, batch)
     counts = dict.fromkeys(ATTRIBUTES, 0)
-    if batch == 1:
-        path = batch_dir / HISTORICAL_SOURCE
-        for action_type, customer in _historical_customers(path):
-            tier = customer.get("C_TIER")
-            if _historical_tier_is_invalid(action_type, tier):
-                counts[TIER_ATTRIBUTE] += 1
-            birth = customer.get("C_DOB")
-            if birth and action_type in (_NEW, _UPDATE):
-                born = _parse_birth_date(birth, f"{path} customer {customer.get('C_ID')}")
-                counts[DOB_TOO_OLD_ATTRIBUTE] += _is_too_old(born, batch_date)
-                counts[DOB_TOO_YOUNG_ATTRIBUTE] += _is_too_young(born, batch_date)
-        return counts
-    path = batch_dir / INCREMENTAL_SOURCE
-    for number, (tier, birth) in enumerate(_incremental_customers(path), start=1):
-        if tier not in VALID_TIERS:
-            counts[TIER_ATTRIBUTE] += 1
-        if birth:
-            born = _parse_birth_date(birth, f"{path} line {number}")
-            counts[DOB_TOO_OLD_ATTRIBUTE] += _is_too_old(born, batch_date)
-            counts[DOB_TOO_YOUNG_ATTRIBUTE] += _is_too_young(born, batch_date)
+    for record in customer_records(staging_dir, batch):
+        counts[TIER_ATTRIBUTE] += record.tier_invalid
+        counts[DOB_TOO_OLD_ATTRIBUTE] += record.too_old
+        counts[DOB_TOO_YOUNG_ATTRIBUTE] += record.too_young
     return counts
 
 
 def read_audit_values(staging_dir: Path | str, batch: int) -> dict[tuple[str, str], int]:
-    batch_dir = _batch_dir(Path(staging_dir), batch)
-    path = batch_dir / (HISTORICAL_AUDIT if batch == 1 else INCREMENTAL_AUDIT)
+    directory = batch_dir(Path(staging_dir), batch)
+    path = directory / (HISTORICAL_AUDIT if batch == 1 else INCREMENTAL_AUDIT)
     if not path.is_file():
         raise RecountError(f"{path} does not exist")
     values: dict[tuple[str, str], int] = {}
