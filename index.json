@@ -64829,6 +64829,15 @@
       "status": "done",
       "title": "Run Trunk coverage on a schedule instead of on every develop push"
     },
+    "trunk-coverage-skip-unchanged-develop-sha-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-cleanup-post-merge-verification-20261209"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Evaluate idle-day SHA-skip optimization for trunk-coverage.yml after verifying staleness and artifact retention"
+    },
     "trunk-coverage-workflow-map-v2-20261021": {
       "claim": null,
       "needs": [

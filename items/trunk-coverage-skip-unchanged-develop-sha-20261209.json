@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "`scripts/coverage_map_staleness.py`, `scripts/coverage_test_selection.py`, and `trunk-coverage.yml`'s 7-day `t2-coverage-map-*` artifact retention are audited against idle-`develop` skip behavior with edge-case findings recorded in context.",
+    "14-day post-PR #4878 daily `trunk-coverage.yml` runner-minute savings and idle-day frequency are recorded, with an explicit implement-vs-close decision.",
+    "If implemented, unit tests cover fresh-map skip, expired/missing-map rebuild (within 7-day retention), and new-SHA rebuild, and `coverage-map-staleness` + `t3:liveness` remain green."
+  ],
+  "context": "Follow-up to PR #4878 (`scheduled-workflows-consolidate-and-throttle-20261209`), which throttled `trunk-coverage.yml` producer cron from 6x/day (`17 1,5,9,13,17,21 * * *`) to 1x/day (`17 19 * * *`) while keeping the daily `coverage-map-staleness` monitor at `47 7 * * *`. Note that `medium-coverage-map` uploads `t2-coverage-map-${{ github.sha }}` with `retention-days: 7` (`trunk-coverage.yml:255`), so skipping strictly by commit SHA without verifying non-expired artifact presence would let the map expire after 7 idle days. Wait for `nightly-cleanup-post-merge-verification-20261209` 14-day telemetry before deciding whether ~49m per idle day justifies adding skip logic.",
+  "description": "## Problem\nPR #4878 reduced `.github/workflows/trunk-coverage.yml` from 6x/day to 1x/day (`17 19 * * *`, ~49m/run). On days when `develop` HEAD has not changed since the last green coverage map, rebuilding the 4-shard coverage map produces an identical map, yet blindly skipping runs by SHA risks two traps: (1) `t2-coverage-map-${{ github.sha }}` has `retention-days: 7`, so a >7-day idle `develop` would expire the artifact if skipped on SHA alone, and (2) `scripts/coverage_map_staleness.py` (`decide()`, `recent_conclusions()`, `evaluate()`) and `scripts/scheduled_workflow_liveness.py` must still distinguish a healthy idle `develop` from a stale or failed coverage map.\n\n## Expected outcome\nAfter 14 days of daily `trunk-coverage.yml` operation, inspect `coverage_map_staleness.py` and `coverage_test_selection.py`, decide whether idle-day SHA-skipping delivers meaningful savings (~49m per idle day), and either close as unnecessary or implement an artifact-freshness-verified skip with full unit test coverage.\n\n## Decision gates\n- Wait for `nightly-cleanup-post-merge-verification-20261209` to record 14 days of daily `trunk-coverage.yml` runs and how many days `develop` actually stayed unchanged.\n- Audit `scripts/coverage_map_staleness.py` (`evaluate()`, `decide()`, `recent_conclusions()`), `scripts/coverage_test_selection.py` (`fetch_map()`), and `retention-days: 7` before any edit:\n  - Any skip condition MUST verify via `fetch-map` (or artifact expiry timestamp < 5 days) that a live downloadable `t2-coverage-map-<sha>` exists, never just that a prior run ran on `<sha>`.\n  - Confirm `coverage-map-staleness` treats skipped producer runs on an already-fresh map as `healthy` (using `behind <= 20` and last non-skipped producer conclusions).\n- If `develop` changes nearly every day (<= 2 idle days/14d) or savings are negligible vs added complexity, close without editing `trunk-coverage.yml`.\n\n## Verification rubric\n- Recorded 14-day idle-day count and audit of `coverage_map_staleness.py` / 7-day artifact retention.\n- If implemented: unit tests in `tests/unit/workflows/test_trunk_coverage_workflow.py` and `tests/unit/scripts/test_coverage_map_staleness.py` cover fresh-map-exists (skip), expired/missing-map-on-same-SHA (rebuild), and new-SHA (rebuild); `make comment-policy-check`, `make pr-preflight`, and hosted review pass.\n\n## Guardrails\n- Never allow `t2-coverage-map-<sha>` to silently expire (`retention-days: 7`) on an idle branch.\n- Never alter `coverage-map-staleness` thresholds (`STALENESS_BEHIND_LIMIT=20`, `STALENESS_FAILED_RUNS=3`) or `scheduled_workflow_liveness.py` cadence windows to hide skipped runs.\n- Work in a linked worktree (`make worktree-create`, `make agent-write-preflight`) with normal PR/review/arming flow if code changes are made.",
+  "links": [
+    ".github/workflows/trunk-coverage.yml",
+    "scripts/coverage_map_staleness.py",
+    "scripts/coverage_test_selection.py",
+    "tests/unit/workflows/test_trunk_coverage_workflow.py",
+    "nightly-cleanup-post-merge-verification-20261209"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T00:50:04Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261209000000000000000000000073",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    }
+  ]
+}
