@@ -577,3 +577,96 @@ class TestMissingAndFailedQueriesFailClosed:
         assert "missing_queries" not in payload
         assert "failed_queries" not in payload
         assert payload["summary"]["total_queries_compared"] == 2
+
+    def test_failed_transition_query_and_exporter_html_report_fail_closed(self, tmp_path: Path):
+        from benchbox.core.results.exporter import ResultExporter
+        from benchbox.core.results.query_workload_policy import (
+            CLICKBENCH_Q43_QUERY_ID,
+            CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
+        )
+
+        baseline = _write_custom_result(
+            tmp_path / "baseline.json",
+            [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+                {
+                    "id": "43",
+                    "ms": 200.0,
+                    "rows": 22,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+            ],
+            benchmark_id="clickbench",
+            benchmark_name="ClickBench",
+            query_revisions=None,
+        )
+        current_failed_transition = _write_custom_result(
+            tmp_path / "current_failed_transition.json",
+            [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+                {
+                    "id": "43",
+                    "ms": None,
+                    "rows": 0,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "FAILED",
+                },
+            ],
+            benchmark_id="clickbench",
+            benchmark_name="ClickBench",
+            query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        )
+        result = CliRunner().invoke(
+            cli, ["compare", baseline, current_failed_transition, "--fail-on-regression", "10%"]
+        )
+        assert result.exit_code == ExitCode.REGRESSION, result.output
+
+        baseline_without_43 = _write_custom_result(
+            tmp_path / "baseline_no_43.json",
+            [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                }
+            ],
+            benchmark_id="clickbench",
+            benchmark_name="ClickBench",
+            query_revisions=None,
+        )
+        current_only_result = CliRunner().invoke(
+            cli, ["compare", baseline_without_43, current_failed_transition, "--fail-on-regression", "10%"]
+        )
+        assert current_only_result.exit_code == ExitCode.REGRESSION, current_only_result.output
+
+        exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+        comparison = exporter.compare_results(Path(baseline), Path(current_failed_transition))
+        html_path = Path(exporter.export_comparison_report(comparison, tmp_path / "report.html"))
+        html_text = html_path.read_text(encoding="utf-8")
+        assert "Missing or Failed Queries" in html_text
+        assert "43" in html_text and "status=FAILED" in html_text

@@ -738,6 +738,23 @@ class ResultExporter:
         return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN"}
 
     @staticmethod
+    def _failed_query_entry(
+        query_id: str, baseline_time_ms: float | None, current_query: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        current_status = current_query.get("status")
+        current_time = current_query.get("execution_time_ms")
+        is_failed_status = ResultExporter._is_failed_query_status(current_status)
+        if not is_failed_status and current_time is not None:
+            return None
+        return {
+            "query_id": query_id,
+            "baseline_time_ms": baseline_time_ms,
+            "current_time_ms": current_time,
+            "status": current_status,
+            "reason": f"status={current_status}" if is_failed_status else "missing_execution_time",
+        }
+
+    @staticmethod
     def _compare_query_maps(
         baseline_data: dict[str, Any],
         current_data: dict[str, Any],
@@ -798,6 +815,12 @@ class ResultExporter:
                         "reason": transition["reason"],
                     }
                 )
+                if matched_current is not None:
+                    failed_entry = ResultExporter._failed_query_entry(
+                        query_id, baseline_query.get("execution_time_ms"), matched_current[1]
+                    )
+                    if failed_entry is not None:
+                        failed_queries.append(failed_entry)
                 continue
 
             current_query = current_queries.get(query_id)
@@ -811,26 +834,15 @@ class ResultExporter:
                 )
                 continue
 
-            current_status = current_query.get("status")
-            current_time = current_query.get("execution_time_ms")
-            if ResultExporter._is_failed_query_status(current_status) or current_time is None:
-                reason = (
-                    f"status={current_status}"
-                    if ResultExporter._is_failed_query_status(current_status)
-                    else "missing_execution_time"
-                )
-                failed_queries.append(
-                    {
-                        "query_id": query_id,
-                        "baseline_time_ms": baseline_query.get("execution_time_ms"),
-                        "current_time_ms": current_time,
-                        "status": current_status,
-                        "reason": reason,
-                    }
-                )
+            failed_entry = ResultExporter._failed_query_entry(
+                query_id, baseline_query.get("execution_time_ms"), current_query
+            )
+            if failed_entry is not None:
+                failed_queries.append(failed_entry)
                 continue
 
             baseline_time = baseline_query.get("execution_time_ms") or 0
+            current_time = current_query["execution_time_ms"]
             change = ((current_time - baseline_time) / baseline_time * 100) if baseline_time else 0
             query_comparisons.append(
                 {
@@ -862,21 +874,20 @@ class ResultExporter:
                         "reason": transition["reason"],
                     }
                 )
+                failed_entry = ResultExporter._failed_query_entry(
+                    query_id,
+                    matched_baseline[1].get("execution_time_ms") if matched_baseline is not None else None,
+                    current_query,
+                )
+                if failed_entry is not None:
+                    failed_queries.append(failed_entry)
                 continue
 
             if query_id in baseline_queries:
                 continue
-            current_status = current_query.get("status")
-            if ResultExporter._is_failed_query_status(current_status):
-                failed_queries.append(
-                    {
-                        "query_id": query_id,
-                        "baseline_time_ms": None,
-                        "current_time_ms": current_query.get("execution_time_ms"),
-                        "status": current_status,
-                        "reason": f"status={current_status}",
-                    }
-                )
+            failed_entry = ResultExporter._failed_query_entry(query_id, None, current_query)
+            if failed_entry is not None:
+                failed_queries.append(failed_entry)
 
         return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
@@ -1068,6 +1079,26 @@ class ResultExporter:
         def _fmt_ms(value: Any) -> str:
             return f"{value:.1f}" if value is not None else "n/a"
 
+        missing_queries = comparison.get("missing_queries", [])
+        failed_queries = comparison.get("failed_queries", [])
+        missing_failed_html = (
+            "<h2>Missing or Failed Queries</h2>"
+            "<table><tr><th>Query</th><th>Kind</th><th>Detail</th></tr>"
+            + "".join(
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td>"
+                "<td>missing</td><td>absent from current run</td></tr>"
+                for q in missing_queries
+            )
+            + "".join(
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td>"
+                f"<td>failed</td><td>{html_escape(str(q.get('reason') or q.get('status') or 'failed'), quote=True)}</td></tr>"
+                for q in failed_queries
+            )
+            + "</table>"
+            if (missing_queries or failed_queries)
+            else ""
+        )
+
         incomparable_queries = comparison.get("incomparable_queries", [])
         incomparable_html = (
             "<h2>Workload Transitions (Separated Queries)</h2>"
@@ -1154,6 +1185,7 @@ class ResultExporter:
             )
         }
         </table>
+        {missing_failed_html}
         {incomparable_html}
     </div>
 </body>
