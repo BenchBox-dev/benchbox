@@ -7,7 +7,7 @@
     "Negative check: a gap issue that is not overdue produces no signal, and no code path closes an issue without an attester's clean review or the existing missing-signal re-evaluation.",
     "Guardrail: closure rules stay unchanged; agents never close, label or edit a gap issue."
   ],
-  "context": "Found while answering which processes ensure soundness gap issues get addressed, then reviewing the seven open ones on 2026-11-12.\n\n2026-12-05: two gap issues are open: #2807 (2 comments; waits on joeharris76/theseus#77) and #4403 (commit 59ad7aa1f, PR #4381, opened 2026-11-20, no comments after 15 days). The other six from 2026-11-12 were closed after attested clean reviews. The owner decision on release blocking and the response window remains open.",
+  "context": "Found while answering which processes ensure soundness gap issues get addressed, then reviewing the seven open ones on 2026-11-12.\n\n2026-12-05: two gap issues are open: #2807 (2 comments; waits on joeharris76/theseus#77) and #4403 (commit 59ad7aa1f, PR #4381, opened 2026-11-20, no comments after 15 days). The other six from 2026-11-12 were closed after attested clean reviews. The owner decision on release blocking and the response window remains open.\n\n2026-12-10 D3 update: #4765 (commit cab34ac4b, PR #4735, reason class 'override of a review High finding' for Theseus 0.3.1 pin live Dec 6-8) was reopened for an independent provenance review by codex or muse (tracked in external-review-theseus-031-pin-4765-20261210; agy excluded due to conflict of interest). #4403 (PR #4381, no review signal on baseline JSON fixtures replaced 6 times since Nov 20) was confirmed closed by the owner (D3).",
   "description": "The soundness merge digest (_project/scripts/soundness_merge_digest.py, run daily by .github/workflows/soundness-merge-digest.yml) opens a soundness-review-gap issue for each merged soundness-path commit without an accountable review and closes it only on an attester's clean external review or a fix (docs/internal/merge-queue-governance.md:453-467). Nothing assigns the issue, sets a deadline or escalates it, and the label blocks nothing: scripts/release_blocker_check.py reads only release-blocking. On 2026-11-12 seven gap issues were open, the oldest from 2026-10-09, all without comments; reviewing them found one live Medium defect (#2807) that had been carried into the current review gate. Six were then closed with attested clean reviews; #2807 is still open (tracked in joeharris76/theseus#77); #4403, opened 2026-11-20, is a second open example with no response. Decide and implement a response policy in proportion to the risk. Options: an owner and a response window in the governance doc; a reminder or escalation from the digest when a gap issue passes the window; listing open gap issues in the release readiness check as a warning or a block; running the external review automatically when the digest opens the issue.",
   "sessions": [
     {
@@ -33,6 +33,14 @@
       "op": "update",
       "op_id": "5539de272eb14bc68685cd11043c4ea0",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T12:51:17Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "2026121000000000000000000000000c",
+      "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
 }
