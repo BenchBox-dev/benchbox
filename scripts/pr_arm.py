@@ -868,6 +868,13 @@ def _transient_pause(streak: int, reset_in: Callable[[], float | None], now: Cal
     return max(reset + 1.0, 1.0), f"; the rate limit resets at {stamp}"
 
 
+def _trunk_refusal(refusal: str) -> tuple[int, bool]:
+    cause = transient_cause(refusal)
+    if cause is None:
+        return _refused(f"stopped waiting, the trunk check refuses: {refusal}", 2), True
+    return _transient_outcome("the trunk check", *cause), False
+
+
 def arm_waiting(
     attempt: Callable[[], int],
     trunk_gate: Callable[[], str | None],
@@ -890,7 +897,13 @@ def arm_waiting(
         remaining = deadline - clock()
         if remaining <= 0:
             if not fresh:
-                code = attempt()
+                refusal = trunk_gate()
+                if refusal:
+                    code, final = _trunk_refusal(refusal)
+                    if final:
+                        return code
+                else:
+                    code = attempt()
                 fresh = True
                 continue
             return _outcome(f"{_last_outcome} (WAIT={minutes} expired{reset_note})", code)
@@ -905,10 +918,9 @@ def arm_waiting(
         pending = blocked()
         refusal = (waiting_gate or trunk_gate)() if pending else trunk_gate()
         if refusal:
-            cause = transient_cause(refusal)
-            if cause is None:
-                return _refused(f"stopped waiting, the trunk check refuses: {refusal}", 2)
-            code = _transient_outcome("the trunk check", *cause)
+            code, final = _trunk_refusal(refusal)
+            if final:
+                return code
             fresh = True
             continue
         if pending:

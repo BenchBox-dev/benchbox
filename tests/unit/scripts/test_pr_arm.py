@@ -2682,6 +2682,46 @@ def test_a_wait_cycle_that_only_keeps_waiting_may_use_the_conditional_trunk_read
     assert (len(watching), len(fresh), len(attempts)) == (1, 2, 3)
 
 
+def test_the_attempt_after_the_wait_expires_follows_a_fresh_trunk_read() -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        3,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(watching), len(fresh), len(attempts)) == (1, 1, 2)
+
+
+def test_a_fresh_trunk_refusal_before_the_expiry_attempt_ends_the_wait_without_arming(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: "develop is red: culprit #9",
+        3,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: None,
+    )
+
+    assert code == 2
+    assert len(attempts) == 1
+
+
 def test_a_waiting_trunk_refusal_from_the_conditional_read_still_ends_the_wait(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

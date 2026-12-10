@@ -55,9 +55,13 @@ class UndeterminedCulpritError(TrunkError):
     pass
 
 
+def command_output(returncode: int, stdout: str, stderr: str) -> str:
+    return stdout if returncode == 0 else stdout + stderr
+
+
 def live_run(cmd: list[str]) -> tuple[int, str]:
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    return proc.returncode, proc.stdout if proc.returncode == 0 else proc.stdout + proc.stderr
+    return proc.returncode, command_output(proc.returncode, proc.stdout, proc.stderr)
 
 
 def _check(run: Runner, cmd: list[str], what: str) -> str:
