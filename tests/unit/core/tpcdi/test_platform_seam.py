@@ -384,3 +384,27 @@ def test_an_unknown_apply_strategy_is_refused():
 
     with pytest.raises(ValueError, match="invented"):
         apply.run(Counting(), "", [], runtime, {})
+
+
+def test_recorded_appendix_differences_are_exactly_the_profiles_audit_modifications():
+    from tests.unit.sql_compat.golden_corpus import METADATA, area_cases, outcome, recorded
+    from tests.unit.sql_compat.golden_corpus._tpcdi_platform import APPENDIX_NAMES
+    from tests.unit.sql_compat.golden_corpus.area_tpcdi_appendix import AREA, case_id
+
+    profile = profile_for("datafusion")
+    assert profile is not None and profile.appendix_modifications
+    unmodified = replace(profile, appendix_modifications=())
+    legacy = {case.id: outcome(case.legacy) for case in area_cases(AREA)}
+    stored = {key: {k: v for k, v in entry.items() if k not in METADATA} for key, entry in recorded(AREA).items()}
+
+    expected = {}
+    for name in APPENDIX_NAMES:
+        key = case_id("datafusion", name)
+        original = load_appendix_sql(name, profile=unmodified).sql
+        modified = load_appendix_sql(name, profile=profile).sql
+        assert original == legacy[key]
+        if modified != original:
+            expected[key] = {"legacy": original, "fork": modified}
+
+    assert expected
+    assert stored == expected
