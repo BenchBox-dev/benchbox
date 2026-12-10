@@ -228,8 +228,8 @@ BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
         (f"{BUNDLE_DIR}/{BUNDLE}.json", True),
         (f"{BUNDLE_DIR}/{BUNDLE}.plans.json", True),
         (f"{BUNDLE_DIR}/{BUNDLE}.override.json", False),
-        (f"{BUNDLE_DIR}/{BUNDLE}.manifest.json", False),
-        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", False),
+        (f"{BUNDLE_DIR}/{BUNDLE}.manifest.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", True),
         (f"{BUNDLE_DIR}/{BUNDLE}.applied.json", False),
         (f"results-data/bundles/{BUNDLE}.json", False),
         (f"results-data/bundles/tpch/{BUNDLE}.json", False),
@@ -240,6 +240,13 @@ BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
         (f"results-data/bundles/ssb/datafusion/sf0.01/{BUNDLE}.json", True),
         (f"results-data/bundles/tpcds/duckdb/sf1.0/{BUNDLE}.json", True),
         (f"results-data/bundles/tpcdi/duckdb/sf1.0/{BUNDLE}.plans.json", True),
+        (f"results-data/bundles/clickbench/duckdb/sf10/{BUNDLE}.json", True),
+        (f"results-data/bundles/tsbs_devops/duckdb/sf1.0/{BUNDLE}.manifest.json", True),
+        (f"results-data/bundles/vendor/tpch/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/vendor/duckdb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/polars-version-matrix/duckdb/sf1.0/{BUNDLE}.json", False),
+        ("publication/ledger-seed.json", False),
+        ("results-data/compliance-classes.json", False),
     ],
 )
 def test_validated_additions_leave_out_only_bundles_and_plans_at_benchmark_platform_scale_depth(
@@ -287,7 +294,7 @@ def _seed_eligibility(engine_modules: dict[str, Any], bundle: str, change: str =
     )
     policy = policy_module.load_policy(POLICY_PATH)
     entries = policy.evidence.validated_additions
-    reviewed = list(entries[0].reviewed)
+    reviewed = [*entries[0].reviewed, *entries[0].derived]
     files = [classifier.ChangedFile(path, None, 1, 1, status="modified") for path in reviewed]
     states = [protocol.FileState(path, path, "100644", "100644", "1" * 7, "2" * 7) for path in reviewed]
     bundle_file, bundle_state, bundle_diff = _bundle_change(engine_modules, bundle, change)
@@ -311,7 +318,9 @@ def test_the_engine_leaves_out_a_seed_bundle_but_reads_a_vendor_bundle_in_full(t
     seed = _seed_eligibility(modules, f"{BUNDLE_DIR}/{BUNDLE}.json")
     vendor = _seed_eligibility(modules, f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json")
 
-    assert [candidate.paths for candidate in seed] == [(f"{BUNDLE_DIR}/{BUNDLE}.json",)]
+    assert [candidate.paths for candidate in seed] == [
+        (f"{BUNDLE_DIR}/{BUNDLE}.json", "results-data/corpus-inventory.json")
+    ]
     assert vendor == []
 
 
@@ -352,3 +361,18 @@ def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
         "tests/unit/scripts/test_seed_addition_guard.py",
     ):
         assert path in gate_paths
+
+
+def test_the_inventory_is_attested_and_the_ledger_seed_and_outcome_snapshot_stay_reviewed() -> None:
+    entry = _validated_additions()[0]
+
+    assert entry["derived"] == ["results-data/corpus-inventory.json"]
+    assert entry["reviewed"] == ["results-data/compliance-classes.json", "publication/ledger-seed.json"]
+    assert entry["attested_by"] == "results-data"
+
+
+def test_no_validated_addition_glob_names_the_vendor_subtree_or_a_recursive_match() -> None:
+    globs = [glob for entry in _validated_additions() for glob in entry["added"]]
+
+    assert globs
+    assert not [glob for glob in globs if "vendor" in glob or "**" in glob or glob.split("/")[2] == "*"]

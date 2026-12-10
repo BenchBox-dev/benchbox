@@ -426,13 +426,14 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. `evidence.validated_additions` (Theseus 0.3.4) declares one entry,
+   behaviour. `evidence.validated_additions` (Theseus 0.3.6) declares one entry,
    `results-seed-bundles`: a pull request that only adds result bundles
-   (`*_<8 hex>.json`) and their `.plans.json` files under
-   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for the seeded benchmarks
-   `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
-   inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
-   those three files, with the added bundle diffs left out of the brief and the status
+   (`*_<8 hex>.json`) and their `.plans.json`, `.tuning.json` and `.manifest.json` files under
+   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for every benchmark id the registry
+   names (each listed explicitly, so `vendor/` and the version-matrix subtrees never match), and
+   changes the corpus inventory (a `derived` file, attested by `results-data` and not read),
+   the compliance classes and `publication/ledger-seed.json` (both reviewed) is reviewed on
+   those two files, with the added bundle diffs and the inventory left out of the brief and the status
    reading "metadata reviewed · data attested by results-data, not read", only when the
    `results-data` Actions job succeeded for the exact head; with that job missing, pending or
    failed the pull request gets an ordinary full review. The required
