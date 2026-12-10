@@ -1251,3 +1251,18 @@ def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_rank
     flat = " ".join(output.split())
     assert "never ranked in the local results database" in flat
     assert "https://benchbox.dev/results/" in flat
+
+
+def test_pinned_native_datagen_version_is_verified() -> None:
+    import re
+    import tomllib
+
+    root = Path(__file__).resolve().parents[4]
+    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = [
+        match.group(1)
+        for dependency in dependencies
+        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
+    ]
+    assert pins
+    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS
