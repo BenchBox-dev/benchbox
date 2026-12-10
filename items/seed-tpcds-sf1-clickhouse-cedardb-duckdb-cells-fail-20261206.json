@@ -123,6 +123,15 @@
       "op": "update",
       "op_id": "09745d7b353b494eadfe2238ac291dfc",
       "session_id": "23d79cd930c74f739470a2939ae729fb"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T10:00:41Z",
+      "client": "omp-coding-agent",
+      "generation": "d421d139523b4d2e9dac1f434db7f9f8",
+      "op": "take",
+      "op_id": "60c354c7c5f94f148e50d4b60a23330f",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }

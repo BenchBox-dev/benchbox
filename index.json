@@ -56428,7 +56428,12 @@
       "title": "Strip applied tuning statements when staging seed corpus bundles"
     },
     "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T10:00:41Z",
+        "generation": "d421d139523b4d2e9dac1f434db7f9f8",
+        "renewals": 0,
+        "worker": "coreclose"
+      },
       "needs": [
         "report-seed-non-query-validation-failure-20261207",
         "name-failing-qualification-queries-in-failure-summary-20261209",
@@ -56436,7 +56441,7 @@
         "cedardb-tpcds-qualification-mismatches-20261209"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Seed-corpus TPC-DS SF1 cells fail on clickhouse-local and cedardb and lack query coverage on duckdb"
     },
     "seed-verification-before-review": {
