@@ -57260,6 +57260,13 @@
       "status": "done",
       "title": "seed-corpus SF 1 cells are refused since --official requires the full TPC specification"
     },
+    "seed-corpus-opens-pr-with-no-bundles-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Seed corpus opens a PR carrying only regenerated metadata when every cell is skipped"
+    },
     "seed-corpus-proof-verification-window-v2": {
       "claim": null,
       "needs": [

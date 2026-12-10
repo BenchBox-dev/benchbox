@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A test or dry run shows the workflow skips PR creation when no bundle is staged and lists skipped cells in the summary.",
+    "#4833, #4908 and #4909 are confirmed to contain no bundle files and closed unmerged with a comment naming the cause; any that do contain bundles are left open and recorded here."
+  ],
+  "context": "Guardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; accepted bundle bytes are never changed or purged; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets without an owner decision; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution; no session or tracker labels in durable text.",
+  "description": "Open seed PRs #4833 (run 3101), #4908 (run 3104) and #4909 (run 3105) contain only regenerated corpus-inventory, compliance-classes and ledger-seed files and no bundles. The seed workflow should not open a PR when no cell produced an eligible bundle; it should report the skipped cells in the run summary instead. Close the three empty PRs once confirmed empty.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:48:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1a610cca584a42dbbf6b4c37caa1ec70",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}
