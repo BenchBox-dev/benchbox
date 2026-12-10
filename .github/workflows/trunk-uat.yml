@@ -8,7 +8,7 @@ env:
 
 on:
   schedule:
-    - cron: "0 2 * * *"
+    - cron: "0 17 * * 1,4"
   workflow_dispatch:
 
 permissions:
@@ -513,3 +513,84 @@ jobs:
           overwrite: true
           retention-days: 90
           if-no-files-found: error
+
+  report:
+    name: Report scheduled trunk UAT result
+    needs: [plan, admit, uat-stage1, uat-stage2, uat-stage3, gate, record]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' && (needs.plan.result != 'success' || needs.plan.outputs.action == 'run') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEEDS_JSON: ${{ toJSON(needs) }}
+      SOURCE_SHA: ${{ needs.plan.outputs.source_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update, or close trunk UAT incident issue
+        shell: bash
+        run: |
+          set -euo pipefail
+          label="incident:trunk-uat-red"
+          failed_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "failure") | .key')"
+          cancelled_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "cancelled") | .key')"
+          queue_cancelled=""
+          if [ -n "$cancelled_lines" ]; then
+            if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
+              run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
+            else
+              run_jobs_json='[]'
+            fi
+            while IFS= read -r job; do
+              [ -n "$job" ] || continue
+              case "$job" in
+                uat-stage1) prefix="UAT stage 1 " ;;
+                uat-stage2) prefix="UAT stage 2 " ;;
+                uat-stage3) prefix="UAT stage 3 " ;;
+                gate) prefix="trunk UAT gate" ;;
+                record) prefix="trunk UAT record" ;;
+                *) prefix="$job" ;;
+              esac
+              if printf '%s' "$run_jobs_json" | jq -e --arg p "$prefix" \
+                'any(.[]; .conclusion == "cancelled" and (.name == $p or (.name | startswith($p))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1; then
+                failed_lines="${failed_lines}"$'\n'"timeout:${job}"
+              else
+                queue_cancelled="${queue_cancelled}"$'\n'"${job}"
+              fi
+            done <<< "$cancelled_lines"
+          fi
+          failed_jobs="$(printf '%s\n' "$failed_lines" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
+          queue_cancelled="$(printf '%s\n' "$queue_cancelled" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
+            --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$failed_jobs" ]; then
+            marker="<!-- trunk-uat-signature: ${failed_jobs} -->"
+            comment="Scheduled Trunk UAT run ${GITHUB_RUN_ID} failed for commit ${SOURCE_SHA} on $(date -u +%F): ${RUN_URL}. Failed jobs: ${failed_jobs}.
+          ${marker}"
+            if [ -n "$existing" ]; then
+              recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
+                --jq '[.body, (.comments[].body)] | map(select(contains("<!-- trunk-uat-signature:"))) | last // ""' \
+                | sed -n 's/.*<!-- trunk-uat-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
+              if [ "$recorded" != "$failed_jobs" ]; then
+                gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
+              fi
+            else
+              gh label create "$label" --repo "$GITHUB_REPOSITORY" \
+                --description "Scheduled Trunk UAT sweep is red" --color B60205 >/dev/null 2>&1 || true
+              body="Scheduled Trunk UAT failed.
+
+          - Run: ${RUN_URL}
+          - Tested commit: ${SOURCE_SHA}
+          - Failed jobs: ${failed_jobs}
+          ${marker}"
+              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+                --title "Scheduled Trunk UAT failing" --body "$body"
+            fi
+          elif [ -z "$queue_cancelled" ] && [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Scheduled Trunk UAT run ${GITHUB_RUN_ID} passed for commit ${SOURCE_SHA}: ${RUN_URL}"
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
+          fi

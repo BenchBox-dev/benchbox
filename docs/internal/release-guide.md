@@ -384,8 +384,8 @@ make uat-gate-check STAGE1=<run-dir> STAGE2=<run-dir> STAGE3=<run-dir>
 ### Release UAT in `release-v2`
 
 A release does not run the UAT matrix in the normal case. Continuous UAT on
-`develop` (`.github/workflows/trunk-uat.yml`, nightly at 02:00 UTC, skipped when
-nothing relevant changed) produces the evidence, and the release checks it. The
+`develop` (`.github/workflows/trunk-uat.yml`, twice weekly on Monday and Thursday
+at 17:00 UTC, skipped when nothing relevant changed) produces the evidence, and the release checks it. The
 shard jobs below are the fallback that runs when no qualifying evidence exists.
 
 One GitHub-hosted job stops at six hours and stage 1 alone needs more than that,
@@ -408,7 +408,7 @@ so each stage is split into shard jobs that run in parallel:
   previous stage's shards. Each run records `[host] id=<hash>` (machine id plus
   `RUNNER_NAME`) in `uat_lifecycle.log`; a missing id counts as the same host.
 - Every tag may reuse earlier UAT evidence through the `uat-reuse` job: first
-  the newest qualifying nightly trunk UAT run (see Trunk UAT below), then, for
+  the newest qualifying trunk UAT run (see Trunk UAT below), then, for
   a final tag, its newest release candidate's run. The conditions are in
   [release-artifacts.md](release-artifacts.md). Anything that changes a guarded
   UAT input after the evidence run (see that page) sends the release back to
@@ -441,8 +441,8 @@ report checklist.
 
 ### Trunk UAT
 
-`trunk-uat.yml` runs the same three stages and the same shard jobs every night
-at 02:00 UTC against the trunk dist of the newest releasable `develop` commit,
+`trunk-uat.yml` runs the same three stages and the same shard jobs twice weekly
+on Monday and Thursday at 17:00 UTC against the trunk dist of the newest releasable `develop` commit,
 skips a scheduled run when nothing the release UAT depends on changed since the
 last run that executed shards, and defers while a `release-v2` run that is not a
 probe is in progress. Change a platform's shard in `release-v2.yml` and `trunk-uat.yml`
@@ -603,8 +603,8 @@ of this repository. It never checks out or runs the fork's code.
 ## Trunk UAT workflow reference
 
 `.github/workflows/trunk-uat.yml` runs the three release-gate UAT stages against
-the trunk distribution of the newest releasable `develop` commit, every night at
-02:00 UTC and on demand. UAT is a continuous property of trunk: a release checks
+the trunk distribution of the newest releasable `develop` commit, twice weekly on
+Monday and Thursday at 17:00 UTC and on demand. UAT is a continuous property of trunk: a release checks
 the evidence of a trunk run instead of discovering UAT failures during the
 release. It changes no stage config, timeout, memory limit, validator or floor;
 it reuses the `release-uat-env` action, the `release-v2.yml` shard matrix and
@@ -670,10 +670,13 @@ minutes.
 | `uat-stage1`, `uat-stage2`, `uat-stage3` | The same 16 shard jobs, matrices, timeouts and step definitions as `release-v2.yml`. A workflow test compares them with the live `release-v2.yml`. |
 | `gate` | `scripts/release_uat_evidence_check.py` (every shard staged a run with attempted cells), then `make uat-gate-check` over every shard with the dist digest, as `release-uat` does. |
 | `record` | Per-cell records, cost, and the zero-cell detector. Runs after a cancellation. |
+| `report` | Schedule-only incident reporter (`incident:trunk-uat-red`) for failed or timed-out plan, stage, gate, or record jobs. |
 
 Concurrency group `trunk-uat` queues a second run behind the first and never
-cancels it, so runs never overlap. 16 shards hold 16 of the 20 concurrent jobs
-of the Free plan for hours; keep the 02:00 UTC schedule.
+cancels it, so runs never overlap. Each stage matrix sets `strategy.max-parallel`
+(4 + 2 + 3 = at most 9 concurrent runners of the 20-job limit), leaving headroom
+for pull request CI while running at 17:00 UTC on Monday and Thursday to stay out
+of the heavily congested 02:00-08:00 UTC global GitHub Actions cron window.
 
 ### Evidence and history
 
@@ -941,7 +944,7 @@ list `uat-rubric` among their links, so the dashboard can count them. The
 ### Dev-loop dashboard
 
 `scripts/dev_loop_dashboard.py` writes one Markdown report for a date window from the
-read-only GitHub API, the nightly trunk UAT record artifacts and the tracker index. It
+read-only GitHub API, the trunk UAT record artifacts and the tracker index. It
 sets each dev-loop v2 target next to its baseline in
 `_project/archive/dev-loop-v2/baseline.md` and adds the per-cell infrastructure-failure
 rate, the trunk UAT run history, the share of red shards with a product signature, the

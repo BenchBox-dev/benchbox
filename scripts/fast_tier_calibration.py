@@ -9,9 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.perf_smoke_baseline import normalize_cpu_model
-
 SCHEMA = 1
+
+
+def normalize_cpu_model(cpu_model: str) -> str:
+    return " ".join(cpu_model.lower().split())
+
+
 CALIBRATION_ITERATIONS = 6_000_000
 CALIBRATION_REPEATS = 3
 _MASK = (1 << 64) - 1

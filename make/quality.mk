@@ -346,10 +346,10 @@ ci-docs:
 security-audit:
 	@echo "Running security audit..."
 	@if [ -n "$(PIP_AUDIT_IGNORE_VULNS)" ]; then \
-		IGNORE_ARGS=$$(printf '%s' "$(PIP_AUDIT_IGNORE_VULNS)" | tr ',' '\n' | sed '/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
-		uvx pip-audit $$IGNORE_ARGS; \
+		IGNORE_ARGS=$$(printf '%s' "$(PIP_AUDIT_IGNORE_VULNS)" | tr ',' '\n' | sed '/^$$/d;s/^[[:space:]]*//;s/[[:space:]]*$$//;/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
+		uv run --with pip-audit -- pip-audit $$IGNORE_ARGS; \
 	else \
-		uvx pip-audit; \
+		uv run --with pip-audit -- pip-audit; \
 	fi
 	@echo "✅ Security audit passed"
 
