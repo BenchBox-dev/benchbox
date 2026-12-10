@@ -239,3 +239,12 @@ def test_seed_corpus_workflow_result_locator_excludes_the_artifact(failed_artifa
     clauses = [(tokens[i - 1] == "!", tokens[i + 1]) for i, token in enumerate(tokens) if token == "-name"]
     selected = all(fnmatch.fnmatch(failed_artifact.name, glob) != negated for negated, glob in clauses)
     assert not selected
+
+
+def test_publisher_refuses_the_artifact_as_a_bundle(failed_artifact, tmp_path):
+    from benchbox.core.publishing.bundle_publisher import BundlePublisher
+
+    outcome = BundlePublisher(tmp_path / "destination", store=MagicMock()).publish(failed_artifact)
+
+    assert not outcome.success
+    assert any("Expected a primary .json result bundle" in error for error in outcome.errors)

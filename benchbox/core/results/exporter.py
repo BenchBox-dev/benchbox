@@ -51,7 +51,7 @@ from benchbox.core.results.schema_policy import (
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
 from benchbox.core.runtime_paths import resolve_results_dir
 from benchbox.utils.cloud_storage import create_path_handler, is_cloud_path
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -571,7 +571,7 @@ class ResultExporter:
         results: list[dict[str, Any]] = []
 
         for json_file in self.output_dir.glob("*.json"):
-            if json_file.name.endswith(COMPANION_SUFFIXES) or json_file.name.endswith(".submission.json"):
+            if json_file.name.endswith(NON_RESULT_SUFFIXES) or json_file.name.endswith(".submission.json"):
                 continue
 
             try:

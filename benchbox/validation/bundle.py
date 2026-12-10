@@ -466,7 +466,8 @@ STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
 
 OVERRIDE_SUFFIX = ".override.json"
 FAILED_RUN_SUFFIX = ".failed.json"
-COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", OVERRIDE_SUFFIX, FAILED_RUN_SUFFIX)
+COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", OVERRIDE_SUFFIX)
+NON_RESULT_SUFFIXES = (*COMPANION_SUFFIXES, FAILED_RUN_SUFFIX)
 SUBMISSION_MANIFEST_FILENAME = "submission-manifest.json"
 SUBMISSION_MANIFEST_SUFFIX = ".manifest.json"
 PUBLIC_CLEAN_VALIDATION_STATUS = "passed"
@@ -3945,7 +3946,7 @@ def is_primary_bundle_file(path: Path) -> bool:
     name = path.name.lower()
     if not name.endswith(".json"):
         return False
-    if any(name.endswith(suffix) for suffix in COMPANION_SUFFIXES):
+    if any(name.endswith(suffix) for suffix in NON_RESULT_SUFFIXES):
         return False
     if name == "corpus-inventory.json":
         return False

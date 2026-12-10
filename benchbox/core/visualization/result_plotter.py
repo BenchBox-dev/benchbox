@@ -18,7 +18,7 @@ from benchbox.core.runtime_paths import resolve_results_dir_from_env
 from benchbox.core.visualization.exceptions import VisualizationError
 from benchbox.core.visualization.suggestions import recommend_charts
 from benchbox.core.visualization.utils import natural_query_sort_key
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ class ResultPlotter:
             for source in sources:
                 path = Path(source)
                 if path.is_dir():
-                    candidates.extend(p for p in path.rglob("*.json") if not p.name.endswith(COMPANION_SUFFIXES))
+                    candidates.extend(p for p in path.rglob("*.json") if not p.name.endswith(NON_RESULT_SUFFIXES))
                 elif path.is_file():
                     candidates.append(path)
             return sorted({p.resolve() for p in candidates})
