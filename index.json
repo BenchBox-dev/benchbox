@@ -30957,12 +30957,17 @@
       "title": "Expose the result integrity validator in the CLI"
     },
     "cli-run-leaks-non-interactive-env-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T20:00:32Z",
+        "generation": "f67a59e4183843efb74ff626e88e2fe1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
+      },
       "needs": [
         "develop-trunk-red-data-organization-env-leak-20261209"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Restore BENCHBOX_NON_INTERACTIVE after in-process run commands and guard CLI state in every test tier"
     },
     "cli-test-coverage-enhancement-to-80": {
