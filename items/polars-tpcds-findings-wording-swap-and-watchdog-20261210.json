@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "findings.md line 19 names the swap-limit exclusions for 2.0.0 and 1.44.2 streaming with their 6.9-7.8 GiB peaks",
+    "findings.md names the heavy-work watchdog for the four outside stops",
+    "test_committed_analysis_matches_the_replayed_digests passes; analysis JSONs unchanged"
+  ],
+  "description": "## Problem\n_project/analysis/polars-version-matrix/findings.md on develop (merged in #4813, 021d737b4a) misattributes two TPC-DS outcomes. Line 19 says every TPC-DS cell other than 2.0.0 default had a round stopped at the memory limit, stopped outside the runner, or crashed; the 2.0.0 streaming and 1.44.2 streaming cells had none of those: their runs peaked at 6.9-7.8 GiB and were set aside because host swap passed the 1 GiB limit or the host safety monitor stopped them (manifest polars-version-matrix-tpcds-20261205-quiet: peak_footprint_gib, swap_out_growth_gib, host_safety_abort). Line 204 says four runs were stopped by something outside the runner without a recorded cause; each matches a watchdog_kill record (exit 143) in ~/.benchbox/heavy-runs.jsonl at the run's start time.\n\n## Change\nAdd the swap clause to line 19 and name the heavy-work watchdog on line 204. Text only.\n\n## Decision gates\nNone.\n\n## Guardrails\nDo not change any number, analysis JSON or replay digest; test_committed_analysis_matches_the_replayed_digests must still pass. No stored bundle edits.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T15:51:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d1785ed5a3684062938df7139085bb3c",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    }
+  ]
+}

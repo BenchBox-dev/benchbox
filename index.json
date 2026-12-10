@@ -50416,6 +50416,13 @@
       "status": "done",
       "title": "Polars Platform Adapter"
     },
+    "polars-tpcds-findings-wording-swap-and-watchdog-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Correct two TPC-DS attributions in the December Polars findings"
+    },
     "policy-remove-fossil-fixture-digests": {
       "claim": null,
       "needs": [],
