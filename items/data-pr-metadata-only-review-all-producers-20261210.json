@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "Tests pin: an add-only data PR gets the scoped plan; modified or deleted bundles, overrides, vendor/, mixed and fork PRs get full review (including a test that vendor/ is not matched by Theseus's matcher); a bundle claiming producer 'ci' without a matching develop seed-corpus run fails results-data; a producer 'manual' bundle passes; result_source validation, the internal-manifest exemption and cpu_attestation behave exactly as before. A newly added bundle without `producer` fails results-data.",
-    "corpus-inventory.json and publication/ledger-seed.json are evidence.derived_paths attested by results-data; compliance-classes.json stays a reviewed path; a test pins both.",
+    "results-data/corpus-inventory.json is a validated_additions derived file attested by results-data (Theseus refuses derived entries on gate or soundness paths); publication/ledger-seed.json and results-data/compliance-classes.json stay reviewed paths; tests pin both.",
     "The producer value (ci, manual, or not_recorded when absent) is carried into the inventory and the site-inputs read model and documented in the hosted results contract; every existing bundle reads not_recorded and no accepted bundle is modified; any bundle schema change follows the adjacent-major procedure.",
     "Live proof, owned here: #4924 (or the next real add-only data PR) merges with a 'metadata reviewed · data attested by results-data, not read' verdict, no stand-in and no slicing; PR number, head SHA and verdict URL recorded here for the items that rely on this proof. #4924 is restaged with `producer: manual` before it serves as the proof.",
     "docs/internal/review-v2.md, docs/agent/maintainer-bundles.md and the seed docs describe the policy."
@@ -47,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0f05e0fd7f0b45bbbde5e4f03e77c718",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T15:37:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "59b6988f4e654736b81fd6e7393efd4d",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
