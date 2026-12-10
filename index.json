@@ -57188,10 +57188,10 @@
     },
     "seed-corpus-sf1-viewable-plans-20261127": {
       "claim": {
-        "expires_at": "2026-12-10T01:47:38Z",
-        "generation": "f4105df314704fdb9ac85a51b6e59e35",
+        "expires_at": "2026-12-11T11:58:20Z",
+        "generation": "5915339dbccd4aa6a3e1a9a68eb16cd1",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6"
+        "worker": "coreclose"
       },
       "needs": [
         "measure-official-sf1-seed-plan-capture-20261207",
