@@ -33122,15 +33122,10 @@
       "title": "Dispatch the results-data sync to published-results and verify corpus drift clears"
     },
     "corpus-tests-pinning-live-membership-audit-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T03:05:51Z",
-        "generation": "96053158da21444bb029a62c4fdaf351",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Audit tests that read the live results corpus for exact membership or count assertions"
     },
     "corpus-tpcds-sf1-stored-wrong-answers-20260826": {

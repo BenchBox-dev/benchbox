@@ -5,6 +5,7 @@
     "The affected modules pass with a temporary corpus copy that adds one result to an existing cohort (command and output in the PR body)",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Fixed in BenchBox-dev/benchbox#4892 (merge 9105b7cdeb). Exact live-corpus pins in test_corpus_cohort_depth.py, test_corpus_comparison_identity.py and test_variant_identity_end_to_end.py became invariants (subset, lower-bound and pipeline-relative checks). Frozen fixtures, frozen history and the intentional drift gates (compliance snapshot, ledger seed, canonical bytes) were left exact, with reasons in the PR. Verified: the three modules pass (457) before and after adding a result to an existing cohort; seeded faults (release flags, one-platform cohort, variant-id engine drop) fail as intended.",
   "context": "Filed 2026-12-09. Searched the tracker for existing items (membership, cohort, corpus count, snapshot) and found none covering live-corpus test pins.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Ready, parallel with publication. The TPC-H and TPC-DS slice PRs should not wait on it unless it finds a test that fails on publish.",
   "description": "## Problem\ntests/unit/scripts/test_corpus_comparison_identity.py pinned exact live SSB SF10 cohort membership and broke when the Polars runs were published; #4814 fixed it with a subset check. Other tests reading results-data/ may pin live membership or counts and fail on the next corpus slice for unrelated reasons.\n\n## Design (owner decision 2, 2026-12-09)\nEnumerate tests that read the live corpus (start from tests referencing results-data in tests/unit/core/results, tests/unit/scripts, tests/unit/publication, tests/unit/release). Classify each as fixture-based, bounded (subset or lower bound), exact-live-pin, or frozen historical list. Convert every exact-live-pin to a subset or lower-bound check that still fails for the fault it guards, or move it to a fixture. Starting points: test_bundle_json_schema.py (len(paths) > 400, a lower bound), test_tpcdi_bundle_refusal.py and test_tpcdi_withdrawal_history.py (33 rows: confirm frozen).\n\n## Decision gates\n- None open. A test that pins a frozen historical list stays, with the reason in the PR body.\n\n## Guardrails\n- Do not weaken a test: show with a seeded fault that the converted check still fails for what it guards.\n- Tests only, no production change; no corpus-size-dependent assertions; no platform-named exceptions.\n- One PR for this defect.",
   "links": [
@@ -34,6 +35,15 @@
       "generation": "96053158da21444bb029a62c4fdaf351",
       "op": "take",
       "op_id": "0f8bea34f90d4173aae70e0d6e664aae",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T03:05:55Z",
+      "client": "omp-coding-agent",
+      "generation": "96053158da21444bb029a62c4fdaf351",
+      "op": "finish",
+      "op_id": "c29038bc514042d89abb31ba4e149efe",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
