@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Record scheduled producer run, exact source SHA, PR and candidate paths for DuckDB, ClickHouse Local and CedarDB; each is a clean official SF 1 result and survives staging.",
+    "Record the producer run (event, schedule or dispatch on develop, and run ID), exact source SHA, PR and candidate paths for DuckDB, ClickHouse Local and CedarDB; each is a clean official SF 1 result and survives staging.",
     "Record reviewed merged PR and deployed result IDs (or linked current blockers for skipped cells; do not close on partial results). A seed-corpus.yml run on develop, scheduled or dispatched, is acceptable evidence; record its event and run ID.",
     "No relaxed validation, qualification, cohort size, timing coverage, or publication rules; a genuine engine mismatch leaves the affected cell ineligible and does not block work on the others."
   ],
@@ -44,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ed0af2a2aaee4104a5f6d645674f8c07",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T15:20:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "85f0bf2913d84426a4972d911e215730",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
