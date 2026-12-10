@@ -40,13 +40,22 @@ FINDING_HEADER = re.compile(
     r"(?:(?P<id>[^\s:]+) )?(?P<file>\S+):(?P<line>[0-9]+) (?P<title>\S.*)$",
     re.IGNORECASE,
 )
+HOST_SUFFIXES = (
+    "ts.net|com|net|org|io|dev|ai|app|cloud|local|localhost|internal|lan|corp|home|intranet|private|test|example|arpa"
+)
 SECRET_SHAPED = re.compile(
-    r"[A-Za-z][A-Za-z0-9+-]*://\S+|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\w-]+(?:\.[\w-]+)*\.(?:ts\.net|local|internal)\b"
+    r"[A-Za-z][A-Za-z0-9+-]*://\S+"
+    r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
+    r"|(?<![\w:])\[?(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\]?"
+    rf"|\b(?:[a-z0-9-]+\.)*[a-z0-9-]+\.(?:{HOST_SUFFIXES})(?::\d+)?(?![\w.])"
     r"|\b(?:[A-Za-z0-9_-]*(?:key|token|secret|password)[A-Za-z0-9_-]*)\s*[=:]\s*\S+"
     r"|\b[A-Za-z0-9_+/=-]{32,}\b",
     re.IGNORECASE,
 )
+REVIEW_NOTE = re.compile(r"^(?:Local review\b|Refusing\b|The local review\b|Escalated\b)")
 TITLE_LIMIT = 200
+FIELD_LIMIT = 120
+NOTE_LIMIT = 300
 
 
 class HandoffError(Exception):
@@ -103,14 +112,20 @@ def parse_report(message: str) -> tuple[str, str]:
     return state.strip(), description.strip()
 
 
+def _redacted(text: str, limit: int) -> str:
+    return SECRET_SHAPED.sub("<redacted>", text.strip())[:limit]
+
+
 def review_finding_lines(output: str) -> list[str]:
     lines = []
     for raw in ANSI.sub("", output).replace("\r", "\n").splitlines():
         match = FINDING_HEADER.match(raw)
-        if match is None:
-            continue
-        title = SECRET_SHAPED.sub("<redacted>", match["title"].strip())[:TITLE_LIMIT]
-        lines.append(f"{match['id'] or '-'} {match['severity'].title()} {match['file']}:{match['line']} {title}")
+        if match is not None:
+            ident = _redacted(match["id"] or "-", FIELD_LIMIT)
+            location = f"{_redacted(match['file'], FIELD_LIMIT)}:{match['line']}"
+            lines.append(f"{ident} {match['severity'].title()} {location} {_redacted(match['title'], TITLE_LIMIT)}")
+        elif REVIEW_NOTE.match(raw):
+            lines.append(f"note: {_redacted(raw, NOTE_LIMIT)}")
     return lines
 
 
