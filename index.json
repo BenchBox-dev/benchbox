@@ -68350,7 +68350,9 @@
     "verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209": {
       "claim": null,
       "needs": [
-        "enable-sf1-power-plan-capture-in-scheduled-seed-20261209"
+        "enable-sf1-power-plan-capture-in-scheduled-seed-20261209",
+        "seed-review-rerun-on-results-data-success-20261210",
+        "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
       "status": "open",
