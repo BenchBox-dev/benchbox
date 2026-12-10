@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from tests.integration._cli_e2e_utils import run_cli_command
+from tests.utilities.session_isolation import own_environment
 
 pytestmark = [pytest.mark.integration, pytest.mark.medium]
 
@@ -160,6 +161,7 @@ def test_cli_tuning_init_profile_then_adapter_resolves_the_default_engine(
     from benchbox.platforms import get_dataframe_adapter
 
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    own_environment(monkeypatch, ["POLARS_MAX_THREADS", "POLARS_STREAMING_CHUNK_SIZE", "POLARS_IDEAL_MORSEL_SIZE"])
     tuning_file = tmp_path / f"{profile}.yaml"
     init = CliRunner().invoke(
         cli, ["tuning", "init", "--platform", "polars", "--profile", profile, "--output", str(tuning_file)]

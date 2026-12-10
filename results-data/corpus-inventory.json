@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-10T04:53:13.738100+00:00",
+  "generated_at": "2026-12-10T05:41:22.104489+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5508,6 +5508,66 @@
       "bundle_sha256": "9f1b0f906f170f2c6a3ac3f3c4f586046ee06028bc957efb815a3f85ce5dd76b"
     },
     {
+      "file": "polars-version-matrix/tpcds_sf10_polars_df_20261205_192911_da5111cf.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-05T19:26:29.676648",
+      "query_count": 309,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "bca4bc7aebc8bf41506b2037b877d18d780c3e0418f9cca30a2e122b8f2af485"
+    },
+    {
+      "file": "polars-version-matrix/tpcds_sf10_polars_df_20261206_140905_90c2f3d6.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-06T14:06:24.202668",
+      "query_count": 309,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "130937d930b555f7103bf9a5ac4f12029eb5dcc55a0d3e0fefed18fc906d80a6"
+    },
+    {
+      "file": "polars-version-matrix/tpcds_sf10_polars_df_20261206_142837_5d01e9ad.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-06T14:26:08.137979",
+      "query_count": 309,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "eb051756d468531092c382fc5b37ace4a88176e6ed140f72d1caf0acc667c6ce"
+    },
+    {
+      "file": "polars-version-matrix/tpcds_sf10_polars_df_20261206_143247_71b2e172.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "Polars",
+      "comparison_version": "2.0.0",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-06T14:30:12.565986",
+      "query_count": 309,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "6521bc12152460d6a0851405d66eac834b5a5677d9a3f3b75ef8bb89b656e972"
+    },
+    {
       "file": "tpcds_sf1_sqlite_sql_20260824_083944_c6745a86.json",
       "benchmark": "tpcds",
       "benchmark_name": "TPC-DS",
@@ -9487,6 +9547,7 @@
       "DataFusion",
       "Databricks",
       "DuckDB",
+      "Polars",
       "Snowflake",
       "Spark"
     ],
@@ -9672,7 +9733,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 613,
+    "total_bundles": 617,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -9686,7 +9747,7 @@
       "read_primitives": 26,
       "ssb": 93,
       "tpcdi": 1,
-      "tpcds": 37,
+      "tpcds": 41,
       "tpcds_obt": 30,
       "tpch": 125,
       "tpch_skew": 33,
@@ -9707,7 +9768,7 @@
       "DuckLake": 1,
       "LakeSail": 5,
       "Pandas": 17,
-      "Polars": 141,
+      "Polars": 145,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -9716,14 +9777,14 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 613
+      "maintainer-run": 617
     },
     "by_funding": {
-      "unspecified": 613
+      "unspecified": 617
     },
     "by_phase": {
       "combined": 6,
-      "power": 604,
+      "power": 608,
       "throughput": 3
     }
   }
