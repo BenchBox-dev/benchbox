@@ -40946,6 +40946,15 @@
       "status": "done",
       "title": "Decide and enforce whether public result IDs hash raw or anonymized bytes"
     },
+    "explorer-result-origin-label-20261210": {
+      "claim": null,
+      "needs": [
+        "data-pr-metadata-only-review-all-producers-20261210"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Show each result's origin on its Explorer detail page"
+    },
     "explorer-run-receipt-methodology-disclosure": {
       "claim": null,
       "needs": [],
