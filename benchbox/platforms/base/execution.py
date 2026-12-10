@@ -911,6 +911,14 @@ class TestDriversMixin:
                 self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
             )
 
+    def _execute_power_fallback(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        self._plan_capture_phase = "power"
+        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+
+    def _enter_plan_phase(self, phase_key: str, labels: dict[str, Any]) -> Any:
+        self._plan_capture_phase = phase_key
+        return labels[phase_key]
+
     @staticmethod
     def _label_power_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for row in rows:
@@ -967,8 +975,7 @@ class TestDriversMixin:
         console.print(f"[yellow]⚠️ Throughput test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
-        self._plan_capture_phase = "power"
-        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+        return self._execute_power_fallback(benchmark, connection, run_config)
 
     def _execute_maintenance_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -984,8 +991,7 @@ class TestDriversMixin:
         console.print(f"[yellow]⚠️ Maintenance test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
-        self._plan_capture_phase = "power"
-        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+        return self._execute_power_fallback(benchmark, connection, run_config)
 
     def _execute_combined_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -1004,8 +1010,7 @@ class TestDriversMixin:
             console.print(f"[yellow]⚠️ Combined test not supported for benchmark: {benchmark_name}[/yellow]")
             console.print("[yellow]  Falling back to standard query execution[/yellow]")
             run_config["_effective_execution_type"] = "power"
-            self._plan_capture_phase = "power"
-            return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+            return self._execute_power_fallback(benchmark, connection, run_config)
 
         console.print(f"[blue]Running combined {combined.label} test[/blue]")
 
@@ -1027,8 +1032,7 @@ class TestDriversMixin:
         for phase_key, phase_round in plan:
             if run_stop_requested():
                 break
-            phase_label, method_name = labels[phase_key]
-            self._plan_capture_phase = phase_key
+            phase_label, method_name = self._enter_plan_phase(phase_key, labels)
             phase_config = run_config
             if phase_round is not None:
                 phase_label = f"{phase_label} {phase_round}"

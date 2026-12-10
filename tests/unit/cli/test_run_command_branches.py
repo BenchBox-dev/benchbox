@@ -141,21 +141,22 @@ class TestPlatformOptionParamType:
 class TestBuildExecutionContext:
     def test_basic(self):
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
-        from benchbox.cli.execution_context import build_execution_context
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
         ctx = build_execution_context(
             phases_to_run=["load", "power"],
             seed=42,
-            compression=CompressionConfig(enabled=True, type="zstd", level=3),
             mode="sql",
-            official=False,
-            validation=ValidationConfig(mode="exact"),
-            force=ForceConfig(datagen=False, upload=False),
             queries_to_run=["Q1", "Q6"],
-            capture_plans=True,
-            strict_plan_capture=False,
-            non_interactive=True,
             tuning="tuned",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=True, type="zstd", level=3),
+                validation=ValidationConfig(mode="exact"),
+                force=ForceConfig(datagen=False, upload=False),
+                official=False,
+                non_interactive=True,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=True, strict=False),
         )
         assert ctx.entry_point == "cli"
         assert ctx.phases == ["load", "power"]
@@ -174,21 +175,22 @@ class TestBuildExecutionContext:
 
     def test_mode_defaults_to_sql(self):
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
-        from benchbox.cli.execution_context import build_execution_context
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
         ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
-            compression=CompressionConfig(enabled=False, type="none", level=None),
             mode=None,
-            official=False,
-            validation=ValidationConfig(mode="loose"),
-            force=ForceConfig(datagen=True, upload=False),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=False,
-            non_interactive=False,
             tuning="notuning",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=False, type="none", level=None),
+                validation=ValidationConfig(mode="loose"),
+                force=ForceConfig(datagen=True, upload=False),
+                official=False,
+                non_interactive=False,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=False),
         )
         assert ctx.mode == "sql"
         assert ctx.seed is None
@@ -199,42 +201,44 @@ class TestBuildExecutionContext:
 
     def test_absent_tuning_stays_not_recorded(self):
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
-        from benchbox.cli.execution_context import build_execution_context
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
         ctx = build_execution_context(
             phases_to_run=["power"],
             seed=None,
-            compression=CompressionConfig(enabled=False, type="none", level=None),
             mode=None,
-            official=False,
-            validation=ValidationConfig(mode="exact"),
-            force=ForceConfig(datagen=False, upload=False),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=False,
-            non_interactive=False,
             tuning=None,
+            options=RunOptions(
+                compression=CompressionConfig(enabled=False, type="none", level=None),
+                validation=ValidationConfig(mode="exact"),
+                force=ForceConfig(datagen=False, upload=False),
+                official=False,
+                non_interactive=False,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=False),
         )
 
         assert ctx.tuning_mode is None
 
     def test_official_mode(self):
         from benchbox.cli.composite_params import CompressionConfig, ForceConfig, ValidationConfig
-        from benchbox.cli.execution_context import build_execution_context
+        from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 
         ctx = build_execution_context(
             phases_to_run=["power"],
             seed=12345,
-            compression=CompressionConfig(enabled=True, type="gzip", level=6),
             mode="dataframe",
-            official=True,
-            validation=ValidationConfig(mode="full"),
-            force=ForceConfig(datagen=False, upload=True),
             queries_to_run=None,
-            capture_plans=False,
-            strict_plan_capture=True,
-            non_interactive=True,
             tuning="auto",
+            options=RunOptions(
+                compression=CompressionConfig(enabled=True, type="gzip", level=6),
+                validation=ValidationConfig(mode="full"),
+                force=ForceConfig(datagen=False, upload=True),
+                official=True,
+                non_interactive=True,
+            ),
+            plan_capture=PlanCaptureSettings(capture_plans=False, strict=True),
         )
         assert ctx.official is True
         assert ctx.mode == "dataframe"

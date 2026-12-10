@@ -38,7 +38,7 @@ from benchbox.cli.exceptions import (
     ValidationRules,
     create_error_handler,
 )
-from benchbox.cli.execution_context import build_execution_context
+from benchbox.cli.execution_context import PlanCaptureSettings, RunOptions, build_execution_context
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.help import BenchBoxCommand, advanced_option
 from benchbox.cli.host_lock_optin import host_guarded
@@ -1118,21 +1118,25 @@ def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionCon
     return build_execution_context(
         phases_to_run=list(plan.phases),
         seed=plan.seed,
-        compression=CompressionConfig(
-            enabled=plan.compression_enabled,
-            type=plan.compression_type,
-            level=plan.compression_level,
-        ),
         mode=plan.resolved_mode,
-        official=s.official,
-        validation=s.val_config,
-        force=s.force_config,
         queries_to_run=list(plan.queries) if plan.queries is not None else None,
-        capture_plans=s.capture_plans,
-        strict_plan_capture=s.strict_plan_capture,
-        non_interactive=s.non_interactive,
         tuning=plan.canonical_tuning_mode,
-        plan_capture_scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        options=RunOptions(
+            compression=CompressionConfig(
+                enabled=plan.compression_enabled,
+                type=plan.compression_type,
+                level=plan.compression_level,
+            ),
+            validation=s.val_config,
+            force=s.force_config,
+            official=s.official,
+            non_interactive=s.non_interactive,
+        ),
+        plan_capture=PlanCaptureSettings(
+            capture_plans=s.capture_plans,
+            strict=s.strict_plan_capture,
+            scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        ),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )
 

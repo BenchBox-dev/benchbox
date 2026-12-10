@@ -580,6 +580,14 @@ class PlatformAdapter(
         self.plan_capture_timeout_seconds = new_plan_capture_timeout_seconds
         return snapshot
 
+    def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
+        return compute_plan_capture_stats(
+            query_results,
+            self.capture_plans,
+            existing_errors=list(self.plan_capture_errors),
+            scope=self.plan_capture_scope,
+        )
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
@@ -768,12 +776,7 @@ class PlatformAdapter(
             eet = run_config.get("_effective_execution_type")
             execution_type = eet if eet is not None else run_config.get("test_execution_type", "standard")
 
-            _plans_captured, _failures, _plan_errors = compute_plan_capture_stats(
-                query_results,
-                self.capture_plans,
-                existing_errors=list(self.plan_capture_errors),
-                scope=self.plan_capture_scope,
-            )
+            _plans_captured, _failures, _plan_errors = self._plan_capture_stats(query_results)
 
             (
                 final_tuning_status,
