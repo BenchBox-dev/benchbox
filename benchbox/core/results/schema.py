@@ -1466,7 +1466,11 @@ def compute_plan_capture_stats(
     if not capture_plans:
         return plans_captured, 0, []
 
-    success_rows = [qr for qr in rows if str(qr.get("status", "")).upper() == "SUCCESS"]
+    success_rows = [
+        qr
+        for qr in rows
+        if str(qr.get("status", "")).upper() == "SUCCESS" and not qr.get("plan_capture_not_applicable")
+    ]
     if scope == PLAN_CAPTURE_SCOPE_POWER:
         success_rows = [qr for qr in success_rows if qr.get("test_type") not in NON_POWER_PHASES]
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
