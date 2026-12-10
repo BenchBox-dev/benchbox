@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from benchbox.core.results.corpus_rule import tpcdi_evidence_problems
+from benchbox.core.tpcdi.platform_profile import profile_for
 from tests.fixtures.tpcdi_result import complete_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
@@ -78,4 +79,27 @@ def test_etl_profile_rejects_plausible_but_foreign_provenance(field: str, value:
 def test_etl_profile_rejects_a_substituted_strategy(strategy: str) -> None:
     payload = complete_payload()
     payload["benchmark"]["tpcdi"]["etl"]["strategies"][strategy] = "alternate"
+    assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))
+
+
+def _datafusion_payload(strategies: dict[str, str]) -> dict[str, Any]:
+    payload = complete_payload()
+    payload["platform"]["name"] = "DataFusion"
+    payload["benchmark"]["tpcdi"]["etl"]["strategies"] = strategies
+    return payload
+
+
+def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
+    own = profile_for("datafusion").strategy_labels()
+    assert not any("ETL provenance" in problem for problem in tpcdi_evidence_problems(_datafusion_payload(own)))
+
+
+def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
+    claimed = profile_for("duckdb").strategy_labels()
+    assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(_datafusion_payload(claimed)))
+
+
+def test_a_result_from_a_platform_without_shipped_strategies_is_rejected() -> None:
+    payload = complete_payload()
+    payload["platform"]["name"] = "SomeOtherEngine"
     assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))

@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
 SYNTAX_ONLY = "syntax_only"
@@ -62,7 +63,16 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
 
 
 def approved_modification_ids() -> tuple[str, ...]:
-    return tuple(sorted(AUDIT_MODIFICATIONS))
+    return tuple(
+        sorted(
+            {
+                name
+                for profile in tpcdi_profiles().values()
+                if profile.admitted
+                for name in profile.appendix_modifications
+            }
+        )
+    )
 
 
 def modification_rewrites(ids: Iterable[str]) -> list[tuple[str, dict[str, Any]]]:

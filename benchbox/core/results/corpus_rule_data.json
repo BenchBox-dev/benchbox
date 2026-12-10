@@ -320,8 +320,7 @@
     "approved_modifications": [
       "aggregate_correlated_scalar_subqueries",
       "decorrelate_aggregate_scalar_subqueries",
-      "flag_comparisons_to_boolean",
-      "lowercase_identifiers"
+      "flag_comparisons_to_boolean"
     ],
     "roles_by_mode": {
       "dataframe": "duckdb-export",
@@ -950,10 +949,18 @@
     ],
     "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
     "strategies": {
-      "apply": "update_insert_transaction",
-      "boolean": "schema_emit",
-      "ingest": "read_csv",
-      "xml": "webbed"
+      "datafusion": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "datafusion_csv",
+        "xml": "client_python"
+      },
+      "duckdb": {
+        "apply": "update_insert_transaction",
+        "boolean": "schema_emit",
+        "ingest": "read_csv",
+        "xml": "webbed"
+      }
     }
   },
   "tpcdi_source": {

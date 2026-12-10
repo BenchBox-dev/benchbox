@@ -937,10 +937,16 @@ def _tpcdi_answer_key_rows(
     return rows
 
 
-def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]) -> list[str]:
+def _platform_key(name: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
+
+
+def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
+    shipped = {_platform_key(key): value for key, value in _mapping(profile.get("strategies")).items()}
+    expected = _mapping(shipped.get(_platform_key(platform)))
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
@@ -949,7 +955,8 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
     elif not (
         profile
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
-        and all(strategies.get(key) == value for key, value in profile["strategies"].items())
+        and expected
+        and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
         and all(isinstance(departure, str) for departure in departures)
         and sorted(departures) == sorted(profile["departures_kept"])
@@ -990,7 +997,8 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     if source_problem:
         problems.append(source_problem)
     rule = rule_data if rule_data is not None else load_data()
-    problems.extend(_tpcdi_provenance_problems(block, rule))
+    platform = _mapping(data.get("platform")).get("name")
+    problems.extend(_tpcdi_provenance_problems(block, rule, platform))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]

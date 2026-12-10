@@ -163,10 +163,12 @@ def test_the_command_line_gate_follows_the_admitted_profiles(monkeypatch):
 
 
 def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
-    assert APPROVED_AUDIT_MODIFICATIONS == approved_modification_ids() == tuple(sorted(AUDIT_MODIFICATIONS))
+    assert approved_modification_ids() == APPROVED_AUDIT_MODIFICATIONS
     assert {"flag_comparisons_to_boolean", "aggregate_correlated_scalar_subqueries", "lowercase_identifiers"} <= set(
         AUDIT_MODIFICATIONS
     )
+    assert "lowercase_identifiers" not in APPROVED_AUDIT_MODIFICATIONS
+    assert set(profile_for("datafusion").appendix_modifications) <= set(APPROVED_AUDIT_MODIFICATIONS)
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
