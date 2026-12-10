@@ -1266,6 +1266,7 @@ def _build_run_config_from_options(
         ),
         analyze_plans=getattr(benchmark_config, "analyze_plans", None),
         strict_plan_capture=benchmark_config.strict_plan_capture,
+        plan_capture_scope=getattr(benchmark_config, "plan_capture_scope", "all"),
         normalize_plan_literals=bool(options.get("normalize_plan_literals", False)),
         gather_statistics=gather_statistics,
         stats_reset=getattr(benchmark_config, "stats_reset", None),

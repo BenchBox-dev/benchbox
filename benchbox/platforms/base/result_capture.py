@@ -24,7 +24,7 @@ from benchbox.core.results.builder import (
 )
 from benchbox.core.results.metrics import percentile_ms, sample_stdev_ms
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT
-from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPE_POWER
+from benchbox.core.results.plans_companion import plan_capture_in_scope
 from benchbox.core.results.query_execution import (
     query_duration_ms_from_legacy,
     query_execution_from_legacy_dict,
@@ -850,9 +850,7 @@ class ResultCaptureMixin:
         return plan, capture_time_ms
 
     def _plan_capture_in_scope(self) -> bool:
-        if getattr(self, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL) != PLAN_CAPTURE_SCOPE_POWER:
-            return True
-        return getattr(self, "_plan_capture_phase", None) == "power"
+        return plan_capture_in_scope(getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None))
 
     @excluded_from_query_timer
     def _merge_plan_capture_into_result(

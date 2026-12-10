@@ -99,6 +99,7 @@ class RunConfig(BaseModel):
     show_query_plans: bool | None = None
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
+    plan_capture_scope: str = "all"
     normalize_plan_literals: bool = False
     gather_statistics: bool = False
     stats_reset: Optional[bool] = None

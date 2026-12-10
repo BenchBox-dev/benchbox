@@ -548,6 +548,7 @@ class PlatformAdapter(
             "show_query_plans": self.show_query_plans,
             "analyze_plans": self.analyze_plans,
             "strict_plan_capture": self.strict_plan_capture,
+            "plan_capture_scope": self.plan_capture_scope,
             "normalize_plan_literals": self.normalize_plan_literals,
             "plan_capture_timeout_seconds": self.plan_capture_timeout_seconds,
         }
@@ -573,6 +574,7 @@ class PlatformAdapter(
             if run_config.get("plan_capture_timeout_seconds") is not None
             else self.plan_capture_timeout_seconds
         )
+        self.plan_capture_scope = run_config.get("plan_capture_scope") or self.plan_capture_scope
         self.capture_plans = new_capture_plans
         self.show_query_plans = new_show_query_plans
         self.analyze_plans = new_analyze_plans
@@ -580,6 +582,10 @@ class PlatformAdapter(
         self.normalize_plan_literals = new_normalize_plan_literals
         self.plan_capture_timeout_seconds = new_plan_capture_timeout_seconds
         return snapshot
+
+    def _restore_strict_and_scope(self, snapshot: dict[str, Any]) -> None:
+        self.strict_plan_capture = snapshot["strict_plan_capture"]
+        self.plan_capture_scope = snapshot["plan_capture_scope"]
 
     def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
         return compute_plan_capture_stats(
@@ -832,7 +838,7 @@ class PlatformAdapter(
             self.capture_plans = plan_capture_config["capture_plans"]
             self.show_query_plans = plan_capture_config["show_query_plans"]
             self.analyze_plans = plan_capture_config["analyze_plans"]
-            self.strict_plan_capture = plan_capture_config["strict_plan_capture"]
+            self._restore_strict_and_scope(plan_capture_config)
             self.normalize_plan_literals = plan_capture_config["normalize_plan_literals"]
             self.plan_capture_timeout_seconds = plan_capture_config["plan_capture_timeout_seconds"]
             if hasattr(self, "connection") and self.connection:
