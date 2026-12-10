@@ -235,8 +235,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate set-preserving corpus seed and disposition ledger.")
     parser.add_argument(
         "--accepted-ref",
-        default="origin/published-results",
-        help="Git ref for accepted published-results (default: origin/published-results)",
+        default="origin/develop",
+        help="Git ref for the accepted corpus (default: origin/develop)",
     )
     parser.add_argument(
         "--expect-source",

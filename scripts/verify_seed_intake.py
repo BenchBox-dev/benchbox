@@ -927,7 +927,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--report", required=True, help="Path of the machine-readable JSON report")
     parser.add_argument("--repo", default=".", help="Trusted checkout holding both commits (default: .)")
-    parser.add_argument("--accepted-ref", default="origin/published-results", help="Trusted accepted-results ref")
+    parser.add_argument("--accepted-ref", default="origin/develop", help="Trusted accepted-results ref")
     parser.add_argument(
         "--expect-accepted-source", default=None, help="Fail unless the accepted ref resolves to this SHA"
     )
