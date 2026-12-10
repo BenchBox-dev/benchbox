@@ -57305,7 +57305,8 @@
     "seed-corpus-tpcdi-without-java-20261209": {
       "claim": null,
       "needs": [
-        "tpcdi-verified-native-version-040-20261210"
+        "tpcdi-verified-native-version-040-20261210",
+        "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium-high",
       "status": "open",
