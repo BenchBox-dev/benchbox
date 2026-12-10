@@ -64371,15 +64371,10 @@
       "title": "TPC-DI parallel transform swallows failures; phases with no work report success"
     },
     "tpcdi-plan-capture-not-applicable-20261210": {
-      "claim": {
-        "expires_at": "2026-12-11T22:40:47Z",
-        "generation": "4d387c077d4a41e0abaefe62e1f6ef31",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Stop counting TPC-DI ETL power rows as failed plan captures"
     },
     "tpcdi-plan-databricks-base-20261121": {
