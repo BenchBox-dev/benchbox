@@ -430,6 +430,10 @@ class ResultDatabase:
         effective_revisions, _ = effective_results_query_revisions(result)
         if effective_revisions:
             metadata["query_revisions"] = effective_revisions
+        for datagen_field in ("data_generator_backend", "data_generation_hash"):
+            datagen_value = getattr(result, datagen_field, None)
+            if datagen_value:
+                metadata[datagen_field] = datagen_value
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None

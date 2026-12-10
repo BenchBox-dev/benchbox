@@ -2023,7 +2023,7 @@
     },
     "tpcds_obt_sf1_bigquery_sql_20260923_152357_480ffcea.json": {
       "identity": {"result_id": "tpcds_obt-bigquery-sf1.0-20260923-8d767d1a", "benchmark": "tpcds_obt", "scale_factor": 1.0, "platform_id": "bigquery", "variant_id": "bigquery", "platform_version": null, "comparison_version": "version not recorded", "version_is_release": false, "execution_mode": "sql", "tuning_mode": "notuning"},
-      "today": {"class": "none", "score_source": null, "ranks": {"unlaned": {"cohort": "tpcds_obt/sf1/power/datagen-6c2327e5", "rank": null, "total": 0, "score": 1424.94, "exclusion_reason": "known_defective_data"}}},
+      "today": {"class": "none", "score_source": null, "ranks": {"unlaned": {"cohort": "tpcds_obt/sf1/power", "rank": null, "total": 2, "score": 1424.94, "exclusion_reason": "known_defective_data"}}},
       "rule": {"class": "none", "public_admission": true, "maintainer_admission": true, "lanes": [], "score_source": null, "labels": ["Derived from TPC-DS. These results do not comply with the TPC-DS Specification and must not be compared with official TPC-DS results.", "Not ranked: known defect"], "held_reason": "known_defect", "missing_facts": [], "row": "other_standard_scale", "ranks": {}}
     },
     "tpcds_obt_sf1_clickhouse_local_sql_20260826_171140_836c988b.json": {
