@@ -17488,6 +17488,18 @@
     "p50_seconds": 0.355288
   },
   {
+    "id": "tests/unit/scripts/test_corpus_drift.py::test_age_counts_from_the_oldest_stale_path",
+    "p50_seconds": 0.203788
+  },
+  {
+    "id": "tests/unit/scripts/test_corpus_drift.py::test_change_reverted_to_published_content_restarts_the_clock",
+    "p50_seconds": 0.226567
+  },
+  {
+    "id": "tests/unit/scripts/test_corpus_drift.py::test_covered_drift_older_than_a_day_fails",
+    "p50_seconds": 0.191192
+  },
+  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_empty_query_is_scoped_to_its_benchmark",
     "p50_seconds": 0.037604
   },
@@ -17794,6 +17806,10 @@
   {
     "id": "tests/unit/scripts/test_migrate_clickhouse_labels.py::test_label_only_rewrite_is_atomic_and_keeps_companions",
     "p50_seconds": 0.040208
+  },
+  {
+    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_community_message_string_still_requires_passed",
+    "p50_seconds": 0.026752
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_empty_diff_routes_to_full_ci",
@@ -21212,6 +21228,10 @@
     "p50_seconds": 0.069951
   },
   {
+    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_survives_a_failure_in_its_own_validation_steps",
+    "p50_seconds": 0.083152
+  },
+  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_a_probe_dry_run_that_did_not_run_fails_the_outcome_even_when_every_other_job_is_green",
     "p50_seconds": 0.144602
   },
@@ -21458,6 +21478,10 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_gate_step_exists_and_guards_vendor_subtree",
     "p50_seconds": 0.058811
+  },
+  {
+    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_waiver_accepts_exact_bot_created_same_repo_mirror",
+    "p50_seconds": 0.064077
   },
   {
     "id": "tests/unit/workflows/test_windows_fast_workflow.py::test_windows_fast_workflow_is_dispatch_only_with_optional_path_and_ref_inputs",

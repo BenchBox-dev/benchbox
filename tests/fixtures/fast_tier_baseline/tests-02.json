@@ -17984,6 +17984,14 @@
     "p50_seconds": 0.553611
   },
   {
+    "id": "tests/unit/scripts/test_corpus_drift.py::test_published_content_absent_from_develop_history_fails_closed",
+    "p50_seconds": 0.220205
+  },
+  {
+    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_classifier_separates_published_only_from_develop_ahead",
+    "p50_seconds": 0.133146
+  },
+  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_exempted_validator_result_is_reported_as_exempt",
     "p50_seconds": 0.037804
   },
@@ -21860,6 +21868,10 @@
     "p50_seconds": 0.029559
   },
   {
+    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_never_reports_success_without_a_verdict",
+    "p50_seconds": 0.056792
+  },
+  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_a_tag_push_has_no_probe_input_and_the_only_dispatch_that_probes_must_choose_a_variant",
     "p50_seconds": 0.138456
   },
@@ -22114,6 +22126,10 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_override_approval.py::test_slurped_multi_page_approval_on_later_page_recognized",
     "p50_seconds": 0.111
+  },
+  {
+    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_waiver_rejects_untrusted_mirror_shapes[true-published-results-auto/results-mirror-deadbeef-github-actions[bot]]",
+    "p50_seconds": 0.064508
   },
   {
     "id": "tests/unit/workflows/test_windows_fast_workflow.py::test_windows_fast_workflow_passes_the_test_path_through_the_environment",

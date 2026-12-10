@@ -8044,7 +8044,7 @@
     "tests/uat/test_package.py::test_package_local_states_stage_through_the_maintainer_publish_command[local-stage]": {
       "p95_seconds": 0.0068
     },
-    "tests/uat/test_package.py::test_package_local_states_stage_through_the_maintainer_publish_command[merged-to-develop]": {
+    "tests/uat/test_package.py::test_package_local_states_stage_through_the_maintainer_publish_command[merged-to-published-results]": {
       "p95_seconds": 0.007
     },
     "tests/uat/test_package.py::test_package_missing_terminal_state_raises": {
@@ -8062,7 +8062,7 @@
     "tests/uat/test_package.py::test_package_warns_for_pr_stub_states[draft-pr]": {
       "p95_seconds": 0.0068
     },
-    "tests/uat/test_package.py::test_package_warns_for_pr_stub_states[merged-to-develop]": {
+    "tests/uat/test_package.py::test_package_warns_for_pr_stub_states[merged-to-published-results]": {
       "p95_seconds": 0.0068
     },
     "tests/uat/test_phases.py::test_application_readiness_retries_stay_within_one_deadline_and_cap_attempt_timeouts": {
@@ -40585,6 +40585,39 @@
     "tests/unit/scripts/test_check_api_contract_symbols.py::test_version_mismatch_fails": {
       "p95_seconds": 0.2976
     },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_a_mirror_validator_that_falls_back_when_the_package_is_absent_is_reported": {
+      "p95_seconds": 2.366
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_a_mirror_whose_rule_data_differs_is_reported_per_bundle": {
+      "p95_seconds": 2.3982
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_a_rule_file_missing_from_the_mirror_stops_the_guard": {
+      "p95_seconds": 0.088
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_an_empty_bundle_directory_fails_instead_of_agreeing_on_nothing": {
+      "p95_seconds": 1.564
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_an_unlisted_runtime_file_is_not_copied_to_the_mirror": {
+      "p95_seconds": 0.013
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_every_mirrored_runtime_file_and_the_workflow_itself_are_on_the_reject_list": {
+      "p95_seconds": 0.0236
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_mode_specific_findings_are_compared[strict]": {
+      "p95_seconds": 0.7312
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_mode_specific_findings_are_compared[trusted]": {
+      "p95_seconds": 0.7478
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_the_mirror_runs_with_the_standard_library_only": {
+      "p95_seconds": 0.6238
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_the_mirrored_file_list_is_the_canary_file_list_and_holds_every_rule_file": {
+      "p95_seconds": 0.0102
+    },
+    "tests/unit/scripts/test_check_mirror_validator_parity.py::test_the_two_validators_agree_on_the_stored_corpus": {
+      "p95_seconds": 13.4384
+    },
     "tests/unit/scripts/test_check_project_references.py::TestBaselineRoundTrip::test_baseline_exists_and_gate_passes": {
       "p95_seconds": 0.8762
     },
@@ -60244,6 +60277,123 @@
     "tests/unit/test_standardized_test_commands.py::TestStandardizedTestCommands::test_pytest_configuration_is_valid": {
       "p95_seconds": 0.0074
     },
+    "tests/unit/test_sync_results_workflow.py::test_a_retired_mirrored_file_is_gone_from_the_source_and_still_listed_so_the_mirror_deletes_it": {
+      "p95_seconds": 0.0519
+    },
+    "tests/unit/test_sync_results_workflow.py::test_build_mirror_carries_shared_query_status_policy": {
+      "p95_seconds": 0.0068
+    },
+    "tests/unit/test_sync_results_workflow.py::test_build_mirror_carries_shared_schema_policy": {
+      "p95_seconds": 0.006
+    },
+    "tests/unit/test_sync_results_workflow.py::test_build_mirror_regenerates_inventory_after_union_overlay": {
+      "p95_seconds": 0.0068
+    },
+    "tests/unit/test_sync_results_workflow.py::test_comparison_identity_module_and_table_travel_in_every_mirror_list": {
+      "p95_seconds": 0.058
+    },
+    "tests/unit/test_sync_results_workflow.py::test_corpus_rule_module_data_file_and_score_function_travel_in_every_mirror_list": {
+      "p95_seconds": 0.0798
+    },
+    "tests/unit/test_sync_results_workflow.py::test_drift_check_ignores_derived_inventory_difference": {
+      "p95_seconds": 0.011
+    },
+    "tests/unit/test_sync_results_workflow.py::test_drift_check_pathspec_matches_sync_list_except_derived_inventory": {
+      "p95_seconds": 0.0418
+    },
+    "tests/unit/test_sync_results_workflow.py::test_drift_script_mirror_identity_matches_sync_workflow": {
+      "p95_seconds": 0.008
+    },
+    "tests/unit/test_sync_results_workflow.py::test_mirror_allowlist_excludes_modules_the_variant_identity_import_needs": {
+      "p95_seconds": 0.0424
+    },
+    "tests/unit/test_sync_results_workflow.py::test_mirror_file_lists_cover_every_module_the_validators_load_by_path": {
+      "p95_seconds": 0.2342
+    },
+    "tests/unit/test_sync_results_workflow.py::test_mirror_file_lists_name_only_repo_files_without_wildcards": {
+      "p95_seconds": 0.0498
+    },
+    "tests/unit/test_sync_results_workflow.py::test_mirrored_python_files_never_import_unmirrored_repo_modules_without_a_guard": {
+      "p95_seconds": 0.3014
+    },
+    "tests/unit/test_sync_results_workflow.py::test_parity_runtime_triggers_is_compared_and_is_copied": {
+      "p95_seconds": 0.0364
+    },
+    "tests/unit/test_sync_results_workflow.py::test_runtime_drift_copies_exact_source_and_preserves_published_only_archive": {
+      "p95_seconds": 0.2038
+    },
+    "tests/unit/test_sync_results_workflow.py::test_standard_scale_projection_triggers_is_compared_and_is_copied_and_staged": {
+      "p95_seconds": 0.0618
+    },
+    "tests/unit/test_sync_results_workflow.py::test_superseded_mirror_prs_close_only_when_their_commit_is_an_ancestor": {
+      "p95_seconds": 0.1206
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_results_workflow_sources_triggering_commit": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_captures_and_compares_publication_revision": {
+      "p95_seconds": 0.0322
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_does_not_wipe_bundles_directory": {
+      "p95_seconds": 0.0322
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_fixed_point_gate_runs_before_mirror_build": {
+      "p95_seconds": 0.0316
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_merges_only_a_validated_fresh_mirror_head": {
+      "p95_seconds": 0.025
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_references_publication_fixed_point_gate": {
+      "p95_seconds": 0.0076
+    },
+    "tests/unit/test_sync_results_workflow.py::test_sync_workflow_revalidates_publication_after_pr_creation": {
+      "p95_seconds": 0.0312
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[def f():\\n    from benchbox.core.schemas import X\\n-expected3]": {
+      "p95_seconds": 0.0086
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[def f():\\n    try:\\n        from benchbox.core.schemas import X\\n    except ModuleNotFoundError as exc:\\n        raise SystemExit(str(exc))\\n-expected8]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[from benchbox.core.results import provenance\\n-expected5]": {
+      "p95_seconds": 0.0076
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[from benchbox.core.results.provenance import FUNDING_SOURCES\\n-expected2]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[from benchbox.validation.bundle import discover_bundles\\n-expected1]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[import benchbox.core.benchmark_registry\\n-expected4]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[import importlib\\nimportlib.import_module('benchbox.core.schemas')\\n-expected6]": {
+      "p95_seconds": 0.0076
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[import json\\nfrom pathlib import Path\\n-expected0]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[try:\\n    from benchbox.core.schemas import X\\nexcept ImportError:\\n    X = 2\\n-expected7]": {
+      "p95_seconds": 0.0104
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[try:\\n    from benchbox.core.schemas import X\\nexcept KeyError:\\n    X = 2\\n-expected10]": {
+      "p95_seconds": 0.0078
+    },
+    "tests/unit/test_sync_results_workflow.py::test_unguarded_import_detector[try:\\n    pass\\nexcept ImportError:\\n    from benchbox.core.schemas import X\\n-expected9]": {
+      "p95_seconds": 0.0076
+    },
+    "tests/unit/test_sync_results_workflow.py::test_union_overlay_preserves_published_only_when_develop_ahead": {
+      "p95_seconds": 0.0734
+    },
+    "tests/unit/test_sync_results_workflow.py::test_validator_fails_closed_when_the_identity_module_is_not_mirrored": {
+      "p95_seconds": 0.0252
+    },
+    "tests/unit/test_sync_results_workflow.py::test_validator_path_loader_discovery_finds_known_modules": {
+      "p95_seconds": 0.4788
+    },
+    "tests/unit/test_sync_results_workflow.py::test_wipe_then_checkout_deletes_published_only_when_develop_ahead": {
+      "p95_seconds": 0.0678
+    },
     "tests/unit/test_tpcds_enhanced.py::TestTPCDSBenchmarkEnhanced::test_benchmark_basic_properties": {
       "p95_seconds": 0.008
     },
@@ -64834,6 +64984,9 @@
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[comment-policy-nightly.yml]": {
       "p95_seconds": 0.0068
     },
+    "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[corpus-drift-check.yml]": {
+      "p95_seconds": 0.006
+    },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[cross-surface-baseline-autodetect.yml]": {
       "p95_seconds": 0.0068
     },
@@ -64918,6 +65071,9 @@
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[submission-validator-drift-check.yml]": {
       "p95_seconds": 0.006
     },
+    "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[sync-results-data-to-published.yml]": {
+      "p95_seconds": 0.0068
+    },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_expressions_name_known_contexts[todo-state-validate.yml]": {
       "p95_seconds": 0.0068
     },
@@ -64968,6 +65124,9 @@
     },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[comment-policy-nightly.yml]": {
       "p95_seconds": 0.01
+    },
+    "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[corpus-drift-check.yml]": {
+      "p95_seconds": 0.011
     },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[cross-surface-baseline-autodetect.yml]": {
       "p95_seconds": 0.012
@@ -65052,6 +65211,9 @@
     },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[submission-validator-drift-check.yml]": {
       "p95_seconds": 0.0078
+    },
+    "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[sync-results-data-to-published.yml]": {
+      "p95_seconds": 0.0208
     },
     "tests/unit/workflows/test_workflow_expression_contexts.py::test_job_level_env_uses_only_available_contexts[todo-state-validate.yml]": {
       "p95_seconds": 0.0088
